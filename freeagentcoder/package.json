@@ -1,7 +1,7 @@
 {
   "name": "freeagentcoder",
   "displayName": "Free Agent Coder: Free AI Coding Agent, Claude Code, Copilot & Cursor Alternative",
-  "description": "Free AI coding agent for VS Code: a free, open-source GitHub Copilot, Cursor, Claude Code and Gemini Code Assist alternative. Plans, edits, runs and tests code on your free Gemini, Groq, NVIDIA or OpenRouter keys. Private: keys and chats stay on your device. Fixes editor errors. No subscription.",
+  "description": "Free AI coding agent for VS Code: a free, open-source GitHub Copilot, Cursor, Claude Code and Gemini Code Assist alternative. Plans, edits, runs and tests code, builds apps and websites, and makes PowerPoint presentations, Word and PDF documents, on your free Gemini, Groq, NVIDIA or OpenRouter keys. Private: keys and chats stay on your device. Fixes editor errors. No subscription.",
   "version": "0.6.2",
   "publisher": "PrateekKoratala",
   "license": "MIT",
@@ -43,10 +43,10 @@
     "continue alternative",
     "free gemini",
     "free gemini agent",
-    "nvidia nim",
+    "kiro alternative",
     "groq agent",
-    "openrouter",
-    "byok",
+    "trae alternative",
+    "ai presentation",
     "open source copilot",
     "private ai coding assistant",
     "requirements document"

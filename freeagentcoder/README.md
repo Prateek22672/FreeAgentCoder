@@ -13,6 +13,8 @@ FreeAgentCoder works inside VS Code like a developer at your side: it reads your
 - ⚡ **Fyx saves your tokens.** Git, zip, installs and dev servers run on your machine with **no AI model and no tokens**.
 - 🧠 **Learns from your corrections.** Point out what's wrong once and it remembers.
 - 📄 **Builds from a requirements document.** Attach a PDF or Word spec and it delivers against every requirement.
+- 📊 **Makes real presentations and documents.** PowerPoint decks laid out from tested designs, with matching stock photos and their credits, checked slide by slide and exported to PDF; Word and PDF reports too.
+- ▶️ **Runs what it builds.** It starts your app or site and gives you a link only once it really answers.
 
 <p align="center"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder/main/freeagentcoder/media/screenshots/1-hero.png" alt="FreeAgentCoder in VS Code: a plan, a real file edit shown as a diff, and live status" width="100%"></p>
 
@@ -64,9 +66,11 @@ CROCS Security is our own approach, not an external certification. Secret maskin
 
 Copilot, Cursor and Claude Code are excellent and paid. FreeAgentCoder gives you the same agent workflow (plan, edit across files, run commands, test, fix) inside the VS Code you already use, on free keys: no per-seat fee and no usage metering of ours. Bring a Claude or OpenAI key if you have one and it is used alongside the free ones.
 
-## Gemini Code Assist and Antigravity alternative
+## Gemini Code Assist, Antigravity, Kiro and Trae alternative
 
 Already have a free Gemini key? Paste it in and FreeAgentCoder uses every Gemini Flash model on it (3.8, 3.7, 3.6, 3.5 and 2.5), each with its own free daily limit, with no sign-in, licence or separate app.
+
+Like Kiro and Trae, it plans before it builds and checks its own work, but inside the VS Code you already use, with your extensions and settings, on free keys instead of a new editor.
 
 ## Cline, Roo Code, Kilo Code and Continue alternative
 
@@ -83,6 +87,15 @@ Every error in the Problems panel gets a **Fix with FreeAgentCoder** quick fix, 
 - **Understand:** explain code, trace how a feature works, answer questions about your codebase.
 - **Ship:** add Dockerfiles and deployment config, and give you the exact deploy commands.
 - **Correct:** show it what's wrong, with a screenshot or a note, and it fixes each point and verifies it.
+- **Make:** PowerPoint presentations, Word documents and PDF reports from a short request or an attached document.
+- **Run:** start your app or site and get a link that opens it, given only once it really answers.
+
+## Presentations, documents and pictures
+
+- **Decks that look designed.** Ask for a presentation and it is laid out from 16 tested layouts (title, cards, steps, timeline, big number, chart, table, gallery, quote and more), 8 themes and 85 built-in icons, then checked slide by slide for text that overflows, crowded or empty slides and leftover placeholders, and exported to PDF in the same step.
+- **Pictures that match the slide.** Stock photos from Pexels, Pixabay and Unsplash, then Wikimedia Commons and Openverse, saved in your project with the credit line to print. Only the search words leave your computer, with the random install id the free trial uses, so the site's photo allowance is shared fairly.
+- **Reports and documents.** Word and PDF reports with proper headings, spacing and page numbers, built by one script kept out of sight so your folder holds only what you asked for.
+- **Reads every file you give it.** Word (with numbering, links, headers, footers and comments), PowerPoint (with chart data), Excel (with formulas), PDF (including scanned pages), OpenDocument, EPUB, ZIP archives, e-mail, and the old .doc, .xls, .ppt and .msg formats.
 
 ## Attachments, corrections and memory
 
@@ -174,9 +187,9 @@ When you ask for something big, such as *"build a Flutter wallpaper app that's r
 
 ## How it compares
 
-If you're looking at **GitHub Copilot**, **Cursor**, **Windsurf**, **Cline**, **Roo Code**, **Kilo Code**, **Codex** or **Claude Code**, here's what's different about FreeAgentCoder:
+If you're looking at **GitHub Copilot**, **Cursor**, **Windsurf**, **Cline**, **Roo Code**, **Kilo Code**, **Codex**, **Claude Code**, **Kiro** or **Trae**, here's what's different about FreeAgentCoder:
 
-- **Built to run on free keys.** It spreads the work across all the free Gemini, Groq, OpenRouter and Cohere keys you add, and moves to the next one when a key hits its limit, so a free tier goes a long way. Paid Claude or OpenAI keys work too.
+- **Built to run on free keys.** It spreads the work across all the free Gemini, Groq, NVIDIA, OpenRouter, Mistral and Cohere keys you add, and moves to the next one when a key hits its limit, so a free tier goes a long way. Paid Claude or OpenAI keys work too.
 - **No new editor, no subscription.** It's an extension for the VS Code you already use, with no account and no plan to buy.
 - **Fyx: chores with zero tokens.** Running your project, zipping folders, committing and pushing, and installing packages happen on your machine without calling a model.
 - **Checks its own work.** It runs your build and tests, loads web pages in a real browser, and reads your editor's errors after each edit before it says it's done.
@@ -224,7 +237,7 @@ This is the detail behind [CROCS Security](#private-by-design-crocs-security).
 - Reading images on this computer downloads the reader once (about 6 MB) from a public CDN, and checks it against a fixed checksum before running it. Your image is never part of that: it is read on your machine and never uploaded.
 - **Nothing is collected unless you say yes.** The welcome screen asks once. **OK, start using the agent** turns sharing on; **Close** leaves it off, and the question is never asked if you have turned telemetry off in VS Code. With sharing on, FreeAgentCoder sends anonymous counts (how many keys you have and which providers, how many tasks ran and how they ended, short causes for failures such as `gemini:daily-limit`, requests and tokens used) and what it learns: general lessons from your corrections, recurring error patterns, Fyx chore patterns with names replaced by placeholders, and your 👍 / 👎 with the reasons you pick. Names, paths and secrets are removed on your computer first, and lessons are reviewed before they are shared with other users. Never your code, prompts, file or project names, keys, or anything identifying you or your machine. **See exactly what is sent** (in the welcome card, CROCS Security and Settings → Learning) shows the queue, and Settings → Learning turns sharing off at any time.
 - Once a day the extension fetches updated **specialist instructions** — how debugging, building, design and other kinds of work are approached — from the project's site. The same plain download also says which version is newest, so you get one small note when an update is out. It sends nothing about you or your project. Turn off the instructions with the `freeagentcoder.specialistUpdates` setting.
-- **Photos for documents and pages.** When the agent adds a real image to a deck, document or site, it searches Wikimedia Commons (then Openverse) with a few words describing the picture, downloads a freely licensed one into your project and prints its credit. Only those search words are sent.
+- **Photos for documents and pages.** When the agent adds a real image to a deck, document or site, it asks the project's site for a stock photo (Pexels, Pixabay or Unsplash, searched with the site's keys), then Wikimedia Commons and Openverse, with a few words describing the picture. It downloads a freely licensed one into your project and prints its credit. Only those search words are sent, with the random install id the free trial uses so the site's photo allowance is shared fairly.
 - The **Plans** page asks the project's site whether a paid tier exists, only when you open it.
 - FreeAgentCoder has no account system and no server that holds your work.
 
