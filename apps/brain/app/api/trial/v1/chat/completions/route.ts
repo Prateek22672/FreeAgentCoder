@@ -4,7 +4,7 @@ import { modelFor, plan } from '@/lib/trialPlan';
 import { addressFrom, allowance, charge, installFrom, note, readExtTrialSettings, TOKENS_PER_REQUEST } from '@/lib/extTrial';
 
 export const runtime = 'nodejs';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /**
  * The extension's free trial: an OpenAI-compatible chat endpoint backed by the
@@ -19,6 +19,16 @@ export const maxDuration = 60;
 const MAX_BODY = 2_000_000;
 const MAX_OUTPUT = 8_192;
 const MAX_ATTEMPTS = 6;
+/** Longest wait for a model to start answering before the next key is tried. */
+const START_MS = 60_000;
+/**
+ * Every answer must end inside the function's limit, with a margin to count it.
+ * A strong thinking model (Qwen3.8 Max) can take a minute before its first word
+ * and a few more to finish, which a single 55-second limit used to cut off.
+ */
+const DEADLINE_MS = 285_000;
+/** Too little time left to be worth starting another key. */
+const LAST_TRY_MS = 20_000;
 
 function error(message: string, status: number, code: string): Response {
     return new Response(JSON.stringify({ error: { message, code, type: code } }), { status, headers: { 'content-type': 'application/json' } });
@@ -46,6 +56,7 @@ const retryable = (status: number, text: string) =>
     status === 429 || status === 401 || status === 403 || status === 404 || status === 413 || status >= 500 || /too large|context length|maximum context|too many tokens|rate limit|quota/i.test(text);
 
 export async function POST(request: Request): Promise<Response> {
+    const begun = Date.now();
     const install = installFrom(request);
     if (!install) return error('This endpoint is for the FreeAgentCoder extension’s free trial.', 401, 'invalid_api_key');
     const settings = await readExtTrialSettings();
@@ -80,15 +91,26 @@ export async function POST(request: Request): Promise<Response> {
 
     let last: { status: number; text: string } | undefined;
     for (const target of order.slice(0, MAX_ATTEMPTS)) {
+        const timeLeft = DEADLINE_MS - (Date.now() - begun);
+        if (timeLeft < LAST_TRY_MS) break;
+        // Two clocks: one for the model to start answering (then the next key is tried), one for the whole answer.
+        const clock = new AbortController();
+        const timeout = () => clock.abort(new DOMException('The model took too long', 'TimeoutError'));
+        const startTimer = setTimeout(timeout, Math.min(START_MS, timeLeft));
+        const deadline = setTimeout(timeout, timeLeft);
+        deadline.unref?.();
         let upstream: Response;
         try {
             upstream = await fetch(`${target.baseURL}/chat/completions`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json', authorization: `Bearer ${target.apiKey}`, ...target.headers },
                 body: bodyFor(target, body, tier),
-                signal: AbortSignal.any([request.signal, AbortSignal.timeout(55_000)]),
+                signal: AbortSignal.any([request.signal, clock.signal]),
             });
+            clearTimeout(startTimer);
         } catch {
+            clearTimeout(startTimer);
+            clearTimeout(deadline);
             if (request.signal.aborted) return error('Cancelled.', 499, 'aborted');
             void recordPoolCall(target.id, false);
             void logEvent(`trial:${target.provider}`, 'warn', `${target.provider} could not be reached`);
@@ -97,6 +119,7 @@ export async function POST(request: Request): Promise<Response> {
         }
         if (!upstream.ok || !upstream.body) {
             const detail = (await upstream.text().catch(() => '')).slice(0, 300);
+            clearTimeout(deadline);
             if (retryable(upstream.status, detail)) {
                 void recordPoolCall(target.id, false);
                 if (upstream.status === 429 || /rate limit|quota/i.test(detail)) {
