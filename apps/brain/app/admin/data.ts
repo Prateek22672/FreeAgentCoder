@@ -14,9 +14,9 @@ import { readStats } from '@/lib/stats';
 const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
 
 /** Everything the Overview and the Keys page show, and the actions computed from it. */
-export async function adminData() {
+export async function adminData({ check = true }: { check?: boolean } = {}) {
     // Keys not checked in the last half hour are checked now (a few seconds at most), so health is never stale.
-    await checkPoolKeys().catch(() => undefined);
+    if (check) await checkPoolKeys().catch(() => undefined);
     const [market, stats, score, trialDays, trialSettings, pool, models, events] = await Promise.all([
         safe(marketplaceStats(), undefined),
         readStats(30),

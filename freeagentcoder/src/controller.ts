@@ -17,7 +17,7 @@ import { planFyx, type FyxContext, type FyxPlan } from './fyx/plan';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { LearnedCommands, sharedChore } from './fyx/learned';
 import { classifyTask, FYX_CHOICE, isFollowUp, isValidModelChoice, KEY_PROVIDERS, parseModelChoice, planRoute, providerLabel, providerViews } from './agent/catalog';
-import { ChainBuilder, isAuthFailure, verifyKey, type CallResult, type RoutableKey } from './agent/chain';
+import { ChainBuilder, isAuthFailure, verifyKey, type CallResult, type RoutableKey, startTrialTask } from './agent/chain';
 import { correctionBrief, isCorrection, learnPrompt, LEARN_SYSTEM, parseLessons, rememberCommand } from './agent/correction';
 import { DIFF_SCHEME, DiffDocuments } from './agent/diffDocuments';
 import { mentionBlock, mentionedPaths, rankFiles } from './agent/mentions';
@@ -566,6 +566,7 @@ export class Controller implements vscode.Disposable {
         }
 
         this.turnWatch = { prompt, runs: [], edits: 0 };
+        startTrialTask(crypto.randomUUID());
         const fyxPicked = this.model === FYX_CHOICE;
         let fyxHandover = false;
         if (!test && !explicitCorrection && (fyxPicked || this.fyxEnabled())) {
@@ -1879,10 +1880,12 @@ export class Controller implements vscode.Disposable {
             }
         }
         // No key of their own yet: the free trial, so the first task works straight away.
-        // With keys of their own and a claimed bonus, the trial stays last in line: it carries a task on when every key is spent.
+        // With keys of their own, the trial stays last in line: it carries a task on when every one of their keys is spent,
+        // so a task never stops halfway (the bonus, if claimed, is used there too).
         const trialOn = vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('freeTrial', true) && !this.usage.invalidReason(TRIAL_PROVIDER);
-        if (trialOn && (!result.length || this.context.globalState.get<boolean>(BONUS_CLAIMED))) {
-            result.push({ id: TRIAL_PROVIDER, provider: TRIAL_PROVIDER, label: result.length ? 'FreeAgentCoder bonus' : 'FreeAgentCoder free trial', secret: `fact_${this.trialId()}` });
+        if (trialOn) {
+            const label = !result.length ? 'FreeAgentCoder free trial' : this.context.globalState.get<boolean>(BONUS_CLAIMED) ? 'FreeAgentCoder bonus' : 'FreeAgentCoder free trial (backup)';
+            result.push({ id: TRIAL_PROVIDER, provider: TRIAL_PROVIDER, label, secret: `fact_${this.trialId()}` });
         }
         return result;
     }

@@ -5,6 +5,7 @@ import { signOutAction } from './actions';
 
 const ITEMS = [
     { href: '/admin', label: 'Overview', hint: 'What to do next, and the numbers behind it' },
+    { href: '/admin/ask', label: 'Ask', hint: 'An agent that answers from all the admin data and the project docs' },
     { href: '/admin/keys', label: 'Keys & trial', hint: 'The key pool, photo keys and the free trial' },
     { href: '/admin/system', label: 'System map', hint: 'Every part of the system as a live workflow' },
     { href: '/admin/models', label: 'Models', hint: 'Every role, its models and real results' },

@@ -1,7 +1,7 @@
 import { poolTargets, recordPoolCall, restPoolKey, restSeconds, type PoolTarget } from '@/lib/keypool';
 import { logEvent } from '@/lib/events';
 import { modelFor, plan } from '@/lib/trialPlan';
-import { addressFrom, allowance, charge, installFrom, note, readExtTrialSettings, TOKENS_PER_REQUEST } from '@/lib/extTrial';
+import { addressFrom, allowance, charge, installFrom, note, noteTaskRunning, readExtTrialSettings, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -61,13 +61,15 @@ export async function POST(request: Request): Promise<Response> {
     if (!install) return error('This endpoint is for the FreeAgentCoder extension’s free trial.', 401, 'invalid_api_key');
     const settings = await readExtTrialSettings();
     const address = addressFrom(request);
-    const allowed = await allowance(install, address, settings);
+    const task = taskFrom(request);
+    const allowed = await allowance(install, address, settings, task);
     if (!allowed.ok) {
         void note(allowed.code === 'trial_off' ? 'refused_off' : allowed.code === 'trial_closed' ? 'refused_closed' : 'refused_limit', install);
         // 429 with "per day" in the message: the extension sets the trial aside until tomorrow instead of retrying.
         return error(allowed.reason!, 429, allowed.code!);
     }
 
+    void noteTaskRunning(install, task, !allowed.fromFinish);
     const text = await request.text();
     if (text.length > MAX_BODY) return error('Request too large for the free trial.', 413, 'context_length_exceeded');
     let body: Record<string, unknown>;
@@ -146,9 +148,10 @@ export async function POST(request: Request): Promise<Response> {
             provider: target.provider,
             id: target.id,
             promptTokens: size,
-            left: allowed.fromBonus ? bonusRequests - 1 : allowed.requestsLeft - 1,
-            limit: allowed.fromBonus ? Math.max(1, Math.ceil(settings.bonusTokens / TOKENS_PER_REQUEST)) : allowed.limit,
-            fromBonus: allowed.fromBonus,
+            // While a running task can still finish, the count never reads 0, so the extension does not set the trial aside mid-task.
+            left: (allowed.fromFinish ? 0 : allowed.fromBonus ? bonusRequests : allowed.requestsLeft) + allowed.finishLeft - 1,
+            limit: allowed.fromFinish ? settings.finishRequests : allowed.fromBonus ? Math.max(1, Math.ceil(settings.bonusTokens / TOKENS_PER_REQUEST)) : allowed.limit,
+            from: allowed.fromFinish ? 'finish' : allowed.fromBonus ? 'bonus' : 'allowance',
         });
     }
 
@@ -165,7 +168,7 @@ export async function POST(request: Request): Promise<Response> {
 /** Streams the answer through unchanged, reading the token count on the way, and charges the install when it ends. */
 function relay(
     stream: ReadableStream<Uint8Array>,
-    ctx: { install: string; address: string; provider: string; id: string; promptTokens: number; left: number; limit: number; fromBonus?: boolean },
+    ctx: { install: string; address: string; provider: string; id: string; promptTokens: number; left: number; limit: number; from: 'allowance' | 'bonus' | 'finish' },
 ): Response {
     const decoder = new TextDecoder();
     let tail = '';
@@ -176,7 +179,7 @@ function relay(
         if (settled) return;
         settled = true;
         void recordPoolCall(ctx.id, ok);
-        if (ok) void charge(ctx.install, ctx.address, reported || ctx.promptTokens + Math.ceil(chars / 4), ctx.provider, ctx.fromBonus);
+        if (ok) void charge(ctx.install, ctx.address, reported || ctx.promptTokens + Math.ceil(chars / 4), ctx.provider, ctx.from);
         else void note('failed', ctx.install);
     };
     const counted = stream.pipeThrough(

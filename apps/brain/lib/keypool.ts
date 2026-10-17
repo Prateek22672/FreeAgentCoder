@@ -301,33 +301,40 @@ async function record(id: string, ok: boolean): Promise<void> {
 
 // Shared across the separate module copies Next.js makes for routes and
 // server actions, so a key added on the admin page clears every copy's cache.
-const shared = globalThis as unknown as { __poolCache?: { at: number; entries: RouterEntry[] } };
+const shared = globalThis as unknown as { __poolCache?: { at: number; entries: RouterEntry[]; quick: RouterEntry[] } };
 const CACHE_MS = 60_000;
 
-/** Router entries for every enabled, unbenched pool key. Rebuilt at most once a minute per instance. */
-export async function poolEntries(): Promise<RouterEntry[]> {
+/**
+ * Router entries for every enabled, unbenched pool key. Rebuilt at most once a
+ * minute per instance. `quick` runs a custom provider on its fast model (for
+ * many short steps, such as the admin agent's); built-in providers are the same.
+ */
+export async function poolEntries(speed: 'deep' | 'quick' = 'deep'): Promise<RouterEntry[]> {
     const cached = shared.__poolCache;
-    if (cached && Date.now() - cached.at < CACHE_MS) return cached.entries;
+    if (cached && Date.now() - cached.at < CACHE_MS) return speed === 'quick' ? cached.quick : cached.entries;
     const pool = (await readPool()).filter((k) => k.enabled);
     const benched = await store.getMany(pool.map((k) => `pb:keybench:${k.id}`));
     const entries: RouterEntry[] = [];
+    const quick: RouterEntry[] = [];
     pool.forEach((k, i) => {
         // A key its provider has rejected is not tried on visitors' requests.
         if (benched[i] !== null || k.health?.state === 'invalid') return;
         const preset = presetOf(k);
         const apiKey = decrypt(k.cipher);
         if (!preset || !apiKey) return;
-        entries.push({
+        const entry: RouterEntry = {
             provider: watched(createProvider(preset, { apiKey, maxOutputTokens: outputTokens(preset.id) }), k.id),
             model: preset.defaultModel,
             contextWindow: preset.contextWindow,
             maxRequestTokens: preset.maxRequestTokens,
             prefer: preset.prefer,
             label: `${preset.label} (${k.label})`,
-        });
+        };
+        entries.push(entry);
+        quick.push(k.custom ? { ...entry, model: k.custom.fast } : entry);
     });
-    shared.__poolCache = { at: Date.now(), entries };
-    return entries;
+    shared.__poolCache = { at: Date.now(), entries, quick };
+    return speed === 'quick' ? quick : entries;
 }
 
 /** One pool key, ready for a raw OpenAI-compatible request: what the extension's free trial forwards to. */

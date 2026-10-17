@@ -345,7 +345,7 @@ export function ExtTrial({ settings, days, poolKeys }: { settings: ExtTrialSetti
         ['Requests today', n(served), `${capShare}% of the ${n(settings.dailyCap)} daily cap`],
         ['Tokens today', day ? n(day.tokens) : '0', 'Prompts and replies'],
         ['Hit their limit', day ? n(day.reachedLimit) : '0', 'People today'],
-        ['Turned away', n(refused), day ? `${n(day.refusedClosed)} by the daily cap` : ''],
+        ['Turned away', n(refused), day ? `${n(day.refusedClosed)} by the daily cap · ${n(day.finish)} finished past a limit` : ''],
         ['Last 7 days', n(week.requests), `${n(week.newInstalls)} new people`],
     ];
     const limits: [keyof ExtTrialSettings, string, number, string][] = [
@@ -355,6 +355,7 @@ export function ExtTrial({ settings, days, poolKeys }: { settings: ExtTrialSetti
         ['dailyCap', 'Requests for everyone, a day', settings.dailyCap, 'Keep it under the pool\u2019s free quota'],
         ['bonusTokens', 'Welcome bonus, tokens', settings.bonusTokens, 'One time per install; used when limits or keys run out. 0 turns it off'],
         ['bonusesPerDay', 'Bonuses given out, a day', settings.bonusesPerDay, 'Caps new claims across everyone'],
+        ['finishRequests', 'Requests to finish a task, a day', settings.finishRequests, 'Past every limit, so a running task is not cut off halfway. 0 turns it off'],
     ];
     return (
         <div className="col-span-full grid gap-4">

@@ -75,6 +75,7 @@ export async function saveExtTrialAction(_state: FormState | undefined, form: Fo
         dailyCap: Number(form.get('dailyCap')),
         bonusTokens: Number(form.get('bonusTokens')),
         bonusesPerDay: Number(form.get('bonusesPerDay')),
+        finishRequests: Number(form.get('finishRequests')),
     });
     if (error) return { error };
     revalidatePath('/admin', 'layout');

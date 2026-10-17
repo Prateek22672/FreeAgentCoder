@@ -64,9 +64,14 @@ export default async function AdminPage() {
                         {watches ? <span> · {watches} to watch</span> : null} · free-trial numbers are this site&rsquo;s own; task and model numbers come from installs that share counts
                     </p>
                 </div>
-                <a href="/admin/system" className="rounded-md border border-line px-3 py-1.5 text-[13px] text-muted hover:border-accent hover:text-fg">
-                    Open the live system map →
-                </a>
+                <div className="flex gap-2">
+                    <a href="/admin/ask" className="rounded-md bg-accent px-3 py-1.5 text-[13px] font-semibold text-accent-fg hover:brightness-110">
+                        Ask the data
+                    </a>
+                    <a href="/admin/system" className="rounded-md border border-line px-3 py-1.5 text-[13px] text-muted hover:border-accent hover:text-fg">
+                        Open the live system map →
+                    </a>
+                </div>
             </div>
 
             <section className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">

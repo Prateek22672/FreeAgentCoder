@@ -33,6 +33,11 @@ export interface ExtTrialSettings {
     bonusTokens: number;
     /** Bonuses handed out across everyone per day, so a wave of fresh installs cannot drain the pool. */
     bonusesPerDay: number;
+    /**
+     * Extra requests per install per day that let a task already running finish
+     * after the limits above (and the bonus) run out, so no task stops halfway.
+     */
+    finishRequests: number;
 }
 
 export const DEFAULT_EXT_TRIAL: ExtTrialSettings = {
@@ -44,6 +49,7 @@ export const DEFAULT_EXT_TRIAL: ExtTrialSettings = {
     dailyCap: 975,
     bonusTokens: 300_000,
     bonusesPerDay: 300,
+    finishRequests: 40,
 };
 
 const SETTINGS = 'pb:exttrial:settings';
@@ -74,7 +80,8 @@ export async function writeExtTrialSettings(input: ExtTrialSettings): Promise<st
         !whole(input.dailyCap, 1_000_000) ||
         !whole(input.tokensPerInstall, 100_000_000) ||
         !whole(input.bonusTokens, 10_000_000) ||
-        !whole(input.bonusesPerDay, 100_000)
+        !whole(input.bonusesPerDay, 100_000) ||
+        !whole(input.finishRequests, 10_000)
     ) {
         return 'Each limit must be a whole number, zero or more.';
     }
@@ -86,6 +93,7 @@ export async function writeExtTrialSettings(input: ExtTrialSettings): Promise<st
         dailyCap: Math.round(input.dailyCap),
         bonusTokens: Math.round(input.bonusTokens),
         bonusesPerDay: Math.round(input.bonusesPerDay),
+        finishRequests: Math.round(input.finishRequests),
     };
     await store.put(SETTINGS, JSON.stringify(clean), TEN_YEARS);
     return undefined;
@@ -113,6 +121,35 @@ export interface Allowance {
     /** Served from the welcome bonus: the daily allowance is spent (or the user's own keys are). */
     fromBonus?: boolean;
     bonusLeft?: number;
+    /** Served past every limit so a task already running can finish. */
+    fromFinish?: boolean;
+    /** Requests still available to finish the running task today (0 when no task is running). */
+    finishLeft: number;
+}
+
+/** How long a task id counts as running after its first request. */
+const TASK_TTL = 3 * 60 * 60;
+/** Without a task id (installs before 0.6.2): a request this soon after the last belongs to the same task. */
+const RECENT_TTL = 10 * 60;
+const taskKey = (who: string, task: string) => `pb:exttrial:task:${who}:${hashOf(task).slice(0, 16)}`;
+
+/** The task id the extension sends with each request (0.6.2 and later): a random id per prompt. */
+export function taskFrom(request: Request): string | undefined {
+    const raw = request.headers.get('x-fac-task')?.trim();
+    return raw && /^[A-Za-z0-9-]{8,64}$/.test(raw) ? raw : undefined;
+}
+
+/**
+ * Remembers that a task is running, so it may finish past the limits later.
+ * Only a task that started inside the allowance (or the bonus) is marked; one
+ * that started after everything ran out is refused like any other request.
+ */
+export async function noteTaskRunning(install: string, task: string | undefined, startedInside: boolean): Promise<void> {
+    const who = hashOf(install);
+    await Promise.all([
+        store.put(`pb:exttrial:recent:${who}`, '1', RECENT_TTL),
+        task && startedInside ? store.firstIn(taskKey(who, task), TASK_TTL) : Promise.resolve(false),
+    ]).catch(() => undefined);
 }
 
 const bonusKey = (install: string) => `pb:exttrial:bonus:${hashOf(install)}`;
@@ -151,20 +188,32 @@ export async function claimBonus(install: string, address: string, settings: Ext
 
 const resetNote = 'It resets at 00:00 UTC. Add your own free Gemini or Groq key in Settings → API Keys to keep going now.';
 
-/** Whether this install may make one more request now, without counting it. */
-export async function allowance(install: string, address: string, settings: ExtTrialSettings): Promise<Allowance> {
+/**
+ * Whether this install may make one more request now, without counting it.
+ * In order: the daily allowance, then the welcome bonus, then (for a task that
+ * is already running) the requests that let it finish, so a task never stops
+ * halfway because a limit ran out in the middle of it.
+ */
+export async function allowance(install: string, address: string, settings: ExtTrialSettings, task?: string): Promise<Allowance> {
     const day = today();
-    const [mine, net, all] = await Promise.all([
-        store.counts(`pb:exttrial:i:${day}:${hashOf(install)}`),
+    const who = hashOf(install);
+    const [mine, net, all, [running, recent]] = await Promise.all([
+        store.counts(`pb:exttrial:i:${day}:${who}`),
         store.counts(`pb:exttrial:a:${day}:${address}`),
         store.counts(`pb:exttrial:day:${day}`),
+        store.getMany([task ? taskKey(who, task) : `pb:exttrial:none:${who}`, `pb:exttrial:recent:${who}`]),
     ]);
     const requestsLeft = Math.max(0, settings.requestsPerInstall - (mine.r ?? 0));
     const tokensLeft = Math.max(0, settings.tokensPerInstall - (mine.t ?? 0));
-    const base = { requestsLeft, tokensLeft, limit: settings.requestsPerInstall };
-    if (!settings.enabled) return { ...base, ok: false, code: 'trial_off', reason: 'The FreeAgentCoder free trial is switched off. Add your own free key in Settings → API Keys.' };
+    // A task is running when its id was seen inside the allowance; without an id, when the last request was minutes ago.
+    const inTask = task ? running !== null : recent !== null;
+    const finishLeft = inTask ? Math.max(0, settings.finishRequests - (mine.f ?? 0)) : 0;
+    const base = { requestsLeft, tokensLeft, limit: settings.requestsPerInstall, finishLeft };
+    const finish = (): Allowance | undefined => (finishLeft > 0 ? { ...base, ok: true, fromFinish: true } : undefined);
+    const spentToo = inTask ? ' The extra requests that let a running task finish are used up too.' : '';
+    if (!settings.enabled) return { ...base, finishLeft: 0, ok: false, code: 'trial_off', reason: 'The FreeAgentCoder free trial is switched off. Add your own free key in Settings → API Keys.' };
     if ((all.requests ?? 0) >= settings.dailyCap) {
-        return { ...base, ok: false, code: 'trial_closed', reason: `FreeAgentCoder free trial: the shared allowance per day is used up for everyone today. ${resetNote}` };
+        return finish() ?? { ...base, ok: false, code: 'trial_closed', reason: `FreeAgentCoder free trial: the shared allowance per day is used up for everyone today.${spentToo} ${resetNote}` };
     }
     // The daily allowance is spent (or this install has its own keys and they are): the welcome bonus carries on.
     if (requestsLeft <= 0 || tokensLeft <= 0 || (net.r ?? 0) >= settings.requestsPerAddress) {
@@ -172,25 +221,24 @@ export async function allowance(install: string, address: string, settings: ExtT
         if (bonus > 0) return { ...base, ok: true, fromBonus: true, bonusLeft: bonus };
     }
     if (requestsLeft <= 0 || tokensLeft <= 0) {
-        return { ...base, ok: false, code: 'trial_daily_limit', reason: `FreeAgentCoder free trial: today's allowance per day is used up. ${resetNote}` };
+        return finish() ?? { ...base, ok: false, code: 'trial_daily_limit', reason: `FreeAgentCoder free trial: today's allowance per day is used up.${spentToo} ${resetNote}` };
     }
     if ((net.r ?? 0) >= settings.requestsPerAddress) {
-        return { ...base, ok: false, code: 'trial_daily_limit', reason: `FreeAgentCoder free trial: this network has used today's allowance per day. ${resetNote}` };
-    }
-    if ((all.requests ?? 0) >= settings.dailyCap) {
-        return { ...base, ok: false, code: 'trial_closed', reason: `FreeAgentCoder free trial: the shared allowance per day is used up for everyone today. ${resetNote}` };
+        return finish() ?? { ...base, ok: false, code: 'trial_daily_limit', reason: `FreeAgentCoder free trial: this network has used today's allowance per day.${spentToo} ${resetNote}` };
     }
     return { ...base, ok: true };
 }
 
 /** Counts one answered request against the install, the address and the day. */
-export async function charge(install: string, address: string, tokens: number, provider: string, fromBonus = false): Promise<void> {
+export async function charge(install: string, address: string, tokens: number, provider: string, from: 'allowance' | 'bonus' | 'finish' = 'allowance'): Promise<void> {
     const day = today();
     const who = hashOf(install);
     await Promise.all([
-        fromBonus
+        from === 'bonus'
             ? store.addCounts(bonusKey(install), { used: tokens }, BONUS_TTL).then(() => store.addCounts(`pb:exttrial:day:${day}`, { bonusTokens: tokens }, DAY_TTL))
-            : store.addCounts(`pb:exttrial:i:${day}:${who}`, { r: 1, t: tokens }, ONE_DAY),
+            : from === 'finish'
+              ? store.addCounts(`pb:exttrial:i:${day}:${who}`, { f: 1, t: tokens }, ONE_DAY).then(() => store.addCounts(`pb:exttrial:day:${day}`, { finish: 1 }, DAY_TTL))
+              : store.addCounts(`pb:exttrial:i:${day}:${who}`, { r: 1, t: tokens }, ONE_DAY),
         store.addCounts(`pb:exttrial:a:${day}:${address}`, { r: 1 }, ONE_DAY),
         store.addCounts(`pb:exttrial:day:${day}`, { requests: 1, tokens, [`p:${provider}`]: 1 }, DAY_TTL),
         store.addMember(`pb:exttrial:users:${day}`, who, DAY_TTL),
@@ -219,6 +267,8 @@ export interface ExtTrialDay {
     /** Welcome bonuses claimed, and tokens spent from bonuses, that day. */
     bonuses: number;
     bonusTokens: number;
+    /** Requests served past the limits so a running task could finish. */
+    finish: number;
     providers: Record<string, number>;
 }
 
@@ -247,6 +297,7 @@ export async function extTrialStats(days = 7): Promise<ExtTrialDay[]> {
             failed: counts.failed ?? 0,
             bonuses: counts.bonuses ?? 0,
             bonusTokens: counts.bonusTokens ?? 0,
+            finish: counts.finish ?? 0,
             providers,
         });
     }

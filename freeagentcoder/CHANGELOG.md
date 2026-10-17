@@ -13,6 +13,8 @@
 - **Understands what you mean.** A quick first look works out what you are asking for and what you expect to get (a deck, a document, a running app) before the agent starts. A request to make something is never answered with "done, the same way as last time": Fyx only learns real chores.
 - **Nothing extra in your folder.** Only what you asked for goes where you asked: pictures are kept under `.freeagentcoder/images/` and report build scripts under `.freeagentcoder/scripts/`. A python-pptx script is refused unless you asked for a script.
 - **Apps that really run.** SDKs FreeAgentCoder installed are used first, one server runs on one port, and the agent stops after three failed starts instead of looping. The link is given only once the app answers, with an **Open ↗** button beside it, and the preview appears by itself when a slow app (Flutter) is ready.
+- **A task is never cut off halfway by the free trial's limit.** When the daily allowance runs out in the middle of a task, that task carries on until it is finished; the limit applies from the next task.
+- **The free trial backs up your own keys.** With keys of your own, the trial now waits at the end of the line for everyone, so a task carries on when every one of your keys is out for the moment.
 - **Done means done.** Checks count only if they ran after the last change, and a reply that claims success with nothing to show for it is sent back.
 - **Fewer tokens for decks.** A deck task gets only the six tools it needs and fetches every picture in one call.
 - **Word documents read completely.** Numbered lists keep their numbers (1., 2., a., iv.), links keep their address, pictures and charts are named with their description, and page headers, footers and comments are included.

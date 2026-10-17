@@ -147,6 +147,7 @@ export class ChainBuilder {
             id: TRIAL_PROVIDER,
             baseURL: TRIAL_URL,
             apiKey: key.secret,
+            headers: trialTask,
             thoughtSignatures: true,
             reasoningEffort: true,
             supportsImages: false,
@@ -160,6 +161,19 @@ export class ChainBuilder {
             label: key.label,
         };
     }
+}
+
+/**
+ * Sent with every free-trial request: the id of the task it belongs to, so the
+ * server lets a task that started inside the daily allowance finish when the
+ * allowance runs out halfway. One object, read on every request (the provider
+ * copies its headers each time), so a new task needs no new provider.
+ */
+const trialTask: Record<string, string> = {};
+
+/** Starts a new task for the free trial's purposes: each prompt is one task. */
+export function startTrialTask(id: string): void {
+    trialTask['x-fac-task'] = id;
 }
 
 export function isAuthFailure(error: ProviderError): boolean {

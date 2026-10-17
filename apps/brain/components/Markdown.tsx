@@ -80,6 +80,40 @@ export function Markdown({ text, known, onOpen }: { text: string; known: Set<str
             i++;
             continue;
         }
+        if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1] ?? '')) {
+            const cells = (row: string) => row.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+            const head = cells(line);
+            const rows: string[][] = [];
+            i += 2;
+            while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i] ?? '')) rows.push(cells(lines[i++] ?? ''));
+            blocks.push(
+                <div key={key++} className="scroll-thin my-3 overflow-x-auto rounded-md border border-line">
+                    <table className="w-full text-[13px] tabular-nums">
+                        <thead className="bg-panel-2 text-left text-muted">
+                            <tr>
+                                {head.map((cell, n) => (
+                                    <th key={n} className="px-2.5 py-1.5 font-medium">
+                                        {inline(cell, known, onOpen, `th${key}-${n}`)}
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {rows.map((row, r) => (
+                                <tr key={r} className="border-t border-line">
+                                    {row.map((cell, n) => (
+                                        <td key={n} className="px-2.5 py-1.5 align-top">
+                                            {inline(cell, known, onOpen, `td${key}-${r}-${n}`)}
+                                        </td>
+                                    ))}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>,
+            );
+            continue;
+        }
         if (/^\s*([-*]|\d+\.)\s+/.test(line)) {
             const ordered = /^\s*\d+\./.test(line);
             const items: string[] = [];
@@ -102,7 +136,7 @@ export function Markdown({ text, known, onOpen }: { text: string; known: Set<str
             continue;
         }
         const paragraph: string[] = [];
-        while (i < lines.length && (lines[i] ?? '').trim() && !/^(```|#{1,4}\s|\s*([-*]|\d+\.)\s)/.test(lines[i] ?? '')) paragraph.push(lines[i++] ?? '');
+        while (i < lines.length && (lines[i] ?? '').trim() && !/^(```|#{1,4}\s|\s*([-*]|\d+\.)\s|\s*\|.*\|\s*$)/.test(lines[i] ?? '')) paragraph.push(lines[i++] ?? '');
         blocks.push(
             <p key={key++} className="my-2 leading-relaxed">
                 {paragraph.map((part, n) => (
