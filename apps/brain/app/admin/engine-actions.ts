@@ -23,7 +23,7 @@ export async function addKeyAction(_state: FormState | undefined, form: FormData
         first: form.get('customFirst') === 'on',
     });
     if ('error' in result) return { error: result.error };
-    revalidatePath('/admin');
+    revalidatePath('/admin', 'layout');
     return { saved: true };
 }
 
@@ -34,19 +34,19 @@ export async function checkKeysAction(form: FormData): Promise<void> {
     // Test sends one real request per key, to prove it answers and to read its limits; Validate only asks
     // whether the provider accepts the key (free: no tokens and no request against the allowance).
     await checkPoolKeys(id ? [id] : (await listPool()).map((k) => k.id), 0, form.get('mode') !== 'validate');
-    revalidatePath('/admin');
+    revalidatePath('/admin', 'layout');
 }
 
 export async function toggleKeyAction(form: FormData): Promise<void> {
     if (!(await isSignedIn())) return;
     await setPoolKeyEnabled(String(form.get('id') ?? ''), form.get('enabled') === 'true');
-    revalidatePath('/admin');
+    revalidatePath('/admin', 'layout');
 }
 
 export async function removeKeyAction(form: FormData): Promise<void> {
     if (!(await isSignedIn())) return;
     await removePoolKey(String(form.get('id') ?? ''));
-    revalidatePath('/admin');
+    revalidatePath('/admin', 'layout');
 }
 
 export async function saveSpecialistsAction(_state: FormState | undefined, form: FormData): Promise<FormState> {
@@ -61,7 +61,7 @@ export async function saveSpecialistsAction(_state: FormState | undefined, form:
     }
     const error = await writeSpecialists(settings);
     if (error) return { error };
-    revalidatePath('/admin');
+    revalidatePath('/admin', 'layout');
     return { saved: true };
 }
 
@@ -77,6 +77,6 @@ export async function saveExtTrialAction(_state: FormState | undefined, form: Fo
         bonusesPerDay: Number(form.get('bonusesPerDay')),
     });
     if (error) return { error };
-    revalidatePath('/admin');
+    revalidatePath('/admin', 'layout');
     return { saved: true };
 }

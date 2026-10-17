@@ -1,359 +1,265 @@
 import type { Metadata } from 'next';
 import { adminPassword, isSignedIn } from '@/lib/admin';
-import { configuredProviders, providerLabel } from '@/lib/ai';
+import { providerLabel } from '@/lib/ai';
+import { forecast, PROVIDER_NAMES, usable } from '@/lib/insights';
 import { readKeyLinks } from '@/lib/keylinks';
-import { readPlans } from '@/lib/plans';
-import { checkPoolKeys, listPool, POOL_PROVIDERS } from '@/lib/keypool';
-import { readSpecialists, SPECIALIST_INFO } from '@/lib/specialists';
-import { kvConfigured, settingsNeedStore, storeName } from '@/lib/kv';
-import { marketplaceStats } from '@/lib/marketplace';
-import { readStats, type Stats } from '@/lib/stats';
-import { trialUsage } from '@/lib/trial';
-import { signOutAction } from './actions';
+import { kvConfigured } from '@/lib/kv';
+import { REGULAR_DAYS } from '@/lib/score';
+import { BarList, Card, colorFor, Donut, Funnel, Kpi, Lines, Meter, StackedBars } from './charts';
+import { adminData } from './data';
+import { InsightList } from './insight-list';
 import { Login } from './login';
-import { PlansForm } from './plans-form';
-import { ExtTrial, KeyPool, SpecialistsForm } from './engine-forms';
-import { extTrialStats, readExtTrialSettings } from '@/lib/extTrial';
-import { readScore, REGULAR_DAYS } from '@/lib/score';
 
 export const metadata: Metadata = { title: 'Admin', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
+const PHOTOS = new Set(['pexels', 'pixabay', 'unsplash']);
+const n = (value: number) => Math.round(value).toLocaleString('en-US');
+const sum = (values: number[]) => values.reduce((s, v) => s + v, 0);
+/** Change from `before` to `now` as a fraction, or null when there is nothing to compare with. */
+const change = (now: number, before: number) => (before > 0 ? (now - before) / before : null);
+const name = (provider: string) => PROVIDER_NAMES[provider] ?? providerLabel(provider);
+
 /**
- * The numbers behind the product, in one page: how many people use the
- * extension, how many keys they have and from which providers, what stops
- * their tasks, and whether this site's own keys are close to their limits.
- *
- * Asks for ADMIN_PASSWORD and remembers the answer in a signed cookie.
- * Everything shown is a count: no code, no prompts, no keys.
+ * The admin Overview: what to do next (computed from the real numbers), the
+ * headline figures with their trend, and the charts behind them. Everything
+ * shown is a count: no code, no prompts, no keys.
  */
 export default async function AdminPage() {
     if (!(await isSignedIn())) {
         return (
-            <Shell>
+            <main className="mx-auto w-full max-w-5xl px-4 py-10">
                 <Login configured={!!adminPassword()} />
-            </Shell>
+            </main>
         );
     }
 
-    // Keys not checked in the last half hour are checked with their providers
-    // now (a few seconds at most), so the health column is never stale.
-    await checkPoolKeys().catch(() => undefined);
-    const [market, stats, keyLinks, plans, pool, specialists, extTrial, extTrialDays, score] = await Promise.all([
-        marketplaceStats(),
-        readStats(),
-        readKeyLinks(),
-        readPlans(),
-        listPool(),
-        readSpecialists(),
-        readExtTrialSettings(),
-        extTrialStats(7),
-        readScore(30),
-    ]);
-    const trial = trialUsage();
-    const ownKeys = configuredProviders();
-    const reporting = stats.active.month;
-    const share = market?.installs ? Math.round((reporting / market.installs) * 100) : 0;
+    const [{ market, stats, score, trialDays, trialSettings, pool, models, actions }, keyLinks] = await Promise.all([adminData(), readKeyLinks()]);
+    const oldestFirst = [...trialDays].reverse();
+    const days = oldestFirst.map((d) => d.day);
+    const today = trialDays[0];
+    const f = forecast(trialDays);
+    const tasks = stats.daily;
+    const tasks7 = sum(tasks.slice(-7).map((d) => d.tasks));
+    const tasksPrev7 = sum(tasks.slice(0, 7).map((d) => d.tasks));
+    const done14 = sum(tasks.map((d) => d.done));
+    const ended14 = done14 + sum(tasks.map((d) => d.failed));
+    const success = ended14 ? Math.round((done14 / ended14) * 100) : null;
+    const modelKeys = pool.filter((k) => !PHOTOS.has(k.provider));
+    const ready = modelKeys.filter((k) => usable({ ...k, state: k.health?.state, okToday: 0, failedToday: 0 }) && !k.resting);
+    const photoKeys = pool.filter((k) => PHOTOS.has(k.provider) && k.enabled && k.health?.state !== 'invalid');
+    const providerTotals = new Map<string, number>();
+    for (const d of trialDays) for (const [p, v] of Object.entries(d.providers)) providerTotals.set(p, (providerTotals.get(p) ?? 0) + v);
+    const providers = [...providerTotals].sort((a, b) => b[1] - a[1]).map(([p]) => p);
+    const acts = actions.filter((a) => a.severity === 'act').length;
+    const watches = actions.filter((a) => a.severity === 'watch').length;
 
     return (
-        <Shell>
-            <div className="flex items-start justify-between gap-4">
-                <h1 className="text-2xl font-semibold tracking-tight">FreeAgentCoder</h1>
-                <a href="/admin/system" className="ml-auto mr-3 rounded-md border border-accent px-3 py-1.5 text-[13px] text-fg hover:bg-accent/10">
-                    System
+        <main className="mx-auto w-full max-w-350 px-4 pb-16 pt-6 text-fg">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+                    <p className="mt-1 text-[13.5px] text-muted">
+                        {acts ? <span className="font-medium text-bad">{acts} to act on</span> : <span className="font-medium text-ok">Nothing urgent</span>}
+                        {watches ? <span> · {watches} to watch</span> : null} · free-trial numbers are this site&rsquo;s own; task and model numbers come from installs that share counts
+                    </p>
+                </div>
+                <a href="/admin/system" className="rounded-md border border-line px-3 py-1.5 text-[13px] text-muted hover:border-accent hover:text-fg">
+                    Open the live system map →
                 </a>
-                <a href="/admin/models" className="mr-3 rounded-md border border-accent px-3 py-1.5 text-[13px] text-fg hover:bg-accent/10">
-                    Models
-                </a>
-                <a href="/admin/learning" className="mr-3 rounded-md border border-line px-3 py-1.5 text-[13px] text-muted hover:border-accent hover:text-fg">
-                    Learning
-                </a>
-                <a href="/admin/references" className="mr-3 rounded-md border border-line px-3 py-1.5 text-[13px] text-muted hover:border-accent hover:text-fg">
-                    References
-                </a>
-                <a href="/admin/roadmap" className="mr-3 rounded-md border border-line px-3 py-1.5 text-[13px] text-muted hover:border-accent hover:text-fg">
-                    Roadmap
-                </a>
-                <a href="/admin/lab" className="mr-3 rounded-md border border-line px-3 py-1.5 text-[13px] text-muted hover:border-accent hover:text-fg">
-                    Test lab
-                </a>
-                <form action={signOutAction}>
-                    <button type="submit" className="rounded-md border border-line px-3 py-1.5 text-[13px] text-muted hover:border-accent hover:text-fg">
-                        Sign out
-                    </button>
-                </form>
             </div>
-            <p className="mt-1 text-sm text-muted">
-                Marketplace numbers cover everyone. The rest comes only from installs whose owner agreed to send anonymous counts
-                {reporting > 0 && market?.installs ? `, about ${share}% of them` : ''}
-                {reporting === 0 ? ' — none yet, which is expected until a version with counting in it is published.' : '.'}
-            </p>
 
-            <Section title="People">
-                <Stat label="Installs" value={market ? format(market.installs) : '—'} hint="Marketplace, all time" />
-                <Stat label="Downloads" value={market ? format(market.downloads) : '—'} hint="Installs plus updates" />
-                <Stat label="Rating" value={market?.ratings ? `${market.rating.toFixed(1)}★` : '—'} hint={market ? `${format(market.ratings)} ratings` : ''} />
-                <Stat label="Active, 30 days" value={format(stats.active.month)} hint="Installs that reported" />
-                <Stat label="Active, 7 days" value={format(stats.active.week)} />
-                <Stat label="Active today" value={format(stats.active.today)} />
-            </Section>
-
-            <Section title="Did they get as far as a key?">
-                <Stat label="Key links clicked" value={format(keyLinks.total)} hint="Last 30 days" />
-                <Stat label="From the extension" value={format(keyLinks.fromExtension)} hint="People setting up" />
-                <Stat label="From the website" value={format(keyLinks.fromWeb)} />
-                {keyLinks.byProvider.map((row) => (
-                    <Stat key={row.provider} label={providerLabel(row.provider)} value={format(row.clicks)} />
-                ))}
-                {keyLinks.total === 0 ? <Empty>Nobody has clicked a key link yet, or the version with these links is not published.</Empty> : null}
-            </Section>
-
-            <Section title="Keys people have">
-                {stats.keyHistogram.length ? (
-                    <div className="col-span-full grid gap-2">
-                        {stats.keyHistogram.map((row) => (
-                            <Bar
-                                key={row.keys}
-                                label={`${row.keys} ${row.keys === 1 ? 'key' : 'keys'}`}
-                                value={row.installs}
-                                total={stats.reportingInstalls}
-                                suffix={`${row.installs} ${row.installs === 1 ? 'install' : 'installs'}`}
-                            />
-                        ))}
-                    </div>
-                ) : (
-                    <Empty>No reports yet.</Empty>
-                )}
-            </Section>
-
-            <Section title="Providers people use">
-                {stats.providers.length ? (
-                    <div className="col-span-full grid gap-2">
-                        {stats.providers.map((row) => (
-                            <Bar key={row.provider} label={providerLabel(row.provider)} value={row.installs} total={stats.reportingInstalls} suffix={`${row.installs}`} />
-                        ))}
-                    </div>
-                ) : (
-                    <Empty>No reports yet.</Empty>
-                )}
-            </Section>
-
-            <Section title="What stops tasks">
-                {stats.failures.length ? (
-                    <div className="col-span-full grid gap-2">
-                        {stats.failures.map((row) => (
-                            <Bar key={row.cause} label={row.cause} value={row.times} total={stats.failures[0]?.times ?? 1} suffix={`${format(row.times)} times`} />
-                        ))}
-                    </div>
-                ) : (
-                    <Empty>Nothing reported in the last 30 days.</Empty>
-                )}
-            </Section>
-
-            <Section title="Tasks, last 30 days">
-                <Stat label="Tasks" value={format(stats.totals.tasks ?? 0)} />
-                <Stat label="Finished" value={format(stats.totals.done ?? 0)} hint={percent(stats.totals.done, stats.totals.tasks)} />
-                <Stat label="Failed" value={format(stats.totals.failed ?? 0)} hint={percent(stats.totals.failed, stats.totals.tasks)} />
-                <Stat label="Stopped by hand" value={format(stats.totals.stopped ?? 0)} />
-                <Stat label="Images read locally" value={format(stats.totals.readLocally ?? 0)} hint="No API request" />
-                <Stat label="Images sent to a model" value={format(stats.totals.readByModel ?? 0)} />
-            </Section>
-
-            <section className="mt-8 rounded-lg border border-line bg-panel p-4">
-                <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">How the engine runs</h2>
-                <ol className="grid gap-2 text-[13.5px] leading-relaxed text-muted">
-                    <li>
-                        <span className="text-fg">In the extension:</span> each task is classified — quick or complex — then matched to a specialist (the method)
-                        and a playbook for its stack (the checks). It runs on the user&rsquo;s own keys, moving to the next key when one hits a limit.
-                        {' '}
-                        {SPECIALIST_INFO.filter((i) => specialists[i.id].enabled).length} of {SPECIALIST_INFO.length} specialists are on
-                        {SPECIALIST_INFO.some((i) => specialists[i.id].model) ? `; preferred models set for ${SPECIALIST_INFO.filter((i) => specialists[i.id].model).map((i) => i.name).join(', ')}` : ''}.
-                    </li>
-                    <li>
-                        <span className="text-fg">On this site:</span> Ask and Fyxable use the visitor&rsquo;s own key when they have one; otherwise a free
-                        request, tried in this order —{' '}
-                        {pool.filter((k) => k.enabled && !k.benched).length || configuredProviders().length
-                            ? [
-                                  ...pool.filter((k) => k.enabled && !k.benched).map((k) => `${k.label} (pool)`),
-                                  ...configuredProviders().map((p) => `${providerLabel(p)} (environment)`),
-                              ].join(' → ')
-                            : 'no keys yet, so the free trial is off'}
-                        .
-                    </li>
-                    <li>
-                        <span className="text-fg">Running code:</span> never on this server. Run and Fyxable boot a Node runtime inside the visitor&rsquo;s own
-                        browser tab.
-                    </li>
-                </ol>
+            <section className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+                <Kpi label="Installs" value={market ? n(market.installs) : '—'} hint={market ? `${n(market.downloads)} downloads${market.ratings ? ` · ${market.rating.toFixed(1)}★` : ''}` : 'Marketplace not reachable'} />
+                <Kpi label="Active this week" value={n(stats.active.week)} hint={`${n(stats.active.today)} today · ${n(stats.active.month)} in 30 days`} />
+                <Kpi label="Tasks, 7 days" value={n(tasks7)} delta={change(tasks7, tasksPrev7)} hint={success === null ? 'No finished tasks yet' : `${success}% finished (14 days)`} trend={tasks.map((d) => d.tasks)} tone={success !== null && success < 70 ? 'bad' : undefined} />
+                <Kpi label="Quality score" value={score.score === null ? '—' : String(score.score)} hint={score.early ? 'Early: under 50 tasks' : `${n(score.tasks)} tasks · ${n(score.regularUsers)} regular users`} trend={score.trend.map((d) => d.score)} />
+                <Kpi label="Trial users today" value={n(today?.installs ?? 0)} delta={f.newInstallsLastWeek ? change(f.newInstallsThisWeek, f.newInstallsLastWeek) : null} hint={`${n(f.newInstallsThisWeek)} new this week`} trend={oldestFirst.map((d) => d.installs)} />
+                <Kpi
+                    label="Trial requests today"
+                    value={n(today?.requests ?? 0)}
+                    delta={f.growth}
+                    hint={`${trialSettings.dailyCap ? Math.round(((today?.requests ?? 0) / trialSettings.dailyCap) * 100) : 0}% of the ${n(trialSettings.dailyCap)} cap`}
+                    trend={oldestFirst.map((d) => d.requests)}
+                    tone={(today?.refusedClosed ?? 0) > 0 ? 'bad' : undefined}
+                />
             </section>
 
-            <section className="mt-8">
-                <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">Quality score — from regular users, last 30 days</h2>
-                <div className="grid gap-3 rounded-lg border border-line bg-panel p-4 md:grid-cols-[auto_1fr] md:items-center md:gap-8">
-                    <div>
-                        <div className="text-5xl font-semibold tabular-nums">{score.score ?? '—'}</div>
-                        <div className="mt-1 text-[12px] text-muted">out of 100{score.early ? ' · early: under 50 tasks, so it will move' : ''}</div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                        {score.parts.map((p) => (
-                            <div key={p.name} className="rounded-md border border-line p-3">
-                                <div className="text-[11px] uppercase tracking-wide text-muted">
-                                    {p.name} · {p.weight}%
+            <section className="mt-4 grid gap-4 lg:grid-cols-[1.7fr_1fr]">
+                <Card title="What to do next" subtitle="Worked out from the numbers below: fix the red ones first.">
+                    <InsightList items={actions} />
+                </Card>
+                <div className="grid content-start gap-4">
+                    <Card title="Capacity today" subtitle="The free trial against its limits.">
+                        <div className="grid gap-4">
+                            <Meter label="Requests for everyone" value={today?.requests ?? 0} max={trialSettings.dailyCap} detail={today?.refusedClosed ? `${n(today.refusedClosed)} turned away by the cap today` : undefined} />
+                            <Meter label="Model keys ready" value={ready.length} max={Math.max(1, modelKeys.length)} detail={`${n(modelKeys.length - ready.length)} resting, benched, off or invalid`} />
+                            <div className="grid grid-cols-2 gap-2 text-[12.5px]">
+                                <div className="rounded-lg border border-line bg-bg/40 p-2.5">
+                                    <div className="text-muted">Requests a day</div>
+                                    <div className="text-lg font-semibold tabular-nums">{n(f.thisWeek)}</div>
+                                    <div className="text-[11.5px] text-faint">7-day average</div>
                                 </div>
-                                <div className="mt-1 text-xl font-semibold tabular-nums">{p.value === null ? '—' : `${p.value}`}</div>
-                                <div className="mt-0.5 text-[11px] text-muted">{p.detail}</div>
+                                <div className="rounded-lg border border-line bg-bg/40 p-2.5">
+                                    <div className="text-muted">In two weeks</div>
+                                    <div className={`text-lg font-semibold tabular-nums ${f.inTwoWeeks > trialSettings.dailyCap ? 'text-bad' : ''}`}>{n(f.inTwoWeeks)}</div>
+                                    <div className="text-[11.5px] text-faint">{f.growth === null ? 'Not enough history' : `At ${f.growth >= 0 ? '+' : ''}${Math.round(f.growth * 100)}% a week`}</div>
+                                </div>
+                            </div>
+                            <p className="text-[12px] text-muted">
+                                Photo keys: {photoKeys.length ? photoKeys.map((k) => name(k.provider)).join(', ') : <span className="text-bad">none</span>} · Tokens today:{' '}
+                                <span className="tabular-nums text-fg">{n(today?.tokens ?? 0)}</span>
+                            </p>
+                        </div>
+                    </Card>
+                    <Card title="From install to regular user" subtitle={`Where people drop off. Active means it shared counts in the last 30 days; regular means seen on ${REGULAR_DAYS}+ days.`}>
+                        <Funnel
+                            steps={[
+                                { label: 'Installed', value: market?.installs ?? 0, hint: 'Marketplace, all time' },
+                                { label: 'Active, 30 days', value: stats.active.month, hint: 'Installs that shared counts in the last 30 days' },
+                                { label: 'Regular users', value: score.regularUsers, hint: `Seen on ${REGULAR_DAYS} or more days` },
+                            ]}
+                        />
+                        <p className="mt-3 text-[12px] text-muted">
+                            Active this week <span className="tabular-nums text-fg">{n(stats.active.week)}</span> · today <span className="tabular-nums text-fg">{n(stats.active.today)}</span>
+                        </p>
+                    </Card>
+                </div>
+            </section>
+
+            <section className="mt-4 grid gap-4 lg:grid-cols-[1.7fr_1fr]">
+                <Card title="Free trial: answers a day, by provider" subtitle="Last 14 days. Hover a bar for the split.">
+                    <StackedBars labels={days} series={providers.map((p, i) => ({ name: name(p), color: colorFor(p, i), values: oldestFirst.map((d) => d.providers[p] ?? 0) }))} empty="No free-trial requests in the last 14 days." />
+                </Card>
+                <Card title="Where the answers came from" subtitle="Share of free-trial answers per provider, 14 days.">
+                    <Donut parts={providers.map((p, i) => ({ name: name(p), value: providerTotals.get(p) ?? 0, color: colorFor(p, i) }))} empty="No answers yet." />
+                </Card>
+            </section>
+
+            <section className="mt-4 grid gap-4 lg:grid-cols-2">
+                <Card title="Tasks a day" subtitle="Finished and failed, last 14 days, from installs that share counts.">
+                    <StackedBars
+                        labels={tasks.map((d) => d.day)}
+                        series={[
+                            { name: 'Finished', color: 'var(--ok)', values: tasks.map((d) => d.done) },
+                            { name: 'Failed', color: 'var(--bad)', values: tasks.map((d) => d.failed) },
+                            { name: 'Other', color: 'var(--faint)', values: tasks.map((d) => Math.max(0, d.tasks - d.done - d.failed)) },
+                        ]}
+                        empty="No task counts yet."
+                    />
+                </Card>
+                <Card title="Free-trial people a day" subtitle="Everyone who used the trial, and how many were new, last 14 days.">
+                    <Lines
+                        labels={days}
+                        series={[
+                            { name: 'People', color: 'var(--accent)', values: oldestFirst.map((d) => d.installs) },
+                            { name: 'New', color: '#22d3ee', values: oldestFirst.map((d) => d.newInstalls) },
+                            { name: 'Hit their limit', color: 'var(--warn)', values: oldestFirst.map((d) => d.reachedLimit) },
+                        ]}
+                        empty="No one has used the trial yet."
+                    />
+                </Card>
+            </section>
+
+            <section className="mt-4 grid gap-4 lg:grid-cols-3">
+                <Card title="Quality score" subtitle="Per day, last 14 days (gaps: no tasks).">
+                    <Lines labels={score.trend.map((d) => d.day)} series={[{ name: 'Score', color: 'var(--accent)', values: score.trend.map((d) => d.score) }]} max={100} empty="No scored tasks yet." />
+                    {score.parts.length ? (
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                            {score.parts.map((p) => (
+                                <div key={p.name} className="rounded-lg border border-line bg-bg/40 p-2" title={p.detail}>
+                                    <div className="text-[11px] text-muted">
+                                        {p.name} · {p.weight}%
+                                    </div>
+                                    <div className="text-[15px] font-semibold tabular-nums">{p.value ?? '—'}</div>
+                                </div>
+                            ))}
+                        </div>
+                    ) : null}
+                </Card>
+                <Card title="What stops tasks" subtitle="Reported causes, 30 days.">
+                    <BarList rows={stats.failures.slice(0, 8).map((x) => ({ label: x.cause, value: x.times, color: 'var(--bad)' }))} empty="Nothing reported." />
+                </Card>
+                <Card title="Models by real results" subtitle="Share of tasks finished, 14 days (20+ tasks is reliable).">
+                    <ul className="grid gap-1.5 text-[12.5px]">
+                        {[...models]
+                            .sort((a, b) => b.tasks - a.tasks)
+                            .slice(0, 8)
+                            .map((m) => {
+                                const share = m.tasks ? m.completed / m.tasks : 0;
+                                return (
+                                    <li key={`${m.tier}-${m.provider}-${m.model}`} className="flex items-center gap-2" title={`${m.provider}:${m.model}, ${m.tier}: ${m.completed} of ${m.tasks}`}>
+                                        <span className="w-40 shrink-0 truncate text-fg">{m.model}</span>
+                                        <span className="w-9 shrink-0 text-[11px] text-faint">{m.tier}</span>
+                                        <span className="h-2 flex-1 overflow-hidden rounded-full bg-panel-2">
+                                            <span className="block h-full rounded-full" style={{ width: `${Math.max(3, share * 100)}%`, background: share >= 0.8 ? 'var(--ok)' : share >= 0.6 ? 'var(--warn)' : 'var(--bad)' }} />
+                                        </span>
+                                        <span className="w-16 shrink-0 text-right tabular-nums text-muted">
+                                            {Math.round(share * 100)}% · {m.tasks}
+                                        </span>
+                                    </li>
+                                );
+                            })}
+                        {!models.length ? <li className="text-faint">No outcomes yet.</li> : null}
+                    </ul>
+                    <a href="/admin/models" className="mt-3 inline-block text-[12px] text-accent hover:underline">
+                        Every role and its models →
+                    </a>
+                </Card>
+            </section>
+
+            <section className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <Card title="Keys people have" subtitle={`${n(stats.reportingInstalls)} installs reporting.`}>
+                    <BarList rows={stats.keyHistogram.map((r) => ({ label: `${r.keys} ${r.keys === 1 ? 'key' : 'keys'}`, value: r.installs }))} empty="No reports yet." />
+                </Card>
+                <Card title="Providers people use" subtitle="Installs with a key from each.">
+                    <BarList rows={stats.providers.slice(0, 8).map((r, i) => ({ label: name(r.provider), value: r.installs, color: colorFor(r.provider, i) }))} empty="No reports yet." />
+                </Card>
+                <Card title="Key links clicked" subtitle={`${n(keyLinks.total)} in 30 days: ${n(keyLinks.fromExtension)} from the extension, ${n(keyLinks.fromWeb)} from the site.`}>
+                    <BarList rows={keyLinks.byProvider.slice(0, 8).map((r, i) => ({ label: name(r.provider), value: r.clicks, color: colorFor(r.provider, i) }))} empty="No clicks yet." />
+                </Card>
+                <Card title="Versions and platforms" subtitle="Installs that share counts.">
+                    <BarList rows={[...stats.versions.slice(0, 5).map((r) => ({ label: `v${r.version}`, value: r.installs })), ...stats.platforms.map((r) => ({ label: r.platform, value: r.installs, color: 'var(--faint)' }))]} empty="No reports yet." />
+                </Card>
+            </section>
+
+            <section className="mt-4 grid gap-4 md:grid-cols-2">
+                <Card title="Fyx and learning" subtitle="Chores done with no AI model, and what the agent learned, 30 days.">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {[
+                            ['Fyx chores', stats.totals.fyxTasks ?? stats.bySpecialist.fyx?.tasks ?? 0],
+                            ['Tokens saved', stats.totals.fyxTokensSaved ?? 0],
+                            ['Lessons learned', stats.totals.learnLessons ?? 0],
+                            ['Shortcuts reused', stats.totals.shortcutRuns ?? 0],
+                        ].map(([label, value]) => (
+                            <div key={label as string} className="rounded-lg border border-line bg-bg/40 p-2.5">
+                                <div className="text-[11px] text-muted">{label}</div>
+                                <div className="text-lg font-semibold tabular-nums">{n(value as number)}</div>
                             </div>
                         ))}
                     </div>
-                </div>
-                <p className="mt-2 text-[12px] text-muted">
-                    {score.tasks} tasks from {score.regularUsers} regular users (an install counts once it has reported on {REGULAR_DAYS} different days) ·{' '}
-                    {score.requestsPerTask ?? '—'} requests and {score.tokensPerTask?.toLocaleString('en-US') ?? '—'} tokens a task. Only people who agreed to share
-                    anonymous counts are included. Set SCORE_EXCLUDE_INSTALLS to leave your own test installs out.
-                </p>
-                <div className="mt-2 flex items-end gap-1" aria-label="Score by day, last 14 days">
-                    {score.trend.map((d) => (
-                        <div key={d.day} className="flex flex-1 flex-col items-center gap-1" title={`${d.day}: ${d.score ?? 'no tasks'} (${d.tasks} tasks)`}>
-                            <div className="w-full rounded-sm bg-accent/70" style={{ height: `${Math.max(2, ((d.score ?? 0) / 100) * 48)}px`, opacity: d.score === null ? 0.2 : 1 }} />
-                            <span className="text-[9px] text-faint">{d.day.slice(8)}</span>
+                </Card>
+                <Card title="Images" subtitle="Screenshots and pictures in tasks, 30 days.">
+                    <div className="grid grid-cols-2 gap-2">
+                        <div className="rounded-lg border border-line bg-bg/40 p-2.5">
+                            <div className="text-[11px] text-muted">Read on the computer</div>
+                            <div className="text-lg font-semibold tabular-nums">{n(stats.totals.readLocally ?? 0)}</div>
+                            <div className="text-[11px] text-faint">No API request</div>
                         </div>
-                    ))}
-                </div>
+                        <div className="rounded-lg border border-line bg-bg/40 p-2.5">
+                            <div className="text-[11px] text-muted">Sent to a model</div>
+                            <div className="text-lg font-semibold tabular-nums">{n(stats.totals.readByModel ?? 0)}</div>
+                        </div>
+                    </div>
+                </Card>
             </section>
 
-            <Section title="Fyx — chores done with no AI model (from people who share anonymous counts)">
-                <Stat label="Fyx tasks" value={format(stats.bySpecialist.fyx?.tasks ?? 0)} hint="Done without a model" />
-                <Stat
-                    label="Fyx failures"
-                    value={format(stats.bySpecialist.fyx?.failed ?? 0)}
-                    hint={stats.bySpecialist.fyx?.tasks ? `${Math.round(((stats.bySpecialist.fyx.failed ?? 0) / stats.bySpecialist.fyx.tasks) * 100)}% handed back to the agent` : 'None yet'}
-                />
-            </Section>
-
-            <Section title="Learning — is each task going better than the last? (last 30 days, counts only)">
-                <Stat label="Lessons learned" value={format(stats.totals.learnLessons ?? 0)} hint="From users correcting its work" />
-                <Stat label="Fyx shortcuts learned" value={format(stats.totals.learnShortcuts ?? 0)} hint="Chores Fyx now does itself" />
-                <Stat
-                    label="Shortcuts reused"
-                    value={format(stats.totals.shortcutRuns ?? 0)}
-                    hint={stats.totals.fyxTasks ? `${Math.round(((stats.totals.shortcutRuns ?? 0) / stats.totals.fyxTasks) * 100)}% of ${format(stats.totals.fyxTasks)} Fyx chores` : 'None yet'}
-                />
-                <Stat label="Tokens saved" value={format(stats.totals.fyxTokensSaved ?? 0)} hint="Chores that needed no model" />
-            </Section>
-
-            <Section title="Specialists — how each kind of work is done">
-                <SpecialistsForm info={SPECIALIST_INFO} settings={specialists} stats={stats.bySpecialist} />
-            </Section>
-
-            <Section title={`Key pool — the site’s free trial · stored in ${storeName}`}>
-                <KeyPool keys={pool} providers={POOL_PROVIDERS} needStore={settingsNeedStore} />
-            </Section>
-
-            <Section title="Extension free trial — people with no key yet">
-                <ExtTrial settings={extTrial} days={extTrialDays} poolKeys={pool.filter((k) => k.enabled && !k.benched && k.health?.state !== 'invalid' && k.provider !== 'anthropic').length} />
-            </Section>
-
-            <Section title="Paid tier">
-                <PlansForm plans={plans} />
-            </Section>
-
-            <Section title="This site's keys">
-                <Stat label="Keys here" value={String(ownKeys.length)} hint={ownKeys.map(providerLabel).join(', ') || 'none configured'} />
-                <Stat label="Trial questions today" value={`${trial.used} / ${trial.cap}`} hint={`${trial.perVisitor} per visitor`} />
-                <Stat label="Visitors who tried" value={format(trial.visitors)} hint="Today" />
-            </Section>
-
-            <Section title="Versions">
-                {stats.versions.map((row) => (
-                    <Stat key={row.version} label={row.version} value={format(row.installs)} />
-                ))}
-                {stats.platforms.map((row) => (
-                    <Stat key={row.platform} label={row.platform} value={format(row.installs)} />
-                ))}
-            </Section>
-
-            <Recent daily={stats.daily} />
-
             {!kvConfigured && (
-                <Note>
-                    Counts are being held in this server's memory, so they reset on every deployment and each instance counts separately. Set{' '}
-                    <code className="font-mono text-fg">SUPABASE_URL</code> and <code className="font-mono text-fg">SUPABASE_SERVICE_ROLE_KEY</code> to keep them.
-                </Note>
+                <p className="mt-6 rounded-lg border border-bad/40 bg-bad/10 p-4 text-sm text-bad">
+                    Counts are held in this server&rsquo;s memory, so they reset on every deployment. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to keep them.
+                </p>
             )}
-            <p className="mt-6 text-xs text-muted">
-                Trial usage is counted in this server's memory and resets when it restarts. Marketplace figures are Microsoft's, cached for an hour.
-            </p>
-        </Shell>
+            <p className="mt-6 text-[12px] text-faint">Marketplace figures are Microsoft&rsquo;s, cached for an hour. Keys are checked with their providers at most every 30 minutes when this page opens.</p>
+        </main>
     );
-}
-
-function Shell({ children }: { children: React.ReactNode }) {
-    return <main className="mx-auto w-full max-w-5xl px-4 py-10">{children}</main>;
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-    return (
-        <section className="mt-8">
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">{title}</h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{children}</div>
-        </section>
-    );
-}
-
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
-    return (
-        <div className="rounded-lg border border-line bg-panel p-3">
-            <div className="text-[11px] uppercase tracking-wide text-muted">{label}</div>
-            <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
-            {hint ? <div className="mt-0.5 text-[11px] text-muted">{hint}</div> : null}
-        </div>
-    );
-}
-
-function Bar({ label, value, total, suffix }: { label: string; value: number; total: number; suffix: string }) {
-    const width = total > 0 ? Math.max(2, Math.round((value / total) * 100)) : 0;
-    return (
-        <div className="flex items-center gap-3 text-sm">
-            <span className="w-48 shrink-0 truncate font-mono text-xs text-muted" title={label}>
-                {label}
-            </span>
-            <span className="h-2 flex-1 overflow-hidden rounded bg-panel-2">
-                <span className="block h-full rounded bg-accent" style={{ width: `${width}%` }} />
-            </span>
-            <span className="w-28 shrink-0 text-right text-xs tabular-nums text-muted">{suffix}</span>
-        </div>
-    );
-}
-
-function Recent({ daily }: { daily: Stats['daily'] }) {
-    const peak = Math.max(1, ...daily.map((day) => day.tasks));
-    return (
-        <section className="mt-8">
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">Tasks a day, last 14 days</h2>
-            <div className="flex h-28 items-end gap-1 rounded-lg border border-line bg-panel p-3">
-                {daily.map((day) => (
-                    <div key={day.day} className="flex-1" title={`${day.day}: ${day.tasks} tasks, ${day.failed} failed`}>
-                        <div className="w-full rounded-t bg-accent" style={{ height: `${Math.round((day.tasks / peak) * 80)}px` }} />
-                    </div>
-                ))}
-            </div>
-        </section>
-    );
-}
-
-function Note({ children }: { children: React.ReactNode }) {
-    return <p className="mt-6 rounded-lg border border-line bg-panel p-4 text-sm text-muted">{children}</p>;
-}
-
-function Empty({ children }: { children: React.ReactNode }) {
-    return <p className="col-span-full text-sm text-muted">{children}</p>;
-}
-
-function format(value: number): string {
-    return value.toLocaleString('en-US');
-}
-
-function percent(part: number | undefined, whole: number | undefined): string {
-    if (!part || !whole) return '';
-    return `${Math.round((part / whole) * 100)}% of tasks`;
 }

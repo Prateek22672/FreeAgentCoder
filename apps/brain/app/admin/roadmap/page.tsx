@@ -27,10 +27,6 @@ export default async function RoadmapPage() {
         <main className="mx-auto w-full max-w-5xl px-4 py-10 text-fg">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
                 <h1 className="text-2xl font-semibold tracking-tight">Roadmap</h1>
-                <div className="flex gap-4 text-[13px]">
-                    <a href="/admin/lab" className="text-muted hover:text-fg">Test lab</a>
-                    <a href="/admin" className="text-muted hover:text-fg">← Admin</a>
-                </div>
             </div>
             <p className="mt-2 max-w-3xl text-[14px] leading-relaxed text-muted">
                 What to do now, what to verify and test, what to build next, where to research, and what lies further out. Ticks and notes are saved and are the same on

@@ -32,6 +32,6 @@ export async function savePlansAction(_state: PlansState | undefined, form: Form
                       : 'The weekly quota must be a number of tokens, zero or more.',
         };
     }
-    revalidatePath('/admin');
+    revalidatePath('/admin', 'layout');
     return { saved: true };
 }

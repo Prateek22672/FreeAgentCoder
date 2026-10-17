@@ -94,6 +94,13 @@ const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
 /** Stock-photo search keys: checked with one real search, which also shows the hourly allowance. */
 export const IMAGE_PROVIDERS = ['pexels', 'pixabay', 'unsplash'] as const;
 
+/** Where to get each photo key. */
+export const PHOTO_SIGNUP: Record<string, string> = {
+    pexels: 'https://www.pexels.com/api/',
+    pixabay: 'https://pixabay.com/api/docs/',
+    unsplash: 'https://unsplash.com/developers',
+};
+
 const IMAGE_PROBES: Record<string, Probe> = {
     pexels: { url: () => 'https://api.pexels.com/v1/search?query=nature&per_page=1', headers: (key) => ({ authorization: key }) },
     pixabay: { url: (key) => `https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=nature&per_page=3`, headers: () => ({}) },

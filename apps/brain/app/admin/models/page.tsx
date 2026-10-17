@@ -81,11 +81,6 @@ export default async function ModelsPage() {
                         from the extension&rsquo;s own routing code, so it cannot drift from what runs.
                     </p>
                 </div>
-                <nav className="flex gap-4 text-[13px] text-muted">
-                    <a href="/admin" className="hover:text-fg">Overview</a>
-                    <a href="/admin/system" className="hover:text-fg">System</a>
-                    <a href="/admin/learning" className="hover:text-fg">Learning</a>
-                </nav>
             </div>
 
             <section className="mt-6 grid gap-3 sm:grid-cols-4">

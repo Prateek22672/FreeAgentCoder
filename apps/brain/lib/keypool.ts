@@ -45,6 +45,8 @@ export interface PoolKeyView {
     addedAt: number;
     today: { ok: number; failed: number };
     benched: boolean;
+    /** Set aside for now after its provider said it is out of requests (until the time it gave). */
+    resting: boolean;
     health?: Health;
     /** The provider's published free-tier limits, for when it sends no live figures. */
     published?: string;
@@ -188,7 +190,7 @@ export async function removePoolKey(id: string): Promise<void> {
 
 export async function listPool(): Promise<PoolKeyView[]> {
     const [pool, counts] = await Promise.all([readPool(), store.counts(`pb:keyuse:${today()}`)]);
-    const benched = await store.getMany(pool.map((k) => `pb:keybench:${k.id}`));
+    const [benched, resting] = await Promise.all([store.getMany(pool.map((k) => `pb:keybench:${k.id}`)), store.getMany(pool.map((k) => `pb:keyrest:${k.id}`))]);
     return pool.map((k, i) => ({
         id: k.id,
         provider: k.provider,
@@ -198,6 +200,7 @@ export async function listPool(): Promise<PoolKeyView[]> {
         addedAt: k.addedAt,
         today: { ok: counts[`${k.id}:ok`] ?? 0, failed: counts[`${k.id}:fail`] ?? 0 },
         benched: benched[i] !== null,
+        resting: !!resting[i],
         health: k.health,
         published: PUBLISHED_LIMITS[k.provider],
         custom: k.custom,

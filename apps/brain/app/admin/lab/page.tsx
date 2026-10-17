@@ -31,7 +31,6 @@ export default async function LabPage({ searchParams }: { searchParams: Promise<
         <main className="mx-auto w-full max-w-6xl px-4 py-10 text-fg">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
                 <h1 className="text-2xl font-semibold tracking-tight">Test lab</h1>
-                <a href="/admin" className="text-[13px] text-muted hover:text-fg">← Admin</a>
             </div>
             <p className="mt-2 max-w-3xl text-[14px] leading-relaxed text-muted">
                 Fixed tasks to measure how well the extension works. In VS Code, open an empty folder, run <b className="text-fg">FreeAgentCoder: Run a Test Task</b>, and pick

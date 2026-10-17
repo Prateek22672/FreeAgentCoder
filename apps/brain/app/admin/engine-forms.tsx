@@ -92,6 +92,10 @@ export function KeyPool({ keys, providers, needStore }: { keys: PoolKeyView[]; p
                                             <span className="text-faint">Off</span>
                                         ) : k.benched ? (
                                             <span className="text-warn">Resting — failed repeatedly</span>
+                                        ) : k.resting ? (
+                                            <span className="text-warn" title="Its provider said it is out of requests; it is tried again when that time is up">
+                                                Resting — out of requests for now
+                                            </span>
                                         ) : (
                                             <span className="text-ok">In use</span>
                                         )}
@@ -120,7 +124,7 @@ export function KeyPool({ keys, providers, needStore }: { keys: PoolKeyView[]; p
                                         ) : (
                                             <>
                                                 <span className="block">{k.published ?? 'Not published'}</span>
-                                                <span className="block text-faint">Press Check for this key&rsquo;s live figures</span>
+                                                <span className="block text-faint">Press Test for this key&rsquo;s live figures</span>
                                             </>
                                         )}
                                     </td>

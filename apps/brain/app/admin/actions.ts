@@ -23,11 +23,11 @@ export async function signInAction(_state: SignInState | undefined, form: FormDa
     if (result !== 'ok') {
         return { error: MESSAGES[result] };
     }
-    revalidatePath('/admin');
+    revalidatePath('/admin', 'layout');
     return {};
 }
 
 export async function signOutAction(): Promise<void> {
     await signOut();
-    revalidatePath('/admin');
+    revalidatePath('/admin', 'layout');
 }

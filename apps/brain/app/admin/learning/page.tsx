@@ -69,8 +69,6 @@ export default async function LearningPage() {
                 <h1 className="text-2xl font-semibold tracking-tight">Learning</h1>
                 <div className="flex gap-4 text-[13px]">
                     <a href="/admin/learning/export" className="text-muted hover:text-fg">Export training data</a>
-                    <a href="/admin/lab" className="text-muted hover:text-fg">Test lab</a>
-                    <a href="/admin" className="text-muted hover:text-fg">← Admin</a>
                 </div>
             </div>
             <p className="mt-2 max-w-3xl text-[14px] leading-relaxed text-muted">

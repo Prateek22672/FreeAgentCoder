@@ -74,7 +74,7 @@ export default async function SystemPage() {
             bonusTokens: trialSettings.bonusTokens,
             bonuses: today?.bonuses ?? 0,
         },
-        pool: pool.map((k) => ({ provider: k.provider, enabled: k.enabled, benched: k.benched, state: k.health?.state, okToday: k.today.ok, failedToday: k.today.failed })),
+        pool: pool.filter((k) => !['pexels', 'pixabay', 'unsplash'].includes(k.provider)).map((k) => ({ provider: k.provider, enabled: k.enabled, benched: k.benched, state: k.health?.state, okToday: k.today.ok, failedToday: k.today.failed })),
         models,
         feedback,
         lessons: { pending: lessons.filter((l) => l.status === 'pending').length, approved: lessons.filter((l) => l.status === 'approved').length },
@@ -99,14 +99,6 @@ export default async function SystemPage() {
                     <h1 className="text-2xl font-semibold tracking-tight">System</h1>
                     <p className={`mt-1 text-[14px] font-medium ${TONE[state]}`}>{SAY[state]}</p>
                 </div>
-                <nav className="flex gap-4 text-[13px] text-muted">
-                    <a href="/admin" className="hover:text-fg">Overview</a>
-                    <a href="/admin/models" className="hover:text-fg">Models</a>
-                    <a href="/admin/learning" className="hover:text-fg">Learning</a>
-                    <a href="/admin/lab" className="hover:text-fg">Test lab</a>
-                    <a href="/admin/references" className="hover:text-fg">References</a>
-                    <a href="/admin/roadmap" className="hover:text-fg">Roadmap</a>
-                </nav>
             </div>
 
             <section className="mt-5">
