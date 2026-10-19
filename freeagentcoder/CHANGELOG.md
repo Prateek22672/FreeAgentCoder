@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Ask about FreeAgentCoder and your own setup.** Questions like "how many prompts do I have left?", "which key should I add next?", "why did you stop?" or "what is CROCS Security?" are now answered from your own live numbers (your keys and their limits, today's usage, warnings, key suggestions and recent problems, read on your computer) and the matching part of this guide, ending with exactly where to act in Settings. Before, they got a general answer.
+
 ## 0.6.2 — Reads every file
 
 ### Added

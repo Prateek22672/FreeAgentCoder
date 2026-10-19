@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 
 const PHOTOS = new Set(['pexels', 'pixabay', 'unsplash']);
 /** The actions about keys and the trial, shown above the pool. */
-const KEY_ACTIONS = new Set(['store', 'trial-off', 'invalid', 'no-model-keys', 'missing-providers', 'photos', 'photos-backup', 'cap-ran-out', 'per-install', 'trial-failures', 'near-cap', 'growth', 'bonus', 'benched', 'first-used-up']);
+const KEY_ACTIONS = new Set(['store', 'trial-off', 'no-plan', 'invalid', 'no-model-keys', 'missing-providers', 'photos', 'photos-backup', 'cap-ran-out', 'per-install', 'trial-failures', 'near-cap', 'growth', 'bonus', 'benched', 'first-used-up']);
 const n = (value: number) => Math.round(value).toLocaleString('en-US');
 const name = (provider: string) => PROVIDER_NAMES[provider] ?? providerLabel(provider);
 

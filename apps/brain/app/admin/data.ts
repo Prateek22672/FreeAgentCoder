@@ -38,6 +38,7 @@ export async function adminData({ check = true }: { check?: boolean } = {}) {
             okToday: k.today.ok,
             failedToday: k.today.failed,
             first: k.custom?.first,
+            noPlan: k.health?.noPlan,
         })),
         trialDays,
         trial: trialSettings,

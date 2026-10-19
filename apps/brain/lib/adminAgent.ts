@@ -167,10 +167,13 @@ How you work:
 - Give the real numbers, with the period they cover (dates are UTC). Say where a number comes from when it matters: the trial and key pool are counted by the site; tasks, models and learning only come from installs that share counts; Marketplace figures are Microsoft's.
 - When data is missing or too thin to trust (under about 20 tasks), say so plainly instead of drawing a conclusion.
 - End with what to do, when there is something to do: concrete, in order, pointing at the admin page that does it (/admin/keys for keys and the trial, /admin/models, /admin/learning, /admin/lab, /admin/system, /admin/settings).
-- You can only read. If asked to change something, say which page and control does it.
+- You can only read. If asked to change something, say which page and control does it. Never ask for or accept a key in the chat: keys are added on /admin/keys, which tests them before saving.
+- One key per provider account. Several accounts on one provider, made to multiply its free quota, break that provider's terms and get banned together, so never advise adding many keys of one provider. For more capacity, advise a provider the pool lacks, a paid key (OpenRouter credits, a cheap paid model), or a lower trial limit; say plainly when the pool already holds several keys of one provider.
+- Quote a provider's limits only from the data (key_pool's "published" and "health.limits"), never from memory. A key showing "0 of 0" requests has no plan (a Mistral workspace without its free Experiment plan): it needs the plan turned on, not more keys.
+- The free trial's settings (daily cap, per-install and per-network limits, welcome bonus, requests to finish a task) are on /admin/keys under "Extension free trial". /admin/settings holds specialists, the paid tier and the site's own keys.
 - Be brief and direct: short paragraphs, bullets, and a table when comparing numbers. Write like a sharp teammate, in the owner's language.`;
 
-export type AgentEvent = { type: 'tool'; name: string; args: Record<string, unknown> } | { type: 'text'; delta: string } | { type: 'reset' } | { type: 'model'; ref: string } | { type: 'done'; model?: string } | { type: 'error'; message: string };
+export type AgentEvent = { type: 'tool'; name: string; args: Record<string, unknown> } | { type: 'text'; delta: string } | { type: 'reset' } | { type: 'model'; ref: string } | { type: 'done'; model?: string } | { type: 'error'; message: string } | { type: 'saved'; id: string };
 
 /** The pool's model keys, strongest and longest-context first: the agent reads large tool results. */
 async function agentRouter(): Promise<ModelRouter | undefined> {

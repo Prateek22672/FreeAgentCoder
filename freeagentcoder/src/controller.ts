@@ -1,6 +1,7 @@
 import { asksForSomethingNew, CHAT_SYSTEM, isGeneralQuestion, isSmallTalk, QUESTION_SYSTEM } from './agent/intent';
 import { exchangesFrom, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding } from './agent/understand';
 import { toolsFor } from './agent/toolsets';
+import { isAboutFreeAgentCoder, productNotes, selfReport, selfSystem } from './agent/selfHelp';
 import { chorePattern, isShareableRule, type Outcome } from './learning/fleet';
 import { FleetSender } from './learning/fleetSender';
 import { isSpec, matchLibrary, referenceBlock, wantsDesign } from './agent/references';
@@ -603,8 +604,10 @@ export class Controller implements vscode.Disposable {
         this.turnModel = { provider: '', model: '' };
         // A question about the world, not this project: answered from knowledge, with no tools and no project context.
         const asking = !!understood && shouldAsk(understood);
+        // About FreeAgentCoder itself or this user's setup: answered from their live numbers, not from general knowledge.
+        const product = !test && !correction && !attachments.length && !asking && (understood ? understood.kind === 'product' : isAboutFreeAgentCoder(prompt));
         const general =
-            !test && !correction && !attachments.length && (asking || (understood ? understood.kind === 'question' : isSmallTalk(prompt) || isGeneralQuestion(prompt)));
+            product || (!test && !correction && !attachments.length && (asking || (understood ? understood.kind === 'question' : isSmallTalk(prompt) || isGeneralQuestion(prompt))));
         const selected = parseModelChoice(this.model);
         // The kind of work sets the method. Follow-ups and corrections keep the method they already have.
         const enabled = enabledSpecialists(this.remoteConfig.current);
@@ -868,7 +871,9 @@ export class Controller implements vscode.Disposable {
                 visual: asksForSomethingNew(prompt) && wantsDesign(prompt),
             }),
             // A greeting or a general question: a tiny prompt and only the last couple of exchanges, not the coding agent's whole setup.
-            chat: general ? { system: asking ? askSystem(understood!.question) : isSmallTalk(prompt) ? CHAT_SYSTEM : QUESTION_SYSTEM, history: 2 } : undefined,
+            chat: general
+                ? { system: product ? await this.selfHelpSystem(prompt) : asking ? askSystem(understood!.question) : isSmallTalk(prompt) ? CHAT_SYSTEM : QUESTION_SYSTEM, history: 2 }
+                : undefined,
             rate: this.fleet.sharing && !test && !general,
         });
     }
@@ -1940,6 +1945,21 @@ export class Controller implements vscode.Disposable {
             return { ok: false, tokens: 0, reason: `Could not reach FreeAgentCoder: ${errorMessage(error)}. Try again in a moment.` };
         }
     }
+
+    /**
+     * The prompt for a question about FreeAgentCoder or the user's own setup: their keys, usage, limits, warnings,
+     * suggestions and recent problems as Settings shows them (never a key), and the README sections that fit.
+     */
+    private async selfHelpSystem(prompt: string): Promise<string> {
+        const settings = await this.buildSettings();
+        const trialOn = vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('freeTrial', true);
+        const report = selfReport({ settings, logs: this.errorLog.list(), trial: { on: trialOn, bonusClaimed: this.context.globalState.get<boolean>(BONUS_CLAIMED) === true }, now: Date.now() });
+        this.readme ??= await readFile(path.join(this.context.extensionPath, 'README.md'), 'utf8').catch(() => '');
+        return selfSystem(report, productNotes(this.readme, prompt));
+    }
+
+    /** The README, read once, for answers about how FreeAgentCoder works. */
+    private readme?: string;
 
     /** A random id for the free trial alone, so its daily allowance can be counted. Not linked to anything else. */
     private trialId(): string {

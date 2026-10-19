@@ -221,6 +221,115 @@
     ]
   },
   {
+    "id": "self",
+    "title": "Questions about FreeAgentCoder and your setup",
+    "kind": "models",
+    "purpose": "Questions about FreeAgentCoder itself or your own setup: answered from your live numbers (keys, prompts left, usage, warnings, key suggestions, recent problems), read on your computer, and the matching part of the README.",
+    "handles": [
+      "How many prompts do I have left today?",
+      "Which key should I add next?",
+      "Why did you stop?",
+      "What is CROCS Security?"
+    ],
+    "outcomeKinds": [
+      "product"
+    ],
+    "chain": [
+      {
+        "provider": "groq",
+        "label": "Groq",
+        "models": [
+          "openai/gpt-oss-120b",
+          "qwen/qwen3.8-27b"
+        ]
+      },
+      {
+        "provider": "gemini",
+        "label": "Gemini",
+        "models": [
+          "gemini-3.5-flash-lite",
+          "gemini-3.1-flash-lite",
+          "gemini-2.5-flash-lite"
+        ]
+      },
+      {
+        "provider": "nvidia",
+        "label": "NVIDIA",
+        "models": [
+          "nvidia/nemotron-3-super-120b-a12b",
+          "nvidia/nemotron-3.5-lightning-30b-a3b"
+        ]
+      },
+      {
+        "provider": "mistral",
+        "label": "Mistral",
+        "models": [
+          "mistral-small-latest"
+        ]
+      },
+      {
+        "provider": "openrouter",
+        "label": "OpenRouter",
+        "models": [
+          "openrouter/free"
+        ]
+      },
+      {
+        "provider": "cohere",
+        "label": "Cohere",
+        "models": [
+          "command-a-plus-05-2026"
+        ]
+      },
+      {
+        "provider": "trial",
+        "label": "Free trial",
+        "models": [
+          "fast"
+        ]
+      }
+    ],
+    "chainNote": "Fast models first. Your own Claude or OpenAI key is only used first when no free key is active; otherwise it waits at the end of the chain.",
+    "effort": {
+      "reasoning": "Low",
+      "level": 1,
+      "steps": "1 step",
+      "note": "Answered in a single request; the conversation resent is cut to the last 2 exchanges."
+    },
+    "tools": {
+      "count": 0,
+      "names": [],
+      "note": "None: the facts are in the prompt."
+    },
+    "context": [
+      "Your setup as Settings shows it (never a key)",
+      "Up to 3 README sections that fit the question",
+      "Your message and the last 2 exchanges"
+    ],
+    "approach": [
+      "Recognise a question about FreeAgentCoder or your setup",
+      "Answer from your real numbers, with a small table when comparing keys",
+      "End with where to act: Settings → API Keys, Overview, Health, Usage or Logs"
+    ],
+    "checks": [
+      "None needed: nothing is changed"
+    ],
+    "tokens": {
+      "typical": "1,500 to 3,000",
+      "note": "The setup and README notes add about 1,000 to 2,000 tokens to a general answer."
+    },
+    "strengths": [
+      "Real numbers instead of general advice",
+      "Says exactly where in Settings to act"
+    ],
+    "weaknesses": [
+      "Knows only what this computer records: not the provider’s own dashboard"
+    ],
+    "improvements": [
+      "Let it open the right Settings page with a button"
+    ]
+  },
+  {
     "id": "fyx",
     "title": "Fyx: chores with no model",
     "kind": "no-model",

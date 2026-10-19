@@ -26,7 +26,22 @@ export interface Health {
     deep?: boolean;
     /** When the limits shown were read, if earlier than `at`. */
     limitsAt?: number;
+    /** Its provider allows it no requests at all (a Mistral workspace with no plan): only a Test can clear this. */
+    noPlan?: boolean;
 }
+
+/** True when a provider's own limit headers say this key may make no requests at all, e.g. "0 of 0 a minute". */
+export function zeroAllowance(headers: Headers): boolean {
+    let zero = false;
+    headers.forEach((value, name) => {
+        if (/^x-ratelimit-(?:limit-[a-z-]+|[a-z-]+-limit)$/i.test(name) && value.trim() === '0') zero = true;
+    });
+    return zero;
+}
+
+const NO_PLAN: Record<string, string> = {
+    mistral: 'Mistral allows this key 0 requests: its workspace has no plan. Turn on the free Experiment plan once (a phone check) at console.mistral.ai → Billing, then press Test.',
+};
 
 /**
  * The free tiers' published limits, as our free API limits guide states them,
@@ -40,7 +55,7 @@ export const PUBLISHED_LIMITS: Record<string, string> = {
     groq: 'Free tier: 1,000 requests a day, 30 a minute, 200,000 tokens a day',
     openrouter: 'Free models: 20 a minute; 50 a day, or 1,000 a day after $10 of credits',
     nvidia: 'Free developer key: about 40 requests a minute per model, no daily figure published (NVIDIA calls it a trial service)',
-    mistral: 'Shown only in your Mistral account, under API > Limits',
+    mistral: 'Free only on the Experiment plan: turn it on once with a phone check (console.mistral.ai → Billing). Without it a key gets 0 requests. About 1 request a second, and Mistral may use free-plan requests to train its models',
     cerebras: 'Paid: the $5 trial needs a card and expires after 30 days',
     openai: 'Paid: set by your account\'s usage tier',
     anthropic: 'Paid: set by your account\'s usage tier',
@@ -288,6 +303,10 @@ async function testRequest(provider: string, key: string): Promise<Health> {
         const limits = limitsFromHeaders(response.headers, provider);
         const why = response.ok ? '' : await reason(response, key);
         if (response.ok) return { state: 'ok', message: `Working: answered a test request in ${(ms / 1000).toFixed(1)} s`, at, ms, limits, deep: true };
+        if (response.status === 429 && zeroAllowance(response.headers)) {
+            // Not "out of requests for now": it has none, and waiting will not help.
+            return { state: 'invalid', noPlan: true, message: NO_PLAN[provider] ?? `${provider} allows this key 0 requests: its account has no plan that includes the API. Check the plan in its console, then press Test.`, at, ms, limits, deep: true };
+        }
         if (response.status === 429) return { state: 'limited', message: `Valid, but out of requests for now${why ? `: ${why}` : ''}`, at, ms, limits, deep: true };
         if (response.status === 401 || response.status === 403) return { state: 'invalid', message: why || `Rejected by ${provider} (HTTP ${response.status})`, at, ms, deep: true };
         return { state: 'error', message: `Valid key, but the test request failed (HTTP ${response.status})${why ? `: ${why}` : ''}`, at, ms, limits, deep: true };

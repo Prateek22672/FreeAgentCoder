@@ -17,7 +17,7 @@ export default async function AskPage() {
         );
     }
     return (
-        <main className="mx-auto w-full max-w-4xl px-4 pb-10 pt-6 text-fg">
+        <main className="mx-auto w-full max-w-6xl px-4 pb-10 pt-6 text-fg">
             <h1 className="text-2xl font-semibold tracking-tight">Ask</h1>
             <p className="mt-1 max-w-3xl text-[13.5px] leading-relaxed text-muted">
                 An agent that reads everything this admin has (users, the free trial, the key pool, tasks, models, failures, learning, the test lab, the roadmap) and the

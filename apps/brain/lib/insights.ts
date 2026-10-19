@@ -27,6 +27,8 @@ export interface InsightKey {
     okToday: number;
     failedToday: number;
     first?: boolean;
+    /** Its provider allows it no requests (a Mistral workspace with no plan). */
+    noPlan?: boolean;
 }
 
 export interface InsightDay {
@@ -144,7 +146,18 @@ export function insights(input: InsightInput): Insight[] {
         add({ id: 'trial-off', severity: 'act', title: 'The free trial is switched off', detail: 'New installs with no key cannot run a task until they add one.', action: keysPage });
     }
 
-    const invalid = input.pool.filter((k) => k.enabled && k.state === 'invalid');
+    const noPlan = input.pool.filter((k) => k.enabled && k.noPlan);
+    if (noPlan.length) {
+        add({
+            id: 'no-plan',
+            severity: 'act',
+            title: `${noPlan.length === 1 ? 'A key has' : `${noPlan.length} keys have`} no plan, so ${noPlan.length === 1 ? 'it gets' : 'they get'} 0 requests`,
+            detail: `${noPlan.map((k) => `${k.label} (${name(k.provider)})`).join(', ')}. For Mistral, turn on the free Experiment plan once (a phone check) at console.mistral.ai → Billing, then press Test; until then the trial sets ${noPlan.length === 1 ? 'it' : 'them'} aside.`,
+            action: keysPage,
+            links: noPlan.some((k) => k.provider === 'mistral') ? [{ label: 'Open the Mistral console', href: 'https://console.mistral.ai/' }] : undefined,
+        });
+    }
+    const invalid = input.pool.filter((k) => k.enabled && k.state === 'invalid' && !k.noPlan);
     if (invalid.length) {
         add({
             id: 'invalid',

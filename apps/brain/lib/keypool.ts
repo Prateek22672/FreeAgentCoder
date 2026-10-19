@@ -153,6 +153,8 @@ export async function checkPoolKeys(ids?: string[], staleMs = 30 * 60_000, deep 
         due.map(async (k) => {
             const apiKey = decrypt(k.cipher);
             const before = k.health;
+            // The free recheck only lists models, which a key with no plan passes; keep the Test's verdict until the next Test.
+            if (!deep && before?.noPlan) return;
             k.health = apiKey
                 ? k.custom
                     ? await checkCustomKey(k.custom, apiKey, deep)

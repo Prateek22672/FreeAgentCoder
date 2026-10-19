@@ -24,6 +24,7 @@ export const TASK_KINDS = [
     'documents', // a deck, Word document, PDF or spreadsheet
     'explain', // understand code, change nothing
     'question', // a general question, answered from knowledge
+    'product', // about FreeAgentCoder itself or the user's own setup: keys, limits, usage, the trial, why it stopped
     'chore', // git, zip, move files and the like
     'correction', // the user says the previous work is wrong and how
 ] as const;
@@ -61,7 +62,7 @@ export const UNDERSTAND_SYSTEM = [
     'Rules:',
     '- Resolve "it", "this", "here", "that", "now" from the conversation. A short or angry message usually continues the previous goal: "you run it", "its your job now", "what the fuck I am asking you to run it" all mean "do the previous goal yourself, do not tell me to".',
     '- If the user gives a path to a downloaded file (a zip or installer) after being asked to install something, they want the agent to install it from that file and continue the original goal.',
-    '- "kind": run = start or preview a project and give a link; setup = install or configure a tool or SDK; build = make something new; change = modify existing code; fix = something is broken; design = how an app or site looks (layout, colours, style); documents = a presentation or deck (.pptx), Word, PDF or spreadsheet, whatever its topic, never design; explain = understand code without changing it; question = general knowledge; chore = git, zip, files; correction = the user points out what is wrong in the previous work and wants it fixed.',
+    '- "kind": run = start or preview a project and give a link; setup = install or configure a tool or SDK; build = make something new; change = modify existing code; fix = something is broken; design = how an app or site looks (layout, colours, style); documents = a presentation or deck (.pptx), Word, PDF or spreadsheet, whatever its topic, never design; explain = understand code without changing it; question = general knowledge; product = a question about FreeAgentCoder itself or the user’s own FreeAgentCoder setup (their keys, limits, prompts left, usage, the free trial, a setting or feature, why the agent stopped or failed), not about their project; chore = git, zip, files; correction = the user points out what is wrong in the previous work and wants it fixed.',
     '- A presentation, deck or slides means a .pptx file unless the user asks for web slides.',
     '- "new_topic": true when the latest message asks for something unrelated to the goal of the previous messages (for example a presentation after trying to run an app); false when it continues, repeats, corrects or complains about that goal.',
     '- "complaint": true when the user is unhappy with the previous reply or work (repeats the request, swears, says it is wrong or not what they asked).',
@@ -193,7 +194,7 @@ export function understandingBlock(u: Understanding): string {
 
 /** Kinds whose work is planned and checked (the deep tier); the rest are answered quickly. */
 export function tierFor(kind: TaskKind): 'fast' | 'deep' {
-    return kind === 'question' || kind === 'explain' || kind === 'chore' ? 'fast' : 'deep';
+    return kind === 'question' || kind === 'product' || kind === 'explain' || kind === 'chore' ? 'fast' : 'deep';
 }
 
 /** The specialist method for a kind, when there is one. */

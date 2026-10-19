@@ -132,6 +132,11 @@
  {
   "source": "freeagentcoder/CHANGELOG.md",
   "heading": "Added",
+  "text": "- **Ask about FreeAgentCoder and your own setup.** Questions like \"how many prompts do I have left?\", \"which key should I add next?\", \"why did you stop?\" or \"what is CROCS Security?\" are now answered from your own live numbers (your keys and their limits, today's usage, warnings, key suggestions and recent problems, read on your computer) and the matching part of this guide, ending with exactly where to act in Settings. Before, they got a general answer."
+ },
+ {
+  "source": "freeagentcoder/CHANGELOG.md",
+  "heading": "Added",
   "text": "- **Presentations made by a real deck builder.** Decks are laid out from 16 tested layouts (cards, timeline, steps, big number, chart, gallery, quote and more), 8 themes and 85 built-in icons, then checked slide by slide and exported to PDF in the same step. Slips in the outline (a gallery written as a list, a timeline as \"1956: text\") are put right instead of refused, so the agent no longer falls back to writing a Python script.\n- **Better-matched photos.** Pictures now come from Pexels, Pixabay and Unsplash first, searched through the FreeAgentCoder site so no photo key is needed (only the search words are sent), then from Wikimedia Commons and Openverse. Several pictures come in one step.\n- **The version in Settings.** The Settings header shows the version you are running and when it was built."
  },
  {

@@ -1,5 +1,6 @@
 import { poolTargets, recordPoolCall, restPoolKey, restSeconds, type PoolTarget } from '@/lib/keypool';
 import { logEvent } from '@/lib/events';
+import { zeroAllowance } from '@/lib/keyhealth';
 import { modelFor, plan } from '@/lib/trialPlan';
 import { addressFrom, allowance, charge, installFrom, note, noteTaskRunning, readExtTrialSettings, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
 
@@ -125,7 +126,8 @@ export async function POST(request: Request): Promise<Response> {
             if (retryable(upstream.status, detail)) {
                 void recordPoolCall(target.id, false);
                 if (upstream.status === 429 || /rate limit|quota/i.test(detail)) {
-                    const seconds = restSeconds(upstream.headers.get('retry-after'), detail);
+                    // A key its provider allows 0 requests (no plan) would fail every minute; set it aside for a day.
+                    const seconds = zeroAllowance(upstream.headers) ? 86_400 : restSeconds(upstream.headers.get('retry-after'), detail);
                     void restPoolKey(target.id, seconds);
                     void logEvent(`pool:${target.provider}`, 'info', `Key ${target.id.slice(0, 6)} rate-limited; resting ${seconds >= 3600 ? `${Math.round(seconds / 3600)} h` : `${seconds} s`}`);
                 } else {

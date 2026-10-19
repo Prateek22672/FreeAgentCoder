@@ -103,7 +103,7 @@ export function KeyPool({ keys, providers, needStore }: { keys: PoolKeyView[]; p
                                     <td className="px-3 py-2">
                                         {k.health ? (
                                             <span title={k.health.message}>
-                                                <span className={HEALTH_TONE[k.health.state]}>{HEALTH_WORD[k.health.state]}</span>{' '}
+                                                <span className={k.health.noPlan ? 'text-warn' : HEALTH_TONE[k.health.state]}>{k.health.noPlan ? 'No plan yet' : HEALTH_WORD[k.health.state]}</span>{' '}
                                                 <span className="text-faint">· {ago(k.health.at)}</span>
                                                 {k.health.state !== 'ok' && <span className="block max-w-[280px] truncate text-[11.5px] text-faint">{k.health.message}</span>}
                                             </span>
