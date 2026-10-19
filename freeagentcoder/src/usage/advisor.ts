@@ -212,10 +212,10 @@ export function adviseKeys(input: AdvisorInput): Suggestion[] {
             level: 'warn',
             title: 'Complex tasks fell back to a weak model',
             detail: `OpenRouter's free router handled ${input.weakFallbacksToday} requests for complex tasks today because your stronger keys were busy or failing. ${
-                providers.has('gemini') ? 'Another Gemini or Mistral key' : 'A free Gemini key'
+                !providers.has('gemini') ? 'A free Gemini key' : !providers.has('nvidia') ? 'A free NVIDIA key' : 'A key from a provider you do not have yet'
             } would give much better results on large builds.`,
             action: 'addKey',
-            provider: providers.has('gemini') ? 'mistral' : 'gemini',
+            provider: !providers.has('gemini') ? 'gemini' : 'nvidia',
         });
     }
 

@@ -595,6 +595,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .tag { display: inline-flex; align-items: center; height: 16px; padding: 0 6px; border-radius: 4px; background: var(--surface-3); color: var(--muted); font-size: 9.5px; font-weight: 600; letter-spacing: 0.3px; }
 .tag.free { background: color-mix(in srgb, var(--ok) 13%, transparent); color: var(--ok); }
 .tag.paid { background: color-mix(in srgb, var(--warn) 13%, transparent); color: var(--warn); }
+.tag.optional { background: color-mix(in srgb, var(--vscode-descriptionForeground, #999) 14%, transparent); color: var(--vscode-descriptionForeground, #999); }
 
 .key-card { overflow: hidden; border: 1px solid var(--border-soft); border-radius: var(--radius); background: var(--surface-2); }
 .key-card.expanded { border-color: var(--border); }

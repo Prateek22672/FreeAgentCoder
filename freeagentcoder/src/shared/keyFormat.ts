@@ -51,12 +51,13 @@ export const KEY_STEPS: Record<string, string[]> = {
 export const FREE_KEYS: { name: string; note: string }[] = [
     { name: 'Google Gemini', note: 'Free daily limit, no card' },
     { name: 'Groq', note: '1,000 requests a day, no card' },
+    { name: 'NVIDIA', note: 'Free developer key, about 40 requests a minute, no card' },
     { name: 'OpenRouter', note: 'Free models, 50 requests a day, no card' },
     { name: 'Cohere', note: '1,000 calls a month, no card, personal use only' },
 ];
 
 export const NOT_FREE_KEYS: { name: string; note: string }[] = [
-    { name: 'Mistral', note: 'refused unless you pick its free plan and verify a phone' },
+    { name: 'Mistral', note: 'gets 0 requests until you turn on its free plan with a phone check, then about 1 a second' },
     { name: 'Cerebras', note: 'needs a card' },
     { name: 'OpenAI', note: 'paid only' },
     { name: 'Anthropic (Claude)', note: 'paid only' },

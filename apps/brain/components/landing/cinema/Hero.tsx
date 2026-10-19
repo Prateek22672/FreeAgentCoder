@@ -121,7 +121,7 @@ export function Hero({ trust }: { trust?: Trust }) {
                                     {trust && trust.installs >= 1_000 ? <span>{installs(trust.installs)} installs</span> : <span>Free · install in one click</span>}
                                 </a>
                                 <p className="mt-3 max-w-[30rem] text-[12px] leading-relaxed text-white/45">
-                                    Free keys that work: Gemini, Groq, OpenRouter and Cohere, no card needed. Mistral, Cerebras and keys copied from the internet will fail.
+                                    Free keys that work: Gemini, Groq, NVIDIA and OpenRouter, no card needed. Mistral, Cerebras and keys copied from the internet will fail.
                                 </p>
                             </div>
                             <p data-fly-avoid className="hidden max-w-[19rem] text-right text-[13px] leading-relaxed text-white/60 transition-opacity duration-300 data-[covered]:opacity-0 xl:block">

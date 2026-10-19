@@ -81,7 +81,7 @@ export const GEMINI_KEY: Article = {
                 ['Google Gemini', 'Yes, no card', 'Long, multi-file work and reading screenshots'],
                 ['Groq', 'Yes, no card', 'Very fast replies on small tasks'],
                 ['Cerebras', 'No — $5 trial, card required', 'Fast replies, while the trial lasts'],
-                ['Mistral', 'Yes, no card', 'A solid all-rounder and a second vision option'],
+                ['Mistral', 'Only after a phone check', 'Optional: about 1 request a second, and it may train on free-plan requests'],
                 ['OpenRouter', 'Yes, no card', 'A pool of free community models as a last resort'],
             ],
         ),

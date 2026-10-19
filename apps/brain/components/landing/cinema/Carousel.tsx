@@ -22,7 +22,7 @@ const CARDS: Card[] = [
     { chip: 'Specialists', corner: 'debug · refactor', title: 'Reproduce first, then fix', body: 'The right method for each kind of task, not one prompt for all.', look: 'cine-look-teal', href: '/free-ai-coding-agent-vscode' },
     { chip: 'Starters', corner: 'fyxable', title: 'Start from a running app', body: 'React, plain HTML or a Node API, live in your browser in a minute.', look: 'cine-look-moss', href: '/fyxable' },
     { chip: 'Impact', corner: 'before code', title: 'See what a change breaks', body: 'Every file it reaches, and a risk level, before an edit is made.', look: 'cine-look-plum', href: '#brain' },
-    { chip: 'Free keys', corner: 'no card', title: 'Know what each key gives', body: 'Gemini, Groq, Mistral and OpenRouter, with honest limits.', look: 'cine-look-ice', dark: true, href: '/free-ai-api-limits' },
+    { chip: 'Free keys', corner: 'no card', title: 'Know what each key gives', body: 'Gemini, Groq, NVIDIA and OpenRouter, with honest limits.', look: 'cine-look-ice', dark: true, href: '/free-ai-api-limits' },
     { chip: 'Live', corner: 'fyxable', title: 'Watch it build', body: 'Changes land in the files and appear in the running preview.', look: 'cine-look-magenta', href: '/fyxable' },
 ];
 

@@ -7,12 +7,13 @@
 const FREE = [
     { name: 'Google Gemini', note: 'free daily limit', href: '/go/gemini' },
     { name: 'Groq', note: '1,000 requests a day', href: '/go/groq' },
+    { name: 'NVIDIA', note: 'free developer key, about 40 a minute', href: '/go/nvidia' },
     { name: 'OpenRouter', note: 'free models, 50 a day', href: '/go/openrouter' },
     { name: 'Cohere', note: '1,000 calls a month, personal use', href: '/go/cohere' },
 ];
 
 const NOT_FREE = [
-    { name: 'Mistral', note: 'refused unless you pick its free plan and verify a phone' },
+    { name: 'Mistral', note: 'gets 0 requests until you turn on its free plan with a phone check' },
     { name: 'Cerebras', note: 'needs a card' },
     { name: 'OpenAI', note: 'paid only' },
     { name: 'Anthropic (Claude)', note: 'paid only' },

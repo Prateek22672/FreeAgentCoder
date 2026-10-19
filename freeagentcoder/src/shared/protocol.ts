@@ -71,6 +71,8 @@ export interface ProviderView {
     id: string;
     label: string;
     free: boolean;
+    /** How the key list labels it: a free tier, optional (free only with conditions, like Mistral's phone check), or paid. */
+    tag: 'free' | 'optional' | 'paid';
     models: string[];
     defaultModel: string;
     /** The provider's own page, shown as plain text so the destination is never hidden. */

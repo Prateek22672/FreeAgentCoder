@@ -66,8 +66,8 @@ export interface InsightInput {
     now?: number;
 }
 
-/** Model providers with a free tier worth a key in the pool, best first. */
-export const FREE_MODEL_PROVIDERS = ['gemini', 'groq', 'nvidia', 'openrouter', 'mistral'] as const;
+/** Model providers with a free tier worth a key in the pool, best first. Mistral is left out: its free plan needs a phone check, is slow and may train on requests. */
+export const FREE_MODEL_PROVIDERS = ['gemini', 'groq', 'nvidia', 'openrouter'] as const;
 export const PHOTO_PROVIDERS = ['pexels', 'pixabay', 'unsplash'] as const;
 export const PROVIDER_NAMES: Record<string, string> = {
     gemini: 'Google Gemini',

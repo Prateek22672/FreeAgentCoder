@@ -447,7 +447,7 @@ class AddKeyForm {
         this.providers = providers;
         this.provider.replaceChildren(
             ...providers.map((p) => {
-                const option = h('option', { text: `${p.label} — ${p.free ? 'free tier' : 'paid'}`, attrs: { value: p.id } });
+                const option = h('option', { text: `${p.label} — ${p.tag === 'free' ? 'free tier' : p.tag === 'optional' ? 'optional, see the note' : 'paid'}`, attrs: { value: p.id } });
                 option.selected = p.id === selected;
                 return option;
             }),
@@ -547,7 +547,7 @@ class AddKeyForm {
         this.getKey.hidden = !provider?.signupUrl;
         const label = this.getKey.querySelector('.btn-label');
         if (label && provider) {
-            label.textContent = provider.free ? `Get a free ${provider.label} key` : `Get a ${provider.label} key`;
+            label.textContent = provider.tag === 'free' ? `Get a free ${provider.label} key` : `Get a ${provider.label} key`;
         }
         this.getKey.title = provider?.signupUrl ? `Opens ${provider.signupUrl} in your browser` : '';
         const steps = provider ? (KEY_STEPS[provider.id] ?? []) : [];
@@ -692,7 +692,7 @@ export class SettingsPanel {
             'you are here',
             [
                 `${keys} API key${keys === 1 ? '' : 's'} added.`,
-                'Gemini, Groq, Mistral and OpenRouter give keys away with no card.',
+                'Gemini, Groq, NVIDIA and OpenRouter give keys away with no card.',
                 'Your code and prompts go only to the provider you chose, never through FreeAgentCoder.',
             ],
             button(keys ? 'Manage keys' : 'Add a free key', 'secondary block', () => this.setActive('keys'), 'key'),
@@ -851,7 +851,7 @@ export class SettingsPanel {
                         'div',
                         { class: 'provider-head' },
                         h('span', { class: 'provider-name', text: provider.label }),
-                        h('span', { class: `tag ${provider.free ? 'free' : 'paid'}`, text: provider.free ? 'FREE TIER' : 'PAID' }),
+                        h('span', { class: `tag ${provider.tag}`, text: provider.tag === 'free' ? 'FREE TIER' : provider.tag === 'optional' ? 'OPTIONAL' : 'PAID', title: provider.tag === 'optional' ? provider.note : '' }),
                         h('span', { class: 'muted', text: `${providerKeys.length} key${providerKeys.length === 1 ? '' : 's'}` }),
                         iconButton('plus', `Add another ${provider.label} key`, () => this.form.open(provider.id)),
                     ),

@@ -6,6 +6,10 @@
 
 - **Ask about FreeAgentCoder and your own setup.** Questions like "how many prompts do I have left?", "which key should I add next?", "why did you stop?" or "what is CROCS Security?" are now answered from your own live numbers (your keys and their limits, today's usage, warnings, key suggestions and recent problems, read on your computer) and the matching part of this guide, ending with exactly where to act in Settings. Before, they got a general answer.
 
+### Changed
+
+- **Mistral is marked Optional, not a free tier.** Its free plan works only after a phone check (until then a key gets 0 requests), allows about 1 request a second and may use your requests for training, so FreeAgentCoder no longer lists it among the free providers or suggests it. A Mistral key you already use keeps working. The free setup is Gemini, Groq, NVIDIA and OpenRouter.
+
 ## 0.6.2 — Reads every file
 
 ### Added

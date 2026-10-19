@@ -28,9 +28,10 @@ function ago(at: number): string {
 const PROVIDER_GROUPS: { label: string; providers: Record<string, string> }[] = [
     {
         label: 'AI models (free tiers)',
-        providers: { gemini: 'Google Gemini', groq: 'Groq', nvidia: 'NVIDIA', openrouter: 'OpenRouter', mistral: 'Mistral', cerebras: 'Cerebras' },
+        providers: { gemini: 'Google Gemini', groq: 'Groq', nvidia: 'NVIDIA', openrouter: 'OpenRouter' },
     },
-    { label: 'AI models (paid)', providers: { openai: 'OpenAI', anthropic: 'Anthropic' } },
+    { label: 'AI models (optional)', providers: { mistral: 'Mistral (free only after a phone check)' } },
+    { label: 'AI models (paid)', providers: { openai: 'OpenAI', anthropic: 'Anthropic', cerebras: 'Cerebras (trial needs a card)' } },
     { label: 'Any other AI provider', providers: { custom: 'OpenAI-compatible (any provider)…' } },
     { label: 'Stock photos (for decks and documents)', providers: { pexels: 'Pexels', pixabay: 'Pixabay', unsplash: 'Unsplash' } },
 ];

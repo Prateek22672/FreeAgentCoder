@@ -117,13 +117,14 @@ export const PRESETS: Record<string, ProviderPreset> = {
     baseURL: 'https://api.mistral.ai/v1',
     keyEnv: ['MISTRAL_API_KEY'],
     needsKey: true,
-    free: true,
+    // Not counted as free: its free plan needs a phone check first (keys get 0 requests without it), is slow and may train on requests.
+    free: false,
     defaultModel: 'mistral-medium-latest',
     models: ['mistral-medium-latest', 'codestral-latest', 'mistral-small-latest', 'mistral-large-latest'],
     prefer: [/^mistral-medium/, /^codestral/, /^mistral-large/, /^mistral-small/],
     contextWindow: 128_000,
     signupUrl: 'https://console.mistral.ai/api-keys',
-    note: 'Free "Experiment" plan (phone verification). Rate-limited but generous monthly tokens.',
+    note: 'Optional, not a free tier for most: its free "Experiment" plan works only after a phone check, allows about 1 request a second and may use your requests to train its models; otherwise it is paid.',
   },
   nvidia: {
     id: 'nvidia',

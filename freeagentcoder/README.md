@@ -6,7 +6,7 @@
 
 **An AI coding agent that plans, edits, runs and tests your code, free, on your own free API keys.** No subscription, no account, open source.
 
-FreeAgentCoder works inside VS Code like a developer at your side: it reads your project, makes a plan, edits the files, runs your build and tests, and fixes what fails before it says done. It runs on free keys from **Google Gemini, Groq, NVIDIA NIM, Mistral and OpenRouter** (or your own Claude or OpenAI key), switching keys and models whenever one hits its limit. Your first tasks run on a free trial with no key at all.
+FreeAgentCoder works inside VS Code like a developer at your side: it reads your project, makes a plan, edits the files, runs your build and tests, and fixes what fails before it says done. It runs on free keys from **Google Gemini, Groq, NVIDIA NIM and OpenRouter** (or your own Claude, OpenAI or Mistral key), switching keys and models whenever one hits its limit. Your first tasks run on a free trial with no key at all.
 
 - 🛡 **Private by design: CROCS Security.** Your chats stay on your computer, your keys stay in your OS keychain, and keys, tokens and passwords are masked before anything reaches a model.
 - ✅ **Done means checked.** Tests, type checks and builds run automatically; web pages are loaded in a hidden browser; nothing is called done on broken code.
@@ -189,7 +189,7 @@ When you ask for something big, such as *"build a Flutter wallpaper app that's r
 
 If you're looking at **GitHub Copilot**, **Cursor**, **Windsurf**, **Cline**, **Roo Code**, **Kilo Code**, **Codex**, **Claude Code**, **Kiro** or **Trae**, here's what's different about FreeAgentCoder:
 
-- **Built to run on free keys.** It spreads the work across all the free Gemini, Groq, NVIDIA, OpenRouter, Mistral and Cohere keys you add, and moves to the next one when a key hits its limit, so a free tier goes a long way. Paid Claude or OpenAI keys work too.
+- **Built to run on free keys.** It spreads the work across all the free Gemini, Groq, NVIDIA and OpenRouter keys you add (and optional Cohere or Mistral keys), and moves to the next one when a key hits its limit, so a free tier goes a long way. Paid Claude or OpenAI keys work too.
 - **No new editor, no subscription.** It's an extension for the VS Code you already use, with no account and no plan to buy.
 - **Fyx: chores with zero tokens.** Running your project, zipping folders, committing and pushing, and installing packages happen on your machine without calling a model.
 - **Checks its own work.** It runs your build and tests, loads web pages in a real browser, and reads your editor's errors after each edit before it says it's done.
@@ -201,7 +201,7 @@ If you're looking at **GitHub Copilot**, **Cursor**, **Windsurf**, **Cline**, **
 | Google Gemini | Free tier | 1M-token context; daily request quota |
 | Groq | Free tier | Very fast; small per-minute token limit |
 | NVIDIA | Free developer key | Nemotron models for complex work; about 40 requests a minute; key starts nvapi- |
-| Mistral | Optional | Free only on its "Experiment" plan, after phone verification; otherwise refused |
+| Mistral | Optional | Not a free tier for most: its "Experiment" plan works only after a phone check, allows about 1 request a second and may use your requests for training; otherwise paid |
 | OpenRouter | Free models | 50 requests a day, or 1,000 after a one-time $10 top-up |
 | Cohere | Optional | 1,000 calls a month; personal, non-commercial use only |
 | OpenAI | Paid | Bring your own key |

@@ -41,7 +41,8 @@ describe('admin insights', () => {
     it('suggests the free providers missing from the pool, with their signup pages, and a photo key', () => {
         const out = insights(base({ pool: [key('gemini'), key('custom', { label: 'xKiro', first: true })], signup: { groq: 'https://console.groq.com/keys' }, published: { groq: '1,000 requests a day' } }));
         const missing = out.find((x) => x.id === 'missing-providers')!;
-        expect(missing.title).toContain('Groq, NVIDIA, OpenRouter, Mistral');
+        expect(missing.title).toContain('Groq, NVIDIA, OpenRouter');
+        expect(missing.title).not.toContain('Mistral');
         expect(missing.detail).toContain('Groq: 1,000 requests a day');
         expect(missing.links).toEqual([{ label: 'Get a Groq key', href: 'https://console.groq.com/keys' }]);
         expect(out.find((x) => x.id === 'photos')?.severity).toBe('act');

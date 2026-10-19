@@ -3,8 +3,8 @@ import { AUTO_MODEL, type ProviderView, type Tier } from '../shared/protocol';
 import { getKeyUrl } from '../shared/site';
 
 /** Providers a user adds keys for, in display order. */
-// Gemini, Groq and OpenRouter are the dependable free ones; Mistral and Cohere are
-// optional extras. Cerebras is gone: its free keys stopped working.
+// Gemini, Groq, NVIDIA and OpenRouter are the dependable free ones; Mistral (free only
+// after a phone check) and Cohere (1,000 calls a month) are optional extras. Cerebras is gone: its free keys stopped working.
 export const KEY_PROVIDERS = ['gemini', 'groq', 'nvidia', 'openrouter', 'mistral', 'cohere', 'openai', 'anthropic'];
 
 /** Fast first: Groq answers in a second or two, and small requests fit its free tier. Cohere last: 1,000 calls a month. */
@@ -61,11 +61,15 @@ export function providerLabel(id: string): string {
     return SHORT_LABELS[id] ?? PRESETS[id]?.label ?? id;
 }
 
+/** Free only with conditions: shown as optional, never as a free tier. */
+const OPTIONAL_PROVIDERS = new Set(['mistral']);
+
 export function providerViews(version = '0.0.0'): ProviderView[] {
     return KEY_PROVIDERS.map((id) => PRESETS[id]).filter((p) => p !== undefined).map((p) => ({
         id: p.id,
         label: providerLabel(p.id),
         free: p.free,
+        tag: OPTIONAL_PROVIDERS.has(p.id) ? ('optional' as const) : p.free ? ('free' as const) : ('paid' as const),
         models: p.models,
         defaultModel: p.defaultModel,
         signupUrl: p.signupUrl,

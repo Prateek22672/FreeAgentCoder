@@ -26,7 +26,7 @@ export const FREE_AGENT_VSCODE: Article = {
     dek: 'Not autocomplete: an agent that plans a task, edits files across your project, runs your build and tests, and keeps going until they pass. Free, on free API keys.',
     updated: '2026-09-30',
     blocks: [
-        p('Most "free" AI coding tools are free to install and then paid per use. FreeAgentCoder is built the other way around: it runs on the free tiers that AI providers give away — Google Gemini, Groq, Mistral, OpenRouter and Cohere — and moves your work from one key to the next when a provider hits its limit, so a task keeps going instead of stopping.'),
+        p('Most "free" AI coding tools are free to install and then paid per use. FreeAgentCoder is built the other way around: it runs on the free tiers that AI providers give away — Google Gemini, Groq, NVIDIA and OpenRouter — and moves your work from one key to the next when a provider hits its limit, so a task keeps going instead of stopping.'),
         h2('What the agent does'),
         ol([
             'Reads your project and makes a plan you can see, step by step.',
@@ -70,7 +70,7 @@ export const CLAUDE_CODE_ALTERNATIVE: Article = {
     dek: 'Claude Code is an excellent agent that runs on a paid Claude plan or API usage. FreeAgentCoder gives you the same agentic loop in VS Code on free API keys.',
     updated: '2026-09-30',
     blocks: [
-        p('Claude Code popularised the idea of an agent that works through a task the way a developer would: read the code, plan, edit, run the tests, fix, repeat. That loop is what makes agents useful. FreeAgentCoder brings the same loop to a VS Code extension, and runs it on free API keys from Gemini, Groq, Mistral, OpenRouter and Cohere.'),
+        p('Claude Code popularised the idea of an agent that works through a task the way a developer would: read the code, plan, edit, run the tests, fix, repeat. That loop is what makes agents useful. FreeAgentCoder brings the same loop to a VS Code extension, and runs it on free API keys from Gemini, Groq, NVIDIA and OpenRouter.'),
         h2('What carries over'),
         ul([
             'An explicit plan you can follow while it works.',
@@ -83,7 +83,7 @@ export const CLAUDE_CODE_ALTERNATIVE: Article = {
             ['', 'Claude Code', 'FreeAgentCoder'],
             [
                 ['Cost', 'A paid Claude plan or pay-as-you-go API usage', 'Free, on free provider tiers'],
-                ['Models', "Anthropic's Claude models", 'Gemini, Groq, Mistral, OpenRouter, Cohere — plus Claude or OpenAI if you add a paid key'],
+                ['Models', "Anthropic's Claude models", 'Gemini, Groq, NVIDIA, OpenRouter — plus Claude or OpenAI if you add a paid key'],
                 ['Where it runs', 'Terminal, with IDE integrations', 'A VS Code extension in the side bar'],
                 ['Source', 'Proprietary', 'Open source, MIT'],
             ],
@@ -130,7 +130,7 @@ export const CURSOR_ALTERNATIVE: Article = {
     faq: [
         { q: 'Is there a free Cursor alternative for VS Code?', a: 'FreeAgentCoder is one: a free, open-source AI coding agent that runs inside VS Code on free API keys.' },
         { q: 'Does it do tab autocomplete like Cursor?', a: 'No. FreeAgentCoder is an agent for tasks — building features, fixing bugs, explaining code — rather than inline completion.' },
-        { q: 'Do I need a credit card?', a: 'No. Gemini, Groq, Mistral, OpenRouter and Cohere give free API keys without a card.' },
+        { q: 'Do I need a credit card?', a: 'No. Gemini, Groq, NVIDIA and OpenRouter give free API keys without a card.' },
     ],
 };
 
@@ -170,9 +170,9 @@ export const CHAT_WITH_REPO: Article = {
 
 export const FREE_API_KEYS: Article = {
     slug: 'free-ai-api-keys-for-coding',
-    title: 'Free AI API Keys for Coding: Gemini, Groq, Mistral',
+    title: 'Free AI API Keys for Coding: Gemini, Groq, NVIDIA',
     description:
-        'Where to get free AI API keys for coding with no credit card — Google Gemini, Groq, Mistral, OpenRouter and Cohere — what each is good for, and the one-key-per-account rule.',
+        'Where to get free AI API keys for coding with no credit card — Google Gemini, Groq, NVIDIA and OpenRouter — what each is good for, and the one-key-per-account rule.',
     h1: 'Free AI API keys for coding',
     dek: 'Five providers give free API keys you can use for coding, none of them asking for a credit card. Here is where to get each, what it is best at, and how to combine them.',
     updated: '2026-09-30',
@@ -184,7 +184,7 @@ export const FREE_API_KEYS: Article = {
                 ['Google Gemini', 'aistudio.google.com/apikey', 'Large codebases — reads a lot of code at once'],
                 ['Groq', 'console.groq.com/keys', 'Very fast answers and small edits'],
                 ['OpenRouter', 'openrouter.ai/keys', 'Free models from several makers behind one key'],
-                ['Mistral', 'console.mistral.ai/api-keys', 'A solid all-rounder; needs a phone number'],
+                ['NVIDIA', 'build.nvidia.com', 'Strong open models for complex builds'],
                 ['Cohere', 'dashboard.cohere.com/api-keys', 'A last backup: 1,000 calls a month, personal use only'],
             ],
         ),
@@ -194,7 +194,7 @@ export const FREE_API_KEYS: Article = {
         ul([
             'Start with Gemini: it handles the largest amount of code at once.',
             'Add Groq for speed on small tasks.',
-            'Add OpenRouter and Mistral for extra headroom, and Cohere as a last backup.',
+            'Add NVIDIA and OpenRouter for extra headroom, and Cohere as a last backup. Mistral is optional: its free plan works only after a phone check.',
             'In FreeAgentCoder, work moves between your keys automatically when one hits its limit.',
         ]),
         h2('Keep them safe'),
@@ -230,7 +230,7 @@ export const FOR_STUDENTS: Article = {
     ],
     faq: [
         { q: 'Is it free for students?', a: 'It is free for everyone. There is no student plan because there is no paid plan.' },
-        { q: 'Do I need a credit card?', a: 'No. Gemini and Groq give free keys without a card, and so do Mistral, OpenRouter and Cohere.' },
+        { q: 'Do I need a credit card?', a: 'No. Gemini and Groq give free keys without a card, and so do NVIDIA, OpenRouter and Cohere. Mistral needs no card either, but its free plan works only after a phone check.' },
         { q: 'Does it work on a school laptop?', a: 'It runs wherever VS Code runs. The models run in the cloud through your free keys, so it does not need a powerful computer.' },
     ],
 };

@@ -35,7 +35,7 @@ export const COPILOT_ALTERNATIVE: Article = {
   slug: 'free-copilot-alternative',
   title: 'A Free GitHub Copilot Alternative for VS Code',
   description:
-    'Want a free alternative to GitHub Copilot? FreeAgentCoder is a free, open-source AI coding agent for VS Code that runs on your own free Gemini, Groq or Mistral API key. No subscription.',
+    'Want a free alternative to GitHub Copilot? FreeAgentCoder is a free, open-source AI coding agent for VS Code that runs on your own free Gemini, Groq, NVIDIA or OpenRouter API key. No subscription.',
   h1: 'A free alternative to GitHub Copilot',
   dek: "GitHub Copilot's free tier has monthly limits, and more means a subscription. FreeAgentCoder is free, open source, and runs on API keys you can get for free in about a minute.",
   updated: '2026-09-22',
@@ -46,7 +46,7 @@ export const COPILOT_ALTERNATIVE: Article = {
       ['', 'GitHub Copilot', 'FreeAgentCoder'],
       [
         ['Cost', 'A free tier with monthly limits; paid plans for more', 'Free. MIT licensed. No plan to upgrade to.'],
-        ['What you connect', "Your GitHub account (Copilot's own models)", 'Your own API keys — Gemini, Groq, Mistral, OpenRouter, Cohere (free), or OpenAI/Anthropic (paid, optional)'],
+        ['What you connect', "Your GitHub account (Copilot's own models)", 'Your own API keys — Gemini, Groq, NVIDIA, OpenRouter (free), or OpenAI/Anthropic (paid, optional)'],
         ['Usage limits', 'Set by your Copilot plan', "Set by whichever provider's free tier you're using — add more keys to raise the ceiling yourself"],
         ['Where keys/tokens live', "GitHub's servers", "Your device only, encrypted in VS Code's Secret Storage"],
       ],
@@ -62,16 +62,16 @@ export const COPILOT_ALTERNATIVE: Article = {
     ]),
     h2('What it costs you instead of money'),
     ul([
-      'A couple of minutes to create a free API key (Gemini, Groq or Mistral all work).',
+      'A couple of minutes to create a free API key (Gemini, Groq, NVIDIA or OpenRouter all work).',
       'You live inside each provider\'s free-tier limits, though adding a second or third key spreads the load — the extension tells you how many you probably need.',
       "It's newer and smaller than Copilot, with a much smaller team behind it.",
     ]),
     callout('FreeAgentCoder is not affiliated with, endorsed by, or a product of GitHub, Microsoft or any other company named on this page.'),
   ],
   faq: [
-    { q: 'Is FreeAgentCoder really free, unlike Copilot?', a: 'Yes. The extension itself is free and MIT licensed with no subscription. You run it on API keys from providers with free tiers (Gemini, Groq, Mistral, OpenRouter), so your only cost is whatever that provider charges — which is nothing on their free plans.' },
+    { q: 'Is FreeAgentCoder really free, unlike Copilot?', a: 'Yes. The extension itself is free and MIT licensed with no subscription. You run it on API keys from providers with free tiers (Gemini, Groq, NVIDIA, OpenRouter), so your only cost is whatever that provider charges — which is nothing on their free plans.' },
     { q: 'Can I use it alongside GitHub Copilot?', a: "Yes, they don't conflict. Some people keep Copilot for inline completions and use FreeAgentCoder for larger agentic tasks." },
-    { q: 'Do I need a credit card?', a: "No. Gemini, Groq, Mistral and OpenRouter all offer API keys with a free tier that needs no card. Cerebras used to, and no longer does — as of September 2026 it is a $5 trial that requires a card and expires after 30 days." },
+    { q: 'Do I need a credit card?', a: "No. Gemini, Groq, NVIDIA and OpenRouter all offer API keys with a free tier that needs no card. Cerebras used to, and no longer does — as of September 2026 it is a $5 trial that requires a card and expires after 30 days." },
   ],
 };
 
@@ -128,7 +128,7 @@ export const BEST_FREE_AI_CODING: Article = {
         ['Gemini', 'Large, complex, multi-file work — 1M-token context', "Daily quota; doesn't report rate-limit headers"],
         ['Groq', 'Very fast answers to quick questions and small edits', 'Small per-minute token limit'],
         ['Cerebras', 'Fast, but no longer free: $5 trial, card required, 30 days', 'Per-minute request limit'],
-        ['Mistral', 'A second free key to spread load across', 'Free plan needs phone verification'],
+        ['Mistral', 'Optional, and not free for most', 'Its free plan works only after a phone check, allows about 1 request a second and may train on your requests'],
         ['OpenRouter', 'Free models from several model makers behind one key', 'Daily request limit; quality varies by which free model is available'],
       ],
     ),
@@ -138,7 +138,7 @@ export const BEST_FREE_AI_CODING: Article = {
     ul([
       'Quick questions, small edits, "explain this function": Groq — it answers in a second or two, free.',
       'Builds, debugging, multi-file changes: Gemini, for its context window and daily (not per-minute) quota.',
-      "Backup capacity: Mistral and OpenRouter, so a rate limit on your main keys doesn't stop the task.",
+      "Backup capacity: NVIDIA and OpenRouter, so a rate limit on your main keys doesn't stop the task.",
     ]),
     p('FreeAgentCoder automates exactly this: it classifies each request as quick or complex and routes it accordingly, then fails over to your next key the moment one is rate-limited — so the strategy above happens without you thinking about it.'),
     h2('A rough sizing rule'),
