@@ -455,6 +455,8 @@ export type ToWebview =
           rate?: boolean;
           /** It changed files, passed a check or started a server, rather than only answering. */
           worked?: boolean;
+          /** It should have built something and did nothing: shown as not finished, never as "Done". */
+          idle?: boolean;
       }
     | { type: 'undone'; turnId: string; restored: string[]; deleted: string[] }
     | { type: 'checks'; turnId: string; playbooks: string[]; gates: GateView[]; security: string[]; release: string[] }

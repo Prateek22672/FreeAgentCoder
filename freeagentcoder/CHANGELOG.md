@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.6.3 — Does the work, every time
+
+### Fixed
+
+- **No more "Done" with nothing built.** When Gemini sent a broken tool call (its "malformed function call"), the reply was taken as the answer, so a request like "create a portfolio website" could end with only a plan, or with nothing at all. Now that attempt is retried and then handed to the next model, a reply that only lays out a plan is sent back to start the work, and a task that should build something cannot finish until it has done something. If it truly could not, the end card says "Not finished: nothing was built" instead of "Done".
+- **Tailwind CSS 4 set up right.** `npx tailwindcss init` only exists in Tailwind 3; it is now stopped before it runs, with the steps that work for Tailwind 4 and Vite, instead of minutes of retries.
+- **Nothing invented about you.** A portfolio or profile uses only what you gave and what is in the project; anything missing becomes a marked placeholder, and the reply says which ones to fill.
+- **Brand icons that exist.** GitHub, LinkedIn and X logos are drawn as small SVGs, since lucide-react no longer has them.
+- **Stronger models for big tasks.** Complex work tries the free trial's models before a Cohere trial key.
 
 ### Added
 

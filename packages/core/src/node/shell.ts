@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import * as path from 'node:path';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
+import { toolchainMistake } from './toolchain-mistakes';
 import { collapseCarriageReturns, stripAnsi, truncateMiddle } from '../util/text';
 
 export interface ShellInfo {
@@ -461,7 +462,7 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
     command: (a) => a.command,
     async prepare(args, ctx) {
       const cwd = ctx.workspace.root;
-      const mistake = shellMistake(shell, args.command) ?? sdkGuard(args.command);
+      const mistake = shellMistake(shell, args.command) ?? sdkGuard(args.command) ?? toolchainMistake(args.command, cwd);
       if (mistake) return toolError(mistake);
       const command = windowsSwitches(shell, args.command);
       const background = args.background || isLongRunning(args.command) || extractsBigArchive(args.command, cwd);

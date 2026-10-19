@@ -434,6 +434,13 @@
         ]
       },
       {
+        "provider": "trial",
+        "label": "Free trial",
+        "models": [
+          "deep"
+        ]
+      },
+      {
         "provider": "cohere",
         "label": "Cohere",
         "models": [
@@ -445,13 +452,6 @@
         "label": "OpenRouter",
         "models": [
           "openrouter/free"
-        ]
-      },
-      {
-        "provider": "trial",
-        "label": "Free trial",
-        "models": [
-          "deep"
         ]
       }
     ],
@@ -804,6 +804,13 @@
         ]
       },
       {
+        "provider": "trial",
+        "label": "Free trial",
+        "models": [
+          "deep"
+        ]
+      },
+      {
         "provider": "cohere",
         "label": "Cohere",
         "models": [
@@ -815,13 +822,6 @@
         "label": "OpenRouter",
         "models": [
           "openrouter/free"
-        ]
-      },
-      {
-        "provider": "trial",
-        "label": "Free trial",
-        "models": [
-          "deep"
         ]
       }
     ],
@@ -939,6 +939,13 @@
         ]
       },
       {
+        "provider": "trial",
+        "label": "Free trial",
+        "models": [
+          "deep"
+        ]
+      },
+      {
         "provider": "cohere",
         "label": "Cohere",
         "models": [
@@ -950,13 +957,6 @@
         "label": "OpenRouter",
         "models": [
           "openrouter/free"
-        ]
-      },
-      {
-        "provider": "trial",
-        "label": "Free trial",
-        "models": [
-          "deep"
         ]
       }
     ],
@@ -1069,6 +1069,13 @@
         ]
       },
       {
+        "provider": "trial",
+        "label": "Free trial",
+        "models": [
+          "deep"
+        ]
+      },
+      {
         "provider": "cohere",
         "label": "Cohere",
         "models": [
@@ -1080,13 +1087,6 @@
         "label": "OpenRouter",
         "models": [
           "openrouter/free"
-        ]
-      },
-      {
-        "provider": "trial",
-        "label": "Free trial",
-        "models": [
-          "deep"
         ]
       }
     ],
@@ -1200,6 +1200,13 @@
         ]
       },
       {
+        "provider": "trial",
+        "label": "Free trial",
+        "models": [
+          "deep"
+        ]
+      },
+      {
         "provider": "cohere",
         "label": "Cohere",
         "models": [
@@ -1211,13 +1218,6 @@
         "label": "OpenRouter",
         "models": [
           "openrouter/free"
-        ]
-      },
-      {
-        "provider": "trial",
-        "label": "Free trial",
-        "models": [
-          "deep"
         ]
       }
     ],
@@ -1332,6 +1332,13 @@
         ]
       },
       {
+        "provider": "trial",
+        "label": "Free trial",
+        "models": [
+          "deep"
+        ]
+      },
+      {
         "provider": "cohere",
         "label": "Cohere",
         "models": [
@@ -1343,13 +1350,6 @@
         "label": "OpenRouter",
         "models": [
           "openrouter/free"
-        ]
-      },
-      {
-        "provider": "trial",
-        "label": "Free trial",
-        "models": [
-          "deep"
         ]
       }
     ],
@@ -1461,6 +1461,13 @@
         ]
       },
       {
+        "provider": "trial",
+        "label": "Free trial",
+        "models": [
+          "deep"
+        ]
+      },
+      {
         "provider": "cohere",
         "label": "Cohere",
         "models": [
@@ -1472,13 +1479,6 @@
         "label": "OpenRouter",
         "models": [
           "openrouter/free"
-        ]
-      },
-      {
-        "provider": "trial",
-        "label": "Free trial",
-        "models": [
-          "deep"
         ]
       }
     ],
@@ -1591,6 +1591,13 @@
         ]
       },
       {
+        "provider": "trial",
+        "label": "Free trial",
+        "models": [
+          "deep"
+        ]
+      },
+      {
         "provider": "cohere",
         "label": "Cohere",
         "models": [
@@ -1602,13 +1609,6 @@
         "label": "OpenRouter",
         "models": [
           "openrouter/free"
-        ]
-      },
-      {
-        "provider": "trial",
-        "label": "Free trial",
-        "models": [
-          "deep"
         ]
       }
     ],
@@ -1720,6 +1720,13 @@
         ]
       },
       {
+        "provider": "trial",
+        "label": "Free trial",
+        "models": [
+          "deep"
+        ]
+      },
+      {
         "provider": "cohere",
         "label": "Cohere",
         "models": [
@@ -1731,13 +1738,6 @@
         "label": "OpenRouter",
         "models": [
           "openrouter/free"
-        ]
-      },
-      {
-        "provider": "trial",
-        "label": "Free trial",
-        "models": [
-          "deep"
         ]
       }
     ],

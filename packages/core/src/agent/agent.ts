@@ -120,6 +120,8 @@ export type AgentEvent =
 
 const NUDGE_ACT =
   "You described your next step but didn't call a tool. Do it now by calling the right tool. If the task is actually finished, reply with a brief summary of what you did instead.";
+const NUDGE_PLAN =
+  'You wrote a plan but did not start it, and nothing has been done yet. Do the work now: call the tool for the first step (run_command to create or install, write_file for the first file) and keep going until it is built and checked. Do not write the plan again, and do not ask the user to do any of it.';
 const NUDGE_EMPTY =
   'Your last reply was empty. Continue the task using the tools, or if it is complete, give a brief summary of what you did.';
 const NUDGE_CUT_OFF =
@@ -177,6 +179,19 @@ export function announcesAction(text: string): boolean {
   if (!last || last.endsWith('?') || /let me know/i.test(last)) return false;
   if (/:\s*$/.test(last)) return true;
   return /\b(let me|i[’']ll|i will|i am going to|i[’']m going to|now i[’']ll|next,? i[’']ll)\b[^.?!]*[.:]?\s*$/i.test(last);
+}
+
+/**
+ * Did the reply lay out a plan of work instead of starting it? ("Here's my plan:
+ * 1. Create the project 2. Install Tailwind…"). A real task ended right there,
+ * as "Done" with nothing built. Checked only before anything has been done.
+ */
+export function announcesPlan(text: string): boolean {
+  const body = text.trim();
+  if (!body || body.endsWith('?')) return false;
+  const items = body.split('\n').filter((l) => /^\s*(?:\d+[.)]|[-*•])\s+\S/.test(l)).length;
+  const intent = /\b(?:here(?:'|’)?s|this is)\s+(?:my|the)\s+(?:updated\s+|revised\s+)?plan\b|\bmy plan\b|\bi(?:'|’)ll\b|\bi will\b|\bi(?:'|’)m going to\b|\bnext,? i\b|\bsteps? (?:i|we) (?:will|ll)\b/i.test(body);
+  return items >= 2 && intent;
 }
 
 /**
@@ -315,6 +330,7 @@ export class Agent {
     let repeats = 0;
     let failedSteps = 0;
     let planChecked = false;
+    let planNudged = false;
     let forcedCompaction = false;
     let futile = 0;
     const errorsSeen = new Map<string, number>();
@@ -451,8 +467,18 @@ export class Agent {
 
       if (!message.toolCalls?.length) {
         if (nudges < MAX_NUDGES) {
+          const planOnly = !planNudged && lastProgress === 0 && this.turnSchemas.length > 0 && announcesPlan(message.content);
+          if (planOnly) planNudged = true;
           const nudge =
-            message.stop === 'max_tokens' ? NUDGE_CUT_OFF : !message.content ? NUDGE_EMPTY : this.turnSchemas.length && announcesAction(message.content) ? NUDGE_ACT : null;
+            message.stop === 'max_tokens'
+              ? NUDGE_CUT_OFF
+              : !message.content
+                ? NUDGE_EMPTY
+                : planOnly
+                  ? NUDGE_PLAN
+                  : this.turnSchemas.length && announcesAction(message.content)
+                    ? NUDGE_ACT
+                    : null;
           if (nudge) {
             nudges++;
             this.messages.push({ role: 'user', content: nudge, synthetic: true });

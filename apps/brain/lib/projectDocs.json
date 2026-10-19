@@ -131,6 +131,11 @@
  },
  {
   "source": "freeagentcoder/CHANGELOG.md",
+  "heading": "Fixed",
+  "text": "- **No more \"Done\" with nothing built.** When Gemini sent a broken tool call (its \"malformed function call\"), the reply was taken as the answer, so a request like \"create a portfolio website\" could end with only a plan, or with nothing at all. Now that attempt is retried and then handed to the next model, a reply that only lays out a plan is sent back to start the work, and a task that should build something cannot finish until it has done something. If it truly could not, the end card says \"Not finished: nothing was built\" instead of \"Done\".\n- **Tailwind CSS 4 set up right.** `npx tailwindcss init` only exists in Tailwind 3; it is now stopped before it runs, with the steps that work for Tailwind 4 and Vite, instead of minutes of retries.\n- **Nothing invented about you.** A portfolio or profile uses only what you gave and what is in the project; anything missing becomes a marked placeholder, and the reply says which ones to fill.\n- **Brand icons that exist.** GitHub, LinkedIn and X logos are drawn as small SVGs, since lucide-react no longer has them.\n- **Stronger models for big tasks.** Complex work tries the free trial's models before a Cohere trial key."
+ },
+ {
+  "source": "freeagentcoder/CHANGELOG.md",
   "heading": "Added",
   "text": "- **Ask about FreeAgentCoder and your own setup.** Questions like \"how many prompts do I have left?\", \"which key should I add next?\", \"why did you stop?\" or \"what is CROCS Security?\" are now answered from your own live numbers (your keys and their limits, today's usage, warnings, key suggestions and recent problems, read on your computer) and the matching part of this guide, ending with exactly where to act in Settings. Before, they got a general answer."
  },

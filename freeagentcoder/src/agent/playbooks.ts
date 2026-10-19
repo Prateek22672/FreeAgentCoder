@@ -123,6 +123,8 @@ const WEB: Playbook = {
     guide: [
         'If no stack is named: a page or small site with no app state is plain HTML, CSS and JavaScript in its own folder (index.html, css/, js/, assets/), with no npm and no build. An app with screens, state or data is Vite + React + TypeScript + Tailwind CSS in a new folder, created with non-interactive flags; remove template leftovers you do not use.',
         'Structure for an app: src/components/, src/pages/ (or routes/), src/hooks/, src/lib/; small typed components.',
+        'Tailwind CSS 4 (what npm installs): no init command and no tailwind.config.js. With Vite, npm install -D tailwindcss @tailwindcss/vite, add tailwindcss() to the plugins in vite.config.ts, and make @import "tailwindcss"; the first line of src/index.css (theme colours and fonts under @theme there). Remove the template styles from index.css and App.css.',
+        'Icons: lucide-react has no brand logos (no Github, Linkedin, Twitter or X): draw those as small inline SVG components. Check other icon names exist before importing them.',
         'Everything in client code is public: only VITE_ or NEXT_PUBLIC_ variables reach the browser, never secrets.',
         'Accessible (labels, alt text, keyboard focus) and responsive at phone width, with loading and error states.',
         'Check it runs. An app: start the dev server with background=true, then fetch_url the local URL or read the process output. Plain files: load the page with check_page and fix every error it reports, then call it with a script that uses the main controls and returns what changed; the editor shows the page to the user when you finish, so do not start a server for it.',

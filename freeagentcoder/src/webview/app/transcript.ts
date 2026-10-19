@@ -608,7 +608,7 @@ class TurnView {
             aborted: ['stop', 'Stopped', 'muted'],
             error: ['close', 'Failed', 'bad'],
         };
-        const [iconName, label, tone] = outcomes[message.reason];
+        const [iconName, label, tone] = message.idle ? (['alert', 'Not finished: nothing was built', 'warn'] as [IconName, string, string]) : outcomes[message.reason];
         const stats = [
             plural(message.steps, 'step'),
             formatDuration(message.durationMs),

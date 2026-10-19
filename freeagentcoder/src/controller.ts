@@ -875,6 +875,14 @@ export class Controller implements vscode.Disposable {
                 ? { system: product ? await this.selfHelpSystem(prompt) : asking ? askSystem(understood!.question) : isSmallTalk(prompt) ? CHAT_SYSTEM : QUESTION_SYSTEM, history: 2 }
                 : undefined,
             rate: this.fleet.sharing && !test && !general,
+            // Something to build, change, fix, design, make or run: finishing with nothing done is refused (a real task said "Done" with nothing built).
+            expectsWork:
+                !test &&
+                !general &&
+                !explaining &&
+                (understood
+                    ? ['run', 'setup', 'build', 'change', 'fix', 'design', 'refactor', 'data', 'documents', 'correction'].includes(understood.kind)
+                    : asksForSomethingNew(prompt) || correction),
         });
     }
 

@@ -289,7 +289,9 @@ export class OpenAICompatProvider implements Provider {
       }
 
       if (usage) yield { type: 'usage', usage };
-      yield { type: 'done', message: this.assemble(text, reasoning, calls.calls, req.model), stopReason: normalizeFinish(finish) };
+      const message = this.assemble(text, reasoning, calls.calls, req.model);
+      malformedCall(this.id, finish, message);
+      yield { type: 'done', message, stopReason: normalizeFinish(finish) };
     } finally {
       idle.dispose();
     }
@@ -322,11 +324,9 @@ export class OpenAICompatProvider implements Provider {
     if (u?.prompt_tokens !== undefined) {
       yield { type: 'usage', usage: { inputTokens: u.prompt_tokens, outputTokens: u.completion_tokens ?? 0 } };
     }
-    yield {
-      type: 'done',
-      message: this.assemble(text, reasoning, calls.calls, model),
-      stopReason: normalizeFinish(String(choice.finish_reason ?? 'stop')),
-    };
+    const message = this.assemble(text, reasoning, calls.calls, model);
+    malformedCall(this.id, String(choice.finish_reason ?? ''), message);
+    yield { type: 'done', message, stopReason: normalizeFinish(String(choice.finish_reason ?? 'stop')) };
   }
 }
 
@@ -335,6 +335,19 @@ function errorFromPayload(provider: string, e: { message?: string; code?: unknow
   const message = e.message ?? 'stream error';
   const kind = code === 429 ? 'rate_limit' : code >= 500 ? 'server' : code === 413 ? 'too_large' : 'bad_request';
   return new ProviderError(`${provider}: ${message}`, kind, { provider, status: Number.isFinite(code) ? code : undefined });
+}
+
+/**
+ * Gemini ends a reply with "MALFORMED_FUNCTION_CALL" (through its OpenAI
+ * endpoint: "function_call_filter: MALFORMED_FUNCTION_CALL") when it tried to
+ * call a tool and wrote invalid arguments, often for a large file. The reply
+ * then has no tool call, only the text before it (a plan) or nothing. Taken as
+ * an answer, it ended real tasks as "Done" with nothing built, so it is a
+ * failed attempt: the router retries it once, then moves to the next model.
+ */
+export function malformedCall(provider: string, finish: string, message: AssistantMessage): void {
+  if (message.toolCalls?.length || !/malformed_function_call|malformed[\s_-]*(?:function|tool)[\s_-]*call|function_call_filter/i.test(finish)) return;
+  throw new ProviderError(`${provider}: the model wrote a malformed tool call (${finish}), so nothing was run`, 'bad_tool_call', { provider });
 }
 
 function normalizeFinish(reason: string): string {

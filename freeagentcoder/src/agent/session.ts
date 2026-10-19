@@ -75,6 +75,8 @@ export interface TurnPlan {
     knownFiles?: string[];
     /** The tools this kind of task uses (see toolsFor); undefined means all. */
     tools?: string[];
+    /** The user asked for something to be built, changed, fixed or run (not explained or answered): finishing with nothing done is refused. */
+    expectsWork?: boolean;
     /** Small talk or a general question: this system prompt and only the last few exchanges. */
     chat?: { system: string; history: number };
     /** Ask for a thumbs up or down at the end (the user shares what the agent learns). */
@@ -98,6 +100,8 @@ interface TouchedFile {
 
 interface ActiveTurn {
     id: string;
+    /** See TurnPlan.expectsWork. */
+    expectsWork: boolean;
     /** The user asked for a script or for Python itself, so writing one is what they want. */
     askedForScript: boolean;
     /** Ask for a rating at the end. */
@@ -359,6 +363,7 @@ export class AgentSession implements vscode.Disposable {
             files: new Map(),
             runs: [],
             playbooks: plan.playbooks,
+            expectsWork: !!plan.expectsWork,
             release: plan.release,
             rate: plan.rate,
             stopRequested: false,
@@ -650,6 +655,8 @@ export class AgentSession implements vscode.Disposable {
             preview,
             // Did it do the work, or only talk about it? Changed files, a check that passed, or a server it started.
             worked: files.length > 0 || !!gates?.some((g) => g.status === 'passed') || turn.runs.some((r) => r.background),
+            // A task that should have built something and did nothing at all: the end card says so instead of "Done".
+            ...(reason === 'completed' && expectsWork(turn) && !didWork(turn) ? { idle: true } : {}),
             ...(turn.rate && reason !== 'aborted' ? { rate: true } : {}),
         });
         this.options.post({ type: 'usage', ...this.usageInfo() });
@@ -917,6 +924,14 @@ export class AgentSession implements vscode.Disposable {
         if (!turn) {
             return undefined;
         }
+        // Asked to build, change or run something, and nothing was done: not finished, whatever the reply says.
+        if (expectsWork(turn) && !didWork(turn) && !message.content.trim().endsWith('?')) {
+            return {
+                feedback:
+                    'Nothing has been done yet: no file was written and no command ran in this task. The user asked you to do it, not to be told how. Start now with the tools (run_command to create or install, write_file for each file) and keep going until it is built and checked. Do not write the plan again and do not ask the user to do any step.',
+                notice: 'Nothing was built yet, so FreeAgentCoder sent the task back to do the work.',
+            };
+        }
         // A run task ends with a live address, not a link nothing serves or instructions for the user.
         if (turn.playbooks.some((p) => p.id === 'run') && this.local) {
             const apps = this.runningApps();
@@ -1141,4 +1156,14 @@ export class AgentSession implements vscode.Disposable {
 /** Which page to show first: a new index.html nearest the top of the project. */
 function rank(file: string, created: boolean): number {
     return (created ? 0 : 100) + (/(^|\/)index\.html?$/i.test(file) ? 0 : 10) + file.split('/').length;
+}
+
+/** A task that should build, change or run something, not explain or answer: the controller decides from the kind of request. */
+export function expectsWork(turn: { expectsWork: boolean; playbooks: { id: string }[] }): boolean {
+    return turn.expectsWork && !turn.playbooks.some((p) => p.id === 'test');
+}
+
+/** Something was done: a file written or a command that succeeded (scaffolds and installs write files the tools do not see). */
+export function didWork(turn: { files: Map<string, unknown>; runs: { exitCode: number | null; background: boolean }[] }): boolean {
+    return turn.files.size > 0 || turn.runs.some((r) => r.exitCode === 0 || r.background);
 }

@@ -70,6 +70,7 @@ const PORTFOLIO: Blueprint = {
         'Typography carries the design: a distinctive display face for headings and a quiet text face, large sizes and tight tracking for headlines.',
         'Tasteful motion: staggered reveal on load, hover previews on project cards, a subtle cursor or underline effect; all off under prefers-reduced-motion.',
         'Content in one data file (projects.json or a typed array), so adding a project is one entry.',
+        'Only real facts about the person: their projects, links and story from what they gave or what is in the workspace. Never invent employers, years, clients or contact details; mark what is missing so they can fill it.',
     ],
 };
 

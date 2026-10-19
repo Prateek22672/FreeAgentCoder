@@ -1,0 +1,43 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { toolchainMistake } from '../src/node/toolchain-mistakes';
+
+function project(tailwind?: string): string {
+    const root = mkdtempSync(path.join(tmpdir(), 'fac-tw-'));
+    const app = path.join(root, 'site');
+    mkdirSync(app);
+    if (tailwind) {
+        mkdirSync(path.join(app, 'node_modules', 'tailwindcss'), { recursive: true });
+        writeFileSync(path.join(app, 'node_modules', 'tailwindcss', 'package.json'), JSON.stringify({ name: 'tailwindcss', version: tailwind }));
+    }
+    return root;
+}
+
+describe('commands for an older version of a tool', () => {
+    it('refuses tailwindcss init on Tailwind 4 with the setup that works, in every spelling a real task tried', () => {
+        const root = project('4.3.3');
+        for (const command of [
+            'cd site && npx tailwindcss init -p',
+            'cd site && bash -c "npx tailwindcss init -p"',
+            'cd site && ./node_modules/.bin/tailwindcss init -p',
+            'cd site\nnpm install\nnpx tailwindcss init -p',
+        ]) {
+            const message = toolchainMistake(command, root);
+            expect(message, command).toContain('@tailwindcss/vite');
+            expect(message).toContain('@import "tailwindcss";');
+        }
+    });
+
+    it('also refuses it when Tailwind is not installed yet, since npx would fetch version 4', () => {
+        expect(toolchainMistake('npx tailwindcss init -p', project())).toMatch(/^Not run/);
+    });
+
+    it('leaves a project on Tailwind 3, an explicit tailwindcss@3 and other commands alone', () => {
+        expect(toolchainMistake('cd site && npx tailwindcss init -p', project('3.4.7'))).toBeUndefined();
+        expect(toolchainMistake('npx tailwindcss@3 init -p', project())).toBeUndefined();
+        expect(toolchainMistake('npm install -D tailwindcss @tailwindcss/vite', project())).toBeUndefined();
+        expect(toolchainMistake('npm run build', project('4.3.3'))).toBeUndefined();
+    });
+});

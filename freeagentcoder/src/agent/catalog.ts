@@ -13,7 +13,8 @@ export const FAST_ORDER = ['groq', 'gemini', 'nvidia', 'mistral', 'openrouter', 
  * Strongest first: Gemini's 1M-token context carries long, multi-file work. OpenRouter's free router comes last:
  * it hands each request to whichever free model is idle, and those repeat the same mistakes on real builds.
  */
-export const DEEP_ORDER = ['gemini', 'nvidia', 'mistral', 'groq', 'cohere', 'openrouter', 'trial'];
+// The free trial runs strong models (Qwen3.8 Max, Gemini) and comes before Cohere's trial key, whose code a real task had to undo.
+export const DEEP_ORDER = ['gemini', 'nvidia', 'mistral', 'groq', 'trial', 'cohere', 'openrouter'];
 /** Paid keys are only routed automatically when no free key is active. */
 export const PAID_ORDER = ['anthropic', 'openai'];
 
