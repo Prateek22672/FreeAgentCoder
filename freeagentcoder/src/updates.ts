@@ -22,7 +22,7 @@ const WHATS_NEW: Record<string, string> = {
     '0.5.0':
         'FreeAgentCoder 0.5.0: edits come back with the errors your editor finds, so they are fixed at once; Fix with FreeAgentCoder on any error; @-mention files in the chat; and small builds stay small, with web pages run in a hidden browser before they are called done.',
     '0.6.4':
-        'FreeAgentCoder 0.6.4: fast again when Gemini’s newest models are overloaded (a busy model is now skipped within a minute and set aside, instead of waited on for minutes every step), full-stack and MERN apps built as one project that runs, and the right design style for a portfolio. Your keys, chats and settings are kept.',
+        'FreeAgentCoder 0.6.4: fast again when Gemini’s newest models are overloaded (a busy model is skipped within a minute and set aside, instead of waited on for minutes every step), new React, full-stack (MERN) and Next.js projects set up in one step and proven to build, and every page and running app checked at a phone’s width too. Your keys, chats and settings are kept.',
     '0.6.3':
         'FreeAgentCoder 0.6.3: it does the work instead of describing it (a broken tool call from Gemini no longer ends a task as "Done"), sets up Tailwind CSS 4 correctly, never invents facts about you, and answers questions about your own setup from your real numbers. Your keys, chats and settings are kept.',
     '0.6.2':

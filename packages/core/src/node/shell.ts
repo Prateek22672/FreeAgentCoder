@@ -357,14 +357,24 @@ interface RunArgs {
   background?: boolean;
 }
 
-function runForeground(shell: ShellInfo, command: string, cwd: string, timeoutSec: number, ctx: ToolContext): Promise<ToolResult> {
-  const timeoutMs = Math.min(600, Math.max(1, timeoutSec)) * 1000;
+export interface ExecResult {
+  /** The exit code, or the signal that ended it. */
+  exit: number | string | null;
+  output: string;
+  timedOut: boolean;
+  interrupted: boolean;
+  /** Why the shell could not start at all. */
+  startError?: string;
+}
+
+/** Runs a command to the end in the agent's shell and environment, streaming its output to the UI. */
+export function execShell(shell: ShellInfo, command: string, cwd: string, timeoutMs: number, ctx: Pick<ToolContext, 'signal' | 'onOutput'>): Promise<ExecResult> {
   return new Promise((resolve) => {
     let child: ChildProcess;
     try {
       child = spawnShell(shell, command, cwd);
     } catch (err) {
-      resolve(toolError(`Could not start ${shell.label}: ${(err as Error).message}`));
+      resolve({ exit: null, output: '', timedOut: false, interrupted: false, startError: (err as Error).message });
       return;
     }
     let output = '';
@@ -390,29 +400,34 @@ function runForeground(shell: ShellInfo, command: string, cwd: string, timeoutSe
     ctx.signal.addEventListener('abort', onAbort, { once: true });
 
     let settled = false;
-    const settle = (result: ToolResult) => {
+    const settle = (result: ExecResult) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       ctx.signal.removeEventListener('abort', onAbort);
       resolve(result);
     };
-    child.on('error', (err) => settle(toolError(`Could not start ${shell.label}: ${err.message}`)));
-    child.on('close', (code, sig) => {
-      const clean = cleanOutput(output);
-      const status = timedOut
-        ? `Timed out after ${timeoutMs / 1000}s and was stopped; anything it wrote may be incomplete. Run servers, watchers and long installs, downloads, extractions or builds with background=true, then check them with the process tool instead of running them again.`
-        : interrupted
-          ? 'Stopped: the user interrupted.'
-          : `Exit code: ${code ?? sig}`;
-      settle({
-        content: `${status}\n${truncateMiddle(clean, 8_000, 0.25) || '(no output)'}`,
-        isError: timedOut || interrupted || code !== 0,
-        summary: timedOut ? 'timed out' : interrupted ? 'interrupted' : `exit ${code ?? sig}`,
-        display: { type: 'command', command, output: clean.slice(-4000), exitCode: code, timedOut },
-      });
-    });
+    child.on('error', (err) => settle({ exit: null, output, timedOut, interrupted, startError: err.message }));
+    child.on('close', (code, sig) => settle({ exit: code ?? sig, output: cleanOutput(output), timedOut, interrupted }));
   });
+}
+
+async function runForeground(shell: ShellInfo, command: string, cwd: string, timeoutSec: number, ctx: ToolContext): Promise<ToolResult> {
+  const timeoutMs = Math.min(600, Math.max(1, timeoutSec)) * 1000;
+  const run = await execShell(shell, command, cwd, timeoutMs, ctx);
+  if (run.startError !== undefined) return toolError(`Could not start ${shell.label}: ${run.startError}`);
+  const status = run.timedOut
+    ? `Timed out after ${timeoutMs / 1000}s and was stopped; anything it wrote may be incomplete. Run servers, watchers and long installs, downloads, extractions or builds with background=true, then check them with the process tool instead of running them again.`
+    : run.interrupted
+      ? 'Stopped: the user interrupted.'
+      : `Exit code: ${run.exit}`;
+  const code = typeof run.exit === 'number' ? run.exit : null;
+  return {
+    content: `${status}\n${truncateMiddle(run.output, 8_000, 0.25) || '(no output)'}`,
+    isError: run.timedOut || run.interrupted || code !== 0,
+    summary: run.timedOut ? 'timed out' : run.interrupted ? 'interrupted' : `exit ${run.exit}`,
+    display: { type: 'command', command, output: run.output.slice(-4000), exitCode: code, timedOut: run.timedOut },
+  };
 }
 
 async function runBackground(

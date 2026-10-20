@@ -120,6 +120,8 @@ interface ActiveTurn {
     lastEditSeq: number;
     /** `lastEditSeq` as it was when a page was last loaded in a browser, so the same files are not checked twice. */
     pageCheckSeq?: number;
+    /** Whether that check found the page working (no errors, not blank). */
+    pageCheckClean?: boolean;
     /** Content that does not fit has been sent back once already. */
     layoutRaised?: boolean;
     /** What the editor itself verified about a running app (not what the model said), for the report. */
@@ -626,6 +628,20 @@ export class AgentSession implements vscode.Disposable {
         this.turn = undefined;
         this.abort = undefined;
 
+        // Plain web files have no build or tests: their gates would all read "Skipped" ("0 of 4 passed" on a finished game).
+        // The check they do have is the browser.
+        if (gates?.length && gates.every((gate) => !gate.required && gate.status === 'not_run')) {
+            gates.splice(0, gates.length);
+            if (turn.pageCheckSeq !== undefined) {
+                const fresh = turn.pageCheckSeq === turn.lastEditSeq;
+                gates.push({
+                    label: 'Loaded in a browser, desktop and phone width',
+                    command: 'check_page',
+                    required: false,
+                    status: !fresh ? 'not_run' : turn.pageCheckClean ? 'passed' : 'failed',
+                });
+            }
+        }
         if (gates) {
             this.options.post({
                 type: 'checks',
@@ -760,7 +776,8 @@ export class AgentSession implements vscode.Disposable {
         turn.pageCheckSeq = turn.lastEditSeq;
         const layout = !turn.layoutRaised && !final;
         const problem = pageProblem(report, layout || final);
-        if (problem && layout && !report.errors.length && report.layout.length) {
+        turn.pageCheckClean = !pageProblem(report);
+        if (problem && layout && !report.errors.length && (report.layout.length || report.phoneLayout.length)) {
             turn.layoutRaised = true;
         }
         if (!problem) {
@@ -845,8 +862,14 @@ export class AgentSession implements vscode.Disposable {
             diffId = this.recordFile(raw.path, raw.before, raw.after, raw.created);
         }
         const turn = this.turn;
-        if (ok && event.call.name === 'check_page' && turn) {
-            turn.pageCheckSeq = turn.lastEditSeq;
+        if (event.call.name === 'check_page' && turn) {
+            // Only a clean load counts as checked: after a failed one, the review at the end loads the page again.
+            if (ok) {turn.pageCheckSeq = turn.lastEditSeq;}
+            turn.pageCheckClean = ok;
+        }
+        if (ok && event.call.name === 'create_project' && turn) {
+            // The project was made and its build passed: that is work done, like a command that ran.
+            turn.runs.push({ command: 'create_project', exitCode: 0, background: false, seq: ++turn.seq });
         }
         if (ok && event.call.name === 'make_deck' && turn) {
             // A deck built from its outline is the build: it counts like running a build script.

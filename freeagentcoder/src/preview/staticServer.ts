@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
+import { PHONE_PATH, phoneFrame } from './checkPage';
 
 /**
  * Serves one folder of plain web files on this computer only, so a page the
@@ -85,6 +86,9 @@ export function startStaticServer(folder: string, options: { inject?: string } =
             }
             if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(request.headers.host ?? '')) {
                 return send(403, 'This preview answers only on this computer.');
+            }
+            if (options.inject && request.url?.startsWith(`${PHONE_PATH}?`)) {
+                return send(200, phoneFrame(new URL(request.url, 'http://x').searchParams.get('path') ?? '/'), 'text/html; charset=utf-8');
             }
             let file = resolveInside(root, request.url ?? '/');
             if (!file) {

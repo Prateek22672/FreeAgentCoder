@@ -1,0 +1,768 @@
+import { promises as fs } from 'node:fs';
+import * as path from 'node:path';
+import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
+import { truncateMiddle } from '../util/text';
+import { execShell, type ShellInfo } from './shell';
+
+/**
+ * Known-good starting points for the projects people ask for most, set up by
+ * the editor instead of by the model: the official scaffolder (so versions are
+ * current), then the same configuration every time (Tailwind CSS 4, routing,
+ * an API wired to the client), checked with a real build before the model
+ * writes a line. Setting these up by hand took a model five to ten steps and
+ * was where builds most often broke (Tailwind 3 commands, prompts nobody can
+ * answer, a client and a server that could not talk).
+ */
+
+export type ProjectKind = 'react' | 'fullstack' | 'next';
+
+interface Args {
+  kind: ProjectKind;
+  folder: string;
+  name?: string;
+  description?: string;
+}
+
+const KINDS: ProjectKind[] = ['react', 'fullstack', 'next'];
+/** Files that may already be in a folder that is "empty" for a new project. */
+const IGNORABLE = /^(?:\.git|\.gitignore|\.vscode|\.idea|\.DS_Store|Thumbs\.db|\.freeagentcoder|README\.md|LICENSE)$/i;
+const INSTALL_MS = 600_000;
+
+const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+
+// ------------------------------------------------------------------- client
+
+const VITE_CONFIG = (proxy: boolean) => `import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react(), tailwindcss()],${
+    proxy
+      ? `
+  server: {
+    // The API runs on its own port; the browser only talks to this one, so there is no CORS in development.
+    proxy: { '/api': 'http://localhost:4000' },
+  },`
+      : ''
+  }
+});
+`;
+
+const INDEX_HTML = (name: string, description: string) => `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(name)}</title>
+    <meta name="description" content="${escapeHtml(description)}" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+`;
+
+const FAVICON = (name: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#111114"/><text x="32" y="43" font-family="system-ui, sans-serif" font-size="32" font-weight="700" fill="#fafaf7" text-anchor="middle">${escapeHtml(initial(name))}</text></svg>
+`;
+
+const INDEX_CSS = `@import "tailwindcss";
+
+/* This project's design tokens: change them to the palette and fonts of its design. */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-ink: #111114;
+  --color-paper: #fafaf7;
+  --color-accent: #4f46e5;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+`;
+
+const MAIN_TSX = `import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { RouterProvider } from 'react-router';
+import './index.css';
+import { router } from './router';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <RouterProvider router={router} />
+  </StrictMode>,
+);
+`;
+
+const ROUTER_TSX = `import { createBrowserRouter } from 'react-router';
+import { Layout } from './components/Layout';
+import { Home } from './pages/Home';
+import { NotFound } from './pages/NotFound';
+
+/** Every page of the app: add a route here and its component in src/pages/. */
+export const router = createBrowserRouter([
+  {
+    path: '/',
+    element: <Layout />,
+    children: [
+      { index: true, element: <Home /> },
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+]);
+`;
+
+const LAYOUT_TSX = `import { Link, NavLink, Outlet } from 'react-router';
+import { site } from '../data/site';
+
+const YEAR = new Date().getFullYear();
+
+/** The frame every page shares: a header with the navigation, the page, the footer. */
+export function Layout() {
+  return (
+    <div className="flex min-h-svh flex-col">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-ink focus:px-4 focus:py-2 focus:text-paper">
+        Skip to content
+      </a>
+      <header className="border-b border-ink/10">
+        <nav aria-label="Main" className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-5 py-4">
+          <Link to="/" className="font-semibold">
+            {site.name}
+          </Link>
+          <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            {site.nav.map((item) => (
+              <li key={item.to}>
+                <NavLink to={item.to} end className={({ isActive }) => (isActive ? 'text-accent' : 'text-ink/70 hover:text-ink')}>
+                  {item.label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </header>
+      <main id="main" className="flex-1">
+        <Outlet />
+      </main>
+      <footer className="border-t border-ink/10 px-5 py-8 text-center text-sm text-ink/60">
+        © {YEAR} {site.name}
+      </footer>
+    </div>
+  );
+}
+`;
+
+const SITE_TS = (name: string, description: string) => `/** The site's name, description and navigation, in one place. */
+export const site = {
+  name: ${JSON.stringify(name)},
+  description: ${JSON.stringify(description)},
+  nav: [{ to: '/', label: 'Home' }],
+};
+`;
+
+const HOME_TSX = (withApi: boolean) =>
+  withApi
+    ? `import { useEffect, useState } from 'react';
+import { site } from '../data/site';
+import { api } from '../lib/api';
+
+/** The first page. It also shows whether the API and its database answer, the proof that the two halves are wired. */
+export function Home() {
+  const [status, setStatus] = useState('Checking the API…');
+  useEffect(() => {
+    api<{ ok: boolean; database: string }>('/health')
+      .then((health) => setStatus(\`API: \${health.ok ? 'running' : 'not ready'}, database \${health.database}\`))
+      .catch((error: Error) => setStatus(\`API not reachable: \${error.message}\`));
+  }, []);
+  return (
+    <section className="mx-auto max-w-6xl px-5 py-24">
+      <h1 className="text-5xl font-bold tracking-tight">{site.name}</h1>
+      <p className="mt-4 max-w-xl text-lg text-ink/70">{site.description}</p>
+      <p className="mt-8 text-sm text-ink/60" role="status">
+        {status}
+      </p>
+    </section>
+  );
+}
+`
+    : `import { site } from '../data/site';
+
+export function Home() {
+  return (
+    <section className="mx-auto max-w-6xl px-5 py-24">
+      <h1 className="text-5xl font-bold tracking-tight">{site.name}</h1>
+      <p className="mt-4 max-w-xl text-lg text-ink/70">{site.description}</p>
+    </section>
+  );
+}
+`;
+
+const NOT_FOUND_TSX = `import { Link } from 'react-router';
+
+export function NotFound() {
+  return (
+    <section className="mx-auto max-w-6xl px-5 py-24">
+      <h1 className="text-4xl font-bold tracking-tight">Page not found</h1>
+      <p className="mt-4 text-ink/70">The page you were looking for does not exist.</p>
+      <Link to="/" className="mt-8 inline-block font-medium text-accent hover:underline">
+        Back to the home page
+      </Link>
+    </section>
+  );
+}
+`;
+
+const API_TS = `const BASE = import.meta.env.VITE_API_URL ?? '';
+
+/**
+ * Calls the API (through the dev server's proxy in development): JSON in and
+ * out, and an Error carrying the server's own message when it fails.
+ */
+export async function api<T>(path: string, options: { method?: string; json?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+  const response = await fetch(\`\${BASE}/api\${path}\`, {
+    method: options.method ?? (options.json === undefined ? 'GET' : 'POST'),
+    headers: options.json === undefined ? undefined : { 'content-type': 'application/json' },
+    body: options.json === undefined ? undefined : JSON.stringify(options.json),
+    credentials: 'include',
+    signal: options.signal,
+  });
+  const data: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined);
+  if (!response.ok) {
+    throw new Error((data as { error?: string } | undefined)?.error ?? \`Request failed (\${response.status})\`);
+  }
+  return data as T;
+}
+`;
+
+// ------------------------------------------------------------------- server
+
+const SERVER_PACKAGE = (name: string) =>
+  json({
+    name: `${name}-server`,
+    private: true,
+    type: 'module',
+    scripts: {
+      dev: 'tsx watch src/index.ts',
+      build: 'tsc',
+      start: 'node dist/index.js',
+      typecheck: 'tsc --noEmit',
+    },
+  });
+
+const SERVER_TSCONFIG = json({
+  compilerOptions: {
+    target: 'ES2022',
+    module: 'NodeNext',
+    moduleResolution: 'NodeNext',
+    outDir: 'dist',
+    rootDir: 'src',
+    strict: true,
+    esModuleInterop: true,
+    skipLibCheck: true,
+    forceConsistentCasingInFileNames: true,
+  },
+  include: ['src'],
+});
+
+const SERVER_FILES: Record<string, string> = {
+  'src/config.ts': `import 'dotenv/config';
+import { z } from 'zod';
+
+/** Every setting the server reads, checked once at start: a missing or wrong one stops it with a clear message. */
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().int().positive().default(4000),
+  MONGODB_URI: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => value || undefined),
+  CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
+});
+
+const parsed = schema.safeParse(process.env);
+if (!parsed.success) {
+  console.error(\`Invalid environment: \${parsed.error.issues.map((issue) => \`\${issue.path.join('.')}: \${issue.message}\`).join('; ')}\`);
+  process.exit(1);
+}
+
+export const config = parsed.data;
+`,
+  'src/db.ts': `import mongoose from 'mongoose';
+import { config } from './config.js';
+
+/**
+ * Connects to MONGODB_URI. In development with none set, starts a MongoDB of
+ * its own (downloaded once for the computer on the first start) so the app runs with
+ * nothing installed; its data is reset when the server restarts, and
+ * seedIfEmpty fills it again. Set MONGODB_URI (MongoDB Atlas or a local
+ * MongoDB) to keep data.
+ */
+export async function connectDatabase(): Promise<void> {
+  let uri = config.MONGODB_URI;
+  if (!uri) {
+    if (config.NODE_ENV === 'production') {
+      throw new Error('MONGODB_URI is not set.');
+    }
+    console.log('No MONGODB_URI set: starting a development MongoDB (the first start downloads it once for this computer, a few minutes)…');
+    const { MongoMemoryServer } = await import('mongodb-memory-server-core');
+    const memory = await MongoMemoryServer.create();
+    uri = memory.getUri('app');
+  }
+  await mongoose.connect(uri);
+  console.log(\`Database connected (\${mongoose.connection.name}).\`);
+}
+`,
+  'src/seed.ts': `/**
+ * Adds a few realistic records when the database is empty, so every screen has
+ * something to show the first time, e.g.
+ *   if ((await Task.estimatedDocumentCount()) === 0) await Task.insertMany([...]);
+ */
+export async function seedIfEmpty(): Promise<void> {}
+`,
+  'src/middleware/errors.ts': `import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { ZodError } from 'zod';
+import { config } from '../config.js';
+
+/** An error with the status to answer with: throw new HttpError(404, 'Task not found'). */
+export class HttpError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export const notFound: RequestHandler = (req, _res, next) => {
+  next(new HttpError(404, \`No route for \${req.method} \${req.originalUrl}\`));
+};
+
+/** The one place errors become answers: { error } with the right status, and never a stack trace in production. */
+export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+  if (err instanceof ZodError) {
+    res.status(400).json({ error: 'Invalid request', issues: err.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })) });
+    return;
+  }
+  if (err instanceof HttpError) {
+    res.status(err.status).json({ error: err.message });
+    return;
+  }
+  if (err?.name === 'CastError') {
+    res.status(400).json({ error: 'Invalid id' });
+    return;
+  }
+  if (err?.code === 11000) {
+    res.status(409).json({ error: 'That already exists' });
+    return;
+  }
+  console.error(err);
+  res.status(500).json({ error: config.NODE_ENV === 'production' ? 'Something went wrong' : String(err?.message ?? err) });
+};
+`,
+  'src/middleware/validate.ts': `import type { RequestHandler } from 'express';
+import type { ZodType } from 'zod';
+
+/** Checks the request body against a schema and replaces it with the parsed value; a bad body becomes a 400. */
+export const validateBody =
+  (schema: ZodType): RequestHandler =>
+  (req, _res, next) => {
+    req.body = schema.parse(req.body);
+    next();
+  };
+`,
+  'src/routes/health.ts': `import { Router } from 'express';
+import mongoose from 'mongoose';
+
+export const health = Router();
+
+health.get('/', (_req, res) => {
+  res.json({ ok: true, database: mongoose.connection.readyState === 1 ? 'connected' : 'not connected' });
+});
+`,
+  'src/app.ts': `import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import path from 'node:path';
+import { config } from './config.js';
+import { errorHandler, notFound } from './middleware/errors.js';
+import { health } from './routes/health.js';
+
+/** The HTTP app: security headers, JSON bodies, the /api routes, then the client in production, and the one error handler. */
+export function createApp() {
+  const app = express();
+  app.use(helmet());
+  app.use(cors({ origin: config.CLIENT_ORIGIN, credentials: true }));
+  app.use(express.json({ limit: '1mb' }));
+
+  app.use('/api/health', health);
+  // Each resource gets its router in src/routes/, mounted here: app.use('/api/tasks', tasks).
+  app.use('/api', notFound);
+
+  if (config.NODE_ENV === 'production') {
+    // One server for everything once deployed: the built client, with every other address falling back to it.
+    const client = path.resolve(import.meta.dirname, '../../client/dist');
+    app.use(express.static(client));
+    app.get(/^(?!\\/api).*/, (_req, res) => res.sendFile(path.join(client, 'index.html')));
+  }
+
+  app.use(errorHandler);
+  return app;
+}
+`,
+  'src/index.ts': `import { createApp } from './app.js';
+import { config } from './config.js';
+import { connectDatabase } from './db.js';
+import { seedIfEmpty } from './seed.js';
+
+await connectDatabase();
+await seedIfEmpty();
+const server = createApp().listen(config.PORT, () => {
+  console.log(\`API listening on http://localhost:\${config.PORT}\`);
+});
+
+// Stop cleanly: Ctrl+C, a restart by tsx watch, or the host shutting down.
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => server.close(() => process.exit(0)));
+}
+`,
+  '.env.example': `PORT=4000
+# Empty in development: a MongoDB of its own is started. Set it to a MongoDB Atlas or local address to keep data.
+MONGODB_URI=
+CLIENT_ORIGIN=http://localhost:5173
+`,
+};
+
+const ROOT_PACKAGE = (name: string) =>
+  json({
+    name,
+    private: true,
+    scripts: {
+      dev: 'concurrently -n server,client -c blue,green "npm run dev --prefix server" "npm run dev --prefix client"',
+      build: 'npm run build --prefix server && npm run build --prefix client',
+      start: 'npm start --prefix server',
+    },
+  });
+
+const ROOT_GITIGNORE = `node_modules
+dist
+.env
+.env.local
+*.log
+`;
+
+// ------------------------------------------------------------------- helpers
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+}
+
+function initial(name: string): string {
+  return (/[\p{L}\p{N}]/u.exec(name)?.[0] ?? 'A').toUpperCase();
+}
+
+/** A folder name npm accepts: lowercase words joined by hyphens. */
+export function packageName(text: string): string {
+  return (
+    text
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'my-app'
+  );
+}
+
+/** Why a folder cannot take a new project, or undefined when it can (missing, or empty apart from editor files). */
+export async function folderProblem(dir: string, shown: string): Promise<string | undefined> {
+  let entries: string[];
+  try {
+    entries = await fs.readdir(dir);
+  } catch {
+    return undefined;
+  }
+  const taken = entries.filter((entry) => !IGNORABLE.test(entry));
+  return taken.length ? `${shown} already has files (${taken.slice(0, 5).join(', ')}${taken.length > 5 ? ', …' : ''}). Work in that project, or pick a new folder name.` : undefined;
+}
+
+interface Step {
+  label: string;
+  command: string;
+  cwd: string;
+  /** A failure here is reported but does not stop the setup. */
+  optional?: boolean;
+}
+
+/** The scaffolder's folder when the project is the workspace itself: made beside the user's files, then moved up. */
+export const STAGING = 'fac-new-project';
+
+/**
+ * The commands for a kind, in two phases: `create` makes the app (in `made`,
+ * a new folder under `cwd`), and `install` runs once the editor's own files
+ * are in place in `dir`, so npm never finds a missing package.json and walks
+ * up into another project.
+ */
+export function stepsFor(kind: ProjectKind, dir: string, cwd: string, made: string): { create: Step[]; install: Step[] } {
+  // npx with the scaffolder's own flags: no "--" for the shell to swallow, and no question that waits for an answer.
+  const vite = (folder: string, at: string): Step => ({
+    label: 'Create the Vite + React + TypeScript app',
+    command: `npx --yes create-vite@latest ${folder} --template react-ts --no-interactive --no-immediate`,
+    cwd: at,
+  });
+  const clientInstalls = (client: string): Step[] => [
+    { label: 'Install its packages', command: 'npm install', cwd: client },
+    { label: 'Add React Router', command: 'npm install react-router', cwd: client },
+    { label: 'Add Tailwind CSS 4', command: 'npm install -D tailwindcss @tailwindcss/vite', cwd: client },
+  ];
+  switch (kind) {
+    case 'react':
+      return { create: [vite(made, cwd)], install: clientInstalls(dir) };
+    case 'fullstack': {
+      const server = path.join(dir, 'server');
+      return {
+        create: [vite('client', dir)],
+        install: [
+          ...clientInstalls(path.join(dir, 'client')),
+          { label: 'Install the server packages', command: 'npm install express cors helmet zod mongoose dotenv', cwd: server },
+          { label: 'Install the server tools', command: 'npm install -D typescript tsx @types/express @types/cors @types/node mongodb-memory-server-core', cwd: server },
+          { label: 'Add the script that runs both', command: 'npm install -D concurrently', cwd: dir },
+        ],
+      };
+    }
+    case 'next':
+      return {
+        create: [
+          {
+            label: 'Create the Next.js app',
+            command: `npx --yes create-next-app@latest ${made} --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm --yes --skip-install`,
+            cwd,
+          },
+        ],
+        install: [{ label: 'Install its packages', command: 'npm install', cwd: dir }],
+      };
+  }
+}
+
+/** Moves what the scaffolder made in the staging folder up into the workspace, and names the package after it. */
+async function unstage(dir: string, name: string): Promise<void> {
+  const staging = path.join(dir, STAGING);
+  for (const entry of await fs.readdir(staging)) {
+    const target = path.join(dir, entry);
+    if (entry === '.gitignore' && (await exists(target))) {
+      await mergeLines(target, await fs.readFile(path.join(staging, entry), 'utf8'));
+      continue;
+    }
+    if (await exists(target)) continue;
+    await fs.rename(path.join(staging, entry), target);
+  }
+  await fs.rm(staging, { recursive: true, force: true });
+  const manifest = path.join(dir, 'package.json');
+  if (await exists(manifest)) {
+    const pkg = JSON.parse(await fs.readFile(manifest, 'utf8')) as Record<string, unknown>;
+    await fs.writeFile(manifest, json({ ...pkg, name: packageName(name) }), 'utf8');
+  }
+}
+
+async function exists(file: string): Promise<boolean> {
+  return fs.access(file).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** Adds the lines a file does not have yet, keeping everything the user wrote. */
+async function mergeLines(file: string, wanted: string): Promise<void> {
+  const current = (await exists(file)) ? await fs.readFile(file, 'utf8') : '';
+  const have = new Set(current.split(/\r?\n/).map((line) => line.trim()));
+  const missing = wanted.split(/\r?\n/).filter((line) => line.trim() && !have.has(line.trim()));
+  if (!missing.length) return;
+  await fs.writeFile(file, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`, 'utf8');
+}
+
+/** The checks that prove the setup builds, run before the model writes anything. */
+export function checksFor(kind: ProjectKind, dir: string): Step[] {
+  switch (kind) {
+    case 'react':
+      return [{ label: 'Production build', command: 'npm run build', cwd: dir }];
+    case 'fullstack':
+      return [
+        { label: 'Server type check', command: 'npm run typecheck', cwd: path.join(dir, 'server') },
+        { label: 'Client production build', command: 'npm run build', cwd: path.join(dir, 'client') },
+      ];
+    case 'next':
+      return [{ label: 'Production build', command: 'npm run build', cwd: dir }];
+  }
+}
+
+/** Writes the editor's own files over the scaffolder's, and removes the template leftovers. */
+async function writeFiles(kind: ProjectKind, dir: string, name: string, description: string): Promise<string[]> {
+  const written: string[] = [];
+  const put = async (relative: string, content: string) => {
+    const file = path.join(dir, relative);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, content, 'utf8');
+    written.push(relative.replace(/\\/g, '/'));
+  };
+  if (kind === 'next') return written;
+  const fullstack = kind === 'fullstack';
+  const client = fullstack ? 'client/' : '';
+  for (const leftover of ['src/App.tsx', 'src/App.css', 'src/assets/react.svg', 'public/vite.svg']) {
+    await fs.rm(path.join(dir, client, leftover), { force: true });
+  }
+  await fs.rm(path.join(dir, client, 'src/assets'), { recursive: true, force: true });
+  await put(`${client}vite.config.ts`, VITE_CONFIG(fullstack));
+  await put(`${client}index.html`, INDEX_HTML(name, description));
+  await put(`${client}public/favicon.svg`, FAVICON(name));
+  await put(`${client}src/index.css`, INDEX_CSS);
+  await put(`${client}src/main.tsx`, MAIN_TSX);
+  await put(`${client}src/router.tsx`, ROUTER_TSX);
+  await put(`${client}src/components/Layout.tsx`, LAYOUT_TSX);
+  await put(`${client}src/data/site.ts`, SITE_TS(name, description));
+  await put(`${client}src/pages/Home.tsx`, HOME_TSX(fullstack));
+  await put(`${client}src/pages/NotFound.tsx`, NOT_FOUND_TSX);
+  if (fullstack) {
+    await put('client/src/lib/api.ts', API_TS);
+    await put('package.json', ROOT_PACKAGE(packageName(name)));
+    await mergeLines(path.join(dir, '.gitignore'), ROOT_GITIGNORE);
+    written.push('.gitignore');
+    await put('server/package.json', SERVER_PACKAGE(packageName(name)));
+    await put('server/tsconfig.json', SERVER_TSCONFIG);
+    for (const [relative, content] of Object.entries(SERVER_FILES)) await put(`server/${relative}`, content);
+  }
+  return written;
+}
+
+/** What the model is told once the project is set up: where things are and how to carry on. */
+export function nextSteps(kind: ProjectKind, folder: string): string {
+  const cd = folder === '.' ? '' : `${folder}/`;
+  switch (kind) {
+    case 'react':
+      return [
+        `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 (configured: theme colours and fonts go under @theme in ${cd}src/index.css; there is no tailwind.config.js), and React Router.`,
+        `Structure: ${cd}src/router.tsx (every route), src/components/Layout.tsx (header, navigation, footer), src/pages/ (one component per page; Home and NotFound are starters to replace), src/data/site.ts (name, description, navigation), and add src/hooks/ and src/lib/ as needed.`,
+        'Now write the real pages and components for the request, replacing the starter content. Add a page: its component in src/pages/, a route in src/router.tsx, a link in src/data/site.ts.',
+        `Then: npm run build in ${folder}, start npm run dev with background=true, and check the running app with check_page and its address.`,
+      ].join('\n');
+    case 'fullstack':
+      return [
+        `Ready in ${folder}: client/ (Vite + React + TypeScript, Tailwind CSS 4, React Router; /api is proxied to the server) and server/ (Express + TypeScript + zod + Mongoose). The root "npm run dev" starts both.`,
+        `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has validateBody(schema), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading.`,
+        `Client: ${cd}client/src/lib/api.ts calls the API (api('/tasks'), api('/tasks', { json: body })), pages in client/src/pages/ with routes in client/src/router.tsx; Home shows whether the API and database answer.`,
+        `Then: npm run typecheck in server/, npm run build in client/, start the root npm run dev with background=true, fetch_url http://localhost:4000/api/health, create a record through the API and read it back, and check the client with check_page.`,
+      ].join('\n');
+    case 'next':
+      return [
+        `Ready in ${folder}: Next.js (App Router, TypeScript, Tailwind CSS, ESLint, src/ directory, import alias @/*).`,
+        `Pages are folders with page.tsx under ${cd}src/app/, the shared frame is src/app/layout.tsx (set metadata there and per page), API routes are src/app/api/<name>/route.ts. Server Components by default; "use client" only on interactive parts.`,
+        `Then: npm run build in ${folder}, start npm run dev with background=true, and check it with check_page and its address.`,
+      ].join('\n');
+  }
+}
+
+async function runSteps(shell: ShellInfo, steps: Step[], ctx: ToolContext, log: string[]): Promise<Step | undefined> {
+  for (const step of steps) {
+    ctx.onOutput?.(`\n▸ ${step.label}: ${step.command}\n`);
+    const run = await execShell(shell, step.command, step.cwd, INSTALL_MS, ctx);
+    const ok = run.startError === undefined && run.exit === 0;
+    log.push(`${ok ? '✓' : '✗'} ${step.label} (${step.command})${ok ? '' : `: ${run.startError ?? (run.timedOut ? 'timed out' : run.interrupted ? 'stopped' : `exit ${run.exit}`)}\n${truncateMiddle(run.output, 3_000, 0.3)}`}`);
+    if (run.interrupted) return step;
+    if (!ok && !step.optional) return step;
+  }
+  return undefined;
+}
+
+export function createProjectTool(shell: ShellInfo): Tool<Args> {
+  return {
+    name: 'create_project',
+    description:
+      'Set up a new project from a known-good starting point, in one step, and check that it builds: react (Vite, React, TypeScript, Tailwind CSS 4, React Router), fullstack (that client plus an Express, zod and MongoDB API, proxied, with one command to run both), next (Next.js App Router, Tailwind). Use it instead of scaffolding by hand when a new app needs one of these; then write the real pages and features. Takes one to four minutes.',
+    parameters: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: KINDS, description: 'react, fullstack or next' },
+        folder: { type: 'string', description: 'New folder for the project, relative to the workspace, e.g. "gym-tracker"; "." for the workspace itself when it is empty' },
+        name: { type: 'string', description: 'The name people see (page title, header), e.g. "Gym Tracker"' },
+        description: { type: 'string', description: 'One sentence about it, for the page description' },
+      },
+      required: ['kind', 'folder'],
+    },
+    kind: 'exec',
+    normalize(args) {
+      const kind = String(args.kind ?? '').toLowerCase().replace(/[^a-z]/g, '');
+      const aliases: Record<string, ProjectKind> = { vite: 'react', reactvite: 'react', mern: 'fullstack', fullstackapp: 'fullstack', nextjs: 'next' };
+      return { ...args, kind: aliases[kind] ?? kind };
+    },
+    label: (args) => `Set up a ${args.kind === 'fullstack' ? 'full-stack' : args.kind === 'next' ? 'Next.js' : 'React'} project in ${args.folder}`,
+    paths: (args, workspace) => [workspace.resolve(args.folder)],
+    command: (args) => {
+      if (!KINDS.includes(args.kind)) return 'create_project';
+      const { create, install } = stepsFor(args.kind, args.folder, '.', args.folder);
+      return [...create, ...install].map((step) => step.command).join(' && ');
+    },
+    async prepare(args, ctx) {
+      if (!KINDS.includes(args.kind)) return toolError(`kind must be one of ${KINDS.join(', ')}.`);
+      const workspace = ctx.workspace;
+      const dir = workspace.resolve(args.folder.trim() || '.');
+      if (!workspace.isInside(dir) && dir !== workspace.root) return toolError(`${args.folder} is outside the project folder.`);
+      const inRoot = path.resolve(dir) === path.resolve(workspace.root);
+      const folder = inRoot ? '.' : path.relative(workspace.root, dir).replace(/\\/g, '/');
+      if (!inRoot && !/^[a-z0-9][a-z0-9._-]*$/.test(path.basename(dir))) {
+        return toolError(`Use a folder name in lowercase letters, numbers and hyphens (npm requires it), e.g. "${packageName(path.basename(dir))}".`);
+      }
+      const problem = await folderProblem(dir, folder === '.' ? 'The workspace' : folder);
+      if (problem) return toolError(problem);
+      const name = args.name?.trim() || path.basename(dir).replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      const description = args.description?.trim() || `${name}.`;
+      // The scaffolders refuse a folder with any file in it, so in the workspace itself they work in a new folder, moved up after.
+      const staged = inRoot && args.kind !== 'fullstack';
+      const steps = stepsFor(args.kind, dir, staged ? dir : path.dirname(dir), staged ? STAGING : path.basename(dir));
+      return {
+        preview: { type: 'command', command: [...steps.create, ...steps.install].map((step) => step.command).join('\n'), output: '', exitCode: null },
+        run: async (): Promise<ToolResult> => {
+          const log: string[] = [];
+          const written: string[] = [];
+          await fs.mkdir(args.kind === 'fullstack' ? dir : path.dirname(dir), { recursive: true });
+          let failed = await runSteps(shell, steps.create, ctx, log);
+          if (!failed) {
+            if (staged) await unstage(dir, name);
+            await writeFiles(args.kind, dir, name, description).then((files) => written.push(...files));
+            failed = await runSteps(shell, steps.install, ctx, log);
+          }
+          if (failed) {
+            return {
+              content: `The setup stopped at "${failed.label}".\n${log.join('\n')}\nFix what the output says (or set the project up by hand with run_command), then carry on.`,
+              isError: true,
+              summary: `stopped at: ${failed.label}`,
+              display: { type: 'command', command: failed.command, output: log.join('\n').slice(-4000), exitCode: 1 },
+            };
+          }
+          const broken = await runSteps(shell, checksFor(args.kind, dir), ctx, log);
+          const report = [
+            broken ? `The project is set up in ${folder}, but "${broken.label}" fails; fix it first.` : nextSteps(args.kind, folder),
+            '',
+            'Steps:',
+            ...log,
+            written.length ? `Files written by the editor: ${written.join(', ')}` : '',
+          ]
+            .filter((line) => line !== '')
+            .join('\n');
+          return {
+            content: report,
+            isError: !!broken,
+            summary: broken ? `set up, ${broken.label} fails` : 'set up, builds',
+            display: { type: 'command', command: `create_project ${args.kind} ${folder}`, output: log.join('\n').slice(-4000), exitCode: broken ? 1 : 0 },
+          };
+        },
+      };
+    },
+  };
+}

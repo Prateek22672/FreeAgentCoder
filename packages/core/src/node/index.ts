@@ -13,10 +13,12 @@ import { libraryDocsTool } from './library-docs';
 import { findImageTool } from './find-image';
 import { LocalWorkspace } from './local-workspace';
 import { isGitRepo, loadProjectInstructions } from './project';
+import { createProjectTool } from './scaffold';
 import { detectShell, processTool, ProcessRegistry, runCommandTool, type ShellInfo } from './shell';
 
 export { LocalWorkspace } from './local-workspace';
-export { detectShell, killTree, ProcessRegistry, runCommandTool, processTool, type ShellInfo } from './shell';
+export { detectShell, execShell, killTree, ProcessRegistry, runCommandTool, processTool, type ExecResult, type ShellInfo } from './shell';
+export { createProjectTool, type ProjectKind } from './scaffold';
 export { fetchUrlTool, htmlToText } from './fetch-url';
 export { libraryDocsTool } from './library-docs';
 export { findImageTool, useImageSearch, type ImageCandidate, type ImageSearch } from './find-image';
@@ -101,6 +103,7 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
       ...fileTools(),
       searchCodeTool(codeIndex),
       runCommandTool(shell, processes),
+      createProjectTool(shell),
       processTool(processes),
       fetchUrlTool,
       libraryDocsTool,

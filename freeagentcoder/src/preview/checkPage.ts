@@ -13,6 +13,13 @@ import * as path from 'node:path';
  * browser already on the computer (Chrome, Edge, Brave, Chromium) — Edge
  * ships with Windows — started headless with a throwaway profile, and needs
  * nothing installed. With no such browser the check is skipped, not failed.
+ *
+ * Every page is loaded twice at once, at a desktop window and at a phone's
+ * width, because a page that looks right at 1280px often runs off the side of
+ * a phone, which is where most visitors see it. Headless Chrome will not make
+ * a window narrower than about 500px, so the phone run loads the page in a
+ * 390 by 844 frame, which is the page's whole screen: media queries, svh units
+ * and layout behave as on a phone.
  */
 
 export interface PageReport {
@@ -24,8 +31,12 @@ export interface PageReport {
     text: string;
     /** Elements in the page body, as a rough sign that something was drawn. */
     elements: number;
-    /** Content that does not fit: a page wider than its window, or a box whose content is cut off. */
+    /** Content that does not fit at a desktop window: a page wider than its window, a box whose content is cut off, text past the edge. */
     layout: string[];
+    /** The same at a phone's width (390px). */
+    phoneLayout: string[];
+    /** What a quality audit would flag: no viewport, title, description or lang; images without alt; controls with no name; no h1. */
+    quality: string[];
     /** What the caller's script returned, as JSON, when one was run. */
     scriptResult?: string;
     /** Why the caller's script failed, when it threw. */
@@ -43,6 +54,10 @@ export function probeScript(script?: string): string {
     const run = script ? `await (async () => { ${script}\n })()` : 'undefined';
     return `(() => {
   const done = (data) => {
+    if (window.parent !== window) {
+      window.parent.postMessage({ __fac_probe: data }, '*');
+      return;
+    }
     const out = document.createElement('script');
     out.type = 'application/json';
     out.id = '${PROBE_ID}';
@@ -53,7 +68,8 @@ export function probeScript(script?: string): string {
   const measure = () => {
     const layout = [];
     const root = document.documentElement;
-    if (root.scrollWidth > window.innerWidth + 4) {
+    const clipped = [root, document.body].some((el) => el && /hidden|clip/.test(getComputedStyle(el).overflowX));
+    if (!clipped && root.scrollWidth > window.innerWidth + 4) {
       layout.push('The page is wider than the window (' + root.scrollWidth + 'px of content in ' + window.innerWidth + 'px), so it scrolls sideways.');
     }
     for (const el of document.querySelectorAll('body *')) {
@@ -66,7 +82,67 @@ export function probeScript(script?: string): string {
         layout.push(name(el) + ' scrolls sideways: its content is ' + el.scrollWidth + 'px wide inside ' + el.clientWidth + 'px.');
       }
     }
+    // Text past the right edge of the screen (overflow hidden on the page hides it from the check above), or wider than
+    // its own box and spilling over what is beside it: a heading's box is as wide as its column, so its text is measured.
+    const reported = [];
+    for (const el of document.querySelectorAll('h1, h2, h3, h4, p, a, button, li, label, blockquote, figcaption, td, th, img, input')) {
+      if (reported.length >= 3 || layout.length >= 6) break;
+      if (reported.some((other) => other.contains(el)) || el.closest('[aria-hidden="true"], [hidden]')) continue;
+      const style = getComputedStyle(el);
+      if (style.pointerEvents === 'none' || style.visibility === 'hidden') continue;
+      const box = el.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      let content = box;
+      if (!/^(IMG|INPUT)$/.test(el.tagName)) {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        content = range.getBoundingClientRect();
+        if (!content.width) continue;
+      }
+      let node = el.parentElement, inScroller = false;
+      while (node && node !== document.body) {
+        if (/auto|scroll/.test(getComputedStyle(node).overflowX)) { inScroller = true; break; }
+        node = node.parentElement;
+      }
+      if (inScroller) continue;
+      const text = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+      const quoted = text ? ': "' + text + '"' : '';
+      // Entirely off to the side (a closed drawer, the next slide) is intended; only what starts on screen and runs off is not.
+      if (content.right > window.innerWidth + 2 && content.left < window.innerWidth - 8) {
+        reported.push(el);
+        layout.push(name(el) + ' runs past the right edge of the screen (' + Math.round(content.right) + 'px in a ' + window.innerWidth + 'px window)' + quoted + '.');
+      } else if (!/^inline/.test(style.display) && style.overflowX === 'visible' && content.right > box.right + 8) {
+        reported.push(el);
+        layout.push(name(el) + ' has text wider than its box (' + Math.round(content.width) + 'px in ' + Math.round(box.width) + 'px), spilling over what is beside it' + quoted + '.');
+      }
+    }
+    const h1 = document.querySelector('h1');
+    if (h1) {
+      const top = h1.getBoundingClientRect().top + window.scrollY;
+      if (top > window.innerHeight * 0.9) layout.push('The main heading (h1) starts ' + Math.round(top) + 'px down, below the first screen (' + window.innerHeight + 'px): a visitor first sees no title.');
+    }
+    if (!document.querySelector('meta[name="viewport"]')) {
+      layout.push('There is no <meta name="viewport" content="width=device-width, initial-scale=1">, so phones show the desktop layout shrunk to fit.');
+    }
     return layout;
+  };
+  // What a quality audit (Lighthouse) flags first, for search engines and screen readers.
+  const audit = () => {
+    const notes = [];
+    if (!document.title.trim()) notes.push('No page title.');
+    const description = document.querySelector('meta[name="description"]');
+    if (!description || !String(description.getAttribute('content') || '').trim()) notes.push('No meta description (the text search results show under the title).');
+    if (!document.documentElement.getAttribute('lang')) notes.push('No lang attribute on <html>.');
+    if (!document.querySelector('h1')) notes.push('No h1: the page has no main heading for readers and search engines.');
+    const noAlt = [...document.images].filter((img) => !img.hasAttribute('alt')).length;
+    if (noAlt) notes.push(noAlt + (noAlt === 1 ? ' image has' : ' images have') + ' no alt text.');
+    const unnamed = [...document.querySelectorAll('button, a[href]')].filter((el) => {
+      if (el.closest('[aria-hidden="true"]')) return false;
+      const label = (el.textContent || '').trim() || el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('aria-labelledby');
+      return !label && !el.querySelector('img[alt]:not([alt=""]), svg title, [aria-label]');
+    }).length;
+    if (unnamed) notes.push(unnamed + (unnamed === 1 ? ' button or link has' : ' buttons or links have') + ' no name a screen reader can read (no text, aria-label or title).');
+    return notes;
   };
   // Scroll through the page as a visitor would, so scroll-triggered reveals get their chance to run.
   const sweep = async () => {
@@ -107,7 +183,7 @@ export function probeScript(script?: string): string {
   const start = async () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     await sweep();
-    const data = { layout: measure(), hidden: invisible() };
+    const data = { layout: measure(), hidden: invisible(), quality: audit() };
     try {
       const value = ${run};
       if (${script ? 'true' : 'false'}) data.result = value === undefined ? 'undefined' : JSON.stringify(value);
@@ -121,21 +197,23 @@ export function probeScript(script?: string): string {
 }
 
 /** What the probe left in the page. */
-export function readProbe(html: string): { layout: string[]; hidden?: string; scriptResult?: string; scriptError?: string } {
+export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; scriptResult?: string; scriptError?: string } {
     const raw = new RegExp(`<script[^>]*id="${PROBE_ID}"[^>]*>([\\s\\S]*?)</script>`, 'i').exec(html)?.[1];
     if (!raw) {
-        return { layout: [] };
+        return { layout: [], quality: [] };
     }
+    const strings = (value: unknown, limit: number) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, limit) : []);
     try {
-        const data = JSON.parse(raw) as { layout?: unknown; hidden?: unknown; result?: unknown; error?: unknown };
+        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; result?: unknown; error?: unknown };
         return {
-            layout: Array.isArray(data.layout) ? data.layout.filter((item): item is string => typeof item === 'string').slice(0, 4) : [],
+            layout: strings(data.layout, 6),
+            quality: strings(data.quality, 6),
             ...(typeof data.hidden === 'string' && data.hidden ? { hidden: data.hidden.slice(0, 500) } : {}),
             scriptResult: typeof data.result === 'string' ? data.result.slice(0, 2_000) : undefined,
             scriptError: typeof data.error === 'string' ? data.error.slice(0, 500) : undefined,
         };
     } catch {
-        return { layout: [] };
+        return { layout: [], quality: [] };
     }
 }
 
@@ -228,13 +306,53 @@ export function readDom(html: string): { title: string; text: string; elements: 
     return { title, text: text.slice(0, 1_200), elements };
 }
 
+export const DESKTOP = { width: 1280, height: 800 };
+export const PHONE = { width: 390, height: 844 };
+
+/** Where the servers that add the probe answer with the phone frame. */
+export const PHONE_PATH = '/__fac_phone';
+
+/** The page that holds `target` (a path on the same server) in a phone-sized frame, and carries out what its probe found. */
+export function phoneFrame(target: string): string {
+    const src = target.startsWith('/') && !target.startsWith('//') ? target : '/';
+    return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}iframe{display:block;width:${PHONE.width}px;height:${PHONE.height}px;border:0}</style></head><body><iframe src="${src.replace(/"/g, '%22')}"></iframe><script>
+window.addEventListener('message', (event) => {
+  if (!event.data || !event.data.__fac_probe) return;
+  const out = document.createElement('script');
+  out.type = 'application/json';
+  out.id = '${PROBE_ID}';
+  out.textContent = JSON.stringify(event.data.__fac_probe).replace(/</g, '\\u003c');
+  document.documentElement.appendChild(out);
+});
+</script></body></html>`;
+}
+
+/** The address of the phone frame for a page served by a server that adds the probe. */
+export function phoneUrl(url: string): string {
+    const page = new URL(url);
+    return `${page.origin}${PHONE_PATH}?path=${encodeURIComponent(`${page.pathname}${page.search}`)}`;
+}
+
 /**
- * Loads `url` and reports on it. Scripts get eight seconds of the page's own
- * time to run (timers included) before the page is read.
+ * Loads `url` and reports on it; with `phone` (only for a server that adds the
+ * probe and answers the phone frame), at a phone's width too, at the same time.
+ * Scripts get eight seconds of the page's own time to run (timers included)
+ * before the page is read.
  */
-export async function checkPage(browser: string, url: string, signal?: AbortSignal): Promise<PageReport> {
+export async function checkPage(browser: string, url: string, signal?: AbortSignal, options: { phone?: boolean } = {}): Promise<PageReport> {
+    const [desktop, phone] = await Promise.all([
+        loadPage(browser, url, DESKTOP, signal),
+        options.phone ? loadPage(browser, phoneUrl(url), DESKTOP, signal).catch(() => undefined) : undefined,
+    ]);
+    // An error only the phone run hit (a script that breaks on a narrow screen) is still an error.
+    const errors = [...desktop.errors, ...(phone?.errors ?? []).filter((error) => !desktop.errors.includes(error))].slice(0, 12);
+    return { ...desktop, errors, phoneLayout: phone?.layout ?? [] };
+}
+
+async function loadPage(browser: string, url: string, size: { width: number; height: number }, signal?: AbortSignal): Promise<Omit<PageReport, 'phoneLayout'>> {
     const profile = await fs.mkdtemp(path.join(tmpdir(), 'fac-page-'));
     try {
+        let slow = false;
         const { stdout, stderr } = await new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
             const child = spawn(
                 browser,
@@ -248,7 +366,7 @@ export async function checkPage(browser: string, url: string, signal?: AbortSign
                     `--user-data-dir=${profile}`,
                     '--enable-logging=stderr',
                     '--v=0',
-                    '--window-size=1280,800',
+                    `--window-size=${size.width},${size.height}`,
                     '--virtual-time-budget=8000',
                     '--dump-dom',
                     url,
@@ -260,7 +378,10 @@ export async function checkPage(browser: string, url: string, signal?: AbortSign
             child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString('utf8')));
             child.stderr.on('data', (chunk: Buffer) => (err = (err + chunk.toString('utf8')).slice(-400_000)));
             const stop = () => child.kill();
-            const timer = setTimeout(stop, 40_000);
+            const timer = setTimeout(() => {
+                slow = true;
+                stop();
+            }, 40_000);
             signal?.addEventListener('abort', stop, { once: true });
             child.on('error', (error) => {
                 clearTimeout(timer);
@@ -276,7 +397,11 @@ export async function checkPage(browser: string, url: string, signal?: AbortSign
         const dom = readDom(stdout);
         const consoleOutput = parseConsole(stderr, origin);
         if (!stdout.trim() && !consoleOutput.errors.length) {
-            consoleOutput.errors.push('The page did not load: the browser returned nothing.');
+            consoleOutput.errors.push(
+                slow
+                    ? 'The page had not finished loading after 40 seconds, so the browser was stopped. Usually a file from another site (a web font, a CDN script or image) is slow or blocked, or a script never stops: give outside files a fallback and check again.'
+                    : 'The page did not load: the browser returned nothing.',
+            );
         }
         const { hidden, ...probe } = readProbe(stdout);
         // Content a visitor never sees is as broken as an error.
@@ -300,7 +425,13 @@ export function describeReport(page: string, report: PageReport): string {
         lines.push('Warnings:', ...report.warnings.map((warning) => `- ${warning}`));
     }
     if (report.layout.length) {
-        lines.push('Layout, at a 1280px window:', ...report.layout.map((item) => `- ${item}`));
+        lines.push(`Layout, at a ${DESKTOP.width}px window:`, ...report.layout.map((item) => `- ${item}`));
+    }
+    if (report.phoneLayout.length) {
+        lines.push(`Layout, on a phone (${PHONE.width}px wide):`, ...report.phoneLayout.map((item) => `- ${item}`));
+    }
+    if (report.quality.length) {
+        lines.push('Quality (fix when it is your page):', ...report.quality.map((item) => `- ${item}`));
     }
     if (report.scriptError !== undefined) {
         lines.push(`Your script threw: ${report.scriptError}`);

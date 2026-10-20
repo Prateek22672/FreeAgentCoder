@@ -62,7 +62,7 @@ function start(script: Step[], options: { tokenLimit?: number } = {}) {
     return { session, provider, posted, notices, end, run: () => session.run(root, request, plan) };
 }
 
-const PAGE = '<!doctype html><title>Snake and Ladder</title><main id="app">Loading</main><script type="module" src="js/game.js"></script>';
+const PAGE = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Snake and Ladder</title><main id="app">Loading</main><script type="module" src="js/game.js"></script>';
 const BROKEN = 'const squares = undefined;\nObject.entries(squares);';
 const FIXED = "document.getElementById('app').textContent = 'Board ready';";
 

@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { toolError, type Tool } from '@agentic/core';
 import { checkPage, describeReport, findBrowser, probeScript, type PageReport } from './checkPage';
+import { isLocalAddress, startProbeProxy } from './probeProxy';
 import { startStaticServer, type StaticServer } from './staticServer';
 
 /**
@@ -53,16 +54,32 @@ export class PagePreviews {
         }
         const server = await startStaticServer(location.root, { inject: probeScript(script) });
         try {
-            return await checkPage(browser, `${server.origin}${location.urlPath}`, signal);
+            return await checkPage(browser, `${server.origin}${location.urlPath}`, signal, { phone: true });
         } finally {
             server.close();
         }
     }
 
-    /** Loads a running app's address (a dev server) in a hidden browser; undefined when there is no browser. */
-    async checkUrl(url: string, signal?: AbortSignal): Promise<PageReport | undefined> {
+    /**
+     * Loads a running app's address (a dev server) in a hidden browser, through
+     * a proxy that adds the probe, so it gets the layout, phone and quality
+     * checks too; undefined when there is no browser.
+     */
+    async checkUrl(url: string, signal?: AbortSignal, script?: string): Promise<PageReport | undefined> {
         const browser = await findBrowser();
-        return browser ? checkPage(browser, url, signal) : undefined;
+        if (!browser) {
+            return undefined;
+        }
+        if (!isLocalAddress(url)) {
+            return checkPage(browser, url, signal);
+        }
+        const target = new URL(url);
+        const proxy = await startProbeProxy(target.origin, probeScript(script));
+        try {
+            return await checkPage(browser, `${proxy.origin}${target.pathname}${target.search}`, signal, { phone: true });
+        } finally {
+            proxy.close();
+        }
     }
 
     dispose(): void {
@@ -88,7 +105,8 @@ export function pageProblem(report: PageReport, layout = false): string | undefi
     if (report.errors.length) {
         return `${report.errors.length} error${report.errors.length === 1 ? '' : 's'}: ${report.errors[0]}`;
     }
-    return layout && report.layout.length ? `content does not fit: ${report.layout[0]}` : undefined;
+    const fit = [...report.layout, ...report.phoneLayout.map((item) => `on a phone, ${item.charAt(0).toLowerCase()}${item.slice(1)}`)];
+    return layout && fit.length ? `content does not fit: ${fit[0]}` : undefined;
 }
 
 /** The message that sends the agent back to fix a page, or undefined when the page works. */
@@ -102,35 +120,44 @@ export function pageFeedback(file: string, report: PageReport, layout = false): 
         isBlank(report) ? 'The page is blank: nothing was drawn.' : '',
         broken
             ? 'Find the cause of each error at the file and line named, fix it, and load the page again with check_page before you finish.'
-            : 'Fix the layout so nothing is cut off or scrolls sideways (or, if it is meant to, say so), then check again with check_page.',
+            : 'Fix the layout at both widths so nothing is cut off, runs off the screen or scrolls sideways (or, if it is meant to, say so), then check again with check_page.',
     ]
         .filter(Boolean)
         .join('\n');
 }
 
 /** The agent's own way to load a page and read its errors, mid-task. */
-export function checkPageTool(previews: PagePreviews): Tool<{ path: string; script?: string }> {
+export function checkPageTool(previews: PagePreviews): Tool<{ path?: string; url?: string; script?: string }> {
     return {
         name: 'check_page',
         description:
-            'Load a project HTML page in a real browser: errors with file and line, files that failed to load, cut-off layout, visible text. With script, use it like a user and return what changed. Run it before calling a web page done (once plain, once using the main features); for a dev-server app use fetch_url.',
+            'Load a page in a real browser, at a desktop window and at a phone width: errors with file and line, files that failed to load, layout that is cut off or runs off the screen, a heading below the first screen, quality issues (title, description, alt text), visible text. Give path for a project HTML file, or url for a running app (its local dev-server address). With script, use it like a user and return what changed. Run it before calling a web page or app done (once plain, once using the main features).',
         parameters: {
             type: 'object',
             properties: {
-                path: { type: 'string', description: 'The HTML file, relative to the project root, e.g. my-game/index.html' },
+                path: { type: 'string', description: 'An HTML file, relative to the project root, e.g. my-game/index.html' },
+                url: { type: 'string', description: 'Or a running app on this computer, e.g. http://localhost:5173/' },
                 script: {
                     type: 'string',
                     description:
                         "Optional JavaScript run after load as an async function body; return a value to see it, e.g. \"document.querySelector('#roll').click(); return document.querySelector('#score').textContent;\"",
                 },
             },
-            required: ['path'],
+            required: [],
         },
         kind: 'read',
-        label: (args) => `Check ${args.path} in a browser`,
-        paths: (args, workspace) => [workspace.resolve(args.path)],
+        label: (args) => `Check ${args.path ?? args.url} in a browser`,
+        paths: (args, workspace) => (args.path ? [workspace.resolve(args.path)] : []),
         async prepare(args, ctx) {
             const workspace = ctx.workspace;
+            const script = args.script?.trim() || undefined;
+            if (!args.path) {
+                const url = args.url?.trim() ?? '';
+                if (!isLocalAddress(url)) {
+                    return toolError('Give path (a project HTML file) or url (a running app on this computer, such as http://localhost:5173/).');
+                }
+                return { run: async () => answer(url, await previews.checkUrl(url, ctx.signal, script)) };
+            }
             const file = workspace.resolve(args.path);
             const shown = workspace.relative(file);
             if (!workspace.isInside(file) || !/\.html?$/i.test(file)) {
@@ -139,30 +166,29 @@ export function checkPageTool(previews: PagePreviews): Tool<{ path: string; scri
             if ((await workspace.stat(file))?.type !== 'file') {
                 return toolError(`${shown} does not exist.`);
             }
-            return {
-                run: async () => {
-                    const report = await previews.check(workspace.root, file, ctx.signal, args.script?.trim() || undefined);
-                    if (!report) {
-                        return toolError(
-                            'No Chrome, Edge, Brave or Chromium browser was found on this computer, so the page cannot be loaded here. Re-read your code for mistakes instead, and say in your reply that it was not run in a browser.',
-                        );
-                    }
-                    const blank = isBlank(report);
-                    return {
-                        content: `${describeReport(shown, report)}${blank ? '\nThe page is blank: nothing was drawn.' : ''}`,
-                        isError: report.errors.length > 0 || blank || report.scriptError !== undefined,
-                        summary: report.errors.length
-                            ? `${report.errors.length} error${report.errors.length === 1 ? '' : 's'}`
-                            : blank
-                              ? 'blank page'
-                              : report.scriptError !== undefined
-                                ? 'script threw'
-                                : report.layout.length
-                                  ? 'loads, layout issues'
-                                  : 'no errors',
-                    };
-                },
-            };
+            return { run: async () => answer(shown, await previews.check(workspace.root, file, ctx.signal, script)) };
         },
+    };
+}
+
+function answer(shown: string, report: PageReport | undefined) {
+    if (!report) {
+        return toolError(
+            'No Chrome, Edge, Brave or Chromium browser was found on this computer, so the page cannot be loaded here. Re-read your code for mistakes instead, and say in your reply that it was not run in a browser.',
+        );
+    }
+    const blank = isBlank(report);
+    return {
+        content: `${describeReport(shown, report)}${blank ? '\nThe page is blank: nothing was drawn.' : ''}`,
+        isError: report.errors.length > 0 || blank || report.scriptError !== undefined,
+        summary: report.errors.length
+            ? `${report.errors.length} error${report.errors.length === 1 ? '' : 's'}`
+            : blank
+              ? 'blank page'
+              : report.scriptError !== undefined
+                ? 'script threw'
+                : report.layout.length || report.phoneLayout.length
+                  ? 'loads, layout issues'
+                  : 'no errors',
     };
 }

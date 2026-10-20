@@ -145,6 +145,8 @@ When you ask for something big, such as *"build a Flutter wallpaper app that's r
 
 - **Checks your machine first.** It sees which SDKs are installed before writing code, and asks before installing anything system-wide.
 - **Follows a stack playbook.** Flutter, web apps (React, Next.js, Vue), full-stack MERN and PERN apps, Node.js APIs, Python backends, .NET and machine-learning projects each come with the structure, security rules and release steps they need.
+- **Starts new projects from a proven setup.** A new React app, full-stack (MERN) app or Next.js site is set up in one step from the official scaffolder plus a tested configuration (Tailwind CSS 4, routing, an API wired to the client), and checked with a real build before any code is written.
+- **Checks every page on a phone too.** Pages and running apps are loaded in a real browser at a desktop and a phone width, so text that runs off a phone screen, a title below the first screen, or missing alt text and page descriptions are found and fixed.
 - **Must pass quality checks.** It can't call the task done until analysis, tests and builds actually pass, or it explains exactly why one can't run.
 - **Reports honestly.** A quality report lists every check it ran, passed or failed, plus a security and publishing checklist for you.
 - **Recovers on its own.** If every model is rate-limited or your connection drops, the task waits and picks up where it stopped instead of failing. Press Stop at any time to cancel.

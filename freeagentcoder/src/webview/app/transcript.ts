@@ -27,6 +27,7 @@ function toolIcon(tool: string): IconName {
             return 'pencil';
         case 'run_command':
         case 'process':
+        case 'create_project':
             return 'terminal';
         case 'fetch_url':
             return 'globe';
@@ -45,6 +46,9 @@ function preparingText(tool: string): string {
     }
     if (tool === 'run_command') {
         return 'Preparing a command…';
+    }
+    if (tool === 'create_project') {
+        return 'Setting up the project…';
     }
     if (tool === 'todo_write') {
         return 'Planning…';
@@ -526,7 +530,11 @@ class TurnView {
                 h('span', { class: 'card-title', text: `Quality report · ${message.playbooks.join(' + ')}` }),
                 h('span', {
                     class: `badge ${blocking ? 'bad' : 'ok'}`,
-                    text: blocking ? `${blocking} required check${blocking === 1 ? '' : 's'} not passing` : `${passed} of ${message.gates.length} passed`,
+                    text: blocking
+                        ? `${blocking} required check${blocking === 1 ? '' : 's'} not passing`
+                        : message.gates.length
+                          ? `${passed} of ${message.gates.length} passed`
+                          : 'No build to run',
                 }),
             ),
         );
@@ -553,6 +561,9 @@ class TurnView {
                     h('span', { class: 'gate-status', text: status }),
                 ),
             );
+        }
+        if (!message.gates.length) {
+            gates.append(h('div', { class: 'gate not-run' }, icon('check'), h('div', { class: 'gate-main' }, h('div', { class: 'gate-title' }, h('span', { text: 'Plain HTML, CSS and JavaScript: there is no build or test to run.' })))));
         }
         card.append(gates);
 

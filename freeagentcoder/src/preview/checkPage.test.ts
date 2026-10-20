@@ -1,12 +1,14 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import * as http from 'node:http';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { browserCandidates, checkPage, describeReport, findBrowser, parseConsole, probeScript, readDom, readProbe, type PageReport } from './checkPage';
 import { isBlank, pageFeedback, pageProblem, PagePreviews, previewLocation } from './pages';
+import { injectInto, isLocalAddress } from './probeProxy';
 import { startStaticServer, type StaticServer } from './staticServer';
 
-const report = (over: Partial<PageReport> = {}): PageReport => ({ errors: [], warnings: [], title: 'Game', text: 'Roll', elements: 9, layout: [], ...over });
+const report = (over: Partial<PageReport> = {}): PageReport => ({ errors: [], warnings: [], title: 'Game', text: 'Roll', elements: 9, layout: [], phoneLayout: [], quality: [], ...over });
 
 describe('reading the browser log', () => {
     const log = [
@@ -112,10 +114,20 @@ describe('the probe', () => {
 
     it('is read back from the page it ran in', () => {
         const html = '<html><body><p>x</p></body><script type="application/json" id="__fac_probe">{"layout":["wide"],"result":"{\\"a\\":1}"}</script></html>';
-        expect(readProbe(html)).toEqual({ layout: ['wide'], scriptResult: '{"a":1}', scriptError: undefined });
-        expect(readProbe('<html></html>')).toEqual({ layout: [] });
+        expect(readProbe(html)).toEqual({ layout: ['wide'], quality: [], scriptResult: '{"a":1}', scriptError: undefined });
+        expect(readProbe('<html></html>')).toEqual({ layout: [], quality: [] });
         // The probe's own tag never shows up as page text.
         expect(readDom(html).text).toBe('x');
+    });
+
+    it('is added to a running app’s pages only for addresses on this computer', () => {
+        expect(injectInto('<html><body><div id="root"></div></body></html>', 'run("</script>")')).toBe('<html><body><div id="root"></div><script>run("<\\/script>")</script></body></html>');
+        expect(isLocalAddress('http://localhost:5173/')).toBe(true);
+        expect(isLocalAddress('http://127.0.0.1:3000/dashboard')).toBe(true);
+        expect(isLocalAddress('http://[::1]:4000')).toBe(true);
+        expect(isLocalAddress('https://example.com/')).toBe(false);
+        expect(isLocalAddress('http://localhost.example.com/')).toBe(false);
+        expect(isLocalAddress('not a url')).toBe(false);
     });
 
     it('wraps the caller’s script so it can wait and return', () => {
@@ -165,6 +177,67 @@ describe('loading a real page', async () => {
     );
 
     it.skipIf(!browser)(
+        'finds what only breaks on a phone, text run off the screen, a title below the first screen, and quality gaps',
+        async () => {
+            await writeFile(
+                path.join(base, 'hero.html'),
+                '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hero</title><style>body{margin:0;overflow-x:hidden;font:16px sans-serif} .name{font-size:120px;white-space:nowrap;margin:0} .tall{height:1200px}</style></head><body>' +
+                    '<div class="tall"></div><h1 class="name">KORATALA</h1><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="10" height="10"><button><svg width="10" height="10"></svg></button>' +
+                    '<span aria-hidden="true" style="position:absolute;right:-200px;top:0;font-size:300px;pointer-events:none">P</span></body></html>',
+            );
+            const previews = new PagePreviews();
+            const page = await previews.check(base, 'hero.html');
+            previews.dispose();
+            // 120px capitals fit a 1280px window, not a 390px phone; body overflow hidden hides it from the width check.
+            expect(page!.layout.some((item) => item.includes('runs past the right edge'))).toBe(false);
+            expect(page!.phoneLayout.some((item) => /h1\.name runs past the right edge of the screen \(\d+px in a 390px window\): "KORATALA"/.test(item))).toBe(true);
+            expect(page!.layout.some((item) => /^The main heading \(h1\) starts 1200px down, below the first screen \(\d+px\)/.test(item))).toBe(true);
+            // Only the phone run is 390px wide; the page itself clips sideways overflow, so it never "scrolls sideways".
+            expect(page!.phoneLayout.some((item) => item.includes('below the first screen (844px)'))).toBe(true);
+            expect(page!.layout.join(' ')).not.toContain('scrolls sideways');
+            // The giant decorative letter is aria-hidden: never reported.
+            expect([...page!.layout, ...page!.phoneLayout].join(' ')).not.toContain('span');
+            expect(page!.quality).toEqual([
+                'No meta description (the text search results show under the title).',
+                'No lang attribute on <html>.',
+                '1 image has no alt text.',
+                '1 button or link has no name a screen reader can read (no text, aria-label or title).',
+            ]);
+            expect(pageProblem(page!, true)).toMatch(/^content does not fit: /);
+            expect(describeReport('hero.html', page!)).toContain('Layout, on a phone (390px wide):');
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'checks a running app through the proxy, layout and quality included, and the app sees its own address',
+        async () => {
+            const hosts: string[] = [];
+            const app = http.createServer((request, response) => {
+                hosts.push(String(request.headers.host));
+                if (request.url === '/main.js') {
+                    response.writeHead(200, { 'content-type': 'text/javascript' });
+                    response.end("document.getElementById('root').innerHTML = '<h1>Gym Tracker</h1><div style=\"width:2000px\">wide</div>';");
+                    return;
+                }
+                response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': '200' });
+                response.end('<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><title>Gym</title></head><body><div id="root"></div><script src="/main.js"></script></body></html>'.padEnd(200));
+            });
+            await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve));
+            const port = (app.address() as { port: number }).port;
+            const previews = new PagePreviews();
+            const page = await previews.checkUrl(`http://localhost:${port}/`, undefined, "return document.querySelector('h1').textContent;");
+            app.close();
+            expect(page!.errors).toEqual([]);
+            expect(page!.scriptResult).toBe('"Gym Tracker"');
+            expect(page!.layout[0]).toMatch(/^The page is wider than the window \(\d+px of content in \d+px\), so it scrolls sideways\.$/);
+            expect(page!.quality).toEqual(['No meta description (the text search results show under the title).']);
+            expect(new Set(hosts)).toEqual(new Set([`localhost:${port}`]));
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
         'acts on the page like a user and reports what happened',
         async () => {
             const previews = new PagePreviews();
@@ -174,7 +247,11 @@ describe('loading a real page', async () => {
             // Two clicks, each landing after a timer: the page really ran.
             expect(JSON.parse(page!.scriptResult!)).toEqual({ count: '2', tag: '</script>' });
             // Code is meant to scroll; a layout box is not.
-            expect(page!.layout).toEqual(['div#board cuts off its content: 900px wide inside 300px.', 'div.wrap scrolls sideways: its content is 600px wide inside 400px.']);
+            expect(page!.layout).toEqual([
+                'div#board cuts off its content: 900px wide inside 300px.',
+                'div.wrap scrolls sideways: its content is 600px wide inside 400px.',
+                'There is no <meta name="viewport" content="width=device-width, initial-scale=1">, so phones show the desktop layout shrunk to fit.',
+            ]);
             const failed = await previews.check(base, 'counter.html', undefined, "document.getElementById('missing').click();");
             expect(failed?.scriptError).toMatch(/null/);
             // The page a person previews is served without the probe.

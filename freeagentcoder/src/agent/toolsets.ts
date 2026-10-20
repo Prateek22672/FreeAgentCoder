@@ -13,6 +13,8 @@ export const QUICK_TOOLS = ['read_file', 'edit_file', 'write_file', 'list_dir', 
 export const READ_TOOLS = ['read_file', 'list_dir', 'glob', 'grep', 'search_code', 'library_docs'];
 /** A new project has nothing to search or diagnose yet. */
 const NOT_FOR_NEW = new Set(['search_code', 'grep', 'get_problems']);
+/** Only a new project is set up from a known-good starting point. */
+const NEW_BUILD_TOOLS = ['create_project'];
 export const ALL_TOOLS = [
     'read_file',
     'write_file',
@@ -74,5 +76,5 @@ export function toolsFor(task: TaskShape): string[] | undefined {
     if (task.tier === 'fast') {
         return [...QUICK_TOOLS, ...extra];
     }
-    return [...(task.newBuild ? ALL_TOOLS.filter((t) => !NOT_FOR_NEW.has(t)) : ALL_TOOLS), ...extra];
+    return [...(task.newBuild ? [...ALL_TOOLS.filter((t) => !NOT_FOR_NEW.has(t)), ...NEW_BUILD_TOOLS] : ALL_TOOLS), ...extra];
 }

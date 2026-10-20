@@ -833,7 +833,7 @@
       "note": "Plans with a todo list, writes whole files, then checks them."
     },
     "tools": {
-      "count": 12,
+      "count": 13,
       "names": [
         "read_file",
         "write_file",
@@ -846,7 +846,8 @@
         "fetch_url",
         "library_docs",
         "inspect_environment",
-        "check_page"
+        "check_page",
+        "create_project"
       ],
       "note": "Everything except project search (nothing to search yet)."
     },
@@ -1620,7 +1621,7 @@
       "note": "One build script, then check_document and fixes, at most three rounds."
     },
     "tools": {
-      "count": 15,
+      "count": 16,
       "names": [
         "read_file",
         "write_file",
@@ -1634,6 +1635,7 @@
         "library_docs",
         "inspect_environment",
         "check_page",
+        "create_project",
         "find_image",
         "make_deck",
         "check_document"
