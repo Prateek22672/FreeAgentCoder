@@ -361,6 +361,14 @@ export async function setFyxStatus(pattern: string, status: FyxRow['status']): P
 /** Fewer tasks than this and a model's numbers say more about luck than the model. */
 export const MIN_TASKS = 20;
 
+/**
+ * Never ranked: the free router picks any model and the trial is everyone's
+ * backup; Cohere's free key is a trial of about 1,000 calls a month and
+ * Mistral answers nothing until a phone check. Ranked, Cohere went straight
+ * after Gemini for every user and took every complex step while Gemini was busy.
+ */
+const UNRANKED = new Set(['openrouter', 'trial', 'cohere', 'mistral']);
+
 /** The default first choice per tier; a learned order may only displace it on clear evidence. */
 export const DEFAULT_FIRST = { fast: 'groq', deep: 'gemini' } as const;
 /** How much better (share of useful tasks) a challenger must be to go ahead of the default first choice. */
@@ -403,7 +411,7 @@ export function learnedOrder(scores: ModelScore[]): { fast?: string[]; deep?: st
         for (const s of scores.filter((x) => x.tier === tier)) byProvider.set(s.provider, [...(byProvider.get(s.provider) ?? []), s]);
         const ranked = [...byProvider]
             .map(([provider, list]) => ({ provider, ...usefulShare(list) }))
-            .filter((p) => p.tasks >= MIN_TASKS && p.provider !== 'openrouter' && p.provider !== 'trial')
+            .filter((p) => p.tasks >= MIN_TASKS && !UNRANKED.has(p.provider))
             .sort((a, b) => b.share - a.share);
         const first = ranked.find((p) => p.provider === DEFAULT_FIRST[tier]);
         if (ranked.length < 2 || !first) continue;

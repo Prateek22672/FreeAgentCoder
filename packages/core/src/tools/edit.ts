@@ -52,7 +52,12 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
   if (args.old_string === '') {
     return toolError('old_string is empty. Copy the exact text you want to replace, or use write_file to replace the whole file.');
   }
-  if (args.old_string === args.new_string) return toolError('old_string and new_string are identical; nothing would change.');
+  // Said so a model moves on: one that was only told "nothing would change" sent the same edit until the task was stopped.
+  if (args.old_string === args.new_string) {
+    return toolError(
+      'old_string and new_string are the same, so this edit changes nothing: the file already reads that way. If that is the change you wanted, it is done; go on to the next step. Otherwise read the file and edit the part that is actually different.',
+    );
+  }
 
   const raw = await ws.readFile(abs);
   const crlf = raw.includes('\r\n');

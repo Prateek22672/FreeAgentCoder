@@ -119,20 +119,20 @@ export interface RouteStep<K extends KeyRef> {
  * after them; OpenRouter's free router and the trial always stay last.
  */
 export function orderWith(defaults: string[], learned: string[] = []): string[] {
-    const last = new Set(['openrouter', 'trial']);
-    const ranked = learned.filter((id, i) => defaults.includes(id) && !last.has(id) && learned.indexOf(id) === i);
-    const rest = defaults.filter((id) => !ranked.includes(id) && !last.has(id));
-    const order = [...ranked, ...rest];
-    // A learned order can raise a provider with a small monthly allowance, never put it first: every task would spend it.
-    const lead = order.findIndex((id) => !NEVER_FIRST.has(id));
-    if (lead > 0) {
-        order.unshift(...order.splice(lead, 1));
-    }
-    return [...order, ...defaults.filter((id) => last.has(id))];
+    const ranked = learned.filter((id, i) => defaults.includes(id) && !KEEP_PLACE.has(id) && learned.indexOf(id) === i);
+    return [...ranked, ...defaults.filter((id) => !ranked.includes(id))];
 }
 
-/** Cohere's free key allows about 1,000 calls a month. */
-const NEVER_FIRST = new Set(['cohere']);
+/**
+ * Providers a learned order never moves up; they keep their place in the
+ * built-in order. Cohere's free key is a trial of about 1,000 calls a month,
+ * Mistral answers nothing until a phone check, the free trial is everyone's
+ * backup, and the free router picks any model. A learned order once put
+ * Cohere straight after Gemini for every user, and with the trial forced to
+ * the very end, each complex task went to a trial key that looped whenever
+ * Gemini was busy, instead of to NVIDIA or the free trial.
+ */
+const KEEP_PLACE = new Set(['cohere', 'mistral', 'trial', 'openrouter']);
 
 export function planRoute<K extends KeyRef>(
     keys: K[],

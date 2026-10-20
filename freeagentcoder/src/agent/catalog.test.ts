@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { orderWith, planRoute } from './catalog';
+import { DEEP_ORDER, FAST_ORDER, orderWith, planRoute } from './catalog';
 
 const keys = ['gemini', 'groq', 'cohere', 'openrouter'].map((provider) => ({ id: provider, provider, label: provider }));
 const route = (tier: 'fast' | 'deep') => planRoute(keys, 'auto', tier, () => 0).steps.map((s) => `${s.provider}:${s.model}`);
@@ -25,9 +25,15 @@ describe('orderWith', () => {
         expect(orderWith(defaults)).toEqual(defaults);
     });
 
-    it('never puts Cohere first, whose free key runs out within a month', () => {
+    it('never moves Cohere or Mistral up, whose free use runs out within a month or needs a phone check', () => {
         const defaults = ['gemini', 'nvidia', 'mistral', 'groq', 'cohere', 'openrouter', 'trial'];
         // The order the server sent every 0.6.1 user, learned from tasks that "completed" by giving up.
-        expect(orderWith(defaults, ['cohere', 'gemini', 'mistral'])).toEqual(['gemini', 'cohere', 'mistral', 'nvidia', 'groq', 'openrouter', 'trial']);
+        expect(orderWith(defaults, ['cohere', 'gemini', 'mistral'])).toEqual(defaults);
+    });
+
+    it('sends complex work to NVIDIA and the free trial before Cohere with the order the site sends today', () => {
+        // Gemini busy and out of quota on 20 Oct 2026: with this order every complex step went to Cohere, which looped.
+        expect(orderWith(DEEP_ORDER, ['gemini', 'cohere', 'nvidia'])).toEqual(['gemini', 'nvidia', 'mistral', 'groq', 'trial', 'cohere', 'openrouter']);
+        expect(orderWith(FAST_ORDER, ['gemini', 'groq', 'nvidia'])).toEqual(['gemini', 'groq', 'nvidia', 'mistral', 'openrouter', 'cohere', 'trial']);
     });
 });
