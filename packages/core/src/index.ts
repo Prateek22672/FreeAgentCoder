@@ -25,6 +25,24 @@ export { walkFiles, IGNORED_DIRS } from './workspace/walk';
 
 export type { Provider, ChatRequest, StreamEvent } from './providers/types';
 export { isOverloaded, ProviderError, type ProviderErrorKind } from './providers/errors';
+export {
+  DIRECTIONS,
+  directionById,
+  JSX_KIT,
+  KIT_JSX,
+  KIT_TSX,
+  kitApi,
+  pickDirection,
+  pickRecipe,
+  readAsk,
+  RECIPES,
+  recipeById,
+  TSX_KIT,
+  type DesignAsk,
+  type Direction,
+  type KitLayout,
+  type Recipe,
+} from './design';
 export { OpenAICompatProvider, type OpenAICompatConfig } from './providers/openai';
 export { AnthropicProvider, type AnthropicConfig, type Effort } from './providers/anthropic';
 export {

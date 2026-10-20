@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import { KIT_TSX, kitApi, TSX_KIT } from '../design';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { truncateMiddle } from '../util/text';
 import { execShell, type ShellInfo } from './shell';
@@ -11,7 +12,10 @@ import { execShell, type ShellInfo } from './shell';
  * an API wired to the client), checked with a real build before the model
  * writes a line. Setting these up by hand took a model five to ten steps and
  * was where builds most often broke (Tailwind 3 commands, prompts nobody can
- * answer, a client and a server that could not talk).
+ * answer, a client and a server that could not talk). React projects also get
+ * the design kit (src/kit): the motion and interface pieces distilled from
+ * finished sites, so a model composes a polished page instead of inventing
+ * every reveal and nav from scratch.
  */
 
 export type ProjectKind = 'react' | 'fullstack' | 'next';
@@ -79,6 +83,16 @@ const INDEX_CSS = `@import "tailwindcss";
   --color-accent: #4f46e5;
 }
 
+/* The tokens the kit (src/kit) reads: set them from the design direction's palette. */
+:root {
+  --bg: var(--color-paper);
+  --ink: var(--color-ink);
+  --accent: var(--color-accent);
+  --on-accent: #ffffff;
+  --line: rgb(17 17 20 / 0.12);
+  --muted: rgb(17 17 20 / 0.6);
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -95,6 +109,7 @@ const MAIN_TSX = `import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import './index.css';
+import './kit/kit.css';
 import { router } from './router';
 
 createRoot(document.getElementById('root')!).render(
@@ -629,6 +644,7 @@ async function writeFiles(kind: ProjectKind, dir: string, name: string, descript
   await put(`${client}src/data/site.ts`, SITE_TS(name, description));
   await put(`${client}src/pages/Home.tsx`, HOME_TSX(fullstack));
   await put(`${client}src/pages/NotFound.tsx`, NOT_FOUND_TSX);
+  for (const [relative, content] of Object.entries(KIT_TSX)) await put(`${client}${relative}`, content);
   if (fullstack) {
     await put('client/src/lib/api.ts', API_TS);
     await put('package.json', ROOT_PACKAGE(packageName(name)));
@@ -641,6 +657,10 @@ async function writeFiles(kind: ProjectKind, dir: string, name: string, descript
   return written;
 }
 
+/** How the design direction becomes this project's look: the same three places in every React project. */
+const DESIGN_STEP =
+  "Make it look like the design direction in the task, not like this starter: its fonts in one Google Fonts <link> in index.html, its palette as the colours under @theme in src/index.css and as the kit tokens on :root there (--bg, --ink, --accent, --on-accent, --line, --muted), and its motion and surfaces through the kit below. Replace the starter's Layout and pages completely.";
+
 /** What the model is told once the project is set up: where things are and how to carry on. */
 export function nextSteps(kind: ProjectKind, folder: string): string {
   const cd = folder === '.' ? '' : `${folder}/`;
@@ -651,6 +671,9 @@ export function nextSteps(kind: ProjectKind, folder: string): string {
         `Structure: ${cd}src/router.tsx (every route), src/components/Layout.tsx (header, navigation, footer), src/pages/ (one component per page; Home and NotFound are starters to replace), src/data/site.ts (name, description, navigation), and add src/hooks/ and src/lib/ as needed.`,
         'Now write the real pages and components for the request, replacing the starter content. Add a page: its component in src/pages/, a route in src/router.tsx, a link in src/data/site.ts.',
         `Then: npm run build in ${folder}, start npm run dev with background=true, and check the running app with check_page and its address.`,
+        '',
+        DESIGN_STEP,
+        kitApi(TSX_KIT),
       ].join('\n');
     case 'fullstack':
       return [
@@ -658,6 +681,9 @@ export function nextSteps(kind: ProjectKind, folder: string): string {
         `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has validateBody(schema), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading.`,
         `Client: ${cd}client/src/lib/api.ts calls the API (api('/tasks'), api('/tasks', { json: body })), pages in client/src/pages/ with routes in client/src/router.tsx; Home shows whether the API and database answer.`,
         `Then: npm run typecheck in server/, npm run build in client/, start the root npm run dev with background=true, fetch_url http://localhost:4000/api/health, create a record through the API and read it back, and check the client with check_page.`,
+        '',
+        DESIGN_STEP.replace(/src\//g, 'client/src/').replace('index.html', 'client/index.html'),
+        kitApi(TSX_KIT).replace(/src\/kit/g, 'client/src/kit').replace(/src\/(main|index)/g, 'client/src/$1'),
       ].join('\n');
     case 'next':
       return [

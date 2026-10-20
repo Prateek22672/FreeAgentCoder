@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.6.4 — Fast again when Gemini is busy
+## 0.6.4 — Websites that look designed, and fast again when Gemini is busy
+
+### Added
+
+- **Websites designed from finished sites, not a template.** Every website now follows one complete design direction: exact fonts, palette, type sizes, layout, surfaces, texture, motion and what to avoid, distilled from real, finished sites. There are 13: Quiet luxury, Studio dark, Editorial light, Glass dark, Cinema, Warm catalogue, Bright and friendly, Monochrome app, and five made for portfolios (Acid console, Editorial index, Kinetic poster, Swiss split and Playable paper). The direction is chosen by who the site is for and how it should feel: an architect, a restaurant, a developer or "minimal" and "dark" each get the looks made for them, and two people who ask for "a portfolio" get different sites instead of the same navy page with an indigo button and a purple glow.
+- **A design kit in every new React project.** New sites come with polished, tested pieces the agent composes instead of reinventing: headlines that rise line by line, scroll reveals, a marquee, pinned scroll scenes, sections that deal over one another, a sideways work track, photos that zoom and drift with the scroll (and crafted panels when there are no photos), the site's own navigation with a full-screen phone menu, a timeline, and an enquiry form that checks its fields and thanks the person. All dependency-free, typed, and switched off for people who ask for reduced motion.
+- **Rules every site is held to.** No centred hero with a pill badge, no row of stat cards, no gradient text or icons in coloured circles, one idea per section taken from its content, and real facts only: a portfolio never gets made-up years, clients, numbers or testimonials (the 0.6.4 test portfolio had "3 years experience, 12 projects delivered"); with few facts it gets fewer, richer sections.
 
 ### Fixed
 
@@ -12,9 +18,10 @@
 - **Complex work goes to NVIDIA and the free trial before a Cohere trial key.** The model order learned across all users could lift Cohere (a trial key of about 1,000 calls a month) to straight after Gemini, and it always pushed the free trial to the very end. So whenever Gemini was busy, every complex step went to Cohere, which on 20 October looped on an edit that changed nothing until the task stopped. A learned order now only moves up providers with a generous free allowance; Cohere, Mistral, the free trial and the free router keep their places, so the next in line after Gemini is NVIDIA (measured: first word in about a second).
 - **An edit that changes nothing says what to do next.** The model is told the file already reads that way and to move on, instead of only "nothing would change", which a model answered with the same edit until the task was stopped.
 - **No more "0 of 4 passed" for a finished page.** A plain HTML, CSS and JavaScript project has no build or tests, so the quality report now says so and shows the browser check it passed, instead of four "Skipped" checks.
+- **The browser check stops crying wolf.** A marquee, a sideways track, a masked headline or an image frame clips on purpose, so it is no longer reported as cut-off content; clipping is reported only when it hides text someone should read.
 - **A slow page is named as slow.** When a page has not finished loading after 40 seconds (usually a web font or CDN file that is slow or blocked), the check says that, instead of "the browser returned nothing".
 
-### Added
+### Also added
 
 - **New projects set up in one step, and proven to build.** A new React app, full-stack app or Next.js site is now set up by FreeAgentCoder itself from a known-good starting point: the official scaffolder (so versions are current), then the same tested configuration every time (Tailwind CSS 4, React Router, an Express and MongoDB API wired to the client, one command to run both), checked with a real build before the model writes a line. Setting this up by hand took the model five to ten slow steps and was where builds broke most often. Tested against the real npm registry: React 39 s, full-stack 77 s, Next.js about 4 minutes, each one building. In a folder that already has your editor files or a README, those are kept.
 - **Every page checked on a phone too.** The browser check now loads each page at a desktop window and at a phone's width (390 px) at the same time, and reports text that runs off the screen or spills over what is beside it (a name running into the card next to it), a main heading below the first screen, and a missing viewport tag. It also flags what a quality audit flags first: no page title, description or language, images without alt text, and buttons or links with no name a screen reader can read.

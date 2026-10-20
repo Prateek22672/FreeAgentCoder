@@ -1,4 +1,4 @@
-import { bestMatches, matchScore } from '@agentic/core';
+import { bestMatches, pickDirection, pickRecipe, readAsk } from '@agentic/core';
 import { BUILT_IN_DESIGNS, DOMAIN_BLUEPRINTS } from './domains';
 import { asksForSomethingNew } from './intent';
 import type { RemoteReference } from './remoteConfig';
@@ -83,37 +83,56 @@ export function wantsDesign(text: string): boolean {
     return DESIGN_REQUEST.test(text) || NEW_UI.test(text);
 }
 
-/**
- * The design reference for a request: the closest by topic, else a built-in
- * style for the same platform (mobile or web), the one sharing a word with the
- * request ("portfolio", "dashboard") when there is one, varied by the request
- * so every site does not come out alike. A downloaded design is made for one
- * topic, so it is used only when it fits: a portfolio once got a luxury real
- * estate design by chance. Never none: a plain page is what happens without one.
- */
-function designFor(text: string, designs: RemoteReference[]): RemoteReference[] {
-    const best = bestMatches(designs, text, (r) => r, 1);
-    if (best.length || !designs.length) {
-        return best;
-    }
-    const general = designs.filter((r) => BUILT_IN_DESIGNS.includes(r));
-    const candidates = general.length ? general : designs;
-    const isMobile = (r: RemoteReference) => MOBILE.test(`${r.name} ${r.tags.join(' ')}`);
-    const platform = candidates.filter((r) => isMobile(r) === MOBILE.test(text));
-    const pool = platform.length ? platform : candidates;
-    const scores = pool.map((r) => matchScore(text, r.tags, r.name));
-    const top = Math.max(...scores);
-    const choices = top > 0 ? pool.filter((_, i) => scores[i] === top) : pool;
-    let hash = 0;
-    for (const ch of text.trim().toLowerCase()) {
-        hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-    }
-    return [choices[hash % choices.length]!];
+const DASHBOARD = /\b(?:dashboard|admin\s*(?:panel|portal)?|analytics|back\s*office|crm|internal\s+tool|console|monitoring)\b/i;
+
+export interface Design {
+    name: string;
+    points: string[];
+    /** A complete direction from the design library (followed whole), not a reference to learn from. */
+    fits?: string;
 }
+
+/**
+ * The design for a request. A downloaded design made for the same topic comes
+ * first (the admin's library, updated without a release). A dashboard or a
+ * native mobile app gets the built-in style made for it. Everything else, every
+ * website and web app, gets a complete direction from the design library,
+ * distilled from finished professional sites, chosen by what the request is
+ * and how it should feel, and varied by the request among the ones that fit
+ * about equally, so two people asking for "a portfolio" get different sites.
+ * Before, the fallback was a five-line style, and sites came out generic.
+ */
+function designFor(text: string, library: RemoteReference[]): Design[] {
+    const remote = bestMatches(library, text, (r) => r, 1);
+    if (remote.length) {
+        return remote;
+    }
+    const special = BUILT_IN_DESIGNS.filter((r) => (MOBILE.test(text) ? r.id === 'native-mobile' : DASHBOARD.test(text) && r.id === 'data-dense'));
+    if (special.length) {
+        return special;
+    }
+    const ask = readAsk(text);
+    const direction = pickDirection(ask, pickRecipe(ask), text);
+    return [{ name: direction.name, points: direction.spec.split('\n'), fits: direction.fits }];
+}
+
+/**
+ * What every website build is held to, whatever its direction. Each rule is a
+ * way real builds went wrong: the same navy, indigo and purple-glow page for
+ * everyone, and "3 years experience, 12 projects delivered" made up for a
+ * real person.
+ */
+export const HOUSE_RULES = [
+    'Not the generic AI look: no navy or near-black page with an indigo or violet button and a purple glow unless the direction says so, no centred hero with a pill badge above it, no row of three stat cards, no gradient text, no icons in coloured circles, no emoji as icons, no big rounded corners on every box (small radii on the grid, large ones only on a few objects, hairlines instead of boxes).',
+    'One idea per section, taken from its content, not the same card grid with a fade-up repeated: experience as a route or a timeline you follow, skills as a keyboard or a specimen sheet, contact as one giant link, work as panels that each show the project. Motion has a reason (a headline rising line by line, a scene that moves with the scroll), never only a fade on every element.',
+    'Real facts only: every number, year, employer, client, project and quote comes from the user or the project. With few facts, use fewer, richer sections, and mark what the owner should add ("Add a project here") instead of inventing it.',
+    "Type and space make it premium: the direction's display face set large with tight tracking, generous space between sections, an asymmetric layout, and real content or crafted visual panels in place of photos. Check it at 390px and 1440px.",
+    'Motion names kit pieces (Lines, Reveal, Stagger, Marquee…). In a React project made with create_project they are in src/kit; in plain HTML, build the same effect with CSS and a little JavaScript (an IntersectionObserver), with content visible if the script never runs.',
+];
 
 export interface Matched {
     blueprints: { name: string; points: string[] }[];
-    designs: { name: string; points: string[] }[];
+    designs: Design[];
 }
 
 /**
@@ -131,8 +150,7 @@ export function matchLibrary(text: string, library: RemoteReference[] = []): Mat
     // How a kind of project is built helps when building one, not when fixing a bug in it ("cart.js" is not a store).
     const building = asksForSomethingNew(text) || isSpec(text);
     const blueprints = remote.length ? remote : blueprintsFor(text).filter((b) => building || !DOMAIN_BLUEPRINTS.includes(b));
-    // The downloaded designs and the built-in ones compete on fit; the built-in ones mean there is always one.
-    const designs = wantsDesign(text) ? designFor(text, [...library.filter((r) => r.kind === 'design'), ...BUILT_IN_DESIGNS]) : [];
+    const designs = wantsDesign(text) ? designFor(text, library.filter((r) => r.kind === 'design')) : [];
     return { blueprints, designs };
 }
 
@@ -148,8 +166,13 @@ export function referenceBlock(prompt: string, documentText = '', library: Remot
     }
     for (const design of matched.designs) {
         parts.push(
-            `A design reference to learn from, not to copy (${design.name}). Adapt its level of craft to this brief:\n${design.points.map((p) => `- ${p}`).join('\n')}`,
+            design.fits
+                ? `The design direction for this project: ${design.name}, made for ${design.fits}. Follow it exactly: it is a complete visual language taken from finished, professional sites, so do not mix in other styles or fall back to a generic look.\n${design.points.map((p) => `- ${p}`).join('\n')}`
+                : `A design reference to learn from, not to copy (${design.name}). Adapt its level of craft to this brief:\n${design.points.map((p) => `- ${p}`).join('\n')}`,
         );
+    }
+    if (matched.designs.length) {
+        parts.push(`Every site is held to these:\n${HOUSE_RULES.map((rule) => `- ${rule}`).join('\n')}`);
     }
     return parts.length ? `<reference source="FreeAgentCoder">\n${parts.join('\n\n')}\n</reference>` : '';
 }

@@ -72,13 +72,28 @@ export function probeScript(script?: string): string {
     if (!clipped && root.scrollWidth > window.innerWidth + 4) {
       layout.push('The page is wider than the window (' + root.scrollWidth + 'px of content in ' + window.innerWidth + 'px), so it scrolls sideways.');
     }
+    // A box that clips on purpose: a slider, a marquee, a masked headline line, an image frame, a pinned scene.
+    const meantToClip = /scroll|carousel|slider|track|marquee|ticker|k-hs|k-frame|k-stack|k-line|k-pin|k-grain/i;
+    // Clipping matters when it hides text someone should read, not a decorative layer (aria-hidden, or not clickable, or wordless).
+    const cutsText = (el) => {
+      const box = el.getBoundingClientRect();
+      let seen = 0;
+      for (const child of el.querySelectorAll('*')) {
+        if (++seen > 300) break;
+        if (child.closest('[aria-hidden="true"]') || getComputedStyle(child).pointerEvents === 'none') continue;
+        if (![...child.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+        const r = child.getBoundingClientRect();
+        if (r.width && (r.right > box.right + 8 || r.left < box.left - 8)) return true;
+      }
+      return false;
+    };
     for (const el of document.querySelectorAll('body *')) {
       if (layout.length >= 4) break;
       const style = getComputedStyle(el);
       const over = el.clientWidth > 80 && el.scrollWidth > el.clientWidth + 8 && style.textOverflow !== 'ellipsis';
       if (over && (style.overflowX === 'hidden' || style.overflowX === 'clip')) {
-        layout.push(name(el) + ' cuts off its content: ' + el.scrollWidth + 'px wide inside ' + el.clientWidth + 'px.');
-      } else if (over && (style.overflowX === 'auto' || style.overflowX === 'scroll') && !/^(PRE|CODE|TABLE|TEXTAREA)$/.test(el.tagName) && !/scroll|carousel|slider|track|marquee/i.test(String(el.className))) {
+        if (!meantToClip.test(String(el.className)) && cutsText(el)) layout.push(name(el) + ' cuts off its content: ' + el.scrollWidth + 'px wide inside ' + el.clientWidth + 'px.');
+      } else if (over && (style.overflowX === 'auto' || style.overflowX === 'scroll') && !/^(PRE|CODE|TABLE|TEXTAREA)$/.test(el.tagName) && !meantToClip.test(String(el.className))) {
         layout.push(name(el) + ' scrolls sideways: its content is ' + el.scrollWidth + 'px wide inside ' + el.clientWidth + 'px.');
       }
     }
@@ -105,7 +120,7 @@ export function probeScript(script?: string): string {
         node = node.parentElement;
       }
       if (inScroller) continue;
-      const text = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+      const text = (el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 40);
       const quoted = text ? ': "' + text + '"' : '';
       // Entirely off to the side (a closed drawer, the next slide) is intended; only what starts on screen and runs off is not.
       if (content.right > window.innerWidth + 2 && content.left < window.innerWidth - 8) {

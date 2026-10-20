@@ -1,21 +1,28 @@
 /*
  * Fyxable kit: motion components. Import what you need, e.g.
- *   import { Lines, Reveal, Stagger, WordCycle, Marquee, CountUp, Pinned, ScrollHighlight } from './kit/motion.jsx';
- * Styles live in ./kit/kit.css (import it once, in main.jsx). No dependencies beyond React.
+ *   import { Lines, Reveal, Stagger, WordCycle, Marquee, CountUp, Pinned, ScrollHighlight } from './kit/motion';
+ * Styles live in ./kit/kit.css (import it once, in main). No dependencies beyond React.
  */
 import { Children, cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties, ElementType, HTMLAttributes, ReactNode, RefObject } from 'react';
+
+/** Props every element-like kit component takes: `as` picks the tag, the rest go to it. */
+type Box = { as?: ElementType; className?: string; style?: CSSProperties; children?: ReactNode } & Omit<HTMLAttributes<HTMLElement>, 'className' | 'style' | 'children'>;
+
+/** A style object with the kit's custom properties (--k-delay and the like) allowed. */
+const vars = (style: Record<string, string | number | undefined>) => style as CSSProperties;
 
 const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** True once the element has scrolled into view (and stays true). */
-export function useInView(ref, { margin = '0px 0px -12% 0px', once = true } = {}) {
+export function useInView(ref: RefObject<Element | null>, { margin = '0px 0px -12% 0px', once = true } = {}) {
   const [inView, setInView] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (reduced() || typeof IntersectionObserver === 'undefined') return setInView(true);
     const io = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
+      if (entry!.isIntersecting) {
         setInView(true);
         if (once) io.disconnect();
       } else if (!once) setInView(false);
@@ -27,27 +34,27 @@ export function useInView(ref, { margin = '0px 0px -12% 0px', once = true } = {}
 }
 
 /** Fades and rises its content in when it enters the viewport. */
-export function Reveal({ as: Tag = 'div', delay = 0, rise = 24, className = '', style, children, ...rest }) {
-  const ref = useRef(null);
+export function Reveal({ as: Tag = 'div', delay = 0, rise = 24, className = '', style, children, ...rest }: Box & { delay?: number; rise?: number }) {
+  const ref = useRef<HTMLElement>(null);
   const inView = useInView(ref);
   return (
-    <Tag ref={ref} className={`k-reveal${inView ? ' is-in' : ''} ${className}`} style={{ '--k-delay': `${delay}ms`, '--k-rise': `${rise}px`, ...style }} {...rest}>
+    <Tag ref={ref} className={`k-reveal${inView ? ' is-in' : ''} ${className}`} style={vars({ '--k-delay': `${delay}ms`, '--k-rise': `${rise}px`, ...style })} {...rest}>
       {children}
     </Tag>
   );
 }
 
 /** Reveals each child in turn, `step` ms apart. */
-export function Stagger({ as: Tag = 'div', step = 90, delay = 0, className = '', children, ...rest }) {
-  const ref = useRef(null);
+export function Stagger({ as: Tag = 'div', step = 90, delay = 0, className = '', children, ...rest }: Box & { step?: number; delay?: number }) {
+  const ref = useRef<HTMLElement>(null);
   const inView = useInView(ref);
   return (
     <Tag ref={ref} className={className} {...rest}>
       {Children.map(children, (child, i) =>
-        isValidElement(child)
+        isValidElement<{ className?: string; style?: CSSProperties }>(child)
           ? cloneElement(child, {
               className: `${child.props.className ?? ''} k-reveal${inView ? ' is-in' : ''}`,
-              style: { ...child.props.style, '--k-delay': `${delay + i * step}ms` },
+              style: vars({ ...child.props.style, '--k-delay': `${delay + i * step}ms` }),
             })
           : child,
       )}
@@ -56,14 +63,14 @@ export function Stagger({ as: Tag = 'div', step = 90, delay = 0, className = '',
 }
 
 /** A headline whose lines rise out of clipped boxes, one after another. `lines` is an array of strings or elements. */
-export function Lines({ as: Tag = 'h1', lines, step = 90, delay = 0, className = '', ...rest }) {
-  const ref = useRef(null);
+export function Lines({ as: Tag = 'h1', lines, step = 90, delay = 0, className = '', ...rest }: Omit<Box, 'children'> & { lines: ReactNode[]; step?: number; delay?: number }) {
+  const ref = useRef<HTMLElement>(null);
   const inView = useInView(ref);
   return (
     <Tag ref={ref} className={`${inView ? 'is-in' : ''} ${className}`} {...rest}>
       {lines.map((line, i) => (
         <span key={i} className="k-line">
-          <span style={{ '--k-delay': `${delay + i * step}ms` }}>{line}</span>
+          <span style={vars({ '--k-delay': `${delay + i * step}ms` })}>{line}</span>
         </span>
       ))}
     </Tag>
@@ -71,14 +78,14 @@ export function Lines({ as: Tag = 'h1', lines, step = 90, delay = 0, className =
 }
 
 /** Cycles through words in place: the old one blurs up and out, the new one rises in, and the sentence reflows to fit. */
-export function WordCycle({ words, interval = 2800, className = '' }) {
+export function WordCycle({ words, interval = 2800, className = '' }: { words: string[]; interval?: number; className?: string }) {
   const [i, setI] = useState(0);
   const [out, setOut] = useState(false);
   const [width, setWidth] = useState('auto');
-  const measure = useRef(null);
+  const measure = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (reduced() || words.length < 2) return;
-    let swap;
+    let swap: ReturnType<typeof setTimeout> | undefined;
     const id = setInterval(() => {
       setOut(true);
       swap = setTimeout(() => {
@@ -108,16 +115,17 @@ export function WordCycle({ words, interval = 2800, className = '' }) {
 }
 
 /** An endless band of items. Scrolling speeds it up for a moment; hovering slows it down. */
-export function Marquee({ items, duration = 30, reverse = false, gap = '3rem', className = '', itemClassName = '' }) {
-  const track = useRef(null);
+export function Marquee({ items, duration = 30, reverse = false, gap = '3rem', className = '', itemClassName = '' }: { items: ReactNode[]; duration?: number; reverse?: boolean; gap?: string; className?: string; itemClassName?: string }) {
+  const track = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const animation = track.current?.getAnimations?.()[0];
-    if (!animation || reduced()) return;
+    const el = track.current;
+    const animation = el?.getAnimations?.()[0];
+    const host = el?.parentElement;
+    if (!animation || !host || reduced()) return;
     let lastY = window.scrollY;
     let boost = 0;
     let hovered = false;
     let raf = 0;
-    const host = track.current.parentElement;
     const enter = () => (hovered = true);
     const leave = () => (hovered = false);
     host.addEventListener('mouseenter', enter);
@@ -139,7 +147,7 @@ export function Marquee({ items, duration = 30, reverse = false, gap = '3rem', c
   }, []);
   const row = items.map((item, i) => <span key={i} className={`k-marquee-item ${itemClassName}`}>{item}</span>);
   return (
-    <div className={`k-marquee ${className}`} data-reverse={reverse} style={{ '--k-duration': `${duration}s`, '--k-gap': gap }}>
+    <div className={`k-marquee ${className}`} data-reverse={reverse} style={vars({ '--k-duration': `${duration}s`, '--k-gap': gap })}>
       <div ref={track} className="k-marquee-track">
         {row}
         <span aria-hidden="true" style={{ display: 'contents' }}>{row}</span>
@@ -149,8 +157,8 @@ export function Marquee({ items, duration = 30, reverse = false, gap = '3rem', c
 }
 
 /** Counts up to a number when it scrolls into view. `format` turns the number into text. */
-export function CountUp({ to, duration = 1600, format = (n) => Math.round(n).toLocaleString(), className = '' }) {
-  const ref = useRef(null);
+export function CountUp({ to, duration = 1600, format = (n: number) => Math.round(n).toLocaleString(), className = '' }: { to: number; duration?: number; format?: (n: number) => string; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref);
   const [value, setValue] = useState(0);
   useEffect(() => {
@@ -158,7 +166,7 @@ export function CountUp({ to, duration = 1600, format = (n) => Math.round(n).toL
     if (reduced()) return setValue(to);
     let raf = 0;
     const start = performance.now();
-    const step = (now) => {
+    const step = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
       setValue(to * (1 - Math.pow(1 - t, 3)));
       if (t < 1) raf = requestAnimationFrame(step);
@@ -173,7 +181,7 @@ export function CountUp({ to, duration = 1600, format = (n) => Math.round(n).toL
  * Scroll progress through a section, 0 at its top and 1 at its end, smoothed.
  * The loop runs only while the section is on screen.
  */
-export function useScrollProgress(ref, { smooth = 0.14 } = {}) {
+export function useScrollProgress(ref: RefObject<Element | null>, { smooth = 0.14 } = {}) {
   const [progress, setProgress] = useState(0);
   useEffect(() => {
     const el = ref.current;
@@ -190,7 +198,7 @@ export function useScrollProgress(ref, { smooth = 0.14 } = {}) {
       raf = visible ? requestAnimationFrame(tick) : 0;
     };
     const io = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
+      visible = entry!.isIntersecting;
       if (visible && !raf) raf = requestAnimationFrame(tick);
     }, { rootMargin: '200px 0px' });
     io.observe(el);
@@ -203,16 +211,16 @@ export function useScrollProgress(ref, { smooth = 0.14 } = {}) {
 }
 
 /** Maps part of a progress range to 0..1: span(p, .2, .6) is 0 before .2 and 1 after .6. */
-export const span = (p, from, to) => Math.min(1, Math.max(0, (p - from) / (to - from)));
+export const span = (p: number, from: number, to: number) => Math.min(1, Math.max(0, (p - from) / (to - from)));
 /** Decelerating curve for progress values. */
-export const ease = (t) => 1 - Math.pow(1 - t, 3);
+export const ease = (t: number) => 1 - Math.pow(1 - t, 3);
 
 /**
  * A pinned scene: the section is `height` tall and its frame sticks to the screen
  * while you scroll through it. `children` is a function of progress (0..1).
  */
-export function Pinned({ height = '250vh', className = '', frameClassName = '', children }) {
-  const ref = useRef(null);
+export function Pinned({ height = '250vh', className = '', frameClassName = '', children }: { height?: string; className?: string; frameClassName?: string; children: (progress: number) => ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
   const progress = useScrollProgress(ref);
   const still = reduced();
   return (
@@ -224,9 +232,97 @@ export function Pinned({ height = '250vh', className = '', frameClassName = '', 
   );
 }
 
+/** Whether a media query matches, kept up to date (false before the first render in the browser). */
+export function useMedia(query: string) {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const update = () => setMatches(list.matches);
+    update();
+    list.addEventListener('change', update);
+    return () => list.removeEventListener('change', update);
+  }, [query]);
+  return matches;
+}
+
+/**
+ * Moves an element with the scroll: `distance` px down as it enters the
+ * screen, through 0, to `distance` px up as it leaves, smoothed. Writes the
+ * transform straight to the element, so nothing re-renders while scrolling.
+ */
+export function useParallax(ref: RefObject<HTMLElement | null>, distance = 50) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !distance || reduced()) return;
+    let current: number | undefined;
+    let raf = 0;
+    let visible = false;
+    const tick = () => {
+      const r = (el.parentElement ?? el).getBoundingClientRect();
+      const p = Math.min(1, Math.max(0, (window.innerHeight - r.top) / (window.innerHeight + r.height)));
+      const goal = distance * (1 - 2 * p);
+      current = current === undefined ? goal : current + (goal - current) * 0.12;
+      el.style.transform = `translate3d(0, ${current.toFixed(2)}px, 0)`;
+      raf = visible || Math.abs(goal - current) > 0.3 ? requestAnimationFrame(tick) : 0;
+    };
+    const io = new IntersectionObserver(([entry]) => {
+      visible = entry!.isIntersecting;
+      if (visible && !raf) raf = requestAnimationFrame(tick);
+    }, { rootMargin: '120px 0px' });
+    io.observe(el.parentElement ?? el);
+    return () => {
+      io.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [ref, distance]);
+}
+
+/** Drifts with the scroll (see useParallax): ghost numerals, a photo layer, a column beside an image. */
+export function Parallax({ as: Tag = 'div', distance = 50, className = '', children, ...rest }: Box & { distance?: number }) {
+  const ref = useRef<HTMLElement>(null);
+  useParallax(ref, distance);
+  return (
+    <Tag ref={ref} className={`k-parallax ${className}`} {...rest}>
+      {children}
+    </Tag>
+  );
+}
+
+/**
+ * Tilts its content a little toward the mouse, for depth in a hero: up to
+ * `max` degrees and `shift` px, eased. Only with a real mouse; still on touch
+ * screens and for reduced motion.
+ */
+export function PointerTilt({ max = 1.6, shift = 20, className = '', children }: { max?: number; shift?: number; className?: string; children?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || reduced() || !window.matchMedia('(pointer: fine)').matches) return;
+    let goal = { x: 0, y: 0 };
+    const now = { x: 0, y: 0 };
+    let raf = 0;
+    const tick = () => {
+      now.x += (goal.x - now.x) * 0.055;
+      now.y += (goal.y - now.y) * 0.055;
+      el.style.transform = `perspective(1200px) rotateX(${(-now.y * max).toFixed(3)}deg) rotateY(${(now.x * max).toFixed(3)}deg) translate3d(${(now.x * shift).toFixed(2)}px, ${(now.y * shift).toFixed(2)}px, 0)`;
+      raf = Math.abs(goal.x - now.x) + Math.abs(goal.y - now.y) > 0.001 ? requestAnimationFrame(tick) : 0;
+    };
+    const move = (event: PointerEvent) => {
+      goal = { x: (event.clientX / window.innerWidth) * 2 - 1, y: (event.clientY / window.innerHeight) * 2 - 1 };
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    window.addEventListener('pointermove', move, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', move);
+      cancelAnimationFrame(raf);
+    };
+  }, [max, shift]);
+  return <div ref={ref} className={`k-tilt ${className}`}>{children}</div>;
+}
+
 /** A paragraph whose words light up as it is read. Words containing any of `accent` take the accent colour. */
-export function ScrollHighlight({ as: Tag = 'p', text, accent = [], className = '' }) {
-  const ref = useRef(null);
+export function ScrollHighlight({ as: Tag = 'p', text, accent = [], className = '' }: { as?: ElementType; text: string; accent?: string[]; className?: string }) {
+  const ref = useRef<HTMLElement>(null);
   const [lit, setLit] = useState(0);
   const words = text.trim().split(/\s+/);
   useEffect(() => {

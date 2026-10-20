@@ -174,76 +174,11 @@ const BOOKING: Blueprint = {
 export const DOMAIN_BLUEPRINTS: Blueprint[] = [LANDING, DASHBOARD, ECOMMERCE, PORTFOLIO, CONTENT, AUTH, REALTIME, MOBILE, GAME, ML_APP, BOOKING];
 
 /**
- * Visual systems to design from when the downloaded library has no design
- * that fits. Each describes a style in the spirit of products known for it,
- * with concrete tokens, so the result has a real point of view.
+ * The styles for what the design library's directions do not cover: data-dense
+ * dashboards and native-feeling mobile apps. Every website and web app gets a
+ * complete direction from the library instead (see references.ts).
  */
 export const BUILT_IN_DESIGNS: RemoteReference[] = [
-    {
-        id: 'dark-product',
-        kind: 'design',
-        name: 'Dark product launch (in the spirit of Linear and Raycast)',
-        tags: ['dark mode', 'saas', 'developer tool', 'product launch', 'startup', 'ai product', 'landing page'],
-        points: [
-            'Near-black background #0A0A0B with surfaces #111113 and #18181B, borders rgba(255,255,255,0.08); text #EDEDEF, muted #8B8B93; one accent (violet #7C5CFF or a brand colour) used sparingly.',
-            'Inter or Geist for everything: hero 64-72 px, weight 600, letter-spacing -0.03em; body 16-17 px; small uppercase labels with 0.08em tracking.',
-            'A soft radial glow of the accent behind the hero and a framed product screenshot with a 1 px light border and a large blurred shadow; a faint grid or noise texture.',
-            'Cards with 12 px radius, 1 px borders and a subtle gradient border on hover; buttons 36-40 px tall, the primary one light on dark.',
-            'Motion: 200-300 ms ease-out fades and rises, a spotlight that follows the cursor on feature cards; nothing bounces.',
-        ],
-    },
-    {
-        id: 'clean-fintech',
-        kind: 'design',
-        name: 'Clean light product site (in the spirit of Stripe)',
-        tags: ['light mode', 'fintech', 'payments', 'b2b', 'saas', 'api', 'platform', 'business'],
-        points: [
-            'White and #F6F9FC backgrounds, ink #0A2540 for headings, slate #425466 for text, an indigo accent #635BFF with a teal or orange second accent.',
-            'A diagonal or wavy animated gradient mesh in the hero; content on a 1080-1200 px grid with lots of white space.',
-            'Headlines in a geometric sans (Inter, Manrope) at 56-64 px, weight 700, tight leading; body 17-18 px with 1.6 line height.',
-            'Feature rows that alternate text and an illustrated UI or code card; cards white with soft shadows (0 30px 60px -30px rgba(50,50,93,.25)) and 8-12 px radius.',
-            'Precise details: arrow links that slide on hover, small coloured icons in rounded squares, logos in a muted grey row.',
-        ],
-    },
-    {
-        id: 'warm-editorial',
-        kind: 'design',
-        name: 'Warm editorial (magazines, studios, food, travel)',
-        tags: ['editorial', 'blog', 'magazine', 'restaurant', 'food', 'travel', 'hotel', 'studio', 'story', 'wellness', 'fashion', 'serif'],
-        points: [
-            'Paper background #F7F3EC, ink #1C1A17, warm grey #6B645A, one earthy accent (terracotta #C2562B or olive #5F6F3A).',
-            'A characterful serif for headings (Fraunces, Playfair Display or Instrument Serif) at large sizes with italics for emphasis, and a clean sans (Inter) for text.',
-            'Asymmetric magazine layouts: big imagery bleeding to the edge, captions in small caps, pull quotes, numbered sections, thin rules between blocks.',
-            'Photography warm and natural with consistent cropping; rounded corners small (4-6 px) or none.',
-            'Slow, elegant motion: images fade and scale from 1.04 to 1, text lines reveal one by one.',
-        ],
-    },
-    {
-        id: 'bold-brutalist',
-        kind: 'design',
-        name: 'Bold, kinetic portfolio (agencies and creatives)',
-        tags: ['portfolio', 'agency', 'creative', 'designer', 'personal', 'bold', 'kinetic typography', 'brutalist'],
-        points: [
-            'High contrast: off-white #F2F0EB on black #0E0E0E (or the reverse), with one loud accent (acid #D4FF3A or signal orange #FF4D00).',
-            'Huge display type (clamp(56px, 10vw, 160px)) in a grotesk such as Space Grotesk or Clash-style faces, set tight; text that scrolls horizontally or splits by letter on scroll.',
-            'A visible grid with hairline borders, oversized numbers for sections, project cards that reveal a video or image on hover.',
-            'A custom cursor or magnetic buttons, smooth scrolling, sections pinned while their content changes.',
-            'Keep it usable: real links, keyboard focus, and reduced motion respected.',
-        ],
-    },
-    {
-        id: 'playful-consumer',
-        kind: 'design',
-        name: 'Friendly consumer app (bright, rounded, approachable)',
-        tags: ['consumer', 'education', 'kids', 'fitness', 'habit', 'social', 'community', 'app', 'fun', 'colourful', 'student'],
-        points: [
-            'Light background #FFFDF8 with bright friendly colours (coral #FF6B5B, sunshine #FFC531, mint #2EC4A0, sky #4D8DFF), each with a role.',
-            'Rounded type (Nunito, Poppins or DM Sans) with 600-800 weights; big rounded corners (16-24 px) and pill buttons.',
-            'Chunky cards with a 2 px dark border and a hard offset shadow (4px 4px 0 #1B1B1B), or soft pastel cards; illustrations or emoji-like icons.',
-            'Delight in the details: buttons that press down, confetti or a little bounce on success, progress rings and streaks.',
-            'Copy that sounds human and warm, short sentences, encouraging empty states.',
-        ],
-    },
     {
         id: 'data-dense',
         kind: 'design',
@@ -255,19 +190,6 @@ export const BUILT_IN_DESIGNS: RemoteReference[] = [
             'Compact density: 32-36 px rows and controls, 8 px radius, sticky table headers, a command palette (Ctrl+K).',
             'Charts minimal: no gridline clutter, thin lines, one highlighted series, tooltips with exact values.',
             'Empty, loading and error states designed like real screens, with an action to fix each.',
-        ],
-    },
-    {
-        id: 'premium-commerce',
-        kind: 'design',
-        name: 'Premium commerce (in the spirit of Apple and Aesop product pages)',
-        tags: ['ecommerce', 'store', 'shop', 'product', 'luxury', 'fashion', 'beauty', 'furniture', 'retail', 'brand'],
-        points: [
-            'Restraint: white or warm-neutral backgrounds, near-black text, product photography as the colour; one accent for prices or sale badges.',
-            'Large product imagery on clean backgrounds, consistent aspect ratios (4:5 for cards), and full-bleed lifestyle images between sections.',
-            'Type: a refined sans (Inter, Neue Haas-style) or a light serif for headings; prices and specs in a clear tabular layout.',
-            'Scroll-driven storytelling on product pages: sticky images while feature text scrolls, short benefit headlines.',
-            'Frictionless buying: a sticky Add to cart bar on mobile, variant swatches, delivery estimate, trust notes (returns, secure checkout) near the button.',
         ],
     },
     {

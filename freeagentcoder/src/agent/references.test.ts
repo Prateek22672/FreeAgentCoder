@@ -1,3 +1,4 @@
+import { directionById, recipeById } from '@agentic/core';
 import { describe, expect, it } from 'vitest';
 import { blueprintsFor, isSpec, referenceBlock } from './references';
 
@@ -49,7 +50,7 @@ describe('the downloaded library', () => {
             { id: 'agency', kind: 'design' as const, name: 'Kinetic Brutalist Agency Portfolio', tags: ['next.js', 'marketing agency', 'kinetic typography'], points: ['Oversized type that moves with the scroll.'] },
             { id: 'habits', kind: 'design' as const, name: 'Habit tracker mobile app', tags: ['react native', 'expo', 'mobile ui'], points: ['Thumb-reach bottom actions.'] },
         ];
-        expect(referenceBlock('build a playground site for web ideas', '', designs)).toContain('learn from, not to copy');
+        expect(referenceBlock('build a playground site for web ideas', '', designs)).toContain('The design direction for this project: ');
         expect(referenceBlock('make an android app to plan meals', '', designs)).toMatch(/Thumb-reach bottom actions\.|Follow the platform/);
         expect(referenceBlock('make a todo website', '', designs)).not.toContain('Thumb-reach');
     });
@@ -60,7 +61,10 @@ describe('built-in domain know-how', () => {
         const block = referenceBlock('build a playground site for web ideas with a get started button');
         expect(block).toContain('Product or SaaS landing page');
         expect(block).toContain('never a stock photo');
-        expect(block).toContain('learn from, not to copy');
+        // A complete direction from the design library, and the rules every site is held to.
+        expect(block).toMatch(/The design direction for this project: .+, made for /);
+        expect(block).toMatch(/- Fonts: [\s\S]*- Palette: [\s\S]*- Avoid: /);
+        expect(block).toContain('Not the generic AI look');
     });
 
     it('fits the domain: a dashboard, a store, a game, a mobile app', () => {
@@ -85,8 +89,12 @@ describe('built-in domain know-how', () => {
         const second = 'Open the folder at c:\\Users\\Lenovo\\OneDrive\\Desktop\\new and create a portfolio website project inside it. They expect at the end: the website files (HTML, CSS, possibly JS) placed in the opened folder and a preview link to the running site';
         for (const prompt of [first, second]) {
             const block = referenceBlock(prompt, '', downloaded);
-            expect(block).toContain('Bold, kinetic portfolio');
+            // One of the looks the design library has for portfolios, whichever this request lands on.
+            const names = recipeById('portfolio')!.directions.map((id) => directionById(id)!.name);
+            expect(names.some((name) => block.includes(`The design direction for this project: ${name}, made for `))).toBe(true);
             expect(block).not.toMatch(/Premium commerce|EB-5/);
+            // The 0.6.4 portfolio made up "3 years experience, 12 projects delivered".
+            expect(block).toContain('Real facts only');
         }
     });
 
