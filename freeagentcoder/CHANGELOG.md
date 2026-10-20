@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.4 — Fast again when Gemini is busy
+
+### Fixed
+
+- **No more ten-minute "Thinking…".** Google's newest Gemini models (3.8 Flash and 3.7 Flash) are under heavy demand: they send nothing for one to three minutes, or answer "high demand". A task waited two minutes for each step, moved to another model, then went back to the busy one on the very next step, so a small website took ten minutes or more. Now a model that has not started answering within half a minute to a minute, while another can take over, is skipped, and a busy model is set aside for ten minutes (longer if it stays busy) for every key that uses it, and stays set aside after a restart of VS Code. Measured on a real key: the first step about a minute and a half, the next ones about three seconds, instead of four minutes each.
+- **Clear notices.** A switch now says why, for example "47s with no reply: busy at the provider", instead of "network error".
+- **Screenshots read even when Gemini 3.8 is busy.** The screenshot reader now falls back to Gemini 3.6 Flash on the same key.
+- **The right design for a portfolio.** A portfolio was sometimes given a design made for another topic ("Premium commerce", or a luxury real estate design from the library). When no design fits by topic, the agent now picks one of its general styles, the one that matches a word of the request ("portfolio", "dashboard", "store").
+- **The free trial skips busy models too.** When a model sends nothing in time or says it is overloaded, the free trial sets it aside for ten minutes for every user and runs the same keys on an older Gemini model, instead of waiting a minute on each key.
+
+### Added
+
+- **Full-stack apps (MERN and others).** A request for a MERN, MEAN, PERN or full-stack app, or a React or Vue frontend with an Express or Node backend, now follows a full-stack guide: one project with client/ and server/, a root script that runs both, the client calling /api through the dev server's proxy (no CORS), a typed Express API with validation and one error handler, MongoDB from MONGODB_URI (or a built-in development database when you have none, so it runs with nothing to install), sign-in with hashed passwords and an httpOnly cookie, seed data, and a real check that the API and the database answer.
+- **Stronger React and Next.js structure.** Pages with React Router, data hooks with loading, empty and error states, validated forms; Next.js with the App Router and Server Components; Vue, Svelte and Angular with their own conventions. Projects are created with commands that never stop to ask a question nobody can answer.
+
 ## 0.6.3 — Does the work, every time
 
 ### Fixed

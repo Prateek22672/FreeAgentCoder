@@ -205,8 +205,18 @@ export class OpenAICompatProvider implements Provider {
 
   async *stream(req: ChatRequest): AsyncGenerator<StreamEvent> {
     const idleMs = this.cfg.idleTimeoutMs ?? 120_000;
-    const idle = idleSignal(req.signal, idleMs, () =>
-      new ProviderError(`${this.id}: no data from the model for ${idleMs / 1000}s`, 'network', { provider: this.id }),
+    // A model that has not started answering while another could take over is given less time: busy
+    // models (Gemini's newest under high demand) send nothing for minutes, then often fail anyway.
+    const firstMs = req.firstReplyMs && req.firstReplyMs < idleMs ? req.firstReplyMs : idleMs;
+    let replied = false;
+    const idle = idleSignal(
+      req.signal,
+      idleMs,
+      () =>
+        replied
+          ? new ProviderError(`${this.id}: no data from the model for ${idleMs / 1000}s`, 'network', { provider: this.id })
+          : new ProviderError(`${this.id}: no reply from the model in ${Math.round(firstMs / 1000)}s`, 'network', { provider: this.id, overloaded: true }),
+      firstMs,
     );
     try {
       let res: Response;
@@ -245,6 +255,7 @@ export class OpenAICompatProvider implements Provider {
 
       try {
         for await (const data of sseData(res.body)) {
+          replied = true;
           idle.touch();
           if (data === '[DONE]') break;
           let chunk: Record<string, unknown>;

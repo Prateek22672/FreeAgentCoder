@@ -159,6 +159,8 @@ export class ChainBuilder {
             model,
             contextWindow: 128_000,
             label: key.label,
+            // The trial fails over between its own keys before it answers, so it is given the full time.
+            firstReplyMs: 120_000,
         };
     }
 }

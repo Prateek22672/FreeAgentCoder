@@ -1,0 +1,155 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isOverloaded, ProviderError } from '../src/providers/errors';
+import { OpenAICompatProvider } from '../src/providers/openai';
+import { firstReplyFor, ModelRouter, type RouterEntry, type RouterEvent } from '../src/providers/router';
+import type { AssistantMessage } from '../src/types';
+import { say, ScriptedProvider, type Step } from './helpers';
+
+const silent: Step = () => new ProviderError('gemini: no reply from the model in 45s', 'network', { overloaded: true });
+const highDemand: Step = () => new ProviderError('gemini: This model is currently experiencing high demand.', 'server', { status: 503 });
+
+function entry(provider: ScriptedProvider, model: string): RouterEntry & { provider: ScriptedProvider } {
+  return { provider, model, contextWindow: 100_000 } as RouterEntry & { provider: ScriptedProvider };
+}
+
+async function drive(router: ModelRouter) {
+  const events: RouterEvent[] = [];
+  const gen = router.stream({ system: 's', messages: [{ role: 'user', content: 'hi' }], tools: [] });
+  let next = await gen.next();
+  while (!next.done) {
+    events.push(next.value);
+    next = await gen.next();
+  }
+  return { events, message: next.value as AssistantMessage };
+}
+
+describe('busy models', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('sets a model that never replied aside for ten minutes, not for the next step', async () => {
+    let now = 0;
+    const newest = entry(new ScriptedProvider([silent, say('newest is back')], 'gemini'), 'gemini-3.8-flash');
+    const older = entry(new ScriptedProvider([say('step 1'), say('step 2'), say('step 3')], 'gemini'), 'gemini-3.6-flash');
+    const router = new ModelRouter([newest, older], { now: () => now, sleep: async () => {} });
+
+    const first = await drive(router);
+    expect(first.message.content).toBe('step 1');
+    expect(first.events).toContainEqual({
+      type: 'notice',
+      message: 'gemini:gemini-3.8-flash failed (45s with no reply: busy at the provider); switching to gemini:gemini-3.6-flash.',
+    });
+    now += 2 * 60_000;
+    expect((await drive(router)).message.content).toBe('step 2');
+    now += 5 * 60_000;
+    expect((await drive(router)).message.content).toBe('step 3');
+    expect(newest.provider.requests).toHaveLength(1);
+
+    now += 4 * 60_000;
+    expect((await drive(router)).message.content).toBe('newest is back');
+  });
+
+  it('sets the model aside for every key, since the provider is busy, not the key', async () => {
+    const keyA = entry(new ScriptedProvider([highDemand], 'gemini'), 'gemini-3.8-flash');
+    const keyB = entry(new ScriptedProvider([say('never asked')], 'gemini'), 'gemini-3.8-flash');
+    const other = entry(new ScriptedProvider([say('from 3.6')], 'gemini'), 'gemini-3.6-flash');
+    // keyB comes before 3.6, so it is only skipped if the router knows 3.8 itself is busy.
+    const router = new ModelRouter([keyA, keyB, other], { now: () => 0, sleep: async () => {} });
+
+    expect((await drive(router)).message.content).toBe('from 3.6');
+    expect(keyB.provider.requests).toHaveLength(0);
+  });
+
+  it('stays aside longer while it stays busy, and is forgotten once it answers', async () => {
+    let now = 0;
+    const newest = entry(new ScriptedProvider([silent, silent, say('back')], 'gemini'), 'gemini-3.8-flash');
+    const older = entry(new ScriptedProvider(Array.from({ length: 6 }, (_, i) => say(`older ${i}`)), 'gemini'), 'gemini-3.6-flash');
+    const router = new ModelRouter([newest, older], { now: () => now, sleep: async () => {} });
+
+    await drive(router); // busy: aside for 10 min
+    now += 11 * 60_000;
+    await drive(router); // busy again: aside for 20 min
+    now += 11 * 60_000;
+    await drive(router);
+    expect(newest.provider.requests).toHaveLength(2);
+    now += 10 * 60_000;
+    expect((await drive(router)).message.content).toBe('back');
+  });
+
+  it('still uses a busy model when nothing else is left, without waiting for it', async () => {
+    const slept: number[] = [];
+    const newest = entry(new ScriptedProvider([silent, say('slow but here')], 'gemini'), 'gemini-3.8-flash');
+    const older = entry(new ScriptedProvider([say('older'), () => new ProviderError('quota', 'rate_limit', { retryAfterMs: 3_600_000 })], 'gemini'), 'gemini-3.6-flash');
+    const router = new ModelRouter([newest, older], { now: () => 0, sleep: async (ms) => void slept.push(ms) });
+
+    await drive(router);
+    expect((await drive(router)).message.content).toBe('slow but here');
+    expect(slept).toEqual([]);
+  });
+
+  it('gives a model less time to start only when another can take over', async () => {
+    const solo = entry(new ScriptedProvider([say('ok')], 'gemini'), 'gemini-3.8-flash');
+    await drive(new ModelRouter([solo], { sleep: async () => {} }));
+    expect(solo.provider.requests[0]!.firstReplyMs).toBeUndefined();
+
+    const first = entry(new ScriptedProvider([say('ok')], 'gemini'), 'gemini-3.8-flash');
+    const second = entry(new ScriptedProvider([], 'groq'), 'gpt-oss-120b');
+    await drive(new ModelRouter([first, second], { sleep: async () => {} }));
+    expect(first.provider.requests[0]!.firstReplyMs).toBe(firstReplyFor(10));
+
+    const patient = { ...entry(new ScriptedProvider([say('ok')], 'trial'), 'deep'), firstReplyMs: 120_000 };
+    await drive(new ModelRouter([patient, second], { sleep: async () => {} }));
+    expect(patient.provider.requests[0]!.firstReplyMs).toBe(120_000);
+  });
+
+  it('keeps busy models across a restart, and drops ones whose time has passed', async () => {
+    let now = 0;
+    const newest = entry(new ScriptedProvider([silent], 'gemini'), 'gemini-3.8-flash');
+    const older = entry(new ScriptedProvider([say('older')], 'gemini'), 'gemini-3.6-flash');
+    const router = new ModelRouter([newest, older], { now: () => now, sleep: async () => {} });
+    await drive(router);
+    const saved = router.busyModels();
+    expect(saved).toEqual({ 'gemini:gemini-3.8-flash': 10 * 60_000 });
+
+    now = 60_000;
+    const fresh = entry(new ScriptedProvider([say('never asked')], 'gemini'), 'gemini-3.8-flash');
+    const fallback = entry(new ScriptedProvider([say('older after restart')], 'gemini'), 'gemini-3.6-flash');
+    const restarted = new ModelRouter([fresh, fallback], { now: () => now, sleep: async () => {} });
+    restarted.restoreBusy({ ...saved, 'gemini:gemini-3.5-flash': 30_000, 'junk': 'x' as unknown as number });
+    expect((await drive(restarted)).message.content).toBe('older after restart');
+    expect(restarted.busyModels()).toEqual({ 'gemini:gemini-3.8-flash': 10 * 60_000 });
+  });
+
+  it('allows more time for a big request, within limits', () => {
+    expect(firstReplyFor(2_000)).toBe(32_000);
+    expect(firstReplyFor(20_000)).toBe(50_000);
+    expect(firstReplyFor(500_000)).toBe(75_000);
+  });
+
+  it('reads "high demand" and a 503 as busy, a dropped connection as not', () => {
+    expect(isOverloaded(new ProviderError('gemini: This model is currently experiencing high demand.', 'server'))).toBe(true);
+    expect(isOverloaded(new ProviderError('upstream', 'server', { status: 503 }))).toBe(true);
+    expect(isOverloaded(new ProviderError('gemini: fetch failed', 'network'))).toBe(false);
+    expect(isOverloaded(new ProviderError('internal error', 'server', { status: 500 }))).toBe(false);
+  });
+
+  it('the provider gives up on a model that sends nothing by the deadline, and calls it busy', async () => {
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason), { once: true })),
+    );
+    const provider = new OpenAICompatProvider({ id: 'gemini', baseURL: 'https://example.test', apiKey: 'k' });
+    const started = Date.now();
+    const run = async () => {
+      for await (const _event of provider.stream({ model: 'gemini-3.8-flash', system: '', messages: [{ role: 'user', content: 'hi' }], tools: [], firstReplyMs: 50 })) {
+        // nothing arrives
+      }
+    };
+    const error = await run().then(
+      () => undefined,
+      (e: unknown) => e as ProviderError,
+    );
+    expect(error).toBeInstanceOf(ProviderError);
+    expect(error!.overloaded).toBe(true);
+    expect(error!.message).toBe('gemini: no reply from the model in 0s');
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+});

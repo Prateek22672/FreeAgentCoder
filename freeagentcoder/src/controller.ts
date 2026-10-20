@@ -222,6 +222,8 @@ export class Controller implements vscode.Disposable {
         this.model = isValidModelChoice(savedModel) ? savedModel : AUTO_MODEL;
         const savedHistory = context.globalState.get<string>(HISTORY_KEY);
         this.historyMode = savedHistory === 'on' || savedHistory === 'off' ? savedHistory : 'ask';
+        // Models found busy at their provider stay skipped after a reload, instead of being waited on again.
+        this.router.restoreBusy(context.globalState.get<Record<string, number>>(BUSY_MODELS));
 
         this.chain = new ChainBuilder({
             onAttempt: (key, model) => this.onAttempt(key, model),
@@ -1524,6 +1526,7 @@ export class Controller implements vscode.Disposable {
     }
 
     private async afterTurn(end: Extract<ToWebview, { type: 'turnEnd' }>): Promise<void> {
+        void this.context.globalState.update(BUSY_MODELS, this.router.busyModels());
         const fyx = this.fyxTurn;
         this.fyxTurn = undefined;
         const watched = this.turnWatch;
@@ -2372,6 +2375,7 @@ const OVERVIEW_CHARS = 6_000;
 const WELCOME_VERSION = '0.6.1';
 const WELCOME_SEEN = 'freeagentcoder.welcomeSeen';
 const BONUS_CLAIMED = 'freeagentcoder.bonusClaimed';
+const BUSY_MODELS = 'freeagentcoder.busyModels';
 /** The main code files sent with an explain request: about 3K tokens in all, 1K at most per file. */
 const MAIN_FILES_CHARS = 12_000;
 const MAIN_FILE_CHARS = 4_000;

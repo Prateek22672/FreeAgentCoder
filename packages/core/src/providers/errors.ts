@@ -21,11 +21,13 @@ export class ProviderError extends Error {
   readonly status?: number;
   readonly retryAfterMs?: number;
   readonly provider?: string;
+  /** The model never started answering in time: busy at the provider rather than broken. */
+  readonly overloaded?: boolean;
 
   constructor(
     message: string,
     kind: ProviderErrorKind,
-    opts: { status?: number; retryAfterMs?: number; provider?: string } = {},
+    opts: { status?: number; retryAfterMs?: number; provider?: string; overloaded?: boolean } = {},
   ) {
     super(message);
     this.name = 'ProviderError';
@@ -33,7 +35,18 @@ export class ProviderError extends Error {
     this.status = opts.status;
     this.retryAfterMs = opts.retryAfterMs;
     this.provider = opts.provider;
+    if (opts.overloaded) this.overloaded = true;
   }
+}
+
+/**
+ * The model is busy at the provider ("high demand", overloaded, no reply in
+ * time), which lasts minutes to hours and hits every key that calls it, unlike
+ * a dropped connection.
+ */
+export function isOverloaded(error: ProviderError): boolean {
+  if (error.overloaded) return true;
+  return error.kind === 'server' && (error.status === 503 || /high demand|overloaded|over capacity|unavailable|try again later/i.test(error.message));
 }
 
 /** "7.66s", "2m59.5s", "250ms", "1h2m3s", "34" (seconds). */

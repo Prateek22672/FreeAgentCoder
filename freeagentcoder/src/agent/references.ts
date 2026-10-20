@@ -1,4 +1,4 @@
-import { bestMatches } from '@agentic/core';
+import { bestMatches, matchScore } from '@agentic/core';
 import { BUILT_IN_DESIGNS, DOMAIN_BLUEPRINTS } from './domains';
 import { asksForSomethingNew } from './intent';
 import type { RemoteReference } from './remoteConfig';
@@ -84,24 +84,31 @@ export function wantsDesign(text: string): boolean {
 }
 
 /**
- * The design reference for a request: the closest by topic, else one for the
- * same platform (mobile or web), varied by the request so every site does not
- * come out alike. Never none when the library has any: a plain page is what
- * happens without one.
+ * The design reference for a request: the closest by topic, else a built-in
+ * style for the same platform (mobile or web), the one sharing a word with the
+ * request ("portfolio", "dashboard") when there is one, varied by the request
+ * so every site does not come out alike. A downloaded design is made for one
+ * topic, so it is used only when it fits: a portfolio once got a luxury real
+ * estate design by chance. Never none: a plain page is what happens without one.
  */
 function designFor(text: string, designs: RemoteReference[]): RemoteReference[] {
     const best = bestMatches(designs, text, (r) => r, 1);
     if (best.length || !designs.length) {
         return best;
     }
+    const general = designs.filter((r) => BUILT_IN_DESIGNS.includes(r));
+    const candidates = general.length ? general : designs;
     const isMobile = (r: RemoteReference) => MOBILE.test(`${r.name} ${r.tags.join(' ')}`);
-    const platform = designs.filter((r) => isMobile(r) === MOBILE.test(text));
-    const pool = platform.length ? platform : designs;
+    const platform = candidates.filter((r) => isMobile(r) === MOBILE.test(text));
+    const pool = platform.length ? platform : candidates;
+    const scores = pool.map((r) => matchScore(text, r.tags, r.name));
+    const top = Math.max(...scores);
+    const choices = top > 0 ? pool.filter((_, i) => scores[i] === top) : pool;
     let hash = 0;
     for (const ch of text.trim().toLowerCase()) {
         hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
     }
-    return [pool[hash % pool.length]!];
+    return [choices[hash % choices.length]!];
 }
 
 export interface Matched {

@@ -4,6 +4,8 @@ import { TIER_MODELS, type KeyRef, type RouteStep } from './catalog';
 /** Models that read screenshots and scanned documents well, strongest free option first. */
 export const VISION_MODELS: [provider: string, model: string][] = [
     ['gemini', 'gemini-3.8-flash'],
+    // The same key's older model, for when the newest is busy at Google (it then sends nothing for minutes).
+    ['gemini', 'gemini-3.6-flash'],
     ['mistral', 'mistral-medium-latest'],
     ['openai', 'gpt-5-mini'],
     ['anthropic', 'claude-haiku-4-5'],

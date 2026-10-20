@@ -121,8 +121,11 @@ const WEB: Playbook = {
     toolchains: ['node', 'npm'],
     manifests: ['package.json'],
     guide: [
-        'If no stack is named: a page or small site with no app state is plain HTML, CSS and JavaScript in its own folder (index.html, css/, js/, assets/), with no npm and no build. An app with screens, state or data is Vite + React + TypeScript + Tailwind CSS in a new folder, created with non-interactive flags; remove template leftovers you do not use.',
-        'Structure for an app: src/components/, src/pages/ (or routes/), src/hooks/, src/lib/; small typed components.',
+        'If no stack is named: a page or small site with no app state is plain HTML, CSS and JavaScript in its own folder (index.html, css/, js/, assets/), with no npm and no build. An app with screens, state or data is Vite + React + TypeScript + Tailwind CSS in a new folder: `npm create vite@latest <folder> -- --template react-ts --no-interactive --no-immediate` (without --no-interactive it waits for answers it never gets), then npm install in the background; remove template leftovers you do not use.',
+        'Structure for an app: src/components/ (small typed components, one per file), src/pages/ (one per screen), src/hooks/ (data loading and shared logic), src/lib/ (an api.ts wrapper around fetch, helpers), src/data/ (content and seed data in one place), src/types.ts.',
+        'React: pages with react-router-dom (createBrowserRouter, a layout route for the shared header and footer, a 404 route); state in useState/useReducer and context, a store library only when several screens share a lot of state; data loaded in hooks with loading, empty and error states (TanStack Query when there is a lot of server data); forms controlled, validated, and showing their errors next to the field.',
+        'Next.js when it is asked for, or when pages need search ranking with server data: `npx create-next-app@latest <folder> --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm --yes` in the background. App Router: app/layout.tsx, a folder with page.tsx per route, Server Components by default and "use client" only on the interactive parts, API in app/api/<name>/route.ts, metadata exported from each page, next/image and next/link.',
+        "Vue, Svelte or another framework only when named: Vite templates vue-ts or svelte-ts with the same flags, Angular with `npx @angular/cli@latest new <folder> --defaults --skip-git`. Keep each one's own conventions (Vue single-file components with Pinia for shared state, Svelte 5 runes, Angular standalone components).",
         'Tailwind CSS 4 (what npm installs): no init command and no tailwind.config.js. With Vite, npm install -D tailwindcss @tailwindcss/vite, add tailwindcss() to the plugins in vite.config.ts, and make @import "tailwindcss"; the first line of src/index.css (theme colours and fonts under @theme there). Remove the template styles from index.css and App.css.',
         'Icons: lucide-react has no brand logos (no Github, Linkedin, Twitter or X): draw those as small inline SVG components. Check other icon names exist before importing them.',
         'Everything in client code is public: only VITE_ or NEXT_PUBLIC_ variables reach the browser, never secrets.',
@@ -192,6 +195,56 @@ const NODE_API: Playbook = {
         'A Dockerfile or deploy config.',
         'Database migrations committed.',
         '.env.example lists every variable.',
+    ],
+};
+
+/**
+ * Frontend, API and database together. Without it a "MERN app" request got
+ * only the generic guide, and a React app and an Express server were built as
+ * two unrelated folders, each with its own port and no way to talk.
+ */
+const FULLSTACK: Playbook = {
+    id: 'fullstack',
+    name: 'Full-stack app',
+    request:
+        /\b(?:mern|mean|mevn|pern|full[\s-]?stack|mongo(?:db|ose)?)\b|\b(?:react|vue|angular|svelte)\b[\s\S]{0,60}\b(?:express|node(?:\.js)?\s+(?:back-?end|server|api))\b|\b(?:express|node(?:\.js)?\s+(?:back-?end|server|api))\b[\s\S]{0,60}\b(?:react|vue|angular|svelte)\b/i,
+    projectFiles: [],
+    toolchains: ['node', 'npm'],
+    manifests: ['package.json'],
+    guide: [
+        'Layout: one project folder with client/ (Vite + React + TypeScript + Tailwind CSS, made as the web app guide says) and server/ (Express + TypeScript), each with its own package.json, plus a root package.json with concurrently as a dev dependency and scripts "dev" (runs `npm run dev --prefix server` and `npm run dev --prefix client` together), "build" and "start". Install each folder in the background.',
+        'Server: src/index.ts (reads the config, connects the database, starts listening on PORT, default 4000), src/app.ts (express(), express.json() with a size limit, the routes, one error handler), src/routes/, src/controllers/, src/models/ (Mongoose schemas with TypeScript types), src/middleware/ (auth, validation, errors), src/config.ts (reads and checks every environment variable). Develop with `tsx watch src/index.ts`; build with tsc to dist/.',
+        'API: every route under /api, every body and query validated with zod, errors passed to the one error handler, which answers { "error": message } with the right status (400, 401, 404, 409, 500), and GET /api/health. Lists are paginated.',
+        "The client calls relative /api/... URLs through one src/lib/api.ts (JSON in and out, throws with the server's error message), and vite.config.ts proxies /api to http://localhost:4000, so development needs no CORS and no host written into the code. In production the server serves client/dist, or CORS allows only the client's address.",
+        'MongoDB: the address comes from MONGODB_URI in server/.env, with server/.env.example. Use the one the user gave, or a local MongoDB if inspect_environment finds mongod; otherwise mongodb-memory-server in development, so the app runs with nothing to install (its first start downloads MongoDB for about a minute: start the server in the background and wait), and say in the report how to switch to a free MongoDB Atlas cluster. Never write a real connection string or password into code.',
+        'Sign-in, when the app needs accounts: passwords hashed with bcrypt, a JWT signed with JWT_SECRET from the environment and kept in an httpOnly, sameSite cookie (never localStorage), a requireAuth middleware on private routes, and on the client an auth context, a guarded route and a sign-out.',
+        'A seed script (npm run seed in server/) with a few realistic records, so every screen has something to show the first time.',
+        'Postgres (PERN) instead of MongoDB: Prisma or Drizzle with migrations committed, DATABASE_URL from the environment, and the same layout. SQLite for a local-only app.',
+        'Check it for real: npx tsc --noEmit in server/ and client/, npm run build in client/, then start the root dev script with background=true, fetch_url http://localhost:4000/api/health, create one record through the API and read it back, and load the client page with check_page.',
+    ],
+    gates: [
+        {
+            id: 'typecheck',
+            label: 'Type check',
+            command: 'npx tsc --noEmit',
+            matches: new RegExp(String.raw`\btsc\b|\b${PM}\s+(?:run\s+)?(?:typecheck|type-check|check-types)\b`),
+            required: 'always',
+        },
+        { id: 'test', label: 'Tests', command: 'npm test', matches: new RegExp(String.raw`\b${PM}\s+(?:run\s+)?test\b|\bvitest\b|\bjest\b|\bnode\s+--test\b`), required: 'optional' },
+        { id: 'build', label: 'Production build', command: 'npm run build', matches: new RegExp(String.raw`\b${PM}\s+(?:run\s+)?build\b|\bvite\s+build\b`), required: 'always' },
+    ],
+    security: [
+        'Every input validated with zod before it reaches the database, so no query operators ({ "$gt": "" }) from a request reach MongoDB.',
+        'Passwords hashed with bcrypt; JWT_SECRET and MONGODB_URI only in server/.env, which is in .gitignore.',
+        "helmet, a rate limit on the sign-in and sign-up routes, and CORS limited to the client's address.",
+        'Error answers never include stack traces or database messages in production.',
+        'Each user only reads and changes their own records: every query is filtered by the signed-in user.',
+    ],
+    release: [
+        'The client build is served by the server, or deployed separately (for example the client on Vercel and the server on Render or Railway) with the API address in VITE_API_URL.',
+        'MONGODB_URI points at a hosted database (MongoDB Atlas) with its network access list set.',
+        'A health check, graceful shutdown and structured logs without secrets.',
+        'README with setup, seed, run and deploy steps; .env.example lists every variable.',
     ],
 };
 
@@ -417,7 +470,7 @@ const GENERAL: Playbook = {
     release: ['README with setup, run and test instructions.', 'A license file.', 'Build and tests pass on a clean checkout.'],
 };
 
-export const PLAYBOOKS: Playbook[] = [FLUTTER, ML, DOTNET, PYTHON_API, NODE_API, WEB];
+export const PLAYBOOKS: Playbook[] = [FLUTTER, ML, DOTNET, FULLSTACK, PYTHON_API, NODE_API, WEB];
 
 /** Asking for a document to be made, in any wording: "i need a ppt…", "generate a pdf…". */
 const DOCUMENT_INTENT = /\b(?:need|want|make|create|generate|build|prepare|produce|write|design|give\s+me)\b/i;
@@ -453,6 +506,10 @@ export function choosePlaybooks(prompt: string, tier: Tier, rootFiles: ReadonlyS
     // ASP.NET renders its own pages; the web playbook's Vite and React advice would pull the wrong way.
     if (matched.includes(DOTNET)) {
         matched = matched.filter((playbook) => playbook !== WEB);
+    }
+    // The full-stack guide covers its client and server; the web guide adds the client's framework detail.
+    if (matched.includes(FULLSTACK)) {
+        matched = [FULLSTACK, ...matched.filter((playbook) => playbook === WEB)];
     }
     if (!matched.length && MOBILE.test(prompt) && !OTHER_MOBILE.test(prompt)) {
         matched.push(FLUTTER);

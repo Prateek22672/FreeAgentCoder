@@ -1,7 +1,8 @@
 import { poolTargets, recordPoolCall, restPoolKey, restSeconds, type PoolTarget } from '@/lib/keypool';
 import { logEvent } from '@/lib/events';
 import { zeroAllowance } from '@/lib/keyhealth';
-import { modelFor, plan } from '@/lib/trialPlan';
+import { store } from '@/lib/kv';
+import { avoidBusy, BUSY_SECONDS, busyRef, modelsFor, plan } from '@/lib/trialPlan';
 import { addressFrom, allowance, charge, installFrom, note, noteTaskRunning, readExtTrialSettings, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
 
 export const runtime = 'nodejs';
@@ -36,8 +37,8 @@ function error(message: string, status: number, code: string): Response {
 }
 
 /** The request as this provider wants it: its own model, its own output-limit field, and no Gemini-only fields elsewhere. */
-function bodyFor(target: PoolTarget, body: Record<string, unknown>, tier: 'fast' | 'deep'): string {
-    const out: Record<string, unknown> = { ...body, model: modelFor(target, tier), stream: true, stream_options: { include_usage: true } };
+function bodyFor(target: PoolTarget, body: Record<string, unknown>, model: string): string {
+    const out: Record<string, unknown> = { ...body, model, stream: true, stream_options: { include_usage: true } };
     const asked = Number(out.max_tokens ?? out.max_completion_tokens) || MAX_OUTPUT;
     delete out.max_tokens;
     delete out.max_completion_tokens;
@@ -50,6 +51,17 @@ function bodyFor(target: PoolTarget, body: Record<string, unknown>, tier: 'fast'
         );
     }
     return JSON.stringify(out);
+}
+
+const BUSY_KEY = 'trial:busy:';
+/** Said by a provider whose model is overloaded for everyone, not by a key that is out of requests. */
+const overloaded = (status: number, text: string) => status === 503 || /high demand|overloaded|over capacity|unavailable/i.test(text);
+
+/** Models that were busy for some request in the last ten minutes, so this one does not wait on them too. */
+async function busyModels(refs: string[]): Promise<Set<string>> {
+    const unique = [...new Set(refs)];
+    const marks = await store.getMany(unique.map((ref) => BUSY_KEY + ref)).catch(() => unique.map(() => null));
+    return new Set(unique.filter((_, i) => marks[i]));
 }
 
 /** A failure worth handing to the next key, rather than back to the extension. */
@@ -92,8 +104,23 @@ export async function POST(request: Request): Promise<Response> {
             : error('The free trial has no model available right now. Try again in a minute, or add your own free key.', 503, 'trial_unavailable');
     }
 
+    const busy = await busyModels(order.flatMap((t) => modelsFor(t, tier).map((m) => busyRef(t, m))));
+    const markBusy = (target: PoolTarget, model: string, why: string) => {
+        const ref = busyRef(target, model);
+        if (busy.has(ref)) return;
+        busy.add(ref);
+        void store.put(BUSY_KEY + ref, '1', BUSY_SECONDS).catch(() => undefined);
+        void logEvent(`trial:${target.provider}`, 'warn', `${model} ${why}; set aside for ${BUSY_SECONDS / 60} min`);
+    };
+
     let last: { status: number; text: string } | undefined;
-    for (const target of order.slice(0, MAX_ATTEMPTS)) {
+    const tried = new Set<string>();
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        // Planned afresh each try: a model found busy through one key is not waited on again through the next.
+        const next = avoidBusy(order, tier, busy).find((a) => !tried.has(a.target.id));
+        if (!next) break;
+        const { target, model } = next;
+        tried.add(target.id);
         const timeLeft = DEADLINE_MS - (Date.now() - begun);
         if (timeLeft < LAST_TRY_MS) break;
         // Two clocks: one for the model to start answering (then the next key is tried), one for the whole answer.
@@ -107,7 +134,7 @@ export async function POST(request: Request): Promise<Response> {
             upstream = await fetch(`${target.baseURL}/chat/completions`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json', authorization: `Bearer ${target.apiKey}`, ...target.headers },
-                body: bodyFor(target, body, tier),
+                body: bodyFor(target, body, model),
                 signal: AbortSignal.any([request.signal, clock.signal]),
             });
             clearTimeout(startTimer);
@@ -116,8 +143,13 @@ export async function POST(request: Request): Promise<Response> {
             clearTimeout(deadline);
             if (request.signal.aborted) return error('Cancelled.', 499, 'aborted');
             void recordPoolCall(target.id, false);
-            void logEvent(`trial:${target.provider}`, 'warn', `${target.provider} could not be reached`);
-            last = { status: 502, text: `${target.provider} could not be reached` };
+            if (clock.signal.aborted) {
+                markBusy(target, model, `sent nothing in ${Math.round(Math.min(START_MS, timeLeft) / 1000)}s`);
+                last = { status: 504, text: `${model} sent nothing in time` };
+            } else {
+                void logEvent(`trial:${target.provider}`, 'warn', `${target.provider} could not be reached`);
+                last = { status: 502, text: `${target.provider} could not be reached` };
+            }
             continue;
         }
         if (!upstream.ok || !upstream.body) {
@@ -130,6 +162,8 @@ export async function POST(request: Request): Promise<Response> {
                     const seconds = zeroAllowance(upstream.headers) ? 86_400 : restSeconds(upstream.headers.get('retry-after'), detail);
                     void restPoolKey(target.id, seconds);
                     void logEvent(`pool:${target.provider}`, 'info', `Key ${target.id.slice(0, 6)} rate-limited; resting ${seconds >= 3600 ? `${Math.round(seconds / 3600)} h` : `${seconds} s`}`);
+                } else if (overloaded(upstream.status, detail)) {
+                    markBusy(target, model, `is overloaded (${upstream.status})`);
                 } else {
                     void logEvent(`trial:${target.provider}`, 'warn', `${upstream.status}: ${detail}`);
                 }
@@ -159,11 +193,11 @@ export async function POST(request: Request): Promise<Response> {
 
     void note('failed', install);
     void logEvent('trial', 'error', `No model answered after ${MAX_ATTEMPTS} tries: ${last?.status ?? ''} ${last?.text ?? ''}`);
-    const busy = last?.status === 429;
+    const limited = last?.status === 429;
     return error(
-        busy ? 'The free trial’s models are busy right now. Try again in a minute, or add your own free key.' : `The free trial could not get an answer (${last?.text || 'no model answered'}).`,
-        busy ? 429 : 502,
-        busy ? 'rate_limit_exceeded' : 'trial_upstream',
+        limited ? 'The free trial’s models are busy right now. Try again in a minute, or add your own free key.' : `The free trial could not get an answer (${last?.text || 'no model answered'}).`,
+        limited ? 429 : 502,
+        limited ? 'rate_limit_exceeded' : 'trial_upstream',
     );
 }
 

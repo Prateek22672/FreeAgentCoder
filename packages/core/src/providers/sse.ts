@@ -43,18 +43,20 @@ export async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator
 /**
  * An AbortSignal that fires when the caller aborts OR when no data has
  * arrived for `idleMs` (a hung provider must not hang the agent forever).
+ * Until the first `touch`, the limit is `firstMs`.
  */
-export function idleSignal(parent: AbortSignal | undefined, idleMs: number, onIdle: () => Error) {
+export function idleSignal(parent: AbortSignal | undefined, idleMs: number, onIdle: () => Error, firstMs = idleMs) {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const onAbort = () => controller.abort(parent?.reason);
   if (parent?.aborted) controller.abort(parent.reason);
   else parent?.addEventListener('abort', onAbort, { once: true });
-  const touch = () => {
+  const arm = (ms: number) => {
     clearTimeout(timer);
-    timer = setTimeout(() => controller.abort(onIdle()), idleMs);
+    timer = setTimeout(() => controller.abort(onIdle()), ms);
   };
-  touch();
+  const touch = () => arm(idleMs);
+  arm(firstMs);
   return {
     signal: controller.signal,
     touch,

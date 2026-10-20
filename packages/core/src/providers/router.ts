@@ -1,6 +1,6 @@
 import type { AssistantMessage, Message, ToolSchema } from '../types';
 import { estimateTokens } from '../util/text';
-import { ProviderError, type ProviderErrorKind } from './errors';
+import { isOverloaded, ProviderError, type ProviderErrorKind } from './errors';
 import { imageTokens } from './images';
 import { pickModel } from './presets';
 import type { ChatRequest, Provider, StreamEvent } from './types';
@@ -14,6 +14,9 @@ import type { ChatRequest, Provider, StreamEvent } from './types';
  * - A failing model hands over to the next one at once and cools down (longer
  *   after repeated failures). Short rate limits and server hiccups are only
  *   waited out in place when no other model can answer.
+ * - A model that is busy at its provider (no reply in time, "high demand") is
+ *   set aside for every key that calls it, for ten minutes and longer if it
+ *   stays busy, and is only tried again before then when nothing else is left.
  * - Requests too big for a provider's free tier are routed around it.
  * - A retired model id is replaced from the provider's live model list.
  * - A refusal is final: we never shop a declined request to another provider.
@@ -31,6 +34,8 @@ export interface RouterEntry {
   label?: string;
   /** A weak last resort (e.g. a free router that picks any model): used after every other model. */
   fallback?: boolean;
+  /** How long this model may take to start answering while another could take over (default: by request size). */
+  firstReplyMs?: number;
 }
 
 export type RouterEvent =
@@ -100,6 +105,19 @@ const OUTPUT_RESERVE = 8_192;
 /** Cooldown after a transient failure when another model took over; doubles per consecutive failure. */
 const TRANSIENT_COOLDOWN_MS: Partial<Record<ProviderErrorKind, number>> = { server: 30_000, network: 15_000, bad_request: 60_000 };
 const MAX_TRANSIENT_COOLDOWN_MS = 5 * 60_000;
+/** How long a busy model is set aside; doubles while it stays busy. */
+const OVERLOAD_PARK_MS = 10 * 60_000;
+const MAX_OVERLOAD_PARK_MS = 30 * 60_000;
+
+/**
+ * How long a model may take to send anything while another model could take
+ * over: half a minute, plus a second per thousand tokens it has to read, up to
+ * 75s. A healthy model starts within seconds; a busy one sends nothing for
+ * minutes and then often fails anyway.
+ */
+export function firstReplyFor(estimatedTokens: number): number {
+  return Math.min(75_000, 30_000 + Math.round(estimatedTokens / 1000) * 1_000);
+}
 
 export function refOf(entry: RouterEntry): string {
   return `${entry.provider.id}:${entry.model}`;
@@ -144,6 +162,9 @@ export class ModelRouter {
   private resolved = new Set<RouterEntry>();
   /** Consecutive transient failures, for escalating cooldowns. */
   private failStreak = new Map<RouterEntry, number>();
+  /** Busy models by "provider:model", shared by every key that calls them, and how often in a row. */
+  private busyUntil = new Map<string, number>();
+  private busyStreak = new Map<string, number>();
   private now: () => number;
   private sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   private maxInlineWaitMs: number;
@@ -169,9 +190,22 @@ export class ModelRouter {
       model: e.model,
       label: e.label,
       budget: this.budgetOf(e),
-      cooldownMs: Math.max(0, (this.cooldownUntil.get(e) ?? 0) - this.now()),
+      cooldownMs: Math.max(0, (this.cooldownUntil.get(e) ?? 0) - this.now(), (this.busyUntil.get(refOf(e)) ?? 0) - this.now()),
       disabled: this.disabled.get(e),
     }));
+  }
+
+  /** Busy models ("provider:model") and when each may be tried again, to keep across restarts. */
+  busyModels(): Record<string, number> {
+    const now = this.now();
+    return Object.fromEntries([...this.busyUntil].filter(([, until]) => until > now));
+  }
+
+  /** Busy models saved by `busyModels`; ones whose time has passed are ignored. */
+  restoreBusy(saved: Record<string, number> | undefined): void {
+    for (const [ref, until] of Object.entries(saved ?? {})) {
+      if (typeof until === 'number' && until > this.now()) this.busyUntil.set(ref, Math.min(until, this.now() + MAX_OVERLOAD_PARK_MS));
+    }
   }
 
   /** Forget cooldowns and disabled flags (e.g. after keys were changed). */
@@ -181,6 +215,8 @@ export class ModelRouter {
     this.rejectedAt.clear();
     this.resolved.clear();
     this.failStreak.clear();
+    this.busyUntil.clear();
+    this.busyStreak.clear();
   }
 
   /**
@@ -206,6 +242,7 @@ export class ModelRouter {
     this.disabled.delete(entry);
     this.cooldownUntil.delete(entry);
     this.failStreak.delete(entry);
+    this.busyUntil.delete(refOf(entry));
   }
 
   budgetOf(entry: RouterEntry): number {
@@ -235,11 +272,18 @@ export class ModelRouter {
     // Ready models first, weak fallbacks after strong ones; cooling models last, waiting for the soonest.
     // A step fixing a repeated error instead waits for a strong model that is cooling before any fallback.
     const rank = (e: RouterEntry) =>
-      req.strong ? (e.fallback ? 2 : 0) + (this.cooling(e) ? 1 : 0) : (this.cooling(e) ? 2 : 0) + (e.fallback ? 1 : 0);
+      req.strong ? (e.fallback ? 2 : 0) + (this.resting(e) ? 1 : 0) : (this.resting(e) ? 2 : 0) + (e.fallback ? 1 : 0);
     const order = [...fitting].sort((a, b) => rank(a) - rank(b));
 
+    const deferred = new Set<RouterEntry>();
     for (let i = 0; i < order.length; i++) {
       const entry = order[i]!;
+      // A model found busy during this request (through another key) goes after the ready ones.
+      if (this.busy(entry) && !deferred.has(entry) && order.slice(i + 1).some((e) => !this.resting(e))) {
+        deferred.add(entry);
+        order.push(entry);
+        continue;
+      }
       const wait = (this.cooldownUntil.get(entry) ?? 0) - this.now();
       if (wait > 0) {
         if (wait > 90_000) {
@@ -250,18 +294,35 @@ export class ModelRouter {
         await this.sleep(wait, req.signal);
       }
 
-      const hasAlternative = order.slice(i + 1).some((e) => !this.cooling(e));
+      const hasAlternative = order.slice(i + 1).some((e) => !this.resting(e));
       const outcome = yield* this.attempt(entry, req, estimate, hasAlternative);
       if (outcome.ok) return outcome.message;
       failures.push({ ref: nameOf(entry), error: outcome.error });
-      const next = order[i + 1];
-      if (next) yield { type: 'notice', message: `${nameOf(entry)} failed (${describe(outcome.error.kind)}); switching to ${nameOf(next)}.` };
+      const later = order.slice(i + 1);
+      const next = (this.busy(entry) && later.find((e) => !this.resting(e))) || later[0];
+      if (next) yield { type: 'notice', message: `${nameOf(entry)} failed (${describe(outcome.error)}); switching to ${nameOf(next)}.` };
     }
     throw new AllProvidersFailedError(failures);
   }
 
   private cooling(entry: RouterEntry): boolean {
     return (this.cooldownUntil.get(entry) ?? 0) > this.now();
+  }
+
+  private busy(entry: RouterEntry): boolean {
+    return (this.busyUntil.get(refOf(entry)) ?? 0) > this.now();
+  }
+
+  /** Cooling down, or a busy model: tried after every ready one. A busy model is not waited for. */
+  private resting(entry: RouterEntry): boolean {
+    return this.cooling(entry) || this.busy(entry);
+  }
+
+  private parkBusy(entry: RouterEntry): void {
+    const ref = refOf(entry);
+    const streak = (this.busyStreak.get(ref) ?? 0) + 1;
+    this.busyStreak.set(ref, streak);
+    this.busyUntil.set(ref, this.now() + Math.min(MAX_OVERLOAD_PARK_MS, OVERLOAD_PARK_MS * 2 ** (streak - 1)));
   }
 
   private parkAfterFailure(entry: RouterEntry, kind: ProviderErrorKind): void {
@@ -307,10 +368,13 @@ export class ModelRouter {
         });
       try {
         const temperature = lastError?.kind === 'bad_tool_call' ? 0.2 : entry.temperature;
-        for await (const event of entry.provider.stream({ ...req, model: entry.model, temperature })) {
+        const firstReplyMs = hasAlternative ? (entry.firstReplyMs ?? firstReplyFor(estimate)) : undefined;
+        for await (const event of entry.provider.stream({ ...req, model: entry.model, temperature, firstReplyMs })) {
           if (event.type === 'done') {
             this.cooldownUntil.delete(entry);
             this.failStreak.delete(entry);
+            this.busyUntil.delete(refOf(entry));
+            this.busyStreak.delete(refOf(entry));
             record(true);
             return { ok: true, message: { ...event.message, stop: event.stopReason } };
           }
@@ -351,7 +415,10 @@ export class ModelRouter {
               await this.sleep(1_500, req.signal);
               continue;
             }
-            if (hasAlternative) this.parkAfterFailure(entry, error.kind);
+            if (hasAlternative) {
+              if (isOverloaded(error)) this.parkBusy(entry);
+              else this.parkAfterFailure(entry, error.kind);
+            }
             return { ok: false, error };
           case 'bad_request':
             if (hasAlternative) this.parkAfterFailure(entry, error.kind);
@@ -390,8 +457,10 @@ export class ModelRouter {
   }
 }
 
-function describe(kind: ProviderErrorKind): string {
-  switch (kind) {
+function describe(error: ProviderError): string {
+  if (error.overloaded) return `${/in (\d+)s/.exec(error.message)?.[1] ?? 'no'}s with no reply: busy at the provider`;
+  if (isOverloaded(error)) return 'busy at the provider';
+  switch (error.kind) {
     case 'rate_limit':
       return 'rate limit';
     case 'too_large':

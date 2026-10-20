@@ -73,4 +73,25 @@ describe('built-in domain know-how', () => {
     it('stays out of small fixes', () => {
         expect(referenceBlock('fix the typo in the footer')).toBe('');
     });
+
+    it('gives a portfolio the portfolio style, never a design made for another topic', () => {
+        // The downloaded library as a real install had it, and the two portfolio requests that got
+        // "Premium commerce" and "Luxury EB-5 Real Estate Investment Editorial" by chance.
+        const downloaded = [
+            { id: 'eb5', kind: 'design' as const, name: 'Luxury EB-5 Real Estate Investment Editorial', tags: ['react', 'vite', 'tailwind css', 'real estate', 'eb-5 investment', 'editorial design', 'warm dark luxury', 'parallax hero'], points: ['Warm dark luxury.'] },
+            { id: 'agency', kind: 'design' as const, name: 'Kinetic Brutalist Agency Portfolio System', tags: ['next.js', 'gsap', 'marketing agency', 'interactive portfolio', 'dark mode'], points: ['Fanned cards.'] },
+        ];
+        const first = 'Create a portfolio website in the folder c:\\Users\\Lenovo\\OneDrive\\Desktop\\new. They expect at the end: A complete set of website files (HTML, CSS, optional JS and assets) for a portfolio site placed in the specified folder';
+        const second = 'Open the folder at c:\\Users\\Lenovo\\OneDrive\\Desktop\\new and create a portfolio website project inside it. They expect at the end: the website files (HTML, CSS, possibly JS) placed in the opened folder and a preview link to the running site';
+        for (const prompt of [first, second]) {
+            const block = referenceBlock(prompt, '', downloaded);
+            expect(block).toContain('Bold, kinetic portfolio');
+            expect(block).not.toMatch(/Premium commerce|EB-5/);
+        }
+    });
+
+    it('still uses a downloaded design when it is about the same thing', () => {
+        const downloaded = [{ id: 'eb5', kind: 'design' as const, name: 'Luxury EB-5 Real Estate Investment Editorial', tags: ['real estate', 'eb-5 investment', 'editorial design', 'warm dark luxury'], points: ['Warm dark luxury.'] }];
+        expect(referenceBlock('build a website for my real estate investment firm, warm dark luxury feel', '', downloaded)).toContain('EB-5');
+    });
 });

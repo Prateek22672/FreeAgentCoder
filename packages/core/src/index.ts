@@ -24,7 +24,7 @@ export { MemoryWorkspace, type WorkspaceChange } from './workspace/memory';
 export { walkFiles, IGNORED_DIRS } from './workspace/walk';
 
 export type { Provider, ChatRequest, StreamEvent } from './providers/types';
-export { ProviderError, type ProviderErrorKind } from './providers/errors';
+export { isOverloaded, ProviderError, type ProviderErrorKind } from './providers/errors';
 export { OpenAICompatProvider, type OpenAICompatConfig } from './providers/openai';
 export { AnthropicProvider, type AnthropicConfig, type Effort } from './providers/anthropic';
 export {

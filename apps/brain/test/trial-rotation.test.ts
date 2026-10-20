@@ -3,7 +3,7 @@ import type { PoolTarget } from '../lib/keypool';
 
 vi.mock('server-only', () => ({}));
 
-const { modelFor, plan } = await import('../lib/trialPlan');
+const { avoidBusy, modelFor, plan } = await import('../lib/trialPlan');
 const { publicBaseURL } = await import('../lib/keyhealth');
 const { restSeconds } = await import('../lib/keypool');
 
@@ -65,5 +65,26 @@ describe('free trial rotation', () => {
         expect(publicBaseURL('https://[::1]/v1')).toBeUndefined();
         expect(publicBaseURL('https://metadata.internal/v1')).toBeUndefined();
         expect(publicBaseURL('not a url')).toBeUndefined();
+    });
+});
+
+describe('busy models on the free trial', () => {
+    const pool = [key('gem1', 'gemini'), key('gem2', 'gemini'), key('nv1', 'nvidia')];
+    const run = (busy: string[]) => avoidBusy(pool, 'deep', new Set(busy)).map((a) => `${a.target.id}:${a.model}`);
+
+    it('uses the plan as it is when nothing is busy', () => {
+        expect(run([])).toEqual(['gem1:gemini-3.8-flash', 'gem2:gemini-3.8-flash', 'nv1:nvidia/nemotron-3-ultra-550b-a55b']);
+    });
+
+    it('runs the same Gemini keys on the older model while the newest is busy, instead of waiting on it', () => {
+        expect(run(['gemini:gemini-3.8-flash'])).toEqual(['gem1:gemini-3.6-flash', 'gem2:gemini-3.6-flash', 'nv1:nvidia/nemotron-3-ultra-550b-a55b']);
+    });
+
+    it('moves a key to the end when its backup is busy too, still there as a last resort', () => {
+        expect(run(['gemini:gemini-3.8-flash', 'gemini:gemini-3.6-flash'])).toEqual([
+            'nv1:nvidia/nemotron-3-ultra-550b-a55b',
+            'gem1:gemini-3.8-flash',
+            'gem2:gemini-3.8-flash',
+        ]);
     });
 });

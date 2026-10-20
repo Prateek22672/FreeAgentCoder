@@ -15,9 +15,50 @@ export const ORDER = {
     deep: ['gemini', 'nvidia', 'cerebras', 'mistral', 'groq', 'openrouter', 'custom', 'openai'],
 };
 
+/**
+ * The model a key runs instead while its usual one is busy at the provider:
+ * Gemini's newest under high demand sends nothing for minutes, while an older
+ * one on the same key answers in seconds.
+ */
+export const BUSY_BACKUP: Record<string, Partial<Record<'fast' | 'deep', string>>> = {
+    gemini: { deep: 'gemini-3.6-flash' },
+};
+/** How long a model that sent nothing in time, or said it is overloaded, is avoided by every request. */
+export const BUSY_SECONDS = 600;
+
 /** The model a key runs for this tier: a custom provider's own, otherwise the table above. */
 export function modelFor(target: PoolTarget, tier: 'fast' | 'deep'): string | undefined {
     return target.models?.[tier] ?? MODELS[target.provider]?.[tier];
+}
+
+/** "provider:model"; a custom provider by its address, since two services never share a model's load. */
+export function busyRef(target: PoolTarget, model: string): string {
+    return `${target.provider === 'custom' ? target.baseURL : target.provider}:${model}`;
+}
+
+/** The models a key may run for this tier: its own, then its backup for when that one is busy. */
+export function modelsFor(target: PoolTarget, tier: 'fast' | 'deep'): string[] {
+    const model = modelFor(target, tier);
+    const backup = target.provider === 'custom' ? undefined : BUSY_BACKUP[target.provider]?.[tier];
+    return model ? (backup && backup !== model ? [model, backup] : [model]) : [];
+}
+
+/**
+ * The plan with busy models stepped around: a key whose model is busy runs its
+ * backup model if that is not busy too, otherwise it moves to the end, still
+ * there for when nothing else answers.
+ */
+export function avoidBusy(order: PoolTarget[], tier: 'fast' | 'deep', busy: ReadonlySet<string>): { target: PoolTarget; model: string }[] {
+    const ready: { target: PoolTarget; model: string }[] = [];
+    const later: { target: PoolTarget; model: string }[] = [];
+    for (const target of order) {
+        const [model, backup] = modelsFor(target, tier);
+        if (!model) continue;
+        if (!busy.has(busyRef(target, model))) ready.push({ target, model });
+        else if (backup && !busy.has(busyRef(target, backup))) ready.push({ target, model: backup });
+        else later.push({ target, model });
+    }
+    return [...ready, ...later];
 }
 /** Keys tried per provider before moving on: keys of one provider often share a limit, so a third rarely helps. */
 const PER_PROVIDER = 2;

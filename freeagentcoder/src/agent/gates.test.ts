@@ -123,3 +123,36 @@ describe('checks after the last change (a real chat edited Dart files after its 
         expect(evaluateGates(run, [], false, undefined, 3).filter((g) => g.required).length).toBe(1);
     });
 });
+
+describe('the full-stack playbook', () => {
+    const ids = (prompt: string) => choosePlaybooks(prompt, 'deep', new Set()).map((p) => p.id);
+
+    it('is chosen for MERN and other full-stack requests, with the web guide for the client', () => {
+        expect(ids('build a MERN stack app for a gym with member sign-up')).toEqual(['fullstack']);
+        expect(ids('create a full stack todo app')).toEqual(['fullstack']);
+        expect(ids('create a react app with an express backend for booking tables')).toEqual(['fullstack', 'web']);
+        expect(ids('build a vue frontend and a node.js api for a library')).toEqual(['fullstack', 'web']);
+    });
+
+    it('is not chosen for a frontend or an API on its own', () => {
+        expect(ids('build a react dashboard for my sales numbers')).toEqual(['web']);
+        expect(ids('build a REST API with express for my shop')).toEqual(['node-api']);
+    });
+
+    it('tells the agent how the client, the API and the database fit and run with nothing to install', () => {
+        const brief = buildBrief(choosePlaybooks('build a MERN app', 'deep', new Set()), false, 'x');
+        expect(brief).toContain('proxies /api to http://localhost:4000');
+        expect(brief).toContain('mongodb-memory-server');
+        expect(brief).toContain('httpOnly');
+        expect(brief).toContain('Preflight: call inspect_environment with ["node","npm"]');
+    });
+});
+
+describe('the web app playbook', () => {
+    it('gives scaffold commands that never wait for answers, and the React and Next.js structure', () => {
+        const brief = buildBrief(choosePlaybooks('build a react app for recipes', 'deep', new Set()), false, 'x');
+        expect(brief).toContain('--template react-ts --no-interactive --no-immediate');
+        expect(brief).toContain('createBrowserRouter');
+        expect(brief).toContain('create-next-app@latest <folder> --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm --yes');
+    });
+});

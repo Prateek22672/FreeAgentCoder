@@ -1817,6 +1817,13 @@
         ]
       },
       {
+        "provider": "gemini",
+        "label": "Gemini",
+        "models": [
+          "gemini-3.6-flash"
+        ]
+      },
+      {
         "provider": "mistral",
         "label": "Mistral",
         "models": [

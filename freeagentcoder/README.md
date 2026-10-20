@@ -82,7 +82,7 @@ Every error in the Problems panel gets a **Fix with FreeAgentCoder** quick fix, 
 
 ## What you can ask it to do
 
-- **Build:** scaffold apps, add features across many files, install dependencies, run production builds.
+- **Build:** scaffold apps (React, Next.js, full-stack MERN, Flutter, Python, .NET), add features across many files, install dependencies, run production builds.
 - **Fix:** run your tests or build, read the errors, fix them, and run again until they pass.
 - **Understand:** explain code, trace how a feature works, answer questions about your codebase.
 - **Ship:** add Dockerfiles and deployment config, and give you the exact deploy commands.
@@ -135,7 +135,7 @@ Describe the change there and click **Work on this in VS Code**. FreeAgentCoder 
 
 - **Auto mode** sends quick questions and small edits to the fastest models (Groq), and building, debugging and multi-file work to the strongest (Gemini). Choosing costs no extra request.
 - **Several keys per provider.** Give each key a name, such as "Personal" or "College". When one is rate-limited, the next one continues the same task, starting with the key you've used least today.
-- **Fast failover.** A failing model hands over immediately and cools down for a while. Invalid keys are detected and flagged.
+- **Fast failover.** A failing model hands over immediately and cools down for a while. A model that is overloaded at its provider (it sends nothing for minutes) is skipped within a minute and set aside for every key, so a busy Gemini model never stalls your task. Invalid keys are detected and flagged.
 - **Pin a model** at any time from the model menu. Your other free keys stay available as fallbacks.
 - **No surprise bills.** Paid providers (OpenAI, Anthropic) are only used automatically when you have no free key.
 
@@ -144,7 +144,7 @@ Describe the change there and click **Work on this in VS Code**. FreeAgentCoder 
 When you ask for something big, such as *"build a Flutter wallpaper app that's ready to publish"*, FreeAgentCoder works like a senior engineer:
 
 - **Checks your machine first.** It sees which SDKs are installed before writing code, and asks before installing anything system-wide.
-- **Follows a stack playbook.** Flutter, web apps, Node.js APIs, Python backends and machine-learning projects each come with the structure, security rules and release steps they need.
+- **Follows a stack playbook.** Flutter, web apps (React, Next.js, Vue), full-stack MERN and PERN apps, Node.js APIs, Python backends, .NET and machine-learning projects each come with the structure, security rules and release steps they need.
 - **Must pass quality checks.** It can't call the task done until analysis, tests and builds actually pass, or it explains exactly why one can't run.
 - **Reports honestly.** A quality report lists every check it ran, passed or failed, plus a security and publishing checklist for you.
 - **Recovers on its own.** If every model is rate-limited or your connection drops, the task waits and picks up where it stopped instead of failing. Press Stop at any time to cancel.
