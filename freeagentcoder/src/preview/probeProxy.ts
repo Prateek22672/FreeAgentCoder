@@ -32,14 +32,24 @@ export function isLocalAddress(url: string): boolean {
     }
 }
 
-/** Adds the script before the page's closing body tag (or at the end); a closing tag inside it would end it early. */
-export function injectInto(html: string, script: string): string {
-    const tag = `<script>${script.replace(/<\/script/gi, '<\\/script')}</script>`;
-    const end = html.toLowerCase().lastIndexOf('</body>');
-    return end === -1 ? html + tag : html.slice(0, end) + tag + html.slice(end);
+/**
+ * Adds `script` before the page's closing body tag (or at the end), and
+ * `early` right after the opening head tag, before any of the page's own
+ * scripts. A closing tag inside a script would end it early, so it is escaped.
+ */
+export function injectInto(html: string, script: string, early?: string): string {
+    const tag = (code: string) => `<script>${code.replace(/<\/script/gi, '<\\/script')}</script>`;
+    // Where the early script goes is found in the page as it came, before anything is added to it: after the opening
+    // head (or html) tag, else after the doctype, so it still runs before the page's own scripts.
+    const opening = /<head[^>]*>/i.exec(html) ?? /<html[^>]*>/i.exec(html);
+    const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
+    const at = opening ? opening.index + opening[0].length : doctype ? doctype[0].length : 0;
+    const out = early ? html.slice(0, at) + tag(early) + html.slice(at) : html;
+    const end = out.toLowerCase().lastIndexOf('</body>');
+    return end === -1 ? out + tag(script) : out.slice(0, end) + tag(script) + out.slice(end);
 }
 
-export function startProbeProxy(target: string, inject: string): Promise<ProbeProxy> {
+export function startProbeProxy(target: string, inject: string, early?: string): Promise<ProbeProxy> {
     const upstream = new URL(target);
     if (!isLocalAddress(upstream.origin)) {
         return Promise.reject(new Error(`${target} is not on this computer.`));
@@ -72,7 +82,7 @@ export function startProbeProxy(target: string, inject: string): Promise<ProbePr
             const chunks: Buffer[] = [];
             answer.on('data', (chunk: Buffer) => chunks.push(chunk));
             answer.on('end', () => {
-                const body = injectInto(Buffer.concat(chunks).toString('utf8'), inject);
+                const body = injectInto(Buffer.concat(chunks).toString('utf8'), inject, early);
                 const out: http.OutgoingHttpHeaders = { ...answer.headers, 'cache-control': 'no-store' };
                 delete out['content-length'];
                 delete out['content-encoding'];

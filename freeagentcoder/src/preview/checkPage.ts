@@ -46,6 +46,64 @@ export interface PageReport {
 const PROBE_ID = '__fac_probe';
 
 /**
+ * Put first in every page a check loads, before the page's own scripts. The
+ * check's browser never renders a frame, and IntersectionObserver reports only
+ * while frames render, so every reveal-on-scroll section stayed hidden and the
+ * check called a working page "71% invisible": an agent then spent fifteen
+ * steps fixing nothing. This stand-in measures with getBoundingClientRect on a
+ * timer instead, which does run, and fires the page's callbacks the same way.
+ * Only check runs get it; the preview a person looks at never does.
+ */
+export const OBSERVER_SHIM = `(() => {
+  if (typeof window === 'undefined' || !window.IntersectionObserver) return;
+  const all = new Set();
+  const margins = (text) => {
+    const parts = String(text || '0px').trim().split(/\\s+/);
+    const [t, r = t, b = t, l = r] = parts;
+    const px = (v, size) => (String(v).endsWith('%') ? (parseFloat(v) / 100) * size : parseFloat(v) || 0);
+    return () => ({ top: px(t, innerHeight), right: px(r, innerWidth), bottom: px(b, innerHeight), left: px(l, innerWidth) });
+  };
+  class TimedObserver {
+    constructor(callback, options = {}) {
+      this.callback = callback;
+      this.margin = margins(options.rootMargin);
+      const t = options.threshold;
+      this.thresholds = (Array.isArray(t) ? t : [t === undefined ? 0 : t]).map(Number);
+      this.root = null;
+      this.rootMargin = options.rootMargin || '0px';
+      this.targets = new Map();
+      all.add(this);
+    }
+    observe(el) { if (!this.targets.has(el)) { this.targets.set(el, undefined); setTimeout(() => this.check(), 0); } }
+    unobserve(el) { this.targets.delete(el); }
+    disconnect() { this.targets.clear(); all.delete(this); }
+    takeRecords() { return []; }
+    check() {
+      const m = this.margin();
+      const view = { top: -m.top, left: -m.left, bottom: innerHeight + m.bottom, right: innerWidth + m.right };
+      const entries = [];
+      for (const [target, was] of this.targets) {
+        const box = target.getBoundingClientRect();
+        const w = Math.max(0, Math.min(box.right, view.right) - Math.max(box.left, view.left));
+        const h = Math.max(0, Math.min(box.bottom, view.bottom) - Math.max(box.top, view.top));
+        const touching = box.bottom >= view.top && box.top <= view.bottom && box.right >= view.left && box.left <= view.right;
+        const area = box.width * box.height;
+        const ratio = area ? (w * h) / area : touching ? 1 : 0;
+        const level = this.thresholds.filter((x) => ratio >= x && (x > 0 || touching)).length;
+        // Like the real one: a first report for every target as it starts being watched, then one on each crossing.
+        if (level !== was) {
+          this.targets.set(target, level);
+          entries.push({ target, isIntersecting: touching && level > 0, intersectionRatio: ratio, boundingClientRect: box, intersectionRect: box, rootBounds: null, time: performance.now() });
+        }
+      }
+      if (entries.length) this.callback(entries, this);
+    }
+  }
+  setInterval(() => all.forEach((o) => o.check()), 60);
+  window.IntersectionObserver = TimedObserver;
+})();`;
+
+/**
  * Runs inside the page once it has loaded: measures what does not fit, then
  * runs the caller's script (which may click things and wait), and leaves the
  * findings in the page for the dump to carry out.
@@ -159,14 +217,20 @@ export function probeScript(script?: string): string {
     if (unnamed) notes.push(unnamed + (unnamed === 1 ? ' button or link has' : ' buttons or links have') + ' no name a screen reader can read (no text, aria-label or title).');
     return notes;
   };
-  // Scroll through the page as a visitor would, so scroll-triggered reveals get their chance to run.
+  // Scroll through the page as a visitor would, so scroll-triggered reveals get their chance to run. Each jump is
+  // instant: with the page's scroll-behavior: smooth the browser glides instead, and the reveals never fire.
+  const jump = (y) => window.scrollTo({ top: y, left: 0, behavior: 'instant' });
   const sweep = async () => {
-    const height = document.documentElement.scrollHeight;
+    const root = document.documentElement;
+    const before = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    const height = root.scrollHeight;
     for (let y = 0; y < height; y += Math.max(300, window.innerHeight * 0.8)) {
-      window.scrollTo(0, y);
+      jump(y);
       await new Promise((resolve) => setTimeout(resolve, 120));
     }
-    window.scrollTo(0, 0);
+    jump(0);
+    root.style.scrollBehavior = before;
     await new Promise((resolve) => setTimeout(resolve, 700));
   };
   // Text that is laid out but never becomes visible: usually a reveal animation that never runs.
@@ -177,13 +241,17 @@ export function probeScript(script?: string): string {
       if (text.length < 3 || el.closest('[aria-hidden="true"], details:not([open]), [hidden]')) continue;
       const box = el.getBoundingClientRect();
       if (box.width === 0 && box.height === 0) continue; // display: none, such as a closed menu: intended
-      let opacity = 1, node = el, gone = false;
+      // A closed overlay (a phone menu, a dialog, a modal) is hidden on purpose until it is opened.
+      if (el.closest('dialog:not([open]), [role="dialog"], [aria-modal="true"]')) continue;
+      let opacity = 1, node = el, gone = false, overlay = false;
       while (node && node !== document.documentElement) {
         const style = getComputedStyle(node);
         opacity *= Number(style.opacity);
         if (style.visibility === 'hidden') gone = true;
+        if (style.position === 'fixed' && (style.visibility === 'hidden' || Number(style.opacity) < 0.05)) overlay = true;
         node = node.parentElement;
       }
+      if (overlay) continue;
       if (gone || opacity < 0.05) {
         hidden += text.length;
         if (!first) first = name(el.closest('section, header, main, footer, article, div') || el);
@@ -198,6 +266,12 @@ export function probeScript(script?: string): string {
   const start = async () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     await sweep();
+    // Headless checks do not run transitions forward: a reveal that fades in would be read frozen at opacity 0.
+    // Finish every transition and animation that can finish (an endless marquee cannot, and keeps running).
+    getComputedStyle(document.body).opacity;
+    for (const animation of document.getAnimations ? document.getAnimations() : []) {
+      try { animation.finish(); } catch (error) { /* endless */ }
+    }
     const data = { layout: measure(), hidden: invisible(), quality: audit() };
     try {
       const value = ${run};

@@ -28,6 +28,7 @@ import { completionReview, gateResults } from './gates';
 import type { GateResult, Playbook } from './playbooks';
 import type { ProjectCheck } from './projectChecks';
 import { checkPageTool, pageFeedback, pageProblem, type PagePreviews } from '../preview/pages';
+import { factFeedback, inventedFacts, isPersonalSite, usersWords } from './facts';
 import { projectSnapshot } from './projectSnapshot';
 import { explainError, isContextTooLarge, recoveryFor } from './recovery';
 import { codeChanged, verificationReview, type SequencedRun } from './testing';
@@ -124,6 +125,10 @@ interface ActiveTurn {
     pageCheckClean?: boolean;
     /** Content that does not fit has been sent back once already. */
     layoutRaised?: boolean;
+    /** What the user said and attached, without what the editor added: what a personal site's facts must come from. */
+    said: string;
+    /** Made-up details on a personal site have been sent back once already. */
+    factsRaised?: boolean;
     /** What the editor itself verified about a running app (not what the model said), for the report. */
     evidence?: RunEvidence;
     /** Ends an automatic-retry wait early (when the user stops the task). */
@@ -360,6 +365,7 @@ export class AgentSession implements vscode.Disposable {
         const turn: ActiveTurn = {
             id: `turn-${Date.now().toString(36)}-${++this.turnCount}`,
             askedForScript: /\b(?:python|script|\.py\b|python-pptx|code\s+(?:to|that)\s+(?:makes?|generates?|builds?))\b/i.test(prompt),
+            said: prompt,
             startedAt: Date.now(),
             tokensAtStart: 0,
             files: new Map(),
@@ -430,6 +436,8 @@ export class AgentSession implements vscode.Disposable {
                 input = prepared.agentPrompt;
                 images = prepared.images;
             }
+            // Attachments are read into the request: a CV the user gave is where a portfolio's facts come from.
+            turn.said = `${prompt}\n${usersWords(input)}`;
 
             let compacted = false;
             for (let attempt = 0, first = true; ; first = false) {
@@ -983,6 +991,21 @@ export class AgentSession implements vscode.Disposable {
                     : undefined;
         } else if (turn.deep && turn.checks.length && turn.files.size && codeChanged(turn.files.keys())) {
             feedback = verificationReview(turn.checks, turn.runs, turn.lastEditSeq, message.content);
+        }
+        // A real person's site carries only what they gave: details that appear nowhere else go back once.
+        if (!feedback && !turn.factsRaised && turn.files.size && isPersonalSite(turn.said)) {
+            const facts = inventedFacts(
+                [...turn.files].map(([file, touched]): [string, string] => [file.replace(/\\/g, '/'), touched.after]),
+                turn.said,
+            );
+            const back = factFeedback(facts);
+            if (back) {
+                turn.factsRaised = true;
+                return {
+                    feedback: back,
+                    notice: `The site had details nobody gave (${facts.slice(0, 3).join(', ')}${facts.length > 3 ? '…' : ''}), so FreeAgentCoder sent it back to take them out.`,
+                };
+            }
         }
         // Whatever the checks say, a web page must also load: a hidden browser opens it and reports its errors.
         return feedback ?? this.pageReview(turn, message.content).catch(() => undefined);

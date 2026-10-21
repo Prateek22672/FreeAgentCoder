@@ -1,3 +1,4 @@
+import { KIT_STATIC } from '@agentic/core';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import * as http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -207,6 +208,81 @@ describe('loading a real page', async () => {
             expect(describeReport('hero.html', page!)).toContain('Layout, on a phone (390px wide):');
         },
         90_000,
+    );
+
+    it.skipIf(!browser)(
+        'does not call a closed phone menu or smooth-scrolled reveals invisible',
+        async () => {
+            // The 0.6.4 portfolio run: smooth scrolling, a fixed menu hidden until opened, and reveals that wait to be seen.
+            // The check called it "71% of the page text stays invisible" and the agent spent 15 steps fixing nothing.
+            const sections = Array.from({ length: 5 }, (_, i) => `<section class="reveal" style="min-height:100vh"><h2>Section ${i}</h2><p>${'Real words people should read here. '.repeat(8)}</p></section>`).join('');
+            await writeFile(
+                path.join(base, 'menu.html'),
+                '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Menu</title><style>html{scroll-behavior:smooth} .will-reveal .reveal{opacity:0;transition:opacity .4s} .will-reveal .reveal.visible{opacity:1} .menu{position:fixed;inset:0;opacity:0;visibility:hidden}</style></head><body>' +
+                    '<div class="menu" role="dialog" aria-label="Menu"><a href="#a">About the work and the person</a><a href="#b">Experience and every role</a><a href="#c">Contact and all the links</a></div>' +
+                    sections +
+                    "<script>document.documentElement.classList.add('will-reveal'); const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('visible'); io.unobserve(e.target); } }), { threshold: 0.1 }); document.querySelectorAll('.reveal').forEach((el) => io.observe(el));</script></body></html>",
+            );
+            const previews = new PagePreviews();
+            const page = await previews.check(base, 'menu.html', undefined, "return document.querySelectorAll('.visible').length;");
+            previews.dispose();
+            expect(page!.errors).toEqual([]);
+            // Every section was revealed while the check scrolled through it.
+            expect(page!.scriptResult).toBe('5');
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'runs the plain-page kit: every piece switches on, the form checks itself, and without the script it all still shows',
+        async () => {
+            const site = path.join(base, 'kit-site');
+            await mkdir(path.join(site, 'css'), { recursive: true });
+            await mkdir(path.join(site, 'js'), { recursive: true });
+            for (const [file, content] of Object.entries(KIT_STATIC)) {await writeFile(path.join(site, file), content);}
+            const filler = '<section style="min-height:90vh"><p>' + 'A plain paragraph of real words for the page. '.repeat(10) + '</p></section>';
+            const body =
+                '<header class="k-site-nav k-site-nav-bar"><a class="k-site-brand" href="#top">Studio</a><nav class="k-site-links" aria-label="Main"><a href="#work">Work</a><a href="#contact">Contact</a></nav><a class="k-site-cta" href="#contact">Start</a></header>' +
+                '<main id="top"><section data-nav="light"><h1 data-k-lines><span>Built to</span><span><em>outlast.</em></span></h1><p data-k-reveal="120">A small studio for brands that last.</p></section>' +
+                filler +
+                '<section id="work"><ul data-k-stagger="90"><li>Identity systems for founders</li><li>Websites that are used daily</li><li>Launches with one clear story</li></ul>' +
+                '<figure class="k-frame"><div class="k-frame-clip" style="aspect-ratio:4/3"><div class="k-frame-fallback" data-tone="ink" role="img" aria-label="A place for a photo"><div class="k-grain"></div></div></div></figure></section>' +
+                filler +
+                '<ol class="k-timeline k-timeline-alternate"><li class="k-step"><span class="k-step-node">01</span><div class="k-step-card"><span class="k-step-meta">Week 1</span><h3 class="k-step-title">Listen to the brief</h3><div class="k-step-text">Interviews and the brief in one sentence.</div></div></li><li class="k-step highlight"><span class="k-step-node">02</span><div class="k-step-card"><span class="k-step-meta">Launch</span><h3 class="k-step-title">Ship the work</h3><div class="k-step-text">Handover and a month of fixes.</div></div></li></ol>' +
+                filler +
+                '<section id="contact"><form class="k-form k-form-line" data-k-enquiry data-success="Brief received.|We reply within two days."><div class="k-field k-field-line"><input id="f-name" name="name" required placeholder=" "><label for="f-name">Name</label></div><div class="k-field k-field-line"><input id="f-email" name="email" type="email" required placeholder=" "><label for="f-email">Email</label></div><button class="k-form-submit" type="submit">Send</button></form></section></main>';
+            const page = (script: boolean) =>
+                `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kit</title><meta name="description" content="Kit test"><link rel="stylesheet" href="css/kit.css">${script ? '<script src="js/kit.js" defer></script>' : ''}<style>html{scroll-behavior:smooth} body{margin:0;overflow-x:clip}</style></head><body>${body}</body></html>`;
+            await writeFile(path.join(site, 'index.html'), page(true));
+            await writeFile(path.join(site, 'bare.html'), page(false));
+            const previews = new PagePreviews();
+            const script = `
+                const before = document.querySelectorAll('.k-field-error').length;
+                document.querySelector('.k-form-submit').click();
+                const refused = document.querySelectorAll('.k-field-error').length;
+                document.getElementById('f-name').value = 'Ana';
+                document.getElementById('f-email').value = 'ana@studio.test';
+                document.querySelector('.k-form-submit').click();
+                return {
+                    lines: document.querySelectorAll('h1 .k-line').length,
+                    revealed: [...document.querySelectorAll('[data-k-reveal], [data-k-stagger] > *')].every((el) => el.classList.contains('is-in')),
+                    steps: [...document.querySelectorAll('.k-step')].every((el) => el.classList.contains('is-in')),
+                    frame: document.querySelector('.k-frame-clip').classList.contains('is-in'),
+                    menu: !!document.querySelector('.k-site-menu'),
+                    errorsBefore: before,
+                    refused,
+                    thanked: document.querySelector('.k-form-success strong')?.textContent,
+                };`;
+            const report = await previews.check(base, 'kit-site/index.html', undefined, script);
+            const bare = await previews.check(base, 'kit-site/bare.html');
+            previews.dispose();
+            expect(report!.errors).toEqual([]);
+            expect(JSON.parse(report!.scriptResult!)).toEqual({ lines: 2, revealed: true, steps: true, frame: true, menu: true, errorsBefore: 0, refused: 2, thanked: 'Brief received.' });
+            // Without kit.js nothing is hidden: no reveal waits for a script that never comes.
+            expect(bare!.errors).toEqual([]);
+            expect(bare!.text).toContain('Listen to the brief');
+        },
+        120_000,
     );
 
     it.skipIf(!browser)(

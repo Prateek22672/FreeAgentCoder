@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { KIT_TSX, kitApi, TSX_KIT } from '../design';
+import { KIT_STATIC, KIT_TSX, kitApi, staticKitApi, TSX_KIT } from '../design';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { truncateMiddle } from '../util/text';
 import { execShell, type ShellInfo } from './shell';
@@ -18,7 +18,7 @@ import { execShell, type ShellInfo } from './shell';
  * every reveal and nav from scratch.
  */
 
-export type ProjectKind = 'react' | 'fullstack' | 'next';
+export type ProjectKind = 'react' | 'fullstack' | 'next' | 'static';
 
 interface Args {
   kind: ProjectKind;
@@ -27,7 +27,7 @@ interface Args {
   description?: string;
 }
 
-const KINDS: ProjectKind[] = ['react', 'fullstack', 'next'];
+const KINDS: ProjectKind[] = ['react', 'fullstack', 'next', 'static'];
 /** Files that may already be in a folder that is "empty" for a new project. */
 const IGNORABLE = /^(?:\.git|\.gitignore|\.vscode|\.idea|\.DS_Store|Thumbs\.db|\.freeagentcoder|README\.md|LICENSE)$/i;
 const INSTALL_MS = 600_000;
@@ -80,7 +80,7 @@ const INDEX_CSS = `@import "tailwindcss";
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --color-ink: #111114;
   --color-paper: #fafaf7;
-  --color-accent: #4f46e5;
+  --color-accent: #c2562b;
 }
 
 /* The tokens the kit (src/kit) reads: set them from the design direction's palette. */
@@ -255,6 +255,76 @@ export async function api<T>(path: string, options: { method?: string; json?: un
     throw new Error((data as { error?: string } | undefined)?.error ?? \`Request failed (\${response.status})\`);
   }
   return data as T;
+}
+`;
+
+// ------------------------------------------------------------------- plain page
+
+const STATIC_HTML = (name: string, description: string) => `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(name)}</title>
+    <meta name="description" content="${escapeHtml(description)}" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <!-- The design direction's fonts: one Google Fonts <link> here, after a preconnect. -->
+    <link rel="stylesheet" href="css/kit.css" />
+    <link rel="stylesheet" href="css/style.css" />
+    <script src="js/kit.js" defer></script>
+  </head>
+  <body>
+    <header class="k-site-nav k-site-nav-bar">
+      <a class="k-site-brand" href="#top">${escapeHtml(name)}</a>
+      <nav class="k-site-links" aria-label="Main">
+        <a href="#about">About</a>
+        <a href="#contact">Contact</a>
+      </nav>
+    </header>
+    <main id="top">
+      <section class="hero" data-nav="light">
+        <h1 data-k-lines><span>${escapeHtml(name)}</span></h1>
+        <p data-k-reveal="120">${escapeHtml(description)}</p>
+      </section>
+      <section id="about"></section>
+      <section id="contact"></section>
+    </main>
+  </body>
+</html>
+`;
+
+const STATIC_CSS = `/* This site's design: the tokens the kit reads, from the design direction's palette, then each section. */
+:root {
+  --bg: #fafaf7;
+  --ink: #111114;
+  --accent: #c2562b;
+  --on-accent: #ffffff;
+  --line: rgb(17 17 20 / 0.12);
+  --muted: rgb(17 17 20 / 0.6);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+img {
+  max-width: 100%;
+  display: block;
 }
 `;
 
@@ -539,6 +609,8 @@ export function stepsFor(kind: ProjectKind, dir: string, cwd: string, made: stri
     { label: 'Add Tailwind CSS 4', command: 'npm install -D tailwindcss @tailwindcss/vite', cwd: client },
   ];
   switch (kind) {
+    case 'static':
+      return { create: [], install: [] };
     case 'react':
       return { create: [vite(made, cwd)], install: clientInstalls(dir) };
     case 'fullstack': {
@@ -606,6 +678,9 @@ async function mergeLines(file: string, wanted: string): Promise<void> {
 /** The checks that prove the setup builds, run before the model writes anything. */
 export function checksFor(kind: ProjectKind, dir: string): Step[] {
   switch (kind) {
+    case 'static':
+      // Nothing to build: check_page loads the page once it is written.
+      return [];
     case 'react':
       return [{ label: 'Production build', command: 'npm run build', cwd: dir }];
     case 'fullstack':
@@ -628,6 +703,13 @@ async function writeFiles(kind: ProjectKind, dir: string, name: string, descript
     written.push(relative.replace(/\\/g, '/'));
   };
   if (kind === 'next') return written;
+  if (kind === 'static') {
+    await put('index.html', STATIC_HTML(name, description));
+    await put('favicon.svg', FAVICON(name));
+    await put('css/style.css', STATIC_CSS);
+    for (const [relative, content] of Object.entries(KIT_STATIC)) await put(relative, content);
+    return written;
+  }
   const fullstack = kind === 'fullstack';
   const client = fullstack ? 'client/' : '';
   for (const leftover of ['src/App.tsx', 'src/App.css', 'src/assets/react.svg', 'public/vite.svg']) {
@@ -665,6 +747,15 @@ const DESIGN_STEP =
 export function nextSteps(kind: ProjectKind, folder: string): string {
   const cd = folder === '.' ? '' : `${folder}/`;
   switch (kind) {
+    case 'static':
+      return [
+        `Ready in ${folder}: a plain HTML, CSS and JavaScript site with the design kit, nothing to install and no build: ${cd}index.html (a starter nav and hero to replace), css/style.css (the site's tokens and styles), css/kit.css and js/kit.js (the kit).`,
+        'Write the real sections into index.html in one write_file, and their styles into css/style.css in another. The kit already handles reveals, headline lines, the nav, the phone menu, image frames, the timeline and the form: write no script for them.',
+        `Then check it with check_page on ${cd}index.html, once plain and once with a script that uses the main controls.`,
+        '',
+        "Make it look like the design direction in the task, not like this starter: its fonts in one Google Fonts <link> in index.html (a comment marks the place), its palette as the tokens on :root in css/style.css (--bg, --ink, --accent, --on-accent, --line, --muted), and its motion and surfaces through the kit below.",
+        staticKitApi(),
+      ].join('\n');
     case 'react':
       return [
         `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 (configured: theme colours and fonts go under @theme in ${cd}src/index.css; there is no tailwind.config.js), and React Router.`,
@@ -710,11 +801,11 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
   return {
     name: 'create_project',
     description:
-      'Set up a new project from a known-good starting point, in one step, and check that it builds: react (Vite, React, TypeScript, Tailwind CSS 4, React Router), fullstack (that client plus an Express, zod and MongoDB API, proxied, with one command to run both), next (Next.js App Router, Tailwind). Use it instead of scaffolding by hand when a new app needs one of these; then write the real pages and features. Takes one to four minutes.',
+      'Set up a new project from a known-good starting point, in one step: static (a plain HTML, CSS and JavaScript site with the design kit: reveals, nav, phone menu, image frames, timeline and form included; instant, no build), react (Vite, React, TypeScript, Tailwind CSS 4, React Router, the design kit; checked to build), fullstack (that client plus an Express, zod and MongoDB API, proxied, one command to run both), next (Next.js App Router, Tailwind). Use it instead of scaffolding by hand; then write the real pages. The npm kinds take one to four minutes.',
     parameters: {
       type: 'object',
       properties: {
-        kind: { type: 'string', enum: KINDS, description: 'react, fullstack or next' },
+        kind: { type: 'string', enum: KINDS, description: 'static, react, fullstack or next' },
         folder: { type: 'string', description: 'New folder for the project, relative to the workspace, e.g. "gym-tracker"; "." for the workspace itself when it is empty' },
         name: { type: 'string', description: 'The name people see (page title, header), e.g. "Gym Tracker"' },
         description: { type: 'string', description: 'One sentence about it, for the page description' },
@@ -724,15 +815,15 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
     kind: 'exec',
     normalize(args) {
       const kind = String(args.kind ?? '').toLowerCase().replace(/[^a-z]/g, '');
-      const aliases: Record<string, ProjectKind> = { vite: 'react', reactvite: 'react', mern: 'fullstack', fullstackapp: 'fullstack', nextjs: 'next' };
+      const aliases: Record<string, ProjectKind> = { vite: 'react', reactvite: 'react', mern: 'fullstack', fullstackapp: 'fullstack', nextjs: 'next', html: 'static', plain: 'static', plainhtml: 'static', statichtml: 'static', website: 'static' };
       return { ...args, kind: aliases[kind] ?? kind };
     },
-    label: (args) => `Set up a ${args.kind === 'fullstack' ? 'full-stack' : args.kind === 'next' ? 'Next.js' : 'React'} project in ${args.folder}`,
+    label: (args) => `Set up a ${args.kind === 'fullstack' ? 'full-stack' : args.kind === 'next' ? 'Next.js' : args.kind === 'static' ? 'plain HTML' : 'React'} project in ${args.folder}`,
     paths: (args, workspace) => [workspace.resolve(args.folder)],
     command: (args) => {
       if (!KINDS.includes(args.kind)) return 'create_project';
       const { create, install } = stepsFor(args.kind, args.folder, '.', args.folder);
-      return [...create, ...install].map((step) => step.command).join(' && ');
+      return [...create, ...install].map((step) => step.command).join(' && ') || `create_project ${args.kind}`;
     },
     async prepare(args, ctx) {
       if (!KINDS.includes(args.kind)) return toolError(`kind must be one of ${KINDS.join(', ')}.`);
@@ -749,14 +840,14 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
       const name = args.name?.trim() || path.basename(dir).replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
       const description = args.description?.trim() || `${name}.`;
       // The scaffolders refuse a folder with any file in it, so in the workspace itself they work in a new folder, moved up after.
-      const staged = inRoot && args.kind !== 'fullstack';
+      const staged = inRoot && args.kind !== 'fullstack' && args.kind !== 'static';
       const steps = stepsFor(args.kind, dir, staged ? dir : path.dirname(dir), staged ? STAGING : path.basename(dir));
       return {
         preview: { type: 'command', command: [...steps.create, ...steps.install].map((step) => step.command).join('\n'), output: '', exitCode: null },
         run: async (): Promise<ToolResult> => {
           const log: string[] = [];
           const written: string[] = [];
-          await fs.mkdir(args.kind === 'fullstack' ? dir : path.dirname(dir), { recursive: true });
+          await fs.mkdir(args.kind === 'fullstack' || args.kind === 'static' ? dir : path.dirname(dir), { recursive: true });
           let failed = await runSteps(shell, steps.create, ctx, log);
           if (!failed) {
             if (staged) await unstage(dir, name);
@@ -784,7 +875,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
           return {
             content: report,
             isError: !!broken,
-            summary: broken ? `set up, ${broken.label} fails` : 'set up, builds',
+            summary: broken ? `set up, ${broken.label} fails` : args.kind === 'static' ? 'set up' : 'set up, builds',
             display: { type: 'command', command: `create_project ${args.kind} ${folder}`, output: log.join('\n').slice(-4000), exitCode: broken ? 1 : 0 },
           };
         },

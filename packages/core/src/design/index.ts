@@ -12,7 +12,7 @@ import { RECIPES, recipeById, type Recipe } from './recipes';
 
 export { DIRECTIONS, directionById, type Direction } from './directions';
 export { RECIPES, recipeById, type Recipe } from './recipes';
-export { KIT_JSX, KIT_TSX } from './kitFiles';
+export { KIT_JSX, KIT_STATIC, KIT_TSX } from './kitFiles';
 
 /** What the pickers read: the playground's brief, or what the editor reads from a request. */
 export interface DesignAsk {
@@ -179,4 +179,22 @@ export function kitApi(layout: KitLayout): string {
   <HorizontalScroll header={<h2>Work</h2>} counter itemWidth="clamp(280px, 30vw, 420px)">{cards}</HorizontalScroll> the section pins while its row slides sideways; a swipe row on phones.
 - CSS classes: k-cells (1px hairline grid; set grid-template-columns), k-cta (pill button: <a className="k-cta">Book <i>→</i></a>; set --cta-bg and --cta-fg), k-wipe (hover fill), k-glass, k-grain (place inside a position:relative section), k-cue (scroll cue line), k-outline (outlined display text).
 - Everything in the kit already honours prefers-reduced-motion.`;
+}
+
+/**
+ * How to use the kit on a plain HTML page: the same classes as the React kit,
+ * switched on by attributes, so the model writes markup and never the
+ * reveal, nav or menu scripts it used to write and then debug for many steps.
+ */
+export function staticKitApi(): string {
+  return `The kit (already in the project: css/kit.css and js/kit.js, linked from index.html; never edit those two files). Add the attributes and classes below and kit.js does the rest; without JavaScript everything still shows.
+- Tokens: kit.css reads --bg, --ink, --accent, --on-accent, --line, --muted: define them on :root in css/style.css from the direction's palette.
+- Motion: <h1 data-k-lines><span>Built to</span><span><em>outlast</em></span></h1> each child rises as a line.  <p data-k-reveal="120"> fades and rises in (a delay in ms).  <div data-k-stagger="90"> reveals its children in turn.  <div data-k-marquee="28" data-reverse><span>Design</span><span>Build</span></div> an endless band.  <span data-k-count="240" data-suffix="+">240+</span> counts up (real figures only).  <p data-k-highlight="purpose">…</p> words light up as it is read.  <span class="ghost" aria-hidden="true" data-k-parallax="80">01</span> drifts with the scroll.  <div data-k-tilt="1.6"> leans toward the mouse.
+- Nav: <header class="k-site-nav k-site-nav-bar"><a class="k-site-brand" href="#top">Name</a><nav class="k-site-links" aria-label="Main"><a href="#work">Work</a>…</nav><a class="k-site-cta" href="#contact">Contact</a></header> frosts on scroll, reads over sections marked data-nav="light" or data-nav="dark", marks the section on screen, and builds a full-screen phone menu from its own links: write no menu markup or menu script. "k-site-nav k-site-nav-tab" hangs from the top edge of a position:relative hero instead.
+- Images: <figure class="k-frame"><div class="k-frame-clip" style="aspect-ratio:3/4;border-radius:4px"><img class="k-frame-img" src="…" alt="…" loading="lazy"></div></figure> zooms in when first seen. With no photo, put <div class="k-frame-fallback" data-tone="ink" role="img" aria-label="A place for a photo"><div class="k-grain"></div></div> in the clip (tones: ink, accent, stone, dusk).
+- Timeline: <ol class="k-timeline k-timeline-alternate"><li class="k-step"><span class="k-step-node">01</span><div class="k-step-card"><span class="k-step-meta">2024</span><h3 class="k-step-title">…</h3><div class="k-step-text">…</div></div></li></ol> (add "highlight" to a step for the accent).
+- Stacked sections: <div class="k-stack" data-tilt="25"><section class="k-stack-section" id="about" data-nav="dark"><div class="k-stack-panel" style="background:#050505">…</div></section>…</div> each sticks while the next slides over it; the body needs overflow-x: clip and no ancestor may have overflow: hidden.
+- Sideways track: <section class="k-hs"><div class="k-hs-frame"><div class="k-hs-head"><h2>Work</h2></div><div class="k-hs-track" style="gap:24px;padding-inline:4vw"><div class="k-hs-item" style="width:clamp(280px,30vw,420px)">…</div>…</div></div></section> pins while the row slides; a swipe row on phones.
+- Form: <form class="k-form k-form-line" data-k-enquiry data-success="Thank you.|We reply within two days."><fieldset class="k-choices"><legend>About</legend><label><input type="radio" name="topic" value="A">A</label>…</fieldset><div class="k-field k-field-line"><input id="f-email" name="email" type="email" required placeholder=" "><label for="f-email">Email</label></div>…<button class="k-form-submit" type="submit">Send</button></form> checks required and email fields, keeps a copy, then thanks the person ("k-form-box" and "k-field-box" for boxed fields).
+- Pure CSS: k-cells (1px hairline grid), <a class="k-cta" href="#contact">Book <i>→</i></a> (pill with an arrow circle; set --cta-bg and --cta-fg), k-wipe (hover fill), k-glass, k-grain (inside a position:relative section), k-cue (scroll cue), k-outline (outlined display text), <div class="k-faq"><details><summary>Question</summary><div class="k-faq-a"><div>Answer</div></div></details></div>.`;
 }

@@ -184,16 +184,18 @@
 /* Timeline (Timeline): alternating cards on a spine; one rail on phones. */
 .k-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 28px; }
 .k-step { position: relative; display: grid; grid-template-columns: 1fr 60px 1fr; align-items: start; }
-.k-step::before { content: ''; position: absolute; left: calc(50% - .5px); top: 40px; bottom: -28px; width: 1px; background: var(--line, color-mix(in srgb, currentColor 14%, transparent)); transform: scaleY(0); transform-origin: top; transition: transform .6s var(--ease-out) .15s; }
+.k-step::before { content: ''; position: absolute; left: calc(50% - .5px); top: 40px; bottom: -28px; width: 1px; background: var(--line, color-mix(in srgb, currentColor 14%, transparent)); transform-origin: top; transition: transform .6s var(--ease-out) .15s; }
 .k-step:last-child::before { display: none; }
-.k-step.is-in::before { transform: none; }
-.k-step-node { grid-column: 2; justify-self: center; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ink, #111); color: var(--bg, #fff); font-size: .7rem; font-variant-numeric: tabular-nums; transform: scale(0); transition: transform .5s var(--ease-out); transition-delay: calc(var(--k-delay, 0ms) + 150ms); }
+.k-step-node { grid-column: 2; justify-self: center; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ink, #111); color: var(--bg, #fff); font-size: .7rem; font-variant-numeric: tabular-nums; transition: transform .5s var(--ease-out); transition-delay: calc(var(--k-delay, 0ms) + 150ms); }
 .k-step.highlight .k-step-node { background: var(--accent, #c9a96e); color: var(--on-accent, #fff); }
-.k-step.is-in .k-step-node { transform: none; }
-.k-step-card { grid-row: 1; max-width: 420px; opacity: 0; transition: opacity .9s var(--ease-out), transform .9s var(--ease-out); transition-delay: var(--k-delay, 0ms); }
-.k-timeline-alternate .k-step:nth-child(odd) .k-step-card { grid-column: 1; justify-self: end; text-align: right; transform: translateX(-40px); }
-.k-timeline-alternate .k-step:nth-child(even) .k-step-card, .k-timeline-left .k-step-card { grid-column: 3; transform: translateX(40px); }
-.k-step.is-in .k-step-card { opacity: 1; transform: none; }
+.k-step-card { grid-row: 1; max-width: 420px; transition: opacity .9s var(--ease-out), transform .9s var(--ease-out); transition-delay: var(--k-delay, 0ms); }
+.k-timeline-alternate .k-step:nth-child(odd) .k-step-card { grid-column: 1; justify-self: end; text-align: right; }
+.k-timeline-alternate .k-step:nth-child(even) .k-step-card, .k-timeline-left .k-step-card { grid-column: 3; }
+/* Until a step is reached it waits hidden, only once a script has armed it (k-armed): without JavaScript it shows. */
+.k-step.k-armed:not(.is-in)::before { transform: scaleY(0); }
+.k-step.k-armed:not(.is-in) .k-step-node { transform: scale(0); }
+.k-step.k-armed:not(.is-in) .k-step-card { opacity: 0; transform: translateX(40px); }
+.k-timeline-alternate .k-step.k-armed:not(.is-in):nth-child(odd) .k-step-card { transform: translateX(-40px); }
 .k-step-meta { display: inline-block; margin-bottom: 10px; padding: 5px 12px; border-radius: 999px; background: var(--ink, #111); color: var(--bg, #fff); font-size: .62rem; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
 .k-step.highlight .k-step-meta { background: var(--accent, #c9a96e); color: var(--on-accent, #fff); }
 .k-step-title { margin: 0 0 8px; font-size: clamp(1.3rem, 2.2vw, 1.9rem); line-height: 1.15; }
@@ -206,7 +208,8 @@
   .k-step, .k-timeline-alternate .k-step { grid-template-columns: 52px 1fr; }
   .k-step-node, .k-timeline-alternate .k-step-node { grid-column: 1; }
   .k-step::before { left: 25.5px; }
-  .k-timeline-alternate .k-step:nth-child(n) .k-step-card { grid-column: 2; justify-self: start; text-align: left; transform: translateY(24px); }
+  .k-timeline-alternate .k-step:nth-child(n) .k-step-card { grid-column: 2; justify-self: start; text-align: left; }
+  .k-timeline-alternate .k-step.k-armed:not(.is-in):nth-child(n) .k-step-card { transform: translateY(24px); }
 }
 
 /* Forms (Field, Choices, EnquiryForm): labels that rise, pills for choices, a success panel. */

@@ -30,7 +30,7 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true });
 });
 
-function start(script: Step[], options: { tokenLimit?: number } = {}) {
+function start(script: Step[], options: { tokenLimit?: number; request?: string } = {}) {
     const posted: ToWebview[] = [];
     const provider = new ScriptedProvider(script);
     const session = new AgentSession({
@@ -44,7 +44,7 @@ function start(script: Step[], options: { tokenLimit?: number } = {}) {
         previews,
         checkPages: () => true,
     });
-    const request = 'make a snake and ladder game';
+    const request = options.request ?? 'make a snake and ladder game';
     const plan: TurnPlan = {
         tier: 'deep',
         tierReason: 'test',
@@ -65,6 +65,33 @@ function start(script: Step[], options: { tokenLimit?: number } = {}) {
 const PAGE = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Snake and Ladder</title><main id="app">Loading</main><script type="module" src="js/game.js"></script>';
 const BROKEN = 'const squares = undefined;\nObject.entries(squares);';
 const FIXED = "document.getElementById('app').textContent = 'Board ready';";
+
+describe('a real person\'s site', () => {
+    it('sends made-up details back once, then finishes with only what the person gave', async () => {
+        const MADE_UP = '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Raju Sansey</title></head><body><h1>Raju Sansey</h1><h3>TechCorp Solutions</h3><p>2022 — 2024</p><p>Delivered 15+ client projects.</p></body></html>';
+        const HONEST = '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Raju Sansey</title></head><body><h1>Raju Sansey</h1><p>[Your role]</p><p>[Add a project here]</p></body></html>';
+        const task = start(
+            [
+                call('write_file', { path: 'raju/index.html', content: MADE_UP }),
+                say('The portfolio is ready.'),
+                call('write_file', { path: 'raju/index.html', content: HONEST }),
+                say('Done: the made-up details are placeholders now.'),
+            ],
+            { request: 'create a portfolio website for me my name is raju sansey' },
+        );
+        await task.run();
+        const sentBack = task.provider.requests[2]!.messages.at(-1)!.content;
+        expect(sentBack).toContain("this is a real person's site");
+        expect(sentBack).toContain('"TechCorp Solutions"');
+        expect(sentBack).toContain('"2022 — 2024"');
+        expect(sentBack).toContain('"15+ client projects"');
+        expect(task.notices().some((n) => n.startsWith('The site had details nobody gave (') && n.includes('TechCorp Solutions'))).toBe(true);
+        expect(await readFile(path.join(root, 'raju', 'index.html'), 'utf8')).toBe(HONEST);
+        // Once only: the second build is not checked again, and the task ends.
+        expect(task.provider.remaining).toBe(0);
+        expect(task.end()).toMatchObject({ reason: 'completed' });
+    }, 120_000);
+});
 
 describe('a task through the session', async () => {
     const browser = await findBrowser();

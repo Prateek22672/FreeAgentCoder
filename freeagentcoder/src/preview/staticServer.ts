@@ -3,6 +3,7 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
 import { PHONE_PATH, phoneFrame } from './checkPage';
+import { injectInto } from './probeProxy';
 
 /**
  * Serves one folder of plain web files on this computer only, so a page the
@@ -71,8 +72,11 @@ export function resolveInside(root: string, requestPath: string): string | undef
     return relative.split(path.sep).some((part) => part.startsWith('.') && part !== '.') ? undefined : file;
 }
 
-/** `inject`: a script added to the end of every HTML page served, for a check run. Never set on the server a person looks at. */
-export function startStaticServer(folder: string, options: { inject?: string } = {}): Promise<StaticServer> {
+/**
+ * `inject`: a script added to the end of every HTML page served, for a check run; `early`, one added before the
+ * page's own scripts. Never set on the server a person looks at.
+ */
+export function startStaticServer(folder: string, options: { inject?: string; early?: string } = {}): Promise<StaticServer> {
     const root = path.resolve(folder);
     const server = http.createServer((request, response) => {
         void (async () => {
@@ -101,11 +105,7 @@ export function startStaticServer(folder: string, options: { inject?: string } =
                 const type = TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
                 const content = await fs.readFile(file);
                 if (options.inject && type.startsWith('text/html')) {
-                    const html = content.toString('utf8');
-                    // A closing tag inside the script would end it early.
-                    const tag = `<script>${options.inject.replace(/<\/script/gi, '<\\/script')}</script>`;
-                    const end = html.toLowerCase().lastIndexOf('</body>');
-                    return send(200, end === -1 ? html + tag : html.slice(0, end) + tag + html.slice(end), type);
+                    return send(200, injectInto(content.toString('utf8'), options.inject, options.early), type);
                 }
                 send(200, content, type);
             } catch {

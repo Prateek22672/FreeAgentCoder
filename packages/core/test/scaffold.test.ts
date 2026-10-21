@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -42,7 +42,7 @@ describe('create_project', () => {
     expect(await refusal({ kind: 'react', folder: 'taken' })).toMatch(/^taken already has files/);
     expect(await refusal({ kind: 'react', folder: 'My Site' })).toBe('Use a folder name in lowercase letters, numbers and hyphens (npm requires it), e.g. "my-site".');
     expect(await refusal({ kind: 'react', folder: '../elsewhere' })).toBe('../elsewhere is outside the project folder.');
-    expect(await refusal({ kind: 'django', folder: 'x' })).toBe('kind must be one of react, fullstack, next.');
+    expect(await refusal({ kind: 'django', folder: 'x' })).toBe('kind must be one of react, fullstack, next, static.');
     // Ways models name the kinds.
     expect(await refusal({ kind: 'MERN', folder: 'taken' })).toMatch(/^taken already has files/);
   });
@@ -66,6 +66,25 @@ describe('create_project', () => {
     const { create } = stepsFor('react', '/w', '/w', STAGING);
     expect(create[0]).toEqual({ label: 'Create the Vite + React + TypeScript app', command: `npx --yes create-vite@latest ${STAGING} --template react-ts --no-interactive --no-immediate`, cwd: '/w' });
     expect(stepsFor('next', '/w', '/w', STAGING).create[0]!.command).toContain(`create-next-app@latest ${STAGING} `);
+  });
+
+  it('sets up a plain site with the kit in an instant: nothing to install, nothing to build', async () => {
+    const prepared = await tool.prepare!(tool.normalize!({ kind: 'html', folder: 'plain-site', name: 'Raju Sansey' }) as never, ctx());
+    if ('content' in prepared) throw new Error(prepared.content);
+    const result = await prepared.run();
+    expect(result.isError).toBeFalsy();
+    expect(result.summary).toBe('set up');
+    const dir = path.join(root, 'plain-site');
+    const index = await readFile(path.join(dir, 'index.html'), 'utf8');
+    expect(index).toContain('<link rel="stylesheet" href="css/kit.css" />');
+    expect(index).toContain('<script src="js/kit.js" defer></script>');
+    expect(index).toContain('<title>Raju Sansey</title>');
+    expect(await readFile(path.join(dir, 'js', 'kit.js'), 'utf8')).toContain('data-k-reveal');
+    expect(await readFile(path.join(dir, 'css', 'style.css'), 'utf8')).toContain('--accent: #c2562b;');
+    // The model is told how to use the kit, and to write no scripts the kit already has.
+    expect(result.content).toContain('write no script for them');
+    expect(result.content).toContain('<h1 data-k-lines>');
+    expect(stepsFor('static', dir, root, 'plain-site')).toEqual({ create: [], install: [] });
   });
 
   it('proves the setup builds, and tells the model where everything is and what to do next', () => {

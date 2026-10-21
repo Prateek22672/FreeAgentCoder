@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { toolError, type Tool } from '@agentic/core';
-import { checkPage, describeReport, findBrowser, probeScript, type PageReport } from './checkPage';
+import { checkPage, describeReport, findBrowser, OBSERVER_SHIM, probeScript, type PageReport } from './checkPage';
 import { isLocalAddress, startProbeProxy } from './probeProxy';
 import { startStaticServer, type StaticServer } from './staticServer';
 
@@ -52,7 +52,7 @@ export class PagePreviews {
         if (!browser || !location) {
             return undefined;
         }
-        const server = await startStaticServer(location.root, { inject: probeScript(script) });
+        const server = await startStaticServer(location.root, { inject: probeScript(script), early: OBSERVER_SHIM });
         try {
             return await checkPage(browser, `${server.origin}${location.urlPath}`, signal, { phone: true });
         } finally {
@@ -74,7 +74,7 @@ export class PagePreviews {
             return checkPage(browser, url, signal);
         }
         const target = new URL(url);
-        const proxy = await startProbeProxy(target.origin, probeScript(script));
+        const proxy = await startProbeProxy(target.origin, probeScript(script), OBSERVER_SHIM);
         try {
             return await checkPage(browser, `${proxy.origin}${target.pathname}${target.search}`, signal, { phone: true });
         } finally {

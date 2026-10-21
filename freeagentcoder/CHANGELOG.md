@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.5 — Websites in fewer steps, and no made-up facts
+
+### Fixed
+
+- **No more fix-loops on pages that already work.** The browser check could not see content that appears as you scroll: its hidden browser draws no frames, so the page's scroll observers never fired, a fade-in was read frozen at its start, and a closed phone menu counted as invisible text. A working portfolio was reported "71% of the page text stays invisible", and the agent spent fifteen steps and most of a 508K-token task fixing nothing. Now the check runs scroll observers on a timer, finishes fades before it measures, ignores closed menus and dialogs, and scrolls past `scroll-behavior: smooth` instantly.
+- **No made-up facts on a real person's site.** A model told "real facts only" still wrote "TechCorp Solutions, 2022 — 2024", "StartupXYZ", "15+ client projects" and a city into the portfolio of someone who gave only their name. Now, after a portfolio, CV or personal site is built, FreeAgentCoder reads what was written and sends the agent back once with every detail that appears nowhere in what the user said or attached (year ranges, company names, counted claims, places, phone numbers and emails), to remove or turn into marked placeholders.
+
+### Added
+
+- **The design kit for plain HTML sites.** `create_project` kind `static` sets up `index.html`, `css/style.css` and the kit (`css/kit.css`, `js/kit.js`) in an instant, with nothing to install and no build: headlines that rise line by line, reveals, a staggered list, a marquee, count-ups, the site's nav with its full-screen phone menu, image frames that zoom in, a timeline, stacked sections, a sideways track and an enquiry form that checks itself, all switched on by attributes, all still visible if the script never runs. The agent writes only the page and its styles, instead of hundreds of lines of reveal, nav and menu scripts it then had to debug step after step. New websites start this way; React stays for sites with app state.
+
+### Changed
+
+- New projects start with a neutral accent instead of indigo, the colour of every generic AI site, until the design direction sets its own.
+
 ## 0.6.4 — Websites that look designed, and fast again when Gemini is busy
 
 ### Added

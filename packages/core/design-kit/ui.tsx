@@ -260,7 +260,7 @@ function TimelineStep({ index, title, text, meta, highlight }: { index: number; 
   const ref = useRef<HTMLLIElement>(null);
   const inView = useInView(ref);
   return (
-    <li ref={ref} className={`k-step${inView ? ' is-in' : ''}${highlight ? ' highlight' : ''}`} style={{ '--k-delay': `${index * 40}ms` } as CSSProperties}>
+    <li ref={ref} className={`k-step k-armed${inView ? ' is-in' : ''}${highlight ? ' highlight' : ''}`} style={{ '--k-delay': `${index * 40}ms` } as CSSProperties}>
       <span className="k-step-node" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
       <div className="k-step-card">
         {meta ? <span className="k-step-meta">{meta}</span> : null}

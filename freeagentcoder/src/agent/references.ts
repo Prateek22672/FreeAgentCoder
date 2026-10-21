@@ -127,7 +127,7 @@ export const HOUSE_RULES = [
     'One idea per section, taken from its content, not the same card grid with a fade-up repeated: experience as a route or a timeline you follow, skills as a keyboard or a specimen sheet, contact as one giant link, work as panels that each show the project. Motion has a reason (a headline rising line by line, a scene that moves with the scroll), never only a fade on every element.',
     'Real facts only: every number, year, employer, client, project and quote comes from the user or the project. With few facts, use fewer, richer sections, and mark what the owner should add ("Add a project here") instead of inventing it.',
     "Type and space make it premium: the direction's display face set large with tight tracking, generous space between sections, an asymmetric layout, and real content or crafted visual panels in place of photos. Check it at 390px and 1440px.",
-    'Motion names kit pieces (Lines, Reveal, Stagger, Marquee…). In a React project made with create_project they are in src/kit; in plain HTML, build the same effect with CSS and a little JavaScript (an IntersectionObserver), with content visible if the script never runs.',
+    'Start a new site with create_project (kind static for a plain site, kind react for one with app state): it brings the kit the direction names (Lines, Reveal, Stagger, Marquee, the nav and its phone menu…), as data-k attributes in a plain site and as src/kit components in React. Never hand-write the reveal, nav or menu scripts the kit already has: they cost many steps and break.',
 ];
 
 export interface Matched {
