@@ -7,6 +7,13 @@ describe('asksForSomethingNew', () => {
         expect(asksForSomethingNew('Create a simple GenAI project called AI Student Chatbot')).toBe(true);
     });
 
+    it('reads a request typed in a hurry, so the project setup tool is offered', () => {
+        // The real request: create_project was never offered, and everything was scaffolded and configured by hand.
+        expect(asksForSomethingNew('craete a portfolio website in react and tailwind with best ui ever i want')).toBe(true);
+        expect(asksForSomethingNew('biuld a landing page for my bakery')).toBe(true);
+        expect(asksForSomethingNew('creat an expense tracker app')).toBe(true);
+    });
+
     it('is false for changes to what is there', () => {
         expect(asksForSomethingNew('fix the login bug in auth.ts')).toBe(false);
         expect(asksForSomethingNew('create a test for my project')).toBe(false);

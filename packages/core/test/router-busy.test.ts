@@ -153,3 +153,32 @@ describe('busy models', () => {
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 });
+
+describe('a connection that drops for a moment', () => {
+  const offline: Step = () => new ProviderError('fetch failed', 'network');
+
+  it('waits for it and starts again from the strongest model, instead of walking down to the weakest', async () => {
+    const waits: number[] = [];
+    const gemini = entry(new ScriptedProvider([offline, say('from gemini')], 'gemini'), 'gemini-3.8-flash');
+    const nvidia = entry(new ScriptedProvider([offline], 'nvidia'), 'nemotron');
+    const groq = entry(new ScriptedProvider([offline], 'groq'), 'gpt-oss');
+    const free = entry(new ScriptedProvider([say('from the free router')], 'openrouter'), 'openrouter/free');
+    const router = new ModelRouter([gemini, nvidia, groq, free], { now: () => 0, sleep: async (ms) => void waits.push(ms) });
+
+    const { events, message } = await drive(router);
+    expect(message.content).toBe('from gemini');
+    expect(free.provider.requests).toHaveLength(0);
+    expect(waits).toContain(3_000);
+    expect(events).toContainEqual({
+      type: 'notice',
+      message: '3 providers in a row could not be reached, so the connection here looks down. Waiting 3s, then trying gemini:gemini-3.8-flash again…',
+    });
+  });
+
+  it('still moves on when one provider is down and the others answer', async () => {
+    const gemini = entry(new ScriptedProvider([offline], 'gemini'), 'gemini-3.8-flash');
+    const nvidia = entry(new ScriptedProvider([say('from nvidia')], 'nvidia'), 'nemotron');
+    const router = new ModelRouter([gemini, nvidia], { now: () => 0, sleep: async () => {} });
+    expect((await drive(router)).message.content).toBe('from nvidia');
+  });
+});

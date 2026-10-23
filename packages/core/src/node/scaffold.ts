@@ -103,6 +103,12 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
+
+/*
+ * Your own styles go in a layer: element rules (h1, a, button) in @layer base { },
+ * your classes (.card) in @layer components { }. Outside a layer, CSS beats every
+ * Tailwind class in the markup. Tailwind already resets margins and padding.
+ */
 `;
 
 const MAIN_TSX = `import { StrictMode } from 'react';

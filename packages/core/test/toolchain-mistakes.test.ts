@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { toolchainMistake } from '../src/node/toolchain-mistakes';
+import { scaffoldMistake, toolchainMistake } from '../src/node/toolchain-mistakes';
 
 function project(tailwind?: string): string {
     const root = mkdtempSync(path.join(tmpdir(), 'fac-tw-'));
@@ -39,5 +39,29 @@ describe('commands for an older version of a tool', () => {
         expect(toolchainMistake('npx tailwindcss@3 init -p', project())).toBeUndefined();
         expect(toolchainMistake('npm install -D tailwindcss @tailwindcss/vite', project())).toBeUndefined();
         expect(toolchainMistake('npm run build', project('4.3.3'))).toBeUndefined();
+    });
+});
+
+describe('a project scaffolded by hand while create_project is on offer', () => {
+    const offered = new Set(['run_command', 'create_project']);
+
+    it('points to create_project, in the spellings models use', () => {
+        for (const command of [
+            'npm create vite@latest portfolio-website -- --template react-ts',
+            'npx --yes create-vite@latest app --template react-ts --no-interactive',
+            'cd sites && npx create-next-app@latest blog --ts',
+            'yarn create vite shop',
+            'pnpm create vite my-app',
+            'npx create-react-app old-school',
+        ]) {
+            expect(scaffoldMistake(command, offered), command).toMatch(/^Not run: use create_project/);
+        }
+    });
+
+    it('lets it run when create_project is not offered, and leaves other commands alone', () => {
+        expect(scaffoldMistake('npm create vite@latest app -- --template react-ts', new Set(['run_command']))).toBeUndefined();
+        expect(scaffoldMistake('npm create vite@latest app', undefined)).toBeUndefined();
+        expect(scaffoldMistake('npm install -D vite @vitejs/plugin-react', offered)).toBeUndefined();
+        expect(scaffoldMistake('npm run build', offered)).toBeUndefined();
     });
 });

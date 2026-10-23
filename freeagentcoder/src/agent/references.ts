@@ -85,6 +85,21 @@ export function wantsDesign(text: string): boolean {
 
 const DASHBOARD = /\b(?:dashboard|admin\s*(?:panel|portal)?|analytics|back\s*office|crm|internal\s+tool|console|monitoring)\b/i;
 
+/** Words about how a thing is built or styled in general, which say nothing about what it is for. */
+const STACK_WORDS = new Set(
+    'react native expo nativewind tailwind tailwindcss css html js javascript typescript ts vite next next.js nextjs nuxt vue svelte angular gsap framer motion three.js shadcn firebase supabase node express mongodb ui ux mobile web dark light mode theme design system interface modern responsive frontend front-end component components best'.split(
+        ' ',
+    ),
+);
+
+/** A design's name or tag without its stack and style words: "Dark Industrial Smart Parking Interface System" is about smart parking. */
+function subjectWords(text: string): string {
+    return text
+        .split(/\s+/)
+        .filter((word) => !STACK_WORDS.has(word.toLowerCase().replace(/[^a-z0-9.+-]/g, '')))
+        .join(' ');
+}
+
 export interface Design {
     name: string;
     points: string[];
@@ -103,7 +118,10 @@ export interface Design {
  * Before, the fallback was a five-line style, and sites came out generic.
  */
 function designFor(text: string, library: RemoteReference[]): Design[] {
-    const remote = bestMatches(library, text, (r) => r, 1);
+    // A design is chosen by what the site is about, not by its stack: "a portfolio website in react and tailwind
+    // with best ui" shared "react", "tailwind" and "ui" with a smart-parking phone app and got its vehicle tiles.
+    const fits = library.filter((r) => MOBILE.test(text) || !r.tags.some((tag) => MOBILE.test(tag)));
+    const remote = bestMatches(fits, text, (r) => ({ name: subjectWords(r.name), tags: r.tags.map(subjectWords).filter(Boolean) }), 1);
     if (remote.length) {
         return remote;
     }

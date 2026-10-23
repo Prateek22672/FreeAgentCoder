@@ -98,6 +98,25 @@ describe('built-in domain know-how', () => {
         }
     });
 
+    it('never gives a website a phone app design because they share a stack', () => {
+        // The entry as the library has it, and the request that got its vehicle tiles and slot grids.
+        const parking = {
+            id: 'dark-industrial-smart-parking-interface-system',
+            kind: 'design' as const,
+            name: 'Dark Industrial Smart Parking Interface System',
+            tags: ['react native', 'expo', 'nativewind', 'tailwind css', 'smart parking', 'geofencing', 'dark mode', 'realtime dashboard', 'slot reservation', 'firebase', 'mobile ui', 'monochrome'],
+            points: ['Lay out slot grids and vehicle selectors using square-proportioned micro-tiles (62x62).'],
+        };
+        const block = referenceBlock('craete a portfolio website in react and tailwind with best ui ever i want', '', [parking]);
+        expect(block).not.toMatch(/Smart Parking|micro-tiles/);
+        const names = recipeById('portfolio')!.directions.map((id) => directionById(id)!.name);
+        expect(names.some((name) => block.includes(`The design direction for this project: ${name}, made for `))).toBe(true);
+        // A dark React dashboard is still not a parking app: the stack and the style say nothing about the subject.
+        expect(referenceBlock('build a dark mode react dashboard with tailwind css', '', [parking])).not.toContain('Smart Parking');
+        // The app it was made for still gets it.
+        expect(referenceBlock('build a smart parking mobile app in react native with slot reservation', '', [parking])).toContain('micro-tiles');
+    });
+
     it('still uses a downloaded design when it is about the same thing', () => {
         const downloaded = [{ id: 'eb5', kind: 'design' as const, name: 'Luxury EB-5 Real Estate Investment Editorial', tags: ['real estate', 'eb-5 investment', 'editorial design', 'warm dark luxury'], points: ['Warm dark luxury.'] }];
         expect(referenceBlock('build a website for my real estate investment firm, warm dark luxury feel', '', downloaded)).toContain('EB-5');

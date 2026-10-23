@@ -22,7 +22,7 @@ const WHATS_NEW: Record<string, string> = {
     '0.5.0':
         'FreeAgentCoder 0.5.0: edits come back with the errors your editor finds, so they are fixed at once; Fix with FreeAgentCoder on any error; @-mention files in the chat; and small builds stay small, with web pages run in a hidden browser before they are called done.',
     '0.6.5':
-        'FreeAgentCoder 0.6.5: websites in far fewer steps (a ready design kit for plain HTML sites, and no more fix-loops on pages that already work), and no made-up facts on a real person’s site: details nobody gave are sent back and become placeholders. Your keys, chats and settings are kept.',
+        'FreeAgentCoder 0.6.5: websites in far fewer steps and tokens (a ready design kit, the project set up in one step, and a long chat no longer resent on every step), styles that cannot silently cancel Tailwind, and no made-up facts on a real person’s site: details nobody gave become placeholders, and every section stays. Your keys, chats and settings are kept.',
     '0.6.4':
         'FreeAgentCoder 0.6.4: websites that look designed (13 design directions distilled from finished sites, a kit of polished components, and no made-up facts), fast again when Gemini is overloaded, new React, full-stack (MERN) and Next.js projects set up in one step and proven to build, and every page checked at a phone’s width too. Your keys, chats and settings are kept.',
     '0.6.3':

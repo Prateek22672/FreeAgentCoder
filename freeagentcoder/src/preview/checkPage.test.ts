@@ -234,6 +234,28 @@ describe('loading a real page', async () => {
     );
 
     it.skipIf(!browser)(
+        'finds spacing classes a reset outside every layer cancels, as Tailwind 4 builds them',
+        async () => {
+            // The 0.6.5 portfolio: Tailwind's utilities live in a layer, and "* { margin: 0; padding: 0 }" outside it beat them all.
+            const page = (reset: string) =>
+                '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cards</title><meta name="description" content="x"><style>' +
+                '@layer theme, base, components, utilities; @layer utilities { .p-6 { padding: 1.5rem } .mb-4 { margin-bottom: 1rem } .px-3 { padding-left: .75rem; padding-right: .75rem } .mt-8 { margin-top: 2rem } @media (min-width: 768px) { .md\\:p-0 { padding: 0 } } }' +
+                `${reset}</style></head><body><h1>Work</h1><article class="p-6"><h2 class="mb-4">Nexus</h2><span class="px-3">React</span><p class="mt-8">A real project.</p></article><div class="p-6 md:p-0">Wide at desktop</div></body></html>`;
+            await writeFile(path.join(base, 'cancelled.html'), page('*, *::before, *::after { margin: 0; padding: 0; }'));
+            await writeFile(path.join(base, 'layered.html'), page('@layer base { *, *::before, *::after { margin: 0; padding: 0; } }'));
+            const previews = new PagePreviews();
+            const cancelled = await previews.check(base, 'cancelled.html');
+            const layered = await previews.check(base, 'layered.html');
+            previews.dispose();
+            // "p-6 md:p-0" reads 0 at a desktop width on purpose, so it is not counted.
+            expect(cancelled!.errors[0]).toMatch(/^Spacing classes do nothing: 4 of 4 uses \(p-6, mb-4, px-3, mt-8\) compute to 0/);
+            expect(pageProblem(cancelled!)).toMatch(/^1 error: Spacing classes do nothing/);
+            expect(layered!.errors).toEqual([]);
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
         'runs the plain-page kit: every piece switches on, the form checks itself, and without the script it all still shows',
         async () => {
             const site = path.join(base, 'kit-site');

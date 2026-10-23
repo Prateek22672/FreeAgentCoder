@@ -34,6 +34,22 @@ function installedMajor(dir: string, name: string): number | undefined {
   return undefined;
 }
 
+/**
+ * A project scaffolder run by hand while create_project is on offer. A real
+ * task ran `npm create vite@latest`, installed, then spent steps adding
+ * Tailwind by hand and never had the design kit; create_project does all of it
+ * in one step and proves the result builds.
+ */
+const HAND_SCAFFOLD =
+  /(?:^|[\s;&|(])(?:npm\s+(?:create|init)\s+(?:vite|next-app|react-app)\b|(?:npx|bunx|pnpm\s+dlx|yarn\s+dlx)\s+(?:(?:--yes|-y)\s+)?create-(?:vite|next-app|react-app)\b|(?:yarn|pnpm|bun)\s+create\s+(?:vite|next-app|react-app)\b)/i;
+
+const USE_CREATE_PROJECT =
+  'Not run: use create_project to start a new project instead. It sets one up in a single step from a tested configuration and checks that it builds: kind react (Vite, React, TypeScript, Tailwind CSS 4, React Router and the design kit), kind next (Next.js), kind fullstack (that client plus an Express API and MongoDB), or kind static (plain HTML and CSS with the kit, nothing to install). Call create_project with the kind and a folder name.';
+
+export function scaffoldMistake(command: string, offered?: ReadonlySet<string>): string | undefined {
+  return offered?.has('create_project') && HAND_SCAFFOLD.test(command) ? USE_CREATE_PROJECT : undefined;
+}
+
 export function toolchainMistake(command: string, cwd: string): string | undefined {
   const init = TAILWIND_INIT.exec(command);
   if (init) {

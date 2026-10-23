@@ -28,7 +28,7 @@ import { completionReview, gateResults } from './gates';
 import type { GateResult, Playbook } from './playbooks';
 import type { ProjectCheck } from './projectChecks';
 import { checkPageTool, pageFeedback, pageProblem, type PagePreviews } from '../preview/pages';
-import { factFeedback, inventedFacts, isPersonalSite, usersWords } from './facts';
+import { factFeedback, inventedFacts, isPersonalSite, siteSources, usersWords } from './facts';
 import { projectSnapshot } from './projectSnapshot';
 import { explainError, isContextTooLarge, recoveryFor } from './recovery';
 import { codeChanged, verificationReview, type SequencedRun } from './testing';
@@ -205,6 +205,8 @@ export class AgentSession implements vscode.Disposable {
     private approvalCount = 0;
     private turnCount = 0;
     private undoableTurn?: string;
+    /** What the user said in the earlier turns of this chat (see userWords). */
+    private chatWords: string[] = [];
     lastTier?: Tier;
     /** Carried into follow-ups like "continue", so the same checks still apply. */
     lastPlaybooks: Playbook[] = [];
@@ -228,6 +230,14 @@ export class AgentSession implements vscode.Disposable {
     /** Files in the local code index, once it has been built. */
     get indexedFiles(): number | undefined {
         return this.local?.codeIndex.fileCount || undefined;
+    }
+
+    /**
+     * Everything the user has said and attached in this chat, without what the editor added. Kept here, not read
+     * back from the conversation: earlier turns are folded into one note to save tokens.
+     */
+    private userWords(turn: ActiveTurn): string {
+        return [...this.chatWords, turn.said].join('\n');
     }
 
     /** The agent's latest non-empty reply. */
@@ -266,6 +276,7 @@ export class AgentSession implements vscode.Disposable {
     /** Continue a saved conversation: the agent gets its earlier messages and plan back. */
     async restore(messages: Message[], todos: Todo[]): Promise<void> {
         await this.newChat();
+        this.chatWords = messages.flatMap((m) => (m.role === 'user' && !m.synthetic ? [usersWords(m.content)] : []));
         if (this.local) {
             this.local.agent.messages = [...messages];
             this.local.agent.todos = [...todos];
@@ -320,6 +331,7 @@ export class AgentSession implements vscode.Disposable {
         this.local?.agent.clear();
         this.pendingRestore = undefined;
         this.undoableTurn = undefined;
+        this.chatWords = [];
         this.lastTier = undefined;
         this.lastPlaybooks = [];
         this.lastRelease = false;
@@ -633,6 +645,7 @@ export class AgentSession implements vscode.Disposable {
                 message: `${missing.length} of the ${turn.files.size} files this task wrote ${missing.length === 1 ? 'is' : 'are'} no longer on disk (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}). They were written, then removed: by a command the task ran, a sync tool such as OneDrive, or Undo. Check the commands above, or ask for them to be written again.`,
             });
         }
+        this.chatWords.push(turn.said);
         this.turn = undefined;
         this.abort = undefined;
 
@@ -992,18 +1005,24 @@ export class AgentSession implements vscode.Disposable {
         } else if (turn.deep && turn.checks.length && turn.files.size && codeChanged(turn.files.keys())) {
             feedback = verificationReview(turn.checks, turn.runs, turn.lastEditSeq, message.content);
         }
-        // A real person's site carries only what they gave: details that appear nowhere else go back once.
-        if (!feedback && !turn.factsRaised && turn.files.size && isPersonalSite(turn.said)) {
-            const facts = inventedFacts(
-                [...turn.files].map(([file, touched]): [string, string] => [file.replace(/\\/g, '/'), touched.after]),
-                turn.said,
-            );
+        // A real person's site carries only what they gave: details that appear nowhere else go back once. The whole chat
+        // and the whole site count: a portfolio carried on with "continue" had its made-up projects written in a turn
+        // that was stopped, and the later turns, which only fixed styles, were never about a portfolio.
+        const said = this.userWords(turn);
+        if (!feedback && !turn.factsRaised && turn.files.size && this.localRoot && isPersonalSite(said)) {
+            const site = new Map(await siteSources(this.localRoot));
+            for (const [file, touched] of turn.files) {
+                if (!path.isAbsolute(file)) {
+                    site.set(file.replace(/\\/g, '/'), touched.after);
+                }
+            }
+            const facts = inventedFacts([...site], said);
             const back = factFeedback(facts);
             if (back) {
                 turn.factsRaised = true;
                 return {
                     feedback: back,
-                    notice: `The site had details nobody gave (${facts.slice(0, 3).join(', ')}${facts.length > 3 ? '…' : ''}), so FreeAgentCoder sent it back to take them out.`,
+                    notice: `The site had details nobody gave (${facts.slice(0, 3).join(', ')}${facts.length > 3 ? '…' : ''}), so FreeAgentCoder sent it back to put placeholders in their place.`,
                 };
             }
         }

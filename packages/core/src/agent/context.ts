@@ -77,6 +77,80 @@ export function startFresh(messages: Message[]): number {
   return microCompact(messages, 0);
 }
 
+/** What the user typed in a request, without the blocks the editor added around it. */
+function requestText(content: string): string {
+  const plain = content.replace(/<([\w-]+)\b[^>]*source="FreeAgentCoder"[^>]*>[\s\S]*?<\/\1>/g, ' ');
+  const asked = /(?:^|\n)## Request\n([\s\S]*?)(?:\n## |$)/.exec(plain)?.[1] ?? plain;
+  return asked.replace(/\s+/g, ' ').trim();
+}
+
+function messageTokens(m: Message): number {
+  return estimateTokens(m.content) + imageTokens(m) + (m.role === 'assistant' && m.toolCalls ? estimateTokens(JSON.stringify(m.toolCalls)) : 0);
+}
+
+const FOLDED = '[Earlier in this chat, folded to save tokens.';
+const COMPACTED = '[Earlier conversation was compacted';
+
+/** Earlier turns as one note: what was asked, which files changed, the commands that ran, and how the last reply ended. */
+export function turnsDigest(messages: Message[]): string {
+  const requests: string[] = [];
+  const files = new Set<string>();
+  const commands: string[] = [];
+  let summary = '';
+  for (const m of messages) {
+    if (m.role === 'user' && !m.synthetic) requests.push(`- ${truncateMiddle(requestText(m.content), 300)}`);
+    // A note folded before, or a summary: what it held carries over, so the first request is never lost.
+    if (m.role === 'user' && m.synthetic && m.content.startsWith(FOLDED)) {
+      requests.push(...(/\nRequests:\n((?:- .*(?:\n|$))*)/.exec(m.content)?.[1] ?? '').split('\n').filter(Boolean));
+      for (const file of /\nFiles written: (.*)/.exec(m.content)?.[1]?.split(', ') ?? []) files.add(file);
+      commands.push(...(/\nCommands run, latest last: (.*)/.exec(m.content)?.[1]?.split(' ; ') ?? []));
+      summary ||= /\nSummary from before: ([\s\S]*?)(?:\nThe last reply ended: |$)/.exec(m.content)?.[1] ?? '';
+    }
+    if (m.role === 'user' && m.synthetic && m.content.startsWith(COMPACTED)) summary = truncateMiddle(m.content.slice(m.content.indexOf('\n') + 1), 1_500, 0.6);
+    if (m.role !== 'assistant') continue;
+    for (const call of m.toolCalls ?? []) {
+      if (['write_file', 'edit_file', 'create_project'].includes(call.name) && typeof (call.args.path ?? call.args.folder) === 'string') {
+        files.add(String(call.args.path ?? call.args.folder).replace(/\\/g, '/'));
+      }
+      if (call.name === 'run_command' && typeof call.args.command === 'string') {
+        const command = call.args.command.replace(/\s+/g, ' ').slice(0, 160);
+        if (!commands.includes(command)) commands.push(command);
+      }
+    }
+  }
+  const lastReply = [...messages].reverse().find((m) => m.role === 'assistant' && m.content.trim())?.content ?? '';
+  return [
+    `${FOLDED} The files on disk are current: read a file again before relying on what it said.]`,
+    requests.length ? `Requests:\n${requests.slice(-12).join('\n')}` : '',
+    files.size ? `Files written: ${[...files].slice(-40).join(', ')}` : '',
+    commands.length ? `Commands run, latest last: ${[...new Set(commands)].slice(-8).join(' ; ')}` : '',
+    summary ? `Summary from before: ${summary}` : '',
+    lastReply ? `The last reply ended: ${truncateMiddle(lastReply.replace(/\n+/g, ' '), 700, 0.2)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * Folds every turn before the last `keepTurns` into one note, at the start of
+ * a new turn. Every step resends the conversation, and masking leaves each
+ * old call and result behind as a stub: a nine-turn chat about one portfolio
+ * resent all nine, 36K to 47K tokens a step and 5.9M tokens in all. The turn
+ * a "continue" carries on is kept whole. Returns the tokens saved.
+ */
+export function foldEarlierTurns(messages: Message[], keepTurns: number): number {
+  const starts = messages.flatMap((m, i) => (m.role === 'user' && !m.synthetic ? [i] : []));
+  const cut = keepTurns <= 0 ? messages.length : starts.length > keepTurns ? starts[starts.length - keepTurns]! : 0;
+  if (cut < 4) return 0;
+  const head = messages.slice(0, cut);
+  const before = head.reduce((sum, m) => sum + messageTokens(m), 0);
+  const note = turnsDigest(head);
+  const after = estimateTokens(note);
+  if (after >= before * 0.8) return 0;
+  messages.splice(0, cut, { role: 'user', content: note, synthetic: true });
+  return before - after;
+}
+
 export function dropEchoes(messages: Message[]): void {
   for (const m of messages) if (m.role === 'assistant') delete m.echo;
 }

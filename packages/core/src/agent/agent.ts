@@ -2,6 +2,7 @@ import { hideSecrets, writesHiddenSecret, SECRET_MARKER } from '../util/secrets'
 import { ProviderError } from '../providers/errors';
 import { ContextTooLargeError, estimateRequestTokens, type ModelRouter } from '../providers/router';
 import { validateArgs } from '../tools/schema';
+import { cascadeNote } from '../tools/css-layers';
 import {
   isPrepared,
   kindOf,
@@ -20,6 +21,7 @@ import {
   compactionMessage,
   dropEchoes,
   fallbackSummary,
+  foldEarlierTurns,
   IMAGES_REMOVED_NOTE,
   microCompact,
   splitTail,
@@ -161,6 +163,8 @@ const MASK_AGAIN_AFTER = 12_000;
 const KEEP_RECENT_TOOLS = 4;
 /** History size above which a new, unrelated task starts with earlier output blanked. */
 const FRESH_START_AT = 8_000;
+/** Request size (the setup is about 8K of it) above which the turns before the last fold into one note when a new turn starts. */
+const FOLD_TURNS_AT = 20_000;
 /** Summaries in one turn that still left the conversation at its limit, before the turn is stopped. */
 const MAX_FUTILE_SUMMARIES = 2;
 
@@ -201,12 +205,16 @@ export function announcesPlan(text: string): boolean {
  */
 export function errorSignature(tool: string, content: string): string {
   const lines = content.split('\n').map((l) => l.trim()).filter(Boolean);
-  const named = [...lines].reverse().find((l) => /^[\w.]*(Error|Exception)\b|\berror(\[\w+\])?:/i.test(l));
-  const line = named ?? lines.find((l) => !/^exit\b/i.test(l)) ?? '';
+  // A compiler's coded error ("error TS6133:", "error CS0103:") is the mistake; every failed `npm run build`
+  // starts with the same "> app@0.0.0 build" echo, which made each different build error look like a repeat.
+  const coded = lines.find((l) => /\berror\s+[A-Z]{1,4}\d{2,5}\b/.test(l));
+  const named = coded ?? [...lines].reverse().find((l) => /^[\w.]*(Error|Exception)\b|\berror(\[\w+\])?:|^(?:✘\s*)?\[ERROR\]|^ERROR\b/i.test(l));
+  const line = named ?? lines.find((l) => !/^exit\b|^>\s|^Loaded \S+ in a browser\b|^npm (?:ERR!|error) (?:code|path|errno|command|A complete log)/i.test(l)) ?? lines[0] ?? '';
   const normal = line
     .replace(/(["'`]).*?\1/g, '…')
-    .replace(/[A-Za-z]:[\\/]\S*|(?:\/[\w.-]+){2,}/g, '<path>')
-    .replace(/\d+/g, '#')
+    .replace(/[A-Za-z]:[\\/]\S*|(?:\/[\w.-]+){2,}|[\w.-]+(?:\/[\w.-]+)+\.\w+(?:\(\d+,\d+\))?/g, '<path>')
+    // Error codes stay (TS6133 is not TS2322); counts, lines and values do not.
+    .replace(/\b([A-Z]{1,4}\d{2,5})\b|\d+/g, (match, code: string | undefined) => code ?? '#')
     .replace(/\s+/g, ' ')
     .slice(0, 160);
   return `${tool}: ${normal}`;
@@ -294,10 +302,18 @@ export class Agent {
     this.turnSystem = options.system;
     this.turnHistory = options.history;
     try {
-      if (options.fresh && this.messages.length) {
+      if (this.messages.length) {
         const before = this.contextTokens();
-        // Small histories cost little and may hold what the next request refers to.
-        if (before > FRESH_START_AT) {
+        // Earlier turns fold into one note once they cost real tokens on every step: all of them for a new topic, all
+        // but the last for a follow-up ("continue", "the css did not apply"), which carries on the last turn.
+        const folded = before > FOLD_TURNS_AT ? foldEarlierTurns(this.messages, options.fresh ? 0 : 1) : 0;
+        if (folded > 0) {
+          dropEchoes(this.messages);
+          if (options.fresh) this.files.clear();
+          this.maskedAt = this.contextTokens();
+          yield { type: 'compacted', kind: 'micro', before, after: this.maskedAt };
+        } else if (options.fresh && before > FRESH_START_AT) {
+          // Small histories cost little and may hold what the next request refers to.
           const saved = startFresh(this.messages);
           if (saved > 0) {
             this.files.clear();
@@ -606,6 +622,7 @@ export class Agent {
       files: this.files,
       checkpoints: this.checkpoints,
       guardWrite: this.opts.guardWrite,
+      offered: new Set(this.turnSchemas.map((t) => t.name)),
       todos: {
         get: () => this.todos,
         set: (todos) => {
@@ -766,6 +783,11 @@ export class Agent {
     if (kind === 'write' && !final.isError && paths.length && this.opts.afterEdit) {
       const note = await this.opts.afterEdit(paths, signal).catch(() => undefined);
       if (note) final = { ...final, content: `${final.content}\n\n${note}` };
+    }
+    // A stylesheet that cancels Tailwind's utility classes looks fine to every compiler and linter.
+    if (kind === 'write' && !final.isError && paths.length) {
+      const css = await cascadeNote(this.workspace, paths).catch(() => undefined);
+      if (css) final = { ...final, content: `${final.content}\n\n${css}` };
     }
     yield* finish(label, final);
     if (final.display?.type === 'todos') yield { type: 'todos', todos: this.todos };

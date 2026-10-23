@@ -21,6 +21,26 @@ describe('errorSignature', () => {
   it('tells different errors apart', () => {
     expect(errorSignature('run_command', TRACE(1, '1, 2, 3'))).not.toBe(errorSignature('run_command', "NameError: name 'cats' is not defined"));
   });
+
+  it('reads a failed build by its compiler error, not by the npm script line every build starts with', () => {
+    // A real task: four different TypeScript errors in a row, each called "the same error" because of "> app@0.0.0 build".
+    const build = (error: string) => `Exit code: 2\n> portfolio-website@0.0.0 build\n> tsc -b && vite build\n\n${error}`;
+    const unused = build("src/components/ui/Button.tsx(1,37): error TS6133: 'HTMLAttributes' is declared but its value is never read.");
+    const ref = build("src/components/ui/Button.tsx(69,9): error TS2322: Type 'ForwardedRef<HTMLElement>' is not assignable to type 'Ref<HTMLAnchorElement>'.");
+    expect(errorSignature('run_command', unused)).toContain('TS6133');
+    expect(errorSignature('run_command', unused)).not.toBe(errorSignature('run_command', ref));
+    // The same mistake in another place and line is still the same mistake.
+    expect(errorSignature('run_command', unused)).toBe(
+      errorSignature('run_command', build("src/components/ui/Input.tsx(3,10): error TS6133: 'useRef' is declared but its value is never read.")),
+    );
+  });
+
+  it('reads a page check by its first finding, not its headline', () => {
+    const page = (finding: string) => `Loaded http://localhost:5173/ in a browser: 2 errors.\n- ${finding}`;
+    expect(errorSignature('check_page', page('Uncaught ReferenceError: observer is not defined (main.tsx:12)'))).not.toBe(
+      errorSignature('check_page', page('Spacing classes do nothing: 40 of 52 uses (p-6, mb-4) compute to 0')),
+    );
+  });
 });
 
 describe('a repeated error', () => {

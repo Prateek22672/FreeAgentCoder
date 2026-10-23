@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import * as path from 'node:path';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
-import { toolchainMistake } from './toolchain-mistakes';
+import { scaffoldMistake, toolchainMistake } from './toolchain-mistakes';
 import { collapseCarriageReturns, stripAnsi, truncateMiddle } from '../util/text';
 
 export interface ShellInfo {
@@ -207,7 +207,7 @@ export class ProcessRegistry {
  * the background.
  */
 const LONG_RUNNING =
-  /\bflutter(?:\.bat)?["']?\s+run\b|\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview|watch)\b|\bvite(?:\s+(?:dev|preview|--)|\s*$)|\bnext\s+(?:dev|start)\b|\bng\s+serve\b|\bpython3?\s+-m\s+http\.server\b|\buvicorn\s|\bflask\s+run\b|manage\.py\s+runserver\b|\bphp\s+-S\b|\bdotnet\s+watch\b|\b(?:http-server|live-server|nodemon)\b/i;
+  /\bflutter(?:\.bat)?["']?\s+run\b|\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview|watch)\b|(?:^|&&|;|\|\|)\s*(?:npx\s+|bunx\s+|pnpm\s+(?:exec\s+)?)?vite(?:\s+(?:dev|preview|--)|\s*$)|\bnext\s+(?:dev|start)\b|\bng\s+serve\b|\bpython3?\s+-m\s+http\.server\b|\buvicorn\s|\bflask\s+run\b|manage\.py\s+runserver\b|\bphp\s+-S\b|\bdotnet\s+watch\b|\b(?:http-server|live-server|nodemon)\b/i;
 
 export function isLongRunning(command: string): boolean {
   return LONG_RUNNING.test(command);
@@ -477,7 +477,8 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
     command: (a) => a.command,
     async prepare(args, ctx) {
       const cwd = ctx.workspace.root;
-      const mistake = shellMistake(shell, args.command) ?? sdkGuard(args.command) ?? toolchainMistake(args.command, cwd);
+      const mistake =
+        shellMistake(shell, args.command) ?? sdkGuard(args.command) ?? scaffoldMistake(args.command, ctx.offered) ?? toolchainMistake(args.command, cwd);
       if (mistake) return toolError(mistake);
       const command = windowsSwitches(shell, args.command);
       const background = args.background || isLongRunning(args.command) || extractsBigArchive(args.command, cwd);
@@ -497,6 +498,9 @@ interface ProcessArgs {
   id?: string;
 }
 
+/** How long reading a quiet process that is not a server waits for its next output or its exit. */
+const OUTPUT_WAIT_MS = 20_000;
+
 export function processTool(registry: ProcessRegistry): Tool<ProcessArgs> {
   return {
     name: 'process',
@@ -512,7 +516,7 @@ export function processTool(registry: ProcessRegistry): Tool<ProcessArgs> {
     },
     kind: 'meta',
     label: (a) => (a.action === 'list' ? 'List background processes' : `${a.action === 'stop' ? 'Stop' : 'Check'} ${a.id ?? ''}`.trim()),
-    async prepare(args) {
+    async prepare(args, ctx) {
       return {
         run: async () => {
           if (args.action === 'list') {
@@ -529,6 +533,13 @@ export function processTool(registry: ProcessRegistry): Tool<ProcessArgs> {
           if (args.action === 'stop') {
             registry.stop(proc.id);
             return { content: `Stopped ${proc.id} (${proc.command}).`, summary: 'stopped' };
+          }
+          // An install or a build with nothing new yet: wait for it here. Answering "no new output" at once cost a
+          // whole step (the conversation resent) each time; a real task polled an npm install five times in a row.
+          if (proc.output.length === proc.readUpTo && !proc.exited && !serverAddress(proc.output)) {
+            for (let waited = 0; waited < OUTPUT_WAIT_MS && !proc.exited && proc.output.length === proc.readUpTo && !ctx.signal.aborted; waited += 250) {
+              await new Promise((r) => setTimeout(r, 250));
+            }
           }
           const fresh = proc.output.slice(proc.readUpTo);
           proc.readUpTo = proc.output.length;

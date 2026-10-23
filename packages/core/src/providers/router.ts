@@ -104,6 +104,18 @@ export interface RouterOptions {
 const OUTPUT_RESERVE = 8_192;
 /** Cooldown after a transient failure when another model took over; doubles per consecutive failure. */
 const TRANSIENT_COOLDOWN_MS: Partial<Record<ProviderErrorKind, number>> = { server: 30_000, network: 15_000, bad_request: 60_000 };
+/** Different providers unreachable in a row that mean the connection here is down, and the waits for it to come back. */
+const OFFLINE_PROVIDERS = 3;
+const OFFLINE_WAITS_MS = [3_000, 8_000, 15_000, 30_000];
+
+/** The request never reached the provider: no connection, no DNS, a reset socket. Not a slow or busy model. */
+export function isUnreachable(error: ProviderError): boolean {
+  return (
+    error.kind === 'network' &&
+    !isOverloaded(error) &&
+    /fetch failed|failed to fetch|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|ENETDOWN|EHOSTUNREACH|getaddrinfo|socket hang up|UND_ERR_(?:CONNECT|SOCKET)|network (?:error|is unreachable)/i.test(error.message)
+  );
+}
 const MAX_TRANSIENT_COOLDOWN_MS = 5 * 60_000;
 /** How long a busy model is set aside; doubles while it stays busy. */
 const OVERLOAD_PARK_MS = 10 * 60_000;
@@ -276,6 +288,11 @@ export class ModelRouter {
     const order = [...fitting].sort((a, b) => rank(a) - rank(b));
 
     const deferred = new Set<RouterEntry>();
+    // Providers that could not be reached at all, one after another. Several of them in a row is this computer's
+    // connection, not theirs: going on down the list ends on the weakest model the moment it is back (a real task
+    // walked twelve models in seconds and built a portfolio on the free router). Wait for it, then start again.
+    let unreachable: RouterEntry[] = [];
+    let offlineWaits = 0;
     for (let i = 0; i < order.length; i++) {
       const entry = order[i]!;
       // A model found busy during this request (through another key) goes after the ready ones.
@@ -298,6 +315,23 @@ export class ModelRouter {
       const outcome = yield* this.attempt(entry, req, estimate, hasAlternative);
       if (outcome.ok) return outcome.message;
       failures.push({ ref: nameOf(entry), error: outcome.error });
+      unreachable = isUnreachable(outcome.error) ? [...unreachable, entry] : [];
+      const providers = new Set(unreachable.map((e) => e.provider.id)).size;
+      if (providers >= OFFLINE_PROVIDERS && offlineWaits < OFFLINE_WAITS_MS.length && i + 1 < order.length) {
+        for (const e of unreachable) {
+          this.cooldownUntil.delete(e);
+          this.failStreak.delete(e);
+        }
+        const wait = OFFLINE_WAITS_MS[offlineWaits++]!;
+        yield {
+          type: 'notice',
+          message: `${providers} providers in a row could not be reached, so the connection here looks down. Waiting ${Math.round(wait / 1000)}s, then trying ${nameOf(order[0]!)} again…`,
+        };
+        await this.sleep(wait, req.signal);
+        unreachable = [];
+        i = -1;
+        continue;
+      }
       const later = order.slice(i + 1);
       const next = (this.busy(entry) && later.find((e) => !this.resting(e))) || later[0];
       if (next) yield { type: 'notice', message: `${nameOf(entry)} failed (${describe(outcome.error)}); switching to ${nameOf(next)}.` };

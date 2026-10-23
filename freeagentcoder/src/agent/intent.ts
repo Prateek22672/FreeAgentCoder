@@ -1,8 +1,12 @@
-/** A request to make something new, not to change what is there: "create a ppt on…", "build a chatbot…". */
+/**
+ * A request to make something new, not to change what is there: "create a ppt on…", "build a chatbot…".
+ * Typed in a hurry too: "craete a portfolio website" was read as no new build, so the project setup tool
+ * was never offered and the model scaffolded and configured everything by hand.
+ */
 export function asksForSomethingNew(prompt: string): boolean {
     const text = prompt.toLowerCase();
     const making =
-        /\b(?:create|build|make|generate|write|design|develop|set\s*up|start)\s+(?:me\s+|us\s+)?(?:a|an|new|my\s+(?:own|first))\b/.test(text) ||
+        /\b(?:create|craete|creat|cretae|creaet|crate|ceate|build|biuld|buid|bulid|make|mkae|mak|generate|genrate|write|design|develop|devlop|set\s*up|start)\s+(?:me\s+|us\s+)?(?:a|an|new|my\s+(?:own|first))\b/.test(text) ||
         /\bi\s+(?:need|want)\s+(?:a|an)\b/.test(text);
     const changing =
         /\b(?:fix|bug|error|update|change|modify|refactor|improve|existing|my\s+(?:code|project|app|site|repo)|this\s+(?:code|project|app|file|repo)|in\s+(?:the|this)\s+(?:file|project|repo|folder))\b/.test(

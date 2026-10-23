@@ -37,6 +37,20 @@ export function similarity(a: string, b: string): number {
     return shared / (x.size + y.size - shared);
 }
 
+/**
+ * A lesson drawn from a correction that would stop the agent doing its job. A
+ * user annoyed that a model described a screenshot it was never shown taught
+ * "Never claim to view or interpret images; ask the user to describe the image
+ * content instead", and every later screenshot of a broken page went unread.
+ * What the correction meant (never pretend) is already a rule for every task.
+ */
+export function disablesAbility(text: string): boolean {
+    return (
+        /\b(?:never|don'?t|do\s+not|avoid|refuse\s+to)\b[^.;]{0,40}\b(?:view|see|look\s+at|open|read|interpret|analy[sz]e|describe|use)\b[^.;]{0,30}\b(?:images?|screenshots?|pictures?|photos?|attachments?)\b/i.test(text) ||
+        /\bask\s+the\s+user\s+to\s+describe\s+(?:the\s+)?(?:image|screenshot|picture|photo)/i.test(text)
+    );
+}
+
 export function lessonsBlock(lessons: LessonView[]): string {
     return `## Lessons from this user's earlier corrections\nFollow these unless the current request says otherwise:\n${lessons.map((l) => `- ${l.text}`).join('\n')}`;
 }
@@ -63,7 +77,7 @@ export class MemoryStore implements vscode.Disposable {
 
     add(input: { text: string; scope: LessonScope; source: Lesson['source']; root?: string }): { lesson: Lesson; added: boolean } | undefined {
         const text = input.text.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
-        if (text.length < 8) {
+        if (text.length < 8 || (input.source === 'correction' && disablesAbility(text))) {
             return undefined;
         }
         const scope: LessonScope = input.scope === 'global' || !input.root ? 'global' : 'project';
@@ -73,6 +87,10 @@ export class MemoryStore implements vscode.Disposable {
         if (existing) {
             existing.text = text;
             existing.createdAt = Date.now();
+            // Asked for in so many words, it is the user's own rule from now on.
+            if (input.source === 'user') {
+                existing.source = 'user';
+            }
             this.save();
             return { lesson: existing, added: false };
         }
@@ -103,7 +121,8 @@ export class MemoryStore implements vscode.Disposable {
 
     /** The lessons most related to a request (all of them when there are only a few). */
     forPrompt(root: string, prompt: string, limit = 8): Lesson[] {
-        const all = this.list(root);
+        // Learned before this check existed, and still in storage: kept in the list the user sees, never applied.
+        const all = this.list(root).filter((l) => l.source === 'user' || !disablesAbility(l.text));
         if (all.length <= limit) {
             return all;
         }

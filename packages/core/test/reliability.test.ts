@@ -54,6 +54,11 @@ describe('servers and ports', () => {
     expect(isLongRunning('python -m http.server 8000')).toBe(true);
     expect(isLongRunning('flutter pub get')).toBe(false);
     expect(isLongRunning('npm run build')).toBe(false);
+    // A package whose name ends in "vite" is an install, not a dev server: it went to the background and was polled five times.
+    expect(isLongRunning('cd portfolio-website && npm install -D @tailwindcss/vite')).toBe(false);
+    expect(isLongRunning('npm i -D vite')).toBe(false);
+    expect(isLongRunning('cd web && npx vite')).toBe(true);
+    expect(isLongRunning('vite --port 3000')).toBe(true);
   });
 
   it('reads the port from the usual flags', () => {

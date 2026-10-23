@@ -1,5 +1,6 @@
+import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { factFeedback, inventedFacts, isPersonalSite, usersWords } from './facts';
+import { factFeedback, inventedFacts, isPersonalSite, siteSources, usersWords } from './facts';
 
 // What a real 0.6.4 run wrote for someone who had given only their name.
 const PAGE = `<section class="about"><div class="about-block"><span class="about-block-label">Based</span><p class="about-block-value">Bengaluru, India</p></div>
@@ -25,8 +26,45 @@ describe('made-up facts on a personal site', () => {
     });
 
     it('keeps what the user did give, in their own words or an attached CV', () => {
-        const said = 'portfolio for me. I worked at TechCorp Solutions from 2022 to 2024 and at StartupXYZ 2020-2022, I am based in Bengaluru and did 15 client projects.';
+        const said =
+            'portfolio for me. I worked at TechCorp Solutions from 2022 to 2024 as a Senior Full Stack Developer and at StartupXYZ 2020-2022, I am based in Bengaluru and did 15 client projects.';
         expect(inventedFacts([['index.html', PAGE]], said)).toEqual([]);
+    });
+
+    it('finds what a real 0.6.5 run made up for someone who gave nothing at all: a stock name, real employers, metrics', async () => {
+        const files = await siteSources(path.join(__dirname, 'fixtures'));
+        expect(files.map(([file]) => file).sort()).toEqual(['portfolio-run/About.tsx', 'portfolio-run/App.tsx', 'portfolio-run/Work.tsx']);
+        const said = 'craete a portfolio website in react and tailwind with best ui ever i want';
+        const facts = inventedFacts(files, said, 40);
+        expect(facts).toEqual(
+            expect.arrayContaining([
+                'Alex Chen',
+                'Senior Frontend Engineer',
+                'Vercel',
+                'Stripe',
+                'Airbnb',
+                '2022 — Present',
+                '2018 — 2020',
+                '100k+ developers',
+                'by 78%',
+                '60+ accessible components',
+                '12+ production applications',
+                '5k+ weekly downloads',
+                '$2M+',
+                '99.9% uptime',
+            ]),
+        );
+        // Each claim once: "$2M+ in monthly transactions" is money, not a count as well.
+        expect(facts.filter((fact) => fact.includes('2M+'))).toEqual(['2M+ users', '$2M+']);
+        // Code is not content: the footer year, ARIA roles, sizes and delays.
+        expect(facts.join(' | ')).not.toMatch(/listitem|getFullYear|100ms|\b1024px\b/);
+    });
+
+    it('asks for placeholders in the same place and keeps every section', () => {
+        const feedback = factFeedback(['Vercel', '2022 — Present'])!;
+        expect(feedback).toContain('Keep every section, card and its design exactly as it is: change only the words.');
+        expect(feedback).toContain('not only these');
+        expect(feedback).not.toMatch(/left out|remove/i);
     });
 
     it('reads only the site, not the kit or the stylesheets', () => {

@@ -199,6 +199,36 @@ export function probeScript(script?: string): string {
     }
     return layout;
   };
+  // Spacing classes that do nothing. In Tailwind CSS 4, CSS outside @layer beats every utility: one
+  // "* { margin: 0; padding: 0 }" reset cancelled p-6, mb-16 and px-3 on a whole portfolio, and every check
+  // still passed. Without Tailwind set up at all, the classes have no CSS behind them either. A class that a
+  // variant on the same element overrides at this width ("p-4 md:p-0") is meant to read 0, and is skipped.
+  const deadSpacing = () => {
+    const spacing = /^(p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml)-(\\d+(?:\\.\\d+)?)$/;
+    const variant = /:-?(p|m)[xytrbl]?-/;
+    const sides = { p: ['Top', 'Right', 'Bottom', 'Left'], x: ['Left', 'Right'], y: ['Top', 'Bottom'], t: ['Top'], r: ['Right'], b: ['Bottom'], l: ['Left'] };
+    let used = 0, dead = 0;
+    const examples = [];
+    for (const el of document.querySelectorAll('body [class]')) {
+      if (used >= 300) break;
+      const tokens = [...el.classList];
+      for (const token of tokens) {
+        const m = spacing.exec(token);
+        if (!m || Number(m[2]) === 0) continue;
+        if (tokens.some((other) => { const v = variant.exec(other); return v && v[1] === m[1][0]; })) continue;
+        used++;
+        const box = m[1][0] === 'p' ? 'padding' : 'margin';
+        const style = getComputedStyle(el);
+        if (sides[m[1].length === 1 ? 'p' : m[1][1]].every((side) => parseFloat(style[box + side]) === 0)) {
+          dead++;
+          if (examples.length < 5 && !examples.includes(token)) examples.push(token);
+        }
+      }
+    }
+    return used >= 4 && dead >= 3 && dead >= used * 0.5
+      ? 'Spacing classes do nothing: ' + dead + ' of ' + used + ' uses (' + examples.join(', ') + ') compute to 0, so cards have no padding and blocks sit on each other. In Tailwind CSS 4, CSS outside @layer beats every utility, so a reset such as * { margin: 0; padding: 0 } or element rules in the stylesheet cancel them: delete that reset (Tailwind already has one) and put element styles inside @layer base. If Tailwind is not set up, these classes have no CSS at all.'
+      : '';
+  };
   // What a quality audit (Lighthouse) flags first, for search engines and screen readers.
   const audit = () => {
     const notes = [];
@@ -272,7 +302,7 @@ export function probeScript(script?: string): string {
     for (const animation of document.getAnimations ? document.getAnimations() : []) {
       try { animation.finish(); } catch (error) { /* endless */ }
     }
-    const data = { layout: measure(), hidden: invisible(), quality: audit() };
+    const data = { layout: measure(), hidden: invisible(), styles: deadSpacing(), quality: audit() };
     try {
       const value = ${run};
       if (${script ? 'true' : 'false'}) data.result = value === undefined ? 'undefined' : JSON.stringify(value);
@@ -286,18 +316,19 @@ export function probeScript(script?: string): string {
 }
 
 /** What the probe left in the page. */
-export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; scriptResult?: string; scriptError?: string } {
+export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; styles?: string; scriptResult?: string; scriptError?: string } {
     const raw = new RegExp(`<script[^>]*id="${PROBE_ID}"[^>]*>([\\s\\S]*?)</script>`, 'i').exec(html)?.[1];
     if (!raw) {
         return { layout: [], quality: [] };
     }
     const strings = (value: unknown, limit: number) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, limit) : []);
     try {
-        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; result?: unknown; error?: unknown };
+        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; styles?: unknown; result?: unknown; error?: unknown };
         return {
             layout: strings(data.layout, 6),
             quality: strings(data.quality, 6),
             ...(typeof data.hidden === 'string' && data.hidden ? { hidden: data.hidden.slice(0, 500) } : {}),
+            ...(typeof data.styles === 'string' && data.styles ? { styles: data.styles.slice(0, 600) } : {}),
             scriptResult: typeof data.result === 'string' ? data.result.slice(0, 2_000) : undefined,
             scriptError: typeof data.error === 'string' ? data.error.slice(0, 500) : undefined,
         };
@@ -434,7 +465,9 @@ export async function checkPage(browser: string, url: string, signal?: AbortSign
         options.phone ? loadPage(browser, phoneUrl(url), DESKTOP, signal).catch(() => undefined) : undefined,
     ]);
     // An error only the phone run hit (a script that breaks on a narrow screen) is still an error.
-    const errors = [...desktop.errors, ...(phone?.errors ?? []).filter((error) => !desktop.errors.includes(error))].slice(0, 12);
+    // The same finding with other counts ("12 of 40 uses" against "14 of 40") is said once.
+    const known = (error: string) => desktop.errors.some((seen) => seen === error || seen.slice(0, 40) === error.slice(0, 40));
+    const errors = [...desktop.errors, ...(phone?.errors ?? []).filter((error) => !known(error))].slice(0, 12);
     return { ...desktop, errors, phoneLayout: phone?.layout ?? [] };
 }
 
@@ -492,10 +525,12 @@ async function loadPage(browser: string, url: string, size: { width: number; hei
                     : 'The page did not load: the browser returned nothing.',
             );
         }
-        const { hidden, ...probe } = readProbe(stdout);
-        // Content a visitor never sees is as broken as an error.
-        if (hidden) {
-            consoleOutput.errors.push(hidden);
+        const { hidden, styles, ...probe } = readProbe(stdout);
+        // Content a visitor never sees, and styles that never apply, are as broken as an error.
+        for (const problem of [styles, hidden]) {
+            if (problem) {
+                consoleOutput.errors.push(problem);
+            }
         }
         return { ...consoleOutput, ...dom, ...probe };
     } finally {
