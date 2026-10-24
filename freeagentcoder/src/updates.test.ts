@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('vscode', () => ({}));
-import { installKind, isNewer } from './updates';
+import { availableCard, installedCard, installKind, isNewer } from './updates';
 
 describe('installKind', () => {
     it('is new on the first install and on a reinstall of the same version', () => {
@@ -26,5 +26,34 @@ describe('isNewer', () => {
         expect(isNewer('0.10.0', '0.9.9')).toBe(true);
         expect(isNewer('0.4.0', '0.4.0')).toBe(false);
         expect(isNewer('0.3.0', '0.4.0')).toBe(false);
+    });
+});
+
+describe('the update card', () => {
+    const NOW = Date.UTC(2026, 9, 25);
+    const DAY = 24 * 60 * 60 * 1000;
+
+    it('says a newer version is out until it is installed or dismissed', () => {
+        expect(availableCard('0.6.6', '0.6.5', undefined)).toEqual({
+            kind: 'available',
+            version: '0.6.6',
+            current: '0.6.5',
+            text: 'It fixes issues and makes tasks faster and steadier. You have 0.6.5.',
+        });
+        expect(availableCard('0.6.5', '0.6.5', undefined)).toBeUndefined();
+        expect(availableCard('0.6.6', '0.6.5', 'available:0.6.6')).toBeUndefined();
+        // Dismissing 0.6.6 does not hide 0.6.7.
+        expect(availableCard('0.6.7', '0.6.5', 'available:0.6.6')?.version).toBe('0.6.7');
+        expect(availableCard('unknown', '0.6.5', undefined)).toBeUndefined();
+    });
+
+    it('says what is new in the version just installed, for a week or until dismissed', () => {
+        const card = installedCard({ version: '0.6.5', at: NOW - DAY }, '0.6.5', undefined, NOW);
+        expect(card).toMatchObject({ kind: 'installed', version: '0.6.5' });
+        expect(card!.text).toMatch(/^Full-stack apps start with working sign-in/);
+        expect(installedCard({ version: '0.6.5', at: NOW - 8 * DAY }, '0.6.5', undefined, NOW)).toBeUndefined();
+        expect(installedCard({ version: '0.6.5', at: NOW }, '0.6.5', 'installed:0.6.5', NOW)).toBeUndefined();
+        expect(installedCard({ version: '0.6.4', at: NOW }, '0.6.5', undefined, NOW)).toBeUndefined();
+        expect(installedCard(undefined, '0.6.5', undefined, NOW)).toBeUndefined();
     });
 });

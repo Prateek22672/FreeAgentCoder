@@ -102,6 +102,16 @@ export interface UsageView {
     days: UsageDay[];
 }
 
+/** A card at the top of the panel: a newer version is out, or this one was just installed. */
+export interface UpdateView {
+    kind: 'available' | 'installed';
+    /** The version the card is about: the one that is out, or the one just installed. */
+    version: string;
+    /** The version running now. */
+    current: string;
+    text: string;
+}
+
 /** A dev server running on this computer, for the panel's list of running servers. */
 export interface ServerView {
     port: number;
@@ -485,6 +495,7 @@ export type ToWebview =
     | { type: 'bonusOffer'; tokens: number }
     | { type: 'crocs' }
     | { type: 'servers'; servers: ServerView[] }
+    | { type: 'update'; notice: UpdateView | null }
     | { type: 'logs'; entries: LogEntry[]; stats: LogStats }
     | { type: 'usage'; sessionTokens: number; contextTokens: number; contextLimit: number }
     | { type: 'reset' }
@@ -508,6 +519,7 @@ export type FromWebview =
     | { type: 'stop' }
     | { type: 'continue' }
     | { type: 'newChat' }
+    | { type: 'updateAction'; action: 'update' | 'notes' | 'dismiss' }
     | { type: 'openServer'; url: string }
     | { type: 'stopServer'; pid: number }
     | { type: 'refreshServers' }

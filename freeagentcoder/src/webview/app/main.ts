@@ -2,7 +2,7 @@ import './styles.css';
 import { mentionAtCaret } from '../../agent/mentions';
 import { compactNumber } from '../../shared/format';
 import { PICKER_ACCEPT } from '../../shared/formats';
-import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, SettingsView, ToWebview } from '../../shared/protocol';
+import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, SettingsView, ToWebview, UpdateView } from '../../shared/protocol';
 import type { WelcomeSuggestion } from '../../welcome/suggest';
 import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
 import { bonusClaimed, openWelcome } from './welcome';
@@ -107,6 +107,39 @@ runningButton.addEventListener('click', () => {
     }
 });
 
+/**
+ * A newer version is out, or this one was just installed: a card under the header, on the home screen and in a chat,
+ * until it is dismissed. A notification in the corner was gone in seconds and easy to miss.
+ */
+const updateBox = h('div', { class: 'update-card', hidden: true, attrs: { role: 'status' } });
+
+function renderUpdate(notice: UpdateView | null): void {
+    if (!notice) {
+        updateBox.hidden = true;
+        fill(updateBox);
+        return;
+    }
+    const available = notice.kind === 'available';
+    fill(
+        updateBox,
+        h(
+            'div',
+            { class: 'update-head' },
+            icon(available ? 'spark' : 'check'),
+            h('span', { class: 'update-title', text: available ? `Update available: FreeAgentCoder ${notice.version}` : `Updated to FreeAgentCoder ${notice.version}` }),
+            iconButton('close', 'Dismiss', () => send({ type: 'updateAction', action: 'dismiss' })),
+        ),
+        h('p', { class: 'update-text', text: notice.text }),
+        h(
+            'div',
+            { class: 'update-actions' },
+            available ? button('Update', 'primary small', () => send({ type: 'updateAction', action: 'update' }), 'refresh') : null,
+            button(available ? 'What’s new' : 'See all changes', 'secondary small', () => send({ type: 'updateAction', action: 'notes' })),
+        ),
+    );
+    updateBox.hidden = false;
+}
+
 /** On the home screen: the servers still running, so a person sees them before starting something new. */
 function runningCard(): HTMLElement | null {
     return servers.length
@@ -164,7 +197,7 @@ const foot = h('div', { class: 'composer-foot' });
 const toast = h('div', { class: 'toast', hidden: true, attrs: { role: 'status' } });
 
 const settingsPanel = new SettingsPanel({ close: closeSettings, toast: showToast });
-app.append(h('div', { class: 'chat' }, header, runningPanel, banner, scroller, h('div', { class: 'composer-wrap' }, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
+app.append(h('div', { class: 'chat' }, header, updateBox, runningPanel, banner, scroller, h('div', { class: 'composer-wrap' }, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
 
 function openSettings(section?: SettingsSection): void {
     closeMenu();
@@ -933,6 +966,9 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
         case 'settings':
             settings = message.settings;
             applySettings();
+            break;
+        case 'update':
+            renderUpdate(message.notice);
             break;
         case 'servers':
             servers = message.servers;

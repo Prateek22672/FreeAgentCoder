@@ -41,7 +41,7 @@ import { PDF_READER_MODEL, PDF_READER_MODELS, planVisionRoute } from './agent/vi
 import { attachmentViews, prepareAttachments, type AttachmentReaders } from './attachments/prepare';
 import { readImagesLocally } from './attachments/ocr';
 import { SITE_URL, TRIAL_PROVIDER } from './shared/site';
-import { showWhatsNew, tellIfOutdated } from './updates';
+import { availableCard, DISMISSED, EXTENSION_ID, installedCard, PENDING, showWhatsNew, tellIfOutdated } from './updates';
 import { Telemetry } from './telemetry/telemetry';
 import { enabledSpecialists, RemoteConfig } from './agent/remoteConfig';
 import { chooseSpecialist, specialistById, specialistSection } from './agent/specialists';
@@ -53,7 +53,7 @@ import { ErrorLog, redact } from './logs/errorLog';
 import { lessonsBlock, MemoryStore, type Lesson } from './memory/memoryStore';
 import { featureViews, isFeatureId, loadFeatures, saveFeatures, type Features } from './settings/features';
 import { compactNumber, errorMessage, formatDuration } from './shared/format';
-import { AUTO_MODEL, type AttachmentInput, type ServerView, type FromWebview, type HealthEntry, type HealthStatus, type HealthView, type HistoryMode, type KeySource, type KeyStatus, type KeyView, type LearningView, type LessonView, type OverviewView, type PermissionMode, type ProjectStatus, type PromptsLeft, type RoleHealth, type RouteView, type SettingsView, type Tier, type ToWebview, type PlansView } from './shared/protocol';
+import { AUTO_MODEL, type AttachmentInput, type ServerView, type UpdateView, type FromWebview, type HealthEntry, type HealthStatus, type HealthView, type HistoryMode, type KeySource, type KeyStatus, type KeyView, type LearningView, type LessonView, type OverviewView, type PermissionMode, type ProjectStatus, type PromptsLeft, type RoleHealth, type RouteView, type SettingsView, type Tier, type ToWebview, type PlansView } from './shared/protocol';
 import { adviseKeys, estimatePromptsLeft, providerCapacity } from './usage/advisor';
 import { capacityMessage, capacityRisk, estimateSavings, isDailyLimit, requestsNeeded, type TaskShape } from './usage/forecast';
 import { PagePreviews } from './preview/pages';
@@ -231,7 +231,10 @@ export class Controller implements vscode.Disposable {
         this.features = loadFeatures(context.globalState);
         this.remoteConfig = new RemoteConfig(context);
         showWhatsNew(context);
-        this.remoteConfig.refresh((latest) => tellIfOutdated(context, latest));
+        this.remoteConfig.refresh((latest) => {
+            tellIfOutdated(context, latest);
+            this.postUpdate();
+        });
         this.telemetry = new Telemetry(context, () => {
             const keys = this.keys.list();
             return { count: keys.length, providers: keys.map((key) => key.provider) };
@@ -357,6 +360,7 @@ export class Controller implements vscode.Disposable {
             case 'ready': {
                 void this.maybeWelcome();
                 this.watchServers();
+                this.postUpdate();
                 // Snapshot synchronously so live events can't be replayed twice.
                 const replay = [...this.transcript];
                 for (const event of replay) {
@@ -530,6 +534,26 @@ export class Controller implements vscode.Disposable {
             case 'copy':
                 await vscode.env.clipboard.writeText(message.text);
                 return;
+            case 'updateAction': {
+                const card = this.updateCard();
+                if (!card) {
+                    return;
+                }
+                if (message.action === 'update') {
+                    // The extension's page, where Update is one click (VS Code also updates by itself unless that is off).
+                    await vscode.commands.executeCommand('workbench.extensions.action.showExtensionsWithIds', [EXTENSION_ID]);
+                } else if (message.action === 'notes') {
+                    if (card.kind === 'installed') {
+                        await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(this.context.extensionUri, 'CHANGELOG.md'));
+                    } else {
+                        await vscode.env.openExternal(vscode.Uri.parse(`https://marketplace.visualstudio.com/items/${EXTENSION_ID}/changelog`));
+                    }
+                } else {
+                    await this.context.globalState.update(DISMISSED, `${card.kind}:${card.version}`);
+                    this.postUpdate();
+                }
+                return;
+            }
             case 'openServer':
                 // Only an address the list itself showed: a local dev server.
                 if (/^http:\/\/localhost:\d{2,5}\/$/.test(message.url)) {
@@ -1197,6 +1221,20 @@ export class Controller implements vscode.Disposable {
         await mkdir(path.dirname(job.resultFile), { recursive: true });
         await writeFile(job.resultFile, JSON.stringify(result, null, 2), 'utf8');
         await vscode.commands.executeCommand('workbench.action.closeWindow');
+    }
+
+    /** The card at the top of the panel: a newer version first, else the one just installed. */
+    private updateCard(): UpdateView | undefined {
+        const current = String(this.context.extension.packageJSON.version ?? '');
+        const dismissed = this.context.globalState.get<string>(DISMISSED);
+        return (
+            availableCard(this.remoteConfig.latest, current, dismissed) ??
+            installedCard(this.context.globalState.get<{ version: string; at: number }>(PENDING), current, dismissed, Date.now())
+        );
+    }
+
+    private postUpdate(): void {
+        this.sink?.post({ type: 'update', notice: this.updateCard() ?? null });
     }
 
     /** Keeps the panel's list of running servers current: now, every 10 seconds, and after each task. */

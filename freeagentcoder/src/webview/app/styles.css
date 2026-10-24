@@ -184,6 +184,12 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .md li.task-item { margin-left: -18px; list-style: none; }
 .task { display: inline-block; width: 18px; color: var(--muted); }
 .task.done { color: var(--ok); }
+/* A newer version is out, or this one was just installed. */
+.update-card { margin: 8px 10px 0; padding: 9px 10px 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, var(--vscode-sideBar-background, var(--bg))); }
+.update-head { display: flex; align-items: center; gap: 8px; color: var(--accent); }
+.update-title { flex: 1; min-width: 0; font-weight: 600; color: var(--fg); }
+.update-text { margin: 4px 0 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.update-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Servers running on this computer: a green button in the header, a list under it, and a card on the home screen. */
 .running-pill { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; margin-right: 6px; padding: 2px 9px; border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--fg); font-size: 11px; cursor: pointer; }
 .running-pill:hover { background: color-mix(in srgb, var(--ok) 24%, transparent); }

@@ -1,17 +1,24 @@
 import * as vscode from 'vscode';
+import type { UpdateView } from './shared/protocol';
 
 /**
- * Two small, one-time notices, so people know what they have:
- *  - after an update, what is new in it (once per version);
- *  - when a newer version is out, that it is (once per version), with a
- *    button to update.
- * Neither appears on a fresh install, which has its own Get started guide.
+ * So people know what they have:
+ *  - after an update, what is new in it;
+ *  - when a newer version is out, that it is, with a button to update.
+ * Each is a card at the top of the panel until it is dismissed (the one after an
+ * update for a week at most), and a notification once, for when the panel is
+ * closed. Neither appears on a fresh install, which has its own Get started guide.
  */
 
 const SEEN = 'freeagentcoder.lastVersion';
 const INSTALLED = 'freeagentcoder.installedAt';
 const TOLD_LATEST = 'freeagentcoder.toldLatest';
-const EXTENSION_ID = 'PrateekKoratala.freeagentcoder';
+export const EXTENSION_ID = 'PrateekKoratala.freeagentcoder';
+/** The version just installed, kept so its card stays on the panel until dismissed. */
+export const PENDING = 'freeagentcoder.updateNotice';
+/** The card dismissed last: "available:0.6.6" or "installed:0.6.5". */
+export const DISMISSED = 'freeagentcoder.updateDismissed';
+const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 /** One line per release, in plain words. Only the current version's is shown. */
 const WHATS_NEW: Record<string, string> = {
@@ -79,6 +86,24 @@ export function isNewer(a: string, b: string): boolean {
     return false;
 }
 
+/** The card for the version just installed: its own what's new, for a week or until dismissed. */
+export function installedCard(stored: { version: string; at: number } | undefined, current: string, dismissed: string | undefined, now: number): UpdateView | undefined {
+    const note = WHATS_NEW[current];
+    if (!stored || stored.version !== current || !note || dismissed === `installed:${current}` || now - stored.at > WEEK) {
+        return undefined;
+    }
+    const text = note.replace(/^FreeAgentCoder [\d.]+: /, '');
+    return { kind: 'installed', version: current, current, text: text.charAt(0).toUpperCase() + text.slice(1) };
+}
+
+/** The card for a newer version on the Marketplace, until it is installed or dismissed. */
+export function availableCard(latest: string | undefined, current: string, dismissed: string | undefined): UpdateView | undefined {
+    if (!latest || !/^\d+\.\d+\.\d+$/.test(latest) || !isNewer(latest, current) || dismissed === `available:${latest}`) {
+        return undefined;
+    }
+    return { kind: 'available', version: latest, current, text: `It fixes issues and makes tasks faster and steadier. You have ${current}.` };
+}
+
 export function showWhatsNew(context: vscode.ExtensionContext): void {
     const current = String(context.extension.packageJSON.version ?? '');
     const previous = context.globalState.get<string>(SEEN);
@@ -86,6 +111,7 @@ export function showWhatsNew(context: vscode.ExtensionContext): void {
     if (!previous || previous === current || !WHATS_NEW[current]) {
         return;
     }
+    void context.globalState.update(PENDING, { version: current, at: Date.now() });
     void vscode.window.showInformationMessage(WHATS_NEW[current]!, 'See what’s new').then((choice) => {
         if (choice) {
             void vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, 'CHANGELOG.md'));
