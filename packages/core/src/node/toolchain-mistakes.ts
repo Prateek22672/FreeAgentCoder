@@ -52,6 +52,31 @@ const USE_CREATE_PROJECT =
  */
 const MADE_UP_LOGIN = /--token[=\s]+["']?(?:test|fake|dummy|demo|x{3,}|placeholder|your[_-]?token|token|abc123|123456)["']?(?=\s|$)|\becho\s+["']?[\w.+-]+@(?:test|example|email)\.(?:com|org)["']?\s*\|/i;
 
+/**
+ * Every Node.js program on the computer stopped at once. A task ran `taskkill //F //IM node.exe` five times to free a
+ * port and a database file its own server held: each also ended the person's other servers, editor tools and an AI
+ * assistant's session, and the person approved it each time without knowing that.
+ */
+const NODE_NAME = String.raw`(?:node|nodejs|npm|npx|tsx|vite|nodemon)(?:\.exe)?`;
+/** The name as a whole argument: `pkill -f "vite --port 5173"` names one server and is let through. */
+const ALL_OF = String.raw`(?:"${NODE_NAME}"|'${NODE_NAME}'|${NODE_NAME})(?=[\s;&|]|$)`;
+const KILL_ALL = new RegExp(
+  [
+    String.raw`\btaskkill\b[^\n;&|]*?[/-]{1,2}im\s+${ALL_OF}`,
+    String.raw`\b(?:killall|pkill)\b(?:\s+-[\w-]+)*\s+${ALL_OF}`,
+    String.raw`\b(?:stop-process|spps|kill)\b[^\n;&|]*?-name\s+${ALL_OF}`,
+    String.raw`\bget-process\s+(?:-name\s+)?${ALL_OF}\s*\|\s*(?:stop-process|spps|kill)\b`,
+    String.raw`\bwmic\s+process\s+where\s+["']?name\s*=\s*['"]?node\.exe['"]?[^\n]*\bdelete\b`,
+  ].join('|'),
+  'i',
+);
+
+export function killAllMistake(command: string): string | undefined {
+  return KILL_ALL.test(command)
+    ? 'Not run: that stops every Node.js program on this computer, not only this project\'s: the user\'s other servers, editor tools and assistants go with it. Stop what this task started with the process tool (action "stop" and the id it gave, such as p1); a dev server started again frees its own old port first, so nothing else is needed. A file that is "busy" or locked (a SQLite database) is held by this project\'s own server: stop that server with the process tool, then try again. If another program holds a port, tell the user which one (netstat -ano | findstr :5173 gives its PID) and ask before stopping it.'
+    : undefined;
+}
+
 export function loginMistake(command: string): string | undefined {
   return MADE_UP_LOGIN.test(command)
     ? 'Not run: that is a made-up credential, and only the user can log in. Ask them to run the login once in the terminal (for Vercel: npx vercel login, which opens the browser), then deploy again. Do not try another host instead.'

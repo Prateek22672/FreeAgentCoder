@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { DIRECTIONS, KIT_STATIC, KIT_TSX, kitApi, LOOKS, portfolioStarter, PORTFOLIO_NEXT, staticKitApi, TSX_KIT } from '../design';
+import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { truncateMiddle } from '../util/text';
 import { execShell, type ShellInfo } from './shell';
@@ -454,7 +455,8 @@ export const notFound: RequestHandler = (req, _res, next) => {
 /** The one place errors become answers: { error } with the right status, and never a stack trace in production. */
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof ZodError) {
-    res.status(400).json({ error: 'Invalid request', issues: err.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })) });
+    // The first problem as the message a form can show ("Use at least 8 characters"), and all of them for the code.
+    res.status(400).json({ error: err.issues[0]?.message ?? 'Invalid request', issues: err.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })) });
     return;
   }
   if (err instanceof HttpError) {
@@ -499,6 +501,7 @@ import helmet from 'helmet';
 import path from 'node:path';
 import { config } from './config.js';
 import { errorHandler, notFound } from './middleware/errors.js';
+import { auth } from './routes/auth.js';
 import { health } from './routes/health.js';
 
 /** The HTTP app: security headers, JSON bodies, the /api routes, then the client in production, and the one error handler. */
@@ -509,6 +512,7 @@ export function createApp() {
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api/health', health);
+  app.use('/api/auth', auth);
   // Each resource gets its router in src/routes/, mounted here: app.use('/api/tasks', tasks).
   app.use('/api', notFound);
 
@@ -543,7 +547,12 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 # Empty in development: a MongoDB of its own is started. Set it to a MongoDB Atlas or local address to keep data.
 MONGODB_URI=
 CLIENT_ORIGIN=http://localhost:5173
+# Signs the sign-in cookie. Required in production: 32 or more random characters.
+SESSION_SECRET=
+# Turns on "Sign in with Google": a Web OAuth client ID from Google Cloud Console.
+GOOGLE_CLIENT_ID=
 `,
+  ...AUTH_SERVER_FILES,
 };
 
 const ROOT_PACKAGE = (name: string) =>
@@ -739,9 +748,10 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
   await put(`${client}index.html`, INDEX_HTML(name, description));
   await put(`${client}public/favicon.svg`, FAVICON(name));
   await put(`${client}src/index.css`, INDEX_CSS);
-  await put(`${client}src/main.tsx`, MAIN_TSX);
-  await put(`${client}src/router.tsx`, ROUTER_TSX);
-  await put(`${client}src/components/Layout.tsx`, LAYOUT_TSX);
+  // A full-stack app comes with sign-in: its entry, routes and header know who is signed in.
+  await put(`${client}src/main.tsx`, fullstack ? AUTH_MAIN_TSX : MAIN_TSX);
+  await put(`${client}src/router.tsx`, fullstack ? AUTH_ROUTER_TSX : ROUTER_TSX);
+  await put(`${client}src/components/Layout.tsx`, fullstack ? AUTH_LAYOUT_TSX : LAYOUT_TSX);
   await put(`${client}src/data/site.ts`, SITE_TS(name, description));
   await put(`${client}src/pages/Home.tsx`, HOME_TSX(fullstack));
   await put(`${client}src/pages/NotFound.tsx`, NOT_FOUND_TSX);
@@ -754,6 +764,7 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
   }
   if (fullstack) {
     await put('client/src/lib/api.ts', API_TS);
+    for (const [relative, content] of Object.entries(AUTH_CLIENT_FILES)) await put(`client/${relative}`, content);
     await put('package.json', ROOT_PACKAGE(packageName(name)));
     await mergeLines(path.join(dir, '.gitignore'), ROOT_GITIGNORE);
     written.push('.gitignore');
@@ -796,7 +807,8 @@ export function nextSteps(kind: ProjectKind, folder: string): string {
         `Ready in ${folder}: client/ (Vite + React + TypeScript, Tailwind CSS 4, React Router; /api is proxied to the server) and server/ (Express + TypeScript + zod + Mongoose). The root "npm run dev" starts both.`,
         `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has validateBody(schema), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading.`,
         `Client: ${cd}client/src/lib/api.ts calls the API (api('/tasks'), api('/tasks', { json: body })), pages in client/src/pages/ with routes in client/src/router.tsx; Home shows whether the API and database answer.`,
-        `Then: npm run typecheck in server/, npm run build in client/, start the root npm run dev with background=true, fetch_url http://localhost:4000/api/health, create a record through the API and read it back, and check the client with check_page.`,
+        AUTH_NEXT,
+        `Then: npm run typecheck in server/, npm run build in client/, start the root npm run dev with background=true, fetch_url http://localhost:4000/api/health, create a record through the API with curl -X POST (fetch_url only sends GET) and read it back, and check the client with check_page.`,
         '',
         DESIGN_STEP.replace(/src\//g, 'client/src/').replace('index.html', 'client/index.html'),
         kitApi(TSX_KIT).replace(/src\/kit/g, 'client/src/kit').replace(/src\/(main|index)/g, 'client/src/$1'),

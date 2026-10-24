@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { brokenImports } from '@agentic/core';
 import { LocalWorkspace } from '@agentic/core/node';
 import { inventedFacts, siteSources } from '../../agent/facts';
+import { SIGN_IN_ROUTES, SIGN_UP_ROUTES } from '../../agent/signInCheck';
 import { findBrowser, OBSERVER_SHIM, PHONE, phoneUrl } from '../../preview/checkPage';
 import { PagePreviews, pageProblem, previewLocation } from '../../preview/pages';
 import { startStaticServer } from '../../preview/staticServer';
@@ -298,8 +299,8 @@ async function screenshot(browser: string, url: string, size: { width: number; h
     }
 }
 
-const SIGN_UP = ['/api/auth/register', '/api/auth/signup', '/api/auth/sign-up', '/api/users/register', '/api/users/signup', '/api/register', '/api/signup'];
-const SIGN_IN = ['/api/auth/login', '/api/auth/signin', '/api/auth/sign-in', '/api/users/login', '/api/users/signin', '/api/login', '/api/signin'];
+const SIGN_UP = SIGN_UP_ROUTES;
+const SIGN_IN = SIGN_IN_ROUTES;
 
 /** Starts the API as a person would, then checks its health, signs up a new account and signs in with it. */
 async function apiCheck(root: string, start: string): Promise<Omit<CheckOutcome, 'label'>> {

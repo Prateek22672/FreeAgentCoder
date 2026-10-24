@@ -75,7 +75,18 @@ export const fetchUrlTool: Tool<Args> = {
           return toolError(`Could not fetch ${url.href}: ${(err as Error).message}`);
         }
         const type = res.headers.get('content-type') ?? '';
-        if (!res.ok) return toolError(`${url.href} returned HTTP ${res.status} ${res.statusText}.`);
+        if (!res.ok) {
+          // A local API's 404 to a GET was read as "the login route is missing": a task spent 1M tokens on a route that
+          // only takes POST. Its own words ("Cannot GET /api/auth/login") and what to send instead say otherwise.
+          const local = /^(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/i.test(url.hostname);
+          if (!local) return toolError(`${url.href} returned HTTP ${res.status} ${res.statusText}.`);
+          const said = (await res.text().catch(() => '')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+          const getOnly =
+            res.status === 404 || res.status === 405
+              ? ` fetch_url only sends GET, and a route that takes POST (sign-in, sign-up, create) answers ${res.status} to a GET, so this does not show the route is missing. Send the real request with run_command: curl -s -X POST ${url.href} -H "Content-Type: application/json" -d '{...}'.`
+              : '';
+          return toolError(`${url.href} returned HTTP ${res.status} ${res.statusText}${said ? ` ("${said}")` : ''}.${getOnly}`);
+        }
         if (/image|video|audio|octet-stream|pdf|zip/.test(type)) {
           return toolError(`${url.href} is not a text page (${type}).`);
         }

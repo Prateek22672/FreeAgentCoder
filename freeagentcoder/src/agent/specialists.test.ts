@@ -27,7 +27,14 @@ describe('choosing the method for a task', () => {
 
     it('recognises building something new', () => {
         expect(pick('Build a Stripe checkout for the pricing page')).toBe('build');
-        expect(pick('add Google sign up')).toBe('build');
+    });
+
+    it('gives sign-in its own method: the whole flow, tested both ways', () => {
+        expect(pick('add Google sign up')).toBe('auth');
+        expect(pick('Build a full-stack notes app with sign-up, sign-in and a database')).toBe('auth');
+        // Broken sign-in is a bug first, and restructuring auth code is a refactor.
+        expect(pick('the login is broken after the update')).toBe('fix');
+        expect(pick('Refactor the auth module into smaller files')).toBe('refactor');
     });
 
     it('treats plain questions as explaining, and changes nothing', () => {

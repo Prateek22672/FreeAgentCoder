@@ -102,6 +102,19 @@ export interface UsageView {
     days: UsageDay[];
 }
 
+/** A dev server running on this computer, for the panel's list of running servers. */
+export interface ServerView {
+    port: number;
+    url: string;
+    pid: number;
+    /** The project folder it serves, e.g. "new2 · client". */
+    project: string;
+    /** What runs it: Vite, Next.js, Node (tsx). */
+    tool: string;
+    /** Started by FreeAgentCoder. */
+    ours: boolean;
+}
+
 export interface SettingsView {
     /** The welcome screen's suggestions, for this folder and this person. */
     welcome?: { heading: string; items: WelcomeSuggestion[] };
@@ -471,6 +484,7 @@ export type ToWebview =
     | { type: 'bonus'; ok: boolean; tokens: number; reason?: string }
     | { type: 'bonusOffer'; tokens: number }
     | { type: 'crocs' }
+    | { type: 'servers'; servers: ServerView[] }
     | { type: 'logs'; entries: LogEntry[]; stats: LogStats }
     | { type: 'usage'; sessionTokens: number; contextTokens: number; contextLimit: number }
     | { type: 'reset' }
@@ -494,6 +508,10 @@ export type FromWebview =
     | { type: 'stop' }
     | { type: 'continue' }
     | { type: 'newChat' }
+    | { type: 'copyChat' }
+    | { type: 'openServer'; url: string }
+    | { type: 'stopServer'; pid: number }
+    | { type: 'refreshServers' }
     | { type: 'approve'; id: string; allow: boolean; remember?: boolean; feedback?: string }
     | { type: 'setMode'; mode: PermissionMode }
     | { type: 'setModel'; model: string }

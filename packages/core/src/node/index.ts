@@ -19,7 +19,7 @@ import { detectShell, processTool, ProcessRegistry, runCommandTool, type ShellIn
 export { LocalWorkspace } from './local-workspace';
 export { detectShell, execShell, killTree, ProcessRegistry, runCommandTool, processTool, type ExecResult, type ShellInfo } from './shell';
 export { createProjectTool, type ProjectKind } from './scaffold';
-export { expectedPort, knownServers, type ServerRecord } from './servers';
+export { devServers, expectedPort, knownServers, listeners, stopPid, type Listener, type ServerRecord } from './servers';
 export { fetchUrlTool, htmlToText } from './fetch-url';
 export { libraryDocsTool } from './library-docs';
 export { findImageTool, useImageSearch, type ImageCandidate, type ImageSearch } from './find-image';

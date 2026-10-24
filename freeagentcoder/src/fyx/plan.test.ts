@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planFyx, type FyxContext } from './plan';
+import { asksWhatIsRunning, planFyx, wantsChatExport, type FyxContext } from './plan';
 import { FyxProvider } from './provider';
 
 const win: FyxContext = {
@@ -24,7 +24,7 @@ describe('planFyx: messages that are not chores', () => {
 });
 
 describe('planFyx: zipping', () => {
-    const PRIVATE = '--exclude=".freeagentcoder" --exclude=".env" --exclude=".env.local" --exclude=".env.*.local" --exclude=".env.production" --exclude="*.zip"';
+    const PRIVATE = '--exclude=".freeagentcoder" --exclude=".env" --exclude=".env.local" --exclude=".env.*.local" --exclude=".env.production" --exclude="*.zip" --exclude="cookies*.txt"';
     const HEAVY_OUT = '--exclude="node_modules" --exclude=".git" --exclude=".venv" --exclude="venv" --exclude="__pycache__" --exclude=".next" --exclude=".turbo"';
 
     it('zips the folder the request names, under the name it asks for, leaving out rebuildable folders and secrets', () => {
@@ -245,5 +245,52 @@ describe('planFyx: questions are not chores', () => {
         expect(planFyx('is it running locally?', win)).toBeUndefined();
         expect(planFyx('done?', win)).toBeUndefined();
         expect(planFyx('run the website locally', win)?.kind).toBe('run-dev');
+    });
+});
+
+describe('planFyx: one-word questions about the running app', () => {
+    it('answers "links?" with the address, with no model (it cost 33K tokens and was sent back twice)', () => {
+        const serving = { ...win, serving: 'http://localhost:5173/' };
+        for (const prompt of ['links?', 'link', 'the link?', 'url?', 'link pls', 'where is it running?', 'which port?']) {
+            expect(planFyx(prompt, serving), prompt).toMatchObject({ kind: 'open', steps: [], open: true });
+        }
+        expect(planFyx('links?', win)).toMatchObject({ kind: 'run-dev', open: true });
+        // A message about links in the app is work for the model.
+        expect(planFyx('the links in the footer are broken', serving)).toBeUndefined();
+    });
+});
+
+describe('planFyx: this chat as a file', () => {
+    const ready = { ...win, chatExport: { file: 'chat-history.txt', turns: 10 } };
+
+    it('saves the whole chat the editor already wrote, for the ways people ask', () => {
+        for (const prompt of ['give this hole chat history into a .txt', 'export the chat', 'save this conversation as a text file', 'can you put the whole chat into a txt file', 'download the chat transcript']) {
+            expect(planFyx(prompt, ready), prompt).toMatchObject({ kind: 'chat-export', steps: [] });
+        }
+        expect(planFyx('give this hole chat history into a .txt', ready)?.done).toContain('chat-history.txt in this folder: 10 requests, with every reply and step');
+    });
+
+    it('knows the format asked for, and leaves other requests about chat alone', () => {
+        expect(wantsChatExport('give this hole chat history into a .txt')).toBe('txt');
+        expect(wantsChatExport('export the conversation as markdown')).toBe('md');
+        expect(wantsChatExport('save the chat')).toBeUndefined();
+        expect(wantsChatExport('build a chat app and save messages to a file')).toBeUndefined();
+        expect(wantsChatExport('add a chat page to the site')).toBeUndefined();
+        // Nothing written yet (an empty chat): no plan.
+        expect(planFyx('export the chat', win)).toBeUndefined();
+    });
+});
+
+describe('planFyx: what is running', () => {
+    const running = { ...win, running: [{ url: 'http://localhost:5173/', project: 'new2 · client', tool: 'Vite' }, { url: 'http://localhost:4000/', project: 'new2 · server', tool: 'Node (tsx)' }] };
+
+    it('lists the running servers with their links, with no model', () => {
+        for (const prompt of ["what's running?", 'show running ports', 'which servers are running', 'running links', 'what is running on my computer', 'list the running servers and their links', 'current ports?']) {
+            expect(planFyx(prompt, running), prompt).toMatchObject({ kind: 'running', steps: [] });
+        }
+        expect(planFyx("what's running?", running)?.done).toContain('- http://localhost:5173/ · new2 · client (Vite)');
+        expect(planFyx("what's running?", { ...win, running: [] })?.done).toBe('No dev server is running on this computer.');
+        expect(asksWhatIsRunning('which ports are open')).toBe(true);
+        expect(asksWhatIsRunning('make the running man animation smoother')).toBe(false);
     });
 });

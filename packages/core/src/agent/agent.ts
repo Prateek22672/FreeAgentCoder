@@ -99,7 +99,16 @@ export interface RunOptions {
   system?: string;
   /** Resend only this many earlier exchanges (user requests and what followed) this turn. Default: all. */
   history?: number;
+  /**
+   * When the task passes its time estimate (ms since the epoch): once, the agent is told to finish what works and
+   * report what is left, instead of starting over. Commands that are running are not cut short.
+   */
+  timeCheckAt?: number;
 }
+
+/** Said once when a task passes its time estimate. */
+export const TIME_CHECK =
+  'Time check: this task has run past its estimate. Do not start anything new, and do not retry an approach that has already failed. Finish the change in progress, run the one check that proves it works, then end with what works, what is left, and exactly what blocks it (a missing credential, a decision only the user can make, or an error you could not fix and what you tried).';
 
 export type AgentEvent =
   | { type: 'model'; ref: string; step: number }
@@ -333,7 +342,7 @@ export class Agent {
         }
       }
       if (options.knownFiles?.length) await this.trustFiles(options.knownFiles);
-      yield* this.loop(input, options.signal ?? new AbortController().signal, options.images);
+      yield* this.loop(input, options.signal ?? new AbortController().signal, options.images, options.timeCheckAt);
     } finally {
       this.running = false;
       this.turnSchemas = this.schemas;
@@ -343,7 +352,7 @@ export class Agent {
     }
   }
 
-  private async *loop(input: string, signal: AbortSignal, images?: ImagePart[]): AsyncGenerator<AgentEvent> {
+  private async *loop(input: string, signal: AbortSignal, images?: ImagePart[], timeCheckAt?: number): AsyncGenerator<AgentEvent> {
     this.checkpoints.beginTurn();
     const request: UserMessage = { role: 'user', content: input };
     if (images?.length) request.images = images.map(normalizeImage);
@@ -364,6 +373,7 @@ export class Agent {
     let overBudget = false;
     /** The last step that changed a file or ran a command successfully. */
     let lastProgress = 0;
+    let timeChecked = false;
 
     for (let step = 1; ; step++) {
       if (step > maxSteps) {
@@ -388,6 +398,11 @@ export class Agent {
           yield { type: 'done', reason: 'budget', steps: step - 1 };
           return;
         }
+      }
+      if (timeCheckAt !== undefined && !timeChecked && step > 1 && Date.now() >= timeCheckAt) {
+        timeChecked = true;
+        this.messages.push({ role: 'user', content: TIME_CHECK, synthetic: true });
+        yield { type: 'notice', message: 'This task has run past its time estimate, so the agent was told to finish what works and say what is left.' };
       }
       if (yield* this.manageContext(signal)) {
         // Summarized, and still at the limit: nothing more can be dropped.

@@ -2,7 +2,7 @@ import './styles.css';
 import { mentionAtCaret } from '../../agent/mentions';
 import { compactNumber } from '../../shared/format';
 import { PICKER_ACCEPT } from '../../shared/formats';
-import type { AttachmentInput, PermissionMode, SettingsSection, SettingsView, ToWebview } from '../../shared/protocol';
+import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, SettingsView, ToWebview } from '../../shared/protocol';
 import type { WelcomeSuggestion } from '../../welcome/suggest';
 import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
 import { bonusClaimed, openWelcome } from './welcome';
@@ -53,10 +53,73 @@ const header = h(
         'div',
         { class: 'header-actions' },
         iconButton('plus', 'New chat', () => send({ type: 'newChat' })),
+        iconButton('copy', 'Copy the whole chat as text', () => send({ type: 'copyChat' })),
         iconButton('history', 'Chat history', () => openSettings('history')),
         iconButton('gear', 'Settings', () => openSettings()),
     ),
 );
+/**
+ * The dev servers running on this computer, always in sight: a green button in the header with how many, and a list
+ * under it (and on the home screen) with each address, its project, and Open and Stop. Two servers from an old test
+ * held 5173 and 4000 with nothing anywhere to say so.
+ */
+let servers: ServerView[] = [];
+const runningLabel = h('span', { text: '' });
+const runningButton = h('button', { class: 'running-pill', hidden: true, attrs: { type: 'button', 'aria-expanded': 'false' } }, h('span', { class: 'running-dot', attrs: { 'aria-hidden': 'true' } }), runningLabel);
+const runningPanel = h('div', { class: 'running-panel', hidden: true, attrs: { role: 'region', 'aria-label': 'Running servers' } });
+header.insertBefore(runningButton, header.querySelector('.header-actions'));
+
+function serverList(list: ServerView[]): HTMLElement {
+    return h(
+        'ul',
+        { class: 'server-list' },
+        ...list.map((server) =>
+            h(
+                'li',
+                { class: 'server-row' },
+                h('span', { class: 'running-dot', attrs: { 'aria-hidden': 'true' } }),
+                h('div', { class: 'server-main' }, h('span', { class: 'server-url', text: server.url.replace(/^http:\/\//, '').replace(/\/$/, '') }), h('span', { class: 'server-meta', text: `${server.project} · ${server.tool}${server.ours ? '' : ' · started outside FreeAgentCoder'}` })),
+                button('Open', 'secondary small', () => send({ type: 'openServer', url: server.url }), 'external', `Open ${server.url}`),
+                button('Stop', 'secondary small danger', () => send({ type: 'stopServer', pid: server.pid }), 'stop', `Stop the server on port ${server.port}`),
+            ),
+        ),
+    );
+}
+
+function renderRunning(): void {
+    runningButton.hidden = !servers.length;
+    runningLabel.textContent = `${servers.length} running`;
+    runningButton.title = servers.map((s) => `${s.url} · ${s.project}`).join('\n');
+    if (!servers.length) {
+        runningPanel.hidden = true;
+        runningButton.setAttribute('aria-expanded', 'false');
+    }
+    if (!runningPanel.hidden) {
+        fill(runningPanel, h('div', { class: 'running-head' }, h('span', { text: 'Running on this computer' }), button('Refresh', 'link-button', () => send({ type: 'refreshServers' }))), serverList(servers));
+    }
+}
+
+runningButton.addEventListener('click', () => {
+    runningPanel.hidden = !runningPanel.hidden;
+    runningButton.setAttribute('aria-expanded', String(!runningPanel.hidden));
+    renderRunning();
+    if (!runningPanel.hidden) {
+        send({ type: 'refreshServers' });
+    }
+});
+
+/** On the home screen: the servers still running, so a person sees them before starting something new. */
+function runningCard(): HTMLElement | null {
+    return servers.length
+        ? h(
+              'div',
+              { class: 'card running-card' },
+              h('div', { class: 'card-head' }, h('span', { class: 'running-dot', attrs: { 'aria-hidden': 'true' } }), h('span', { class: 'card-title', text: `Running now: ${servers.length} server${servers.length === 1 ? '' : 's'}` })),
+              serverList(servers),
+          )
+        : null;
+}
+
 const banner = h('button', { class: 'banner', hidden: true, attrs: { type: 'button' } });
 banner.addEventListener('click', () => openSettings(settings?.usableKeys ? 'usage' : 'keys'));
 
@@ -102,7 +165,7 @@ const foot = h('div', { class: 'composer-foot' });
 const toast = h('div', { class: 'toast', hidden: true, attrs: { role: 'status' } });
 
 const settingsPanel = new SettingsPanel({ close: closeSettings, toast: showToast });
-app.append(h('div', { class: 'chat' }, header, banner, scroller, h('div', { class: 'composer-wrap' }, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
+app.append(h('div', { class: 'chat' }, header, runningPanel, banner, scroller, h('div', { class: 'composer-wrap' }, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
 
 function openSettings(section?: SettingsSection): void {
     closeMenu();
@@ -146,6 +209,7 @@ function renderWelcome(): void {
         h('p', { class: 'welcome-sub', text: 'Plans, writes, runs and verifies code in your project using free AI models.' }),
         crocsLine(),
         bonusChip(),
+        hasWorkspace ? runningCard() : null,
         !hasWorkspace
             ? h(
                   'div',
@@ -716,6 +780,43 @@ input.addEventListener('input', () => {
     sendButton.disabled = !running && !input.value.trim() && !attachments.length;
 });
 
+/**
+ * Ctrl+A and Ctrl+C for the conversation. After a task the cursor is back in the message box, where Ctrl+A selected
+ * only the empty box, so "select all, copy" of a chat copied nothing. In the empty box, or anywhere outside a text
+ * field, Ctrl+A now selects the conversation; Ctrl+C copies a selection in it through VS Code's clipboard.
+ */
+function selectConversation(): void {
+    const range = document.createRange();
+    range.selectNodeContents(list);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+}
+
+document.addEventListener(
+    'keydown',
+    (event) => {
+        if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) {
+            return;
+        }
+        const key = event.key.toLowerCase();
+        const active = document.activeElement;
+        const field = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement;
+        if (key === 'a' && (!field || (active === input && !input.value)) && list.childElementCount) {
+            event.preventDefault();
+            input.blur();
+            selectConversation();
+        } else if (key === 'c' && !field) {
+            const selection = window.getSelection();
+            const text = selection?.toString() ?? '';
+            if (text && selection?.anchorNode && list.contains(selection.anchorNode)) {
+                send({ type: 'copy', text });
+            }
+        }
+    },
+    true,
+);
+
 input.addEventListener('keydown', (event) => {
     if (mentionKey(event)) {
         return;
@@ -817,6 +918,13 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
         case 'settings':
             settings = message.settings;
             applySettings();
+            break;
+        case 'servers':
+            servers = message.servers;
+            renderRunning();
+            if (!welcome.hidden) {
+                renderWelcome();
+            }
             break;
         case 'usage':
             usage = { sessionTokens: message.sessionTokens, contextTokens: message.contextTokens, contextLimit: message.contextLimit };

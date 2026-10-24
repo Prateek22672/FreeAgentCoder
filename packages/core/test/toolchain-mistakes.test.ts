@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loginMistake, scaffoldMistake, toolchainMistake } from '../src/node/toolchain-mistakes';
+import { killAllMistake, loginMistake, scaffoldMistake, toolchainMistake } from '../src/node/toolchain-mistakes';
 
 function project(tailwind?: string): string {
     const root = mkdtempSync(path.join(tmpdir(), 'fac-tw-'));
@@ -74,4 +74,29 @@ describe('a login answered with something made up', () => {
         expect(loginMistake('npx vercel deploy --prod --yes')).toBeUndefined();
         expect(loginMistake('npx vercel --token=$VERCEL_TOKEN --prod')).toBeUndefined();
     });
+});
+
+describe('stopping every Node.js program on the computer', () => {
+  it('refuses the commands a real task ran to free a port or a locked database, and says what to do instead', () => {
+    for (const command of [
+      'taskkill //F //IM node.exe',
+      'taskkill //F //IM node.exe 2>&1; sleep 2; npm run dev',
+      'taskkill /F /IM node.exe /T',
+      'taskkill /im "node.exe" /f',
+      'killall node',
+      'pkill -9 node',
+      'pkill -f node',
+      'Stop-Process -Name node -Force',
+      'Get-Process node | Stop-Process',
+      "wmic process where name='node.exe' delete",
+    ]) {
+      expect(killAllMistake(command), command).toContain('process tool');
+    }
+  });
+
+  it('lets a stop of one process, one port or this task’s own server through', () => {
+    for (const command of ['taskkill /PID 9612 /T /F', 'kill 9612', 'pkill -f "vite --port 5173"', 'npx kill-port 5173', 'node server.js', 'npm run dev']) {
+      expect(killAllMistake(command), command).toBeUndefined();
+    }
+  });
 });

@@ -1,0 +1,83 @@
+/**
+ * How long a task will take, said when it starts, so the person can plan
+ * around it ("about 10 to 20 minutes") instead of watching. From their own
+ * finished tasks of the same kind once there are three, otherwise typical
+ * times. Quick answers get no estimate.
+ */
+
+export interface PastTask {
+    kind: string;
+    /** From the request to done, over every Continue in between. */
+    ms: number;
+    at: number;
+}
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+/** Typical minutes, low and high, for each kind of task that takes long enough to say. */
+const TYPICAL: Record<string, [number, number]> = {
+    'build-fullstack': [10, 20],
+    build: [5, 12],
+    fix: [3, 10],
+    correction: [3, 8],
+    design: [4, 10],
+    change: [3, 8],
+    refactor: [4, 10],
+    setup: [2, 6],
+    documents: [3, 6],
+    test: [2, 6],
+    data: [3, 8],
+    run: [1, 3],
+};
+
+const FULL_STACK = /\bfull[\s-]?stack\b|\bmern\b|\bbackend\b|\bdatabase\b|\b(?:sign[\s-]?(?:in|up)|log[\s-]?in|auth\w*|accounts?)\b|\bapi\b/i;
+
+/** The kind an estimate is kept under: a full-stack build takes longer than a page. */
+export function estimateKind(kind: string, prompt: string): string {
+    return kind === 'build' && FULL_STACK.test(prompt) ? 'build-fullstack' : kind;
+}
+
+const quantile = (sorted: number[], q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * (sorted.length - 1)))]!;
+
+/** Minutes, low and high, and where the figure comes from; undefined when the task is quick or of a kind with no figure. */
+export function estimate(kind: string, past: PastTask[], now: number): { low: number; high: number; basis: 'yours' | 'typical'; count?: number } | undefined {
+    const mine = past.filter((t) => t.kind === kind && now - t.at < 60 * DAY).map((t) => t.ms / MINUTE).sort((a, b) => a - b);
+    if (mine.length >= 3) {
+        const low = Math.max(1, Math.round(quantile(mine, 0.25)));
+        const high = Math.max(low + 1, Math.round(quantile(mine, 0.8)));
+        return high < 3 ? undefined : { low, high, basis: 'yours', count: mine.length };
+    }
+    const typical = TYPICAL[kind];
+    return typical && typical[1] >= 3 ? { low: typical[0], high: typical[1], basis: 'typical' } : undefined;
+}
+
+const LABELS: Record<string, string> = {
+    'build-fullstack': 'full-stack builds',
+    build: 'builds',
+    fix: 'fixes',
+    correction: 'corrections',
+    design: 'design changes',
+    change: 'changes',
+    refactor: 'refactors',
+    setup: 'setups',
+    documents: 'documents',
+    test: 'test runs',
+    data: 'data tasks',
+    run: 'runs',
+};
+
+/** The note at the top of the task, or undefined when there is nothing worth saying. */
+export function estimateNote(kind: string, past: PastTask[], now: number, notifying: boolean): string | undefined {
+    const e = estimate(kind, past, now);
+    if (!e) {
+        return undefined;
+    }
+    const basis = e.basis === 'yours' ? `your last ${e.count} ${LABELS[kind] ?? 'tasks like this'} took that long` : `typical for ${LABELS[kind] ?? 'a task like this'}`;
+    return `Estimate: about ${e.low} to ${e.high} minutes (${basis}).${notifying ? ' You can work in another window: FreeAgentCoder notifies you if it needs you and when it is done.' : ''}`;
+}
+
+/** Keeps the last 100 finished tasks. */
+export function rememberTask(past: PastTask[], task: PastTask): PastTask[] {
+    return [...past, task].slice(-100);
+}

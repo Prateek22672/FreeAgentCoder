@@ -7,8 +7,11 @@ import type { Tier } from '../shared/protocol';
  * project search for a new build, and all of them to change existing code.
  */
 
-/** A quick task: reading, searching, editing and one command. */
-export const QUICK_TOOLS = ['read_file', 'edit_file', 'write_file', 'list_dir', 'glob', 'grep', 'search_code', 'run_command'];
+/**
+ * A quick task: reading, searching, editing and commands. With run_command comes process: a quick task that started a
+ * server in the background had no way to stop it, and killed every Node.js program on the computer instead.
+ */
+export const QUICK_TOOLS = ['read_file', 'edit_file', 'write_file', 'list_dir', 'glob', 'grep', 'search_code', 'run_command', 'process'];
 /** Understanding a project: it reads, searches and checks docs; it changes nothing. */
 export const READ_TOOLS = ['read_file', 'list_dir', 'glob', 'grep', 'search_code', 'library_docs'];
 /** A new project has nothing to search or diagnose yet. */

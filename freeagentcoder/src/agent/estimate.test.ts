@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { notifyCommand } from '../notify/attention';
+import { estimate, estimateKind, estimateNote, rememberTask, type PastTask } from './estimate';
+
+const NOW = Date.UTC(2026, 9, 24, 12);
+const MIN = 60_000;
+const task = (kind: string, minutes: number, daysAgo = 1): PastTask => ({ kind, ms: minutes * MIN, at: NOW - daysAgo * 24 * 60 * MIN });
+
+describe('how long a task will take', () => {
+    it('uses typical times until the person has three of that kind, then their own', () => {
+        expect(estimateKind('build', 'Build a full-stack notes app with sign-in')).toBe('build-fullstack');
+        expect(estimateKind('build', 'make a landing page for my bakery')).toBe('build');
+        expect(estimate('build-fullstack', [], NOW)).toEqual({ low: 10, high: 20, basis: 'typical' });
+        const mine = [task('fix', 4), task('fix', 6), task('fix', 9), task('fix', 30, 90), task('build', 40)];
+        expect(estimate('fix', mine, NOW)).toEqual({ low: 4, high: 6, basis: 'yours', count: 3 });
+    });
+
+    it('says nothing for quick answers', () => {
+        expect(estimate('question', [], NOW)).toBeUndefined();
+        expect(estimate('explain', [], NOW)).toBeUndefined();
+        expect(estimate('quick', [task('quick', 1), task('quick', 1), task('quick', 2)], NOW)).toBeUndefined();
+    });
+
+    it('writes the note, and keeps the last 100 tasks', () => {
+        expect(estimateNote('build-fullstack', [], NOW, true)).toBe(
+            'Estimate: about 10 to 20 minutes (typical for full-stack builds). You can work in another window: FreeAgentCoder notifies you if it needs you and when it is done.',
+        );
+        expect(estimateNote('fix', [task('fix', 4), task('fix', 6), task('fix', 9)], NOW, false)).toBe('Estimate: about 4 to 6 minutes (your last 3 fixes took that long).');
+        let past: PastTask[] = [];
+        for (let i = 0; i < 105; i++) {
+            past = rememberTask(past, task('fix', i));
+        }
+        expect(past).toHaveLength(100);
+        expect(past[0]!.ms).toBe(5 * MIN);
+    });
+});
+
+describe('a notification when the person is in another window', () => {
+    it('passes the words through the environment on Windows, and quotes them on macOS', () => {
+        const win = notifyCommand('win32', 'Waiting for you', 'Run "npm install"? $(rm -rf /)')!;
+        expect(win.file).toBe('powershell.exe');
+        expect(win.args.join(' ')).not.toContain('npm install');
+        expect(win.env).toEqual({ FAC_TITLE: 'Waiting for you', FAC_BODY: 'Run "npm install"? $(rm -rf /)' });
+        expect(notifyCommand('darwin', 'Done', 'Say "hi"')!.args[1]).toBe('display notification "Say \\"hi\\"" with title "Done" sound name "Glass"');
+        expect(notifyCommand('linux', 'Done', 'ok')!.args).toEqual(['--app-name=FreeAgentCoder', 'Done', 'ok']);
+        expect(notifyCommand('aix', 'Done', 'ok')).toBeUndefined();
+    });
+});

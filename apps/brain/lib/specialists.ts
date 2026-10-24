@@ -10,6 +10,7 @@ import { NO_STORE_MESSAGE, settingsNeedStore, store } from './kv';
 
 export const SPECIALIST_INFO = [
     { id: 'fix', name: 'Debugging', about: 'Reproduce first, fix the cause, prove it with a test.' },
+    { id: 'auth', name: 'Authentication', about: 'The whole sign-in flow, tested signed in and out; implemented, configured or verified.' },
     { id: 'build', name: 'Building', about: 'New features and projects, end to end, nothing faked.' },
     { id: 'design', name: 'Interface design', about: 'Match the design system, check phone width, stay accessible.' },
     { id: 'refactor', name: 'Refactoring', about: 'Behaviour must not change; tests before and after.' },

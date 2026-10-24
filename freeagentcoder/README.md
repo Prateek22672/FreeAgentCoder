@@ -90,6 +90,16 @@ Every error in the Problems panel gets a **Fix with FreeAgentCoder** quick fix, 
 - **Make:** PowerPoint presentations, Word documents and PDF reports from a short request or an attached document.
 - **Run:** start your app or site and get a link that opens it, given only once it really answers.
 
+## Sign-in, servers and the tools you already use
+
+- **Sign-in that is checked, not just written.** A full-stack project starts with sign-up, sign-in, sign-out and protected pages already working, and "Sign in with Google" that turns on when you add a Google client ID. Before a task on an app with sign-in is done, FreeAgentCoder signs up a test account and signs in through your app's own form in a hidden browser; a broken or blank page behind it sends the agent back with the exact error. The report says what is implemented, configured and verified.
+- **What is running, in sight.** A green button at the top of the chat lists the dev servers on your computer with **Open** and **Stop**. Ask "what's running?" and the list comes straight back.
+- **Work elsewhere while it works.** Each task starts with a time estimate. When VS Code is in the background, your system tells you when a task needs your OK (with Allow and Deny in VS Code) and when it finishes.
+- **MCP servers.** **FreeAgentCoder: Connect an MCP server** adds GitHub, Supabase, Vercel, Netlify, Firebase, Cloudflare, Sentry, Stripe, Linear, Notion, Playwright, Chrome DevTools or Context7 docs. Each starts only when a task uses it, and your project's own `.mcp.json` is used once you allow it.
+- **Skills.** Put how you like a job done in a `SKILL.md` under `.freeagentcoder/skills/` (or `.claude/skills/`), and the agent follows it when the task is that job.
+- **Platform know-how.** GitHub, Vercel, Netlify, Cloudflare, Supabase, Firebase, Render, Railway, MongoDB Atlas, Google sign-in and Stripe: the login check, the exact commands, where settings go, and the mistakes each is known for.
+- **Your chat, whole.** Copy the conversation with one click, or ask for it as a .txt file.
+
 ## Presentations, documents and pictures
 
 - **Decks that look designed.** Ask for a presentation and it is laid out from 16 tested layouts (title, cards, steps, timeline, big number, chart, table, gallery, quote and more), 8 themes and 85 built-in icons, then checked slide by slide for text that overflows, crowded or empty slides and leftover placeholders, and exported to PDF in the same step.

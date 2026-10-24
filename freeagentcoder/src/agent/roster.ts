@@ -189,7 +189,7 @@ export function buildRoster(): Role[] {
             chain: fast,
             chainNote: `Groq first (answers in a second or two), then Gemini lite, NVIDIA, Mistral. ${paidNote}`,
             effort: { reasoning: 'Low', level: 1, steps: '1 to 5 steps', note: 'Reasoning kept low for speed; no plan, no exploring.' },
-            tools: { count: QUICK.length, names: QUICK, note: 'Read, search, edit and one command; nothing else is offered, to save tokens.' },
+            tools: { count: QUICK.length, names: QUICK, note: 'Read, search, edit, commands, and the process tool to check or stop what it started; nothing else is offered, to save tokens.' },
             context: ['The agent instructions (about 1.5K tokens)', 'The tools above', 'The 4 most likely files named up front', 'Lessons that match'],
             approach: ['Act at once with the fewest calls', 'Edit by line numbers', 'Run the project check if it has one'],
             checks: ['The editor\'s errors on the changed file come back with each edit'],

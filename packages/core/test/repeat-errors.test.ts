@@ -128,3 +128,36 @@ describe('a turn with no tools', () => {
     expect(provider.requests[0]!.tools).toEqual([]);
   });
 });
+
+describe('the time check', () => {
+  const run = (timeCheckAt?: number) => {
+    const provider = new ScriptedProvider([
+      call('read_file', { path: 'src/app.ts' }),
+      call('write_file', { path: 'src/two.ts', content: 'export const two = 2;\n' }),
+      say('Done: two.ts is written; nothing is left.'),
+    ]);
+    const agent = new Agent({
+      router: new ModelRouter([{ provider, model: 'm', contextWindow: 200_000 }]),
+      workspace: new MemoryWorkspace({ '/src/app.ts': 'const a = 1;\n' }),
+      tools: fileTools(),
+      systemPrompt: 'test',
+      permissions: new PermissionPolicy('auto'),
+    });
+    return { agent, events: collect(agent.run('add two', { timeCheckAt })) };
+  };
+
+  it('tells a task past its estimate once to finish what works and say what is left, without stopping it', async () => {
+    const { agent, events } = run(Date.now() - 1);
+    const seen = await events;
+    const checks = agent.messages.filter((m) => m.role === 'user' && m.synthetic && m.content.startsWith('Time check:'));
+    expect(checks).toHaveLength(1);
+    expect(seen.filter((e) => e.type === 'notice' && /past its time estimate/.test(e.message))).toHaveLength(1);
+    expect(seen.at(-1)).toMatchObject({ type: 'done', reason: 'completed' });
+  });
+
+  it('says nothing to a task inside its estimate', async () => {
+    const { agent, events } = run(Date.now() + 60_000);
+    await events;
+    expect(agent.messages.some((m) => m.role === 'user' && m.synthetic && m.content.startsWith('Time check:'))).toBe(false);
+  });
+});

@@ -30,7 +30,9 @@ describe('specialist settings from the admin page', () => {
     });
 
     it('treats every specialist as on unless it is explicitly switched off', () => {
-        expect(enabledSpecialists({}).size).toBe(6);
+        expect(enabledSpecialists({}).size).toBe(7);
+        // A specialist added after the admin saved their settings is on: the saved settings never name it.
+        expect(enabledSpecialists(parseConfig({ specialists: { fix: { enabled: true } } })).has('auth')).toBe(true);
         const enabled = enabledSpecialists(parseConfig({ specialists: { design: { enabled: false } } }));
         expect(enabled.has('design')).toBe(false);
         expect(enabled.has('fix')).toBe(true);

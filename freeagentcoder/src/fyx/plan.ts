@@ -32,6 +32,10 @@ export interface FyxContext {
     name?: string;
     /** The port the project's dev server wants (5173 for Vite), when known. */
     devPort?: number;
+    /** The dev servers running on this computer, when the request asks what is running. */
+    running?: { url: string; project: string; tool: string }[];
+    /** This chat, already written in full to `file` in the project, when the request asks for it as a file. */
+    chatExport?: { file: string; turns: number };
 }
 
 export interface FyxStep {
@@ -101,8 +105,8 @@ function namedOutput(text: string): string | undefined {
 
 const HEAVY = ['node_modules', '.git', '.venv', 'venv', '__pycache__', '.next', '.turbo'];
 
-/** Never in an archive meant to be shared: the editor's own files, secrets, and archives made before. */
-const PRIVATE = ['.freeagentcoder', '.env', '.env.local', '.env.*.local', '.env.production', '*.zip'];
+/** Never in an archive meant to be shared: the editor's own files, secrets, archives made before, and curl's saved sign-ins. */
+const PRIVATE = ['.freeagentcoder', '.env', '.env.local', '.env.*.local', '.env.production', '*.zip', 'cookies*.txt'];
 
 /** "make a zip", "zip it", "create a zip file": the project itself. */
 const BARE_ZIP = /^(?:please\s+|pls\s+)?(?:(?:can|could)\s+you\s+)?(?:make|create|creat|craete|give\s+me|do|build)?\s*(?:a\s+|the\s+)?zip(?:\s+(?:file|it|this|archive|of\s+it|of\s+everything))?\s*[.!?]*$/i;
@@ -374,8 +378,11 @@ function infoPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
 const OPEN_REQUEST =
     /^(?:(?:can|could|will)\s+you\s+|please\s+|pls\s+)?(?:open|show|view|see|give\s+me|share|send|where\s+is|whats|what\s+is)\s+(?:me\s+)?(?:it|(?:the|my|this|that)\s+(?:local\s+)?(?:link|lick|url|site|website|preview|app|page|portfolio|project|address)|(?:link|lick|url|site|website|preview|app|page|portfolio|address))(?:\s+(?:again|now|please|pls|locally|link|in\s+(?:the\s+)?browser))*\s*[.!?]*$/i;
 
+/** "links?", "link pls", "url?", "where is it running": the address, asked with one word (33K tokens went to a model for it). */
+const BARE_LINK = /^(?:the\s+|my\s+|app\s+|site\s+|website\s+)?(?:links?|lick|urls?|localhost|address)\s*(?:please|pls|plz)?\s*[?.!]*$|^(?:where(?:'s|\s+is)\s+it\s+running|(?:which|what)\s+port)\s*[?.!]*$/i;
+
 function openPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
-    if (!OPEN_REQUEST.test(text)) {return undefined;}
+    if (!OPEN_REQUEST.test(text) && !BARE_LINK.test(text)) {return undefined;}
     if (ctx.serving) {
         return { kind: 'open', intro: `Opening ${ctx.serving}.`, steps: [], done: `It is running at ${ctx.serving}; the preview is open.`, open: true };
     }
@@ -399,7 +406,7 @@ function stopPortPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
     const list = ports.join(',');
     const script =
         `const {execSync}=require('child_process');const ports=[${list}];const win=process.platform==='win32';const found=[];` +
-        `if(win){for(const l of execSync('netstat -ano -p TCP').toString().split(/\\r?\\n/)){const c=l.trim().split(/\\s+/);const port=+String(c[1]||'').split(':').pop();if(c[3]==='LISTENING'&&ports.includes(port)&&+c[4]>0)found.push([port,c[4]])}}` +
+        `if(win){for(const l of execSync('netstat -ano').toString().split(/\\r?\\n/)){const c=l.trim().split(/\\s+/);const port=+String(c[1]||'').split(':').pop();if(c[0]==='TCP'&&c[3]==='LISTENING'&&ports.includes(port)&&+c[4]>0)found.push([port,c[4]])}}` +
         `else{for(const p of ports){try{for(const id of execSync('lsof -t -nP -iTCP:'+p+' -sTCP:LISTEN').toString().trim().split(/\\s+/))if(id)found.push([p,id])}catch(e){}}}` +
         `const done=new Set();for(const [port,id] of found){if(done.has(id))continue;done.add(id);try{win?execSync('taskkill /PID '+id+' /T /F',{stdio:'ignore'}):process.kill(+id);console.log('Stopped process '+id+' on port '+port)}catch(e){console.log('Could not stop process '+id+' on port '+port)}}` +
         `if(!found.length)console.log('Nothing was listening on port '+ports.join(', '))`;
@@ -414,9 +421,53 @@ function stopPortPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
 const PLANNERS = [zipPlan, unzipPlan, gitPlan, stopPortPlan, packagePlan, filePlan, infoPlan];
 
 /** A plan when the request is one Fyx can do on its own, otherwise undefined and the model takes it. */
+/** "what's running", "show running ports", "which servers are running", "running links": the list, with no model. */
+const RUNNING_REQUEST =
+    /^(?:(?:can|could)\s+you\s+)?(?:show|list|see|check|give\s+me|tell\s+me|what(?:'s|\s+is|\s+are)|which)?\s*(?:me\s+)?(?:the\s+|all\s+(?:the\s+)?|my\s+)?(?:running|open|active|current|live)\s+(?:ports?|servers?|dev\s+servers?|apps?|links?|urls?|sites?)(?:\s+(?:and|with)\s+(?:their\s+)?(?:links?|ports?|urls?))?(?:\s+(?:now|here|locally))?\s*[?.!]*$|^(?:what(?:'s|\s+is|\s+are)|which\s+(?:ports?|servers?|apps?)\s+(?:are|is))\s+(?:running|open|live)(?:\s+(?:now|here|locally|on\s+(?:my|this)\s+(?:computer|machine|pc|laptop)))?\s*[?.!]*$/i;
+
+export function asksWhatIsRunning(prompt: string): boolean {
+    return RUNNING_REQUEST.test(prompt.trim().replace(/\s+/g, ' '));
+}
+
+function runningPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
+    if (!ctx.running || !RUNNING_REQUEST.test(text)) {return undefined;}
+    const done = ctx.running.length
+        ? `Running on this computer:\n${ctx.running.map((server) => `- ${server.url} · ${server.project} (${server.tool})`).join('\n')}\n\nOpen or stop each one from the green "running" button at the top of the chat.`
+        : 'No dev server is running on this computer.';
+    return { kind: 'running', intro: 'Checking what runs on this computer.', steps: [], done };
+}
+
+/**
+ * "give this hole chat history into a .txt", "export the chat as markdown". A model only sees its own folded notes of a
+ * long chat, so it wrote 61 lines of them as "the entire conversation"; the editor has every message and step.
+ */
+const CHAT_EXPORT =
+    /^(?:(?:can|could|will)\s+you\s+|please\s+|pls\s+)?(?:give|save|export|put|write|copy|convert|turn|make|dump|download|store|create|get)\b(?:\s+(?:me|us|out))?(?:\s+(?:a|the|this|that|our|my|all|whole|hole|full|entire|complete|of))*\s+(?:chats?|conversations?|transcripts?)\b/i;
+const AS_FILE = /\b(?:txt|text|\.?md|markdown|files?|documents?|export|download)\b/i;
+
+/** The format a request wants this chat in, when it asks for the chat as a file. */
+export function wantsChatExport(prompt: string): 'txt' | 'md' | undefined {
+    const text = prompt.trim();
+    if (!CHAT_EXPORT.test(text) || !AS_FILE.test(text) || text.includes('\n')) {return undefined;}
+    return /\b(?:\.?md|markdown)\b/i.test(text) ? 'md' : 'txt';
+}
+
+function chatExportPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
+    if (!ctx.chatExport || !wantsChatExport(text)) {return undefined;}
+    const { file, turns } = ctx.chatExport;
+    return {
+        kind: 'chat-export',
+        intro: `Saving this chat as ${file}.`,
+        steps: [],
+        done: `Saved the whole chat as ${file} in this folder: ${turns} request${turns === 1 ? '' : 's'}, with every reply and step. You can also copy it with the copy button at the top of the chat.`,
+    };
+}
+
 export function planFyx(prompt: string, ctx: FyxContext): FyxPlan | undefined {
     const text = prompt.trim().replace(/\s+/g, ' ');
     if (!text || text.includes('\n')) {return undefined;}
+    const chat = chatExportPlan(text, ctx) ?? runningPlan(text, ctx);
+    if (chat) {return chat;}
     // Opening the app is asked with words ("link", "localhost") that send other requests to the model.
     const open = openPlan(text, ctx);
     if (open) {return open;}

@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -125,14 +125,87 @@ export function expectedPort(command: string, cwd: string): number | undefined {
   return undefined;
 }
 
+/** A program listening on a port on this computer: a dev server, or something else that holds the port. */
+export interface Listener {
+  port: number;
+  pid: number;
+  /** Its command line, when the system says. */
+  command?: string;
+  /** The program's file name: node.exe, python, java. */
+  program?: string;
+}
+
+/** Runtimes that dev servers run on: what the running-servers list shows, and lets the person stop. */
+const DEV_PROGRAM = /^(?:node|nodejs|bun|deno|python\d*(?:\.\d+)?|pythonw?|py|java|dotnet|ruby|php|go|air|uvicorn|gunicorn|flask|rails|cargo)(?:\.exe)?$/i;
+
+const commands = new Map<number, { command?: string; program?: string }>();
+
+/** A command's output, without blocking: the list is read every few seconds while the panel is open. */
+function output(file: string, args: string[], timeout: number): Promise<string> {
+  return new Promise((resolve) => {
+    execFile(file, args, { windowsHide: true, encoding: 'utf8', timeout, maxBuffer: 8 * 1024 * 1024 }, (_error, stdout) => resolve(stdout ?? ''));
+  });
+}
+
+/** The listening TCP ports in the range dev servers use (1024 to 49151), with their processes, one entry per port. */
+export async function listeners(): Promise<Listener[]> {
+  const found = new Map<number, number>();
+  try {
+    if (process.platform === 'win32') {
+      const out = await output('netstat', ['-ano'], 4000);
+      for (const line of out.split(/\r?\n/)) {
+        const cols = line.trim().split(/\s+/);
+        const port = Number(/:(\d+)$/.exec(cols[1] ?? '')?.[1]);
+        const pid = Number(cols[4]);
+        if (cols[0] === 'TCP' && cols[3] === 'LISTENING' && port >= 1024 && port < 49_152 && pid > 4 && !found.has(port)) found.set(port, pid);
+      }
+      // One look-up for the processes not seen before: their command lines barely change.
+      const unknown = [...new Set(found.values())].filter((pid) => !commands.has(pid));
+      if (unknown.length) {
+        const ps = await output(
+          'powershell',
+          ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "${unknown.map((pid) => `ProcessId=${pid}`).join(' OR ')}" | ForEach-Object { "$($_.ProcessId)\t$($_.Name)\t$($_.CommandLine)" }`],
+          8000,
+        );
+        for (const line of ps.split(/\r?\n/)) {
+          const [pid, program, ...rest] = line.split('\t');
+          if (pid && /^\d+$/.test(pid)) commands.set(Number(pid), { program, command: rest.join('\t').trim() || undefined });
+        }
+      }
+    } else {
+      const out = await output('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn'], 4000);
+      let pid = 0;
+      for (const line of out.split('\n')) {
+        if (line.startsWith('p')) pid = Number(line.slice(1));
+        else if (line.startsWith('c') && pid && !commands.has(pid)) commands.set(pid, { program: line.slice(1) });
+        else if (line.startsWith('n') && pid) {
+          const port = Number(/:(\d+)$/.exec(line)?.[1]);
+          if (port >= 1024 && port < 49_152 && !found.has(port)) found.set(port, pid);
+        }
+      }
+    }
+  } catch {
+    return [];
+  }
+  return [...found].map(([port, pid]) => ({ port, pid, ...commands.get(pid) }));
+}
+
+/** The dev servers listening on this computer, by port. */
+export async function devServers(): Promise<Listener[]> {
+  return (await listeners())
+    .filter((l) => DEV_PROGRAM.test(l.program ?? ''))
+    .sort((a, b) => a.port - b.port);
+}
+
 /** What listens on a port: its process id and, when the system says, its command line. Best effort, a few seconds at most. */
 export function portHolder(port: number): { pid: number; command?: string } | undefined {
   try {
     if (process.platform === 'win32') {
-      const out = spawnSync('netstat', ['-ano', '-p', 'TCP'], { windowsHide: true, encoding: 'utf8', timeout: 4000 }).stdout ?? '';
+      // Every TCP listener, IPv6 too: Vite listens on [::1]:5173 only, which "-p TCP" (IPv4) never shows.
+      const out = spawnSync('netstat', ['-ano'], { windowsHide: true, encoding: 'utf8', timeout: 4000 }).stdout ?? '';
       for (const line of out.split(/\r?\n/)) {
         const cols = line.trim().split(/\s+/);
-        if (cols[3] === 'LISTENING' && new RegExp(`:${port}$`).test(cols[1] ?? '')) {
+        if (cols[0] === 'TCP' && cols[3] === 'LISTENING' && new RegExp(`:${port}$`).test(cols[1] ?? '')) {
           const pid = Number(cols[4]);
           const ps = spawnSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], {
             windowsHide: true,

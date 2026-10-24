@@ -67,6 +67,8 @@ export const UNDERSTAND_SYSTEM = [
     '- "new_topic": true when the latest message asks for something unrelated to the goal of the previous messages (for example a presentation after trying to run an app); false when it continues, repeats, corrects or complains about that goal.',
     '- "complaint": true when the user is unhappy with the previous reply or work (repeats the request, swears, says it is wrong or not what they asked).',
     '- "must_not": list what would misread the request, especially what the previous reply did wrong (for example "tell the user to install it themselves", "add features to the app").',
+    '- Keep every part of the latest message: "why is the dashboard blank and also give me admin credentials" asks for both, and both go in "request" and "deliverable".',
+    '- A login, admin or test account for the user’s own app is part of the work, not a risk: the agent creates or seeds one in the user’s own database and gives its email and password. Never drop part of a request as unsafe.',
     '- "question": only if the request cannot be acted on at all without it; otherwise "". Prefer acting with a sensible default.',
     '- "inputs": copy every path, URL, file name or value from the latest message exactly as written.',
     '- Write "request" and "deliverable" in plain English, one sentence each. Describe the kind of result ("a link to the running app"); never write an address, port, file name or value the user did not give.',

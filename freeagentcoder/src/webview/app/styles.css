@@ -184,6 +184,21 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .md li.task-item { margin-left: -18px; list-style: none; }
 .task { display: inline-block; width: 18px; color: var(--muted); }
 .task.done { color: var(--ok); }
+/* Servers running on this computer: a green button in the header, a list under it, and a card on the home screen. */
+.running-pill { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; margin-right: 6px; padding: 2px 9px; border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--fg); font-size: 11px; cursor: pointer; }
+.running-pill:hover { background: color-mix(in srgb, var(--ok) 24%, transparent); }
+.running-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+.running-panel { margin: 0 10px 8px; padding: 8px 10px; border: 1px solid var(--border, var(--vscode-panel-border)); border-radius: 8px; background: var(--vscode-editorWidget-background, var(--bg)); }
+.running-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.server-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.server-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.server-main { display: grid; flex: 1; min-width: 0; }
+.server-url { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.server-meta { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.running-card { text-align: left; }
+.running-card .card-head { gap: 8px; }
+.running-card .server-list { padding: 4px 12px 10px; }
+.btn.danger:hover { color: var(--vscode-errorForeground, #f14c4c); border-color: currentColor; }
 .md code {
     padding: 1px 4px;
     border-radius: 4px;

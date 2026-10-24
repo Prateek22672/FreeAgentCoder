@@ -70,6 +70,16 @@
   "contributes": {
     "commands": [
       {
+        "command": "freeagentcoder.connectMcp",
+        "title": "Connect an MCP server",
+        "category": "FreeAgentCoder"
+      },
+      {
+        "command": "freeagentcoder.mcpStatus",
+        "title": "MCP servers",
+        "category": "FreeAgentCoder"
+      },
+      {
         "command": "freeagentcoder.runLabTask",
         "title": "Run a Test Task",
         "category": "FreeAgentCoder"
@@ -182,6 +192,18 @@
           "default": true,
           "scope": "application",
           "markdownDescription": "Before the agent may call a plain web page done, load it in a hidden browser (Chrome, Edge, Brave or Chromium already on this computer) and send any error back to be fixed. The page is served from this computer only (127.0.0.1) and nothing is sent anywhere. Skipped when no such browser is installed."
+        },
+        "freeagentcoder.mcpServers": {
+          "type": "object",
+          "default": {},
+          "scope": "application",
+          "markdownDescription": "MCP servers FreeAgentCoder may use, written as Claude Code, Cursor and Cline write theirs: `{ \"playwright\": { \"command\": \"npx\", \"args\": [\"-y\", \"@playwright/mcp@latest\"] }, \"docs\": { \"type\": \"http\", \"url\": \"https://mcp.context7.com/mcp\" } }`. A server starts only when a task uses it. Values can be `${env:NAME}`, or `${secret:NAME}` for a token kept in VS Code's secret storage. The easiest way to add one is **FreeAgentCoder: Connect an MCP server**. The project's own `.vscode/mcp.json` and `.mcp.json` are read too, and start only after you allow them."
+        },
+        "freeagentcoder.notifyWhenAway": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "When VS Code is not the window in front, a notification from your system says when a task needs your OK (with **Allow** and **Deny** in VS Code too), and when a task of a minute or more finishes, pauses for **Continue** or stops."
         },
         "freeagentcoder.openPreview": {
           "type": "boolean",
@@ -350,6 +372,7 @@
   },
   "dependencies": {
     "@agentic/core": "file:../packages/core",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "fflate": "^0.8.3",
     "pptxgenjs": "4.0.1",
     "unpdf": "^1.8.1"

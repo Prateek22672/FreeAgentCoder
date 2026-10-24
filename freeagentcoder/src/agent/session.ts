@@ -35,6 +35,11 @@ import { explainError, isContextTooLarge, recoveryFor } from './recovery';
 import { codeChanged, verificationReview, type SequencedRun } from './testing';
 import { addressesIn, appAddress, appErrors, httpProbe, runProof, stillStarting, type Verdict } from './runProof';
 import { isBlank } from '../preview/pages';
+import { removeCookieJars } from './cookieJars';
+import type { McpHub } from '../mcp/hub';
+import { mcpTool } from '../mcp/tool';
+import { skillTool, type Skill } from './skills';
+import { checkAccount, googleSignInState, hasSignIn, signedInProblem, signInScript, signUp, type Account } from './signInCheck';
 
 type ToolEndEvent = Extract<AgentEvent, { type: 'tool_end' }>;
 type RawDisplay = NonNullable<ToolEndEvent['result']['display']>;
@@ -77,6 +82,8 @@ export interface TurnPlan {
     knownFiles?: string[];
     /** The tools this kind of task uses (see toolsFor); undefined means all. */
     tools?: string[];
+    /** When the task passes its time estimate: the agent is told once to finish what works and report what is left. */
+    timeCheckAt?: number;
     /** The user asked for something to be built, changed, fixed or run (not explained or answered): finishing with nothing done is refused. */
     expectsWork?: boolean;
     /** Small talk or a general question: this system prompt and only the last few exchanges. */
@@ -134,6 +141,8 @@ interface ActiveTurn {
     said: string;
     /** Made-up details on a personal site have been sent back once already. */
     factsRaised?: boolean;
+    /** The app was used signed in, as a person would, once this task. */
+    signInChecked?: boolean;
     /** Imports of missing files have been sent back once already. */
     importsRaised?: boolean;
     /** Open the running app's preview when the task ends. */
@@ -195,12 +204,18 @@ export interface SessionOptions {
     checkPages(): boolean;
     /** Has a vision model look at a rendered document, for check_document. */
     reviewDocument?: VisualReview;
+    /** The MCP servers the person connected, offered through use_mcp. */
+    mcp?: McpHub;
+    /** The person's skills, read through use_skill. */
+    skills?: () => Skill[];
 }
 
 /** One conversation with the engine: runs turns and translates its events for the webview. */
 export class AgentSession implements vscode.Disposable {
     /** Watches an app left starting at the end of a task, to show its Preview when it is ready. */
     private readyWatch?: ReturnType<typeof setInterval>;
+    /** The test account the signed-in check made in this app, used again in later tasks. */
+    private checkLogin?: Account;
     /** Normalised errors seen in the current task, for fleet learning: signature → tool and how often. */
     private errorsThisTurn = new Map<string, { tool: string; count: number }>();
     private local?: LocalAgent;
@@ -479,6 +494,7 @@ export class AgentSession implements vscode.Disposable {
                     effort: plan.tier === 'fast' ? 'low' : undefined,
                     system: plan.chat?.system,
                     history: plan.chat?.history,
+                    timeCheckAt: plan.timeCheckAt,
                 });
                 steps += outcome.steps;
                 reason = outcome.reason;
@@ -562,7 +578,7 @@ export class AgentSession implements vscode.Disposable {
         input: string,
         turnId: string,
         images?: ImagePart[],
-        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; system?: string; history?: number } = {},
+        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; system?: string; history?: number; timeCheckAt?: number } = {},
     ): Promise<{ reason: TurnEndReason; steps: number; error?: string }> {
         let reason: TurnEndReason = 'error';
         let steps = 0;
@@ -661,6 +677,15 @@ export class AgentSession implements vscode.Disposable {
                 turnId: turn.id,
                 level: 'warn',
                 message: `${missing.length} of the ${turn.files.size} files this task wrote ${missing.length === 1 ? 'is' : 'are'} no longer on disk (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}). They were written, then removed: by a command the task ran, a sync tool such as OneDrive, or Undo. Check the commands above, or ask for them to be written again.`,
+            });
+        }
+        const jars = this.localRoot ? await removeCookieJars(this.localRoot, turn.startedAt).catch(() => []) : [];
+        if (jars.length) {
+            this.options.post({
+                type: 'notice',
+                turnId: turn.id,
+                level: 'info',
+                message: `Removed ${jars.join(', ')}: the sign-in cookies curl saved during the checks above. They hold a live session and do not belong in the project.`,
             });
         }
         this.chatWords.push(turn.said);
@@ -1057,9 +1082,86 @@ export class AgentSession implements vscode.Disposable {
                 };
             }
         }
+        // An app with sign-in is used as a person would: a test account signs up and signs in through its own form.
+        if (!feedback && !turn.signInChecked && turn.files.size && codeChanged(turn.files.keys())) {
+            const signedIn = await this.signedInReview(turn).catch(() => undefined);
+            if (signedIn) {
+                return signedIn;
+            }
+        }
         // Whatever the checks say, a web page must also load: a hidden browser opens it and reports its errors.
         return feedback ?? this.pageReview(turn, message.content).catch(() => undefined);
     };
+
+    /**
+     * Signs a test account up through the running app's API and in through its
+     * own form in a hidden browser, and sends the task back with what the
+     * signed-in page shows when it is broken: the error, or nothing at all.
+     */
+    private async signedInReview(turn: ActiveTurn): Promise<Verdict | undefined> {
+        const address = this.servingAddress();
+        if (!address || !this.localRoot || !(await hasSignIn(this.localRoot))) {
+            return undefined;
+        }
+        turn.signInChecked = true;
+        const outputs = (this.local?.processes.list() ?? []).filter((proc) => !proc.exited).map((proc) => proc.output.replace(ANSI, ''));
+        const bases = [...new Set([address, ...outputs.flatMap((output) => addressesIn(output))].map((url) => new URL(url).origin))];
+        const tryOnce = async (fresh: boolean): Promise<{ account: Account; problem?: string; path?: string } | Verdict | undefined> => {
+            let account = fresh ? undefined : this.checkLogin;
+            if (!account) {
+                const made = checkAccount();
+                const result = await signUp(bases, made, this.abort?.signal);
+                if (!result) {
+                    return undefined;
+                }
+                if (!result.ok) {
+                    return {
+                        feedback: `Not done yet: FreeAgentCoder tried the app as a new user would, and signing up through its API failed: ${result.detail}. A person signing up hits the same wall. Find why (read the sign-up route, its validation and the database setup), fix it, and sign up once yourself with curl -X POST to show it works.`,
+                        notice: `Signing up a test account failed (${result.detail.slice(0, 120)}), so FreeAgentCoder sent it back.`,
+                    };
+                }
+                account = this.checkLogin = made;
+            }
+            const report = await this.options.previews.checkUrl(address, this.abort?.signal, signInScript(account)).catch(() => undefined);
+            return report ? { account, problem: signedInProblem(report) } : undefined;
+        };
+        let outcome = await tryOnce(false);
+        // The test account from an earlier task can be gone (a database reset): one new one.
+        if (outcome && 'account' in outcome && outcome.problem?.startsWith('signing in through the form') && this.checkLogin && outcome.account === this.checkLogin) {
+            this.checkLogin = undefined;
+            outcome = await tryOnce(true);
+        }
+        if (!outcome || !('account' in outcome)) {
+            return outcome;
+        }
+        const { account, problem } = outcome;
+        if (!problem) {
+            // Implemented, configured and verified are three different things: say which each sign-in is.
+            const google = await googleSignInState(this.localRoot).catch(() => undefined);
+            const googleLine =
+                google === 'implemented'
+                    ? ' Google sign-in: implemented, not configured yet (it needs GOOGLE_CLIENT_ID in server/.env, from a Web OAuth client in Google Cloud Console).'
+                    : google === 'configured'
+                      ? ' Google sign-in: implemented and configured; only a real Google account can verify it.'
+                      : '';
+            this.options.post({
+                type: 'notice',
+                turnId: turn.id,
+                level: 'info',
+                message: `Email sign-in: verified. FreeAgentCoder signed up a test account (${account.email}) and signed in through the app's own form; the signed-in page loads with no errors.${googleLine}`,
+            });
+            return undefined;
+        }
+        return {
+            feedback: [
+                `Not done yet: FreeAgentCoder used the app as a person would. It signed up ${account.email} (password ${account.password}) through the API and signed in through the form at ${address}; ${problem}.`,
+                'That is what the user sees. Find the cause from the error (read the file and line it names, and what the API really returns for that page), fix it, then check it yourself the same way: check_page with this url and this script, and finish when it reports no errors.',
+                `url: ${address}`,
+                `script: ${signInScript(account)}`,
+            ].join('\n'),
+            notice: `Signed in as a test account and found a problem: ${problem.slice(0, 160)}. Still working on it.`,
+        };
+    }
 
     /**
      * Opens the app's address and loads it in a hidden browser, once per change,
@@ -1230,7 +1332,14 @@ export class AgentSession implements vscode.Disposable {
                     return [editorInstructions({ python: /\bPython\b|Jupyter/.test(snapshot) }), snapshot].filter(Boolean).join('\n\n');
                 })(),
                 maxSteps: MAX_STEPS,
-                extraTools: [checkPageTool(this.options.previews), getProblemsTool(), documentCheckTool(this.options.reviewDocument), makeDeckTool(this.options.reviewDocument)],
+                extraTools: [
+                    checkPageTool(this.options.previews),
+                    getProblemsTool(),
+                    documentCheckTool(this.options.reviewDocument),
+                    makeDeckTool(this.options.reviewDocument),
+                    ...(this.options.mcp ? [mcpTool(this.options.mcp)] : []),
+                    skillTool(() => this.options.skills?.() ?? []),
+                ],
                 guardWrite: (abs, content) => this.guardWrite(abs, content),
                 afterEdit: editorProblemsAfterEdit(cwd, () => vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('editorErrorsAfterEdit', true)),
             });

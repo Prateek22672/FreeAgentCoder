@@ -594,7 +594,7 @@
       "note": "Reasoning kept low for speed; no plan, no exploring."
     },
     "tools": {
-      "count": 8,
+      "count": 9,
       "names": [
         "read_file",
         "edit_file",
@@ -603,9 +603,10 @@
         "glob",
         "grep",
         "search_code",
-        "run_command"
+        "run_command",
+        "process"
       ],
-      "note": "Read, search, edit and one command; nothing else is offered, to save tokens."
+      "note": "Read, search, edit, commands, and the process tool to check or stop what it started; nothing else is offered, to save tokens."
     },
     "context": [
       "The agent instructions (about 1.5K tokens)",
@@ -1126,6 +1127,7 @@
     ],
     "approach": [
       "Reproduce it first. Find or write the smallest command, test or input that shows the failure, and run it. If you cannot reproduce it, say so and ask for what you need — do not guess at a fix.",
+      "A page that is blank or broken in the browser almost always has an error in the browser: reproduce it with check_page in the state the user is in, before reading code. After sign-in means signed in: pass a script that signs in through the form, e.g. \"const set=(el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))}; set(document.querySelector('input[type=email],input[name=email]'),'EMAIL'); set(document.querySelector('input[type=password]'),'PASSWORD'); document.querySelector('form button[type=submit],form button').click(); await new Promise(r=>setTimeout(r,3000)); return location.pathname;\" (sign up a test account first if there is none), then read the error it reports.",
       "Find the cause, not the symptom. Read the code path the failure goes through and state in one sentence why it happens before changing anything.",
       "Make the smallest change that removes the cause. Do not refactor, rename or restyle anything else on the way.",
       "Add a test that failed before the fix and passes after it, where the project has tests.",

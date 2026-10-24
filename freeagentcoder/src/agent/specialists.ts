@@ -17,7 +17,7 @@ import type { Tier } from '../shared/protocol';
  * or pointed at a preferred model from the admin page (see remoteConfig).
  */
 
-export type SpecialistId = 'fix' | 'build' | 'design' | 'refactor' | 'data' | 'explain';
+export type SpecialistId = 'fix' | 'auth' | 'build' | 'design' | 'refactor' | 'data' | 'explain';
 
 export interface Specialist {
     id: SpecialistId;
@@ -35,16 +35,44 @@ const FIX: Specialist = {
     id: 'fix',
     name: 'Debugging',
     request:
-        /\b(?:fix|bug|broken|breaks?|crash(?:es|ing)?|error|exception|fails?|failing|failure|not working|doesn'?t work|isn'?t working|stopped working|wrong result|regression|stack ?trace|traceback|undefined is not|null pointer|500|404)\b/i,
+        /\b(?:fix|bug|broken|breaks?|crash(?:es|ing)?|error|exception|fails?|failing|failure|not working|doesn'?t work|isn'?t working|stopped working|wrong result|regression|stack ?trace|traceback|undefined is not|null pointer|500|404|blank|white screen|empty (?:page|screen)|nothing (?:shows|loads|appears)|not (?:loading|showing))\b/i,
     minTier: 'deep',
     method: [
         'Reproduce it first. Find or write the smallest command, test or input that shows the failure, and run it. If you cannot reproduce it, say so and ask for what you need — do not guess at a fix.',
+        // A blank dashboard after sign-in took 4.8M tokens of reading code and curl; one signed-in check_page showed "transactions.filter is not a function".
+        'A page that is blank or broken in the browser almost always has an error in the browser: reproduce it with check_page in the state the user is in, before reading code. After sign-in means signed in: pass a script that signs in through the form, e.g. "const set=(el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,\'value\').set.call(el,v);el.dispatchEvent(new Event(\'input\',{bubbles:true}))}; set(document.querySelector(\'input[type=email],input[name=email]\'),\'EMAIL\'); set(document.querySelector(\'input[type=password]\'),\'PASSWORD\'); document.querySelector(\'form button[type=submit],form button\').click(); await new Promise(r=>setTimeout(r,3000)); return location.pathname;" (sign up a test account first if there is none), then read the error it reports.',
         'Find the cause, not the symptom. Read the code path the failure goes through and state in one sentence why it happens before changing anything.',
         'Make the smallest change that removes the cause. Do not refactor, rename or restyle anything else on the way.',
         'Add a test that failed before the fix and passes after it, where the project has tests.',
         'Run the reproduction again and show it passing.',
     ],
     finish: ['The reproduction was run before and after, and now passes.', 'The cause is stated in one sentence in the report.', 'Nothing unrelated to the bug was changed.'],
+};
+
+/**
+ * Sign-in is identity, sessions, callbacks, protected pages, server-side checks and settings outside the code, not a
+ * login page. A finance tracker reached the user with sign-in that failed and a blank page behind it; a nice form is
+ * easy to mistake for working authentication.
+ */
+const AUTH: Specialist = {
+    id: 'auth',
+    name: 'Authentication',
+    request:
+        /\b(?:auth\w*|log[\s-]?in|sign[\s-]?(?:in|up|out)|oauth|sso|jwt|sessions?|password reset|forgot password|register|registration|social login|google (?:login|sign[\s-]?in)|clerk|auth0|better[\s-]?auth|next[\s-]?auth|passport\.js|user accounts?)\b/i,
+    minTier: 'deep',
+    method: [
+        'Find what is there first: the framework, the backend, the database, where it will be deployed, and any sign-in the project already has. Keep an existing sign-in system and extend it; never add a second one.',
+        'With none: in a full-stack starter project sign-in is already written and tested (server/src/routes/auth.ts, useAuth on the client), so use it. Otherwise pick what fits the stack: Supabase Auth in a Supabase app, Firebase Auth with Firebase, Auth.js for Next.js, Better Auth for another TypeScript server, the starter\'s cookie pattern for Express. Read its current docs (library_docs, or a docs MCP server) before writing it.',
+        'List what it needs from outside before writing code: client IDs and secrets, callback (redirect) URLs for localhost and the live site, environment variables (in .env and listed in .env.example; never in client code or git), and database tables or migrations.',
+        'Build the whole flow: sign up, sign in, the OAuth callback, the session (an httpOnly cookie or the provider\'s), sign out, protected pages on the client, and a check on the server for every route that reads or writes a user\'s data, so each user sees only their own.',
+        'Test it both ways before calling it done: signing up and in works and survives a reload; a wrong password, a missing field, and a signed-out visit to a protected page or API answer clearly (401, or a redirect to sign in); signing out ends the session. Use curl -X POST for the API, and check_page with a script that signs in through the form for the pages.',
+        'Report each sign-in method as implemented (the code is there), configured (the credentials and dashboard settings exist) or verified (the flow ran and passed). Google or another provider stays "implemented, not configured" until the person adds its client ID: give them the exact steps.',
+    ],
+    finish: [
+        'Sign-up, sign-in, sign-out and protected routes work, checked signed in and signed out.',
+        'No secret in client code or git; .env.example lists every variable.',
+        'The report gives each sign-in method as implemented, configured or verified, with the steps the person still has to take.',
+    ],
 };
 
 const DESIGN: Specialist = {
@@ -125,7 +153,7 @@ const EXPLAIN: Specialist = {
 };
 
 /** Checked in this order: the first match wins, so the more specific methods come first. */
-export const SPECIALISTS: Specialist[] = [FIX, REFACTOR, DESIGN, DATA, BUILD, EXPLAIN];
+export const SPECIALISTS: Specialist[] = [FIX, REFACTOR, AUTH, DESIGN, DATA, BUILD, EXPLAIN];
 
 export function specialistById(id: string): Specialist | undefined {
     return SPECIALISTS.find((s) => s.id === id);
