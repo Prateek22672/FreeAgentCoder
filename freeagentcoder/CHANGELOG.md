@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.6 — in progress
+
+### Added
+
+- **MCP servers in Settings.** A new **MCP servers** section shows each connected server with whether it works right now: a green dot and how many tools it has, or the exact problem ("It needs the token GITHUB_TOKEN"). Connect any of the checked servers from the same page, **Reconnect** one that stopped working (a new token, a new sign-in), or **Remove** it with the token it used. A project's own `.mcp.json` servers are listed too.
+- **The project at a glance.** The home screen shows the open project in one line: its name, git branch, and what it is built with (React · TypeScript · Express · MongoDB).
+- **Changes summed up.** A finished task's file list says the whole change in its title ("8 files changed · +52 −7"), and a long list shows its first five with **Show 3 more**.
+
 ## 0.6.5 — Sign-in that works, servers you can see, and no stalling
 
 ### Added

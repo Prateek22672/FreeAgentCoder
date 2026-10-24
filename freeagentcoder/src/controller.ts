@@ -24,7 +24,7 @@ import { platformBlock } from './agent/platforms';
 import { McpService } from './mcp/service';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
-import { Habits, projectFacts } from './welcome/facts';
+import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
 import { LearnedCommands, sharedChore } from './fyx/learned';
 import { classifyTask, FYX_CHOICE, isFollowUp, isValidModelChoice, KEY_PROVIDERS, parseModelChoice, planRoute, providerLabel, providerViews } from './agent/catalog';
@@ -533,6 +533,19 @@ export class Controller implements vscode.Disposable {
                 return this.openPreview(message.kind, String(message.target ?? ''));
             case 'copy':
                 await vscode.env.clipboard.writeText(message.text);
+                return;
+            case 'openMcp':
+                await this.postMcp();
+                return;
+            case 'mcpConnect':
+                await this.mcp.connect(message.id);
+                await this.postMcp();
+                return;
+            case 'mcpRemove':
+                if (await this.mcp.remove(String(message.name ?? ''))) {
+                    this.toast(`Removed the MCP server ${message.name}.`, 'info');
+                }
+                await this.postMcp();
                 return;
             case 'updateAction': {
                 const card = this.updateCard();
@@ -1221,6 +1234,21 @@ export class Controller implements vscode.Disposable {
         await mkdir(path.dirname(job.resultFile), { recursive: true });
         await writeFile(job.resultFile, JSON.stringify(result, null, 2), 'utf8');
         await vscode.commands.executeCommand('workbench.action.closeWindow');
+    }
+
+    /** Settings, MCP servers: the list at once, then each server checked (starting it if need be). */
+    private async postMcp(): Promise<void> {
+        const catalog = this.mcp.catalog();
+        const listed = await this.mcp.servers();
+        this.sink?.post({
+            type: 'mcp',
+            loading: listed.length > 0,
+            servers: listed.map((s) => ({ name: s.name, source: s.source, transport: s.transport, ok: false, removable: s.source === 'FreeAgentCoder settings' })),
+            catalog,
+        });
+        if (listed.length) {
+            this.sink?.post({ type: 'mcp', loading: false, servers: await this.mcp.views(), catalog });
+        }
     }
 
     /** The card at the top of the panel: a newer version first, else the one just installed. */
@@ -2390,10 +2418,12 @@ export class Controller implements vscode.Disposable {
             !project.empty &&
             usable.length > 0 &&
             (project.tests || ['build', 'test', 'lint', 'typecheck'].some((s) => project.scripts.includes(s)) || ['python', 'flutter', 'dotnet'].includes(project.stack ?? ''));
+        const line = root && project && !project.empty ? await projectLine(root).catch(() => undefined) : undefined;
         const settings: SettingsView = {
             welcome: {
                 heading: welcomeHeading(project, habits, root),
                 items: welcomeSuggestions({ project, habits, now, fyx: this.fyxEnabled(), canTest, workspace: root }),
+                project: line,
             },
             mode: this.mode,
             model: this.model,

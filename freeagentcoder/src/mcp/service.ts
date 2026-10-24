@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
-import { CATALOG, secretsIn } from './catalog';
-import { loadServers, projectFingerprint, type McpServer } from './config';
+import type { McpCatalogView, McpServerView } from '../shared/protocol';
+import { CATALOG, secretsIn, type CatalogEntry } from './catalog';
+import { loadServers, projectFingerprint, serverName, type McpServer } from './config';
 import { McpHub } from './hub';
 import { notifySystem } from '../notify/attention';
 
@@ -102,22 +103,65 @@ export class McpService implements vscode.Disposable {
         return false;
     }
 
-    /** "FreeAgentCoder: Connect an MCP server": pick one from the checked list, give what it needs, and it is in the setting. */
-    async connect(): Promise<void> {
-        const current = vscode.workspace.getConfiguration('freeagentcoder').get<Record<string, unknown>>(SETTING, {}) ?? {};
-        const pick = await vscode.window.showQuickPick(
-            CATALOG.map((entry) => ({
-                label: entry.name,
-                description: current[entry.id] ? 'connected' : entry.secret ? 'needs a token' : entry.note?.startsWith('Opens the browser') ? 'sign in once' : '',
-                detail: entry.what,
-                entry,
-            })),
-            { placeHolder: 'Connect an MCP server: FreeAgentCoder starts it only when a task uses it', matchOnDetail: true },
-        );
-        if (!pick) {
-            return;
+    private setting(): Record<string, unknown> {
+        return vscode.workspace.getConfiguration('freeagentcoder').get<Record<string, unknown>>(SETTING, {}) ?? {};
+    }
+
+    /** What connecting a server asks for, in two or three words. */
+    private static needs(entry: CatalogEntry): string | undefined {
+        return entry.secret ? 'a token' : entry.note?.startsWith('Opens the browser') ? 'a sign-in the first time' : undefined;
+    }
+
+    /** The checked servers, and which of them are connected, for Settings. */
+    catalog(): McpCatalogView[] {
+        const current = this.setting();
+        return CATALOG.map((entry) => ({ id: entry.id, name: entry.name, what: entry.what, needs: McpService.needs(entry), connected: entry.id in current }));
+    }
+
+    /** Each connected server, checked now, for Settings. */
+    async views(): Promise<McpServerView[]> {
+        const states = await this.hub.status();
+        return states.map((s) => ({ name: s.name, source: s.source, transport: s.transport, ok: s.ok, tools: s.tools, error: s.error, removable: s.source === 'FreeAgentCoder settings' }));
+    }
+
+    /** Takes a server out of FreeAgentCoder's setting, with the token it used. A project file's servers stay the project's. */
+    async remove(name: string): Promise<boolean> {
+        const current = this.setting();
+        const key = Object.keys(current).find((k) => serverName(k) === name);
+        if (!key) {
+            return false;
         }
-        const entry = pick.entry;
+        const choice = await vscode.window.showWarningMessage(`Remove the MCP server "${name}"? You can connect it again at any time.`, { modal: true }, 'Remove');
+        if (choice !== 'Remove') {
+            return false;
+        }
+        const tokens = secretsIn(current[key]);
+        const rest = { ...current };
+        delete rest[key];
+        await vscode.workspace.getConfiguration('freeagentcoder').update(SETTING, rest, vscode.ConfigurationTarget.Global);
+        // A token another server still uses is kept.
+        for (const token of tokens.filter((t) => !secretsIn(rest).includes(t))) {
+            await this.context.secrets.delete(secretKey(token));
+        }
+        await this.hub.close();
+        await this.servers();
+        return true;
+    }
+
+    /** "FreeAgentCoder: Connect an MCP server": pick one from the checked list (or the one given), give what it needs, and it is in the setting. */
+    async connect(id?: string): Promise<void> {
+        const current = this.setting();
+        let entry = id ? CATALOG.find((e) => e.id === id) : undefined;
+        if (!entry) {
+            const pick = await vscode.window.showQuickPick(
+                CATALOG.map((e) => ({ label: e.name, description: current[e.id] ? 'connected' : (McpService.needs(e) ?? ''), detail: e.what, entry: e })),
+                { placeHolder: 'Connect an MCP server: FreeAgentCoder starts it only when a task uses it', matchOnDetail: true },
+            );
+            if (!pick) {
+                return;
+            }
+            entry = pick.entry;
+        }
         let config = entry.config;
         if (entry.secret) {
             const token = await vscode.window.showInputBox({ title: `${entry.name}: ${entry.secret.prompt}`, prompt: entry.secret.where, password: true, ignoreFocusOut: true });

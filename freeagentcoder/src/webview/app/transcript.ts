@@ -634,12 +634,27 @@ class TurnView {
         );
 
         if (message.files.length) {
-            const files = h('div', { class: 'files' }, h('div', { class: 'files-title', text: `${plural(message.files.length, 'file')} changed` }));
-            for (const file of message.files) {
+            // The whole change at a glance, and a long list folded to its first five.
+            const added = message.files.reduce((n, f) => n + f.added, 0);
+            const removed = message.files.reduce((n, f) => n + f.removed, 0);
+            const files = h(
+                'div',
+                { class: 'files' },
+                h('div', { class: 'files-title' }, h('span', { text: `${plural(message.files.length, 'file')} changed` }), h('span', { class: 'stat' }, h('span', { class: 'add', text: `+${added}` }), h('span', { class: 'del', text: `−${removed}` }))),
+            );
+            const FOLD = 5;
+            for (const [index, file] of message.files.entries()) {
+                if (index === FOLD && message.files.length > FOLD + 1) {
+                    const more = button(`Show ${message.files.length - FOLD} more`, 'link-button', () => {
+                        files.querySelectorAll('.file-row.folded').forEach((row) => row.classList.remove('folded'));
+                        more.remove();
+                    });
+                    files.append(more);
+                }
                 files.append(
                     h(
                         'div',
-                        { class: 'file-row' },
+                        { class: `file-row${index >= FOLD && message.files.length > FOLD + 1 ? ' folded' : ''}` },
                         icon(file.created ? 'filePlus' : 'pencil'),
                         fileLink(file.path),
                         h('span', { class: 'stat' }, h('span', { class: 'add', text: `+${file.added}` }), h('span', { class: 'del', text: `−${file.removed}` })),

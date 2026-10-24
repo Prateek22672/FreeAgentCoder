@@ -19,7 +19,7 @@ import type {
     UsageCounts,
 } from '../../shared/protocol';
 import { crocsLine, crocsLink } from './crocs';
-import { button, h, handleContentClick, iconButton, send } from './dom';
+import { button, fill, h, handleContentClick, iconButton, send } from './dom';
 import { icon, type IconName } from './icons';
 
 type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
@@ -27,6 +27,7 @@ type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
 const TABS: [SettingsSection, string, IconName][] = [
     ['overview', 'Overview', 'grid'],
     ['keys', 'API Keys', 'key'],
+    ['mcp', 'MCP servers', 'target'],
     ['plans', 'Plans', 'layers'],
     ['usage', 'Usage', 'gauge'],
     ['health', 'Health', 'health'],
@@ -42,6 +43,7 @@ const DESCRIPTIONS: Record<SettingsSection, string> = {
     plans: 'What is free, and what the paid tier offers when your free limits run out.',
     overview: "Prompts left today, this project's status, and the features you can turn on or off.",
     keys: 'Add several keys per provider: when one hits its limit, the next takes over.',
+    mcp: 'Services the agent can use as it works: GitHub issues, a Supabase database, Vercel deploys, current docs, a real browser. Each starts only when a task uses it.',
     usage: 'Counted on this machine from every provider response, with advice on how many keys you need.',
     health: 'Each job FreeAgentCoder gives to its own models, and whether every key and model serving it is working right now.',
     history: 'Reopen, search and delete your past conversations.',
@@ -588,6 +590,7 @@ export class SettingsPanel {
     readonly el = h('div', { class: 'settings' });
     private readonly nav = h('nav', { class: 'settings-nav', attrs: { role: 'tablist' } });
     private readonly plansBody = h('div', { class: 'plans' });
+    private readonly mcpBody = h('div', { class: 'mcp' });
     private readonly scroller = h('div', { class: 'settings-scroll' });
     /** The version and build being used, always in view. */
     private readonly versionTag = h('span', { class: 'settings-version' });
@@ -624,6 +627,7 @@ export class SettingsPanel {
             overview: make('overview'),
             // Your keys come first; what is free and how keys are kept come after them.
             keys: make('keys', this.keySummary, button('Add API key', 'primary block', () => this.form.open(), 'plus'), this.form.el, this.keyGroups, trustCard()),
+            mcp: make('mcp', this.mcpBody),
             plans: make('plans', this.plansBody),
             usage: make('usage'),
             health: make('health'),
@@ -662,6 +666,63 @@ export class SettingsPanel {
         this.renderLearning();
         this.renderModel();
         this.renderPermissions();
+    }
+
+    /** The connected MCP servers, each with whether it works now, and the checked ones that can be added. */
+    mcp(message: Msg<'mcp'>): void {
+        const connected = message.servers.length
+            ? h(
+                  'ul',
+                  { class: 'mcp-list' },
+                  ...message.servers.map((server) =>
+                      h(
+                          'li',
+                          { class: 'mcp-row' },
+                          h('span', { class: `mcp-dot ${message.loading ? 'checking' : server.ok ? 'ok' : 'error'}`, attrs: { 'aria-hidden': 'true' } }),
+                          h(
+                              'div',
+                              { class: 'mcp-main' },
+                              h('span', { class: 'mcp-name', text: server.name }),
+                              h('span', {
+                                  class: 'mcp-meta',
+                                  text: message.loading ? `Checking… · ${server.source}` : server.ok ? `${server.tools} tool${server.tools === 1 ? '' : 's'} · ${server.source}` : `Not working: ${server.error ?? 'no answer'}`,
+                              }),
+                          ),
+                          // A server that is not working and came from the checked list can be connected again (a new token, a new sign-in).
+                          !message.loading && !server.ok && message.catalog.some((entry) => entry.id === server.name)
+                              ? button('Reconnect', 'secondary small', () => send({ type: 'mcpConnect', id: server.name }), 'refresh', `Connect ${server.name} again`)
+                              : null,
+                          server.removable ? button('Remove', 'secondary small danger', () => send({ type: 'mcpRemove', name: server.name }), undefined, `Remove ${server.name}`) : null,
+                      ),
+                  ),
+              )
+            : h('p', { class: 'muted', text: 'No MCP server is connected yet. Connect one below; nothing starts until a task uses it.' });
+        const available = message.catalog.filter((entry) => !entry.connected);
+        fill(
+            this.mcpBody,
+            h('div', { class: 'mcp-head' }, h('strong', { text: 'Connected' }), message.servers.length && !message.loading ? button('Check again', 'link-button', () => send({ type: 'openMcp' })) : null),
+            connected,
+            available.length
+                ? h(
+                      'div',
+                      { class: 'mcp-add' },
+                      h('strong', { text: 'Add a server' }),
+                      h(
+                          'ul',
+                          { class: 'mcp-list' },
+                          ...available.map((entry) =>
+                              h(
+                                  'li',
+                                  { class: 'mcp-row' },
+                                  h('div', { class: 'mcp-main' }, h('span', { class: 'mcp-name', text: entry.name }), h('span', { class: 'mcp-meta', text: entry.needs ? `${entry.what} Needs ${entry.needs}.` : entry.what })),
+                                  button('Connect', 'secondary small', () => send({ type: 'mcpConnect', id: entry.id }), 'plus', `Connect ${entry.name}`),
+                              ),
+                          ),
+                      ),
+                  )
+                : null,
+            h('p', { class: 'muted small', text: "Your project's own .mcp.json or .vscode/mcp.json servers are listed too, and start only after you allow them." }),
+        );
     }
 
     plans(message: Msg<'plans'>): void {
@@ -772,6 +833,10 @@ export class SettingsPanel {
             // Asked for on opening, never in the background.
             this.renderPlans({ loading: true });
             send({ type: 'openPlans' });
+        }
+        if (id === 'mcp') {
+            // Each server is checked when the section opens: that is what "working" means here.
+            send({ type: 'openMcp' });
         }
         for (const [key, section] of Object.entries(this.sections) as [SettingsSection, { el: HTMLElement }][]) {
             section.el.hidden = key !== id;

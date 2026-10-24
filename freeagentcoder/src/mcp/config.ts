@@ -47,7 +47,7 @@ function substitute(value: string, env: NodeJS.ProcessEnv, root: string | undefi
         if (kind === 'secret:') {
             const found = secrets[name];
             if (found === undefined) {
-                missing.push(`the token ${name} (connect it again with "FreeAgentCoder: Connect an MCP server" to store it)`);
+                missing.push(`the token ${name}: connect it again (Settings, MCP servers) to store it`);
             }
             return found ?? '';
         }

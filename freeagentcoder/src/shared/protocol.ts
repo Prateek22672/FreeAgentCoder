@@ -3,7 +3,30 @@ export type PermissionMode = 'ask' | 'auto-edit' | 'auto';
 export type Tier = 'fast' | 'deep';
 export type KeyStatus = 'active' | 'cooldown' | 'invalid' | 'disabled' | 'unverified';
 export type KeySource = 'extension' | 'env' | 'config';
-export type SettingsSection = 'overview' | 'keys' | 'plans' | 'usage' | 'health' | 'learning' | 'history' | 'model' | 'permissions' | 'logs';
+export type SettingsSection = 'overview' | 'keys' | 'mcp' | 'plans' | 'usage' | 'health' | 'learning' | 'history' | 'model' | 'permissions' | 'logs';
+
+/** A connected MCP server, as Settings shows it: checked when the section opens. */
+export interface McpServerView {
+    name: string;
+    /** Where it is configured: "FreeAgentCoder settings", ".mcp.json". */
+    source: string;
+    transport: 'stdio' | 'http' | 'sse';
+    ok: boolean;
+    tools?: number;
+    error?: string;
+    /** In FreeAgentCoder's own setting, so it can be removed here (a project file's server is the project's). */
+    removable: boolean;
+}
+
+/** A server FreeAgentCoder offers to connect. */
+export interface McpCatalogView {
+    id: string;
+    name: string;
+    what: string;
+    /** What connecting it asks for: a token, a browser sign-in, or nothing. */
+    needs?: string;
+    connected: boolean;
+}
 export type HistoryMode = 'ask' | 'on' | 'off';
 export type LogKind = 'provider' | 'agent' | 'extension';
 /** `budget`: paused after using the tokens one task may use, for the user to say continue. */
@@ -127,7 +150,12 @@ export interface ServerView {
 
 export interface SettingsView {
     /** The welcome screen's suggestions, for this folder and this person. */
-    welcome?: { heading: string; items: WelcomeSuggestion[] };
+    welcome?: {
+        heading: string;
+        items: WelcomeSuggestion[];
+        /** The open project in one line: its name, git branch and what it is built with. */
+        project?: { name: string; branch?: string; tech: string[] };
+    };
     mode: PermissionMode;
     model: string;
     /** Fyx, the built-in chore engine, is on. */
@@ -495,6 +523,7 @@ export type ToWebview =
     | { type: 'bonusOffer'; tokens: number }
     | { type: 'crocs' }
     | { type: 'servers'; servers: ServerView[] }
+    | { type: 'mcp'; loading: boolean; servers: McpServerView[]; catalog: McpCatalogView[] }
     | { type: 'update'; notice: UpdateView | null }
     | { type: 'logs'; entries: LogEntry[]; stats: LogStats }
     | { type: 'usage'; sessionTokens: number; contextTokens: number; contextLimit: number }
@@ -520,6 +549,9 @@ export type FromWebview =
     | { type: 'continue' }
     | { type: 'newChat' }
     | { type: 'updateAction'; action: 'update' | 'notes' | 'dismiss' }
+    | { type: 'openMcp' }
+    | { type: 'mcpConnect'; id?: string }
+    | { type: 'mcpRemove'; name: string }
     | { type: 'openServer'; url: string }
     | { type: 'stopServer'; pid: number }
     | { type: 'refreshServers' }

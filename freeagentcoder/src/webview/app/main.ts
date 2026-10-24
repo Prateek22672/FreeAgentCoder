@@ -140,6 +140,21 @@ function renderUpdate(notice: UpdateView | null): void {
     updateBox.hidden = false;
 }
 
+/** The open project in one quiet line: its name, git branch and what it is built with (four, then "+2"). */
+function projectHeader(project: { name: string; branch?: string; tech: string[] }): HTMLElement {
+    const shown = project.tech.slice(0, 4);
+    const more = project.tech.length - shown.length;
+    return h(
+        'div',
+        { class: 'project-line', title: [project.name, project.branch && `branch ${project.branch}`, project.tech.join(', ')].filter(Boolean).join(' · ') },
+        icon('folder'),
+        h('span', { class: 'project-name', text: project.name }),
+        project.branch ? h('span', { class: 'project-branch' }, icon('branch'), h('span', { text: project.branch })) : null,
+        ...shown.map((name) => h('span', { class: 'project-tech', text: name })),
+        more > 0 ? h('span', { class: 'project-tech more', text: `+${more}` }) : null,
+    );
+}
+
 /** On the home screen: the servers still running, so a person sees them before starting something new. */
 function runningCard(): HTMLElement | null {
     return servers.length
@@ -241,6 +256,7 @@ function renderWelcome(): void {
         h('p', { class: 'welcome-sub', text: 'Plans, writes, runs and verifies code in your project using free AI models.' }),
         crocsLine(),
         bonusChip(),
+        hasWorkspace && settings?.welcome?.project ? projectHeader(settings.welcome.project) : null,
         hasWorkspace ? runningCard() : null,
         !hasWorkspace
             ? h(
@@ -969,6 +985,9 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
             break;
         case 'update':
             renderUpdate(message.notice);
+            break;
+        case 'mcp':
+            settingsPanel.mcp(message);
             break;
         case 'servers':
             servers = message.servers;

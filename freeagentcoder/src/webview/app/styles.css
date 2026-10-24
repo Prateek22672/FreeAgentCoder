@@ -184,6 +184,29 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .md li.task-item { margin-left: -18px; list-style: none; }
 .task { display: inline-block; width: 18px; color: var(--muted); }
 .task.done { color: var(--ok); }
+.file-row.folded { display: none; }
+.files-title { display: flex; align-items: center; gap: 8px; }
+.files-title .stat { margin-left: auto; }
+/* The open project, in one line on the home screen. */
+.project-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 0 auto; max-width: 100%; color: var(--muted); font-size: 12px; }
+.project-line .icon { width: 13px; height: 13px; }
+.project-name { color: var(--fg); font-weight: 600; }
+.project-branch { display: inline-flex; align-items: center; gap: 3px; }
+.project-tech { padding: 1px 7px; border: 1px solid var(--border-soft); border-radius: 999px; }
+.project-tech.more { border-style: dashed; }
+/* Settings, MCP servers. */
+.mcp { display: grid; gap: 14px; }
+.mcp-head { display: flex; align-items: center; justify-content: space-between; }
+.mcp-add { display: grid; gap: 8px; }
+.mcp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mcp-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border-soft); border-radius: 8px; }
+.mcp-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.mcp-dot.ok { background: var(--ok); }
+.mcp-dot.error { background: var(--vscode-errorForeground, #f14c4c); }
+.mcp-dot.checking { background: var(--vscode-editorWarning-foreground, #cca700); }
+.mcp-main { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.mcp-name { font-weight: 600; }
+.mcp-meta { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 /* A newer version is out, or this one was just installed. */
 .update-card { margin: 8px 10px 0; padding: 9px 10px 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, var(--vscode-sideBar-background, var(--bg))); }
 .update-head { display: flex; align-items: center; gap: 8px; color: var(--accent); }
