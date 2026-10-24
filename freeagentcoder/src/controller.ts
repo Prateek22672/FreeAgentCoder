@@ -553,16 +553,6 @@ export class Controller implements vscode.Disposable {
             case 'refreshServers':
                 await this.refreshServers(true);
                 return;
-            case 'copyChat': {
-                const turns = chatTurns(this.transcript);
-                if (!turns) {
-                    this.toast('There is nothing in this chat to copy yet.', 'info');
-                    return;
-                }
-                await vscode.env.clipboard.writeText(redact(chatText(this.transcript, this.chatTitle())));
-                this.toast(`Copied the whole chat: ${turns} request${turns === 1 ? '' : 's'}, with every reply and step.`, 'info');
-                return;
-            }
             case 'pasteClipboard': {
                 // Only ever in response to the Paste button in the add-key form.
                 const text = await vscode.env.clipboard.readText();

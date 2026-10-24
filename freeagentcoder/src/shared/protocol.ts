@@ -508,7 +508,6 @@ export type FromWebview =
     | { type: 'stop' }
     | { type: 'continue' }
     | { type: 'newChat' }
-    | { type: 'copyChat' }
     | { type: 'openServer'; url: string }
     | { type: 'stopServer'; pid: number }
     | { type: 'refreshServers' }

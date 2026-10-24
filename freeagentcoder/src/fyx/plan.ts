@@ -459,7 +459,7 @@ function chatExportPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
         kind: 'chat-export',
         intro: `Saving this chat as ${file}.`,
         steps: [],
-        done: `Saved the whole chat as ${file} in this folder: ${turns} request${turns === 1 ? '' : 's'}, with every reply and step. You can also copy it with the copy button at the top of the chat.`,
+        done: `Saved the whole chat as ${file} in this folder: ${turns} request${turns === 1 ? '' : 's'}, with every reply and step.`,
     };
 }
 

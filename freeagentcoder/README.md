@@ -98,7 +98,7 @@ Every error in the Problems panel gets a **Fix with FreeAgentCoder** quick fix, 
 - **MCP servers.** **FreeAgentCoder: Connect an MCP server** adds GitHub, Supabase, Vercel, Netlify, Firebase, Cloudflare, Sentry, Stripe, Linear, Notion, Playwright, Chrome DevTools or Context7 docs. Each starts only when a task uses it, and your project's own `.mcp.json` is used once you allow it.
 - **Skills.** Put how you like a job done in a `SKILL.md` under `.freeagentcoder/skills/` (or `.claude/skills/`), and the agent follows it when the task is that job.
 - **Platform know-how.** GitHub, Vercel, Netlify, Cloudflare, Supabase, Firebase, Render, Railway, MongoDB Atlas, Google sign-in and Stripe: the login check, the exact commands, where settings go, and the mistakes each is known for.
-- **Your chat, whole.** Copy the conversation with one click, or ask for it as a .txt file.
+- **Your chat, whole.** Select and copy anything in the panel with Ctrl+C, or ask for the whole chat as a .txt file.
 
 ## Presentations, documents and pictures
 

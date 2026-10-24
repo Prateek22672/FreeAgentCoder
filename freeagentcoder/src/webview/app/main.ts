@@ -53,7 +53,6 @@ const header = h(
         'div',
         { class: 'header-actions' },
         iconButton('plus', 'New chat', () => send({ type: 'newChat' })),
-        iconButton('copy', 'Copy the whole chat as text', () => send({ type: 'copyChat' })),
         iconButton('history', 'Chat history', () => openSettings('history')),
         iconButton('gear', 'Settings', () => openSettings()),
     ),
@@ -781,10 +780,30 @@ input.addEventListener('input', () => {
 });
 
 /**
- * Ctrl+A and Ctrl+C for the conversation. After a task the cursor is back in the message box, where Ctrl+A selected
- * only the empty box, so "select all, copy" of a chat copied nothing. In the empty box, or anywhere outside a text
- * field, Ctrl+A now selects the conversation; Ctrl+C copies a selection in it through VS Code's clipboard.
+ * Select and copy, as anywhere else. After a task the cursor is back in the message box, where Ctrl+A selected only the
+ * empty box; in the empty box, or outside a text field, Ctrl+A now selects the conversation. VS Code does not always
+ * hand a copy to a panel like this one ("selected, pressed Ctrl+C, nothing copied"), so whatever is selected, in the
+ * panel or in the message box, goes to VS Code's clipboard itself: from Ctrl+C and from the right-click Copy.
  */
+function selectedText(): string {
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+        const start = active.selectionStart ?? 0;
+        const end = active.selectionEnd ?? 0;
+        return active.type === 'password' || end <= start ? '' : active.value.slice(start, end);
+    }
+    return window.getSelection()?.toString() ?? '';
+}
+
+function copySelection(): void {
+    const text = selectedText();
+    if (text.trim()) {
+        send({ type: 'copy', text });
+    }
+}
+
+document.addEventListener('copy', copySelection);
+
 function selectConversation(): void {
     const range = document.createRange();
     range.selectNodeContents(list);
@@ -806,12 +825,8 @@ document.addEventListener(
             event.preventDefault();
             input.blur();
             selectConversation();
-        } else if (key === 'c' && !field) {
-            const selection = window.getSelection();
-            const text = selection?.toString() ?? '';
-            if (text && selection?.anchorNode && list.contains(selection.anchorNode)) {
-                send({ type: 'copy', text });
-            }
+        } else if (key === 'c') {
+            copySelection();
         }
     },
     true,
