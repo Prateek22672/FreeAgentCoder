@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { killAllMistake, loginMistake, scaffoldMistake, toolchainMistake } from '../src/node/toolchain-mistakes';
+import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake } from '../src/node/toolchain-mistakes';
 
 function project(tailwind?: string): string {
     const root = mkdtempSync(path.join(tmpdir(), 'fac-tw-'));
@@ -98,5 +98,40 @@ describe('stopping every Node.js program on the computer', () => {
     for (const command of ['taskkill /PID 9612 /T /F', 'kill 9612', 'pkill -f "vite --port 5173"', 'npx kill-port 5173', 'node server.js', 'npm run dev']) {
       expect(killAllMistake(command), command).toBeUndefined();
     }
+  });
+});
+
+describe('sqlite3 on a file Prisma does not use', () => {
+  // The finance tracker's layout: server/.env says file:./dev.db, which Prisma reads from server/prisma/.
+  const project = () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'fac-prisma-'));
+    mkdirSync(path.join(root, 'server', 'prisma'), { recursive: true });
+    writeFileSync(path.join(root, 'server', 'prisma', 'schema.prisma'), 'datasource db {\n  provider = "sqlite"\n  url      = env("DATABASE_URL")\n}\n');
+    writeFileSync(path.join(root, 'server', '.env'), 'DATABASE_URL="file:./dev.db"\nPORT="4000"\n');
+    writeFileSync(path.join(root, 'server', 'prisma', 'dev.db'), 'SQLite format 3');
+    writeFileSync(path.join(root, 'server', 'dev.db'), '');
+    return root;
+  };
+
+  it('points a query at the database Prisma really uses', () => {
+    const root = project();
+    const said = prismaSqliteMistake('cd server && sqlite3 dev.db "SELECT * FROM User;"', root);
+    expect(said).toContain('the database is prisma/dev.db; dev.db is another file, which is why it looks empty');
+    expect(said).toContain('sqlite3 prisma/dev.db');
+    expect(prismaSqliteMistake('sqlite3 dev.db ".tables"', path.join(root, 'server'))).toContain('prisma/dev.db');
+  });
+
+  it('lets the right file, other projects and other commands through', () => {
+    const root = project();
+    expect(prismaSqliteMistake('cd server && sqlite3 prisma/dev.db ".tables"', root)).toBeUndefined();
+    expect(prismaSqliteMistake('sqlite3 data.db ".tables"', tmpdir())).toBeUndefined();
+    expect(prismaSqliteMistake('cd server && npx prisma db push', root)).toBeUndefined();
+    // A schema that names its file directly works the same way.
+    writeFileSync(path.join(root, 'server', 'prisma', 'schema.prisma'), 'datasource db {\n  provider = "sqlite"\n  url      = "file:./app.db"\n}\n');
+    writeFileSync(path.join(root, 'server', 'prisma', 'app.db'), 'SQLite format 3');
+    expect(prismaSqliteMistake('cd server && sqlite3 app.db ".tables"', root)).toContain('the database is prisma/app.db');
+    // Postgres: not sqlite3's business.
+    writeFileSync(path.join(root, 'server', 'prisma', 'schema.prisma'), 'datasource db {\n  provider = "postgresql"\n  url      = env("DATABASE_URL")\n}\n');
+    expect(prismaSqliteMistake('cd server && sqlite3 dev.db ".tables"', root)).toBeUndefined();
   });
 });

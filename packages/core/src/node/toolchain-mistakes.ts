@@ -77,6 +77,53 @@ export function killAllMistake(command: string): string | undefined {
     : undefined;
 }
 
+/**
+ * The sqlite3 command line on a file Prisma does not use. A task ran `cd server && sqlite3 dev.db "SELECT * FROM User"`,
+ * read "no such table: User", and rebuilt the database twice: Prisma's `file:./dev.db` is relative to
+ * prisma/schema.prisma, so the database was server/prisma/dev.db, and server/dev.db an empty file beside it.
+ */
+const SQLITE_CLI = /(?:^|&&|;|\|\|)\s*sqlite3(?:\.exe)?\s+(?:-\S+\s+)*("([^"]+)"|'([^']+)'|([^\s"'-]\S*))/;
+const SQLITE_FILE = /^\s*url\s*=\s*(?:"file:([^"]+)"|env\(\s*"(\w+)"\s*\))/m;
+
+export function prismaSqliteMistake(command: string, cwd: string): string | undefined {
+  const cli = SQLITE_CLI.exec(command);
+  if (!cli) return undefined;
+  const cd = CD_FIRST.exec(command);
+  const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+  const given = path.resolve(dir, cli[2] ?? cli[3] ?? cli[4]!);
+  for (const schemaFile of [path.join(dir, 'prisma', 'schema.prisma'), path.join(dir, 'schema.prisma')]) {
+    let schema: string;
+    try {
+      schema = readFileSync(schemaFile, 'utf8');
+    } catch {
+      continue;
+    }
+    if (!/provider\s*=\s*"sqlite"/.test(schema)) return undefined;
+    const url = SQLITE_FILE.exec(schema);
+    let target = url?.[1];
+    if (!target && url?.[2]) {
+      try {
+        const env = readFileSync(path.join(dir, '.env'), 'utf8');
+        target = new RegExp(`^\\s*${url[2]}\\s*=\\s*["']?file:([^"'\\s]+)`, 'm').exec(env)?.[1];
+      } catch {
+        return undefined;
+      }
+    }
+    if (!target) return undefined;
+    // Prisma reads a relative SQLite path from the schema's folder, not from where the command runs.
+    const database = path.resolve(path.dirname(schemaFile), target);
+    if (path.relative(database, given) === '') return undefined;
+    try {
+      readFileSync(database);
+    } catch {
+      return undefined;
+    }
+    const shown = path.relative(dir, database).replace(/\\/g, '/');
+    return `Not run: that is not the database this app uses. Prisma's "file:${target}" is relative to ${path.relative(dir, schemaFile).replace(/\\/g, '/')}, so the database is ${shown}; ${path.relative(dir, given).replace(/\\/g, '/')} is another file, which is why it looks empty. Use sqlite3 ${shown} instead (a table named "User" is quoted: SELECT * FROM "User";), or npx prisma studio.`;
+  }
+  return undefined;
+}
+
 export function loginMistake(command: string): string | undefined {
   return MADE_UP_LOGIN.test(command)
     ? 'Not run: that is a made-up credential, and only the user can log in. Ask them to run the login once in the terminal (for Vercel: npx vercel login, which opens the browser), then deploy again. Do not try another host instead.'

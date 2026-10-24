@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
 import { expectedPort, forgetServer, knownServers, portHolder, portOf, rememberServer, stopPid } from './servers';
-import { killAllMistake, loginMistake, scaffoldMistake, toolchainMistake } from './toolchain-mistakes';
+import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake } from './toolchain-mistakes';
 import { collapseCarriageReturns, stripAnsi, truncateMiddle } from '../util/text';
 
 export interface ShellInfo {
@@ -563,7 +563,8 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
         scaffoldMistake(args.command, ctx.offered) ??
         killAllMistake(args.command) ??
         loginMistake(args.command) ??
-        toolchainMistake(args.command, cwd);
+        toolchainMistake(args.command, cwd) ??
+        prismaSqliteMistake(args.command, cwd);
       if (mistake) return toolError(mistake);
       const command = windowsSwitches(shell, args.command);
       const background = args.background || isLongRunning(args.command) || extractsBigArchive(args.command, cwd);
