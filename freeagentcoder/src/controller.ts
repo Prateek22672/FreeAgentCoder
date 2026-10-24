@@ -1074,6 +1074,12 @@ export class Controller implements vscode.Disposable {
             result.timedOut = true;
             this.session.stop();
         }, job.minutes * 60_000);
+        // A window that opens by itself is unsettling: it says what it is, in the corner and in a message.
+        const badge = vscode.window.createStatusBarItem('freeagentcoder.releaseCheck', vscode.StatusBarAlignment.Left, 1000);
+        badge.text = '$(beaker) FreeAgentCoder release check';
+        badge.tooltip = `Opened by the release check (npm run release-check) for "${job.title}". It closes by itself when the scenario is done.`;
+        badge.show();
+        void vscode.window.showInformationMessage(`FreeAgentCoder release check: this window was opened to test "${job.title}" and closes by itself when it is done. Nothing here is your project.`);
         try {
             await vscode.commands.executeCommand('freeagentcoder.open');
             let index = 0;
@@ -1095,6 +1101,7 @@ export class Controller implements vscode.Disposable {
             result.error = errorMessage(error);
         } finally {
             clearTimeout(timer);
+            badge.dispose();
             this.lab = undefined;
             this.release = undefined;
             this.mode = mode;

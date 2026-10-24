@@ -155,7 +155,7 @@ async function runScenario(options: Options, runId: string, scenario: Scenario, 
     }
     const resultFile = path.join(reports, runId, `${scenario.id}.result.json`);
     await fs.mkdir(path.dirname(resultFile), { recursive: true });
-    await writeJob({ runId, scenario: scenario.id, folder, prompts: scenario.prompts, continues: scenario.continues, minutes: scenario.minutes, resultFile });
+    await writeJob({ runId, scenario: scenario.id, title: scenario.title, folder, prompts: scenario.prompts, continues: scenario.continues, minutes: scenario.minutes, resultFile });
     console.log(`\n▶ ${scenario.title}\n  ${folder}`);
     const extension = options.installed ? undefined : await prepareHost(options, path.join(options.out, 'hosts', runId), scenario.id);
     // A window takes its job within seconds of opening. One once closed before it did, so a second window is opened.
@@ -265,6 +265,7 @@ async function main(): Promise<number> {
         notes.push(`node_modules above the test folders (${leaks.join(', ')}) can make a missing dependency look installed; pass --runs with a folder that has none above it.`);
     }
     notes.push(options.installed ? 'Ran the extension installed in VS Code.' : options.vsix ? `Ran ${path.basename(options.vsix)}.` : 'Ran this build of the extension.');
+    console.log(`Each scenario opens a VS Code window of its own ("[Extension Development Host] ${scenarios[0]!.id}" and so on), which closes by itself when the scenario is done.`);
     const ran: ScenarioReport[] = [];
     let version = '';
     try {

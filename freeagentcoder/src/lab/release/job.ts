@@ -19,6 +19,8 @@ export const PAUSED = new Set(['budget', 'max_steps']);
 export interface ReleaseJob {
     runId: string;
     scenario: string;
+    /** Shown in the window, so a person who sees it open knows what it is. */
+    title: string;
     folder: string;
     prompts: string[];
     /** Pauses (the token budget, the step limit) answered with Continue, as a person would. */
