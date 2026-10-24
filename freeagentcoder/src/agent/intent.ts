@@ -7,6 +7,8 @@ export function asksForSomethingNew(prompt: string): boolean {
     const text = prompt.toLowerCase();
     const making =
         /\b(?:create|craete|creat|cretae|creaet|crate|ceate|build|biuld|buid|bulid|make|mkae|mak|generate|genrate|write|design|develop|devlop|set\s*up|start)\s+(?:me\s+|us\s+)?(?:a|an|new|my\s+(?:own|first))\b/.test(text) ||
+        // "create the whole fullstack project", "build the full app": the thing just described, from nothing.
+        /\b(?:create|craete|creat|build|biuld|make|develop|generate|set\s*up)\s+(?:the|this)\s+(?:whole|full|complete|entire)\s+(?:[\w-]+\s+){0,2}(?:project|app|application|website|site|system|platform)\b/.test(text) ||
         /\bi\s+(?:need|want)\s+(?:a|an)\b/.test(text);
     const changing =
         /\b(?:fix|bug|error|update|change|modify|refactor|improve|existing|my\s+(?:code|project|app|site|repo)|this\s+(?:code|project|app|file|repo)|in\s+(?:the|this)\s+(?:file|project|repo|folder))\b/.test(

@@ -12,6 +12,9 @@ describe('asksForSomethingNew', () => {
         expect(asksForSomethingNew('craete a portfolio website in react and tailwind with best ui ever i want')).toBe(true);
         expect(asksForSomethingNew('biuld a landing page for my bakery')).toBe(true);
         expect(asksForSomethingNew('creat an expense tracker app')).toBe(true);
+        // After a spec in the first message: create_project was never offered and thirty files were written by hand.
+        expect(asksForSomethingNew('ohk create the whole fullstack project and once done runn t locally fast')).toBe(true);
+        expect(asksForSomethingNew('build the complete app now')).toBe(true);
     });
 
     it('is false for changes to what is there', () => {

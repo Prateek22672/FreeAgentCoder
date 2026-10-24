@@ -4,6 +4,7 @@ import { makeDeckTool } from '../attachments/deck';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
+    brokenImports,
     dangerousReason,
     displayPath,
     errorSignature,
@@ -82,6 +83,8 @@ export interface TurnPlan {
     chat?: { system: string; history: number };
     /** Open the running app's preview when the task ends ("open the link"). */
     openPreview?: boolean;
+    /** The request builds something new, even if it also asks to run it. */
+    expectsBuild?: boolean;
     /** Ask for a thumbs up or down at the end (the user shares what the agent learns). */
     rate?: boolean;
 }
@@ -131,6 +134,8 @@ interface ActiveTurn {
     said: string;
     /** Made-up details on a personal site have been sent back once already. */
     factsRaised?: boolean;
+    /** Imports of missing files have been sent back once already. */
+    importsRaised?: boolean;
     /** Open the running app's preview when the task ends. */
     openPreview?: boolean;
     /** What the editor itself verified about a running app (not what the model said), for the report. */
@@ -443,7 +448,10 @@ export class AgentSession implements vscode.Disposable {
                 local.processes.newTask();
             }
             const limit = this.options.taskTokenLimit();
-            agent.maxTurnTokens = limit > 0 && plan.playbooks.some((p) => p.id === 'run') ? Math.min(limit, 150_000) : limit;
+            // Running alone is a short job; "create the whole project and run it" is a build, and its budget is a build's
+            // (a full-stack app paused every 300K tokens five times while it was being written).
+            const onlyRun = plan.playbooks.some((p) => p.id === 'run') && !plan.playbooks.some((p) => p.id !== 'run') && !plan.expectsBuild;
+            agent.maxTurnTokens = limit > 0 && onlyRun ? Math.min(limit, 150_000) : limit;
             turn.tokensAtStart = agent.usage.inputTokens + agent.usage.outputTokens;
             this.abort = new AbortController();
 
@@ -1014,6 +1022,19 @@ export class AgentSession implements vscode.Disposable {
                     : undefined;
         } else if (turn.deep && turn.checks.length && turn.files.size && codeChanged(turn.files.keys())) {
             feedback = verificationReview(turn.checks, turn.runs, turn.lastEditSeq, message.content);
+        }
+        // Imports of files that were never written: the app would open on Vite's "Failed to resolve import" screen.
+        if (!feedback && !turn.importsRaised && turn.files.size && this.local) {
+            const workspace = this.local.workspace;
+            const broken = await brokenImports(workspace, [...turn.files.keys()].map((file) => workspace.resolve(file))).catch(() => []);
+            if (broken.length) {
+                turn.importsRaised = true;
+                const list = broken.flatMap(({ file, missing }) => missing.map((spec) => `${file} imports "${spec}"`));
+                return {
+                    feedback: `Not done yet: these imports point at files that do not exist, so the app cannot load:\n${list.map((line) => `- ${line}`).join('\n')}\nWrite each missing file (or take out an import that is not needed), run the build, then finish.`,
+                    notice: `${list[0]}${list.length > 1 ? ` and ${list.length - 1} more` : ''}, which do${list.length > 1 ? '' : 'es'} not exist, so FreeAgentCoder sent it back to write ${list.length > 1 ? 'them' : 'it'}.`,
+                };
+            }
         }
         // A real person's site carries only what they gave: details that appear nowhere else go back once. The whole chat
         // and the whole site count: a portfolio carried on with "continue" had its made-up projects written in a turn

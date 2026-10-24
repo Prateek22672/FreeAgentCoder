@@ -877,6 +877,7 @@ export class Controller implements vscode.Disposable {
                 ? { system: product ? await this.selfHelpSystem(prompt) : asking ? askSystem(understood!.question) : isSmallTalk(prompt) ? CHAT_SYSTEM : QUESTION_SYSTEM, history: 2 }
                 : undefined,
             rate: this.fleet.sharing && !test && !general,
+            expectsBuild: asksForSomethingNew(prompt) || understood?.kind === 'build',
             // Something to build, change, fix, design, make or run: finishing with nothing done is refused (a real task said "Done" with nothing built).
             expectsWork:
                 !test &&
@@ -1085,6 +1086,7 @@ export class Controller implements vscode.Disposable {
         return {
             subprojects,
             serving: this.session.servingAddress(),
+            name: path.basename(cwd),
             devPort: scripts.includes('dev') ? expectedPort('npm run dev', cwd) : scripts.includes('start') ? expectedPort('npm run start', cwd) : undefined,
             platform: process.platform,
             shell: detectShell(config.shell).kind,

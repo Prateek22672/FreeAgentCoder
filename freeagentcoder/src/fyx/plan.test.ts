@@ -24,34 +24,70 @@ describe('planFyx: messages that are not chores', () => {
 });
 
 describe('planFyx: zipping', () => {
-    it('zips the folder the request names, under the name it asks for, leaving out rebuildable folders', () => {
+    const PRIVATE = '--exclude=".freeagentcoder" --exclude=".env" --exclude=".env.local" --exclude=".env.*.local" --exclude=".env.production" --exclude="*.zip"';
+    const HEAVY_OUT = '--exclude="node_modules" --exclude=".git" --exclude=".venv" --exclude="venv" --exclude="__pycache__" --exclude=".next" --exclude=".turbo"';
+
+    it('zips the folder the request names, under the name it asks for, leaving out rebuildable folders and secrets', () => {
         const plan = planFyx('hey make the whole homes folder into zip file named home-zip in this current folder', win);
         expect(plan?.kind).toBe('zip');
-        expect(plan?.steps[0]!.command).toBe(
-            'C:/Windows/System32/tar.exe -a -c -f "home-zip.zip" --exclude="node_modules" --exclude=".git" --exclude=".venv" --exclude="venv" --exclude="__pycache__" --exclude=".next" --exclude=".turbo" --exclude="home-zip.zip" "homes"',
-        );
+        expect(plan?.steps[0]!.command).toBe(`C:/Windows/System32/tar.exe -a -c -f "home-zip.zip" ${HEAVY_OUT} ${PRIVATE} --exclude="home-zip.zip" "homes"`);
         expect(plan?.done).toMatch(/Left out node_modules/);
+        expect(plan?.done).toContain('Left out .env files (they hold secrets) and earlier .zip files.');
     });
 
-    it('keeps everything when asked to', () => {
-        expect(commands('zip homes including node_modules')?.[0]).toBe('C:/Windows/System32/tar.exe -a -c -f "homes.zip" --exclude="homes.zip" "homes"');
+    it('keeps the rebuildable folders when asked to, and the secrets only when named', () => {
+        expect(commands('zip homes including node_modules')?.[0]).toBe(`C:/Windows/System32/tar.exe -a -c -f "homes.zip" ${PRIVATE} --exclude="homes.zip" "homes"`);
+        expect(commands('zip homes including node_modules and .env')?.[0]).not.toContain('--exclude=".env"');
     });
 
     it('uses zip on Linux', () => {
         expect(commands('compress the homes folder', linux)?.[0]).toMatch(/^zip -r -q "homes.zip" "homes" -x "\*\/node_modules\/\*"/);
+        expect(commands('zip this project', { ...linux, name: 'new2' })?.[0]).toMatch(/^cd \.\. && zip -r -q "new2\/new2.zip" "new2" -x .*"\*\/\.env" .*"\*\.zip"/);
     });
 
-    it('zips the whole project', () => {
+    it('zips the whole project into one folder named after it, by its name too ("new2 zip")', () => {
+        const ctx = { ...win, name: 'new2' };
+        for (const prompt of ['zip this project', 'creat a zip for this project', 'new2 zip', 'make a zip']) {
+            const plan = planFyx(prompt, ctx);
+            expect(plan?.steps[0]!.command, prompt).toBe(`C:/Windows/System32/tar.exe -a -c -f "new2.zip" ${HEAVY_OUT} ${PRIVATE} --exclude="new2.zip" -C ".." "new2"`);
+            expect(plan?.done, prompt).toContain('Zipped the project into new2.zip, in this folder; it opens to the folder new2.');
+        }
         expect(commands('zip this project')?.[0]).toMatch(/-f "project.zip" .* "\."$/);
     });
 
     it('does not guess a folder that is not there', () => {
         expect(planFyx('zip the photos folder', win)).toBeUndefined();
+        expect(planFyx('i mean zip the new3 fodler', { ...win, name: 'new2' })).toBeUndefined();
     });
 
     it('extracts an archive into a folder of its name', () => {
         expect(commands('unzip site.zip')).toEqual([`node -e "require('fs').mkdirSync('site',{recursive:true})"`, 'C:/Windows/System32/tar.exe -x -f "site.zip" -C "site"']);
     });
+
+    it.skipIf(process.platform !== 'win32')('makes a zip Windows opens to the project folder, without secrets or older zips', async () => {
+        const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+        const { spawnSync } = await import('node:child_process');
+        const { tmpdir } = await import('node:os');
+        const path = await import('node:path');
+        const parent = mkdtempSync(path.join(tmpdir(), 'fac-zip-'));
+        const project = path.join(parent, 'new2');
+        mkdirSync(path.join(project, 'server', 'src'), { recursive: true });
+        mkdirSync(path.join(project, 'node_modules', 'x'), { recursive: true });
+        mkdirSync(path.join(project, '.freeagentcoder', 'attachments'), { recursive: true });
+        writeFileSync(path.join(project, 'package.json'), '{}');
+        writeFileSync(path.join(project, 'server', 'src', 'app.ts'), 'export {};');
+        writeFileSync(path.join(project, 'server', '.env'), 'JWT_SECRET=s3cret');
+        writeFileSync(path.join(project, 'server', '.env.example'), 'JWT_SECRET=');
+        writeFileSync(path.join(project, 'project.zip'), 'old');
+        writeFileSync(path.join(project, 'node_modules', 'x', 'index.js'), '');
+        writeFileSync(path.join(project, '.freeagentcoder', 'attachments', 'shot.png'), '');
+        const command = planFyx('new2 zip', { ...win, name: 'new2' })!.steps[0]!.command;
+        expect(spawnSync('bash', ['-c', command], { cwd: project, encoding: 'utf8' }).status).toBe(0);
+        const listed = spawnSync('C:/Windows/System32/tar.exe', ['-tf', 'new2.zip'], { cwd: project, encoding: 'utf8' }).stdout.split(/\r?\n/).filter(Boolean);
+        expect(listed.every((entry) => entry.startsWith('new2/'))).toBe(true);
+        expect(listed).toEqual(expect.arrayContaining(['new2/package.json', 'new2/server/src/app.ts', 'new2/server/.env.example']));
+        expect(listed.join(' ')).not.toMatch(/node_modules|\.freeagentcoder|server\/\.env(?!\.)|\.zip/);
+    }, 60_000);
 });
 
 describe('planFyx: git', () => {
@@ -199,5 +235,15 @@ describe('planFyx: running and opening the app, the way people ask', () => {
         expect(planFyx('close the previous ports', { ...win, devPort: 5173 })?.steps[0]!.command).toContain('const ports=[5173,5174,5175,5176,5177,5178]');
         expect(planFyx('close port 5174 and 5175', win)?.steps[0]!.command).toContain('const ports=[5174,5175]');
         expect(planFyx('stop the old server', win)).toBeUndefined();
+    });
+});
+
+describe('planFyx: questions are not chores', () => {
+    it('leaves a question about the work to the model, even when it mentions running it', () => {
+        // A real chat: this started the dev server instead of answering.
+        expect(planFyx('still how much time to complete the project and run it locally', win)).toBeUndefined();
+        expect(planFyx('is it running locally?', win)).toBeUndefined();
+        expect(planFyx('done?', win)).toBeUndefined();
+        expect(planFyx('run the website locally', win)?.kind).toBe('run-dev');
     });
 });

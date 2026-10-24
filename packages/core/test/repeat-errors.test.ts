@@ -35,6 +35,15 @@ describe('errorSignature', () => {
     );
   });
 
+  it('reads a failed edit by the tool’s own words, not by a line of the file it quotes', () => {
+    // Eight different failed edits were "the same error" because each quoted a line holding "error:".
+    const failed = (line: string) =>
+      `old_string was not found in server/src/controllers/auth.ts. Its first line matches line ${line}, but the lines after it differ. The file has:\n${line}\t    return res.status(400).json({ error: 'Invalid input' });`;
+    expect(errorSignature('edit_file', failed('12'))).toBe(errorSignature('edit_file', failed('40')));
+    expect(errorSignature('edit_file', failed('12'))).toContain('old_string was not found');
+    expect(errorSignature('edit_file', failed('12'))).not.toBe(errorSignature('edit_file', 'server/src/app.ts already exists and you had not read it, so nothing was changed.'));
+  });
+
   it('reads a page check by its first finding, not its headline', () => {
     const page = (finding: string) => `Loaded http://localhost:5173/ in a browser: 2 errors.\n- ${finding}`;
     expect(errorSignature('check_page', page('Uncaught ReferenceError: observer is not defined (main.tsx:12)'))).not.toBe(

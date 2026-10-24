@@ -28,6 +28,8 @@ export interface FyxContext {
     subprojects?: { dir: string; packageManager: 'npm' | 'pnpm' | 'yarn' | 'bun'; scripts: string[] }[];
     /** Where this project's dev server is running now, if it is. */
     serving?: string;
+    /** The project folder's own name ("new2"), which a request may use for the whole project. */
+    name?: string;
     /** The port the project's dev server wants (5173 for Vite), when known. */
     devPort?: number;
 }
@@ -53,7 +55,8 @@ export interface FyxPlan {
 
 /** Requests that ask for judgement, code or explanation go to the model, even if they mention a chore. */
 const NEEDS_A_MODEL =
-    /\b(fix|bug|error|why|explain|how (do|does|can|to)|implement|refactor|design|component|page|function|class|test cases?|write (a|an|the|some)|review|optimi[sz]e|improve|debug|migrate|convert .* to|translate|summari[sz]e|then|after that|and also)\b/i;
+    // A question is not a chore: "still how much time to complete the project and run it locally" started the dev server.
+    /\bhow\s+(?:much|long|many|far)\b|\bstill\b|\bwhen\b|\b(?:is|are|did|has|have)\s+(?:it|you|this|the)\b|\bdone\s*\?|\b(fix|bug|error|why|explain|how (do|does|can|to)|implement|refactor|design|component|page|function|class|test cases?|write (a|an|the|some)|review|optimi[sz]e|improve|debug|migrate|convert .* to|translate|summari[sz]e|then|after that|and also)\b/i;
 const MAX_WORDS = 28;
 /**
  * Signs that a message is not a chore: it hands over a path ("flutter zip is here: C:\\…\\flutter.zip" was
@@ -98,33 +101,50 @@ function namedOutput(text: string): string | undefined {
 
 const HEAVY = ['node_modules', '.git', '.venv', 'venv', '__pycache__', '.next', '.turbo'];
 
+/** Never in an archive meant to be shared: the editor's own files, secrets, and archives made before. */
+const PRIVATE = ['.freeagentcoder', '.env', '.env.local', '.env.*.local', '.env.production', '*.zip'];
+
+/** "make a zip", "zip it", "create a zip file": the project itself. */
+const BARE_ZIP = /^(?:please\s+|pls\s+)?(?:(?:can|could)\s+you\s+)?(?:make|create|creat|craete|give\s+me|do|build)?\s*(?:a\s+|the\s+)?zip(?:\s+(?:file|it|this|archive|of\s+it|of\s+everything))?\s*[.!?]*$/i;
+
 function zipPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
     if (!/\b(zip|compress|archive)\b/i.test(text) || /\b(unzip|extract|decompress)\b/i.test(text)) {return undefined;}
-    const whole = /\b(this|the|current|whole|entire)\s+(project|folder|directory|repo|workspace)\b|\beverything\b/i.test(text);
-    const dir = findDir(text, ctx) ?? (whole ? '.' : undefined);
+    const whole = /\b(this|the|current|whole|entire)\s+(project|folder|directory|repo|workspace)\b|\beverything\b/i.test(text) || BARE_ZIP.test(text.trim());
+    // "new2 zip" in the folder new2: the project, by its own name ("new2 zip" went to a model).
+    const named = !!ctx.name && SAFE_NAME.test(ctx.name) && new RegExp(`(^|[\\s"'\`])${escape(ctx.name.toLowerCase())}([\\s"'\`.,]|$)`).test(text.toLowerCase());
+    const dir = findDir(text, ctx) ?? (whole || named ? '.' : undefined);
     if (!dir || !SAFE_NAME.test(dir)) {return undefined;}
-    const base = namedOutput(text) ?? (dir === '.' ? 'project' : dir);
+    const rootName = ctx.name && SAFE_NAME.test(ctx.name) && !/[\\/]/.test(ctx.name) ? ctx.name : undefined;
+    const base = namedOutput(text) ?? (dir === '.' ? (rootName ?? 'project') : dir);
     if (!SAFE_NAME.test(base)) {return undefined;}
     const out = `${base}.zip`;
     const keepAll = /\binclud(e|ing)\b.*\b(node_modules|everything|all files|\.git)\b|\bwith node_modules\b/i.test(text);
-    const skip = keepAll ? [] : HEAVY;
-    const skipped = keepAll ? '' : ' Left out node_modules, .git and other rebuildable folders; say "include node_modules" to keep them.';
+    const keepSecrets = /\binclud(e|ing)\b.*\.env\b|\bwith\s+(?:the\s+)?\.env\b/i.test(text);
+    const skip = [...(keepAll ? [] : HEAVY), ...PRIVATE.filter((name) => !keepSecrets || !name.startsWith('.env'))];
+    const skipped = [
+        keepAll ? '' : ' Left out node_modules, .git and other rebuildable folders; say "include node_modules" to keep them.',
+        keepSecrets ? '' : ' Left out .env files (they hold secrets) and earlier .zip files.',
+    ].join('');
     const what = dir === '.' ? 'the project' : dir;
+    // Inside, one folder named after the project. Zipping "." stored every entry as "./client/…", and Windows opened
+    // that zip as empty ("there is no files inside the new2.zip?").
+    const top = dir === '.' && rootName ? rootName : dir;
     let command: string;
     if (ctx.platform === 'win32' || ctx.platform === 'darwin') {
         // bsdtar writes real zip files: built into Windows 10+ and macOS. On Windows, name it in full so Git Bash's GNU tar is not used.
         const tar = ctx.platform === 'win32' ? 'C:/Windows/System32/tar.exe' : 'tar';
-        const excludes = [...skip, out].map((name) => `--exclude=${q(name)}`).join(' ');
-        command = `${tar} -a -c -f ${q(out)} ${excludes} ${q(dir)}`;
+        const excludes = [...skip, out].filter((name, i, all) => all.indexOf(name) === i).map((name) => `--exclude=${q(name)}`).join(' ');
+        command = dir === '.' && rootName ? `${tar} -a -c -f ${q(out)} ${excludes} -C ".." ${q(rootName)}` : `${tar} -a -c -f ${q(out)} ${excludes} ${q(dir)}`;
     } else {
-        const excludes = skip.length ? ` -x ${skip.map((name) => q(`*/${name}/*`)).join(' ')}` : '';
-        command = `zip -r -q ${q(out)} ${q(dir)}${excludes} -x ${q(out)}`;
+        const patterns = skip.map((name) => (name.startsWith('*') ? q(name) : q(`*/${name}${name.startsWith('.env') ? '' : '/*'}`)));
+        const excludes = patterns.length ? ` -x ${patterns.join(' ')}` : '';
+        command = dir === '.' && rootName ? `cd .. && zip -r -q ${q(`${rootName}/${out}`)} ${q(rootName)}${excludes} -x ${q(`*/${out}`)}` : `zip -r -q ${q(out)} ${q(dir)}${excludes} -x ${q(out)}`;
     }
     return {
         kind: 'zip',
         intro: `Zipping ${what} into ${out}.`,
         steps: [{ command, timeout: 600 }],
-        done: `Zipped ${what} into ${out}.${skipped}`,
+        done: `Zipped ${what} into ${out}, in this folder; it opens to the folder ${top}.${skipped}`,
     };
 }
 

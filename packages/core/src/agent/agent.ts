@@ -3,6 +3,7 @@ import { ProviderError } from '../providers/errors';
 import { ContextTooLargeError, estimateRequestTokens, type ModelRouter } from '../providers/router';
 import { validateArgs } from '../tools/schema';
 import { cascadeNote } from '../tools/css-layers';
+import { importsNote } from '../tools/imports';
 import { kitNote } from '../tools/kit-misuse';
 import {
   isPrepared,
@@ -206,19 +207,27 @@ export function announcesPlan(text: string): boolean {
  */
 export function errorSignature(tool: string, content: string): string {
   const lines = content.split('\n').map((l) => l.trim()).filter(Boolean);
+  // File tools quote the file after their message: "return res.status(400).json({ error: … })" from a quoted line made
+  // eight different failed edits "the same error", and the task stopped.
+  if (FILE_TOOLS.has(tool)) return `${tool}: ${normalSignature(lines[0] ?? '')}`;
   // A compiler's coded error ("error TS6133:", "error CS0103:") is the mistake; every failed `npm run build`
   // starts with the same "> app@0.0.0 build" echo, which made each different build error look like a repeat.
   const coded = lines.find((l) => /\berror\s+[A-Z]{1,4}\d{2,5}\b/.test(l));
   const named = coded ?? [...lines].reverse().find((l) => /^[\w.]*(Error|Exception)\b|\berror(\[\w+\])?:|^(?:✘\s*)?\[ERROR\]|^ERROR\b/i.test(l));
   const line = named ?? lines.find((l) => !/^exit\b|^>\s|^Loaded \S+ in a browser\b|^npm (?:ERR!|error) (?:code|path|errno|command|A complete log)/i.test(l)) ?? lines[0] ?? '';
-  const normal = line
+  return `${tool}: ${normalSignature(line)}`;
+}
+
+const FILE_TOOLS = new Set(['edit_file', 'write_file', 'read_file', 'list_dir', 'glob', 'grep']);
+
+function normalSignature(line: string): string {
+  return line
     .replace(/(["'`]).*?\1/g, '…')
     .replace(/[A-Za-z]:[\\/]\S*|(?:\/[\w.-]+){2,}|[\w.-]+(?:\/[\w.-]+)+\.\w+(?:\(\d+,\d+\))?/g, '<path>')
     // Error codes stay (TS6133 is not TS2322); counts, lines and values do not.
     .replace(/\b([A-Z]{1,4}\d{2,5})\b|\d+/g, (match, code: string | undefined) => code ?? '#')
     .replace(/\s+/g, ' ')
     .slice(0, 160);
-  return `${tool}: ${normal}`;
 }
 
 function errorText(err: unknown): string {
@@ -794,7 +803,11 @@ export class Agent {
     // A stylesheet that cancels Tailwind's utility classes looks fine to every compiler and linter.
     // The design kit used the wrong way (React pages with the plain kit's attributes, its classes restyled) too.
     if (kind === 'write' && !final.isError && paths.length) {
-      const notes = await Promise.all([cascadeNote(this.workspace, paths).catch(() => undefined), kitNote(this.workspace, paths).catch(() => undefined)]);
+      const notes = await Promise.all([
+        cascadeNote(this.workspace, paths).catch(() => undefined),
+        kitNote(this.workspace, paths).catch(() => undefined),
+        importsNote(this.workspace, paths).catch(() => undefined),
+      ]);
       const found = notes.filter(Boolean).join('\n\n');
       if (found) final = { ...final, content: `${final.content}\n\n${found}` };
     }

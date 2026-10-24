@@ -260,9 +260,18 @@ export async function api<T>(path: string, options: { method?: string; json?: un
     credentials: 'include',
     signal: options.signal,
   });
-  const data: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined);
+  // Read as text first: a rate limit or a proxy error answers in plain text, which response.json() turns into
+  // "Unexpected token 'T', "Too many r"... is not valid JSON" on the user's screen.
+  const text = response.status === 204 ? '' : await response.text();
+  let data: unknown;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    data = undefined;
+  }
   if (!response.ok) {
-    throw new Error((data as { error?: string } | undefined)?.error ?? \`Request failed (\${response.status})\`);
+    const own = (data as { error?: string } | undefined)?.error ?? (text && text.length < 200 && !/^\\s*</.test(text) ? text.trim() : undefined);
+    throw new Error(own ?? (response.status === 429 ? 'Too many tries. Wait a minute, then try again.' : \`Request failed (\${response.status})\`));
   }
   return data as T;
 }
