@@ -256,6 +256,29 @@ describe('loading a real page', async () => {
     );
 
     it.skipIf(!browser)(
+        'finds icons printed as code and a card that cuts its title off, as a real portfolio had them',
+        async () => {
+            const icon = '&lt;svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"&gt;&lt;path d="M20.4 20.4h-3.5v-5.5"/&gt;&lt;/svg&gt;';
+            await writeFile(
+                path.join(base, 'icons.html'),
+                '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Icons</title><meta name="description" content="x"></head><body><h1>Contact</h1>' +
+                    `<div class="social"><a href="#">${icon}</a></div>` +
+                    '<article class="card" style="height:90px;overflow:hidden;display:flex;align-items:center;justify-content:center"><h3 style="font-size:64px;line-height:1;margin:0;width:300px">[PROJECT NAME 1]</h3></article>' +
+                    '<p class="clamp" style="height:48px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">' + 'A long description that is clamped on purpose. '.repeat(10) + '</p>' +
+                    '<pre>&lt;svg viewBox="0 0 24 24"&gt; in a code sample is fine</pre></body></html>',
+            );
+            const previews = new PagePreviews();
+            const page = await previews.check(base, 'icons.html');
+            previews.dispose();
+            expect(page!.errors[0]).toMatch(/^Code shows as text on the page, in a: "<svg width="20" height="20" viewBox=/);
+            expect(page!.layout.some((item) => /^article\.card cuts off text at its top or bottom \(\d+px of content in 90px\): "\[PROJECT NAME 1\]"/.test(item))).toBe(true);
+            // A clamped paragraph means to hide its overflow.
+            expect(page!.layout.join(' ')).not.toContain('p.clamp');
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
         'runs the plain-page kit: every piece switches on, the form checks itself, and without the script it all still shows',
         async () => {
             const site = path.join(base, 'kit-site');

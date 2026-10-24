@@ -33,7 +33,10 @@ export {
   KIT_STATIC,
   KIT_TSX,
   kitApi,
+  LOOKS,
+  lookFor,
   pickDirection,
+  portfolioStarter,
   pickRecipe,
   readAsk,
   RECIPES,
@@ -43,6 +46,7 @@ export {
   type DesignAsk,
   type Direction,
   type KitLayout,
+  type Look,
   type Recipe,
 } from './design';
 export { OpenAICompatProvider, type OpenAICompatConfig } from './providers/openai';

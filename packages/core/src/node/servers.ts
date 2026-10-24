@@ -1,0 +1,153 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+
+/**
+ * The dev servers FreeAgentCoder started, on this computer, in any window and
+ * any chat, kept in one small file so they outlive the chat that started them.
+ * A user ran a portfolio, came back to it in another chat, and every "run it"
+ * landed on a new port (5175, then 5176) because the old servers still held
+ * 5173 and 5174, while the link offered was 5173, where another app answered.
+ * Now a new server first stops FreeAgentCoder's own earlier server on the port
+ * it wants, and says plainly when someone else holds it.
+ */
+
+export interface ServerRecord {
+  pid: number;
+  cwd: string;
+  command: string;
+  port?: number;
+  startedAt: number;
+}
+
+const FILE = () => path.join(process.env.FREEAGENTCODER_SERVERS_DIR ?? path.join(tmpdir(), 'freeagentcoder'), 'servers.json');
+
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+function load(): ServerRecord[] {
+  try {
+    const data = JSON.parse(readFileSync(FILE(), 'utf8')) as unknown;
+    return Array.isArray(data) ? data.filter((r): r is ServerRecord => !!r && typeof (r as ServerRecord).pid === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+
+function save(records: ServerRecord[]): void {
+  try {
+    mkdirSync(path.dirname(FILE()), { recursive: true });
+    writeFileSync(FILE(), JSON.stringify(records), 'utf8');
+  } catch {
+    // Best effort: without the file, a server is simply not recognised later.
+  }
+}
+
+/** The servers FreeAgentCoder started that are still running. */
+export function knownServers(): ServerRecord[] {
+  const all = load();
+  const live = all.filter((r) => alive(r.pid));
+  if (live.length !== all.length) save(live);
+  return live;
+}
+
+export function rememberServer(record: ServerRecord): void {
+  save([...knownServers().filter((r) => r.pid !== record.pid), record]);
+}
+
+export function forgetServer(pid: number | undefined): void {
+  if (pid === undefined) return;
+  const all = load();
+  if (all.some((r) => r.pid === pid)) save(all.filter((r) => r.pid !== pid));
+}
+
+/** Stops a process and everything it started (a shell, npm, then the server itself). */
+export function stopPid(pid: number): void {
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+  } else {
+    for (const target of [-pid, pid]) {
+      try {
+        process.kill(target, 'SIGTERM');
+        break;
+      } catch {
+        // not a group leader, or already gone
+      }
+    }
+  }
+  forgetServer(pid);
+}
+
+/** The port a URL is served on. */
+export function portOf(address: string): number | undefined {
+  const m = /:(\d{2,5})(?:\/|$)/.exec(address);
+  return m ? Number(m[1]) : undefined;
+}
+
+const SCRIPT = /(?:^|&&|;)\s*(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(dev|start|serve|preview)\b/;
+const CD_FIRST = /^\s*cd\s+("([^"]+)"|'([^']+)'|(\S+))\s*(?:&&|;)/;
+const PORT_FLAG = /(?:--port[=\s]+|\s-p\s+|\bPORT=)(\d{2,5})\b/;
+
+/**
+ * The port a dev-server command will try first: the one it names, else its
+ * tool's default (Vite 5173, vite preview 4173, Next and Create React App
+ * 3000, Astro 4321, Angular 4200), read from package.json for `npm run dev`.
+ */
+export function expectedPort(command: string, cwd: string): number | undefined {
+  const named = PORT_FLAG.exec(command);
+  if (named) return Number(named[1]);
+  const cd = CD_FIRST.exec(command);
+  const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+  let line = command;
+  const script = SCRIPT.exec(command);
+  if (script) {
+    try {
+      const pkg = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
+      line = pkg.scripts?.[script[1]!] ?? line;
+    } catch {
+      return undefined;
+    }
+    const inScript = PORT_FLAG.exec(line);
+    if (inScript) return Number(inScript[1]);
+  }
+  if (/\bvite\s+preview\b/.test(line)) return 4173;
+  if (/\bvite\b/.test(line)) return 5173;
+  if (/\bnext\s+(?:dev|start)\b|\breact-scripts\s+start\b/.test(line)) return 3000;
+  if (/\bastro\s+dev\b/.test(line)) return 4321;
+  if (/\bng\s+serve\b/.test(line)) return 4200;
+  return undefined;
+}
+
+/** What listens on a port: its process id and, when the system says, its command line. Best effort, a few seconds at most. */
+export function portHolder(port: number): { pid: number; command?: string } | undefined {
+  try {
+    if (process.platform === 'win32') {
+      const out = spawnSync('netstat', ['-ano', '-p', 'TCP'], { windowsHide: true, encoding: 'utf8', timeout: 4000 }).stdout ?? '';
+      for (const line of out.split(/\r?\n/)) {
+        const cols = line.trim().split(/\s+/);
+        if (cols[3] === 'LISTENING' && new RegExp(`:${port}$`).test(cols[1] ?? '')) {
+          const pid = Number(cols[4]);
+          const ps = spawnSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], {
+            windowsHide: true,
+            encoding: 'utf8',
+            timeout: 4000,
+          });
+          return { pid, command: ps.stdout?.trim() || undefined };
+        }
+      }
+      return undefined;
+    }
+    const out = spawnSync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpc'], { encoding: 'utf8', timeout: 4000 }).stdout ?? '';
+    const pid = Number(/^p(\d+)/m.exec(out)?.[1]);
+    return pid ? { pid, command: /^c(.+)$/m.exec(out)?.[1] } : undefined;
+  } catch {
+    return undefined;
+  }
+}

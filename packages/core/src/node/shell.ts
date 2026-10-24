@@ -1,10 +1,11 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import * as path from 'node:path';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
-import { scaffoldMistake, toolchainMistake } from './toolchain-mistakes';
+import { expectedPort, forgetServer, knownServers, portHolder, portOf, rememberServer, stopPid } from './servers';
+import { loginMistake, scaffoldMistake, toolchainMistake } from './toolchain-mistakes';
 import { collapseCarriageReturns, stripAnsi, truncateMiddle } from '../util/text';
 
 export interface ShellInfo {
@@ -122,6 +123,8 @@ interface BackgroundProcess {
   exitCode: number | null;
   exited: boolean;
   startedAt: number;
+  /** The port it serves on, once it has said. */
+  port?: number;
 }
 
 /** Starts of the same app allowed in one task; after that the agent reports instead of guessing again. */
@@ -144,6 +147,14 @@ export class ProcessRegistry {
     const n = (this.starts.get(key) ?? 0) + 1;
     this.starts.set(key, n);
     return n;
+  }
+
+  /**
+   * A start that served: the count begins again. Only starts that never worked count toward the limit; a dev server
+   * started, used, then stopped for a rebuild was counted as a failure, and the next "run it" was refused.
+   */
+  startWorked(command: string): void {
+    this.starts.delete(appKey(command));
   }
 
   start(shell: ShellInfo, command: string, cwd: string): BackgroundProcess {
@@ -171,6 +182,7 @@ export class ProcessRegistry {
     child.on('close', (code) => {
       proc.exited = true;
       proc.exitCode = code;
+      forgetServer(child.pid);
     });
     child.on('error', (err) => {
       proc.output += `\n[failed to start: ${err.message}]`;
@@ -192,11 +204,16 @@ export class ProcessRegistry {
     const proc = this.procs.get(id);
     if (!proc) return false;
     killTree(proc.child);
+    forgetServer(proc.child.pid);
     return true;
   }
 
   killAll(): void {
-    for (const proc of this.procs.values()) if (!proc.exited) killTree(proc.child);
+    for (const proc of this.procs.values()) {
+      if (proc.exited) continue;
+      killTree(proc.child);
+      forgetServer(proc.child.pid);
+    }
   }
 }
 
@@ -237,10 +254,31 @@ function listenable(port: number, host: string): Promise<boolean | undefined> {
   });
 }
 
-/** Whether something already listens on the port, on IPv4 or IPv6 (a server bound to localhost may hold only [::1]). */
+/** Whether a connection to the port on this host is answered: something listens there. */
+function answers(port: number, host: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ port, host });
+    const done = (yes: boolean) => {
+      socket.destroy();
+      resolve(yes);
+    };
+    socket.setTimeout(600, () => done(false));
+    socket.once('connect', () => done(true));
+    socket.once('error', () => done(false));
+  });
+}
+
+/**
+ * Whether something already listens on the port, on IPv4 or IPv6 (a server bound to localhost may hold only
+ * [::1]). A connection is tried too: on Windows, binding 127.0.0.1 succeeds while a server holds every address
+ * (Node's default), so a busy port looked free.
+ */
 export async function portBusy(port: number): Promise<boolean> {
-  const results = await Promise.all(['127.0.0.1', '::1'].map((host) => listenable(port, host)));
-  return results.some((free) => free === false);
+  const bound = await Promise.all(['127.0.0.1', '::1'].map((host) => listenable(port, host)));
+  if (bound.some((free) => free === false)) return true;
+  // After the bind checks, never beside them: a connection made meanwhile reaches the check's own short-lived server.
+  const answered = await Promise.all(['127.0.0.1', '::1'].map((host) => answers(port, host)));
+  return answered.some(Boolean);
 }
 
 export async function freePort(after: number): Promise<number | undefined> {
@@ -248,6 +286,41 @@ export async function freePort(after: number): Promise<number | undefined> {
     if (!(await portBusy(port))) return port;
   }
   return undefined;
+}
+
+async function untilFree(port: number, ms = 6_000): Promise<boolean> {
+  for (let waited = 0; waited < ms; waited += 250) {
+    if (!(await portBusy(port))) return true;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
+
+/**
+ * Makes room for a dev server on the port it will want. FreeAgentCoder's own earlier server there (from this
+ * chat, another chat or another window) is stopped first, so "run it again" stays on 5173 instead of moving to
+ * 5174, 5175, 5176 while the old ones keep running. A program it did not start is left alone and named.
+ * Returns what was done, for the result, or '' when the port was free.
+ */
+export async function makeRoom(registry: ProcessRegistry, command: string, cwd: string): Promise<string> {
+  if (!isLongRunning(command)) return '';
+  const port = expectedPort(command, cwd);
+  if (!port || !(await portBusy(port))) return '';
+  const mine = registry.list().find((p) => !p.exited && (p.port === port || portIn(p.command) === port));
+  if (mine) {
+    registry.stop(mine.id);
+    await untilFree(port);
+    return `Stopped ${mine.id} (${mine.command}), the earlier server on port ${port}, so this one can use it.`;
+  }
+  const earlier = knownServers().find((r) => r.port === port);
+  if (earlier) {
+    stopPid(earlier.pid);
+    await untilFree(port);
+    return `Stopped the dev server FreeAgentCoder started earlier for ${path.basename(earlier.cwd)} on port ${port}, so this one can use it.`;
+  }
+  const holder = portHolder(port);
+  const who = holder ? ` (process ${holder.pid}${holder.command ? `: ${holder.command.replace(/\s+/g, ' ').slice(0, 140)}` : ''})` : '';
+  return `Port ${port} is held by another program${who} that FreeAgentCoder did not start, so it was left running and this server takes the next free port. Tell the user its real address below, and that saying "stop the server on port ${port}" frees ${port}.`;
 }
 
 /** Why a background start should not happen, checked before anything runs; undefined when it may. */
@@ -263,7 +336,7 @@ export async function startProblem(registry: ProcessRegistry, command: string): 
   }
   const starts = registry.countStart(command);
   if (starts > MAX_STARTS) {
-    return `Not started: "${appKey(command)}" has been started ${starts - 1} times in this task and has not worked. Stop here and tell the user plainly: the exact error from the last start, which files you changed and why, and what you would try next. Do not start it again.`;
+    return `Not started: "${appKey(command)}" has been started ${starts - 1} times in this task and never served. Stop here and tell the user plainly: the exact error from the last start, which files you changed and why, and what you would try next. Do not start it again.`;
   }
   return undefined;
 }
@@ -437,8 +510,9 @@ async function runBackground(
   cwd: string,
   signal: AbortSignal,
 ): Promise<ToolResult> {
+  const room = await makeRoom(registry, command, cwd).catch(() => '');
   const problem = await startProblem(registry, command);
-  if (problem) return toolError(problem);
+  if (problem) return toolError(room ? `${room}\n${problem}` : problem);
   const proc = registry.start(shell, command, cwd);
   const ready = /localhost:\d+|127\.0\.0\.1:\d+|0\.0\.0\.0:\d+|ready in|listening (on|at)|compiled successfully|started server|server running|is being served at|running on http/i;
   for (let waited = 0; waited < 8000 && !proc.exited && !signal.aborted; waited += 250) {
@@ -446,13 +520,19 @@ async function runBackground(
     await new Promise((r) => setTimeout(r, 250));
   }
   proc.readUpTo = proc.output.length;
+  const serving = proc.exited ? undefined : serverAddress(proc.output);
+  if (serving) {
+    registry.startWorked(command);
+    proc.port = portOf(serving);
+    if (proc.child.pid !== undefined) rememberServer({ pid: proc.child.pid, cwd, command, port: proc.port, startedAt: proc.startedAt });
+  }
   const out = truncateMiddle(cleanOutput(proc.output), 4000, 0.3) || '(no output yet)';
   const state = proc.exited
     ? `It already exited with code ${proc.exitCode}.`
     : 'It is still running. Use the process tool to read more output or stop it.';
   const address = serverAddress(proc.output);
   return {
-    content: `Started background process ${proc.id}: ${command}\n${state}${address ? `\nIt is serving at ${address}` : ''}\nOutput so far:\n${out}`,
+    content: `${room ? `${room}\n` : ''}Started background process ${proc.id}: ${command}\n${state}${address ? `\nIt is serving at ${address}` : ''}\nOutput so far:\n${out}`,
     isError: proc.exited && proc.exitCode !== 0,
     summary: proc.exited ? `exited ${proc.exitCode}` : `running as ${proc.id}`,
     display: { type: 'command', command, output: out, exitCode: proc.exited ? proc.exitCode : null, background: true },
@@ -478,7 +558,11 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
     async prepare(args, ctx) {
       const cwd = ctx.workspace.root;
       const mistake =
-        shellMistake(shell, args.command) ?? sdkGuard(args.command) ?? scaffoldMistake(args.command, ctx.offered) ?? toolchainMistake(args.command, cwd);
+        shellMistake(shell, args.command) ??
+        sdkGuard(args.command) ??
+        scaffoldMistake(args.command, ctx.offered) ??
+        loginMistake(args.command) ??
+        toolchainMistake(args.command, cwd);
       if (mistake) return toolError(mistake);
       const command = windowsSwitches(shell, args.command);
       const background = args.background || isLongRunning(args.command) || extractsBigArchive(args.command, cwd);

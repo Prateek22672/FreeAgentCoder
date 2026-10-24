@@ -81,5 +81,24 @@ export function explainError(message: string): { title: string; hint: string; ac
             action: 'openKeys',
         };
     }
+    // The agent's own stops are deliberate: say what it stopped for, not "an unexpected error".
+    if (/^Stopped\b/.test(message)) {
+        const repeated = /^Stopped: the same error came back (\d+) times \((.+?)\)\./.exec(message);
+        if (repeated) {
+            return {
+                title: `Stopped: the same mistake came back ${repeated[1]} times`,
+                hint: `It was: ${repeated[2]}. More tries would not have helped, so the task stopped instead of going round in circles. Nothing is lost: say what to try, or press Continue for one more go.`,
+            };
+        }
+        const failing = /^Stopped after (\d+) steps in a row where every tool call failed \(last: (.+)\)\./.exec(message);
+        if (failing) {
+            return {
+                title: `Stopped after ${failing[1]} failed steps in a row`,
+                hint: `The last one: ${failing[2]}. Nothing is lost: say what to do differently, or press Continue.`,
+            };
+        }
+        const cut = message.search(/[.(]/);
+        return { title: cut > 0 ? message.slice(0, cut).trim() : message, hint: cut > 0 ? message.slice(cut).replace(/^[.(\s]+/, '').trim() : 'Nothing is lost: send a message to carry on.' };
+    }
     return { title: 'Sorry, the task stopped because of an unexpected error', hint: 'Send your message again and I’ll retry. If it keeps happening, Settings → Logs has the details.' };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appAddress, appErrors, runProof, type Probe } from './runProof';
+import { addressesIn, appAddress, appErrors, runProof, type Probe } from './runProof';
 
 const answers = (ok: string[]): Probe => async (url) => (ok.includes(url) ? true : 'the connection was refused');
 
@@ -38,6 +38,14 @@ describe('a run task ends with a link that opens', () => {
         expect(await runProof('It is running: http://localhost:8080', ['http://localhost:8080'], answers(['http://localhost:8080']))).toBeUndefined();
         expect(await runProof('The wallpaper app is running.', ['http://localhost:8080'], answers([]))).toBeUndefined();
         expect(await runProof('It needs administrator rights to install the Android SDK, which I cannot grant. Everything else is ready.', [], answers([]))).toBeUndefined();
+    });
+});
+
+describe('addresses in a reply', () => {
+    it('leave out the markdown and punctuation around them', () => {
+        // A real reply: "running at **http://localhost:5173**" was opened as http://localhost:5173** (ERR_INVALID_URL).
+        expect(addressesIn('The portfolio website is running at **http://localhost:5173**.')).toEqual(['http://localhost:5173']);
+        expect(addressesIn('Open `localhost:5174/work`, or (http://127.0.0.1:3000).')).toEqual(['http://localhost:5174/work', 'http://127.0.0.1:3000']);
     });
 });
 

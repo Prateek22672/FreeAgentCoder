@@ -24,7 +24,9 @@ export class FyxProvider implements Provider {
     }
 
     async *stream(req: ChatRequest): AsyncGenerator<StreamEvent> {
-        const since = lastUserIndex(req.messages);
+        // No model ran, so no tokens: said outright, or the loop counts an estimate of a model call (82K for a dev start).
+        yield { type: 'usage', usage: { inputTokens: 0, outputTokens: 0 } };
+        const since = lastRequestIndex(req.messages);
         const done = req.messages.slice(since + 1).filter((m) => m.role === 'tool');
         const last = done.at(-1);
         if (last && !succeeded(last.content)) {
@@ -33,7 +35,8 @@ export class FyxProvider implements Provider {
         }
         const next = this.plan.steps[done.length];
         if (!next) {
-            yield* say(`${this.plan.done}\n\n${this.savedNote}`);
+            const address = done.map((m) => /It is serving at (\S+)/.exec(m.content)?.[1]).filter(Boolean).at(-1);
+            yield* say(`${this.plan.done}${address ? ` It is at ${address}` : ''}\n\n${this.savedNote}`);
             return;
         }
         const call: ToolCall = {
@@ -50,14 +53,21 @@ export class FyxProvider implements Provider {
     }
 }
 
-function lastUserIndex(messages: Message[]): number {
-    for (let i = messages.length - 1; i >= 0; i--) {if (messages[i]!.role === 'user') {return i;}}
+/**
+ * Where the request starts. A note the editor adds after the plan has run (a completion check) is not a new request:
+ * read as one, the plan played again from its first step and started a second dev server.
+ */
+function lastRequestIndex(messages: Message[]): number {
+    for (let i = messages.length - 1; i >= 0; i--) {
+        const m = messages[i]!;
+        if (m.role === 'user' && !m.synthetic) {return i;}
+    }
     return -1;
 }
 
-/** run_command answers "Exit code: 0" first when it worked; background starts say they started. */
+/** run_command answers "Exit code: 0" first when it worked; background starts say they started (after any note on the port). */
 function succeeded(content: string): boolean {
-    return /^Exit code: 0\b/.test(content) || /^Started background process\b/.test(content);
+    return /^Exit code: 0\b/.test(content) || /(?:^|\n)Started background process\b/.test(content);
 }
 
 function failure(plan: FyxPlan, step: number, content: string): string {

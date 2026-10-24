@@ -117,6 +117,18 @@ describe('built-in domain know-how', () => {
         expect(referenceBlock('build a smart parking mobile app in react native with slot reservation', '', [parking])).toContain('micro-tiles');
     });
 
+    it('starts a portfolio from the designed starter, in the look of the direction chosen for it', () => {
+        const block = referenceBlock('craete a portfolio website in react and tailwind with best ui ever i want');
+        const id = /starter "portfolio" and direction "([\w-]+)"/.exec(block)?.[1];
+        expect(recipeById('portfolio')!.directions).toContain(id);
+        expect(block).toContain(`The design direction for this project: ${directionById(id!)!.name}, made for `);
+        // Plain HTML or another framework asked for: no React starter.
+        expect(referenceBlock('create a portfolio website in plain html and css')).not.toContain('starter "portfolio"');
+        expect(referenceBlock('build my portfolio in next.js')).not.toContain('starter "portfolio"');
+        // Not a portfolio: no starter.
+        expect(referenceBlock('build a landing page for my bakery')).not.toContain('starter "portfolio"');
+    });
+
     it('still uses a downloaded design when it is about the same thing', () => {
         const downloaded = [{ id: 'eb5', kind: 'design' as const, name: 'Luxury EB-5 Real Estate Investment Editorial', tags: ['real estate', 'eb-5 investment', 'editorial design', 'warm dark luxury'], points: ['Warm dark luxury.'] }];
         expect(referenceBlock('build a website for my real estate investment firm, warm dark luxury feel', '', downloaded)).toContain('EB-5');

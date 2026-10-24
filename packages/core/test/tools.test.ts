@@ -60,10 +60,15 @@ describe('read_file', () => {
 });
 
 describe('edit_file', () => {
-  it('refuses to edit a file that was not read', async () => {
+  it('refuses to edit a file that was not read, and hands it over so the next try can', async () => {
     const r = await run('edit_file', { path: 'src/app.ts', old_string: 'a + b', new_string: 'a - b' });
     expect(r.isError).toBe(true);
-    expect(r.content).toContain("haven't read it");
+    expect(r.content).toContain('already exists and you had not read it, so nothing was changed. Here it is now');
+    expect(r.content).toContain('2\t  return a + b;');
+    expect(await ws.readFile('/src/app.ts')).toContain('a + b');
+    // The refusal counted as reading it.
+    const again = await run('edit_file', { path: 'src/app.ts', old_string: 'a + b', new_string: 'a - b' });
+    expect(again.isError).toBeFalsy();
   });
 
   it('replaces a unique match and shows the region', async () => {

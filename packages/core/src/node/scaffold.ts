@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { KIT_STATIC, KIT_TSX, kitApi, staticKitApi, TSX_KIT } from '../design';
+import { DIRECTIONS, KIT_STATIC, KIT_TSX, kitApi, LOOKS, portfolioStarter, PORTFOLIO_NEXT, staticKitApi, TSX_KIT } from '../design';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { truncateMiddle } from '../util/text';
 import { execShell, type ShellInfo } from './shell';
@@ -25,6 +25,10 @@ interface Args {
   folder: string;
   name?: string;
   description?: string;
+  /** A finished site to start from instead of an empty page (react only). */
+  starter?: 'portfolio';
+  /** The design direction's id, for the starter's look. */
+  direction?: string;
 }
 
 const KINDS: ProjectKind[] = ['react', 'fullstack', 'next', 'static'];
@@ -700,7 +704,7 @@ export function checksFor(kind: ProjectKind, dir: string): Step[] {
 }
 
 /** Writes the editor's own files over the scaffolder's, and removes the template leftovers. */
-async function writeFiles(kind: ProjectKind, dir: string, name: string, description: string): Promise<string[]> {
+export async function writeFiles(kind: ProjectKind, dir: string, name: string, description: string, starter?: Args['starter'], direction?: string): Promise<string[]> {
   const written: string[] = [];
   const put = async (relative: string, content: string) => {
     const file = path.join(dir, relative);
@@ -733,6 +737,12 @@ async function writeFiles(kind: ProjectKind, dir: string, name: string, descript
   await put(`${client}src/pages/Home.tsx`, HOME_TSX(fullstack));
   await put(`${client}src/pages/NotFound.tsx`, NOT_FOUND_TSX);
   for (const [relative, content] of Object.entries(KIT_TSX)) await put(`${client}${relative}`, content);
+  if (starter === 'portfolio' && kind === 'react') {
+    // The designed portfolio over the plain page: the same files, so the router, main and kit stay as they are.
+    for (const [relative, content] of Object.entries(portfolioStarter(direction, name, description))) {
+      await put(relative, content);
+    }
+  }
   if (fullstack) {
     await put('client/src/lib/api.ts', API_TS);
     await put('package.json', ROOT_PACKAGE(packageName(name)));
@@ -815,6 +825,12 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
         folder: { type: 'string', description: 'New folder for the project, relative to the workspace, e.g. "gym-tracker"; "." for the workspace itself when it is empty' },
         name: { type: 'string', description: 'The name people see (page title, header), e.g. "Gym Tracker"' },
         description: { type: 'string', description: 'One sentence about it, for the page description' },
+        starter: {
+          type: 'string',
+          enum: ['portfolio'],
+          description: 'react only: "portfolio" starts from a finished, designed portfolio (nav with phone menu, hero, work, about, experience, contact) built from the kit; then you only fill src/data/site.ts',
+        },
+        direction: { type: 'string', description: `The design direction's id for the starter's look: ${Object.keys(LOOKS).join(', ')}` },
       },
       required: ['kind', 'folder'],
     },
@@ -822,9 +838,16 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
     normalize(args) {
       const kind = String(args.kind ?? '').toLowerCase().replace(/[^a-z]/g, '');
       const aliases: Record<string, ProjectKind> = { vite: 'react', reactvite: 'react', mern: 'fullstack', fullstackapp: 'fullstack', nextjs: 'next', html: 'static', plain: 'static', plainhtml: 'static', statichtml: 'static', website: 'static' };
-      return { ...args, kind: aliases[kind] ?? kind };
+      const starter = /portfolio|resume|cv|personal/i.test(String(args.starter ?? '')) ? 'portfolio' : undefined;
+      const wanted = String(args.direction ?? '').toLowerCase().trim();
+      // The id, or the name the brief gives it ("Editorial index, light").
+      const direction = DIRECTIONS.find((d) => d.id === wanted || d.name.toLowerCase() === wanted)?.id ?? (wanted || undefined);
+      return { ...args, kind: aliases[kind] ?? kind, starter, direction };
     },
-    label: (args) => `Set up a ${args.kind === 'fullstack' ? 'full-stack' : args.kind === 'next' ? 'Next.js' : args.kind === 'static' ? 'plain HTML' : 'React'} project in ${args.folder}`,
+    label: (args) =>
+      args.starter === 'portfolio' && args.kind === 'react'
+        ? `Set up a designed portfolio in ${args.folder}`
+        : `Set up a ${args.kind === 'fullstack' ? 'full-stack' : args.kind === 'next' ? 'Next.js' : args.kind === 'static' ? 'plain HTML' : 'React'} project in ${args.folder}`,
     paths: (args, workspace) => [workspace.resolve(args.folder)],
     command: (args) => {
       if (!KINDS.includes(args.kind)) return 'create_project';
@@ -857,7 +880,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
           let failed = await runSteps(shell, steps.create, ctx, log);
           if (!failed) {
             if (staged) await unstage(dir, name);
-            await writeFiles(args.kind, dir, name, description).then((files) => written.push(...files));
+            await writeFiles(args.kind, dir, name, description, args.starter, args.direction).then((files) => written.push(...files));
             failed = await runSteps(shell, steps.install, ctx, log);
           }
           if (failed) {
@@ -869,8 +892,19 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
             };
           }
           const broken = await runSteps(shell, checksFor(args.kind, dir), ctx, log);
+          // The starter is the editor's, written a moment ago and meant to be replaced: the model may write over it
+          // without reading each file first. A real task sent five such writes in its first reply and was refused all five.
+          for (const file of written) {
+            const abs = workspace.resolve(path.join(dir, file));
+            const st = await workspace.stat(abs).catch(() => null);
+            if (st) ctx.files.markRead(abs, st.mtimeMs);
+          }
           const report = [
-            broken ? `The project is set up in ${folder}, but "${broken.label}" fails; fix it first.` : nextSteps(args.kind, folder),
+            broken
+              ? `The project is set up in ${folder}, but "${broken.label}" fails; fix it first.`
+              : args.starter === 'portfolio' && args.kind === 'react'
+                ? `${PORTFOLIO_NEXT}\n\n${kitApi(TSX_KIT)}`
+                : nextSteps(args.kind, folder),
             '',
             'Steps:',
             ...log,

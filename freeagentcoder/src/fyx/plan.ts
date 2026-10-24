@@ -26,6 +26,10 @@ export interface FyxContext {
     git: boolean;
     /** Projects in folders one level down, for a repository whose app is not at the root. */
     subprojects?: { dir: string; packageManager: 'npm' | 'pnpm' | 'yarn' | 'bun'; scripts: string[] }[];
+    /** Where this project's dev server is running now, if it is. */
+    serving?: string;
+    /** The port the project's dev server wants (5173 for Vite), when known. */
+    devPort?: number;
 }
 
 export interface FyxStep {
@@ -43,6 +47,8 @@ export interface FyxPlan {
     steps: FyxStep[];
     /** What to say when every step succeeded. */
     done: string;
+    /** Open the app's preview when it is done ("open the link"). */
+    open?: boolean;
 }
 
 /** Requests that ask for judgement, code or explanation go to the model, even if they mention a chore. */
@@ -270,7 +276,10 @@ function packagePlan(text: string, ctx: FyxContext): FyxPlan | undefined {
             done: `${removing ? 'Removed' : 'Added'} ${list}.`,
         };
     }
-    const local = /\b(run|start|launch|serve|open|spin up|fire up|boot)\b.*\b(website|site|app|project|server|frontend|front end|backend|back end|locally|local ?host)\b/.test(t);
+    // "can you run again", "run it", "restart the server": the project's dev server, as plainly as "run the website".
+    const local =
+        /\b(run|start|launch|serve|open|spin up|fire up|boot)\b.*\b(website|site|app|project|server|frontend|front end|backend|back end|locally|local ?host)\b/.test(t) ||
+        /\b(?:run|start|restart|rerun|re-run|relaunch)\s+(?:it|this|that|again|it\s+again|the\s+(?:project|server|dev\s+server|site))\b|\b(?:restart|rerun)\b/.test(t);
     const script = /\b(?:run|start|launch|serve)\b\s*(?:the\s+)?(dev|start|build|test|tests|lint|format|preview|typecheck|check)?\b/.exec(t);
     if (script || local) {
         const asked = script?.[1] === 'tests' ? 'test' : script?.[1];
@@ -283,7 +292,7 @@ function packagePlan(text: string, ctx: FyxContext): FyxPlan | undefined {
             intro: background ? `Starting ${wanted}${where} in the background.` : `Running ${wanted}${where}.`,
             steps: [{ command: inProject(project, args), background, timeout: background ? undefined : 600 }],
             done: background
-                ? `Started ${wanted}${where} in the background. Its local address (for example http://localhost:5173) is in the output above; it keeps running while you work.`
+                ? `Started ${wanted}${where} in the background; it keeps running while you work.`
                 : `Ran ${wanted}${where}.`,
         };
     }
@@ -341,12 +350,57 @@ function infoPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
     return undefined;
 }
 
-const PLANNERS = [zipPlan, unzipPlan, gitPlan, packagePlan, filePlan, infoPlan];
+/** "open the link", "open lick", "show me the site", "where is the link": the running app, opened. */
+const OPEN_REQUEST =
+    /^(?:(?:can|could|will)\s+you\s+|please\s+|pls\s+)?(?:open|show|view|see|give\s+me|share|send|where\s+is|whats|what\s+is)\s+(?:me\s+)?(?:it|(?:the|my|this|that)\s+(?:local\s+)?(?:link|lick|url|site|website|preview|app|page|portfolio|project|address)|(?:link|lick|url|site|website|preview|app|page|portfolio|address))(?:\s+(?:again|now|please|pls|locally|link|in\s+(?:the\s+)?browser))*\s*[.!?]*$/i;
+
+function openPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
+    if (!OPEN_REQUEST.test(text)) {return undefined;}
+    if (ctx.serving) {
+        return { kind: 'open', intro: `Opening ${ctx.serving}.`, steps: [], done: `It is running at ${ctx.serving}; the preview is open.`, open: true };
+    }
+    // Nothing running yet: start it, then open it.
+    const run = packagePlan('run the website locally', ctx);
+    return run?.kind === 'run-dev' || run?.kind === 'run-start' ? { ...run, open: true } : undefined;
+}
+
+/**
+ * "stop the old server", "close port 5173", "free the ports": whatever listens on those ports is stopped, on the
+ * user's word (it may be a server FreeAgentCoder did not start, so only when asked). Ports named in the request,
+ * else the project's dev port (and the next five, for "ports" or "servers").
+ */
+function stopPortPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
+    const t = text.toLowerCase();
+    if (!/\b(?:stop|kill|close|free|end|shut\s*down|clear)\b/.test(t) || !/\b(?:ports?|servers?|dev\s+servers?|old\s+(?:tasks?|servers?|apps?)|previous\s+(?:tasks?|servers?|ports?))\b/.test(t)) {return undefined;}
+    const named = [...t.matchAll(/\b(\d{4,5})\b/g)].map((m) => Number(m[1])).filter((n) => n >= 1024 && n < 65_536);
+    const plural = /\b(?:ports|servers|all|every|previous|old)\b/.test(t);
+    const ports = named.length ? [...new Set(named)] : ctx.devPort ? Array.from({ length: plural ? 6 : 1 }, (_, i) => ctx.devPort! + i) : [];
+    if (!ports.length || ports.length > 10) {return undefined;}
+    const list = ports.join(',');
+    const script =
+        `const {execSync}=require('child_process');const ports=[${list}];const win=process.platform==='win32';const found=[];` +
+        `if(win){for(const l of execSync('netstat -ano -p TCP').toString().split(/\\r?\\n/)){const c=l.trim().split(/\\s+/);const port=+String(c[1]||'').split(':').pop();if(c[3]==='LISTENING'&&ports.includes(port)&&+c[4]>0)found.push([port,c[4]])}}` +
+        `else{for(const p of ports){try{for(const id of execSync('lsof -t -nP -iTCP:'+p+' -sTCP:LISTEN').toString().trim().split(/\\s+/))if(id)found.push([p,id])}catch(e){}}}` +
+        `const done=new Set();for(const [port,id] of found){if(done.has(id))continue;done.add(id);try{win?execSync('taskkill /PID '+id+' /T /F',{stdio:'ignore'}):process.kill(+id);console.log('Stopped process '+id+' on port '+port)}catch(e){console.log('Could not stop process '+id+' on port '+port)}}` +
+        `if(!found.length)console.log('Nothing was listening on port '+ports.join(', '))`;
+    return {
+        kind: 'stop-ports',
+        intro: `Stopping what listens on port ${ports.join(', ')}.`,
+        steps: [{ command: `node -e ${q(script)}` }],
+        done: `Port ${ports.join(', ')} ${ports.length === 1 ? 'is' : 'are'} free now, so the next start uses ${ports[0]}.`,
+    };
+}
+
+const PLANNERS = [zipPlan, unzipPlan, gitPlan, stopPortPlan, packagePlan, filePlan, infoPlan];
 
 /** A plan when the request is one Fyx can do on its own, otherwise undefined and the model takes it. */
 export function planFyx(prompt: string, ctx: FyxContext): FyxPlan | undefined {
     const text = prompt.trim().replace(/\s+/g, ' ');
-    if (!text || words(text) > MAX_WORDS || NEEDS_A_MODEL.test(text) || NOT_A_CHORE.test(text) || text.includes('\n')) {return undefined;}
+    if (!text || text.includes('\n')) {return undefined;}
+    // Opening the app is asked with words ("link", "localhost") that send other requests to the model.
+    const open = openPlan(text, ctx);
+    if (open) {return open;}
+    if (words(text) > MAX_WORDS || NEEDS_A_MODEL.test(text) || NOT_A_CHORE.test(text)) {return undefined;}
     for (const planner of PLANNERS) {
         const plan = planner(text, ctx);
         if (plan) {return plan;}

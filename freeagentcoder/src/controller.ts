@@ -12,7 +12,7 @@ import { LabRecorder } from './lab/recorder';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { bestMatches, hideSecrets, ModelRouter, PRESETS, tokenize, type SearchHit } from '@agentic/core';
-import { configPath, detectShell, isGitRepo, keyFiles, loadConfig, loadProjectInstructions, repoMap, useImageSearch, type AgenticConfig } from '@agentic/core/node';
+import { configPath, detectShell, expectedPort, isGitRepo, keyFiles, loadConfig, loadProjectInstructions, repoMap, useImageSearch, type AgenticConfig } from '@agentic/core/node';
 import { siteImageSearch } from './attachments/stockImages';
 import { planFyx, type FyxContext, type FyxPlan } from './fyx/plan';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
@@ -1084,6 +1084,8 @@ export class Controller implements vscode.Disposable {
         }
         return {
             subprojects,
+            serving: this.session.servingAddress(),
+            devPort: scripts.includes('dev') ? expectedPort('npm run dev', cwd) : scripts.includes('start') ? expectedPort('npm run start', cwd) : undefined,
             platform: process.platform,
             shell: detectShell(config.shell).kind,
             dirs: entries.filter((e) => e.isDirectory()).map((e) => e.name),
@@ -1130,6 +1132,7 @@ export class Controller implements vscode.Disposable {
             correction: false,
             attachments: [],
             lessons: 0,
+            openPreview: plan.open,
         });
     }
 

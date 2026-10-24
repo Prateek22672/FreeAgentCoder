@@ -3,6 +3,7 @@ import { ProviderError } from '../providers/errors';
 import { ContextTooLargeError, estimateRequestTokens, type ModelRouter } from '../providers/router';
 import { validateArgs } from '../tools/schema';
 import { cascadeNote } from '../tools/css-layers';
+import { kitNote } from '../tools/kit-misuse';
 import {
   isPrepared,
   kindOf,
@@ -531,6 +532,9 @@ export class Agent {
       let failed = 0;
       let lastError = '';
       let repeated: { signature: string; count: number } | undefined;
+      // A mistake counts once per step: five files written in one reply without reading them first are one
+      // mistake made once, not "the same error came back 5 times" (which stopped a real task at its first edits).
+      const seenThisStep = new Set<string>();
       for (let i = 0; i < calls.length; i++) {
         if (signal.aborted) {
           for (const skipped of calls.slice(i)) {
@@ -546,9 +550,12 @@ export class Agent {
           failed++;
           lastError = `${call.name}: ${result.content.split('\n')[0]!.slice(0, 200)}`;
           const signature = errorSignature(call.name, result.content);
-          const count = (errorsSeen.get(signature) ?? 0) + 1;
-          errorsSeen.set(signature, count);
-          if (!repeated || count > repeated.count) repeated = { signature, count };
+          if (!seenThisStep.has(signature)) {
+            seenThisStep.add(signature);
+            const count = (errorsSeen.get(signature) ?? 0) + 1;
+            errorsSeen.set(signature, count);
+            if (!repeated || count > repeated.count) repeated = { signature, count };
+          }
         }
         this.messages.push({
           role: 'tool',
@@ -785,9 +792,11 @@ export class Agent {
       if (note) final = { ...final, content: `${final.content}\n\n${note}` };
     }
     // A stylesheet that cancels Tailwind's utility classes looks fine to every compiler and linter.
+    // The design kit used the wrong way (React pages with the plain kit's attributes, its classes restyled) too.
     if (kind === 'write' && !final.isError && paths.length) {
-      const css = await cascadeNote(this.workspace, paths).catch(() => undefined);
-      if (css) final = { ...final, content: `${final.content}\n\n${css}` };
+      const notes = await Promise.all([cascadeNote(this.workspace, paths).catch(() => undefined), kitNote(this.workspace, paths).catch(() => undefined)]);
+      const found = notes.filter(Boolean).join('\n\n');
+      if (found) final = { ...final, content: `${final.content}\n\n${found}` };
     }
     yield* finish(label, final);
     if (final.display?.type === 'todos') yield { type: 'todos', todos: this.todos };

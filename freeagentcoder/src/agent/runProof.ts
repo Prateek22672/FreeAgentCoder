@@ -18,7 +18,8 @@ const RUNNING_CLAIM = /\b(?:is|are|now)\s+(?:now\s+)?(?:running|live|up and runn
 
 const portsIn = (text: string) => [...text.matchAll(ADDRESS)].map((m) => m[1]!);
 const asUrl = (address: string) =>
-    (/^https?:\/\//i.test(address) ? address : `http://${address}`).replace(/[.;:]+$/, '').replace('0.0.0.0', 'localhost').replace(/\[::1?\]/, 'localhost');
+    // Markdown around it is not part of it: "**http://localhost:5173**" was opened as "localhost:5173**".
+    (/^https?:\/\//i.test(address) ? address : `http://${address}`).replace(/[*_`'")\],.;:!?]+$/, '').replace('0.0.0.0', 'localhost').replace(/\[::1?\]/, 'localhost');
 
 /** The local addresses a text gives, as URLs. */
 export function addressesIn(text: string): string[] {

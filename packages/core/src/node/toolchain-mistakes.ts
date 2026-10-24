@@ -46,6 +46,18 @@ const HAND_SCAFFOLD =
 const USE_CREATE_PROJECT =
   'Not run: use create_project to start a new project instead. It sets one up in a single step from a tested configuration and checks that it builds: kind react (Vite, React, TypeScript, Tailwind CSS 4, React Router and the design kit), kind next (Next.js), kind fullstack (that client plus an Express API and MongoDB), or kind static (plain HTML and CSS with the kit, nothing to install). Call create_project with the kind and a folder name.';
 
+/**
+ * A login answered with something made up. A real task tried `vercel --token=test` and piped "test@test.com" into
+ * surge to get past their logins, then cycled through four hosts. Only the user can log in.
+ */
+const MADE_UP_LOGIN = /--token[=\s]+["']?(?:test|fake|dummy|demo|x{3,}|placeholder|your[_-]?token|token|abc123|123456)["']?(?=\s|$)|\becho\s+["']?[\w.+-]+@(?:test|example|email)\.(?:com|org)["']?\s*\|/i;
+
+export function loginMistake(command: string): string | undefined {
+  return MADE_UP_LOGIN.test(command)
+    ? 'Not run: that is a made-up credential, and only the user can log in. Ask them to run the login once in the terminal (for Vercel: npx vercel login, which opens the browser), then deploy again. Do not try another host instead.'
+    : undefined;
+}
+
 export function scaffoldMistake(command: string, offered?: ReadonlySet<string>): string | undefined {
   return offered?.has('create_project') && HAND_SCAFFOLD.test(command) ? USE_CREATE_PROJECT : undefined;
 }

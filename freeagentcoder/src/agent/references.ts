@@ -1,4 +1,4 @@
-import { bestMatches, pickDirection, pickRecipe, readAsk } from '@agentic/core';
+import { bestMatches, LOOKS, pickDirection, pickRecipe, readAsk } from '@agentic/core';
 import { BUILT_IN_DESIGNS, DOMAIN_BLUEPRINTS } from './domains';
 import { asksForSomethingNew } from './intent';
 import type { RemoteReference } from './remoteConfig';
@@ -105,6 +105,10 @@ export interface Design {
     points: string[];
     /** A complete direction from the design library (followed whole), not a reference to learn from. */
     fits?: string;
+    /** The library direction's id. */
+    id?: string;
+    /** The page recipe it was chosen for (portfolio, saas…). */
+    recipe?: string;
 }
 
 /**
@@ -130,8 +134,9 @@ function designFor(text: string, library: RemoteReference[]): Design[] {
         return special;
     }
     const ask = readAsk(text);
-    const direction = pickDirection(ask, pickRecipe(ask), text);
-    return [{ name: direction.name, points: direction.spec.split('\n'), fits: direction.fits }];
+    const recipe = pickRecipe(ask);
+    const direction = pickDirection(ask, recipe, text);
+    return [{ name: direction.name, points: direction.spec.split('\n'), fits: direction.fits, id: direction.id, recipe: recipe.id }];
 }
 
 /**
@@ -147,6 +152,22 @@ export const HOUSE_RULES = [
     "Type and space make it premium: the direction's display face set large with tight tracking, generous space between sections, an asymmetric layout, and real content or crafted visual panels in place of photos. Check it at 390px and 1440px.",
     'Start a new site with create_project (kind static for a plain site, kind react for one with app state): it brings the kit the direction names (Lines, Reveal, Stagger, Marquee, the nav and its phone menu…), as data-k attributes in a plain site and as src/kit components in React. Never hand-write the reveal, nav or menu scripts the kit already has: they cost many steps and break.',
 ];
+
+/** Asked for a plain page: no React starter then. */
+const PLAIN_PAGE = /\b(?:plain|vanilla|static)\s+(?:html|site|website|page)|\bhtml(?:,|\s+and)\s+css\b|\bno\s+(?:framework|react|build)\b/i;
+/** Asked for another framework, where the React starter does not belong. */
+const OTHER_STACK = /\b(?:next(?:\.js|js)?|vue|nuxt|svelte|angular|astro|flutter|wordpress|django|laravel)\b/i;
+
+/**
+ * A portfolio starts from the designed starter, in the look of the direction chosen for it: the model then fills
+ * the words instead of hand-writing a page, its nav and its menu (which a real run broke in six ways).
+ */
+function portfolioStart(text: string, design: Design | undefined): string | undefined {
+    if (design?.recipe !== 'portfolio' || !design.id || !LOOKS[design.id] || PLAIN_PAGE.test(text) || OTHER_STACK.test(text) || !asksForSomethingNew(text)) {
+        return undefined;
+    }
+    return `Start this portfolio with one call: create_project with kind "react", starter "portfolio" and direction "${design.id}". It writes a finished site in this direction (nav and phone menu, hero, work, about, experience, contact), built from the kit and checked in a browser. Then put the person's own details into src/data/site.ts in one write_file, keep the layout, and leave placeholders for what they did not give.`;
+}
 
 export interface Matched {
     blueprints: { name: string; points: string[] }[];
@@ -191,6 +212,10 @@ export function referenceBlock(prompt: string, documentText = '', library: Remot
     }
     if (matched.designs.length) {
         parts.push(`Every site is held to these:\n${HOUSE_RULES.map((rule) => `- ${rule}`).join('\n')}`);
+    }
+    const starter = portfolioStart(`${prompt}\n${documentText}`, matched.designs[0]);
+    if (starter) {
+        parts.push(starter);
     }
     return parts.length ? `<reference source="FreeAgentCoder">\n${parts.join('\n\n')}\n</reference>` : '';
 }

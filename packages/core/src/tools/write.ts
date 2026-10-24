@@ -33,7 +33,7 @@ export const writeFileTool: Tool<Args> = {
 
     let before = '';
     if (st) {
-      const stale = checkFreshness(ctx, abs, st, shown);
+      const stale = await checkFreshness(ctx, abs, st, shown);
       if (stale) return stale;
       before = await ws.readFile(abs);
     }

@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FileReadTracker } from '../src/agent/state';
 import { LocalWorkspace } from '../src/node/local-workspace';
-import { checksFor, createProjectTool, folderProblem, nextSteps, packageName, STAGING, stepsFor } from '../src/node/scaffold';
+import { checksFor, createProjectTool, folderProblem, nextSteps, packageName, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
 import { detectShell } from '../src/node/shell';
 
 let root: string;
@@ -19,7 +20,8 @@ beforeAll(async () => {
 afterAll(() => rm(root, { recursive: true, force: true }));
 
 const tool = createProjectTool(detectShell());
-const ctx = () => ({ workspace: new LocalWorkspace(root), signal: new AbortController().signal, files: {}, checkpoints: { record() {} }, todos: { get: () => [], set() {} } }) as never;
+const tracker = new FileReadTracker();
+const ctx = () => ({ workspace: new LocalWorkspace(root), signal: new AbortController().signal, files: tracker, checkpoints: { record() {} }, todos: { get: () => [], set() {} } }) as never;
 const refusal = async (args: Record<string, unknown>) => {
   const prepared = await tool.prepare!(tool.normalize!(args) as never, ctx());
   return 'content' in prepared ? prepared.content : undefined;
@@ -85,6 +87,25 @@ describe('create_project', () => {
     expect(result.content).toContain('write no script for them');
     expect(result.content).toContain('<h1 data-k-lines>');
     expect(stepsFor('static', dir, root, 'plain-site')).toEqual({ create: [], install: [] });
+    // The starter is the editor's: the model may write over it without reading each file first.
+    expect(tracker.readMtime(path.join(dir, 'index.html'))).toBeDefined();
+    expect(tracker.readMtime(path.join(dir, 'css', 'style.css'))).toBeDefined();
+  });
+
+  it('reads the starter and direction the way models write them', () => {
+    expect(tool.normalize!({ kind: 'react', folder: 'me', starter: 'Portfolio', direction: 'Editorial index, light' })).toMatchObject({ starter: 'portfolio', direction: 'index-light' });
+    expect(tool.normalize!({ kind: 'react', folder: 'me', starter: 'blank' })).toMatchObject({ starter: undefined });
+    expect(tool.label({ kind: 'react', folder: 'me', starter: 'portfolio' } as never, undefined as never)).toBe('Set up a designed portfolio in me');
+  });
+
+  it('writes the designed portfolio over the plain page, in the look of its direction', async () => {
+    const dir = path.join(root, 'starter-files');
+    await mkdir(dir, { recursive: true });
+    await writeFiles('react', dir, 'Ana Okafor', 'Product designer.', 'portfolio', 'console-dark');
+    expect(await readFile(path.join(dir, 'index.html'), 'utf8')).toContain('family=Chivo');
+    expect(await readFile(path.join(dir, 'src', 'pages', 'Home.tsx'), 'utf8')).toContain("import { EnquiryForm, Frame, Timeline } from '../kit/ui';");
+    expect(await readFile(path.join(dir, 'src', 'data', 'site.ts'), 'utf8')).toContain('name: "Ana Okafor"');
+    expect(await readFile(path.join(dir, 'src', 'components', 'Layout.tsx'), 'utf8')).toContain('<SiteNav variant="bar"');
   });
 
   it('proves the setup builds, and tells the model where everything is and what to do next', () => {

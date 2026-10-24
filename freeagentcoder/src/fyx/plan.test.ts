@@ -173,3 +173,31 @@ describe('planFyx: a project in a subfolder', () => {
         expect(planFyx('run the website locally', repo)).toBeUndefined();
     });
 });
+
+describe('planFyx: running and opening the app, the way people ask', () => {
+    it('runs the dev server for "can you run again", "run it", "restart the server"', () => {
+        // A real chat: "can you run again" went to the model and cost 156K tokens.
+        for (const prompt of ['can you run again', 'run it', 'restart the server', 'run i will see the website locally']) {
+            expect(planFyx(prompt, win)?.kind, prompt).toBe('run-dev');
+        }
+    });
+
+    it('opens the running app for "open lick", "open the link", "show me the site", with no command and no model', () => {
+        const serving = { ...win, serving: 'http://localhost:5173/' };
+        for (const prompt of ['open lick', 'open the link', 'show me the site', 'where is the link?', 'can you open it in the browser']) {
+            const plan = planFyx(prompt, serving);
+            expect(plan, prompt).toMatchObject({ kind: 'open', steps: [], open: true });
+        }
+        // Nothing running yet: start it, then open it.
+        expect(planFyx('open the link', win)).toMatchObject({ kind: 'run-dev', open: true });
+        // A longer request about the link still goes to the model.
+        expect(planFyx('give me the link to the site', serving)).toBeUndefined();
+    });
+
+    it('frees the ports the user names, or the project’s dev port, on the user’s word only', () => {
+        expect(planFyx('stop the server on port 5173', { ...win, devPort: 5173 })?.steps[0]!.command).toContain('const ports=[5173]');
+        expect(planFyx('close the previous ports', { ...win, devPort: 5173 })?.steps[0]!.command).toContain('const ports=[5173,5174,5175,5176,5177,5178]');
+        expect(planFyx('close port 5174 and 5175', win)?.steps[0]!.command).toContain('const ports=[5174,5175]');
+        expect(planFyx('stop the old server', win)).toBeUndefined();
+    });
+});

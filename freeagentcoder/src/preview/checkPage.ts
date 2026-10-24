@@ -155,6 +155,23 @@ export function probeScript(script?: string): string {
         layout.push(name(el) + ' scrolls sideways: its content is ' + el.scrollWidth + 'px wide inside ' + el.clientWidth + 'px.');
       }
     }
+    // Text cut off at the top or bottom of a box that hides its overflow: a project card's title set larger than
+    // the card ("[PROJECT" with its last line and the number below it gone). Line clamps and masked lines mean to.
+    for (const el of document.querySelectorAll('body *')) {
+      if (layout.length >= 5) break;
+      if (el.clientHeight < 40 || el.scrollHeight <= el.clientHeight + 8 || meantToClip.test(String(el.className))) continue;
+      const style = getComputedStyle(el);
+      if (!/hidden|clip/.test(style.overflowY) || (style.webkitLineClamp && style.webkitLineClamp !== 'none') || el.closest('[aria-hidden="true"]')) continue;
+      const box = el.getBoundingClientRect();
+      let cut = null;
+      for (const child of el.querySelectorAll('h1, h2, h3, h4, p, a, span, li, button')) {
+        if (child.closest('[aria-hidden="true"]') || !(child.textContent || '').trim() || getComputedStyle(child).pointerEvents === 'none') continue;
+        if (![...child.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+        const r = child.getBoundingClientRect();
+        if (r.height && (r.top < box.top - 4 || r.bottom > box.bottom + 4)) { cut = child; break; }
+      }
+      if (cut) layout.push(name(el) + ' cuts off text at its top or bottom (' + el.scrollHeight + 'px of content in ' + el.clientHeight + 'px): "' + (cut.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40) + '". Make the text smaller or the box taller.');
+    }
     // Text past the right edge of the screen (overflow hidden on the page hides it from the check above), or wider than
     // its own box and spilling over what is beside it: a heading's box is as wide as its column, so its text is measured.
     const reported = [];
@@ -229,6 +246,21 @@ export function probeScript(script?: string): string {
       ? 'Spacing classes do nothing: ' + dead + ' of ' + used + ' uses (' + examples.join(', ') + ') compute to 0, so cards have no padding and blocks sit on each other. In Tailwind CSS 4, CSS outside @layer beats every utility, so a reset such as * { margin: 0; padding: 0 } or element rules in the stylesheet cancel them: delete that reset (Tailwind already has one) and put element styles inside @layer base. If Tailwind is not set up, these classes have no CSS at all.'
       : '';
   };
+  // Markup printed as text: an icon kept as an SVG string and rendered with {icon} showed its whole <path d="…"> on a
+  // real portfolio, where a visitor saw three columns of numbers instead of LinkedIn, GitHub and X.
+  const rawCode = () => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent || '';
+      if (!/<\\/?(?:svg|path|div|span|img|a|button)\\b|\\bviewBox=|\\bclassName=|\\bstroke-linecap=/.test(text)) continue;
+      const el = node.parentElement;
+      if (!el || el.closest('pre, code, textarea, script, style, [aria-hidden="true"]')) continue;
+      const box = el.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      return 'Code shows as text on the page, in ' + name(el) + ': "' + text.trim().replace(/\\s+/g, ' ').slice(0, 60) + '…". A string of markup is printed instead of drawn (an icon kept as an SVG string and rendered with {icon}, or HTML in a text field): make each icon a small component, or render the element itself.';
+    }
+    return '';
+  };
   // What a quality audit (Lighthouse) flags first, for search engines and screen readers.
   const audit = () => {
     const notes = [];
@@ -302,7 +334,7 @@ export function probeScript(script?: string): string {
     for (const animation of document.getAnimations ? document.getAnimations() : []) {
       try { animation.finish(); } catch (error) { /* endless */ }
     }
-    const data = { layout: measure(), hidden: invisible(), styles: deadSpacing(), quality: audit() };
+    const data = { layout: measure(), hidden: invisible(), styles: deadSpacing(), code: rawCode(), quality: audit() };
     try {
       const value = ${run};
       if (${script ? 'true' : 'false'}) data.result = value === undefined ? 'undefined' : JSON.stringify(value);
@@ -316,19 +348,20 @@ export function probeScript(script?: string): string {
 }
 
 /** What the probe left in the page. */
-export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; styles?: string; scriptResult?: string; scriptError?: string } {
+export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; styles?: string; code?: string; scriptResult?: string; scriptError?: string } {
     const raw = new RegExp(`<script[^>]*id="${PROBE_ID}"[^>]*>([\\s\\S]*?)</script>`, 'i').exec(html)?.[1];
     if (!raw) {
         return { layout: [], quality: [] };
     }
     const strings = (value: unknown, limit: number) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, limit) : []);
     try {
-        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; styles?: unknown; result?: unknown; error?: unknown };
+        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; styles?: unknown; code?: unknown; result?: unknown; error?: unknown };
         return {
             layout: strings(data.layout, 6),
             quality: strings(data.quality, 6),
             ...(typeof data.hidden === 'string' && data.hidden ? { hidden: data.hidden.slice(0, 500) } : {}),
             ...(typeof data.styles === 'string' && data.styles ? { styles: data.styles.slice(0, 600) } : {}),
+            ...(typeof data.code === 'string' && data.code ? { code: data.code.slice(0, 500) } : {}),
             scriptResult: typeof data.result === 'string' ? data.result.slice(0, 2_000) : undefined,
             scriptError: typeof data.error === 'string' ? data.error.slice(0, 500) : undefined,
         };
@@ -525,9 +558,9 @@ async function loadPage(browser: string, url: string, size: { width: number; hei
                     : 'The page did not load: the browser returned nothing.',
             );
         }
-        const { hidden, styles, ...probe } = readProbe(stdout);
-        // Content a visitor never sees, and styles that never apply, are as broken as an error.
-        for (const problem of [styles, hidden]) {
+        const { hidden, styles, code, ...probe } = readProbe(stdout);
+        // Content a visitor never sees, styles that never apply and code printed as text are as broken as an error.
+        for (const problem of [styles, code, hidden]) {
             if (problem) {
                 consoleOutput.errors.push(problem);
             }

@@ -54,6 +54,17 @@ describe('explainError', () => {
         expect(explainError('Something odd happened').title).toMatch(/unexpected error/);
     });
 
+    it('says what a deliberate stop was for, never "an unexpected error"', () => {
+        const repeated = explainError(
+            "Stopped: the same error came back 5 times (edit_file: <path> already exists and you haven't read it in this session.). More attempts would not help. Nothing is lost; say what to try, or press Continue for one more go.",
+        );
+        expect(repeated.title).toBe('Stopped: the same mistake came back 5 times');
+        expect(repeated.hint).toContain("already exists and you haven't read it");
+        const failing = explainError('Stopped after 6 steps in a row where every tool call failed (last: run_command: Exit code: 1). Nothing is lost; send a message to continue.');
+        expect(failing.title).toBe('Stopped after 6 failed steps in a row');
+        expect(failing.hint).toContain('run_command: Exit code: 1');
+    });
+
     it('detects an oversized conversation', () => {
         expect(isContextTooLarge('The conversation (~9 tokens) is larger than any configured model accepts (8).')).toBe(true);
         expect(isContextTooLarge('rate limit')).toBe(false);

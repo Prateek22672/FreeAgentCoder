@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DIRECTIONS, KIT_JSX, KIT_TSX, kitApi, pickDirection, pickRecipe, readAsk, RECIPES, TSX_KIT } from '../src/design';
+import { DIRECTIONS, KIT_JSX, KIT_TSX, kitApi, LOOKS, pickDirection, pickRecipe, portfolioStarter, readAsk, recipeById, RECIPES, TSX_KIT } from '../src/design';
+import { unlayeredRules } from '../src/tools/css-layers';
 
 const core = path.resolve(__dirname, '..');
 const recipeIds = (recipe: { directions: string[] }) => recipe.directions;
@@ -155,4 +156,41 @@ export function Page() {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 120_000);
+
+  it('has a designed portfolio starter for every portfolio direction, and it compiles in a strict project', () => {
+    const portfolio = recipeById('portfolio')!;
+    expect(portfolio.directions.filter((id) => !LOOKS[id])).toEqual([]);
+    const dir = path.join(core, '.starter-check');
+    rmSync(dir, { recursive: true, force: true });
+    try {
+      for (const id of portfolio.directions) {
+        const project = path.join(dir, id);
+        mkdirSync(path.join(project, 'src', 'kit'), { recursive: true });
+        for (const [file, content] of Object.entries(KIT_TSX)) writeFileSync(path.join(project, file), content);
+        const files = portfolioStarter(id, 'Ana Marie Okafor', 'Product designer in Lagos.');
+        for (const [file, content] of Object.entries(files)) {
+          mkdirSync(path.dirname(path.join(project, file)), { recursive: true });
+          writeFileSync(path.join(project, file), content);
+        }
+        // Each look's fonts and palette, and only the kit's components on the page.
+        expect(files['index.html']).toContain(LOOKS[id]!.fonts);
+        expect(files['src/index.css']).toContain(`--color-accent: ${LOOKS[id]!.accent};`);
+        expect(unlayeredRules(files['src/index.css']!)).toEqual([]);
+        expect(files['src/pages/Home.tsx']).not.toMatch(/data-k-|data-lucide|<svg/);
+        writeFileSync(path.join(project, 'src', 'router.d.ts'), "declare module 'react-router' { export function Outlet(): import('react').ReactElement; }\n");
+        writeFileSync(
+          path.join(project, 'tsconfig.json'),
+          JSON.stringify({
+            compilerOptions: { target: 'ES2022', lib: ['ES2022', 'DOM', 'DOM.Iterable'], module: 'ESNext', moduleResolution: 'bundler', jsx: 'react-jsx', strict: true, noEmit: true, skipLibCheck: true, verbatimModuleSyntax: true, moduleDetection: 'force', noUnusedLocals: true, noUnusedParameters: true, erasableSyntaxOnly: true, types: [] },
+            include: ['src'],
+          }),
+        );
+        const tsc = path.resolve(core, '..', '..', 'node_modules', 'typescript', 'bin', 'tsc');
+        const run = spawnSync(process.execPath, [tsc, '-p', project], { encoding: 'utf8' });
+        expect(run.stdout + run.stderr, id).toBe('');
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 240_000);
 });

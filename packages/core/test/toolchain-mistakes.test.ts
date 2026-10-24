@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { scaffoldMistake, toolchainMistake } from '../src/node/toolchain-mistakes';
+import { loginMistake, scaffoldMistake, toolchainMistake } from '../src/node/toolchain-mistakes';
 
 function project(tailwind?: string): string {
     const root = mkdtempSync(path.join(tmpdir(), 'fac-tw-'));
@@ -63,5 +63,15 @@ describe('a project scaffolded by hand while create_project is on offer', () => 
         expect(scaffoldMistake('npm create vite@latest app', undefined)).toBeUndefined();
         expect(scaffoldMistake('npm install -D vite @vitejs/plugin-react', offered)).toBeUndefined();
         expect(scaffoldMistake('npm run build', offered)).toBeUndefined();
+    });
+});
+
+describe('a login answered with something made up', () => {
+    it('is refused, and the user is asked to log in', () => {
+        for (const command of ['npx vercel --prod --yes --token=test', 'echo "test@test.com" | surge dist portfolio-test.surge.sh', 'netlify deploy --token fake']) {
+            expect(loginMistake(command), command).toMatch(/^Not run: that is a made-up credential/);
+        }
+        expect(loginMistake('npx vercel deploy --prod --yes')).toBeUndefined();
+        expect(loginMistake('npx vercel --token=$VERCEL_TOKEN --prod')).toBeUndefined();
     });
 });

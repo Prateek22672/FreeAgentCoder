@@ -45,7 +45,7 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
     return toolError(`File not found: ${shown}.${await suggestSimilar(ws, abs)} Use write_file to create a new file.`);
   }
   if (st.type === 'dir') return toolError(`${shown} is a directory, not a file.`);
-  const stale = checkFreshness(ctx, abs, st, shown);
+  const stale = await checkFreshness(ctx, abs, st, shown);
   if (stale) return stale;
   if (args.start_line !== undefined) return prepareLineEdit(args, ctx, abs, shown);
   if (args.old_string === undefined) return toolError('Give old_string (the exact text to replace) or start_line and end_line (the lines to replace).');

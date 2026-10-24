@@ -80,6 +80,8 @@ export interface TurnPlan {
     expectsWork?: boolean;
     /** Small talk or a general question: this system prompt and only the last few exchanges. */
     chat?: { system: string; history: number };
+    /** Open the running app's preview when the task ends ("open the link"). */
+    openPreview?: boolean;
     /** Ask for a thumbs up or down at the end (the user shares what the agent learns). */
     rate?: boolean;
 }
@@ -129,6 +131,8 @@ interface ActiveTurn {
     said: string;
     /** Made-up details on a personal site have been sent back once already. */
     factsRaised?: boolean;
+    /** Open the running app's preview when the task ends. */
+    openPreview?: boolean;
     /** What the editor itself verified about a running app (not what the model said), for the report. */
     evidence?: RunEvidence;
     /** Ends an automatic-retry wait early (when the user stops the task). */
@@ -238,6 +242,11 @@ export class AgentSession implements vscode.Disposable {
      */
     private userWords(turn: ActiveTurn): string {
         return [...this.chatWords, turn.said].join('\n');
+    }
+
+    /** Where this window's dev server for the project is answering now, if one is. */
+    servingAddress(): string | undefined {
+        return this.runningApps().find((app) => app.address && !app.errors.length && !app.starting)?.address;
     }
 
     /** The agent's latest non-empty reply. */
@@ -378,6 +387,7 @@ export class AgentSession implements vscode.Disposable {
             id: `turn-${Date.now().toString(36)}-${++this.turnCount}`,
             askedForScript: /\b(?:python|script|\.py\b|python-pptx|code\s+(?:to|that)\s+(?:makes?|generates?|builds?))\b/i.test(prompt),
             said: prompt,
+            openPreview: plan.openPreview,
             startedAt: Date.now(),
             tokensAtStart: 0,
             files: new Map(),
@@ -730,7 +740,7 @@ export class AgentSession implements vscode.Disposable {
         // Only a link the editor has opened itself, as the server printed it for the app.
         for (const app of this.runningApps()) {
             if (app.address && !app.errors.length && (await httpProbe(app.address)) === true) {
-                return { kind: 'url', target: app.address, auto: turn.runs.some((run) => run.background) };
+                return { kind: 'url', target: app.address, auto: turn.openPreview || turn.runs.some((run) => run.background) };
             }
         }
         const page = await this.pageFor(turn);

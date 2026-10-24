@@ -3,19 +3,34 @@ import { displayPath } from '../workspace/types';
 import { toolError, type ToolContext, type ToolResult } from './types';
 import * as posix from '../workspace/posix';
 
+/** How big a file may be to come back whole with the read-before-write refusal. */
+const SHOWN_WITH_REFUSAL_LINES = 300;
+const SHOWN_WITH_REFUSAL_CHARS = 16_000;
+
 /**
  * Read-before-write guard: an edit is only allowed on a file the agent has
  * read, and that hasn't changed on disk since. This is what stops an agent
  * from clobbering a file based on a guess or a stale copy.
  */
-export function checkFreshness(
+export async function checkFreshness(
   ctx: ToolContext,
   absPath: string,
   stat: FileStat,
   shown: string,
-): ToolResult | null {
+): Promise<ToolResult | null> {
   const readAt = ctx.files.readMtime(absPath);
   if (readAt === undefined) {
+    // A file of ordinary size comes back with the refusal and counts as read, so the next call can change it:
+    // the refusal alone cost a whole step per file.
+    const text = await ctx.workspace.readFile(absPath).catch(() => undefined);
+    const lines = text?.split('\n') ?? [];
+    if (text !== undefined && lines.length <= SHOWN_WITH_REFUSAL_LINES && text.length <= SHOWN_WITH_REFUSAL_CHARS) {
+      ctx.files.markRead(absPath, stat.mtimeMs);
+      ctx.files.markLinesFresh(absPath);
+      return toolError(
+        `${shown} already exists and you had not read it, so nothing was changed. Here it is now (${lines.length} lines); call write_file or edit_file again with this in mind:\n${numberedLines(lines, 0, lines.length, SHOWN_WITH_REFUSAL_LINES)}`,
+      );
+    }
     return toolError(
       `${shown} already exists and you haven't read it in this session. Read it with read_file first, then use edit_file for targeted changes.`,
     );
