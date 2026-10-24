@@ -9,6 +9,7 @@ import type { RemoteReference } from './agent/remoteConfig';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { runCommandGraders, type CommandGrader } from './lab/graders';
 import { LabRecorder } from './lab/recorder';
+import { CONTINUE_PROMPT, PAUSED, takeJob, type ReleaseResult } from './lab/release/job';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { bestMatches, hideSecrets, ModelRouter, PRESETS, tokenize, type SearchHit } from '@agentic/core';
@@ -169,6 +170,8 @@ export class Controller implements vscode.Disposable {
     private turnRequests = 0;
     /** Set while a test-lab task runs. */
     private lab?: LabRecorder;
+    /** While a release check runs in this window: the questions the agent stopped to ask, each answered no. */
+    private release?: { approvals: string[] };
     /** Set while Fyx is doing a task, so it is counted as Fyx's and not as a model's. */
     private fyxTurn?: { kind: string; saved: number; prompt: string; learned: boolean };
     /** The request and the commands the agent ran this turn, so Fyx can learn one-command chores. */
@@ -347,7 +350,7 @@ export class Controller implements vscode.Disposable {
             case 'send':
                 return this.send(String(message.text ?? ''), sanitizeAttachments(message.attachments), message.correction === true);
             case 'continue':
-                return this.send('Continue where you left off.', [], false);
+                return this.send(CONTINUE_PROMPT, [], false);
             case 'testProject':
                 return this.send(TEST_PROMPT, [], false, { test: true });
             case 'findFiles':
@@ -1040,6 +1043,72 @@ export class Controller implements vscode.Disposable {
         }
     }
 
+    /**
+     * When the release check (lab/release/cli.ts) opened this window for one
+     * of its scenarios: sends the scenario's prompts in auto mode, presses
+     * Continue at a pause as a person would, stops at the time limit, writes
+     * what happened for the check to grade, and closes the window.
+     */
+    async runReleaseCheck(): Promise<void> {
+        const folder = vscode.workspace.workspaceFolders?.[0];
+        const job = folder ? await takeJob(folder.uri.fsPath) : undefined;
+        if (!job) {
+            return;
+        }
+        const result: ReleaseResult = {
+            runId: job.runId,
+            scenario: job.scenario,
+            version: String(this.context.extension.packageJSON.version ?? ''),
+            turns: [],
+            transcript: '',
+            approvals: [],
+            timedOut: false,
+        };
+        const mode = this.mode;
+        const recorder = new LabRecorder();
+        this.lab = recorder;
+        this.release = { approvals: result.approvals };
+        this.mode = 'auto';
+        this.session.setMode('auto');
+        const timer = setTimeout(() => {
+            result.timedOut = true;
+            this.session.stop();
+        }, job.minutes * 60_000);
+        try {
+            await vscode.commands.executeCommand('freeagentcoder.open');
+            let index = 0;
+            const ask = async (prompt: string) => {
+                recorder.begin(prompt, index++);
+                await this.send(prompt, [], false);
+                recorder.finish();
+            };
+            for (const prompt of job.prompts) {
+                await ask(prompt);
+                for (let n = 0; n < job.continues && !result.timedOut && PAUSED.has(recorder.turns.at(-1)?.reason ?? ''); n++) {
+                    await ask(CONTINUE_PROMPT);
+                }
+                if (result.timedOut) {
+                    break;
+                }
+            }
+        } catch (error) {
+            result.error = errorMessage(error);
+        } finally {
+            clearTimeout(timer);
+            this.lab = undefined;
+            this.release = undefined;
+            this.mode = mode;
+            this.session.setMode(mode);
+        }
+        result.turns = recorder.turns;
+        result.transcript = redact(recorder.transcript);
+        // A server it started would hold its port in the next scenario's window.
+        this.session.resetWorkspace();
+        await mkdir(path.dirname(job.resultFile), { recursive: true });
+        await writeFile(job.resultFile, JSON.stringify(result, null, 2), 'utf8');
+        await vscode.commands.executeCommand('workbench.action.closeWindow');
+    }
+
     private fyxEnabled(): boolean {
         return vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('fyx', true);
     }
@@ -1545,7 +1614,7 @@ export class Controller implements vscode.Disposable {
         // What the person does, for the welcome screen's suggestions: kept on this computer, never sent anywhere.
         const prompt = fyx?.prompt ?? watched.prompt;
         const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        if (prompt && root && !/^continue\b/i.test(prompt.trim())) {
+        if (prompt && root && !this.release && !/^continue\b/i.test(prompt.trim())) {
             this.habits.add({
                 kind: fyx ? `fyx:${fyx.kind}` : this.turnShape.kind,
                 prompt: prompt.slice(0, 200),
@@ -1638,7 +1707,9 @@ export class Controller implements vscode.Disposable {
         void vscode.commands.executeCommand('setContext', 'freeagentcoder.hasRunTask', true);
         const candidate = this.learning;
         this.learning = undefined;
-        if (this.historyMode === 'on') {
+        if (this.release) {
+            // A release check's chats are its report, not the person's history.
+        } else if (this.historyMode === 'on') {
             await this.saveChat();
         } else if (this.historyMode === 'ask' && !this.consentShown) {
             this.consentShown = true;
@@ -2350,6 +2421,11 @@ export class Controller implements vscode.Disposable {
 
     private post(message: ToWebview): void {
         this.lab?.capture(message, { requests: this.turnRequests, fyx: !!this.fyxTurn });
+        if (this.release && message.type === 'approval') {
+            // No one is watching a release check: a question in auto mode is answered no, and counted.
+            this.release.approvals.push(message.approval.label);
+            queueMicrotask(() => this.session.resolveApproval(message.approval.id, { allow: false, feedback: 'This is an unattended test run: nothing outside the project folder and nothing destructive. Do the task without it.' }));
+        }
         this.watchTurn(message);
         if (TRANSCRIPT_TYPES.has(message.type)) {
             this.remember(message);

@@ -93,6 +93,15 @@ async function main() {
 			outfile: 'dist/ocr-worker.js',
 			plugins: [...shared.plugins, ocrCorePlugin],
 		}),
+		// The release check, run from a terminal with npm run release-check; never packaged.
+		esbuild.context({
+			...shared,
+			entryPoints: ['src/lab/release/cli.ts'],
+			format: 'cjs',
+			platform: 'node',
+			target: 'node20',
+			outfile: 'dist/release-check.js',
+		}),
 		// Chat UI (webview). Also emits dist/webview.css from its CSS import.
 		esbuild.context({
 			...shared,

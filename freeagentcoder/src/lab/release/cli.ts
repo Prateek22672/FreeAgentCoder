@@ -1,0 +1,308 @@
+import { execFile, spawn } from 'node:child_process';
+import { promises as fs } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import * as path from 'node:path';
+import { grade, totals } from './grade';
+import { jobFile, writeJob, type ReleaseResult } from './job';
+import { compareReports, exitCode, pickBaseline, reportMarkdown, scenarioPassed, type ReleaseReport, type ScenarioReport } from './report';
+import { SCENARIOS, type Scenario } from './scenarios';
+
+/**
+ * The release check: every scenario in SCENARIOS run by the real agent with
+ * the person's own keys, each in a fresh folder and a VS Code window of its
+ * own, then graded and compared with the last release.
+ *
+ *   npm run release-check                        build, then run every scenario
+ *   npm run release-check -- --only landing      one scenario (comma-separate more)
+ *   node dist/release-check.js --vsix freeagentcoder-0.6.5.vsix   the packaged extension
+ *   node dist/release-check.js --installed       the extension installed in VS Code
+ *   node dist/release-check.js --schedule 02:30  every night at 02:30 (Windows)
+ *   node dist/release-check.js --unschedule
+ *
+ * Reports go to ~/.freeagentcoder/release-check/reports (or --out); it exits
+ * with 1 when a scenario failed or something got worse than the last release.
+ */
+
+const EXTENSION = path.resolve(__dirname, '..');
+const TASK_NAME = 'FreeAgentCoder release check';
+/** What the package ships (see .vscodeignore): a scenario's window runs a copy of exactly this. */
+const SHIPPED = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'SUPPORT.md', 'dist/extension.js', 'dist/pdf.js', 'dist/ocr.js', 'dist/ocr-worker.js', 'dist/webview.js', 'dist/webview.css', 'media'];
+
+interface Options {
+    only?: string[];
+    installed: boolean;
+    vsix?: string;
+    code: string;
+    out: string;
+    runs: string;
+    baseline?: string;
+    keep: boolean;
+}
+
+function parse(argv: string[]): Options & { schedule?: string; unschedule: boolean } {
+    const value = (flag: string) => {
+        const at = argv.indexOf(flag);
+        return at === -1 ? undefined : argv[at + 1];
+    };
+    const runs = process.platform === 'win32' ? path.join(process.env.PUBLIC ?? 'C:\\Users\\Public', 'Documents', 'FreeAgentCoder release check') : path.join(tmpdir(), 'freeagentcoder-release-check');
+    const vsix = value('--vsix');
+    return {
+        only: value('--only')?.split(',').map((s) => s.trim()).filter(Boolean),
+        installed: argv.includes('--installed'),
+        vsix: vsix ? path.resolve(vsix) : undefined,
+        code: value('--code') ?? 'code',
+        out: value('--out') ?? path.join(homedir(), '.freeagentcoder', 'release-check'),
+        runs: value('--runs') ?? runs,
+        baseline: value('--baseline'),
+        keep: argv.includes('--keep'),
+        schedule: value('--schedule'),
+        unschedule: argv.includes('--unschedule'),
+    };
+}
+
+/** Folders above `dir` whose node_modules a project inside it would quietly use. */
+async function leakyParents(dir: string): Promise<string[]> {
+    const found: string[] = [];
+    for (let at = path.dirname(path.resolve(dir)); ; at = path.dirname(at)) {
+        if (await fs.stat(path.join(at, 'node_modules')).then(() => true, () => false)) {
+            found.push(path.join(at, 'node_modules'));
+        }
+        if (path.dirname(at) === at) {
+            return found;
+        }
+    }
+}
+
+function quote(arg: string): string {
+    return /[\s"&|<>^]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg;
+}
+
+function run(file: string, args: string[]): Promise<void> {
+    return new Promise((resolve, reject) => execFile(file, args, { windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (error, _out, stderr) => (error ? reject(new Error(stderr || error.message)) : resolve())));
+}
+
+/**
+ * The extension a scenario's window runs, in a folder of its own. VS Code keeps
+ * one development window per extension folder and reuses it, folder and all:
+ * run from the source folder, the check reloaded the development window a
+ * person already had open, and every later scenario would reload the last one.
+ */
+async function prepareHost(options: Options, hosts: string, id: string): Promise<string> {
+    const host = path.join(hosts, id);
+    await fs.rm(host, { recursive: true, force: true });
+    await fs.mkdir(host, { recursive: true });
+    if (options.vsix) {
+        const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+        await run(tar, ['-xf', options.vsix, '-C', host]);
+        return path.join(host, 'extension');
+    }
+    for (const item of SHIPPED) {
+        const from = path.join(EXTENSION, item);
+        if (await fs.stat(from).then(() => true, () => false)) {
+            await fs.cp(from, path.join(host, item), { recursive: true, filter: (source) => !/[\\/]screenshots([\\/]|$)|\.map$/.test(source) });
+        }
+    }
+    return host;
+}
+
+/** Opens `folder` in a new window running `extension`, or the installed extension when there is none. */
+function openWindow(options: Options, folder: string, extension: string | undefined): void {
+    const args = ['--new-window', '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust', ...(extension ? [`--extensionDevelopmentPath=${extension}`] : []), folder];
+    // `code` is a .cmd on Windows, which only a shell runs.
+    const child = spawn(process.platform === 'win32' ? [options.code, ...args].map(quote).join(' ') : options.code, process.platform === 'win32' ? [] : args, {
+        shell: process.platform === 'win32',
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+    });
+    child.unref();
+}
+
+/** Whether a window took the job (it deletes the job file) within `ms`. */
+async function taken(ms: number): Promise<boolean> {
+    const deadline = Date.now() + ms;
+    while (Date.now() < deadline) {
+        if (!(await fs.stat(jobFile()).then(() => true, () => false))) {
+            return true;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+    return false;
+}
+
+async function waitFor(file: string, ms: number): Promise<ReleaseResult | undefined> {
+    const deadline = Date.now() + ms;
+    while (Date.now() < deadline) {
+        const result = await fs
+            .readFile(file, 'utf8')
+            .then((text) => JSON.parse(text) as ReleaseResult)
+            .catch(() => undefined);
+        if (result) {
+            return result;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 3_000));
+    }
+    return undefined;
+}
+
+async function runScenario(options: Options, runId: string, scenario: Scenario, reports: string): Promise<{ report: ScenarioReport; version?: string }> {
+    const folder = path.join(options.runs, runId, scenario.id);
+    await fs.rm(folder, { recursive: true, force: true });
+    await fs.mkdir(folder, { recursive: true });
+    for (const [file, content] of Object.entries(scenario.seed ?? {})) {
+        await fs.mkdir(path.dirname(path.join(folder, file)), { recursive: true });
+        await fs.writeFile(path.join(folder, file), content, 'utf8');
+    }
+    const resultFile = path.join(reports, runId, `${scenario.id}.result.json`);
+    await fs.mkdir(path.dirname(resultFile), { recursive: true });
+    await writeJob({ runId, scenario: scenario.id, folder, prompts: scenario.prompts, continues: scenario.continues, minutes: scenario.minutes, resultFile });
+    console.log(`\n▶ ${scenario.title}\n  ${folder}`);
+    const extension = options.installed ? undefined : await prepareHost(options, path.join(options.out, 'hosts', runId), scenario.id);
+    // A window takes its job within seconds of opening. One once closed before it did, so a second window is opened.
+    let started = false;
+    for (let attempt = 0; attempt < 2 && !started; attempt++) {
+        openWindow(options, folder, extension);
+        started = await taken(120_000);
+    }
+    // The window stops the agent at the scenario's time limit; a few minutes more covers the window opening and closing.
+    const result = started ? await waitFor(resultFile, (scenario.minutes + 6) * 60_000) : undefined;
+    const base = { id: scenario.id, title: scenario.title, screenshots: [] as string[], approvals: [] as string[] };
+    if (!result) {
+        return {
+            report: {
+                ...base,
+                ...totals([]),
+                passed: false,
+                checks: [],
+                turns: 0,
+                timedOut: false,
+                error: started
+                    ? 'the VS Code window started the scenario but never reported back; its transcript is lost. Check the window for an error.'
+                    : 'no VS Code window started the scenario, twice. If VS Code asked whether to trust the folder, trust its parent folder once; is `code` on the PATH?',
+            },
+        };
+    }
+    const transcript = path.join(reports, runId, `${scenario.id}.md`);
+    await fs.writeFile(transcript, `# ${scenario.title}\n${result.transcript}\n`, 'utf8');
+    console.log('  graded…');
+    const { checks, screenshots } = await grade({ root: folder, scenario, result, shots: path.join(reports, runId) });
+    const report: ScenarioReport = {
+        ...base,
+        ...totals(result.turns),
+        checks,
+        turns: result.turns.length,
+        approvals: result.approvals,
+        timedOut: result.timedOut,
+        error: result.error,
+        screenshots: screenshots.map((file) => path.relative(reports, file)),
+        transcript: path.relative(reports, transcript),
+        passed: false,
+    };
+    report.passed = scenarioPassed(report);
+    for (const check of checks) {
+        console.log(`  ${check.passed ? '✓' : check.warn ? '⚠' : '✕'} ${check.label}${check.passed ? '' : ` — ${(check.detail ?? '').split('\n')[0]}`}`);
+    }
+    return { report, version: result.version };
+}
+
+async function earlierReports(reports: string, runId: string): Promise<ReleaseReport[]> {
+    const out: ReleaseReport[] = [];
+    for (const name of await fs.readdir(reports).catch(() => [] as string[])) {
+        if (name.endsWith('.json') && name !== `${runId}.json`) {
+            const report = await fs
+                .readFile(path.join(reports, name), 'utf8')
+                .then((text) => JSON.parse(text) as ReleaseReport)
+                .catch(() => undefined);
+            if (report?.scenarios) {
+                out.push(report);
+            }
+        }
+    }
+    return out;
+}
+
+function schtasks(args: string[]): Promise<string> {
+    return new Promise((resolve, reject) => execFile('schtasks', args, { windowsHide: true }, (error, stdout, stderr) => (error ? reject(new Error(stderr || error.message)) : resolve(stdout))));
+}
+
+async function schedule(at: string | undefined, remove: boolean): Promise<void> {
+    if (process.platform !== 'win32') {
+        console.log(`Add a cron line instead:\n  30 2 * * * cd ${quote(EXTENSION)} && npm run release-check >> ~/.freeagentcoder/release-check/nightly.log 2>&1`);
+        return;
+    }
+    if (remove) {
+        console.log(await schtasks(['/Delete', '/TN', TASK_NAME, '/F']));
+        return;
+    }
+    if (!at || !/^\d{2}:\d{2}$/.test(at)) {
+        throw new Error('Give the time as HH:MM, e.g. --schedule 02:30');
+    }
+    const log = path.join(homedir(), '.freeagentcoder', 'release-check', 'nightly.log');
+    await fs.mkdir(path.dirname(log), { recursive: true });
+    const command = `cmd /c "cd /d ${quote(EXTENSION)} && npm run release-check >> ${quote(log)} 2>&1"`;
+    console.log(await schtasks(['/Create', '/SC', 'DAILY', '/TN', TASK_NAME, '/TR', command, '/ST', at, '/F']));
+    console.log(`Every night at ${at}, while you are signed in. Log: ${log}`);
+}
+
+async function main(): Promise<number> {
+    const options = parse(process.argv.slice(2));
+    if (options.schedule || options.unschedule) {
+        await schedule(options.schedule, options.unschedule);
+        return 0;
+    }
+    const scenarios = SCENARIOS.filter((s) => !options.only || options.only.includes(s.id));
+    if (!scenarios.length) {
+        throw new Error(`No scenario called ${options.only?.join(', ')}. There are: ${SCENARIOS.map((s) => s.id).join(', ')}.`);
+    }
+    const startedAt = new Date();
+    // Local time, as the person reads it: 2026-10-24T02-30.
+    const runId = new Date(startedAt.getTime() - startedAt.getTimezoneOffset() * 60_000).toISOString().slice(0, 16).replace(/:/g, '-');
+    const reports = path.join(options.out, 'reports');
+    await fs.mkdir(reports, { recursive: true });
+    const notes: string[] = [];
+    const leaks = await leakyParents(path.join(options.runs, runId));
+    if (leaks.length) {
+        notes.push(`node_modules above the test folders (${leaks.join(', ')}) can make a missing dependency look installed; pass --runs with a folder that has none above it.`);
+    }
+    notes.push(options.installed ? 'Ran the extension installed in VS Code.' : options.vsix ? `Ran ${path.basename(options.vsix)}.` : 'Ran this build of the extension.');
+    const ran: ScenarioReport[] = [];
+    let version = '';
+    try {
+        for (const scenario of scenarios) {
+            const { report, version: seen } = await runScenario(options, runId, scenario, reports);
+            version ||= seen ?? '';
+            ran.push(report);
+        }
+    } finally {
+        if (!options.keep) {
+            await fs.rm(path.join(options.out, 'hosts', runId), { recursive: true, force: true, maxRetries: 3, retryDelay: 1000 }).catch(() => undefined);
+        }
+    }
+    version ||= String(JSON.parse(await fs.readFile(path.join(EXTENSION, 'package.json'), 'utf8')).version);
+    const report: ReleaseReport = { runId, version, startedAt: startedAt.toISOString(), finishedAt: new Date().toISOString(), scenarios: ran, changes: [], notes };
+    const baseline = options.baseline
+        ? (JSON.parse(await fs.readFile(options.baseline, 'utf8')) as ReleaseReport)
+        : pickBaseline(version, await earlierReports(reports, runId), ran.map((s) => s.id));
+    if (baseline) {
+        report.baseline = { runId: baseline.runId, version: baseline.version };
+        report.changes = compareReports(report, baseline);
+    }
+    const markdown = reportMarkdown(report);
+    await fs.writeFile(path.join(reports, `${runId}.json`), JSON.stringify(report, null, 2), 'utf8');
+    await fs.writeFile(path.join(reports, `${runId}.md`), markdown, 'utf8');
+    await fs.writeFile(path.join(reports, 'latest.md'), markdown, 'utf8');
+    console.log(`\n${markdown.split('\n## ')[0]}`);
+    for (const change of report.changes) {
+        console.log(`${change.kind === 'regression' ? 'Worse' : 'Better'} · ${change.scenario}: ${change.text}`);
+    }
+    console.log(`\nReport: ${path.join(reports, `${runId}.md`)}`);
+    return exitCode(report);
+}
+
+main().then(
+    (code) => process.exit(code),
+    (error: unknown) => {
+        console.error(error instanceof Error ? error.message : error);
+        process.exit(2);
+    },
+);

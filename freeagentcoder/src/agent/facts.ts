@@ -46,6 +46,8 @@ function visibleText(source: string): string {
 }
 
 const YEAR_RANGE = /\b((?:19|20)\d{2})\s*(?:[—–-]|to)\s*((?:19|20)\d{2}|present|now|today)\b/gi;
+// "Baking since 2009", "Est. 1998", "designing since 2015": a history nobody gave.
+const SINCE = /\b(?:since|est\.?|established(?:\s+in)?|founded(?:\s+in)?|started\s+in)\s+((?:19|20)\d{2})\b/gi;
 // "15+ client projects", "5k+ weekly downloads", "60+ accessible components".
 const COUNTED =
     /\b(\d{1,4}(?:\.\d+)?)[kKmM]?\+?\s+(?:[a-z-]+\s+){0,2}(?:years?|yrs|projects?|clients?|companies|apps?|applications?|products?|websites?|sites|countries|cities|users|customers|students|awards|teams|brands|startups|components|downloads|installs|stars|followers|subscribers|contributors|repositories|repos|commits|deployments|transactions|members|developers|engineers|partners|events|talks|articles|posts|views|visitors|reviews|certifications|hackathons)\b/gi;
@@ -68,7 +70,8 @@ const ORGANISATION =
     /\b(?:[A-Z][\w&.-]*[ \t]+){1,3}(?:Solutions|Technologies|Technology|Labs|Inc\.?|Corp\.?|Corporation|LLC|Ltd\.?|Limited|Systems|Consulting|Software|Ventures|Partners|Analytics|Digital|Media|Group)\b|\b(?:StartupXYZ|TechCorp|Acme(?:\s+[A-Z]\w+)?|Company\s+[A-Z]\b|Globex|Initech|Contoso|Fabrikam)\b/g;
 // One or two words, then ", Country": "Bengaluru, India", "New York, USA"; never on into the next label.
 const PLACE = /\b(?:Based in|Based|Located in|Living in|Lives in|From)\s*[:—-]?\s*([A-Z][a-zà-ÿ]+(?: [A-Z][a-zà-ÿ]+)?(?:,\s*[A-Z][a-zà-ÿ]+)?)/g;
-const PHONE = /(?:\+\d{1,3}[\s-]?)?\(?\d{3,5}\)?[\s-]?\d{3,4}[\s-]?\d{3,4}\b/g;
+// Groups of two to five digits, so Indian mobiles ("+91 98200 12345") count too; nine digits or more, checked below.
+const PHONE = /(?:\+\d{1,3}[\s-]?)?\(?\d{2,5}\)?(?:[\s-]?\d{2,5}){1,3}\b/g;
 const EMAIL = /\b[\w.+-]+@(?![\w-]*example\.(?:com|org|net)\b)[\w-]+\.[\w.-]+\b/g;
 
 const has = (said: string, part: string) => said.toLowerCase().includes(part.toLowerCase().trim());
@@ -97,6 +100,7 @@ export function inventedFacts(files: [path: string, text: string][], said: strin
             found.add(fact.replace(/\s+/g, ' ').trim());
         };
         for (const m of text.matchAll(YEAR_RANGE)) {if (!has(said, m[1]!) || (/^\d/.test(m[2]!) && !has(said, m[2]!))) {add(m);}}
+        for (const m of text.matchAll(SINCE)) {if (!has(said, m[1]!)) {add(m);}}
         for (const m of text.matchAll(MONEY)) {if (!hasNumber(said, m[1]!)) {add(m);}}
         for (const m of text.matchAll(PERCENT)) {if (!hasNumber(said, m[1] ?? m[2]!)) {add(m);}}
         for (const m of text.matchAll(COUNTED)) {if (!hasNumber(said, m[1]!)) {add(m);}}

@@ -31,6 +31,12 @@ describe('made-up facts on a personal site', () => {
         expect(inventedFacts([['index.html', PAGE]], said)).toEqual([]);
     });
 
+    it('finds a founding year and an Indian mobile number nobody gave, and keeps the ones they did', () => {
+        const page = '<h1>Crumb &amp; Co</h1><p>Baking sourdough since 2009.</p><a href="tel:+919820012345">+91 98200 12345</a><footer>© 2026 · 1440 × 900</footer>';
+        expect(inventedFacts([['index.html', page]], 'a landing page for my bakery Crumb & Co in Pune')).toEqual(['since 2009', '+91 98200 12345']);
+        expect(inventedFacts([['index.html', page]], 'my bakery Crumb & Co, open since 2009, call +91 98200 12345')).toEqual([]);
+    });
+
     it('finds what a real 0.6.5 run made up for someone who gave nothing at all: a stock name, real employers, metrics', async () => {
         const files = await siteSources(path.join(__dirname, 'fixtures'));
         expect(files.map(([file]) => file).sort()).toEqual(['portfolio-run/About.tsx', 'portfolio-run/App.tsx', 'portfolio-run/Work.tsx']);

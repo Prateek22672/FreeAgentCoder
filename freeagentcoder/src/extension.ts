@@ -70,7 +70,11 @@ export function activate(context: vscode.ExtensionContext): void {
         ),
     );
 
-    controller.init().catch((error) => console.error('FreeAgentCoder: could not migrate saved keys', error));
+    controller
+        .init()
+        .catch((error) => console.error('FreeAgentCoder: could not migrate saved keys', error))
+        // Only when the release check opened this window for one of its scenarios.
+        .finally(() => void controller.runReleaseCheck().catch((error) => console.error('FreeAgentCoder: the release check failed', error)));
 
     // Always on screen, bottom right, like the other agents: one click opens the chat wherever it was last.
     const status = vscode.window.createStatusBarItem('freeagentcoder.status', vscode.StatusBarAlignment.Right, 100);
