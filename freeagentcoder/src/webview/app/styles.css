@@ -883,6 +883,14 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .suggestion.test .icon { color: var(--ok); }
 .suggestion.fyx { border-color: color-mix(in srgb, var(--accent, #d97757) 45%, transparent); }
 .suggestion.fyx .icon { color: var(--accent, #d97757); }
+/* The welcome's own suggestions: a heading, a tag that says what is special about each, and a paused task first. */
+.suggestions-head { margin: 4px 2px 2px; color: var(--muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.suggestion-label { flex: 1; min-width: 0; }
+.suggestion-note { flex: none; padding: 1px 7px; border: 1px solid var(--border-soft); border-radius: 999px; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+.suggestion.fyx .suggestion-note { border-color: color-mix(in srgb, var(--accent, #d97757) 45%, transparent); color: var(--accent, #d97757); }
+.suggestion.resume { border-color: color-mix(in srgb, var(--info, #4aa3ff) 50%, transparent); background: color-mix(in srgb, var(--info, #4aa3ff) 8%, var(--surface-2)); }
+.suggestion.resume .icon { color: var(--info, #4aa3ff); }
+.suggestion.resume .suggestion-note { border-color: color-mix(in srgb, var(--info, #4aa3ff) 45%, transparent); color: var(--info, #4aa3ff); }
 
 /* Savings */
 .savings-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid color-mix(in srgb, var(--ok) 40%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--ok) 7%, var(--surface-2)); }

@@ -22,7 +22,7 @@ const WHATS_NEW: Record<string, string> = {
     '0.5.0':
         'FreeAgentCoder 0.5.0: edits come back with the errors your editor finds, so they are fixed at once; Fix with FreeAgentCoder on any error; @-mention files in the chat; and small builds stay small, with web pages run in a hidden browser before they are called done.',
     '0.6.5':
-        'FreeAgentCoder 0.6.5: a portfolio starts from a finished, designed site, so the agent only fills in your details; "run it" stays on one port and stops the old server first; "open the link" and "run it again" need no AI model; and a long chat is no longer resent on every step. Your keys, chats and settings are kept.',
+        'FreeAgentCoder 0.6.5: a welcome screen that suggests what fits your project and the way you work; a portfolio starts from a finished, designed site, so the agent only fills in your details; "run it" stays on one port and stops the old server first; "open the link" and "run it again" need no AI model; and a long chat is no longer resent on every step. Your keys, chats and settings are kept.',
     '0.6.4':
         'FreeAgentCoder 0.6.4: websites that look designed (13 design directions distilled from finished sites, a kit of polished components, and no made-up facts), fast again when Gemini is overloaded, new React, full-stack (MERN) and Next.js projects set up in one step and proven to build, and every page checked at a phone’s width too. Your keys, chats and settings are kept.',
     '0.6.3':

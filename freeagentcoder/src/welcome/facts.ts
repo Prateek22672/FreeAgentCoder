@@ -1,0 +1,94 @@
+import { readdir, readFile } from 'node:fs/promises';
+import * as path from 'node:path';
+import type { Habit, ProjectFacts, ProjectStack } from './suggest';
+
+/** Files a folder can hold and still be empty for a new project. */
+const EDITOR_FILES = new Set(['.freeagentcoder', '.vscode', '.idea', '.git', '.gitignore', '.gitattributes', 'readme.md', 'license', 'license.md', '.ds_store', 'thumbs.db']);
+/** npm's placeholder test script, which runs nothing. */
+const NO_TEST = /no test specified/i;
+
+interface Manifest {
+    scripts?: Record<string, string>;
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+}
+
+async function manifest(file: string): Promise<Manifest | undefined> {
+    try {
+        return JSON.parse(await readFile(file, 'utf8')) as Manifest;
+    } catch {
+        return undefined;
+    }
+}
+
+function stackOf(pkg: Manifest | undefined): ProjectStack | undefined {
+    const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
+    if (deps.next) {return 'next';}
+    if (deps['@angular/core']) {return 'angular';}
+    if (deps.svelte || deps['@sveltejs/kit']) {return 'svelte';}
+    if (deps.vue) {return 'vue';}
+    if (deps.react) {return deps.express ? 'fullstack' : 'react';}
+    if (deps.express || deps.fastify || deps.koa || deps['@nestjs/core']) {return 'node';}
+    return undefined;
+}
+
+/** What the welcome screen needs to know about the open folder. Quick: the root and one level of package files. */
+export async function projectFacts(root: string): Promise<ProjectFacts> {
+    const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+    const names = entries.map((e) => e.name);
+    const lower = new Set(names.map((n) => n.toLowerCase()));
+    const pkg = await manifest(path.join(root, 'package.json'));
+    const scripts = Object.keys(pkg?.scripts ?? {});
+    let stack = stackOf(pkg);
+    const client = lower.has('client') || lower.has('frontend') ? await manifest(path.join(root, lower.has('client') ? 'client' : 'frontend', 'package.json')) : undefined;
+    const server = lower.has('server') || lower.has('backend') || lower.has('api') ? await manifest(path.join(root, lower.has('server') ? 'server' : lower.has('backend') ? 'backend' : 'api', 'package.json')) : undefined;
+    if (client && server) {
+        stack = 'fullstack';
+    }
+    stack ??= lower.has('pubspec.yaml')
+        ? 'flutter'
+        : lower.has('requirements.txt') || lower.has('pyproject.toml') || lower.has('manage.py')
+          ? 'python'
+          : names.some((n) => /\.(?:csproj|sln)$/i.test(n))
+            ? 'dotnet'
+            : lower.has('index.html')
+              ? 'static'
+              : undefined;
+    const testScript = pkg?.scripts?.test;
+    const tests =
+        (!!testScript && !NO_TEST.test(testScript)) ||
+        ['test', 'tests', '__tests__', 'spec'].some((dir) => lower.has(dir)) ||
+        (!!client?.scripts?.test && !NO_TEST.test(client.scripts.test)) ||
+        (!!server?.scripts?.test && !NO_TEST.test(server.scripts.test));
+    return {
+        empty: names.every((n) => EDITOR_FILES.has(n.toLowerCase())),
+        name: path.basename(root),
+        scripts,
+        stack,
+        tests,
+        git: lower.has('.git'),
+    };
+}
+
+const HABITS = 'freeagentcoder.habits';
+const KEEP = 80;
+
+/** The person's recent tasks, newest last, kept on this computer only. */
+export class Habits {
+    constructor(private readonly state: { get<T>(key: string, fallback: T): T; update(key: string, value: unknown): Thenable<void> }) {}
+
+    list(): Habit[] {
+        return this.state.get<Habit[]>(HABITS, []).filter((h) => h && typeof h.kind === 'string' && typeof h.at === 'number');
+    }
+
+    add(habit: Habit): void {
+        if (!habit.prompt.trim()) {
+            return;
+        }
+        void this.state.update(HABITS, [...this.list(), habit].slice(-KEEP));
+    }
+
+    clear(): void {
+        void this.state.update(HABITS, []);
+    }
+}

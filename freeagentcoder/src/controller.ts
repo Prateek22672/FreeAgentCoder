@@ -16,6 +16,8 @@ import { configPath, detectShell, expectedPort, isGitRepo, keyFiles, loadConfig,
 import { siteImageSearch } from './attachments/stockImages';
 import { planFyx, type FyxContext, type FyxPlan } from './fyx/plan';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
+import { Habits, projectFacts } from './welcome/facts';
+import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
 import { LearnedCommands, sharedChore } from './fyx/learned';
 import { classifyTask, FYX_CHOICE, isFollowUp, isValidModelChoice, KEY_PROVIDERS, parseModelChoice, planRoute, providerLabel, providerViews } from './agent/catalog';
 import { ChainBuilder, isAuthFailure, verifyKey, type CallResult, type RoutableKey, startTrialTask } from './agent/chain';
@@ -1042,6 +1044,11 @@ export class Controller implements vscode.Disposable {
         return vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('fyx', true);
     }
 
+    private habitsStore?: Habits;
+    private get habits(): Habits {
+        return (this.habitsStore ??= new Habits(this.context.globalState));
+    }
+
     private learned(): LearnedCommands {
         return (this.learnedCommands ??= new LearnedCommands(this.context.globalState));
     }
@@ -1535,6 +1542,20 @@ export class Controller implements vscode.Disposable {
         const fyx = this.fyxTurn;
         this.fyxTurn = undefined;
         const watched = this.turnWatch;
+        // What the person does, for the welcome screen's suggestions: kept on this computer, never sent anywhere.
+        const prompt = fyx?.prompt ?? watched.prompt;
+        const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        if (prompt && root && !/^continue\b/i.test(prompt.trim())) {
+            this.habits.add({
+                kind: fyx ? `fyx:${fyx.kind}` : this.turnShape.kind,
+                prompt: prompt.slice(0, 200),
+                at: Date.now(),
+                outcome: end.reason === 'completed' || end.reason === 'budget' || end.reason === 'aborted' || end.reason === 'max_steps' ? end.reason : 'error',
+                workspace: root,
+                chatId: this.chatId,
+            });
+            this.scheduleSettings();
+        }
         if (fyx) {
             if (end.reason === 'completed') {
                 this.usage.recordFyx(fyx.saved);
@@ -2060,7 +2081,19 @@ export class Controller implements vscode.Disposable {
         const capacity = providerCapacity(views, this.usage.rateLimitsToday(), now);
         const recent = this.usage.taskStats(7);
         const promptsLeft = estimatePromptsLeft({ keys: views, learnedLimits: this.usage.learnedDailyLimits(), recent, now });
+        const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        const project = root ? await projectFacts(root).catch(() => undefined) : undefined;
+        const habits = this.habits.list();
+        const canTest =
+            !!project &&
+            !project.empty &&
+            usable.length > 0 &&
+            (project.tests || ['build', 'test', 'lint', 'typecheck'].some((s) => project.scripts.includes(s)) || ['python', 'flutter', 'dotnet'].includes(project.stack ?? ''));
         const settings: SettingsView = {
+            welcome: {
+                heading: welcomeHeading(project, habits, root),
+                items: welcomeSuggestions({ project, habits, now, fyx: this.fyxEnabled(), canTest, workspace: root }),
+            },
             mode: this.mode,
             model: this.model,
             fyx: this.fyxEnabled(),

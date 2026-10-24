@@ -3,6 +3,7 @@ import { mentionAtCaret } from '../../agent/mentions';
 import { compactNumber } from '../../shared/format';
 import { PICKER_ACCEPT } from '../../shared/formats';
 import type { AttachmentInput, PermissionMode, SettingsSection, SettingsView, ToWebview } from '../../shared/protocol';
+import type { WelcomeSuggestion } from '../../welcome/suggest';
 import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
 import { bonusClaimed, openWelcome } from './welcome';
 import { button, fill, h, iconButton, send } from './dom';
@@ -161,22 +162,24 @@ function renderWelcome(): void {
             : null,
         needsKey ? h('p', { class: 'welcome-note' }, icon('lock'), 'Keys stay on this device, encrypted in VS Code Secret Storage. ', crocsLink()) : null,
         needsKey ? freeKeysCard() : null,
-        h(
-            'div',
-            { class: 'suggestions' },
-            hasWorkspace && !needsKey ? testSuggestion() : null,
-            hasWorkspace && settings?.fyx !== false ? fyxSuggestion() : null,
-            ...SUGGESTIONS.map((text) => {
-                const suggestion = h('button', { class: 'suggestion', attrs: { type: 'button' } }, icon('spark'), h('span', { text }));
-                suggestion.addEventListener('click', () => {
-                    input.value = text;
-                    autosize();
-                    renderComposer();
-                    input.focus();
-                });
-                return suggestion;
-            }),
-        ),
+        hasWorkspace && settings?.welcome?.items.length
+            ? personalSuggestions(settings.welcome.heading, settings.welcome.items, needsKey)
+            : h(
+                  'div',
+                  { class: 'suggestions' },
+                  hasWorkspace && !needsKey ? testSuggestion() : null,
+                  hasWorkspace && settings?.fyx !== false ? fyxSuggestion() : null,
+                  ...SUGGESTIONS.map((text) => {
+                      const suggestion = h('button', { class: 'suggestion', attrs: { type: 'button' } }, icon('spark'), h('span', { text }));
+                      suggestion.addEventListener('click', () => {
+                          input.value = text;
+                          autosize();
+                          renderComposer();
+                          input.focus();
+                      });
+                      return suggestion;
+                  }),
+              ),
         settings && settings.usableKeys > 0
             ? h(
                   'div',
@@ -185,6 +188,45 @@ function renderWelcome(): void {
                   `${settings.usableKeys} key${settings.usableKeys === 1 ? '' : 's'} ready · ${settings.model === 'auto' ? 'Auto routing' : modelName(settings.model)}`,
               )
             : null,
+    );
+}
+
+/**
+ * The suggestions made for this folder and this person: a paused task to pick up first, then what fits the project
+ * and what they do most. A prompt that ends open ("for ", ": ") is left in the box for them to finish.
+ */
+function personalSuggestions(heading: string, items: WelcomeSuggestion[], needsKey: boolean): HTMLElement {
+    const shown = items.filter((item) => !needsKey || item.action !== 'test');
+    return h(
+        'div',
+        { class: 'suggestions' },
+        h('div', { class: 'suggestions-head', text: heading }),
+        ...shown.map((item) => {
+            const kind = item.action === 'openChat' ? ' resume' : item.action === 'test' ? ' test' : item.note?.startsWith('Fyx') ? ' fyx' : '';
+            const el = h(
+                'button',
+                { class: `suggestion${kind}`, attrs: { type: 'button' }, title: item.why },
+                icon(item.icon),
+                h('span', { class: 'suggestion-label', text: item.label }),
+                item.note ? h('span', { class: 'suggestion-note', text: item.note }) : null,
+            );
+            el.addEventListener('click', () => {
+                if (item.action === 'test') {
+                    send({ type: 'testProject' });
+                    return;
+                }
+                if (item.action === 'openChat' && item.chatId) {
+                    send({ type: 'openChat', id: item.chatId });
+                    return;
+                }
+                input.value = item.prompt ?? item.label;
+                autosize();
+                renderComposer();
+                input.focus();
+                input.setSelectionRange(input.value.length, input.value.length);
+            });
+            return el;
+        }),
     );
 }
 

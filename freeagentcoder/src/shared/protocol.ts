@@ -1,3 +1,4 @@
+import type { WelcomeSuggestion } from '../welcome/suggest';
 export type PermissionMode = 'ask' | 'auto-edit' | 'auto';
 export type Tier = 'fast' | 'deep';
 export type KeyStatus = 'active' | 'cooldown' | 'invalid' | 'disabled' | 'unverified';
@@ -102,6 +103,8 @@ export interface UsageView {
 }
 
 export interface SettingsView {
+    /** The welcome screen's suggestions, for this folder and this person. */
+    welcome?: { heading: string; items: WelcomeSuggestion[] };
     mode: PermissionMode;
     model: string;
     /** Fyx, the built-in chore engine, is on. */
