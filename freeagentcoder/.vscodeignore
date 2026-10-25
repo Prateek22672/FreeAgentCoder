@@ -13,8 +13,11 @@ vsc-extension-quickstart.md
 **/*.ts
 **/.vscode-test.*
 *.vsix
-# Screenshots are served from GitHub in the README, so they don't need to ship in the package.
+# Screenshots and the gallery are served from the public repository in the README, so they don't need to ship in the
+# package; nor does the script that makes them.
 media/screenshots/**
+media/gallery/**
+scripts/**
 # Language data downloaded while testing the reader; users download their own.
 *.traineddata
 # Ship only the build outputs, so a stray file in dist/ can never be packaged.

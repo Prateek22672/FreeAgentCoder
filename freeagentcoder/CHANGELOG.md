@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.6 — The Marketplace page, fixed
+
+### Fixed
+
+- **The pictures on the Marketplace page load again.** 0.6.5's page showed six broken images: they were loaded from a repository that is not public. They now come from the public one, [FreeAgentCoder-Codeloft](https://github.com/Prateek22672/FreeAgentCoder-Codeloft), and so do the page's links and the issue tracker.
+
+### Changed
+
+- **A new gallery for what 0.6.5 added.** Sign-in checked with a test account, the time estimate and the notification when a task needs your OK, the dev servers running now with Open and Stop, and the welcome screen for an empty folder, each shown in the real panel, with the FreeAgentCoder mark. The 28-second tour closes the gallery.
+
 ## 0.6.5 — Sign-in that works, servers you can see, and no stalling
 
 ### Added

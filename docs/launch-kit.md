@@ -2,11 +2,13 @@
 
 Everything in this file is ready to paste. Nothing here needs editing unless you want to add your own voice.
 
+**Anything public uses the public repository, https://github.com/Prateek22672/FreeAgentCoder-Codeloft.** https://github.com/Prateek22672/FreeAgentCoder is the private codebase: never link it, and never load images or files from it (it answers 404 to everyone else, which is how the Marketplace page lost its screenshots in 0.6.5).
+
 ## 1. Create the GitHub Release (2 minutes)
 
 Marketplace pages, and this repo's `links.releases` button, point at GitHub Releases — right now that link 404s because no release exists yet.
 
-1. Go to https://github.com/Prateek22672/FreeAgentCoder/releases/new
+1. Go to https://github.com/Prateek22672/FreeAgentCoder-Codeloft/releases/new
 2. **Tag:** `v0.1.2` (target: `main`)
 3. **Title:** `v0.1.2 — Free Agent Coder`
 4. **Description:** paste this:
@@ -17,7 +19,7 @@ Marketplace pages, and this repo's `links.releases` button, point at GitHub Rele
    automatic recovery from rate limits, local code search, and a clearer Marketplace
    listing name so the extension is easier to find.
 
-   Full changelog: https://github.com/Prateek22672/FreeAgentCoder/blob/main/freeagentcoder/CHANGELOG.md
+   Full changelog: https://marketplace.visualstudio.com/items/PrateekKoratala.freeagentcoder/changelog
    ```
 
 5. Drag in `freeagentcoder/freeagentcoder-0.1.2.vsix` as a release asset.
@@ -37,7 +39,7 @@ This makes the extension installable from Cursor, Windsurf and VSCodium, none of
 
 ## 3. Add GitHub repo topics (30 seconds)
 
-On https://github.com/Prateek22672/FreeAgentCoder, click the gear icon next to "About" and paste these into Topics:
+On https://github.com/Prateek22672/FreeAgentCoder-Codeloft, click the gear icon next to "About" and paste these into Topics:
 
 ```
 vscode-extension ai-agent ai-coding-assistant coding-agent free open-source gemini groq cerebras openrouter byok agentic-ai vibe-coding
@@ -89,7 +91,7 @@ you flag and remembers the lesson for next time.
 Keys stay on your device (VS Code Secret Storage), no telemetry, no account.
 
 Marketplace: https://marketplace.visualstudio.com/items?itemName=PrateekKoratala.freeagentcoder
-GitHub: https://github.com/Prateek22672/FreeAgentCoder
+GitHub: https://github.com/Prateek22672/FreeAgentCoder-Codeloft
 
 Happy to answer questions — genuinely want feedback on what breaks.
 ```
