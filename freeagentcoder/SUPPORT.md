@@ -2,7 +2,7 @@
 
 ## Report a bug or ask for a feature
 
-Open an issue: https://github.com/Prateek22672/FreeAgentCoder/issues
+Open an issue: https://github.com/Prateek22672/FreeAgentCoder-Codeloft/issues
 
 Include your VS Code version, OS, and (from **Settings → Logs → Copy diagnostics**) a diagnostics report — it never contains API keys.
 

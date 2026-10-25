@@ -16,7 +16,7 @@ FreeAgentCoder works inside VS Code like a developer at your side: it reads your
 - 📊 **Makes real presentations and documents.** PowerPoint decks laid out from tested designs, with matching stock photos and their credits, checked slide by slide and exported to PDF; Word and PDF reports too.
 - ▶️ **Runs what it builds.** It starts your app or site and gives you a link only once it really answers.
 
-<p align="center"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder/main/freeagentcoder/media/screenshots/1-hero.png" alt="FreeAgentCoder in VS Code: a plan, a real file edit shown as a diff, and live status" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder-Codeloft/main/media/gallery/hero.png" alt="FreeAgentCoder in VS Code: a four-step plan, a real file edit shown as a diff, and live status" width="100%"></p>
 
 ## Get started in a minute
 
@@ -27,25 +27,40 @@ FreeAgentCoder works inside VS Code like a developer at your side: it reads your
 Your first tasks run on the **free trial**. For more, add free keys in Settings → API Keys, one from each provider (none asks for a card):
 [Google Gemini](https://aistudio.google.com/apikey) · [Groq](https://console.groq.com/keys) · [NVIDIA NIM](https://build.nvidia.com) · [OpenRouter](https://openrouter.ai/keys)
 
+## See it work
+
 <table>
   <tr>
-    <td width="50%"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder/main/freeagentcoder/media/screenshots/2-verified.png" alt="A finished task: tests and type check passed, files changed, undo and a thumbs up or down"></td>
-    <td width="50%"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder/main/freeagentcoder/media/screenshots/3-crocs-security.png" alt="CROCS Security: chats stay local, keys in the OS keychain, secrets hidden from the model"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder-Codeloft/main/media/gallery/verified.png" alt="A finished task: sign-in verified with a test account, type check and build passed, files changed, Preview and Undo"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder-Codeloft/main/media/gallery/away.png" alt="A task with a time estimate waiting for approval of a command, and the Windows notification that asks for it"></td>
   </tr>
   <tr>
-    <td align="center"><b>Finished only when the tests pass</b></td>
+    <td align="center"><b>Finished only when it works</b>: tests, builds and a real sign-in</td>
+    <td align="center"><b>Step away, it'll call you</b> when it needs your OK</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder-Codeloft/main/media/gallery/running.png" alt="The home screen: a green 2 running button and the dev servers running now, each with Open and Stop"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder-Codeloft/main/media/gallery/free-keys.png" alt="API keys from Gemini, Groq and NVIDIA, encrypted, with usage per key and automatic fallback"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>See what's running</b>, stop it in one click</td>
+    <td align="center"><b>Four free providers</b>, one agent</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder-Codeloft/main/media/gallery/crocs-security.png" alt="CROCS Security: chats stay local, keys in the OS keychain, secrets hidden from the model"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder-Codeloft/main/media/gallery/learns.png" alt="Settings, Learning: lessons from corrections, chores Fyx runs with no model, week-by-week progress"></td>
+  </tr>
+  <tr>
     <td align="center"><b>CROCS Security</b>: your code, your keys, your control</td>
+    <td align="center"><b>Correct it once</b>, it remembers</td>
   </tr>
   <tr>
-    <td width="50%"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder/main/freeagentcoder/media/screenshots/4-free-keys.png" alt="API keys from Gemini, Groq and NVIDIA, encrypted, with usage per key and automatic fallback"></td>
-    <td width="50%"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder/main/freeagentcoder/media/screenshots/5-learns.png" alt="Settings, Learning: lessons from corrections, chores Fyx runs with no model, week-by-week progress"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder-Codeloft/main/media/gallery/get-started.png" alt="The welcome screen in an empty folder, with suggested first projects"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder-Codeloft/main/media/gallery/tour.gif" alt="The 28-second tour: a plan, real edits, tests that pass, free keys and privacy"></td>
   </tr>
   <tr>
-    <td align="center"><b>Five free providers, one agent</b></td>
-    <td align="center"><b>Correct it once, it remembers</b></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder/main/freeagentcoder/media/screenshots/6-get-started.png" width="50%" alt="The welcome screen with suggested first tasks"></td>
+    <td align="center"><b>Install, open, ask</b></td>
+    <td align="center"><b>The 28-second tour</b></td>
   </tr>
 </table>
 

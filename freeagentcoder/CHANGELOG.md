@@ -1,12 +1,22 @@
 # Changelog
 
-## 0.6.6 — in progress
+## 0.6.7 — in progress
 
 ### Added
 
 - **MCP servers in Settings.** A new **MCP servers** section shows each connected server with whether it works right now: a green dot and how many tools it has, or the exact problem ("It needs the token GITHUB_TOKEN"). Connect any of the checked servers from the same page, **Reconnect** one that stopped working (a new token, a new sign-in), or **Remove** it with the token it used. A project's own `.mcp.json` servers are listed too.
 - **The project at a glance.** The home screen shows the open project in one line: its name, git branch, and what it is built with (React · TypeScript · Express · MongoDB).
 - **Changes summed up.** A finished task's file list says the whole change in its title ("8 files changed · +52 −7"), and a long list shows its first five with **Show 3 more**.
+
+## 0.6.6 — The Marketplace page, fixed
+
+### Fixed
+
+- **The pictures on the Marketplace page load again.** 0.6.5's page showed six broken images: they were loaded from a repository that is not public. They now come from the public one, [FreeAgentCoder-Codeloft](https://github.com/Prateek22672/FreeAgentCoder-Codeloft), and so do the page's links and the issue tracker.
+
+### Changed
+
+- **A new gallery for what 0.6.5 added.** Sign-in checked with a test account, the time estimate and the notification when a task needs your OK, the dev servers running now with Open and Stop, and the welcome screen for an empty folder, each shown in the real panel, with the FreeAgentCoder mark. The 28-second tour closes the gallery.
 
 ## 0.6.5 — Sign-in that works, servers you can see, and no stalling
 
