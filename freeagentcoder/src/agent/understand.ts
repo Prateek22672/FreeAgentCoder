@@ -69,6 +69,7 @@ export const UNDERSTAND_SYSTEM = [
     '- "must_not": list what would misread the request, especially what the previous reply did wrong (for example "tell the user to install it themselves", "add features to the app").',
     '- Keep every part of the latest message: "why is the dashboard blank and also give me admin credentials" asks for both, and both go in "request" and "deliverable".',
     '- A login, admin or test account for the user’s own app is part of the work, not a risk: the agent creates or seeds one in the user’s own database and gives its email and password. Never drop part of a request as unsafe.',
+    '- A message that asks for nothing (a greeting, a typo, one unclear word): kind question, request "Greet the user and ask what they would like to do". Never make up a task from the open folder or the conversation.',
     '- "question": only if the request cannot be acted on at all without it; otherwise "". Prefer acting with a sensible default.',
     '- "inputs": copy every path, URL, file name or value from the latest message exactly as written.',
     '- Write "request" and "deliverable" in plain English, one sentence each. Describe the kind of result ("a link to the running app"); never write an address, port, file name or value the user did not give.',
@@ -174,6 +175,53 @@ export function settleUnderstanding(message: string, u: Understanding): Understa
     return settled;
 }
 
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [];
+
+/** Edits between two words, a swap of neighbours counting as one: "biuld" is one from "build". */
+function editDistance(a: string, b: string): number {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) {
+        d[0]![j] = j;
+    }
+    for (let i = 1; i <= a.length; i++) {
+        for (let j = 1; j <= b.length; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+                d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
+            }
+        }
+    }
+    return d[a.length]![b.length]!;
+}
+
+/** The same word, another form of it ("deploy", "deploying"), or a slip of the keys ("biuld"). */
+function sameWord(a: string, b: string): boolean {
+    if (a === b) {
+        return true;
+    }
+    const shorter = Math.min(a.length, b.length);
+    if (shorter >= 3 && (a.startsWith(b) || b.startsWith(a))) {
+        return true;
+    }
+    const allowed = shorter >= 5 ? 2 : shorter >= 3 ? 1 : 0;
+    return allowed > 0 && editDistance(a, b) <= allowed;
+}
+
+/**
+ * A short message whose understanding shares no word with it was made up from something else. "ji" was read as
+ * "Open the folder at c:\…\zip-chore in the workspace", from the folder's path alone, and the agent ran `code .`.
+ * Longer messages, and anything with a path or address in it, are left to the model.
+ */
+export function madeUp(message: string, u: Understanding): boolean {
+    const said = wordsOf(message);
+    if (said.length > 3 || (message.match(PATHS) ?? []).length > 0) {
+        return false;
+    }
+    const read = wordsOf(`${u.request} ${u.deliverable} ${u.inputs.join(' ')}`);
+    return !said.some((word) => read.some((other) => sameWord(word, other)));
+}
+
 /** Whether to ask instead of act: only an explicit question with low confidence. */
 export function shouldAsk(u: Understanding): boolean {
     return !!u.question && u.confidence < 0.45;
@@ -225,11 +273,12 @@ export function wantsFileSearch(kind: TaskKind): boolean {
 }
 
 /** The conversation as plain exchanges, from what the chat panel shows: the user's own words and the agent's replies. */
-export function exchangesFrom(messages: { type: string; turnId?: string; prompt?: string; content?: string; delta?: string }[]): Exchange[] {
+export function exchangesFrom(messages: { type: string; turnId?: string; prompt?: string; content?: string; delta?: string; quiet?: boolean }[]): Exchange[] {
     const byTurn = new Map<string, Exchange>();
     for (const m of messages) {
         if (!m.turnId) {continue;}
-        if (m.type === 'turnStart' && typeof m.prompt === 'string') {
+        // A greeting answered here is not part of the work.
+        if (m.type === 'turnStart' && typeof m.prompt === 'string' && !m.quiet) {
             byTurn.set(m.turnId, { user: m.prompt, agent: '' });
         } else if (m.type === 'assistant' && typeof m.content === 'string') {
             const e = byTurn.get(m.turnId);

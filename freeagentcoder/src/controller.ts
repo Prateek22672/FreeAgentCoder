@@ -1,5 +1,6 @@
 import { asksForSomethingNew, CHAT_SYSTEM, isGeneralQuestion, isSmallTalk, QUESTION_SYSTEM } from './agent/intent';
-import { exchangesFrom, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding } from './agent/understand';
+import { quickReply, unclearReply, type QuickContext } from './agent/quickReply';
+import { exchangesFrom, madeUp, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding } from './agent/understand';
 import { toolsFor } from './agent/toolsets';
 import { isAboutFreeAgentCoder, productNotes, selfReport, selfSystem } from './agent/selfHelp';
 import { chorePattern, isShareableRule, type Outcome } from './learning/fleet';
@@ -204,11 +205,13 @@ export class Controller implements vscode.Disposable {
     /** Continues the task started by itself since the user last wrote: after limits reset, and after a pause. */
     private selfResumes = { limits: 0, budget: 0 };
     /** A Continue the task will send by itself, at a time shown in the chat. */
-    private resume?: { turnId: string; timer: ReturnType<typeof setTimeout> };
+    private resume?: { turnId: string; at: number; timer: ReturnType<typeof setTimeout> };
     /** Set while the task sends its own Continue, so that is not taken for the user writing. */
     private resuming = false;
     /** The last error a task ended with, to tell limits (which end by themselves) from the rest. */
     private lastError?: { turnId: string; details: string };
+    /** Short messages answered here, for their turns' ids. */
+    private quickTurns = 0;
     /** Set while Fyx is doing a task, so it is counted as Fyx's and not as a model's. */
     private fyxTurn?: { kind: string; saved: number; prompt: string; learned: boolean };
     /** The request and the commands the agent ran this turn, so Fyx can learn one-command chores. */
@@ -664,18 +667,15 @@ export class Controller implements vscode.Disposable {
 
     private async send(text: string, attachments: AttachmentInput[], explicitCorrection: boolean, options: { test?: boolean } = {}): Promise<void> {
         const test = options.test === true;
-        const prompt = text.trim() || (attachments.length ? `Take a look at the attached file${attachments.length === 1 ? '' : 's'}.` : '');
+        // What the user typed, as the chat shows it; `prompt` is what it asks for (a "yes" to an offer is the offer).
+        const typed = text.trim() || (attachments.length ? `Take a look at the attached file${attachments.length === 1 ? '' : 's'}.` : '');
+        let prompt = typed;
         if (!prompt) {
             return;
         }
         if (this.session.running) {
             this.toast('FreeAgentCoder is still working. Stop the current task or wait for it to finish.', 'error');
             return;
-        }
-        // The user writing takes over from a Continue the task meant to send itself (the chat drops its card).
-        if (!this.resuming) {
-            this.cancelResume(false);
-            this.selfResumes = { limits: 0, budget: 0 };
         }
         const folder = vscode.workspace.workspaceFolders?.[0];
         if (!folder) {
@@ -699,6 +699,23 @@ export class Controller implements vscode.Disposable {
             return;
         }
 
+        // A greeting or thanks is answered here at once (a model took 18 to 25 seconds to say hello back); a yes or no to
+        // what the agent just asked becomes the request it stands for.
+        if (!test && !explicitCorrection && !attachments.length) {
+            const quick = quickReply(typed, this.quickContext(cwd));
+            if (quick && 'reply' in quick) {
+                await this.replyAtOnce(typed, quick.reply);
+                return;
+            }
+            prompt = quick?.request ?? typed;
+        }
+        // The user asking for something takes over from a Continue the task meant to send itself (the chat drops its
+        // card); a greeting does not.
+        if (!this.resuming) {
+            this.cancelResume(false);
+            this.selfResumes = { limits: 0, budget: 0 };
+        }
+
         this.turnWatch = { prompt, runs: [], edits: 0 };
         startTrialTask(crypto.randomUUID());
         const fyxPicked = this.model === FYX_CHOICE;
@@ -706,7 +723,7 @@ export class Controller implements vscode.Disposable {
         if (!test && !explicitCorrection && (fyxPicked || this.fyxEnabled())) {
             const plan = attachments.length ? undefined : await this.fyxPlan(cwd, prompt);
             if (plan) {
-                await this.runFyx(cwd, prompt, plan);
+                await this.runFyx(cwd, prompt, plan, typed);
                 return;
             }
             // Fyx was picked, but this needs an AI model: say so at the top, and carry on with Auto.
@@ -726,6 +743,11 @@ export class Controller implements vscode.Disposable {
 
         // Understand the request before deciding anything: misreading it is worse than a useless task.
         const understood = test ? undefined : await this.understand(prompt, attachments, keys, cwd);
+        // A short first message read as something it never mentions ("ji" became "Open the folder" and ran `code .`): ask.
+        if (understood && !this.session.hasHistory && madeUp(prompt, understood)) {
+            await this.replyAtOnce(typed, unclearReply(typed, path.basename(cwd)));
+            return;
+        }
         this.lastPrompt = understood?.request ?? prompt;
         const correction = !test && (explicitCorrection || (understood ? understood.kind === 'correction' : isCorrection(prompt, this.session.hasHistory, attachments.length > 0)));
         this.turnWatch.correction = correction;
@@ -823,7 +845,7 @@ export class Controller implements vscode.Disposable {
         const release = !test && senior && (carryChecks ? this.session.lastRelease : releaseIntent(prompt));
         const notes = route.note ? [route.note] : [];
         if (fyxHandover) {
-            notes.unshift('Fyx is for basic tasks: zip, git, installing packages, running your project and file chores. This request needs an AI model, so it is going to Auto. Fyx stays selected for your next basic task.');
+            notes.unshift('This one needs an AI model, so it went to Auto. Fyx stays selected for zips, git, installs and runs.');
         }
         if (understood && !asking) {
             notes.unshift(`Understood: ${understood.request}${understood.deliverable ? ` You will get: ${understood.deliverable}` : ''}`);
@@ -1021,7 +1043,7 @@ export class Controller implements vscode.Disposable {
 
         // Either reading is enough: the model's ("build" = make something new) catches a brief the keywords misread.
         const newBuild = asksForSomethingNew(prompt) || understood?.kind === 'build';
-        await this.session.run(cwd, prompt, {
+        await this.session.run(cwd, typed, {
             tier,
             tierReason: reason,
             pinned: !!selected,
@@ -1100,6 +1122,38 @@ export class Controller implements vscode.Disposable {
         } catch {
             return undefined;
         }
+    }
+
+    /** What a short message is answered from: the project, the agent's last question, and a task left paused. */
+    private quickContext(cwd: string): QuickContext {
+        const starts = this.transcript.filter((m): m is Extract<ToWebview, { type: 'turnStart' }> => m.type === 'turnStart');
+        const work = starts.filter((m) => !m.quiet);
+        const lastWork = work.at(-1);
+        const end = lastWork && this.transcript.find((m): m is Extract<ToWebview, { type: 'turnEnd' }> => m.type === 'turnEnd' && m.turnId === lastWork.turnId);
+        const paused = !!end && (end.reason === 'budget' || end.reason === 'max_steps' || end.reason === 'error');
+        // A greeting answered since then has moved the conversation on: the agent's question is no longer pending.
+        const reply = starts.at(-1) === lastWork ? exchangesFrom(this.transcript as never).at(-1)?.agent : undefined;
+        return {
+            project: path.basename(cwd),
+            lastReply: reply || undefined,
+            // The task's own request, not the Continue that resumed it.
+            paused: paused ? [...work].reverse().find((m) => !isFollowUp(m.prompt))?.prompt : undefined,
+            resumeAt: this.resume ? new Date(this.resume.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : undefined,
+            hasHistory: starts.length > 0,
+        };
+    }
+
+    /**
+     * A short message answered here at once: no model, no tokens, and not part of what the agent remembers, the
+     * chat's title or its saving on its own (a chat of only "hi" is not kept).
+     */
+    private async replyAtOnce(prompt: string, reply: string): Promise<void> {
+        const turnId = `turn-${Date.now().toString(36)}-quick${++this.quickTurns}`;
+        const at = Date.now();
+        this.post({ type: 'turnStart', turnId, prompt, tier: 'fast', tierReason: 'Answered at once on this computer, with no AI model', pinned: false, playbooks: [], at, quiet: true });
+        this.post({ type: 'assistant', turnId, content: reply });
+        this.post({ type: 'turnEnd', turnId, reason: 'completed', steps: 0, durationMs: Date.now() - at, tokens: 0, files: [], canUndo: false, quiet: true });
+        await this.saveChat();
     }
 
     /** Whether a task is running, so a command can wait in the input instead of interrupting it. */
@@ -1400,7 +1454,7 @@ export class Controller implements vscode.Disposable {
                 this.fireResume();
             }
         }, Math.max(1_000, at - Date.now()));
-        this.resume = { turnId, timer };
+        this.resume = { turnId, at, timer };
         this.post({ type: 'resumeAt', turnId, at, why });
     }
 
@@ -1567,7 +1621,7 @@ export class Controller implements vscode.Disposable {
     }
 
     private chatTitle(): string {
-        const first = this.transcript.find((m) => m.type === 'turnStart');
+        const first = this.transcript.find((m) => m.type === 'turnStart' && !m.quiet);
         return first?.type === 'turnStart' ? first.prompt.replace(/\s+/g, ' ').slice(0, 80) : 'FreeAgentCoder chat';
     }
 
@@ -1581,13 +1635,13 @@ export class Controller implements vscode.Disposable {
     }
 
     /** Runs a chore through the agent loop with Fyx as the "model": the same cards, permissions and Stop, and no tokens. */
-    private async runFyx(cwd: string, prompt: string, plan: FyxPlan): Promise<void> {
+    private async runFyx(cwd: string, prompt: string, plan: FyxPlan, shown = prompt): Promise<void> {
         const typical = this.typicalTaskTokens();
         const savedNote = `**Fyx** did this on your machine without an AI model: 0 tokens, about ${compactNumber(typical.tokens)} saved compared with ${typical.basis}.`;
         this.router.replaceChain([{ provider: new FyxProvider(plan, savedNote), model: FYX_MODEL, contextWindow: 1_000_000, label: 'Fyx' }]);
         this.fyxTurn = { kind: plan.kind, saved: typical.tokens, prompt, learned: plan.kind === 'learned' };
         this.introduceFyx();
-        await this.session.run(cwd, prompt, {
+        await this.session.run(cwd, shown, {
             tier: 'fast',
             tierReason: 'Fyx: an everyday task, done on your machine with no AI model',
             pinned: false,
@@ -2121,7 +2175,8 @@ export class Controller implements vscode.Disposable {
     }
 
     private async saveChat(): Promise<void> {
-        const first = this.transcript.find((m) => m.type === 'turnStart');
+        // Kept, and named, from its first real request: a chat of only "hi" is not, and "hi" never names one.
+        const first = this.transcript.find((m) => m.type === 'turnStart' && !m.quiet);
         if (this.historyMode !== 'on' || !first || first.type !== 'turnStart') {
             return;
         }
@@ -2133,7 +2188,7 @@ export class Controller implements vscode.Disposable {
                 workspace: vscode.workspace.workspaceFolders?.[0]?.name,
                 createdAt: this.chatCreatedAt,
                 updatedAt: Date.now(),
-                turns: this.transcript.filter((m) => m.type === 'turnStart').length,
+                turns: this.transcript.filter((m) => m.type === 'turnStart' && !m.quiet).length,
                 messages,
                 todos,
                 transcript: this.transcript,
@@ -2852,7 +2907,7 @@ export class Controller implements vscode.Disposable {
         } else if (message.type === 'approvalResolved' || message.type === 'turnEnd') {
             this.waiting.hide();
         }
-        if (message.type === 'turnEnd') {
+        if (message.type === 'turnEnd' && !message.quiet) {
             // A task may have started a server or stopped one.
             setTimeout(() => void this.refreshServers(), 1_500);
         }
@@ -2866,7 +2921,8 @@ export class Controller implements vscode.Disposable {
             this.remember(message);
         }
         this.sink?.post(message);
-        if (message.type === 'turnEnd') {
+        // A reply given here is no task: no habits, outcomes, timings or learning from it.
+        if (message.type === 'turnEnd' && !message.quiet) {
             if (message.preview?.auto && vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('openPreview', true)) {
                 void this.openPreview(message.preview.kind, message.preview.target, true);
             }

@@ -457,6 +457,8 @@ export type ToWebview =
           lessons?: number;
           /** A "Test my project" run. */
           test?: boolean;
+          /** Answered at once on this computer (a greeting, thanks): no model, and not part of the work or a chat's title. */
+          quiet?: boolean;
       }
     /** Posted before work starts when today's remaining limits may not cover the task. */
     | { type: 'capacity'; turnId: string; level: 'tight' | 'short'; title: string; detail: string }
@@ -522,6 +524,8 @@ export type ToWebview =
           worked?: boolean;
           /** It should have built something and did nothing: shown as not finished, never as "Done". */
           idle?: boolean;
+          /** An answer given at once on this computer: no "Done" line under it. */
+          quiet?: boolean;
       }
     | { type: 'undone'; turnId: string; restored: string[]; deleted: string[] }
     | { type: 'checks'; turnId: string; playbooks: string[]; gates: GateView[]; security: string[]; release: string[] }

@@ -226,7 +226,10 @@ export class Transcript {
                 return;
             }
             case 'turnStart':
-                this.settleResume(CONTINUE.test(message.prompt.trim()) ? 'resumed' : 'overtaken');
+                // A greeting answered here leaves a Continue the task will send itself as it is.
+                if (!message.quiet) {
+                    this.settleResume(CONTINUE.test(message.prompt.trim()) ? 'resumed' : 'overtaken');
+                }
                 this.turn(message.turnId).start(message);
                 this.onPlan(undefined);
                 this.onChange();
@@ -502,6 +505,11 @@ class TurnView {
                 this.modelChip,
             );
         }
+        // Answered at once on this computer: just the reply, no model or tier to speak of.
+        if (message.quiet) {
+            this.setStatus('Starting…');
+            return;
+        }
         const fast = message.tier === 'fast';
         const chip = message.pinned
             ? h('span', { class: 'chip tier pinned', title: message.tierReason }, icon('layers'), 'Pinned model')
@@ -744,6 +752,10 @@ class TurnView {
         this.status?.dispose();
         this.status = undefined;
         this.footer?.remove();
+        if (message.quiet) {
+            this.footer = undefined;
+            return;
+        }
         this.footer = this.buildFooter(message);
         this.body.append(this.footer);
     }
