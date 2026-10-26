@@ -178,6 +178,7 @@ export class Transcript {
     private pinned = true;
     /** A Continue the task will send by itself, shown with its time until it happens or is called off. */
     private resume?: { el: HTMLElement; settle: (how: ResumeEnd) => void };
+    private firstRequest?: string;
 
     private settleResume(how: ResumeEnd): void {
         this.resume?.settle(how);
@@ -201,10 +202,16 @@ export class Transcript {
         return this.list.childElementCount === 0;
     }
 
+    /** The chat's name, as the chat list gives it: its first real request (a greeting answered here never names it). */
+    get title(): string | undefined {
+        return this.firstRequest;
+    }
+
     clear(): void {
         for (const turn of this.turns.values()) {
             turn.dispose();
         }
+        this.firstRequest = undefined;
         this.turns.clear();
         this.list.replaceChildren();
         this.pinned = true;
@@ -229,6 +236,7 @@ export class Transcript {
                 // A greeting answered here leaves a Continue the task will send itself as it is.
                 if (!message.quiet) {
                     this.settleResume(CONTINUE.test(message.prompt.trim()) ? 'resumed' : 'overtaken');
+                    this.firstRequest ??= message.prompt.replace(/\s+/g, ' ').trim();
                 }
                 this.turn(message.turnId).start(message);
                 this.onPlan(undefined);

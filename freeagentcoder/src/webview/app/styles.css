@@ -75,6 +75,14 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .app-header { display: flex; align-items: center; justify-content: space-between; padding: 7px 8px 7px 12px; border-bottom: 1px solid var(--border-soft); }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .brand-mark { color: var(--accent); }
+/* The chat's name beside the mark: the brand's own line, cut short to leave room for the buttons. */
+.app-header .brand { flex: 1; min-width: 0; gap: 6px; }
+.brand-logo { display: inline-flex; flex: none; }
+.chat-name { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; margin-right: 8px; padding: 2px 6px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg); font: inherit; font-weight: 600; cursor: pointer; }
+.chat-name:hover { background: var(--surface-2); }
+.chat-name:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.chat-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-name .caret { flex: none; color: var(--muted); }
 .header-actions { display: flex; gap: 2px; }
 .icon-btn {
     display: inline-flex;

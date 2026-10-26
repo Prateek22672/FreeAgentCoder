@@ -46,11 +46,14 @@ const PLACEHOLDER = 'Ask FreeAgentCoder to build, fix or explain… (@ to mentio
 
 const app = document.getElementById('app') as HTMLElement;
 
+// The tab already says FreeAgentCoder, so the header names the chat instead: "New chat", then its first request.
+const chatName = h('span', { class: 'chat-name-text', text: 'New chat' });
+const chatButton = h('button', { class: 'chat-name', attrs: { type: 'button' }, title: 'All chats' }, chatName, icon('chevronDown', 'caret'));
+chatButton.addEventListener('click', () => openSettings('history'));
 const header = h(
     'header',
     { class: 'app-header' },
-    // The tab already says FreeAgentCoder: the header keeps only the mark.
-    h('div', { class: 'brand', title: 'FreeAgentCoder', attrs: { role: 'img', 'aria-label': 'FreeAgentCoder' } }, icon('mark', 'brand-mark')),
+    h('div', { class: 'brand' }, h('span', { class: 'brand-logo', title: 'FreeAgentCoder', attrs: { role: 'img', 'aria-label': 'FreeAgentCoder' } }, icon('mark', 'brand-mark')), chatButton),
     h(
         'div',
         { class: 'header-actions' },
@@ -421,6 +424,9 @@ function testSuggestion(): HTMLElement {
 
 function updateEmpty(): void {
     const empty = transcript.isEmpty;
+    const title = transcript.title;
+    chatName.textContent = title ?? 'New chat';
+    chatButton.title = title ? `${title}\n\nClick for all chats` : 'All chats';
     welcome.hidden = !empty;
     if (empty) {
         renderWelcome();
