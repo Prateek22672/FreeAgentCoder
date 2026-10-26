@@ -17,6 +17,12 @@ import { estimateTokens, truncateMiddle } from '../util/text';
 
 const BULKY_ARGS = ['content', 'new_string', 'old_string'];
 /**
+ * Sizes above which old output and old file bodies give way to a note. The note is about 90 characters, so smaller
+ * pieces stay. At 400, a full-stack task kept about 16,000 characters of small edits and files on every step.
+ */
+const OLD_OUTPUT_OVER = 240;
+const OLD_BODY_OVER = 160;
+/**
  * Every plan but the newest is history: the newest and the "[Plan: …]" reminders say where it stands. A full-stack
  * task resent seven plans of about 1,100 characters each on every step.
  */
@@ -47,7 +53,7 @@ export function microCompact(messages: Message[], keepRecentTools = 6): number {
       if (!m.synthetic) requestSeen = true;
     } else if (m.role === 'tool') {
       toolSeen++;
-      if (toolSeen > keepRecentTools && m.content.length > 400 && !m.content.startsWith('[Earlier ')) {
+      if (toolSeen > keepRecentTools && m.content.length > OLD_OUTPUT_OVER && !m.content.startsWith('[Earlier ')) {
         // An error is kept as one line: it stops the same mistake being made again.
         const note = m.isError
           ? `[Earlier ${m.name} error: ${m.content.split('\n')[0]!.slice(0, 160)}]`
@@ -73,7 +79,7 @@ export function microCompact(messages: Message[], keepRecentTools = 6): number {
       for (const call of m.toolCalls) {
         for (const key of BULKY_ARGS) {
           const value = call.args[key];
-          if (typeof value === 'string' && value.length > 400) {
+          if (typeof value === 'string' && value.length > OLD_BODY_OVER) {
             const note = `[${value.length} characters omitted]`;
             saved += estimateTokens(value) - estimateTokens(note);
             call.args[key] = note;

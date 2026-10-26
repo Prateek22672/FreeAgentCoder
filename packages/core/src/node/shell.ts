@@ -485,6 +485,18 @@ export function execShell(shell: ShellInfo, command: string, cwd: string, timeou
   });
 }
 
+/** Package installs and restores: slow on a first run, never a reason to stop early. */
+const INSTALL =
+  /(?:^|[\s;&|(])(?:npm\s+(?:install|i|ci|add)|pnpm\s+(?:install|i|add)|yarn(?:\s+(?:install|add))?(?=\s|$)|bun\s+(?:install|i|add)|pip3?\s+install|uv\s+(?:sync|pip\s+install)|poetry\s+install|dotnet\s+restore|flutter\s+pub\s+get)\b/i;
+
+/**
+ * Seconds a command may run when the call does not say. Installs get five minutes: on Windows a fresh `npm install`
+ * took two minutes, was stopped as it finished, and the agent could only guess that it had worked.
+ */
+export function defaultTimeout(command: string): number {
+  return INSTALL.test(command) ? 300 : 120;
+}
+
 async function runForeground(shell: ShellInfo, command: string, cwd: string, timeoutSec: number, ctx: ToolContext): Promise<ToolResult> {
   const timeoutMs = Math.min(600, Math.max(1, timeoutSec)) * 1000;
   const run = await execShell(shell, command, cwd, timeoutMs, ctx);
@@ -542,12 +554,12 @@ async function runBackground(
 export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Tool<RunArgs> {
   return {
     name: 'run_command',
-    description: `Run a shell command (${shell.label}) in the project folder and get its output and exit code: install packages, build, run tests, use git, etc. There is no terminal or keyboard input, so pass non-interactive flags. Default timeout 120s (max 600). Start dev servers and other long-running processes with background=true.`,
+    description: `Run a shell command (${shell.label}) in the project folder and get its output and exit code: install packages, build, run tests, use git, etc. There is no terminal or keyboard input, so pass non-interactive flags. Default timeout 120s, 300s for package installs (max 600). Start dev servers and other long-running processes with background=true.`,
     parameters: {
       type: 'object',
       properties: {
         command: { type: 'string', description: 'The command to run' },
-        timeout: { type: 'integer', description: 'Seconds before the command is stopped. Default 120, max 600' },
+        timeout: { type: 'integer', description: 'Seconds before the command is stopped. Default 120 (300 for package installs), max 600' },
         background: { type: 'boolean', description: 'Keep it running in the background (servers, watchers). Default false' },
       },
       required: ['command'],
@@ -573,7 +585,7 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
         run: () =>
           background
             ? runBackground(registry, shell, command, cwd, ctx.signal)
-            : runForeground(shell, command, cwd, args.timeout ?? 120, ctx),
+            : runForeground(shell, command, cwd, args.timeout ?? defaultTimeout(args.command), ctx),
       };
     },
   };

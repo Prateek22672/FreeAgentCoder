@@ -131,6 +131,18 @@ export function firstReplyFor(estimatedTokens: number): number {
   return Math.min(75_000, 30_000 + Math.round(estimatedTokens / 1000) * 1_000);
 }
 
+/**
+ * The same while another model at its provider has just sent nothing in time: 20 seconds plus half a second per
+ * thousand tokens. Four Gemini models in a row each got 40 to 56 seconds, and the task's first reply came after
+ * nearly three minutes.
+ */
+export function congestedReplyFor(estimatedTokens: number): number {
+  return 20_000 + Math.round(estimatedTokens / 2000) * 1_000;
+}
+
+/** How long one busy model makes its provider's other models wait less. */
+const PROVIDER_BUSY_MEMORY_MS = 5 * 60_000;
+
 export function refOf(entry: RouterEntry): string {
   return `${entry.provider.id}:${entry.model}`;
 }
@@ -176,6 +188,8 @@ export class ModelRouter {
   private failStreak = new Map<RouterEntry, number>();
   /** Busy models by "provider:model", shared by every key that calls them, and how often in a row. */
   private busyUntil = new Map<string, number>();
+  /** When a model at each provider was last found busy. */
+  private providerBusyAt = new Map<string, number>();
   private busyStreak = new Map<string, number>();
   private now: () => number;
   private sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -357,6 +371,14 @@ export class ModelRouter {
     const streak = (this.busyStreak.get(ref) ?? 0) + 1;
     this.busyStreak.set(ref, streak);
     this.busyUntil.set(ref, this.now() + Math.min(MAX_OVERLOAD_PARK_MS, OVERLOAD_PARK_MS * 2 ** (streak - 1)));
+    this.providerBusyAt.set(entry.provider.id, this.now());
+  }
+
+  /** How long this model may take to start: shorter while another model at its provider has just been busy. */
+  private firstReplyWindow(entry: RouterEntry, estimate: number): number {
+    const usual = entry.firstReplyMs ?? firstReplyFor(estimate);
+    const busyAt = this.providerBusyAt.get(entry.provider.id);
+    return busyAt !== undefined && this.now() - busyAt < PROVIDER_BUSY_MEMORY_MS ? Math.min(usual, congestedReplyFor(estimate)) : usual;
   }
 
   private parkAfterFailure(entry: RouterEntry, kind: ProviderErrorKind): void {
@@ -402,7 +424,7 @@ export class ModelRouter {
         });
       try {
         const temperature = lastError?.kind === 'bad_tool_call' ? 0.2 : entry.temperature;
-        const firstReplyMs = hasAlternative ? (entry.firstReplyMs ?? firstReplyFor(estimate)) : undefined;
+        const firstReplyMs = hasAlternative ? this.firstReplyWindow(entry, estimate) : undefined;
         for await (const event of entry.provider.stream({ ...req, model: entry.model, temperature, firstReplyMs })) {
           if (event.type === 'done') {
             this.cooldownUntil.delete(entry);

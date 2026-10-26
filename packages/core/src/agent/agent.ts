@@ -264,6 +264,8 @@ export class Agent {
   private calibration = 1;
   /** Context size right after the last masking, so masking happens in batches, not on every step. */
   private maskedAt = 0;
+  /** The plan as it stood at the last reminder, to tell a plan nobody updates from one that moves. */
+  private planAtReminder = '';
   /** The tools and reasoning effort of the turn being run. */
   private turnSchemas: ToolSchema[];
   private turnEffort?: RunOptions['effort'];
@@ -637,10 +639,15 @@ export class Agent {
       const open = this.todos.filter((t) => t.status !== 'completed');
       if (open.length && step % PLAN_REMINDER_EVERY === 0) {
         const doing = this.todos.find((t) => t.status === 'in_progress');
+        // The same plan as at the last reminder: a full-stack task built five screens under "7/13; in progress:
+        // Develop the Dashboard" and never marked one, so the plan the user watched stood still.
+        const plan = JSON.stringify(this.todos);
+        const unchanged = plan === this.planAtReminder;
+        this.planAtReminder = plan;
         this.messages.push({
           role: 'user',
           synthetic: true,
-          content: `[Plan: ${this.todos.length - open.length}/${this.todos.length} done${doing ? `; in progress: "${doing.content}"` : ''}]`,
+          content: `[Plan: ${this.todos.length - open.length}/${this.todos.length} done${doing ? `; in progress: "${doing.content}"` : ''}]${unchanged ? ' It has not changed for a while: mark the steps that are done with todo_write now, since the user follows this plan.' : ''}`,
         });
       }
     }

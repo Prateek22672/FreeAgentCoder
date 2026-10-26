@@ -146,6 +146,20 @@ describe('the full-stack playbook', () => {
         expect(brief).toContain('httpOnly');
         expect(brief).toContain('Preflight: call inspect_environment with ["node","npm"]');
     });
+
+    it('takes from the web playbook only what the client needs, without its site starters, other frameworks or repeated gates', () => {
+        const chosen = choosePlaybooks('build a full-stack web app with a react dashboard', 'deep', new Set());
+        expect(chosen.map((p) => p.id)).toEqual(['fullstack', 'web']);
+        const brief = buildBrief(chosen, false, 'x');
+        expect(brief).toContain('## Web app playbook');
+        expect(brief).toContain('createBrowserRouter');
+        expect(brief).toContain('Tailwind CSS 4');
+        expect(brief).not.toContain('A portfolio, CV or personal site');
+        expect(brief).not.toContain('create-next-app');
+        expect(brief.match(/### Quality gates/g)).toHaveLength(1);
+        // On its own, the web playbook keeps all of it.
+        expect(buildBrief(choosePlaybooks('build a react dashboard for my sales numbers', 'deep', new Set()), false, 'x')).toContain('A portfolio, CV or personal site');
+    });
 });
 
 describe('the web app playbook', () => {

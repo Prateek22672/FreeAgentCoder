@@ -218,7 +218,8 @@ const FULLSTACK: Playbook = {
         'API: every route under /api, every body and query validated with zod, errors passed to the one error handler, which answers { "error": message } with the right status (400, 401, 404, 409, 500), and GET /api/health. Lists are paginated.',
         "The client calls relative /api/... URLs through one src/lib/api.ts (JSON in and out, throws with the server's error message; it reads the body as text and parses it only when it is JSON, so a plain-text answer such as a rate limit shows its own words, never an Unexpected token error; every page calls it, none calls fetch itself), and vite.config.ts proxies /api to http://localhost:4000, so development needs no CORS and no host written into the code. In production the server serves client/dist, or CORS allows only the client's address.",
         'MongoDB: the address comes from MONGODB_URI in server/.env, with server/.env.example. Use the one the user gave, or a local MongoDB if inspect_environment finds mongod; otherwise a development MongoDB (mongodb-memory-server), so the app runs with nothing to install. Its first start downloads MongoDB once for the computer (about 800 MB on Windows, a few minutes): start the server in the background, wait for "API listening" with the process tool, and never restart it while it says Downloading. Say in the report how to switch to a free MongoDB Atlas cluster. Never write a real connection string or password into code.',
-        'Sign-in, when the app needs accounts: passwords hashed with bcrypt, a JWT signed with JWT_SECRET from the environment and kept in an httpOnly, sameSite cookie (never localStorage), a requireAuth middleware on private routes, and on the client an auth context, a guarded route and a sign-out.',
+        'Sign-in, when the app needs accounts: passwords hashed with bcrypt, a JWT signed with JWT_SECRET from the environment and kept in an httpOnly, sameSite cookie (never localStorage), a requireAuth middleware on private routes, and on the client an auth context, a guarded route and a sign-out. Sign-up signs the new user in too (sets the cookie), and sign-up, sign-in and /me all answer { user } with the same public fields.',
+        "One answer shape, written once and used everywhere: { data } for records (a list, or one record) and { user } for sign-in, with src/lib/api.ts returning exactly that data under matching types. A server that sent { trips } to a client expecting an array left the dashboard blank, then crashed on the first new trip.",
         'A seed script (npm run seed in server/) with a few realistic records, so every screen has something to show the first time.',
         'Postgres (PERN) instead of MongoDB: Prisma or Drizzle with migrations committed, DATABASE_URL from the environment, and the same layout. SQLite for a local-only app.',
         'Check it for real: npx tsc --noEmit in server/ and client/, npm run build in client/, then start the root dev script with background=true, fetch_url http://localhost:4000/api/health, create one record through the API and read it back, and check the client with check_page and its url (http://localhost:5173/).',
@@ -531,8 +532,16 @@ function isRequired(gate: QualityGate, release: boolean): boolean {
     return gate.required === 'always' || (gate.required === 'release' && release);
 }
 
+/**
+ * With the full-stack playbook, the web one adds only the client's framework detail: its site starters and other
+ * frameworks pull the wrong way, and its gates repeat the full-stack ones (they are still checked and reported).
+ * A full-stack task resent all of it, about 1,700 characters, on every one of 56 steps.
+ */
+const SITE_ONLY = /^(?:A portfolio, CV|If no stack is named|Next\.js when|Vue, Svelte)/;
+
 export function buildBrief(playbooks: Playbook[], release: boolean, request: string): string {
     const toolchains = [...new Set(playbooks.flatMap((p) => p.toolchains))];
+    const withFullstack = playbooks.includes(FULLSTACK);
     const lines = [
         '<task-brief source="FreeAgentCoder">',
         'The editor added this brief because this is a complex task. Follow it; the user did not type it.',
@@ -548,9 +557,14 @@ export function buildBrief(playbooks: Playbook[], release: boolean, request: str
         `6. End with the usual report plus a "### Security" section${release ? ' and a "### Before publishing" section' : ''}, saying what is done and what the user still has to do.`,
     ];
     for (const playbook of playbooks) {
-        lines.push('', `## ${playbook.name} playbook`, ...playbook.guide.map((item) => `- ${item}`), '', '### Quality gates');
-        for (const gate of playbook.gates) {
-            lines.push(`- ${gate.label}${isRequired(gate, release) ? ' (required)' : ''}: \`${gate.command}\``);
+        const clientOnly = withFullstack && playbook === WEB;
+        const guide = clientOnly ? playbook.guide.filter((item) => !SITE_ONLY.test(item)) : playbook.guide;
+        lines.push('', `## ${playbook.name} playbook`, ...guide.map((item) => `- ${item}`));
+        if (!clientOnly) {
+            lines.push('', '### Quality gates');
+            for (const gate of playbook.gates) {
+                lines.push(`- ${gate.label}${isRequired(gate, release) ? ' (required)' : ''}: \`${gate.command}\``);
+            }
         }
         lines.push('', '### Security', ...playbook.security.map((item) => `- ${item}`));
         if (release) {

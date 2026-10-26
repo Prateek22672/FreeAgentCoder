@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { appKey, isLongRunning, MAX_STARTS, portBusy, portIn, ProcessRegistry, startProblem } from '../src/node/shell';
+import { appKey, defaultTimeout, isLongRunning, MAX_STARTS, portBusy, portIn, ProcessRegistry, startProblem } from '../src/node/shell';
 import { bracketProblem, bracketsBroken } from '../src/util/brackets';
 
 /** Regression cases from a real chat where the agent could not run a Flutter app. */
@@ -47,6 +47,15 @@ describe('edits that break a file', () => {
 describe('servers and ports', () => {
   let server: Server | undefined;
   afterEach(() => server?.close());
+
+  it('gives package installs five minutes by default (a fresh npm install was stopped at two, as it finished)', () => {
+    for (const command of ['cd packlight && npm install', 'npm i -D vite', 'cd client && npm ci', 'pnpm add zod', 'yarn', 'pip install -r requirements.txt', 'dotnet restore', 'flutter pub get']) {
+      expect(defaultTimeout(command), command).toBe(300);
+    }
+    for (const command of ['npm run build', 'npx tsc --noEmit', 'npm test', 'yarnpkg-thing --version', 'git status']) {
+      expect(defaultTimeout(command), command).toBe(120);
+    }
+  });
 
   it('always runs servers in the background (a Flutter server was killed at the time-out just as it came up)', () => {
     expect(isLongRunning('cd "C:/a/app" && "/c/sdk/flutter/bin/flutter.bat" run -d web-server --web-port 8084')).toBe(true);
