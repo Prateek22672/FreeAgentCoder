@@ -47,6 +47,17 @@ const USE_CREATE_PROJECT =
   'Not run: use create_project to start a new project instead. It sets one up in a single step from a tested configuration and checks that it builds: kind react (Vite, React, TypeScript, Tailwind CSS 4, React Router and the design kit), kind next (Next.js), kind fullstack (that client plus an Express API and MongoDB), or kind static (plain HTML and CSS with the kit, nothing to install). Call create_project with the kind and a folder name.';
 
 /**
+ * create_project run as if it were an npm package. A real full-stack task that was not given the tool read "Start with
+ * create_project kind fullstack" in its playbook and ran `npm create @freeagentcoder/create-project@latest packlight --
+ * --kind fullstack`; it failed, and the agent wrote all 24 files by hand and paused at 1M tokens.
+ */
+const MADE_UP_STARTER =
+  /(?:^|[\s;&|(])(?:npm\s+(?:create|init|exec|i|install)|npx|bunx|bun\s+create|pnpm\s+(?:create|dlx)|yarn\s+(?:create|dlx))\s+(?:-\S+\s+)*(?:@freeagentcoder\/\S*|@?create[-_]project\b)/i;
+const STARTER_IS_A_TOOL = 'Not run: create_project is a FreeAgentCoder tool, not an npm package, so there is nothing to install or run. Call the create_project tool itself, with the kind and a folder name.';
+const STARTER_NOT_HERE =
+  'Not run: create_project is a FreeAgentCoder tool, not an npm package, and this task does not have it. Set the project up by hand as the playbook describes (npm create vite@latest for the client, then the server).';
+
+/**
  * A login answered with something made up. A real task tried `vercel --token=test` and piped "test@test.com" into
  * surge to get past their logins, then cycled through four hosts. Only the user can log in.
  */
@@ -131,6 +142,7 @@ export function loginMistake(command: string): string | undefined {
 }
 
 export function scaffoldMistake(command: string, offered?: ReadonlySet<string>): string | undefined {
+  if (MADE_UP_STARTER.test(command)) return offered?.has('create_project') ? STARTER_IS_A_TOOL : STARTER_NOT_HERE;
   return offered?.has('create_project') && HAND_SCAFFOLD.test(command) ? USE_CREATE_PROJECT : undefined;
 }
 

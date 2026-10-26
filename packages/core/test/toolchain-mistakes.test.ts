@@ -58,6 +58,14 @@ describe('a project scaffolded by hand while create_project is on offer', () => 
         }
     });
 
+    it('refuses create_project run as an npm package, offered or not', () => {
+        // The real command: the task did not have the tool, the playbook named it, and the model made up a package.
+        for (const command of ['npm create @freeagentcoder/create-project@latest packlight -- --kind fullstack --yes', 'npx create-project packlight --kind fullstack', 'cd app && npx -y @freeagentcoder/create-project my-app']) {
+            expect(scaffoldMistake(command, offered), command).toMatch(/^Not run: create_project is a FreeAgentCoder tool.*Call the create_project tool/);
+            expect(scaffoldMistake(command, new Set(['run_command'])), command).toMatch(/does not have it\. Set the project up by hand/);
+        }
+    });
+
     it('lets it run when create_project is not offered, and leaves other commands alone', () => {
         expect(scaffoldMistake('npm create vite@latest app -- --template react-ts', new Set(['run_command']))).toBeUndefined();
         expect(scaffoldMistake('npm create vite@latest app', undefined)).toBeUndefined();

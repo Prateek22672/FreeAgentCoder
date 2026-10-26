@@ -1,6 +1,6 @@
 import { directionById, recipeById } from '@agentic/core';
 import { describe, expect, it } from 'vitest';
-import { blueprintsFor, isSpec, referenceBlock } from './references';
+import { blueprintsFor, isSpec, referenceBlock, stackFits } from './references';
 
 const SPEC = `ACXIOMCRM CRM Project Documentation. Functional Requirements: Validation, Security, Authorization, API, Reports.
 5. Validation Requirements. Client-side validation is required; server-side validation is mandatory.
@@ -53,6 +53,52 @@ describe('the downloaded library', () => {
         expect(referenceBlock('build a playground site for web ideas', '', designs)).toContain('The design direction for this project: ');
         expect(referenceBlock('make an android app to plan meals', '', designs)).toMatch(/Thumb-reach bottom actions\.|Follow the platform/);
         expect(referenceBlock('make a todo website', '', designs)).not.toContain('Thumb-reach');
+    });
+});
+
+describe('the downloaded library on a long brief', () => {
+    // The two entries a travel-packing app's brief was given (as in apps/brain/lib/reference-seed.ts), from words
+    // like "core", "based", "workflow", "sidebar", "dashboard" and "accents".
+    const seed = [
+        {
+            id: 'asp-net-core-identity-crm-pattern',
+            kind: 'blueprint' as const,
+            name: 'ASP.NET Core Identity CRM Pattern',
+            tags: ['asp.net core 8', 'mvc', 'ef core', 'sqlite', 'crm', 'identity', 'role based access control', 'audit logging', 'anti forgery', 'lead workflow', 'rate limiting', 'swagger', 'bootstrap 5'],
+            points: ['Audit inside SaveChangesAsync.'],
+        },
+        {
+            id: 'hireview-editorial-ai-recruiting-interface',
+            kind: 'design' as const,
+            name: 'HireView editorial AI recruiting interface',
+            tags: ['ai interview', 'recruitment platform', 'next.js', 'fastapi', 'tailwind css', 'warm editorial', 'botanical vector accents', 'slate sidebar', 'proctoring dashboard', 'candidate assessment', 'zustand'],
+            points: ['Terracotta on warm paper.'],
+        },
+    ];
+    const brief = [
+        'Act as an expert product manager and full-stack developer. Build a fully functional web application called "PackLight".',
+        'Core User Workflow: When a user logs in, the primary action is to create a new "Trip".',
+        '1. Dashboard/Trips: each trip card displays a progress bar based on added items.',
+        '3. Smart Reminders Sidebar: a persistent section that flags high-priority travel items.',
+        'Colors: Deep navy blue for structure, sky blue for primary actions, and soft teal accents.',
+        'Layout: A clean left sidebar for navigation on desktop.',
+    ].join('\n');
+
+    it('gives no ASP.NET blueprint and no recruiting design to a brief that only shares a few words with them', () => {
+        const block = referenceBlock(brief, '', seed);
+        expect(block).not.toContain('SaveChangesAsync');
+        expect(block).not.toContain('Terracotta');
+    });
+
+    it("keeps the brief's own colours over the direction's palette", () => {
+        expect(referenceBlock(brief, '', seed)).toContain('The user gave their own colours: use exactly those.');
+        expect(referenceBlock('build a playground site for web ideas', '', seed)).not.toContain('their own colours');
+    });
+
+    it('fits a blueprint built on another stack only to a request that names it', () => {
+        expect(stackFits('build a CRM with roles and audit logging in Node', seed[0]!)).toBe(false);
+        expect(stackFits('build a CRM with roles and audit logging in ASP.NET Core', seed[0]!)).toBe(true);
+        expect(stackFits('build a CRM with roles and audit logging', { name: 'CRM with Express', tags: ['express', 'mongodb'] })).toBe(true);
     });
 });
 

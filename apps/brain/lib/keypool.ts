@@ -103,6 +103,15 @@ async function writePool(keys: StoredKey[]): Promise<void> {
     shared.__poolCache = undefined;
 }
 
+/** A key added without a name: "Gemini 1", "Gemini 2", "Groq 1", rather than a row of identical "groq"s. */
+export function nextPoolLabel(pool: { provider: string; label: string }[], provider: string): string {
+    const base = (PRESETS[provider]?.label ?? provider.charAt(0).toUpperCase() + provider.slice(1)).replace(/\s*\(.*\)$/, '');
+    const taken = new Set(pool.filter((k) => k.provider === provider).map((k) => k.label.toLowerCase()));
+    let n = taken.size + 1;
+    while (taken.has(`${base} ${n}`.toLowerCase())) n++;
+    return `${base} ${n}`;
+}
+
 export async function addPoolKey(provider: string, label: string, key: string, customInput?: Partial<CustomProvider>): Promise<{ ok: true } | { error: string }> {
     if (!(POOL_PROVIDERS as readonly string[]).includes(provider)) return { error: 'Pick a provider from the list.' };
     let custom: CustomProvider | undefined;
@@ -132,7 +141,7 @@ export async function addPoolKey(provider: string, label: string, key: string, c
     if (health.state === 'invalid') return { error: `Not saved: ${custom?.name ?? provider} rejected this key. ${health.message}` };
     if (custom && health.state === 'error' && /does not offer/.test(health.message)) return { error: `Not saved: ${health.message}` };
     try {
-        pool.push({ id: randomUUID(), provider, label: label.trim().slice(0, 40) || custom?.name || provider, cipher: encrypt(clean), last4, enabled: true, addedAt: Date.now(), health, custom });
+        pool.push({ id: randomUUID(), provider, label: label.trim().slice(0, 40) || custom?.name || nextPoolLabel(pool, provider), cipher: encrypt(clean), last4, enabled: true, addedAt: Date.now(), health, custom });
     } catch (error) {
         return { error: (error as Error).message };
     }

@@ -81,6 +81,28 @@ function activeText(label: string): string {
     return VERBS[first] ? `${VERBS[first]} ${rest.join(' ')}…` : `${label}…`;
 }
 
+/** Notices about how a task is run rather than what it found: folded into one line (the request as understood stays out). */
+const SETUP_NOTICE = /^(?:Method: |Estimate: |Following the proven structure for: |Working from the requirements: )/;
+
+const PROVIDERS: Record<string, string> = { gemini: 'Gemini', groq: 'Groq', nvidia: 'NVIDIA', openrouter: 'OpenRouter', mistral: 'Mistral', openai: 'OpenAI', anthropic: 'Claude', cerebras: 'Cerebras', trial: 'Free trial' };
+
+/** "nvidia:nvidia/nemotron-3-ultra-550b-a55b (Agentic CLI)" as "NVIDIA · nemotron-3-ultra-550b-a55b". */
+function modelName(target: string): string {
+    const match = /^([\w-]+):(?:[\w.-]+\/)?(\S+)/.exec(target);
+    return match ? `${PROVIDERS[match[1]!] ?? match[1]} · ${match[2]}` : target;
+}
+
+/**
+ * A changed file as its name, then its folder in a quieter colour that gives way first. In a narrow panel, 24 rows
+ * of "packlight/server/s…" all looked the same.
+ */
+function changedFile(path: string): HTMLAnchorElement {
+    const slash = path.lastIndexOf('/');
+    const link = fileLink(path);
+    link.replaceChildren(h('span', { class: 'file-name', text: path.slice(slash + 1) }), slash > 0 ? h('span', { class: 'file-dir', text: path.slice(0, slash) }) : '');
+    return link;
+}
+
 function plural(count: number, one: string, many = `${one}s`): string {
     return count ? `${count} ${count === 1 ? one : many}` : '';
 }
@@ -259,6 +281,7 @@ class TurnView {
     private thinking?: { label: HTMLElement; pre: HTMLElement; raw: string; startedAt: number };
     private group?: ExploreGroup;
     private fallback?: { label: HTMLElement; list: HTMLElement; count: number };
+    private setup?: { label: HTMLElement; list: HTMLElement; method: string; estimate: string };
     private readonly tools = new Map<string, ToolView>();
     private readonly approvals = new Map<string, HTMLElement>();
     private status?: StatusLine;
@@ -273,14 +296,22 @@ class TurnView {
 
     start(message: Msg<'turnStart'>): void {
         this.startedAt = message.at;
-        this.root.prepend(
-            h(
-                'div',
-                { class: 'user-msg' },
-                message.attachments?.length ? attachmentList(message.attachments) : null,
-                h('div', { class: 'user-text', text: message.prompt }),
-            ),
+        // A pasted brief (a real one ran to 30 lines) is folded to its opening, so the task's work is in view.
+        const long = message.prompt.length > 600 || message.prompt.split('\n').length > 10;
+        const bubble = h(
+            'div',
+            { class: `user-msg${long ? ' long folded' : ''}` },
+            message.attachments?.length ? attachmentList(message.attachments) : null,
+            h('div', { class: 'user-text', text: message.prompt }),
         );
+        if (long) {
+            const toggle = button('Show all', 'link small', () => {
+                const folded = bubble.classList.toggle('folded');
+                toggle.textContent = folded ? 'Show all' : 'Show less';
+            });
+            bubble.append(toggle);
+        }
+        this.root.prepend(bubble);
         if (message.correction) {
             this.header.insertBefore(
                 h('span', { class: 'chip correction', title: 'Correction mode: each point you raised is fixed and verified separately' }, icon('target'), 'Correction'),
@@ -477,24 +508,50 @@ class TurnView {
             this.fallbackNotice(message, switching[1]);
             return;
         }
+        if (level === 'info' && SETUP_NOTICE.test(message)) {
+            this.setupNotice(message);
+            return;
+        }
         this.append(h('div', { class: `notice ${level}` }, icon(level === 'warn' ? 'alert' : 'info'), h('span', { text: message })));
         if (level === 'warn') {
             this.setStatus(message.length > 90 ? `${message.slice(0, 87)}…` : message);
         }
     }
 
-    /** Model hand-offs are routine: fold consecutive ones into one expandable line. */
+    /**
+     * Model hand-offs are routine: fold consecutive ones into one quiet, expandable line that names the model in words
+     * ("now NVIDIA · nemotron-3-ultra"), with the provider's exact reasons inside.
+     */
     private fallbackNotice(message: string, target: string): void {
         if (!this.fallback) {
             const label = h('span', { class: 'fallback-label' });
             const list = h('div', { class: 'fallback-list' });
-            this.append(h('details', { class: 'fallback' }, h('summary', {}, icon('chevron', 'caret'), icon('alert'), label), list));
+            this.append(h('details', { class: 'fallback' }, h('summary', {}, icon('chevron', 'caret'), icon('refresh'), label), list));
             this.fallback = { label, list, count: 0 };
         }
+        const name = modelName(target);
         this.fallback.count++;
-        this.fallback.label.textContent = `${this.fallback.count === 1 ? 'Switched model' : `Switched model ${this.fallback.count} times`} · now ${target}`;
+        this.fallback.label.textContent = `${this.fallback.count === 1 ? 'Switched model' : `Switched model ${this.fallback.count} times`} · now ${name}`;
         this.fallback.list.append(h('div', { text: message }));
-        this.setStatus(`Switching to ${target}…`);
+        this.setStatus(`Switching to ${name}…`);
+    }
+
+    /**
+     * How the task is being run (the method, the estimate, the references it follows) in one quiet line that says the
+     * two parts worth a glance, "Building · about 10 to 20 minutes", with the rest inside. Four notices opened every
+     * task, one of them "Following the proven structure for: ASP.NET Core Identity CRM Pattern…".
+     */
+    private setupNotice(message: string): void {
+        if (!this.setup) {
+            const label = h('span', { class: 'fallback-label' });
+            const list = h('div', { class: 'fallback-list' });
+            this.append(h('details', { class: 'fallback setup' }, h('summary', {}, icon('chevron', 'caret'), icon('info'), label), list));
+            this.setup = { label, list, method: '', estimate: '' };
+        }
+        this.setup.list.append(h('div', { text: message }));
+        this.setup.method = /^Method: ([^.]+)/.exec(message)?.[1] ?? this.setup.method;
+        this.setup.estimate = /^Estimate: (about [^(.]+?)\s*(?:\(|\.|$)/.exec(message)?.[1] ?? this.setup.estimate;
+        this.setup.label.textContent = [this.setup.method, this.setup.estimate].filter(Boolean).join(' · ') || 'How this task is run';
     }
 
     /** The app this task started is ready now: its link answered, so it gets its buttons. */
@@ -662,7 +719,7 @@ class TurnView {
                         'div',
                         { class: `file-row${index >= FOLD && message.files.length > FOLD + 1 ? ' folded' : ''}` },
                         icon(file.created ? 'filePlus' : 'pencil'),
-                        fileLink(file.path),
+                        changedFile(file.path),
                         h('span', { class: 'stat' }, h('span', { class: 'add', text: `+${file.added}` }), h('span', { class: 'del', text: `−${file.removed}` })),
                         button('Diff', 'ghost small', () => send({ type: 'openDiff', diffId: file.diffId, title: file.path }), undefined, 'Open in the diff editor'),
                     ),

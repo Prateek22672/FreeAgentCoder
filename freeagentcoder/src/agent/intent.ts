@@ -1,20 +1,30 @@
+const MAKING = [
+    /\b(?:create|craete|creat|cretae|creaet|crate|ceate|build|biuld|buid|bulid|make|mkae|mak|generate|genrate|write|design|develop|devlop|set\s*up|start)\s+(?:me\s+|us\s+)?(?:a|an|new|my\s+(?:own|first))\b/,
+    // "create the whole fullstack project", "build the full app": the thing just described, from nothing.
+    /\b(?:create|craete|creat|build|biuld|make|develop|generate|set\s*up)\s+(?:the|this)\s+(?:whole|full|complete|entire)\s+(?:[\w-]+\s+){0,2}(?:project|app|application|website|site|system|platform)\b/,
+    /\bi\s+(?:need|want)\s+(?:a|an)\b/,
+];
+const CHANGING = /\b(?:fix|bug|error|update|change|modify|refactor|improve|existing|my\s+(?:code|project|app|site|repo)|this\s+(?:code|project|app|file|repo)|in\s+(?:the|this)\s+(?:file|project|repo|folder))\b/;
+
+const makesSomethingNew = (text: string) => MAKING.some((pattern) => pattern.test(text)) && !CHANGING.test(text);
+
 /**
  * A request to make something new, not to change what is there: "create a ppt on…", "build a chatbot…".
  * Typed in a hurry too: "craete a portfolio website" was read as no new build, so the project setup tool
  * was never offered and the model scaffolded and configured everything by hand.
+ *
+ * A brief is read by its opening: "Act as a full-stack developer. Build a fully functional web application called
+ * PackLight", then pages describing it, where "the core problem this app solves" is the app being made. Read as a
+ * change, that task was not given create_project and wrote 24 files by hand.
  */
 export function asksForSomethingNew(prompt: string): boolean {
     const text = prompt.toLowerCase();
-    const making =
-        /\b(?:create|craete|creat|cretae|creaet|crate|ceate|build|biuld|buid|bulid|make|mkae|mak|generate|genrate|write|design|develop|devlop|set\s*up|start)\s+(?:me\s+|us\s+)?(?:a|an|new|my\s+(?:own|first))\b/.test(text) ||
-        // "create the whole fullstack project", "build the full app": the thing just described, from nothing.
-        /\b(?:create|craete|creat|build|biuld|make|develop|generate|set\s*up)\s+(?:the|this)\s+(?:whole|full|complete|entire)\s+(?:[\w-]+\s+){0,2}(?:project|app|application|website|site|system|platform)\b/.test(text) ||
-        /\bi\s+(?:need|want)\s+(?:a|an)\b/.test(text);
-    const changing =
-        /\b(?:fix|bug|error|update|change|modify|refactor|improve|existing|my\s+(?:code|project|app|site|repo)|this\s+(?:code|project|app|file|repo)|in\s+(?:the|this)\s+(?:file|project|repo|folder))\b/.test(
-            text,
-        );
-    return making && !changing;
+    const opening = text
+        .split(/(?<=[.!?])\s+|\n+/)
+        .filter((part) => part.trim())
+        .slice(0, 2)
+        .join(' ');
+    return makesSomethingNew(text) || makesSomethingNew(opening);
 }
 
 /**

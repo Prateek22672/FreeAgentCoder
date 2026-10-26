@@ -37,13 +37,13 @@ export function matchScore(text: string, tags: string[], name = ''): number {
 /** Enough shared words to be about the same thing, not one coincidence. */
 export const MATCH_THRESHOLD = 3;
 
-export function bestMatches<T>(items: T[], text: string, describe: (item: T) => { tags: string[]; name: string }, limit: number): T[] {
+export function bestMatches<T>(items: T[], text: string, describe: (item: T) => { tags: string[]; name: string }, limit: number, threshold = MATCH_THRESHOLD): T[] {
     return items
         .map((item) => {
             const { tags, name } = describe(item);
             return { item, score: matchScore(text, tags, name) };
         })
-        .filter((x) => x.score >= MATCH_THRESHOLD)
+        .filter((x) => x.score >= threshold)
         .sort((a, b) => b.score - a.score)
         .slice(0, limit)
         .map((x) => x.item);

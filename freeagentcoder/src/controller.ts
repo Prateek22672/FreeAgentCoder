@@ -296,6 +296,7 @@ export class Controller implements vscode.Disposable {
 
     async init(): Promise<void> {
         await this.keys.migrateLegacy(KEY_PROVIDERS);
+        await this.keys.renameAutomatic();
     }
 
     attach(sink: ViewSink): void {
@@ -965,6 +966,8 @@ export class Controller implements vscode.Disposable {
             };
         }
 
+        // Either reading is enough: the model's ("build" = make something new) catches a brief the keywords misread.
+        const newBuild = asksForSomethingNew(prompt) || understood?.kind === 'build';
         await this.session.run(cwd, prompt, {
             tier,
             tierReason: reason,
@@ -989,18 +992,18 @@ export class Controller implements vscode.Disposable {
                 tier,
                 general,
                 explain: explaining,
-                newBuild: asksForSomethingNew(prompt),
+                newBuild,
                 test,
                 documents: playbooks.some((p) => p.id === 'documents'),
                 deck: playbooks.some((p) => p.id === 'documents') && onlyADeck(`${prompt}\n${understood?.request ?? ''}`),
-                visual: asksForSomethingNew(prompt) && wantsDesign(prompt),
+                visual: newBuild && wantsDesign(prompt),
             })),
             // A greeting or a general question: a tiny prompt and only the last couple of exchanges, not the coding agent's whole setup.
             chat: general
                 ? { system: product ? await this.selfHelpSystem(prompt) : asking ? askSystem(understood!.question) : isSmallTalk(prompt) ? CHAT_SYSTEM : QUESTION_SYSTEM, history: 2 }
                 : undefined,
             rate: this.fleet.sharing && !test && !general,
-            expectsBuild: asksForSomethingNew(prompt) || understood?.kind === 'build',
+            expectsBuild: newBuild,
             // Something to build, change, fix, design, make or run: finishing with nothing done is refused (a real task said "Done" with nothing built).
             expectsWork:
                 !test &&
@@ -1830,18 +1833,23 @@ export class Controller implements vscode.Disposable {
         }
     }
 
-    /** Says so once per task when a key runs out of daily quota, so the user can add one before the rest do too. */
+    /**
+     * Says so once per task when a key runs out of daily quota, calmly and as it is: the other keys carry on, then the
+     * free trial as a backup, and the key comes back by itself when its limit resets. It used to say the task pauses,
+     * while the trial was right there behind the keys.
+     */
     private warnDailyLimit(key: RoutableKey): void {
         const turnId = this.session.turnId;
         if (!turnId || this.dailyWarned.has(key.id)) {
             return;
         }
         this.dailyWarned.add(key.id);
+        const backup = vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('freeTrial', true) && !this.usage.invalidReason(TRIAL_PROVIDER);
         this.post({
             type: 'notice',
             turnId,
-            level: 'warn',
-            message: `${providerLabel(key.provider)} · ${key.label} has used today's limit, so your other keys are taking over. If they run out too, the task pauses: adding a key from another provider now keeps it going.`,
+            level: 'info',
+            message: `${providerLabel(key.provider)} · ${key.label} is out of today's free requests, so your other keys carry on${backup ? ', then the free trial if they run out too' : ''}. It comes back by itself when its limit resets.`,
         });
     }
 

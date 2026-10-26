@@ -884,7 +884,10 @@ export class SettingsPanel {
             [count((k) => k.status === 'invalid'), 'invalid', 'invalid'],
             [count((k) => k.status === 'disabled'), 'disabled', 'disabled'],
         ];
+        // How many keys there are in all, and from whom, before how they are doing.
+        const byProvider = data.providers.map((p) => [p.label, count((k) => k.provider === p.id)] as const).filter(([, n]) => n > 0);
         this.keySummary.replaceChildren(
+            h('span', { class: 'pill-stat', title: byProvider.map(([label, n]) => `${label} ${n}`).join(' · ') }, icon('key'), `${keys.length} key${keys.length === 1 ? '' : 's'}`),
             ...stats
                 .filter(([n], index) => n > 0 || (index === 0 && keys.length > 0))
                 .map(([n, status, label]) => h('span', { class: 'pill-stat' }, h('span', { class: `status-dot ${status}` }), `${n} ${label}`)),

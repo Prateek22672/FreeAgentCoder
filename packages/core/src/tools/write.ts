@@ -9,6 +9,19 @@ interface Args {
   content: string;
 }
 
+/** Files that are never one long line when written by hand. */
+const MULTI_LINE = /\.(?:[cm]?[jt]sx?|css|scss|less|html?|vue|svelte|astro|py|go|rs|java|kt|rb|php|cs|md|ya?ml|sh)$/i;
+
+/**
+ * How many line breaks came as the two characters "\n" in a file with no real line break: escaped twice, the whole
+ * file would be one line. A real task wrote its API client this way three times (about 3,000 characters each) before
+ * the fourth try came out in 135 lines.
+ */
+export function escapedLineBreaks(path: string, content: string): number {
+  if (content.includes('\n') || content.length < 200 || !MULTI_LINE.test(path)) return 0;
+  return content.split('\\n').length - 1;
+}
+
 export const writeFileTool: Tool<Args> = {
   name: 'write_file',
   description:
@@ -44,6 +57,10 @@ export const writeFileTool: Tool<Args> = {
       return { content: `${shown} already has exactly this content; nothing changed.`, summary: 'unchanged' };
     }
 
+    const escaped = escapedLineBreaks(abs, content);
+    if (escaped >= 3) {
+      return toolError(`Not written: ${shown} came as one line of ${content.length} characters with ${escaped} "\\n" in it, so its line breaks were escaped twice and the file would be a single line. Send the content again with real line breaks.`);
+    }
     const broken = (st ? bracketsBroken(abs, before, content, shown) : undefined) ?? ctx.guardWrite?.(abs, content);
     if (broken) return toolError(broken);
     const display = { type: 'diff' as const, path: shown, before, after: content, created: !st };

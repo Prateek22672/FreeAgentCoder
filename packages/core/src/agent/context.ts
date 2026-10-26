@@ -16,6 +16,11 @@ import { estimateTokens, truncateMiddle } from '../util/text';
  */
 
 const BULKY_ARGS = ['content', 'new_string', 'old_string'];
+/**
+ * Every plan but the newest is history: the newest and the "[Plan: …]" reminders say where it stands. A full-stack
+ * task resent seven plans of about 1,100 characters each on every step.
+ */
+const OLD_PLAN = '[an earlier version of the plan, replaced by a later todo_write]';
 
 export const IMAGES_REMOVED_NOTE = 'attached earlier — removed to save context';
 
@@ -28,6 +33,7 @@ export function microCompact(messages: Message[], keepRecentTools = 6): number {
   let saved = 0;
   let toolSeen = 0;
   let assistantSeen = 0;
+  let plansSeen = 0;
   let requestSeen = false;
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
@@ -51,7 +57,19 @@ export function microCompact(messages: Message[], keepRecentTools = 6): number {
       }
     } else if (m.role === 'assistant' && m.toolCalls?.length) {
       assistantSeen++;
-      if (assistantSeen <= 2) continue;
+      const recent = assistantSeen <= 2;
+      // Newest first, so a plan is history only once a newer one exists, even within one message.
+      for (let c = m.toolCalls.length - 1; c >= 0; c--) {
+        const call = m.toolCalls[c]!;
+        if (call.name !== 'todo_write' || plansSeen++ === 0 || recent || typeof call.args.todos === 'string') continue;
+        const before = JSON.stringify(call.args.todos ?? null);
+        if (before.length > 200) {
+          saved += estimateTokens(before) - estimateTokens(OLD_PLAN);
+          call.args.todos = OLD_PLAN;
+          delete m.echo;
+        }
+      }
+      if (recent) continue;
       for (const call of m.toolCalls) {
         for (const key of BULKY_ARGS) {
           const value = call.args[key];

@@ -17,10 +17,24 @@ describe('asksForSomethingNew', () => {
         expect(asksForSomethingNew('build the complete app now')).toBe(true);
     });
 
+    it('reads a brief by what it asks for first, not by the words that describe the app', () => {
+        // The real request, shortened: read as a change because of "this app", it was not given create_project.
+        const brief = [
+            'Act as an expert product manager and full-stack developer. Build a fully functional web application called "PackLight".',
+            '',
+            'Target Audience:',
+            'The primary users are frequent travelers. The core problem this app solves is optimizing luggage space.',
+            'Users can update their trips and fix their packing list before they leave.',
+        ].join('\n');
+        expect(asksForSomethingNew(brief)).toBe(true);
+    });
+
     it('is false for changes to what is there', () => {
         expect(asksForSomethingNew('fix the login bug in auth.ts')).toBe(false);
         expect(asksForSomethingNew('create a test for my project')).toBe(false);
         expect(asksForSomethingNew('why is the build slow')).toBe(false);
+        expect(asksForSomethingNew('In this app, build a new settings page')).toBe(false);
+        expect(asksForSomethingNew('Fix the checkout first. Then build a new orders page.\nIt lists every order.')).toBe(false);
     });
 });
 
