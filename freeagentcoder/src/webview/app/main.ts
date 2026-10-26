@@ -49,7 +49,8 @@ const app = document.getElementById('app') as HTMLElement;
 const header = h(
     'header',
     { class: 'app-header' },
-    h('div', { class: 'brand' }, icon('mark', 'brand-mark'), h('span', { text: 'FreeAgentCoder' })),
+    // The tab already says FreeAgentCoder: the header keeps only the mark.
+    h('div', { class: 'brand', title: 'FreeAgentCoder', attrs: { role: 'img', 'aria-label': 'FreeAgentCoder' } }, icon('mark', 'brand-mark')),
     h(
         'div',
         { class: 'header-actions' },
@@ -257,8 +258,8 @@ function renderWelcome(): void {
     const ideas = items.filter((item) => !paused.includes(item));
     fill(
         welcome,
-        h('div', { class: 'welcome-mark' }, icon('mark')),
-        h('h1', { text: 'FreeAgentCoder' }),
+        // The mark beside the name, one line: the way the brand is written, not a logo above a heading.
+        h('h1', { class: 'welcome-brand' }, icon('mark'), h('span', { text: 'FreeAgentCoder' })),
         h('p', { class: 'welcome-sub', text: 'Plans, writes, runs and verifies code in your project using free AI models.' }),
         crocsLine(),
         bonusChip(),

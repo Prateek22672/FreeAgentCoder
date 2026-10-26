@@ -114,8 +114,9 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .transcript { display: flex; flex-direction: column; gap: 20px; }
 
 .welcome { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 4px 12px; text-align: center; }
-.welcome-mark .icon { width: 36px; height: 36px; color: var(--accent); }
 .welcome h1 { margin: 8px 0 0; font-size: 17px; font-weight: 600; }
+.welcome h1.welcome-brand { display: inline-flex; align-items: center; gap: 9px; margin: 4px 0 2px; font-size: 21px; letter-spacing: -0.01em; }
+.welcome-brand .icon { flex: none; width: 21px; height: 21px; color: var(--accent); }
 .welcome-sub { max-width: 300px; margin: 0 0 12px; color: var(--muted); }
 .welcome .card.setup { width: 100%; margin-bottom: 4px; text-align: left; }
 .welcome .card.setup p { margin: 0; }
@@ -1069,6 +1070,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .crocs-sub { font-size: 11px; color: var(--muted); }
 .crocs-badge { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .crocs-badge .icon { width: 18px; height: 18px; }
+.crocs-badge.welcome-mark .icon { width: 20px; height: 20px; }
 .crocs-close { margin-left: auto; }
 .crocs-intro { margin: 0 0 12px; }
 .crocs-dialog h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
@@ -1126,7 +1128,6 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .welcome-share .small .icon { width: 11px; height: 11px; vertical-align: -1px; }
 .welcome-foot { margin-top: 6px !important; font-size: 11px; }
 .welcome-close { font-size: 12px; }
-.welcome-mark .icon { width: 20px; height: 20px; }
 .welcome-shared { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 10px !important; }
 .welcome-shared .icon { flex: none; width: 14px; height: 14px; margin-top: 2px; color: var(--ok, #3fb950); }
 .bonus-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 auto 12px; padding: 6px 12px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }
