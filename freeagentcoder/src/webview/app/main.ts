@@ -1,6 +1,6 @@
 import './styles.css';
 import { mentionAtCaret } from '../../agent/mentions';
-import { compactNumber } from '../../shared/format';
+import { compactNumber, formatAgo } from '../../shared/format';
 import { PICKER_ACCEPT } from '../../shared/formats';
 import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, SettingsView, ToWebview, UpdateView } from '../../shared/protocol';
 import type { WelcomeSuggestion } from '../../welcome/suggest';
@@ -294,6 +294,7 @@ function renderWelcome(): void {
                       return suggestion;
                   }),
               ),
+        hasWorkspace ? recentChats(settings?.welcome?.recent ?? []) : null,
         settings && settings.usableKeys > 0
             ? h(
                   'div',
@@ -340,6 +341,30 @@ function personalSuggestions(heading: string, items: WelcomeSuggestion[], needsK
                 input.setSelectionRange(input.value.length, input.value.length);
             });
             return el;
+        }),
+    );
+}
+
+/** The last few chats, one click from the home screen, and the way to all of them. */
+function recentChats(chats: NonNullable<NonNullable<SettingsView['welcome']>['recent']>): HTMLElement | null {
+    if (!chats.length) {
+        return null;
+    }
+    const all = button('All chats', 'link-button', () => openSettings('history'));
+    return h(
+        'div',
+        { class: 'recent-chats' },
+        h('div', { class: 'recent-head' }, h('span', { text: 'Recent chats' }), all),
+        ...chats.map((chat) => {
+            const row = h(
+                'button',
+                { class: 'recent-chat', attrs: { type: 'button' }, title: chat.title },
+                icon('history'),
+                h('span', { class: 'recent-title', text: chat.title }),
+                h('span', { class: 'recent-meta', text: [chat.workspace, formatAgo(chat.updatedAt)].filter(Boolean).join(' · ') }),
+            );
+            row.addEventListener('click', () => send({ type: 'openChat', id: chat.id }));
+            return row;
         }),
     );
 }

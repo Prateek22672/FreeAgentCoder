@@ -155,6 +155,8 @@ export interface SettingsView {
         items: WelcomeSuggestion[];
         /** The open project in one line: its name, git branch and what it is built with. */
         project?: { name: string; branch?: string; tech: string[] };
+        /** The latest saved chats, this project's first, to reopen in one click. */
+        recent?: ChatSummary[];
     };
     mode: PermissionMode;
     model: string;

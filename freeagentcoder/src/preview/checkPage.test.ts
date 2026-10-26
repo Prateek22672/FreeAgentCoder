@@ -1,11 +1,11 @@
 import { KIT_STATIC } from '@agentic/core';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import * as http from 'node:http';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { browserCandidates, checkPage, describeReport, findBrowser, parseConsole, probeScript, readDom, readProbe, type PageReport } from './checkPage';
-import { isBlank, pageFeedback, pageProblem, PagePreviews, previewLocation } from './pages';
+import { checkPageTool, isBlank, pageFeedback, pageProblem, PagePreviews, previewLocation } from './pages';
 import { injectInto, isLocalAddress } from './probeProxy';
 import { startStaticServer, type StaticServer } from './staticServer';
 
@@ -138,6 +138,30 @@ describe('the probe', () => {
 });
 
 // A real browser, when this computer has one: the check that matters most.
+describe('checking a page its dev server builds', () => {
+    it('points at the dev server instead of opening the file, which is always blank, and still opens a plain page', async () => {
+        // As the real React client's index.html: checked as a file five times, blank each time.
+        const base = await mkdtemp(path.join(tmpdir(), 'fac-vite-'));
+        await writeFile(path.join(base, 'index.html'), '<!doctype html>\n<div id="root"></div>\n    <script type="module" src="/src/main.tsx"></script>\n');
+        await writeFile(path.join(base, 'plain.html'), '<!doctype html><title>Plain</title><script type="module" src="js/app.js"></script>');
+        const workspace = {
+            root: base,
+            resolve: (p: string) => path.resolve(base, p),
+            relative: (p: string) => path.relative(base, p).replace(/\\/g, '/'),
+            isInside: (p: string) => p.startsWith(base),
+            stat: async () => ({ type: 'file' }),
+            readFile: (p: string) => readFile(p, 'utf8'),
+        };
+        const tool = checkPageTool(new PagePreviews());
+        const ctx = { workspace, signal: new AbortController().signal } as never;
+        const refused = await tool.prepare({ path: 'index.html' }, ctx);
+        expect(refused).toMatchObject({ isError: true });
+        expect(JSON.stringify(refused)).toMatch(/always blank.*check its address with url instead, e\.g\. http:\/\/localhost:5173\//);
+        expect('run' in (await tool.prepare({ path: 'plain.html' }, ctx))).toBe(true);
+        await rm(base, { recursive: true, force: true });
+    });
+});
+
 describe('loading a real page', async () => {
     const browser = await findBrowser();
     let base: string;

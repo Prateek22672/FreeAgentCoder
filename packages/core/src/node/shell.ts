@@ -1,6 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
@@ -76,8 +77,43 @@ function commandEnv(): NodeJS.ProcessEnv {
   });
 }
 
+/**
+ * Git Bash keeps every process a command starts in the command's own process group, but not always under it in
+ * Windows' process tree: running a script (npm, npx and yarn are scripts there) starts a new Windows process whose
+ * parent has already gone. taskkill /T from the shell then stopped the shell alone: `npm run seed` and the in-memory
+ * database it started ran on for hours, the command never came back, and Stop could not end it. So under Git Bash on
+ * Windows each command first writes its MSYS process id, and a stop ends every process of that group, each with its
+ * Windows tree.
+ */
+interface MsysGroup {
+  /** Where the command wrote its shell's MSYS process id. */
+  marker: string;
+  ps: string;
+}
+const msysGroups = new WeakMap<ChildProcess, MsysGroup>();
+let markers = 0;
+
+/** Git for Windows' own ps, which knows each process's MSYS group and Windows id. */
+function gitBashPs(shell: ShellInfo): string | undefined {
+  if (process.platform !== 'win32' || shell.kind !== 'bash') return undefined;
+  const dir = path.dirname(shell.path);
+  return [path.join(dir, 'ps.exe'), path.join(dir, '..', 'usr', 'bin', 'ps.exe')].find((candidate) => existsSync(candidate));
+}
+
+/** The Windows ids of the processes in one MSYS group, from Git Bash's ps ("PID PPID PGID WINPID …" per line). */
+export function msysGroupWinPids(table: string, group: string): string[] {
+  return table
+    .split('\n')
+    .map((line) => /^\s*[A-Z]?\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s/.exec(line))
+    .filter((m): m is RegExpExecArray => !!m && m[3] === group)
+    .map((m) => m[4]!);
+}
+
 function spawnShell(shell: ShellInfo, command: string, cwd: string): ChildProcess {
-  return spawn(shell.path, shellArgs(shell, command), {
+  const ps = gitBashPs(shell);
+  const marker = ps ? path.join(tmpdir(), `fac-${process.pid}-${++markers}.pid`) : undefined;
+  const line = marker ? `echo $$ > "${marker.replace(/\\/g, '/').replace(/["$`]/g, '\\$&')}"; ${command}` : command;
+  const child = spawn(shell.path, shellArgs(shell, line), {
     cwd,
     env: commandEnv(),
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -85,14 +121,29 @@ function spawnShell(shell: ShellInfo, command: string, cwd: string): ChildProces
     // Own process group on POSIX so the whole tree can be killed.
     detached: process.platform !== 'win32',
   });
+  if (marker && ps) {
+    msysGroups.set(child, { marker, ps });
+    child.once('close', () => rmSync(marker, { force: true }));
+  }
+  return child;
 }
 
 export function killTree(child: ChildProcess): void {
-  if (child.pid === undefined || child.exitCode !== null) return;
+  if (child.pid === undefined) return;
   if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    const pids = new Set<string>();
+    if (child.exitCode === null) pids.add(String(child.pid));
+    // The shell may have ended already while what it started runs on.
+    const group = msysGroups.get(child);
+    if (group && existsSync(group.marker)) {
+      const id = readFileSync(group.marker, 'utf8').trim();
+      const table = spawnSync(group.ps, [], { encoding: 'utf8', windowsHide: true }).stdout ?? '';
+      if (/^\d+$/.test(id)) for (const pid of msysGroupWinPids(table, id)) pids.add(pid);
+    }
+    for (const pid of pids) spawnSync('taskkill', ['/pid', pid, '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
     return;
   }
+  if (child.exitCode !== null) return;
   const pid = child.pid;
   try {
     process.kill(-pid, 'SIGTERM');
@@ -462,13 +513,17 @@ export function execShell(shell: ShellInfo, command: string, cwd: string, timeou
 
     let timedOut = false;
     let interrupted = false;
+    // A stopped run comes back within moments, even if something it started still holds its output.
+    const giveUp = () => setTimeout(() => settle({ exit: child.exitCode ?? child.signalCode, output: cleanOutput(output), timedOut, interrupted }), KILL_GRACE_MS).unref();
     const timer = setTimeout(() => {
       timedOut = true;
       killTree(child);
+      giveUp();
     }, timeoutMs);
     const onAbort = () => {
       interrupted = true;
       killTree(child);
+      giveUp();
     };
     ctx.signal.addEventListener('abort', onAbort, { once: true });
 
@@ -482,8 +537,20 @@ export function execShell(shell: ShellInfo, command: string, cwd: string, timeou
     };
     child.on('error', (err) => settle({ exit: null, output, timedOut, interrupted, startError: err.message }));
     child.on('close', (code, sig) => settle({ exit: code ?? sig, output: cleanOutput(output), timedOut, interrupted }));
+    // The command has ended and its last output follows within moments. A program it left running can hold the output
+    // open for good, and the run would never come back: it ends anyway, and says so.
+    child.on('exit', (code, sig) => {
+      setTimeout(() => settle({ exit: code ?? sig, output: `${cleanOutput(output)}\n${LEFT_RUNNING}`.trim(), timedOut, interrupted }), EXIT_GRACE_MS).unref();
+    });
   });
 }
+
+/** How long a run may take to come back after a stop or a time-out. */
+const KILL_GRACE_MS = 3_000;
+/** How long after a command ends its last output may still arrive. */
+const EXIT_GRACE_MS = 2_000;
+const LEFT_RUNNING =
+  '[The command ended, but something it started is still running and holding its output. A server or watcher belongs in the background (background=true); a script that starts a database or a helper should stop it before it exits.]';
 
 /** Package installs and restores: slow on a first run, never a reason to stop early. */
 const INSTALL =

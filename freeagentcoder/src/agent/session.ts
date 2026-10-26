@@ -156,7 +156,7 @@ interface ActiveTurn {
 interface RunEvidence {
     url: string;
     opens: true | string;
-    drawn: 'yes' | 'errors' | 'unconfirmed' | 'no-browser';
+    drawn: 'yes' | 'errors' | 'unconfirmed' | 'unchecked';
     detail?: string;
     seq: number;
 }
@@ -179,8 +179,8 @@ function evidenceGates(evidence: RunEvidence | undefined): GateResult[] {
                 ? 'Page drawn in a hidden browser, no errors'
                 : evidence.drawn === 'errors'
                   ? `Page drawn: ${evidence.detail ?? 'the browser reported errors'}`
-                  : evidence.drawn === 'no-browser'
-                    ? 'Page drawn: not checked (no Chrome or Edge found)'
+                  : evidence.drawn === 'unchecked'
+                    ? 'Page drawn: not checked in a browser; open the link to look'
                     : 'Page drawn: not confirmed (a debug server can wait for a debugger); open the link to look',
         command: 'Checked by FreeAgentCoder',
         required: false,
@@ -637,10 +637,10 @@ export class AgentSession implements vscode.Disposable {
             const app = this.runningApps().find((a) => a.address);
             const starting = !!app?.starting && !app.errors.length;
             if (starting) {
-                turn.evidence = { url: app!.address!, opens: 'still starting', drawn: 'no-browser', seq: turn.lastEditSeq };
+                turn.evidence = { url: app!.address!, opens: 'still starting', drawn: 'unchecked', seq: turn.lastEditSeq };
             } else if (app?.address && (!turn.evidence || turn.evidence.url !== app.address || turn.evidence.opens !== true)) {
                 const opens = await httpProbe(app.address);
-                turn.evidence = { url: app.address, opens, drawn: app.errors.length ? 'errors' : 'no-browser', detail: app.errors[0], seq: turn.lastEditSeq };
+                turn.evidence = { url: app.address, opens, drawn: app.errors.length ? 'errors' : 'unchecked', detail: app.errors[0], seq: turn.lastEditSeq };
             }
             gates.push(...evidenceGates(turn.evidence));
             if (starting && reason !== 'aborted' && reason !== 'error') {
@@ -1187,7 +1187,7 @@ export class AgentSession implements vscode.Disposable {
             return undefined;
         }
         const opens = await httpProbe(url);
-        const evidence: RunEvidence = { url, opens, drawn: 'no-browser', seq: turn.lastEditSeq };
+        const evidence: RunEvidence = { url, opens, drawn: 'unchecked', seq: turn.lastEditSeq };
         turn.evidence = evidence;
         if (opens !== true) {
             return undefined;

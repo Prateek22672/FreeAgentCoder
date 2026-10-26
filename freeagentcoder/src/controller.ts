@@ -2427,11 +2427,17 @@ export class Controller implements vscode.Disposable {
             usable.length > 0 &&
             (project.tests || ['build', 'test', 'lint', 'typecheck'].some((s) => project.scripts.includes(s)) || ['python', 'flutter', 'dotnet'].includes(project.stack ?? ''));
         const line = root && project && !project.empty ? await projectLine(root).catch(() => undefined) : undefined;
+        const items = welcomeSuggestions({ project, habits, now, fyx: this.fyxEnabled(), canTest, workspace: root });
+        // The last few chats, this project's first; the one offered as "Pick up" is not listed twice.
+        const pickUp = items.find((item) => item.action === 'openChat')?.chatId;
+        const here = root ? path.basename(root) : undefined;
+        const chats = (await this.history.list().catch(() => [])).filter((chat) => chat.id !== this.chatId && chat.id !== pickUp && chat.turns > 0);
         const settings: SettingsView = {
             welcome: {
                 heading: welcomeHeading(project, habits, root),
-                items: welcomeSuggestions({ project, habits, now, fyx: this.fyxEnabled(), canTest, workspace: root }),
+                items,
                 project: line,
+                recent: [...chats.filter((chat) => chat.workspace === here), ...chats.filter((chat) => chat.workspace !== here)].slice(0, 3),
             },
             mode: this.mode,
             model: this.model,

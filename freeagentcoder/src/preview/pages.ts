@@ -126,6 +126,13 @@ export function pageFeedback(file: string, report: PageReport, layout = false): 
         .join('\n');
 }
 
+/**
+ * The index.html of a Vite (or similar) app: its module script is source the dev server compiles. A real task checked
+ * a React client's index.html as a file five times, got "blank page" each time, and hunted a bug that was not there
+ * until it was stopped for repeating itself.
+ */
+const BUILT_BY_DEV_SERVER = /<script\b[^>]*\btype=["']module["'][^>]*\bsrc=["']\/?src\/[^"']+\.(?:t|j)sx?["']/i;
+
 /** The agent's own way to load a page and read its errors, mid-task. */
 export function checkPageTool(previews: PagePreviews): Tool<{ path?: string; url?: string; script?: string }> {
     return {
@@ -165,6 +172,11 @@ export function checkPageTool(previews: PagePreviews): Tool<{ path?: string; url
             }
             if ((await workspace.stat(file))?.type !== 'file') {
                 return toolError(`${shown} does not exist.`);
+            }
+            if (BUILT_BY_DEV_SERVER.test(await workspace.readFile(file))) {
+                return toolError(
+                    `${shown} is the page of an app its dev server builds (it loads its code from /src/), so opened as a file it is always blank, whatever the code says. Start the app's dev server (npm run dev, with background=true) if it is not running, and check its address with url instead, e.g. http://localhost:5173/.`,
+                );
             }
             return { run: async () => answer(shown, await previews.check(workspace.root, file, ctx.signal, script)) };
         },
