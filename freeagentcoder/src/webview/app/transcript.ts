@@ -4,6 +4,7 @@ import { RATING_REASONS, type ApprovalView, type AttachmentView, type DiffLineVi
 import { button, fileLink, h, handleContentClick, openSettingsEvent, send } from './dom';
 import { icon, type IconName } from './icons';
 import { renderMarkdown } from './markdown';
+import { PlanCard } from './plan';
 
 type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
 
@@ -104,6 +105,8 @@ export class Transcript {
         private readonly scroller: HTMLElement,
         readonly list: HTMLElement,
         private readonly onChange: () => void,
+        /** The current task's plan, for the bar that keeps it in sight; none when a task starts or the chat is cleared. */
+        private readonly onPlan: (plan: { todos: TodoView[]; head: HTMLElement } | undefined) => void = () => {},
     ) {
         scroller.addEventListener('scroll', () => {
             this.pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
@@ -122,6 +125,7 @@ export class Transcript {
         this.turns.clear();
         this.list.replaceChildren();
         this.pinned = true;
+        this.onPlan(undefined);
         this.onChange();
     }
 
@@ -140,6 +144,7 @@ export class Transcript {
             }
             case 'turnStart':
                 this.turn(message.turnId).start(message);
+                this.onPlan(undefined);
                 this.onChange();
                 this.scroll(true);
                 return;
@@ -178,7 +183,7 @@ export class Transcript {
                 this.turn(message.turnId).approvalResolved(message.id, message.allowed);
                 break;
             case 'todos':
-                this.turn(message.turnId).todos(message.todos);
+                this.onPlan({ todos: message.todos, head: this.turn(message.turnId).todos(message.todos).head });
                 break;
             case 'notice':
                 this.turn(message.turnId).notice(message.message, message.level);
@@ -433,7 +438,7 @@ class TurnView {
         this.setStatus('Thinking…');
     }
 
-    todos(todos: TodoView[]): void {
+    todos(todos: TodoView[]): PlanCard {
         this.progress.done = todos.filter((t) => t.status === 'completed').length;
         this.progress.total = todos.length;
         if (!this.plan) {
@@ -441,6 +446,7 @@ class TurnView {
             this.body.prepend(this.plan.el);
         }
         this.plan.update(todos);
+        return this.plan;
     }
 
     approval(approval: ApprovalView): void {
@@ -1005,40 +1011,6 @@ class CommandCard implements ToolView {
             this.screen.textContent = this.raw;
             this.screen.scrollTop = this.screen.scrollHeight;
         });
-    }
-}
-
-class PlanCard {
-    readonly el = h('div', { class: 'card plan' });
-    private readonly count = h('span', { class: 'plan-count' });
-    private readonly fill = h('div', { class: 'progress-fill' });
-    private readonly items = h('ol', { class: 'plan-items' });
-
-    constructor() {
-        this.el.append(
-            h('div', { class: 'card-head' }, icon('list'), h('span', { class: 'card-title', text: 'Plan' }), this.count),
-            h('div', { class: 'progress' }, this.fill),
-            this.items,
-        );
-    }
-
-    /** The plan as a live workflow: numbered steps joined by a line, the current one pulsing, and Done at the end. */
-    update(todos: TodoView[]): void {
-        const done = todos.filter((t) => t.status === 'completed').length;
-        this.count.textContent = `${done} of ${todos.length} done`;
-        this.fill.style.width = `${todos.length ? (done / todos.length) * 100 : 0}%`;
-        const finished = todos.length > 0 && done === todos.length;
-        this.items.replaceChildren(
-            ...todos.map((todo, i) =>
-                h(
-                    'li',
-                    { class: `todo ${todo.status}`, attrs: { 'aria-label': `Step ${i + 1}, ${todo.status.replace('_', ' ')}: ${todo.content}` } },
-                    h('span', { class: 'step-node' }, todo.status === 'completed' ? icon('check') : h('span', { text: String(i + 1) })),
-                    h('span', { class: 'todo-text', text: todo.content }),
-                ),
-            ),
-            h('li', { class: `todo step-end${finished ? ' completed' : ''}` }, h('span', { class: 'step-node' }, icon('check')), h('span', { class: 'todo-text', text: finished ? 'Done' : 'Done when every step is checked' })),
-        );
     }
 }
 

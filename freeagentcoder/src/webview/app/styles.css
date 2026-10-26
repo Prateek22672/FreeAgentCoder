@@ -109,6 +109,7 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .banner-more { color: var(--muted); white-space: nowrap; }
 
 /* Transcript */
+.chat-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .scroller { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 12px 6px; }
 .transcript { display: flex; flex-direction: column; gap: 20px; }
 
@@ -393,6 +394,21 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .step-end.completed .todo-text { color: var(--ok); font-weight: 600; text-decoration: none; }
 @keyframes step-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 7px transparent; } }
 @media (prefers-reduced-motion: reduce) { .todo.in_progress .step-node { animation: none; } }
+/* The plan in sight while the chat grows: a bar over the top of the chat once the plan card scrolls out of view. */
+.plan-bar { position: absolute; top: 6px; left: 10px; right: 10px; z-index: 5; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--vscode-editorWidget-background, var(--bg)); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28); }
+.plan-bar-head { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; padding: 6px 10px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.plan-bar-head:hover { background: var(--surface-2); }
+.plan-bar-head:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.plan-bar-head > .icon:first-child { flex: none; color: var(--accent); }
+.plan-bar.finished .plan-bar-head > .icon:first-child { color: var(--ok); }
+.plan-bar-label { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan-bar-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.plan-bar-head .caret { flex: none; color: var(--muted); }
+.plan-bar.open .plan-bar-head .caret { transform: rotate(180deg); }
+.plan-bar .progress { height: 2px; margin: 0; border-radius: 0; }
+.plan-bar-list { max-height: 50vh; overflow-y: auto; }
+.plan-bar-list .plan-items { padding: 10px 10px 0; }
+.plan-bar-foot { display: flex; justify-content: flex-end; padding: 0 10px 6px; }
 .todo.completed .todo-text { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
 .todo.in_progress .todo-text { font-weight: 600; }
 .plan.ended .spinner { border-top-color: var(--border); animation: none; }
