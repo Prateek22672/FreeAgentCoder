@@ -251,6 +251,10 @@ function bonusChip(): HTMLElement | null {
 
 function renderWelcome(): void {
     const needsKey = settings !== undefined && settings.usableKeys === 0;
+    // A task left paused is a chat to go back to: it leads the recent chats, above what to start next.
+    const items = settings?.welcome?.items ?? [];
+    const paused = items.filter((item) => item.action === 'openChat' && item.chatId);
+    const ideas = items.filter((item) => !paused.includes(item));
     fill(
         welcome,
         h('div', { class: 'welcome-mark' }, icon('mark')),
@@ -276,8 +280,9 @@ function renderWelcome(): void {
             : null,
         needsKey ? h('p', { class: 'welcome-note' }, icon('lock'), 'Keys stay on this device, encrypted in VS Code Secret Storage. ', crocsLink()) : null,
         needsKey ? freeKeysCard() : null,
-        hasWorkspace && settings?.welcome?.items.length
-            ? personalSuggestions(settings.welcome.heading, settings.welcome.items, needsKey)
+        hasWorkspace ? recentChats(paused, settings?.welcome?.recent ?? []) : null,
+        hasWorkspace && settings?.welcome && ideas.length
+            ? personalSuggestions(settings.welcome.heading, ideas, needsKey)
             : h(
                   'div',
                   { class: 'suggestions' },
@@ -294,7 +299,6 @@ function renderWelcome(): void {
                       return suggestion;
                   }),
               ),
-        hasWorkspace ? recentChats(settings?.welcome?.recent ?? []) : null,
         settings && settings.usableKeys > 0
             ? h(
                   'div',
@@ -345,9 +349,12 @@ function personalSuggestions(heading: string, items: WelcomeSuggestion[], needsK
     );
 }
 
-/** The last few chats, one click from the home screen, and the way to all of them. */
-function recentChats(chats: NonNullable<NonNullable<SettingsView['welcome']>['recent']>): HTMLElement | null {
-    if (!chats.length) {
+/**
+ * At the top of the home screen: a task left paused first, to pick up in one click, then the last few chats and the
+ * way to all of them. They sat below every suggestion, out of sight in a short panel.
+ */
+function recentChats(paused: WelcomeSuggestion[], chats: NonNullable<NonNullable<SettingsView['welcome']>['recent']>): HTMLElement | null {
+    if (!paused.length && !chats.length) {
         return null;
     }
     const all = button('All chats', 'link-button', () => openSettings('history'));
@@ -355,6 +362,18 @@ function recentChats(chats: NonNullable<NonNullable<SettingsView['welcome']>['re
         'div',
         { class: 'recent-chats' },
         h('div', { class: 'recent-head' }, h('span', { text: 'Recent chats' }), all),
+        ...paused.map((item) => {
+            const title = item.label.replace(/^Pick up:\s*/i, '');
+            const row = h(
+                'button',
+                { class: 'recent-chat paused', attrs: { type: 'button' }, title: item.why || title },
+                icon('history'),
+                h('span', { class: 'recent-title', text: title }),
+                h('span', { class: 'recent-pick', text: 'Pick up' }),
+            );
+            row.addEventListener('click', () => send({ type: 'openChat', id: item.chatId! }));
+            return row;
+        }),
         ...chats.map((chat) => {
             const row = h(
                 'button',
