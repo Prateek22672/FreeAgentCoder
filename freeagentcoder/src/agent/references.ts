@@ -1,4 +1,4 @@
-import { bestMatches, LOOKS, pickDirection, pickRecipe, readAsk } from '@agentic/core';
+import { bestMatches, FONT_LIBRARY, fontsFor, LOOKS, pickDirection, pickRecipe, readAsk } from '@agentic/core';
 import { BUILT_IN_DESIGNS, DOMAIN_BLUEPRINTS } from './domains';
 import { asksForSomethingNew } from './intent';
 import type { RemoteReference } from './remoteConfig';
@@ -136,7 +136,19 @@ function designFor(text: string, library: RemoteReference[]): Design[] {
     const ask = readAsk(text);
     const recipe = pickRecipe(ask);
     const direction = pickDirection(ask, recipe, text);
-    return [{ name: direction.name, points: direction.spec.split('\n'), fits: direction.fits, id: direction.id, recipe: recipe.id }];
+    const points = direction.spec.split('\n');
+    // The direction's own fonts or one of its alternatives, the same for this request every time. A portfolio keeps
+    // the own ones (the designed starter is measured for them), and so does a brief that names its fonts.
+    const fonts = recipe.id === 'portfolio' || namesItsFonts(text) ? undefined : fontsFor(direction.id, text);
+    if (fonts && points[0]?.startsWith('Fonts:')) {
+        points[0] = fonts;
+    }
+    return [{ name: direction.name, points, fits: direction.fits, id: direction.id, recipe: recipe.id }];
+}
+
+/** The brief chooses its own type: a family from the library named where fonts are discussed. */
+export function namesItsFonts(text: string): boolean {
+    return /\b(?:fonts?|typefaces?|typography)\b/i.test(text) && FONT_LIBRARY.some((family) => new RegExp(`\\b${family.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(text));
 }
 
 /**
@@ -233,6 +245,9 @@ export function referenceBlock(prompt: string, documentText = '', library: Remot
     }
     if (matched.designs.length && OWN_COLOURS.test(prompt)) {
         parts.push("The user gave their own colours: use exactly those. Take only layout, type, spacing and motion from the design below, never its palette.");
+    }
+    if (matched.designs.length && namesItsFonts(prompt)) {
+        parts.push('The user named their own fonts: use those, at the sizes and weights the design below gives its type.');
     }
     for (const design of matched.designs) {
         parts.push(

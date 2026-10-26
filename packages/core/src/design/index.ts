@@ -14,6 +14,7 @@ export { DIRECTIONS, directionById, type Direction } from './directions';
 export { RECIPES, recipeById, type Recipe } from './recipes';
 export { KIT_JSX, KIT_STATIC, KIT_TSX } from './kitFiles';
 export { LOOKS, lookFor, portfolioStarter, PORTFOLIO_NEXT, type Look } from './starters';
+export { FONT_LIBRARY, fontFamily, fontHas, fontHrefs, fontLinkTags, fontsFor, fontsLine, type FontFamily, type FontKind, type FontSource, type FontUse } from './fonts';
 
 /** What the pickers read: the playground's brief, or what the editor reads from a request. */
 export interface DesignAsk {

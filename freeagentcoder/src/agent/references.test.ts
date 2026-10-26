@@ -1,6 +1,6 @@
 import { directionById, recipeById } from '@agentic/core';
 import { describe, expect, it } from 'vitest';
-import { blueprintsFor, isSpec, referenceBlock, stackFits } from './references';
+import { blueprintsFor, isSpec, namesItsFonts, referenceBlock, stackFits } from './references';
 
 const SPEC = `ACXIOMCRM CRM Project Documentation. Functional Requirements: Validation, Security, Authorization, API, Reports.
 5. Validation Requirements. Client-side validation is required; server-side validation is mandatory.
@@ -99,6 +99,40 @@ describe('the downloaded library on a long brief', () => {
         expect(stackFits('build a CRM with roles and audit logging in Node', seed[0]!)).toBe(false);
         expect(stackFits('build a CRM with roles and audit logging in ASP.NET Core', seed[0]!)).toBe(true);
         expect(stackFits('build a CRM with roles and audit logging', { name: 'CRM with Express', tags: ['express', 'mongodb'] })).toBe(true);
+    });
+});
+
+describe('type for a site', () => {
+    const fontsOf = (block: string) => /Fonts: [^\n]*/.exec(block)?.[0] ?? '';
+
+    it('varies the fonts across sites in the same direction, and keeps them for the same request', () => {
+        const prompts = Array.from({ length: 24 }, (_, i) => `build a landing page for a calm architecture studio number ${i}`);
+        const lines = prompts.map((p) => fontsOf(referenceBlock(p)));
+        expect(new Set(lines).size).toBeGreaterThanOrEqual(3);
+        expect(fontsOf(referenceBlock(prompts[5]!))).toBe(lines[5]);
+        for (const line of lines) {
+            expect(line).toMatch(/^Fonts: /);
+        }
+    });
+
+    it("keeps a portfolio's own fonts, which its designed starter is made for", () => {
+        let checked = 0;
+        for (let i = 0; i < 12; i++) {
+            const block = referenceBlock(`craete a portfolio website for a photographer named Sam ${i}`);
+            const id = /direction "([a-z-]+)"/.exec(block)?.[1];
+            if (!id) {
+                continue;
+            }
+            checked++;
+            expect(fontsOf(block)).toBe(directionById(id)!.spec.split('\n')[0]);
+        }
+        expect(checked).toBeGreaterThan(6);
+    });
+
+    it('uses the fonts a brief names, and says so', () => {
+        const block = referenceBlock('build a landing page for my bakery, typography: Fraunces for headings and Manrope for text');
+        expect(block).toContain('The user named their own fonts: use those');
+        expect(namesItsFonts('build a blog where every author has a page')).toBe(false);
     });
 });
 
