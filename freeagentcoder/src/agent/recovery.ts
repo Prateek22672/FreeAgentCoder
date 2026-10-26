@@ -33,6 +33,12 @@ export function recoveryFor(message: string, attempt: number): { delayMs: number
     };
 }
 
+/** Every model failed only for limits (a daily limit, a rate limit, a busy spell), which end by themselves. */
+export function isLimitFailure(message: string): boolean {
+    const reasons = failureReasons(message);
+    return reasons.length > 0 && reasons.every((line) => isDailyLimit(line) || TEMPORARY.test(line));
+}
+
 /** A turn-ending error in plain language: what happened, what to do, and whether a key fixes it. */
 export function explainError(message: string): { title: string; hint: string; action?: 'openKeys' } {
     const reasons = failureReasons(message);

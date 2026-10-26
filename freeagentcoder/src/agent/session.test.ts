@@ -2,7 +2,7 @@ import { unlinkSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { ModelRouter } from '@agentic/core';
+import { ModelRouter, type PermissionMode } from '@agentic/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { call, calls, say, ScriptedProvider, type Step } from '../../../packages/core/test/helpers';
 import { findBrowser } from '../preview/checkPage';
@@ -30,14 +30,20 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true });
 });
 
-function start(script: Step[], options: { tokenLimit?: number; request?: string } = {}) {
+function start(
+    script: Step[],
+    options: { tokenLimit?: number; request?: string; mode?: PermissionMode; onItsOwn?: TurnPlan['onItsOwn']; onPost?: (message: ToWebview, session: AgentSession) => void } = {},
+) {
     const posted: ToWebview[] = [];
     const provider = new ScriptedProvider(script);
-    const session = new AgentSession({
+    const session: AgentSession = new AgentSession({
         router: new ModelRouter([{ provider, model: 'fake', contextWindow: 200_000 }]),
         diffs: { set: () => undefined, clear: () => undefined } as never,
-        post: (message) => posted.push(message),
-        mode: () => 'auto',
+        post: (message) => {
+            posted.push(message);
+            options.onPost?.(message, session);
+        },
+        mode: () => options.mode ?? 'auto',
         log: () => undefined,
         features: () => ({ autoRecovery: false }),
         taskTokenLimit: () => options.tokenLimit ?? 0,
@@ -56,6 +62,7 @@ function start(script: Step[], options: { tokenLimit?: number; request?: string 
         correction: false,
         attachments: [],
         lessons: 0,
+        onItsOwn: options.onItsOwn,
     };
     const notices = () => posted.filter((m): m is Extract<ToWebview, { type: 'notice' }> => m.type === 'notice').map((m) => m.message);
     const end = () => posted.find((m): m is Extract<ToWebview, { type: 'turnEnd' }> => m.type === 'turnEnd');
@@ -91,6 +98,62 @@ describe('a real person\'s site', () => {
         expect(task.provider.remaining).toBe(0);
         expect(task.end()).toMatchObject({ reason: 'completed' });
     }, 120_000);
+});
+
+describe('carrying on by itself', () => {
+    const of = <T extends ToWebview['type']>(posted: ToWebview[], type: T) => posted.filter((m): m is Extract<ToWebview, { type: T }> => m.type === type);
+
+    it('gives the routine OKs itself and still asks before anything risky', async () => {
+        const task = start(
+            [
+                calls([
+                    ['write_file', { path: 'notes.md', content: '# Notes\n' }],
+                    ['run_command', { command: 'git push --force origin main' }],
+                ]),
+                say('Notes written; I left the push to you.'),
+            ],
+            {
+                mode: 'ask',
+                onItsOwn: 'on',
+                request: 'write some notes',
+                onPost: (message, session) => {
+                    if (message.type === 'approval') {
+                        session.resolveApproval(message.approval.id, { allow: false, feedback: 'not now' });
+                    }
+                },
+            },
+        );
+        await task.run();
+
+        expect(of(task.posted, 'autonomy')).toMatchObject([{ on: true }]);
+        expect(of(task.posted, 'autoApproved').map((m) => m.label).join(' ')).toContain('notes.md');
+        // The push still waited for the user, who said no.
+        const asked = of(task.posted, 'approval');
+        expect(asked).toHaveLength(1);
+        expect(asked[0]!.approval).toMatchObject({ dangerous: true, command: 'git push --force origin main' });
+        expect(await readFile(path.join(root, 'notes.md'), 'utf8')).toBe('# Notes\n');
+    });
+
+    it('only offers when the user has not said, and asks as usual until they agree', async () => {
+        const task = start([call('write_file', { path: 'a.md', content: 'a' }), call('write_file', { path: 'b.md', content: 'b' }), say('Both written.')], {
+            mode: 'ask',
+            onItsOwn: 'ask',
+            request: 'write two notes',
+            onPost: (message, session) => {
+                if (message.type === 'approval') {
+                    // The first OK comes from the user, who then says yes to carrying on alone.
+                    session.resolveApproval(message.approval.id, { allow: true });
+                    session.setOnItsOwn(true);
+                }
+            },
+        });
+        await task.run();
+
+        expect(of(task.posted, 'autonomyOffer')).toHaveLength(1);
+        expect(of(task.posted, 'approval')).toHaveLength(1);
+        expect(of(task.posted, 'autoApproved')).toHaveLength(1);
+        expect(task.session.onItsOwn).toBe(false);
+    });
 });
 
 describe('a task through the session', async () => {

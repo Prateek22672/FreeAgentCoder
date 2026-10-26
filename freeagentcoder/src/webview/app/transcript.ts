@@ -81,6 +81,60 @@ function activeText(label: string): string {
     return VERBS[first] ? `${VERBS[first]} ${rest.join(' ')}…` : `${label}…`;
 }
 
+const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+/** "in 4 min", "in 1 h 20 min", "in a moment". */
+function inTime(ms: number): string {
+    const minutes = Math.round(ms / 60_000);
+    if (minutes < 1) {
+        return 'in a moment';
+    }
+    return minutes < 60 ? `in ${minutes} min` : `in ${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+}
+
+/** How a Continue the task meant to send itself ended: sent, called off with Don't, or overtaken by the user writing. */
+type ResumeEnd = 'resumed' | 'cancelled' | 'overtaken';
+
+/** The request a Continue sends, whether the user pressed it or the task sent it itself. */
+const CONTINUE = /^continue(?: where you left off)?[.!]?$/i;
+
+/**
+ * The Continue the task will send by itself: when, and why then, counting down, with Continue now and Don't. It turns
+ * into one quiet line when the task picks up again or the user calls it off, and goes away when the user writes
+ * something else instead.
+ */
+function resumeCard(at: number, why: string): { el: HTMLElement; settle: (how: ResumeEnd) => void } {
+    const text = h('span', { class: 'resume-text' });
+    const show = () => {
+        text.textContent = `I'll pick this up again on my own at ${clock(at)} (${inTime(at - Date.now())}): ${why}.`;
+    };
+    show();
+    const ticker = window.setInterval(show, 30_000);
+    const actions = h(
+        'div',
+        { class: 'resume-actions' },
+        button('Continue now', 'primary small', () => send({ type: 'resume', now: true }), 'refresh'),
+        button("Don't", 'secondary small', () => send({ type: 'resume', now: false })),
+    );
+    const el = h('div', { class: 'card resume' }, h('div', { class: 'resume-line' }, icon('history'), text), actions);
+    return {
+        el,
+        settle: (how) => {
+            window.clearInterval(ticker);
+            if (how === 'overtaken') {
+                el.remove();
+                return;
+            }
+            actions.remove();
+            el.classList.add('settled');
+            text.textContent = how === 'resumed' ? `Picked up again at ${clock(Date.now())}.` : 'Not picking it up on my own.';
+            if (how === 'cancelled') {
+                text.after(button('Continue', 'link small', () => send({ type: 'continue' })));
+            }
+        },
+    };
+}
+
 /** Notices about how a task is run rather than what it found: folded into one line (the request as understood stays out). */
 const SETUP_NOTICE = /^(?:Method: |Estimate: |Following the proven structure for: |Working from the requirements: )/;
 
@@ -122,6 +176,13 @@ function attachmentList(items: AttachmentView[]): HTMLElement {
 export class Transcript {
     private readonly turns = new Map<string, TurnView>();
     private pinned = true;
+    /** A Continue the task will send by itself, shown with its time until it happens or is called off. */
+    private resume?: { el: HTMLElement; settle: (how: ResumeEnd) => void };
+
+    private settleResume(how: ResumeEnd): void {
+        this.resume?.settle(how);
+        this.resume = undefined;
+    }
 
     constructor(
         private readonly scroller: HTMLElement,
@@ -165,10 +226,33 @@ export class Transcript {
                 return;
             }
             case 'turnStart':
+                this.settleResume(CONTINUE.test(message.prompt.trim()) ? 'resumed' : 'overtaken');
                 this.turn(message.turnId).start(message);
                 this.onPlan(undefined);
                 this.onChange();
                 this.scroll(true);
+                return;
+            case 'autonomyOffer':
+                this.turn(message.turnId).offerOnItsOwn();
+                break;
+            case 'autonomy':
+                this.turn(message.turnId).onItsOwn(message.on);
+                return;
+            case 'autoApproved':
+                // The step itself shows in the chat right after, so the chip only counts them: no second row for each.
+                this.turn(message.turnId).allowedAlone(message.label);
+                return;
+            case 'resumeAt': {
+                this.settleResume('overtaken');
+                this.resume = resumeCard(message.at, message.why);
+                const turn = this.turn(message.turnId);
+                turn.waitingToResume();
+                turn.append(this.resume.el);
+                this.scroll(true);
+                return;
+            }
+            case 'resumeCancelled':
+                this.settleResume('cancelled');
                 return;
             case 'model':
                 this.turn(message.turnId).model(message);
@@ -275,6 +359,11 @@ class TurnView {
     private readonly header = h('div', { class: 'agent-header' });
     private readonly body = h('div', { class: 'agent-body' });
     private readonly modelChip = h('span', { class: 'chip', hidden: true });
+    private readonly ownText = h('span', { text: 'On my own' });
+    private readonly ownChip = h('button', { class: 'chip own', hidden: true, attrs: { type: 'button' } }, icon('bolt'), this.ownText);
+    /** The routine steps this task allowed by itself, for the chip. */
+    private readonly allowed: string[] = [];
+    private offer?: HTMLElement;
     private startedAt = Date.now();
     private plan?: PlanCard;
     private text?: { el: HTMLElement; raw: string; timer?: number };
@@ -290,8 +379,86 @@ class TurnView {
     private undoButton?: HTMLButtonElement;
 
     constructor(readonly id: string) {
-        this.header.append(icon('mark', 'brand-mark'), h('span', { class: 'agent-name', text: 'FreeAgentCoder' }), this.modelChip);
+        // Asking again means for later long tasks too, so it also clears "Always for long tasks".
+        this.ownChip.addEventListener('click', () => send({ type: 'setAutonomy', on: false, always: false }));
+        this.header.append(icon('mark', 'brand-mark'), h('span', { class: 'agent-name', text: 'FreeAgentCoder' }), this.modelChip, this.ownChip);
         this.root.append(h('div', { class: 'agent' }, this.header, this.body));
+    }
+
+    /** Asks once, at the start of a long task, whether it may carry on by itself while the user is away. */
+    offerOnItsOwn(): void {
+        const answer = (on: boolean, always?: boolean) => {
+            send({ type: 'setAutonomy', on, always });
+            this.settleOffer(on);
+        };
+        this.offer = h(
+            'div',
+            { class: 'card offer' },
+            h('p', { class: 'offer-text', text: "Want me to keep going on my own if you step away? I'll give the routine OKs myself, and anything risky still waits for you." }),
+            h(
+                'div',
+                { class: 'offer-actions' },
+                button('Yes, keep going', 'primary small', () => answer(true), 'check'),
+                button('No, ask me', 'secondary small', () => answer(false)),
+                button('Always for long tasks', 'link small', () => answer(true, true)),
+            ),
+        );
+        this.append(this.offer);
+    }
+
+    private settleOffer(on: boolean): void {
+        if (!this.offer) {
+            return;
+        }
+        this.offer.classList.add('settled');
+        this.offer.replaceChildren(
+            h(
+                'div',
+                { class: `approval-done${on ? ' allowed' : ''}` },
+                icon(on ? 'check' : 'info'),
+                on ? 'Carrying on by myself. Anything risky still waits for you.' : "I'll ask before each step that needs an OK.",
+            ),
+        );
+        this.offer = undefined;
+    }
+
+    /** Whether this task carries on by itself: a chip in its header, which asks again when clicked. */
+    onItsOwn(on: boolean): void {
+        this.ownChip.hidden = !on;
+        if (on) {
+            this.settleOffer(true);
+        }
+        this.showAllowed();
+    }
+
+    /** A routine step the task allowed by itself: counted on the chip, and named in its tooltip. */
+    allowedAlone(label: string): void {
+        this.allowed.push(label);
+        this.ownChip.hidden = false;
+        this.showAllowed();
+    }
+
+    private showAllowed(): void {
+        const count = this.allowed.length;
+        this.ownText.textContent = count ? `On my own · ${count} allowed` : 'On my own';
+        const recent = this.allowed.slice(-8).map((label) => `• ${label}`);
+        this.ownChip.title = [
+            'Carrying on by itself: routine steps are allowed without asking, and anything risky still waits for you.',
+            ...(count ? [`\nAllowed by itself${count > recent.length ? ` (last ${recent.length} of ${count})` : ''}:`, ...recent] : []),
+            '\nClick to have it ask again.',
+        ].join('\n');
+    }
+
+    /** It will pick itself up again: a stop for limits that end by themselves reads as a pause, not a failure. */
+    waitingToResume(): void {
+        // The card that says when owns Continue now (and keeps a Continue if called off): no second button here.
+        this.footer?.querySelector('.btn.continue')?.remove();
+        const line = this.footer?.querySelector('.turn-end-line');
+        if (!this.footer?.classList.contains('bad') || !line) {
+            return;
+        }
+        this.footer.classList.replace('bad', 'warn');
+        line.replaceChildren(icon('history'), h('strong', { text: 'Paused for key limits' }), ...line.querySelectorAll('.muted'));
     }
 
     start(message: Msg<'turnStart'>): void {
@@ -739,7 +906,7 @@ class TurnView {
             actions.append(this.undoButton);
         }
         if (message.reason === 'max_steps' || message.reason === 'budget') {
-            actions.append(button('Continue', 'primary small', () => send({ type: 'continue' })));
+            actions.append(button('Continue', 'primary small continue', () => send({ type: 'continue' })));
         }
         if (message.reason === 'completed' || message.reason === 'max_steps' || message.reason === 'budget') {
             actions.append(

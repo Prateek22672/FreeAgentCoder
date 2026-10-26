@@ -485,6 +485,15 @@ export type ToWebview =
       }
     | { type: 'approval'; turnId: string; approval: ApprovalView }
     | { type: 'approvalResolved'; turnId: string; id: string; allowed: boolean }
+    /** A long task asks whether it may carry on by itself, approving routine steps, while the user is away. */
+    | { type: 'autonomyOffer'; turnId: string }
+    /** Whether the task carries on by itself. */
+    | { type: 'autonomy'; turnId: string; on: boolean }
+    /** A routine step the task allowed by itself while carrying on alone. */
+    | { type: 'autoApproved'; turnId: string; label: string }
+    /** The task will continue by itself at this time: its keys' limits reset, or it paused while carrying on alone. */
+    | { type: 'resumeAt'; turnId: string; at: number; why: string }
+    | { type: 'resumeCancelled'; turnId: string }
     | { type: 'todos'; turnId: string; todos: TodoView[] }
     | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn' }
     | {
@@ -558,6 +567,9 @@ export type FromWebview =
     | { type: 'stopServer'; pid: number }
     | { type: 'refreshServers' }
     | { type: 'approve'; id: string; allow: boolean; remember?: boolean; feedback?: string }
+    /** Carry on by itself (or not) for this task; `always` makes it the answer for every long task. */
+    | { type: 'setAutonomy'; on: boolean; always?: boolean }
+    | { type: 'resume'; now: boolean }
     | { type: 'setMode'; mode: PermissionMode }
     | { type: 'setModel'; model: string }
     | { type: 'setFyx'; enabled: boolean }

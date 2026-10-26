@@ -205,6 +205,12 @@
           "scope": "application",
           "markdownDescription": "When VS Code is not the window in front, a notification from your system says when a task needs your OK (with **Allow** and **Deny** in VS Code too), and when a task of a minute or more finishes, pauses for **Continue** or stops."
         },
+        "freeagentcoder.autoResume": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "When every key has hit its limit, the task picks up again by itself about 15 seconds after the first key is free (the time is shown in the chat, with **Continue now** and **Don't**). A task you let carry on by itself that pauses at its token limit while making progress goes on once more."
+        },
         "freeagentcoder.openPreview": {
           "type": "boolean",
           "default": true,

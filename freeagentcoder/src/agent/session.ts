@@ -58,6 +58,11 @@ export interface TurnPlan {
     /** The user pinned a specific model, so no tier was chosen. */
     pinned: boolean;
     notes: string[];
+    /**
+     * Carrying on by itself: 'ask' offers it (a long task), 'on' starts with it (the user said yes for this task, or
+     * for every long task).
+     */
+    onItsOwn?: 'ask' | 'on';
     /** What the agent receives: the request, plus the task brief, lessons and relevant files when they apply. */
     agentPrompt: string;
     playbooks: Playbook[];
@@ -127,6 +132,8 @@ interface ActiveTurn {
     release: boolean;
     stopRequested: boolean;
     deep: boolean;
+    /** The user let the task carry on by itself: routine approvals are given without asking. */
+    onItsOwn?: boolean;
     checks: ProjectCheck[];
     /** Order of edits and command runs, so a check can be matched to the edit before it. */
     seq: number;
@@ -244,6 +251,23 @@ export class AgentSession implements vscode.Disposable {
 
     get turnId(): string | undefined {
         return this.turn?.id;
+    }
+
+    /** Whether the running task carries on by itself, giving routine approvals without asking. */
+    get onItsOwn(): boolean {
+        return !!this.turn?.onItsOwn;
+    }
+
+    /**
+     * Lets the running task carry on by itself, or stops it doing so. It then allows the routine steps it would have
+     * asked about; anything risky (a dangerous command, a file outside the project) still waits for the user.
+     */
+    setOnItsOwn(on: boolean): void {
+        if (!this.turn) {
+            return;
+        }
+        this.turn.onItsOwn = on;
+        this.options.post({ type: 'autonomy', turnId: this.turn.id, on });
     }
 
     /** Whether this chat already has earlier work the user could be correcting. */
@@ -445,6 +469,11 @@ export class AgentSession implements vscode.Disposable {
         }
         for (const note of plan.notes) {
             this.options.post({ type: 'notice', turnId: turn.id, message: note, level: 'info' });
+        }
+        if (plan.onItsOwn === 'on') {
+            this.setOnItsOwn(true);
+        } else if (plan.onItsOwn === 'ask') {
+            this.options.post({ type: 'autonomyOffer', turnId: turn.id });
         }
 
         let reason: TurnEndReason = 'error';
@@ -1291,6 +1320,11 @@ export class AgentSession implements vscode.Disposable {
             dangerous: !!(request.command && dangerousReason(request.command)),
             preview: request.preview ? this.displayView(request.preview) : undefined,
         };
+        // Carrying on alone: a routine step is allowed at once, and shown, so the user sees everything it did.
+        if (this.turn?.onItsOwn && !approval.dangerous && !approval.outsideProject) {
+            this.options.post({ type: 'autoApproved', turnId, label: request.label });
+            return Promise.resolve({ allow: true });
+        }
         return new Promise((resolve) => {
             this.approvals.set(id, (decision) => {
                 this.approvals.delete(id);

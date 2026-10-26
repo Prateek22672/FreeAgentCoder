@@ -440,6 +440,21 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .approval-done { display: flex; align-items: center; gap: 6px; padding: 5px 10px; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .approval-done.allowed .icon { color: var(--ok); }
 .approval-done.denied .icon { color: var(--bad); }
+/* Carrying on by itself: the question at the start of a long task, its chip, and the Continue it will send itself. */
+.card.offer, .card.resume { padding: 9px 11px 10px; border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 6%, var(--surface-2)); }
+.card.offer.settled, .card.resume.settled { padding: 0; border-color: var(--border-soft); background: transparent; }
+.offer-text { margin: 0 0 8px; font-size: 12.5px; line-height: 1.5; }
+.offer-actions, .resume-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.resume-line { display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px; line-height: 1.5; }
+.resume-line > .icon { flex: none; margin-top: 2px; color: var(--accent); }
+.card.resume .resume-actions { margin-top: 8px; padding-left: 21px; }
+.card.resume.settled .resume-line { padding: 5px 10px; color: var(--muted); font-size: 12px; }
+.card.resume.settled .resume-line > .icon { color: var(--muted); }
+.card.offer.settled .approval-done { white-space: normal; }
+.card.resume.settled .btn.link { min-height: 0; padding: 0; font-size: 12px; line-height: inherit; }
+.chip.own { gap: 4px; font-family: inherit; line-height: inherit; border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--fg); cursor: pointer; }
+.chip.own .icon { width: 11px; height: 11px; color: var(--accent); }
+.chip.own:hover { background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); }
 
 .notice { display: flex; align-items: flex-start; gap: 6px; color: var(--muted); font-size: 12px; }
 .notice .icon { width: 14px; height: 14px; margin-top: 2px; }

@@ -37,6 +37,7 @@ import { detectChecks, structureMap, type ProjectCheck } from './agent/projectCh
 import { detectStack } from './agent/projectSnapshot';
 import { structureBlock, TEST_PROMPT, testBrief, testPlaybook } from './agent/testing';
 import { AgentSession, type SessionLogEntry, type TurnPlan } from './agent/session';
+import { isLimitFailure } from './agent/recovery';
 import { PDF_READER_MODEL, PDF_READER_MODELS, planVisionRoute } from './agent/visionRoute';
 import { attachmentViews, prepareAttachments, type AttachmentReaders } from './attachments/prepare';
 import { readImagesLocally } from './attachments/ocr';
@@ -62,6 +63,13 @@ import { besideChat } from './webview/columns';
 import { BUILT_AT } from './build';
 
 const MODE_KEY = 'freeagentcoder.mode';
+const ALLOW_REST = 'Allow all for this task';
+/** "Always": every long task carries on by itself without asking first. */
+const KEEP_GOING = 'freeagentcoder.keepGoing';
+/** Continues a task may send itself after its keys' limits reset, before it waits for the user. */
+const MAX_LIMIT_RESUMES = 6;
+/** How long after a key's reset the task picks up again (the reset is often a few seconds late). */
+const AFTER_RESET_MS = 15_000;
 /** The person's finished tasks: kind and how long each took, for the estimate a new task starts with. On this computer only. */
 const TASK_TIMES = 'freeagentcoder.taskTimes';
 const MODEL_KEY = 'freeagentcoder.model';
@@ -191,6 +199,16 @@ export class Controller implements vscode.Disposable {
     private taskClock?: { kind: string; ms: number; budgetMs?: number };
     /** While a release check runs in this window: the questions the agent stopped to ask, each answered no. */
     private release?: { approvals: string[] };
+    /** The user let the current task carry on by itself; it stays so over its Continues. */
+    private carryOn = false;
+    /** Continues the task started by itself since the user last wrote: after limits reset, and after a pause. */
+    private selfResumes = { limits: 0, budget: 0 };
+    /** A Continue the task will send by itself, at a time shown in the chat. */
+    private resume?: { turnId: string; timer: ReturnType<typeof setTimeout> };
+    /** Set while the task sends its own Continue, so that is not taken for the user writing. */
+    private resuming = false;
+    /** The last error a task ended with, to tell limits (which end by themselves) from the rest. */
+    private lastError?: { turnId: string; details: string };
     /** Set while Fyx is doing a task, so it is counted as Fyx's and not as a model's. */
     private fyxTurn?: { kind: string; saved: number; prompt: string; learned: boolean };
     /** The request and the commands the agent ran this turn, so Fyx can learn one-command chores. */
@@ -391,10 +409,26 @@ export class Controller implements vscode.Disposable {
             case 'stop':
                 this.session.stop();
                 return;
+            case 'setAutonomy':
+                this.carryOn = message.on;
+                this.session.setOnItsOwn(message.on);
+                if (message.always !== undefined) {
+                    await this.context.globalState.update(KEEP_GOING, message.always ? 'always' : undefined);
+                }
+                return;
+            case 'resume':
+                if (message.now && this.resume && !this.session.running) {
+                    this.fireResume();
+                } else {
+                    this.cancelResume(true);
+                }
+                return;
             case 'newChat':
                 if (this.session.running) {
                     this.session.stop();
                 }
+                this.cancelResume(false);
+                this.carryOn = false;
                 await this.saveChat();
                 await this.session.newChat();
                 this.transcript = [];
@@ -638,6 +672,11 @@ export class Controller implements vscode.Disposable {
             this.toast('FreeAgentCoder is still working. Stop the current task or wait for it to finish.', 'error');
             return;
         }
+        // The user writing takes over from a Continue the task meant to send itself (the chat drops its card).
+        if (!this.resuming) {
+            this.cancelResume(false);
+            this.selfResumes = { limits: 0, budget: 0 };
+        }
         const folder = vscode.workspace.workspaceFolders?.[0];
         if (!folder) {
             this.post({
@@ -815,6 +854,7 @@ export class Controller implements vscode.Disposable {
             tier,
         };
         // How long it will take, from this person's own tasks of the kind once there are three, so they can plan around it.
+        let long = false;
         if (!isFollowUp(prompt) && !general && !test) {
             const kind = estimateKind(this.turnShape.kind, prompt);
             const past = this.context.globalState.get<PastTask[]>(TASK_TIMES, []);
@@ -823,6 +863,19 @@ export class Controller implements vscode.Disposable {
             const note = estimateNote(kind, past, Date.now(), this.notifyWhenAway());
             if (note) {
                 notes.push(note);
+            }
+            long = !!expected && expected.high >= 5;
+        }
+        // Carrying on by itself: offered at the start of a long task, kept over its Continues, and given at once to
+        // someone who chose it for every long task. In Auto mode routine steps need no OK anyway.
+        let onItsOwn: 'ask' | 'on' | undefined;
+        if (isFollowUp(prompt) && this.carryOn) {
+            onItsOwn = 'on';
+        } else if (!isFollowUp(prompt)) {
+            this.carryOn = false;
+            if (long && !test && this.mode !== 'auto') {
+                this.carryOn = this.context.globalState.get<string>(KEEP_GOING) === 'always';
+                onItsOwn = this.carryOn ? 'on' : 'ask';
             }
         }
         if (!test && firstDeep && structure) {
@@ -973,6 +1026,7 @@ export class Controller implements vscode.Disposable {
             tierReason: reason,
             pinned: !!selected,
             notes,
+            onItsOwn,
             agentPrompt,
             playbooks,
             release,
@@ -1295,6 +1349,85 @@ export class Controller implements vscode.Disposable {
         return [...tools, ...(this.mcp.known.some((server) => !server.problem) ? ['use_mcp'] : []), ...(this.skills.length ? ['use_skill'] : [])];
     }
 
+    /**
+     * After a task ends: when every key was out (limits that end by themselves), it picks up again by itself 15 seconds
+     * after the first key is free, with the time shown in the chat; and a task the user let carry on by itself that
+     * paused at its token limit while making progress goes on once more. A person who stepped away came back to a
+     * task that had stopped an hour earlier for limits that had long since reset.
+     */
+    private pickUpLater(message: ToWebview): void {
+        if (message.type === 'error' && message.turnId) {
+            this.lastError = { turnId: message.turnId, details: message.details ?? message.message };
+            return;
+        }
+        if (message.type !== 'turnEnd' || !vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('autoResume', true)) {
+            return;
+        }
+        const turnId = message.turnId;
+        if (message.reason === 'error' && this.lastError?.turnId === turnId && isLimitFailure(this.lastError.details) && this.selfResumes.limits < MAX_LIMIT_RESUMES) {
+            void this.nextKeyReady().then((ready) => {
+                if (ready && !this.session.running && !this.resume) {
+                    this.selfResumes.limits++;
+                    this.scheduleResume(turnId, ready.at + AFTER_RESET_MS, ready.why);
+                }
+            });
+        } else if (message.reason === 'budget' && this.carryOn && message.files.length > 0 && this.selfResumes.budget < 1) {
+            this.selfResumes.budget++;
+            this.scheduleResume(turnId, Date.now() + AFTER_RESET_MS, 'you asked me to keep going, and it was making progress');
+        }
+    }
+
+    /** When a key should answer again: the earliest end of a daily limit or a cooldown, and whose. */
+    private async nextKeyReady(now = Date.now()): Promise<{ at: number; why: string } | undefined> {
+        const keys = (await this.routableKeys()).filter((key) => key.provider !== TRIAL_PROVIDER);
+        const waits = keys.map((key) => ({ key, until: Math.max(this.usage.exhaustedUntil(key.id) ?? 0, this.usage.cooldownUntil(key.id) ?? 0) }));
+        if (!waits.length) {
+            return undefined;
+        }
+        const first = waits.reduce((a, b) => (b.until < a.until ? b : a));
+        if (first.until <= now) {
+            // None is held back: they were busy, not spent. Try again in a couple of minutes.
+            return { at: now + 2 * 60_000, why: 'your keys were busy; they should be free again by then' };
+        }
+        return { at: Math.min(first.until, now + 24 * 3_600_000), why: `${providerLabel(first.key.provider)} · ${first.key.label} is free again` };
+    }
+
+    private scheduleResume(turnId: string, at: number, why: string): void {
+        this.cancelResume(false);
+        const chat = this.chatId;
+        const timer = setTimeout(() => {
+            if (this.resume?.timer === timer && this.chatId === chat) {
+                this.fireResume();
+            }
+        }, Math.max(1_000, at - Date.now()));
+        this.resume = { turnId, timer };
+        this.post({ type: 'resumeAt', turnId, at, why });
+    }
+
+    /** The task sends its own Continue, as the user's button would. */
+    private fireResume(): void {
+        if (!this.resume || this.session.running) {
+            return;
+        }
+        clearTimeout(this.resume.timer);
+        this.resume = undefined;
+        this.resuming = true;
+        void this.send(CONTINUE_PROMPT, [], false).finally(() => {
+            this.resuming = false;
+        });
+    }
+
+    private cancelResume(tell: boolean): void {
+        if (!this.resume) {
+            return;
+        }
+        clearTimeout(this.resume.timer);
+        if (tell) {
+            this.post({ type: 'resumeCancelled', turnId: this.resume.turnId });
+        }
+        this.resume = undefined;
+    }
+
     private notifyWhenAway(): boolean {
         return vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('notifyWhenAway', true);
     }
@@ -1309,11 +1442,17 @@ export class Controller implements vscode.Disposable {
             return;
         }
         if (message.type === 'approval') {
-            const { id, label } = message.approval;
+            const { id, label, dangerous } = message.approval;
             notifySystem('FreeAgentCoder is waiting for your OK', label);
-            void vscode.window.showWarningMessage(`FreeAgentCoder is waiting for your OK: ${label}`, 'Allow', 'Deny').then((choice) => {
+            // From another window, one answer can cover the rest of the task's routine steps too (never a risky one).
+            const choices = dangerous ? ['Allow', 'Deny'] : ['Allow', ALLOW_REST, 'Deny'];
+            void vscode.window.showWarningMessage(`FreeAgentCoder is waiting for your OK: ${label}`, ...choices).then((choice) => {
+                if (choice === ALLOW_REST) {
+                    this.carryOn = true;
+                    this.session.setOnItsOwn(true);
+                }
                 if (choice) {
-                    this.session.resolveApproval(id, choice === 'Allow' ? { allow: true } : { allow: false, feedback: 'The user said no.' });
+                    this.session.resolveApproval(id, choice === 'Deny' ? { allow: false, feedback: 'The user said no.' } : { allow: true });
                 }
             });
             return;
@@ -2014,6 +2153,9 @@ export class Controller implements vscode.Disposable {
             this.sink?.post({ type: 'focusInput' });
             return;
         }
+        // Another chat: what this one was going to do by itself stops here.
+        this.cancelResume(false);
+        this.carryOn = false;
         const record = await this.history.load(id);
         if (!record) {
             this.toast("That chat couldn't be found. It may have been deleted.", 'error');
@@ -2697,6 +2839,9 @@ export class Controller implements vscode.Disposable {
         this.lab?.capture(message, { requests: this.turnRequests, fyx: !!this.fyxTurn });
         if (!this.release && (message.type === 'approval' || message.type === 'turnEnd')) {
             this.callWhenAway(message);
+        }
+        if (!this.release && (message.type === 'error' || message.type === 'turnEnd')) {
+            this.pickUpLater(message);
         }
         if (message.type === 'approval' && !this.release) {
             this.waiting.text = '$(bell-dot) FreeAgentCoder is waiting for your OK';
