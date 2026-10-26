@@ -797,7 +797,14 @@ export class Controller implements vscode.Disposable {
         // On Auto, the admin can point a kind of work at a model; it is tried first, and the rest still follow.
         const preferred = !selected && specialist ? this.remoteConfig.current[specialist.id]?.model : undefined;
         const preferredProvider = preferred ? parseModelChoice(preferred)?.provider : undefined;
-        const route = planRoute(keys, preferred && keys.some((k) => k.provider === preferredProvider) ? preferred : this.model, tier, load, this.remoteConfig.fleet.order);
+        const route = planRoute(
+            keys,
+            preferred && keys.some((k) => k.provider === preferredProvider) ? preferred : this.model,
+            tier,
+            load,
+            this.remoteConfig.fleet.order,
+            this.usage.slowProviders(),
+        );
         if (selected && route.steps[0]?.provider !== selected.provider) {
             this.post({
                 type: 'error',
@@ -1102,7 +1109,7 @@ export class Controller implements vscode.Disposable {
         if (isSmallTalk(prompt) || isFollowUp(prompt) || (!this.session.hasHistory && !attachments.length && isGeneralQuestion(prompt))) {
             return undefined;
         }
-        const route = planRoute(keys, AUTO_MODEL, 'fast', (id) => this.usage.today(id).requests, { fast: ['groq', 'nvidia'] });
+        const route = planRoute(keys, AUTO_MODEL, 'fast', (id) => this.usage.today(id).requests, { fast: ['groq', 'nvidia'] }, this.usage.slowProviders());
         const entries = this.chain.build(route.steps);
         if (!entries.length) {
             return undefined;
@@ -1985,6 +1992,9 @@ export class Controller implements vscode.Disposable {
         const error = result.error;
         const detail = error ? `${error.kind.replace(/_/g, ' ')}: ${error.message.replace(/^\w+:\s*/, '').slice(0, 200)}` : undefined;
         this.usage.recordCall(key.id, result.model, { ok: result.ok, latencyMs: result.latencyMs, error: detail });
+        if (result.ok) {
+            this.usage.recordSpeed(key.provider, { ms: result.latencyMs, inputTokens: result.usage?.inputTokens ?? 0 });
+        }
         if (!error || !detail) {
             return;
         }

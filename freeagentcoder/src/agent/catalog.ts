@@ -1,6 +1,7 @@
 import { PRESETS } from '@agentic/core';
 import { AUTO_MODEL, type ProviderView, type Tier } from '../shared/protocol';
 import { getKeyUrl } from '../shared/site';
+import { quickFirst } from '../usage/speed';
 
 /** Providers a user adds keys for, in display order. */
 // Gemini, Groq, NVIDIA and OpenRouter are the dependable free ones; Mistral (free only
@@ -140,6 +141,8 @@ export function planRoute<K extends KeyRef>(
     tier: Tier,
     load: (keyId: string) => number,
     learned?: { fast?: string[]; deep?: string[] },
+    /** Providers slow to answer small requests here lately: quick work goes to the others first. */
+    slow?: Set<string>,
 ): { steps: RouteStep<K>[]; note?: string } {
     const byProvider = new Map<string, K[]>();
     for (const key of keys) {
@@ -175,7 +178,9 @@ export function planRoute<K extends KeyRef>(
         return { steps };
     }
 
-    for (const id of orderWith(tier === 'fast' ? FAST_ORDER : DEEP_ORDER, learned?.[tier])) {
+    // Quick work is about the answer coming quickly; deep work keeps the strongest first however long it takes.
+    const order = orderWith(tier === 'fast' ? FAST_ORDER : DEEP_ORDER, learned?.[tier]);
+    for (const id of tier === 'fast' && slow?.size ? quickFirst(order, slow, KEEP_PLACE) : order) {
         add(id, TIER_MODELS[id][tier]);
     }
     if (!steps.length) {
