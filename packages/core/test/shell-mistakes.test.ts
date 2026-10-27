@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serverAddress, shellMistake, windowsSwitches, type ShellInfo } from '../src/node/shell';
+import { serverAddress, servesPage, shellMistake, windowsSwitches, type ShellInfo } from '../src/node/shell';
 
 const bash: ShellInfo = { kind: 'bash', path: 'bash', label: 'Git Bash' };
 const powershell: ShellInfo = { kind: 'powershell', path: 'powershell', label: 'PowerShell' };
@@ -59,5 +59,15 @@ describe('the address a server printed', () => {
     expect(serverAddress('lib\\main.dart is being served at http://localhost:8080')).toBe('http://localhost:8080');
     expect(serverAddress('Serving HTTP on 0.0.0.0 port 8000 (http://0.0.0.0:8000/) ...')).toBe('http://localhost:8000/');
     expect(serverAddress('Compiling...')).toBeUndefined();
+  });
+
+  it("gives the app's page, not the API a full-stack dev script prints first", () => {
+    const both = [
+      '[0] API listening on http://localhost:4000',
+      `[1]   \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://localhost:\u001b[1m5173\u001b[22m/\u001b[39m`,
+    ].join('\n');
+    expect(serverAddress(both)).toBe('http://localhost:5173/');
+    expect(servesPage(both)).toBe(true);
+    expect(servesPage('[0] API listening on port 4000')).toBe(false);
   });
 });

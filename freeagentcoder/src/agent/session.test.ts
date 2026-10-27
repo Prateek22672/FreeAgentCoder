@@ -8,7 +8,7 @@ import { call, calls, say, ScriptedProvider, type Step } from '../../../packages
 import { findBrowser } from '../preview/checkPage';
 import { PagePreviews } from '../preview/pages';
 import type { ToWebview } from '../shared/protocol';
-import { choosePlaybooks } from './playbooks';
+import { choosePlaybooks, playbookById } from './playbooks';
 import { AgentSession, type TurnPlan } from './session';
 
 /**
@@ -32,7 +32,15 @@ afterEach(async () => {
 
 function start(
     script: Step[],
-    options: { tokenLimit?: number; request?: string; mode?: PermissionMode; onItsOwn?: TurnPlan['onItsOwn']; onPost?: (message: ToWebview, session: AgentSession) => void } = {},
+    options: {
+        tokenLimit?: number;
+        request?: string;
+        mode?: PermissionMode;
+        onItsOwn?: TurnPlan['onItsOwn'];
+        onPost?: (message: ToWebview, session: AgentSession) => void;
+        playbooks?: TurnPlan['playbooks'];
+        expectsWork?: boolean;
+    } = {},
 ) {
     const posted: ToWebview[] = [];
     const provider = new ScriptedProvider(script);
@@ -57,12 +65,13 @@ function start(
         pinned: false,
         notes: [],
         agentPrompt: request,
-        playbooks: choosePlaybooks(request, 'deep', new Set()),
+        playbooks: options.playbooks ?? choosePlaybooks(request, 'deep', new Set()),
         release: false,
         correction: false,
         attachments: [],
         lessons: 0,
         onItsOwn: options.onItsOwn,
+        expectsWork: options.expectsWork,
     };
     const notices = () => posted.filter((m): m is Extract<ToWebview, { type: 'notice' }> => m.type === 'notice').map((m) => m.message);
     const end = () => posted.find((m): m is Extract<ToWebview, { type: 'turnEnd' }> => m.type === 'turnEnd');
@@ -98,6 +107,35 @@ describe('a real person\'s site', () => {
         expect(task.provider.remaining).toBe(0);
         expect(task.end()).toMatchObject({ reason: 'completed' });
     }, 120_000);
+});
+
+describe('a link asked for while the app runs', () => {
+    it('is done once the app is served, not sent back as "nothing was built"', async () => {
+        const port = 41_000 + Math.floor(Math.random() * 2_000);
+        const server = `node -e "require('http').createServer((q, s) => s.end('ok')).listen(${port}, () => console.log('  Local:   http://localhost:${port}/'))"`;
+        // As in the real chat: one task starts the app (Fyx did), the next only asks for its link.
+        const task = start([call('run_command', { command: server, background: true }), say('Started.'), say(`It is running at http://localhost:${port}/`)], { request: 'run the app' });
+        await task.run();
+        await task.session.run(root, 'link?', {
+            tier: 'deep',
+            tierReason: 'test',
+            pinned: false,
+            notes: [],
+            agentPrompt: 'link?',
+            playbooks: [playbookById('run')!],
+            release: false,
+            correction: false,
+            attachments: [],
+            lessons: 0,
+            expectsWork: true,
+        });
+        const last = task.posted.filter((m): m is Extract<ToWebview, { type: 'turnEnd' }> => m.type === 'turnEnd').at(-1)!;
+        expect(last.reason).toBe('completed');
+        expect(last.idle).toBeUndefined();
+        expect(task.notices().some((n) => n.includes('Nothing was built'))).toBe(false);
+        expect(task.provider.remaining).toBe(0);
+        task.session.dispose();
+    }, 60_000);
 });
 
 describe('deleting what the user asked to delete', () => {

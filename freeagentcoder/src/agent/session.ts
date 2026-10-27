@@ -774,7 +774,7 @@ export class AgentSession implements vscode.Disposable {
             // Did it do the work, or only talk about it? Changed files, a check that passed, or a server it started.
             worked: files.length > 0 || !!gates?.some((g) => g.status === 'passed') || turn.runs.some((r) => r.background),
             // A task that should have built something and did nothing at all: the end card says so instead of "Done".
-            ...(reason === 'completed' && expectsWork(turn) && !didWork(turn) ? { idle: true } : {}),
+            ...(reason === 'completed' && expectsWork(turn) && !this.workDone(turn) ? { idle: true } : {}),
             ...(turn.rate && reason !== 'aborted' ? { rate: true } : {}),
         });
         this.options.post({ type: 'usage', ...this.usageInfo() });
@@ -1060,7 +1060,7 @@ export class AgentSession implements vscode.Disposable {
             return undefined;
         }
         // Asked to build, change or run something, and nothing was done: not finished, whatever the reply says.
-        if (expectsWork(turn) && !didWork(turn) && !message.content.trim().endsWith('?')) {
+        if (expectsWork(turn) && !this.workDone(turn) && !message.content.trim().endsWith('?')) {
             return {
                 feedback:
                     'Nothing has been done yet: no file was written and no command ran in this task. The user asked you to do it, not to be told how. Start now with the tools (run_command to create or install, write_file for each file) and keep going until it is built and checked. Do not write the plan again and do not ask the user to do any step.',
@@ -1317,6 +1317,14 @@ export class AgentSession implements vscode.Disposable {
                 checking = false;
             });
         }, 3_000);
+    }
+
+    /**
+     * The task did what it was asked: something was done, or, for running the project, the app is being served now.
+     * "link?" while Fyx's dev server ran was sent back twice as "Nothing was built" and ended "Not finished".
+     */
+    private workDone(turn: ActiveTurn): boolean {
+        return didWork(turn) || (turn.playbooks.some((p) => p.id === 'run') && !!this.servingAddress());
     }
 
     /**

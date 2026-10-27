@@ -469,9 +469,23 @@ export function windowsSwitches(shell: ShellInfo, command: string, platform: str
 }
 
 /** The address a dev server printed, so the agent opens and reports the real one instead of guessing. */
+const LOCAL_URL = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d+)?(?:\/[^\s'"`<>]*)?/i;
+/** A dev server's own line for its page: Vite's and Next's "Local:   http://localhost:5173/". */
+const PAGE_LINE = new RegExp(String.raw`\bLocal:\s*(${LOCAL_URL.source})`, 'i');
+
+/**
+ * Where a server's output says it is served. The page's "Local:" line wins: a full-stack dev script prints the
+ * API's address first, and the link given was the API, not the app.
+ */
 export function serverAddress(output: string): string | undefined {
-  const match = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d+)?(?:\/[^\s'"`<>]*)?/i.exec(stripAnsi(output));
-  return match?.[0].replace(/0\.0\.0\.0/, 'localhost').replace(/[.,;)\]]+$/, '');
+  const text = stripAnsi(output);
+  const found = PAGE_LINE.exec(text)?.[1] ?? LOCAL_URL.exec(text)?.[0];
+  return found?.replace(/0\.0\.0\.0/, 'localhost').replace(/[.,;)\]]+$/, '');
+}
+
+/** Whether the output shows the page's own address (not only an API's), for a dev script to wait for. */
+export function servesPage(output: string): boolean {
+  return PAGE_LINE.test(stripAnsi(output));
 }
 
 // ---------------------------------------------------------------- tools
@@ -595,8 +609,11 @@ async function runBackground(
   if (problem) return toolError(room ? `${room}\n${problem}` : problem);
   const proc = registry.start(shell, command, cwd);
   const ready = /localhost:\d+|127\.0\.0\.1:\d+|0\.0\.0\.0:\d+|ready in|listening (on|at)|compiled successfully|started server|server running|is being served at|running on http/i;
-  for (let waited = 0; waited < 8000 && !proc.exited && !signal.aborted; waited += 250) {
-    if (ready.test(proc.output)) break;
+  // A dev script (the full-stack starter's runs the API and the page together) is ready when the page says where it
+  // is: the API's "listening on port 4000" came first, so the start returned with no link for the app.
+  const page = /\brun\s+dev\b|\bconcurrently\b|\bvite\b|\bnext\s+dev\b/i.test(command);
+  for (let waited = 0; waited < (page ? 20_000 : 8000) && !proc.exited && !signal.aborted; waited += 250) {
+    if (page ? servesPage(proc.output) || (waited >= 8000 && ready.test(proc.output)) : ready.test(proc.output)) break;
     await new Promise((r) => setTimeout(r, 250));
   }
   proc.readUpTo = proc.output.length;

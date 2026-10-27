@@ -414,10 +414,35 @@ const OPEN_REQUEST =
 /** "links?", "link pls", "url?", "where is it running": the address, asked with one word (33K tokens went to a model for it). */
 const BARE_LINK = /^(?:the\s+|my\s+|app\s+|site\s+|website\s+)?(?:links?|lick|urls?|localhost|address)\s*(?:please|pls|plz)?\s*[?.!]*$|^(?:where(?:'s|\s+is)\s+it\s+running|(?:which|what)\s+port)\s*[?.!]*$/i;
 
+/** "link?", "open it", "where is it running": the address of the app, asked in a word. */
+export function asksForTheLink(prompt: string): boolean {
+    const text = prompt.trim().replace(/\s+/g, ' ');
+    return OPEN_REQUEST.test(text) || BARE_LINK.test(text);
+}
+
+/** What serves pages (Vite, Next.js…), as against an API, among the running servers' tools. */
+const PAGE_TOOL = /\b(?:vite|next|nuxt|astro|svelte|angular|webpack|parcel|react|remix|gatsby|expo|flutter|static)\b/i;
+
+/**
+ * This project's app among the servers running on the computer: one whose project ("packlight · client") names this
+ * folder or a project in it, its page before its API, or else the only page server running.
+ */
+function runningHere(ctx: FyxContext): string | undefined {
+    const servers = (ctx.running ?? []).filter((server) => /^https?:/i.test(server.url));
+    const ours = new Set([ctx.name, ...(ctx.subprojects ?? []).map((p) => p.dir)].filter(Boolean).map((n) => n!.toLowerCase()));
+    const here = servers.filter((server) => server.project.toLowerCase().split(/\s*·\s*/).some((part) => ours.has(part)));
+    const pages = (list: typeof servers) => list.filter((server) => PAGE_TOOL.test(server.tool));
+    const pick = pages(here)[0] ?? here[0] ?? (pages(servers).length === 1 ? pages(servers)[0] : undefined);
+    return pick?.url;
+}
+
 function openPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
-    if (!OPEN_REQUEST.test(text) && !BARE_LINK.test(text)) {return undefined;}
-    if (ctx.serving) {
-        return { kind: 'open', intro: `Opening ${ctx.serving}.`, steps: [], done: `It is running at ${ctx.serving}; the preview is open.`, open: true };
+    if (!asksForTheLink(text)) {return undefined;}
+    // What this chat started, or else what is running on the computer for this project (a dev server whose address
+    // came late was not known, and "link?" went to a model for two minutes).
+    const serving = ctx.serving ?? runningHere(ctx);
+    if (serving) {
+        return { kind: 'open', intro: `Opening ${serving}.`, steps: [], done: `It is running at ${serving}; the preview is open.`, open: true };
     }
     // Nothing running yet: start it, then open it.
     const run = packagePlan('run the website locally', ctx);

@@ -291,6 +291,22 @@ describe('planFyx: one-word questions about the running app', () => {
         // A message about links in the app is work for the model.
         expect(planFyx('the links in the footer are broken', serving)).toBeUndefined();
     });
+
+    it('finds the app among the servers running on the computer when this chat does not know its address', () => {
+        // The real case: Fyx started PackLight from zip-chore, and "link?" went to a model for two minutes.
+        const zipChore: FyxContext = {
+            ...win,
+            name: 'zip-chore',
+            scripts: [],
+            subprojects: [{ dir: 'packlight', packageManager: 'npm', scripts: ['dev'] }],
+            running: [
+                { url: 'http://localhost:4000', project: 'packlight · server', tool: 'Node (tsx)' },
+                { url: 'http://localhost:5173/', project: 'packlight · client', tool: 'Vite' },
+                { url: 'http://localhost:3000/', project: 'other-app', tool: 'Next.js' },
+            ],
+        };
+        expect(planFyx('link?', zipChore)).toMatchObject({ kind: 'open', done: 'It is running at http://localhost:5173/; the preview is open.' });
+    });
 });
 
 describe('planFyx: this chat as a file', () => {

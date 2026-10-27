@@ -17,7 +17,7 @@ import { bestMatches, hideSecrets, ModelRouter, PRESETS, tokenize, type SearchHi
 import { configPath, detectShell, devServers, expectedPort, isGitRepo, keyFiles, knownServers, loadConfig, loadProjectInstructions, repoMap, stopPid, useImageSearch, type AgenticConfig } from '@agentic/core/node';
 import { serverViews } from './servers/view';
 import { siteImageSearch } from './attachments/stockImages';
-import { asksWhatIsRunning, planFyx, wantsChatExport, type FyxContext, type FyxPlan } from './fyx/plan';
+import { asksForTheLink, asksWhatIsRunning, planFyx, wantsChatExport, type FyxContext, type FyxPlan } from './fyx/plan';
 import { chatText, chatTurns } from './history/chatText';
 import { estimate, estimateKind, estimateNote, rememberTask, type PastTask } from './agent/estimate';
 import { notifySystem } from './notify/attention';
@@ -1628,7 +1628,8 @@ export class Controller implements vscode.Disposable {
             if (format && chatTurns(this.transcript)) {
                 context.chatExport = { file: await this.exportChat(cwd, format), turns: chatTurns(this.transcript) };
             }
-            if (asksWhatIsRunning(prompt)) {
+            // "link?" too: when this chat did not start the app (or its address came late), the computer knows it.
+            if (asksWhatIsRunning(prompt) || asksForTheLink(prompt)) {
                 context.running = await this.serverList();
                 void this.refreshServers(true);
             }
