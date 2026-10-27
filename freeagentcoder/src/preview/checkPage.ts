@@ -104,12 +104,85 @@ export const OBSERVER_SHIM = `(() => {
 })();`;
 
 /**
+ * `page`, for a check's script: use the page like a person, by what it shows. A model's own script set
+ * `input.value`, which a React form never sees, and clicked by guessing selectors; an agent that could not get past
+ * a sign-in page loaded it 30 times instead. fill finds a field by its label, placeholder or name and types into it
+ * the way React hears; click finds a button or link by its text; waitFor waits for text to appear; text returns what
+ * the page shows. What is not found is said with what is there ("Buttons and links on the page: Sign in, Register").
+ */
+export const PAGE_HELPERS = String.raw`const page = (() => {
+  const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const shown = (el) => !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length));
+  const css = (target) => { try { return document.querySelector(target); } catch (error) { return null; } };
+  const fields = () => Array.from(document.querySelectorAll('input:not([type=hidden]),textarea,select')).filter(shown);
+  const names = (el) => {
+    const out = [el.getAttribute('aria-label'), el.placeholder, el.name, el.id];
+    for (const label of el.labels || []) out.push(label.innerText);
+    return out.filter(Boolean).map(norm);
+  };
+  const field = (target) => {
+    const t = norm(target);
+    const el = css(target);
+    if (el && el.matches('input,textarea,select')) return el;
+    return fields().find((f) => names(f).some((n) => n === t)) || fields().find((f) => names(f).some((n) => n.includes(t)));
+  };
+  const clickables = () => Array.from(document.querySelectorAll('button,a,[role=button],[role=link],[role=tab],[role=menuitem],input[type=submit],input[type=button],summary')).filter(shown);
+  const label = (el) => norm(el.innerText || el.value || el.getAttribute('aria-label') || el.title);
+  const clickable = (target) => {
+    const t = norm(target);
+    const el = css(target);
+    if (el) return el;
+    return clickables().find((c) => label(c) === t) || clickables().find((c) => label(c).includes(t));
+  };
+  const list = (els, describe) => els.slice(0, 15).map((el) => String(describe(el) || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ') || 'none';
+  const fieldName = (f) => (f.labels && f.labels[0] && f.labels[0].innerText) || f.placeholder || f.getAttribute('aria-label') || f.name || f.id;
+  const clickName = (c) => c.innerText || c.value || c.getAttribute('aria-label') || c.title;
+  const wait = async (find, ms, fail) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const el = find();
+      if (el) return el;
+      if (Date.now() > end) throw new Error(fail());
+      await sleep(100);
+    }
+  };
+  return {
+    sleep,
+    text: () => (document.body ? document.body.innerText : '').replace(/\n\s*\n+/g, '\n').trim().slice(0, 1800),
+    async fill(target, value) {
+      const el = await wait(() => field(target), 3000, () => 'No field "' + target + '". Fields on the page: ' + list(fields(), fieldName) + '.');
+      if (el.type === 'checkbox' || el.type === 'radio') {
+        if (el.checked !== Boolean(value)) el.click();
+        return;
+      }
+      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      el.focus();
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, String(value));
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.blur();
+    },
+    async click(target) {
+      const el = await wait(() => clickable(target), 3000, () => 'Nothing to click called "' + target + '". Buttons and links on the page: ' + list(clickables(), clickName) + '.');
+      el.click();
+      await sleep(400);
+    },
+    async waitFor(text, ms) {
+      const t = norm(text);
+      const body = () => norm(document.body && document.body.innerText);
+      await wait(() => (body().includes(t) ? document.body : null), ms || 5000, () => '"' + text + '" never appeared. The page shows: ' + body().slice(0, 300));
+    },
+  };
+})();`;
+
+/**
  * Runs inside the page once it has loaded: measures what does not fit, then
- * runs the caller's script (which may click things and wait), and leaves the
- * findings in the page for the dump to carry out.
+ * runs the caller's script (which may click things and wait, with `page` to
+ * hand), and leaves the findings in the page for the dump to carry out.
  */
 export function probeScript(script?: string): string {
-    const run = script ? `await (async () => { ${script}\n })()` : 'undefined';
+    const run = script ? `await (async () => { ${PAGE_HELPERS}\n${script}\n })()` : 'undefined';
     return `(() => {
   const done = (data) => {
     if (window.parent !== window) {
@@ -492,10 +565,10 @@ export function phoneUrl(url: string): string {
  * Scripts get eight seconds of the page's own time to run (timers included)
  * before the page is read.
  */
-export async function checkPage(browser: string, url: string, signal?: AbortSignal, options: { phone?: boolean } = {}): Promise<PageReport> {
+export async function checkPage(browser: string, url: string, signal?: AbortSignal, options: { phone?: boolean; budgetMs?: number } = {}): Promise<PageReport> {
     const [desktop, phone] = await Promise.all([
-        loadPage(browser, url, DESKTOP, signal),
-        options.phone ? loadPage(browser, phoneUrl(url), DESKTOP, signal).catch(() => undefined) : undefined,
+        loadPage(browser, url, DESKTOP, signal, options.budgetMs),
+        options.phone ? loadPage(browser, phoneUrl(url), DESKTOP, signal, options.budgetMs).catch(() => undefined) : undefined,
     ]);
     // An error only the phone run hit (a script that breaks on a narrow screen) is still an error.
     // The same finding with other counts ("12 of 40 uses" against "14 of 40") is said once.
@@ -504,7 +577,17 @@ export async function checkPage(browser: string, url: string, signal?: AbortSign
     return { ...desktop, errors, phoneLayout: phone?.layout ?? [] };
 }
 
-async function loadPage(browser: string, url: string, size: { width: number; height: number }, signal?: AbortSignal): Promise<Omit<PageReport, 'phoneLayout'>> {
+/** Page time a plain load gets; a script that signs in and uses the app needs more (its waits run in this time). */
+const LOAD_BUDGET_MS = 8_000;
+export const SCRIPT_BUDGET_MS = 20_000;
+
+async function loadPage(
+    browser: string,
+    url: string,
+    size: { width: number; height: number },
+    signal?: AbortSignal,
+    budgetMs = LOAD_BUDGET_MS,
+): Promise<Omit<PageReport, 'phoneLayout'>> {
     const profile = await fs.mkdtemp(path.join(tmpdir(), 'fac-page-'));
     try {
         let slow = false;
@@ -522,7 +605,7 @@ async function loadPage(browser: string, url: string, size: { width: number; hei
                     '--enable-logging=stderr',
                     '--v=0',
                     `--window-size=${size.width},${size.height}`,
-                    '--virtual-time-budget=8000',
+                    `--virtual-time-budget=${budgetMs}`,
                     '--dump-dom',
                     url,
                 ],

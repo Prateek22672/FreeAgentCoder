@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { toolError, type Tool } from '@agentic/core';
-import { checkPage, describeReport, findBrowser, OBSERVER_SHIM, probeScript, type PageReport } from './checkPage';
+import { checkPage, describeReport, findBrowser, OBSERVER_SHIM, probeScript, SCRIPT_BUDGET_MS, type PageReport } from './checkPage';
 import { isLocalAddress, startProbeProxy } from './probeProxy';
 import { startStaticServer, type StaticServer } from './staticServer';
 
@@ -54,7 +54,7 @@ export class PagePreviews {
         }
         const server = await startStaticServer(location.root, { inject: probeScript(script), early: OBSERVER_SHIM });
         try {
-            return await checkPage(browser, `${server.origin}${location.urlPath}`, signal, { phone: true });
+            return await checkPage(browser, `${server.origin}${location.urlPath}`, signal, scripted(script));
         } finally {
             server.close();
         }
@@ -76,7 +76,7 @@ export class PagePreviews {
         const target = new URL(url);
         const proxy = await startProbeProxy(target.origin, probeScript(script), OBSERVER_SHIM);
         try {
-            return await checkPage(browser, `${proxy.origin}${target.pathname}${target.search}`, signal, { phone: true });
+            return await checkPage(browser, `${proxy.origin}${target.pathname}${target.search}`, signal, scripted(script));
         } finally {
             proxy.close();
         }
@@ -86,6 +86,32 @@ export class PagePreviews {
         this.server?.close();
         this.server = undefined;
     }
+}
+
+/**
+ * How a page is loaded: plain, at a desktop window and a phone's width; with a script, which uses the app like a
+ * person (signing up, creating things), once at the desktop size, with time for its waits. Run twice, a sign-up
+ * script signed up twice and the second said the email was taken.
+ */
+function scripted(script?: string): { phone: boolean; budgetMs?: number } {
+    return script ? { phone: false, budgetMs: SCRIPT_BUDGET_MS } : { phone: true };
+}
+
+/** One page check, for telling a repeat from a new one: the same page and the same script. */
+export function pageCheckKey(args: { path?: string; url?: string; script?: string }): string {
+    const target = (args.url ?? args.path ?? '').trim().replace(/\/+$/, '');
+    return `${target}\n${(args.script ?? '').trim()}`;
+}
+
+/** The agent's answer when it loads a page again with nothing done since: what that cannot show, and what can. */
+export function repeatedCheckNote(target: string): string {
+    return [
+        `Not loaded again: ${target} was already checked and nothing has changed since (no file edited, no command run), so it would show the same thing.`,
+        'Each check starts in a new browser, signed out. To see what happens after signing in, or after a click, give a script that does it, with `page`:',
+        "  await page.fill('Email', 'demo@example.com'); await page.fill('Password', 'Demo-pass-123'); await page.click('Sign in');",
+        "  await page.waitFor('Trips'); await page.click('New trip'); await page.fill('Name', 'Goa'); await page.click('Create'); await page.waitFor('Goa'); return page.text();",
+        'Or test the API with curl, change the code, or finish if the page is right.',
+    ].join('\n');
 }
 
 /** Whether a page that loaded cleanly still shows nothing at all. */
@@ -134,11 +160,15 @@ export function pageFeedback(file: string, report: PageReport, layout = false): 
 const BUILT_BY_DEV_SERVER = /<script\b[^>]*\btype=["']module["'][^>]*\bsrc=["']\/?src\/[^"']+\.(?:t|j)sx?["']/i;
 
 /** The agent's own way to load a page and read its errors, mid-task. */
-export function checkPageTool(previews: PagePreviews): Tool<{ path?: string; url?: string; script?: string }> {
+export function checkPageTool(
+    previews: PagePreviews,
+    /** Says so when this exact check already ran with nothing done since, instead of loading it again. */
+    repeated?: (key: string) => boolean,
+): Tool<{ path?: string; url?: string; script?: string }> {
     return {
         name: 'check_page',
         description:
-            'Load a page in a real browser, at a desktop window and at a phone width: errors with file and line, files that failed to load, layout that is cut off or runs off the screen, a heading below the first screen, quality issues (title, description, alt text), visible text. Give path for a project HTML file, or url for a running app (its local dev-server address). With script, use it like a user and return what changed. Run it before calling a web page or app done (once plain, once using the main features).',
+            'Load a page in a real browser, at a desktop window and at a phone width: errors with file and line, files that failed to load, layout that is cut off or runs off the screen, a heading below the first screen, quality issues (title, description, alt text), visible text. Give path for a project HTML file, or url for a running app (its local dev-server address). Each check starts in a new browser, signed out. With script, use the app like a person and return what it shows: `page.fill(label, value)`, `page.click(text)`, `page.waitFor(text)`, `page.text()`. Run it before calling a web page or app done: once plain, and once with a script that does the main thing the app is for (sign in if needed, create the main item, see it listed).',
         parameters: {
             type: 'object',
             properties: {
@@ -147,7 +177,7 @@ export function checkPageTool(previews: PagePreviews): Tool<{ path?: string; url
                 script: {
                     type: 'string',
                     description:
-                        "Optional JavaScript run after load as an async function body; return a value to see it, e.g. \"document.querySelector('#roll').click(); return document.querySelector('#score').textContent;\"",
+                        "Optional JavaScript run after load as an async function body, with `page` to use the app by what it shows; return a value to see it, e.g. \"await page.fill('Email', 'demo@example.com'); await page.fill('Password', 'Demo-pass-123'); await page.click('Sign in'); await page.waitFor('Trips'); await page.click('New trip'); await page.fill('Name', 'Goa'); await page.click('Create'); await page.waitFor('Goa'); return page.text();\"",
                 },
             },
             required: [],
@@ -158,6 +188,10 @@ export function checkPageTool(previews: PagePreviews): Tool<{ path?: string; url
         async prepare(args, ctx) {
             const workspace = ctx.workspace;
             const script = args.script?.trim() || undefined;
+            // A real task loaded the same two pages 30 times, each showing the sign-in screen, and spent 3M tokens.
+            if (repeated?.(pageCheckKey(args))) {
+                return toolError(repeatedCheckNote(args.url ?? args.path ?? 'the page'));
+            }
             if (!args.path) {
                 const url = args.url?.trim() ?? '';
                 if (!isLocalAddress(url)) {

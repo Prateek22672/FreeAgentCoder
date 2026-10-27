@@ -1,5 +1,5 @@
 import { unlinkSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { ModelRouter, type PermissionMode } from '@agentic/core';
@@ -190,6 +190,33 @@ describe('a task through the session', async () => {
             expect(await readFile(path.join(root, 'snake-and-ladder', 'js', 'game.js'), 'utf8')).toBe(FIXED);
             expect(task.provider.remaining).toBe(0);
             expect(task.session.running).toBe(false);
+        },
+        120_000,
+    );
+
+    it.skipIf(!browser)(
+        'does not load the same page again with nothing done since, and says how to go further',
+        async () => {
+            const page = (heading: string) => `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trips</title><h1>${heading}</h1>`;
+            await writeFile(path.join(root, 'page.html'), page('Trips'));
+            const task = start(
+                [
+                    call('check_page', { path: 'page.html' }),
+                    // The loop from a real task: the same page again, with only reading in between.
+                    call('read_file', { path: 'page.html' }),
+                    call('check_page', { path: 'page.html/' }),
+                    call('write_file', { path: 'page.html', content: page('Your trips') }),
+                    call('check_page', { path: 'page.html' }),
+                    say('The page shows your trips.'),
+                ],
+                { request: 'make the page say your trips' },
+            );
+            await task.run();
+            const checks = task.posted.filter((m): m is Extract<ToWebview, { type: 'toolEnd' }> => m.type === 'toolEnd' && m.tool === 'check_page');
+            expect(checks.map((c) => c.ok)).toEqual([true, false, true]);
+            const refused = task.provider.requests[3]!.messages.at(-1)!.content;
+            expect(refused).toContain('Not loaded again: page.html/ was already checked and nothing has changed since');
+            expect(refused).toContain("await page.fill('Email'");
         },
         120_000,
     );

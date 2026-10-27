@@ -28,7 +28,7 @@ import { editorInstructions } from './instructions';
 import { completionReview, gateResults } from './gates';
 import type { GateResult, Playbook } from './playbooks';
 import type { ProjectCheck } from './projectChecks';
-import { checkPageTool, pageFeedback, pageProblem, type PagePreviews } from '../preview/pages';
+import { checkPageTool, pageCheckKey, pageFeedback, pageProblem, type PagePreviews } from '../preview/pages';
 import { factFeedback, inventedFacts, isPersonalSite, siteSources, usersWords } from './facts';
 import { projectSnapshot } from './projectSnapshot';
 import { explainError, isContextTooLarge, recoveryFor } from './recovery';
@@ -142,6 +142,8 @@ interface ActiveTurn {
     pageCheckSeq?: number;
     /** Whether that check found the page working (no errors, not blank). */
     pageCheckClean?: boolean;
+    /** Each page check the agent made (page and script), at the `seq` it ran at and whether it came back clean. */
+    pageChecks: Map<string, { seq: number; ok: boolean; times: number }>;
     /** Content that does not fit has been sent back once already. */
     layoutRaised?: boolean;
     /** What the user said and attached, without what the editor added: what a personal site's facts must come from. */
@@ -445,6 +447,7 @@ export class AgentSession implements vscode.Disposable {
             checks: plan.checks ?? [],
             seq: 0,
             lastEditSeq: 0,
+            pageChecks: new Map(),
         };
         this.turn = turn;
         this.lastTier = plan.tier;
@@ -959,6 +962,9 @@ export class AgentSession implements vscode.Disposable {
             // Only a clean load counts as checked: after a failed one, the review at the end loads the page again.
             if (ok) {turn.pageCheckSeq = turn.lastEditSeq;}
             turn.pageCheckClean = ok;
+            const key = pageCheckKey(event.call.args as { path?: string; url?: string; script?: string });
+            const seen = turn.pageChecks.get(key);
+            turn.pageChecks.set(key, { seq: turn.seq, ok, times: seen?.seq === turn.seq ? seen.times + 1 : 1 });
         }
         if (ok && event.call.name === 'create_project' && turn) {
             // The project was made and its build passed: that is work done, like a command that ran.
@@ -1300,6 +1306,16 @@ export class AgentSession implements vscode.Disposable {
         }, 3_000);
     }
 
+    /**
+     * Whether a page check would only repeat one already made: the same page and script, with no file edited and no
+     * command run since, after a clean load (a failed one may be tried twice more: the app may still be starting).
+     */
+    private repeatedCheck(key: string): boolean {
+        const turn = this.turn;
+        const seen = turn?.pageChecks.get(key);
+        return !!turn && !!seen && seen.seq === turn.seq && (seen.ok || seen.times >= 3);
+    }
+
     private readonly approve = (request: ApprovalRequest): Promise<ApprovalDecision> => {
         const turnId = this.turn?.id;
         if (!turnId) {
@@ -1367,7 +1383,7 @@ export class AgentSession implements vscode.Disposable {
                 })(),
                 maxSteps: MAX_STEPS,
                 extraTools: [
-                    checkPageTool(this.options.previews),
+                    checkPageTool(this.options.previews, (key) => this.repeatedCheck(key)),
                     getProblemsTool(),
                     documentCheckTool(this.options.reviewDocument),
                     makeDeckTool(this.options.reviewDocument),
