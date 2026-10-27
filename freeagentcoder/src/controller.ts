@@ -124,6 +124,17 @@ export interface ViewSink {
     post(message: ToWebview): void;
 }
 
+/** The parts of a package.json Fyx reads: its scripts and the names of its packages. */
+interface PackageNames {
+    scripts?: Record<string, string>;
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+}
+
+function dependencyNames(pkg: PackageNames): string[] {
+    return [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+}
+
 function titleOf(prompt: string): string {
     const text = prompt.replace(/\s+/g, ' ').trim();
     return text.length > 80 ? `${text.slice(0, 79)}…` : text;
@@ -1559,9 +1570,11 @@ export class Controller implements vscode.Disposable {
         const entries = await readdir(cwd, { withFileTypes: true }).catch(() => []);
         const names = new Set(entries.map((e) => e.name));
         let scripts: string[] = [];
+        let dependencies: string[] | undefined;
         try {
-            const pkg = JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
+            const pkg = JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf8')) as PackageNames;
             scripts = Object.keys(pkg.scripts ?? {});
+            dependencies = dependencyNames(pkg);
         } catch {
             // No package.json: no scripts.
         }
@@ -1580,12 +1593,13 @@ export class Controller implements vscode.Disposable {
         for (const entry of entries.filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules').slice(0, 30)) {
             try {
                 const dir = path.join(cwd, entry.name);
-                const pkg = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
+                const pkg = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8')) as PackageNames;
                 const inside = new Set(await readdir(dir).catch(() => [] as string[]));
                 subprojects.push({
                     dir: entry.name,
                     packageManager: inside.has('pnpm-lock.yaml') ? 'pnpm' : inside.has('yarn.lock') ? 'yarn' : inside.has('bun.lockb') || inside.has('bun.lock') ? 'bun' : 'npm',
                     scripts: Object.keys(pkg.scripts ?? {}),
+                    dependencies: dependencyNames(pkg),
                 });
             } catch {
                 // No package.json in this folder.
@@ -1593,6 +1607,7 @@ export class Controller implements vscode.Disposable {
         }
         return {
             subprojects,
+            dependencies,
             serving: this.session.servingAddress(),
             name: path.basename(cwd),
             devPort: scripts.includes('dev') ? expectedPort('npm run dev', cwd) : scripts.includes('start') ? expectedPort('npm run start', cwd) : undefined,

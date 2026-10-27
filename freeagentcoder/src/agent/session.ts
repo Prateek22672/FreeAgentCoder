@@ -114,6 +114,8 @@ interface TouchedFile {
     before: string;
     after: string;
     diffId: string;
+    /** Moved to the trash by a plain delete: Undo brings it back. */
+    deleted?: boolean;
 }
 
 interface ActiveTurn {
@@ -651,6 +653,10 @@ export class AgentSession implements vscode.Disposable {
         }
         const files: ChangedFile[] = [];
         for (const [path, file] of turn.files) {
+            if (file.deleted) {
+                files.push({ path, created: false, deleted: true, added: 0, removed: 0, diffId: file.diffId });
+                continue;
+            }
             const diff = lineDiff(file.before, file.after, 0);
             const added = diff.filter((l) => l.kind === 'add').length;
             const removed = diff.filter((l) => l.kind === 'del').length;
@@ -973,6 +979,13 @@ export class AgentSession implements vscode.Disposable {
         if (ok && event.call.name === 'make_deck' && turn) {
             // A deck built from its outline is the build: it counts like running a build script.
             turn.runs.push({ command: 'make_deck', exitCode: 0, background: false, seq: ++turn.seq });
+        }
+        // Files a delete moved to the trash are changes of this task: listed, and brought back by Undo.
+        for (const path of (ok && event.result.deleted) || []) {
+            if (turn) {
+                turn.files.set(path, { created: false, before: '', after: '', diffId: `${turn.id}-${turn.files.size + 1}`, deleted: true });
+                turn.lastEditSeq = ++turn.seq;
+            }
         }
         if (raw?.type === 'command' && event.call.name === 'run_command' && turn) {
             turn.runs.push({ command: raw.command, exitCode: raw.exitCode, background: !!raw.background, seq: ++turn.seq });

@@ -157,6 +157,12 @@ function changedFile(path: string): HTMLAnchorElement {
     return link;
 }
 
+/** A file the task deleted: its name and folder like a changed one, but not a link (there is nothing to open). */
+function deletedFile(path: string): HTMLElement {
+    const slash = path.lastIndexOf('/');
+    return h('span', { class: 'file-ref' }, h('span', { class: 'file-name', text: path.slice(slash + 1) }), slash > 0 ? h('span', { class: 'file-dir', text: path.slice(0, slash) }) : '');
+}
+
 function plural(count: number, one: string, many = `${one}s`): string {
     return count ? `${count} ${count === 1 ? one : many}` : '';
 }
@@ -887,10 +893,14 @@ class TurnView {
             // The whole change at a glance, and a long list folded to its first five.
             const added = message.files.reduce((n, f) => n + f.added, 0);
             const removed = message.files.reduce((n, f) => n + f.removed, 0);
+            // "3 files changed, 1 deleted", or "1 file deleted" for a task that only deleted.
+            const deleted = message.files.filter((f) => f.deleted).length;
+            const edited = message.files.length - deleted;
+            const title = [edited ? `${plural(edited, 'file')} changed` : '', deleted ? (edited ? `${deleted} deleted` : `${plural(deleted, 'file')} deleted`) : ''].filter(Boolean).join(', ');
             const files = h(
                 'div',
                 { class: 'files' },
-                h('div', { class: 'files-title' }, h('span', { text: `${plural(message.files.length, 'file')} changed` }), h('span', { class: 'stat' }, h('span', { class: 'add', text: `+${added}` }), h('span', { class: 'del', text: `−${removed}` }))),
+                h('div', { class: 'files-title' }, h('span', { text: title }), edited ? h('span', { class: 'stat' }, h('span', { class: 'add', text: `+${added}` }), h('span', { class: 'del', text: `−${removed}` })) : null),
             );
             const FOLD = 5;
             for (const [index, file] of message.files.entries()) {
@@ -904,11 +914,14 @@ class TurnView {
                 files.append(
                     h(
                         'div',
-                        { class: `file-row${index >= FOLD && message.files.length > FOLD + 1 ? ' folded' : ''}` },
-                        icon(file.created ? 'filePlus' : 'pencil'),
-                        changedFile(file.path),
-                        h('span', { class: 'stat' }, h('span', { class: 'add', text: `+${file.added}` }), h('span', { class: 'del', text: `−${file.removed}` })),
-                        button('Diff', 'ghost small', () => send({ type: 'openDiff', diffId: file.diffId, title: file.path }), undefined, 'Open in the diff editor'),
+                        { class: `file-row${index >= FOLD && message.files.length > FOLD + 1 ? ' folded' : ''}${file.deleted ? ' deleted' : ''}` },
+                        icon(file.deleted ? 'trash' : file.created ? 'filePlus' : 'pencil'),
+                        // A deleted file has nothing to open or compare: its name, and that Undo brings it back.
+                        file.deleted ? deletedFile(file.path) : changedFile(file.path),
+                        file.deleted
+                            ? h('span', { class: 'stat', title: 'Kept in the trash: Undo changes brings it back', text: 'deleted' })
+                            : h('span', { class: 'stat' }, h('span', { class: 'add', text: `+${file.added}` }), h('span', { class: 'del', text: `−${file.removed}` })),
+                        file.deleted ? null : button('Diff', 'ghost small', () => send({ type: 'openDiff', diffId: file.diffId, title: file.path }), undefined, 'Open in the diff editor'),
                     ),
                 );
             }

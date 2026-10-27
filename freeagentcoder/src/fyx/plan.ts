@@ -25,7 +25,9 @@ export interface FyxContext {
     scripts: string[];
     git: boolean;
     /** Projects in folders one level down, for a repository whose app is not at the root. */
-    subprojects?: { dir: string; packageManager: 'npm' | 'pnpm' | 'yarn' | 'bun'; scripts: string[] }[];
+    subprojects?: { dir: string; packageManager: 'npm' | 'pnpm' | 'yarn' | 'bun'; scripts: string[]; dependencies?: string[] }[];
+    /** The packages the root package.json depends on (and its dev dependencies), when there is one. */
+    dependencies?: string[];
     /** Where this project's dev server is running now, if it is. */
     serving?: string;
     /** The project folder's own name ("new2"), which a request may use for the whole project. */
@@ -111,8 +113,32 @@ const PRIVATE = ['.freeagentcoder', '.env', '.env.local', '.env.*.local', '.env.
 /** "make a zip", "zip it", "create a zip file": the project itself. */
 const BARE_ZIP = /^(?:please\s+|pls\s+)?(?:(?:can|could)\s+you\s+)?(?:make|create|creat|craete|give\s+me|do|build)?\s*(?:a\s+|the\s+)?zip(?:\s+(?:file|it|this|archive|of\s+it|of\s+everything))?\s*[.!?]*$/i;
 
+/**
+ * "delete the zip", "delete packlight.zip", "remove the dist folder": something at the project root, deleted as a
+ * plain delete, which goes to the trash and comes back with Undo. "delete the curret the packlight zip" was read as
+ * a zip request and made a new zip instead.
+ */
+const DELETE = /^(?:please\s+|pls\s+)?(?:(?:can|could)\s+you\s+)?(?:delete|remove|erase|trash|get\s+rid\s+of)\s+(.+?)\s*[.!]*$/i;
+const FILLER = /\b(?:the|that|this|these|those|current|curret|currnet|old|my|our|file|files|folder|directory|dir|please|pls|now|it)\b/gi;
+
+function deletePlan(text: string, ctx: FyxContext): FyxPlan | undefined {
+    const asked = DELETE.exec(text.trim())?.[1];
+    if (!asked) {return undefined;}
+    const what = asked.replace(FILLER, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+    const entries = [...ctx.files, ...ctx.dirs];
+    let target = entries.find((name) => name.toLowerCase() === what);
+    if (!target && /\bzips?\b/.test(what)) {
+        // "the zip", "the packlight zip": the one zip there is, or the one starting with the name given.
+        const base = what.replace(/\bzips?\b/, '').trim();
+        const zips = ctx.files.filter((name) => /\.zip$/i.test(name) && (!base || name.toLowerCase().startsWith(base)));
+        target = zips.length === 1 ? zips[0] : undefined;
+    }
+    if (!target || !SAFE_NAME.test(target) || target === '.git' || /^\.env/i.test(target)) {return undefined;}
+    return { kind: 'delete', intro: `Deleting ${target}.`, steps: [{ command: `rm -rf ${q(target)}` }], done: `Deleted ${target}. Undo changes brings it back.` };
+}
+
 function zipPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
-    if (!/\b(zip|compress|archive)\b/i.test(text) || /\b(unzip|extract|decompress)\b/i.test(text)) {return undefined;}
+    if (!/\b(zip|compress|archive)\b/i.test(text) || /\b(unzip|extract|decompress|delete|remove|erase|trash)\b/i.test(text)) {return undefined;}
     const whole = /\b(this|the|current|whole|entire)\s+(project|folder|directory|repo|workspace)\b|\beverything\b/i.test(text) || BARE_ZIP.test(text.trim());
     // "new2 zip" in the folder new2: the project, by its own name ("new2 zip" went to a model).
     const named = !!ctx.name && SAFE_NAME.test(ctx.name) && new RegExp(`(^|[\\s"'\`])${escape(ctx.name.toLowerCase())}([\\s"'\`.,]|$)`).test(text.toLowerCase());
@@ -242,14 +268,16 @@ interface Project {
     dir: string;
     pm: PackageManager;
     scripts: string[];
+    /** Its packages, when known. */
+    dependencies?: string[];
 }
 
 /** Which project a request means: one it names, else the root one, else the only one in a subfolder. */
 function projectFor(text: string, ctx: FyxContext): Project | undefined {
-    const subs = (ctx.subprojects ?? []).map((p) => ({ dir: p.dir, pm: p.packageManager, scripts: p.scripts }));
+    const subs = (ctx.subprojects ?? []).map((p) => ({ dir: p.dir, pm: p.packageManager, scripts: p.scripts, dependencies: p.dependencies }));
     const named = subs.find((p) => new RegExp(`(^|[\\s"'\`/])${escape(p.dir.toLowerCase())}([\\s"'\`/.,]|$)`).test(text.toLowerCase()));
     if (named) {return named;}
-    if (ctx.packageManager) {return { dir: '.', pm: ctx.packageManager, scripts: ctx.scripts };}
+    if (ctx.packageManager) {return { dir: '.', pm: ctx.packageManager, scripts: ctx.scripts, dependencies: ctx.dependencies };}
     return subs.length === 1 ? subs[0] : undefined;
 }
 
@@ -291,6 +319,11 @@ function packagePlan(text: string, ctx: FyxContext): FyxPlan | undefined {
         // Package names only: an ordinary word means this is a sentence about the code, for the model.
         const ordinary = /^(a|an|some|new|my|our|this|that|it|to|for|with|in|on|feature|page|button|login|logout|form|support|function|component|api|route|test|tests|file|files|folder)$/i;
         if (!names.length || names.length > 6 || names.some((n) => ordinary.test(n) || !/^(@?[\w.\-]+\/)?[\w.\-]+(@[\w.\-^~]+)?$/.test(n))) {return undefined;}
+        // Only what the project really has is removed: "remove unused imports" ran `npm uninstall unused imports`,
+        // which "worked" and left the code as it was. A request that says "package" is taken at its word.
+        const saysPackage = /\b(?:uninstall|package|packages|library|dependency|dependencies)\b/i.test(text);
+        const has = (n: string) => project.dependencies?.some((d) => d.toLowerCase() === n.replace(/(?!^)@.*$/, '').toLowerCase());
+        if (removing && !saysPackage && !names.every(has)) {return undefined;}
         const dev = !removing && devAsked ? (pm === 'npm' ? ' --save-dev' : ' -D') : '';
         const list = names.join(' ');
         return {
@@ -418,7 +451,7 @@ function stopPortPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
     };
 }
 
-const PLANNERS = [zipPlan, unzipPlan, gitPlan, stopPortPlan, packagePlan, filePlan, infoPlan];
+const PLANNERS = [deletePlan, zipPlan, unzipPlan, gitPlan, stopPortPlan, packagePlan, filePlan, infoPlan];
 
 /** A plan when the request is one Fyx can do on its own, otherwise undefined and the model takes it. */
 /** "what's running", "show running ports", "which servers are running", "running links": the list, with no model. */

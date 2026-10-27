@@ -23,6 +23,39 @@ describe('planFyx: messages that are not chores', () => {
     });
 });
 
+describe('planFyx: deleting', () => {
+    const here: FyxContext = { ...win, dirs: ['packlight', 'dist', 'node_modules', '.git'], files: ['package.json', 'packlight.zip', '.env'] };
+
+    it('deletes what the user names, undoably, and never zips on "delete" (a real chat made a new zip)', () => {
+        // The user's own words, typos and all.
+        expect(commands('delete the curret the packlight zip', here)).toEqual(['rm -rf "packlight.zip"']);
+        expect(commands('delete that zip folder', here)).toEqual(['rm -rf "packlight.zip"']);
+        expect(commands('delete packlight.zip', here)).toEqual(['rm -rf "packlight.zip"']);
+        expect(commands('remove the dist folder', here)).toEqual(['rm -rf "dist"']);
+        expect(planFyx('delete the zip', here)?.done).toBe('Deleted packlight.zip. Undo changes brings it back.');
+    });
+
+    it('leaves the model what it cannot be sure of, and never takes git or secrets', () => {
+        const two: FyxContext = { ...here, files: ['a.zip', 'b.zip'] };
+        expect(planFyx('delete the zip', two)).toBeUndefined();
+        expect(planFyx('delete the login page', here)).toBeUndefined();
+        expect(planFyx('delete .git', here)).toBeUndefined();
+        expect(planFyx('delete .env', here)).toBeUndefined();
+        expect(planFyx('remove unused imports', here)).toBeUndefined();
+    });
+
+    it('removes a package only when the project has it, or the request says package', () => {
+        const deps: FyxContext = { ...win, dependencies: ['lodash', 'react', '@types/node'] };
+        expect(commands('remove lodash', deps)).toEqual(['npm uninstall lodash']);
+        expect(commands('remove @types/node', deps)).toEqual(['npm uninstall @types/node']);
+        expect(commands('uninstall moment', deps)).toEqual(['npm uninstall moment']);
+        expect(commands('remove the package moment', deps)).toEqual(['npm uninstall moment']);
+        // Code cleanup, for the model: it once ran `npm uninstall unused imports` and called it done.
+        expect(planFyx('remove unused imports', deps)).toBeUndefined();
+        expect(planFyx('remove the unused code', deps)).toBeUndefined();
+    });
+});
+
 describe('planFyx: zipping', () => {
     const PRIVATE = '--exclude=".freeagentcoder" --exclude=".env" --exclude=".env.local" --exclude=".env.*.local" --exclude=".env.production" --exclude="*.zip" --exclude="cookies*.txt"';
     const HEAVY_OUT = '--exclude="node_modules" --exclude=".git" --exclude=".venv" --exclude="venv" --exclude="__pycache__" --exclude=".next" --exclude=".turbo"';

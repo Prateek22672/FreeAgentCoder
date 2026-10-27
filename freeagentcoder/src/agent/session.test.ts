@@ -100,6 +100,26 @@ describe('a real person\'s site', () => {
     }, 120_000);
 });
 
+describe('deleting what the user asked to delete', () => {
+    it('needs no OK, lists the file as deleted, and Undo brings it back exactly', async () => {
+        const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xde, 0xad, 0xbe, 0xef]);
+        await writeFile(path.join(root, 'packlight.zip'), zip);
+        const task = start([call('run_command', { command: 'rm -f packlight.zip' }), say('Done! packlight.zip is deleted.')], { mode: 'auto', request: 'delete that zip folder' });
+        await task.run();
+
+        expect(task.posted.some((m) => m.type === 'approval')).toBe(false);
+        const end = task.end()!;
+        expect(end.files).toMatchObject([{ path: 'packlight.zip', deleted: true }]);
+        expect(end.canUndo).toBe(true);
+        await expect(readFile(path.join(root, 'packlight.zip'))).rejects.toThrow();
+
+        await task.session.undo(end.turnId);
+        expect((await readFile(path.join(root, 'packlight.zip'))).equals(zip)).toBe(true);
+        const undone = task.posted.find((m): m is Extract<ToWebview, { type: 'undone' }> => m.type === 'undone');
+        expect(undone?.restored).toEqual(['packlight.zip']);
+    });
+});
+
 describe('carrying on by itself', () => {
     const of = <T extends ToWebview['type']>(posted: ToWebview[], type: T) => posted.filter((m): m is Extract<ToWebview, { type: T }> => m.type === type);
 

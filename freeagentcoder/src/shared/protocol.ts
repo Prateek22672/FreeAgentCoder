@@ -427,6 +427,8 @@ export interface ApprovalView {
 export interface ChangedFile {
     path: string;
     created: boolean;
+    /** Deleted by the task (kept in the trash): Undo brings it back. */
+    deleted?: boolean;
     added: number;
     removed: number;
     diffId: string;

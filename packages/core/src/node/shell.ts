@@ -7,6 +7,7 @@ import { toolError, type Tool, type ToolContext, type ToolResult } from '../tool
 import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
 import { expectedPort, forgetServer, knownServers, portHolder, portOf, rememberServer, stopPid } from './servers';
 import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake } from './toolchain-mistakes';
+import { moveToTrash, plainDelete } from './trash';
 import { collapseCarriageReturns, stripAnsi, truncateMiddle } from '../util/text';
 
 export interface ShellInfo {
@@ -631,11 +632,21 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
       },
       required: ['command'],
     },
-    kind: 'exec',
+    // A plain delete of named files in the project goes to the trash and Undo brings it back: a file change, asked
+    // about like one (only in "ask" mode), not a risky command.
+    kind: (a) => (plainDelete(a.command) ? 'write' : 'exec'),
     label: (a) => `$ ${a.command}${a.background ? '  (background)' : ''}`,
-    command: (a) => a.command,
+    command: (a) => (plainDelete(a.command) ? undefined : a.command),
+    paths: (a, workspace) => (plainDelete(a.command) ?? []).map((target) => workspace.resolve(target)),
     async prepare(args, ctx) {
       const cwd = ctx.workspace.root;
+      const deleting = plainDelete(args.command);
+      if (deleting) {
+        return {
+          preview: { type: 'command', command: args.command, output: '', exitCode: null },
+          run: () => deleteUndoably(args.command, deleting, ctx),
+        };
+      }
       const mistake =
         shellMistake(shell, args.command) ??
         sdkGuard(args.command) ??
@@ -655,6 +666,35 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
             : runForeground(shell, command, cwd, args.timeout ?? defaultTimeout(args.command), ctx),
       };
     },
+  };
+}
+
+/** Runs a plain delete by moving each target to the trash, recorded so Undo puts it back. */
+async function deleteUndoably(command: string, targets: string[], ctx: ToolContext): Promise<ToolResult> {
+  const deleted: string[] = [];
+  const missing: string[] = [];
+  for (const target of targets) {
+    const abs = ctx.workspace.resolve(target);
+    try {
+      const moved = await moveToTrash(abs, ctx.workspace.root);
+      if (!moved) {
+        missing.push(target);
+        continue;
+      }
+      ctx.checkpoints.recordRemoval?.(abs, moved.restore);
+      deleted.push(ctx.workspace.relative(abs));
+    } catch (error) {
+      const why = (error as NodeJS.ErrnoException).code === 'EBUSY' || (error as NodeJS.ErrnoException).code === 'EPERM' ? 'it is in use (a running server or an open file holds it)' : String((error as Error).message ?? error);
+      return toolError(`Could not delete ${target}: ${why}.${deleted.length ? ` Deleted before it: ${deleted.join(', ')}.` : ''}`);
+    }
+  }
+  const lines = [deleted.length ? `Deleted ${deleted.join(', ')}. Undo changes brings ${deleted.length === 1 ? 'it' : 'them'} back.` : '', missing.length ? `Not there, so nothing to delete: ${missing.join(', ')}.` : ''].filter(Boolean);
+  const output = lines.join('\n');
+  return {
+    content: `Exit code: 0\n${output}`,
+    summary: deleted.length ? `deleted ${deleted.length}` : 'nothing to delete',
+    display: { type: 'command', command, output, exitCode: 0 },
+    deleted,
   };
 }
 

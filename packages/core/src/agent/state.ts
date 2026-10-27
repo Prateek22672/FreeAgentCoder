@@ -37,20 +37,33 @@ export interface UndoResult {
   deleted: string[];
 }
 
+type Before = string | null | { restore: () => Promise<void> };
+
 /**
  * Snapshots each file before its first change in a turn, so /undo can put
- * the project back exactly as it was before the agent's last turn. (Commands
- * the agent ran can't be undone, only file edits.)
+ * the project back exactly as it was before the agent's last turn: file edits,
+ * and files or folders a plain delete moved to the trash. (Other commands the
+ * agent ran can't be undone.)
  */
 export class CheckpointStore implements Checkpointer {
-  private stack: Map<string, string | null>[] = [];
-  private current: Map<string, string | null> | null = null;
+  /** Per turn, each path's state before its first change: its text, null (it did not exist), or how to bring it back. */
+  private stack: Map<string, Before>[] = [];
+  private current: Map<string, Before> | null = null;
 
   beginTurn(): void {
     this.current = new Map();
   }
 
   record(absPath: string, before: string | null): void {
+    this.keep(absPath, before);
+  }
+
+  /** A file or folder a delete moved out of the way: undo calls `restore`, which puts it back as it was. */
+  recordRemoval(absPath: string, restore: () => Promise<void>): void {
+    this.keep(absPath, { restore });
+  }
+
+  private keep(absPath: string, before: Before): void {
     if (!this.current) this.beginTurn();
     const turn = this.current!;
     if (turn.has(absPath)) return;
@@ -71,6 +84,9 @@ export class CheckpointStore implements Checkpointer {
       if (before === null) {
         await ws.deleteFile(path);
         result.deleted.push(path);
+      } else if (typeof before === 'object') {
+        await before.restore();
+        result.restored.push(path);
       } else {
         await ws.writeFile(path, before);
         result.restored.push(path);
