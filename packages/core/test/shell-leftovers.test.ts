@@ -39,10 +39,11 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 describe('a command that never ends by itself', () => {
   it('is stopped at its time-out with everything it started, and comes back', async () => {
     const started = Date.now();
-    const result = await execShell(shell, command, dir, 6_000, { signal: new AbortController().signal });
+    // Time for npm to start the script even on a busy machine: in a full test run it took over 6 s to print a line.
+    const result = await execShell(shell, command, dir, 12_000, { signal: new AbortController().signal });
     expect(result.timedOut).toBe(true);
     expect(result.output).toContain('seeding failed: Trip validation failed');
-    expect(Date.now() - started).toBeLessThan(20_000);
+    expect(Date.now() - started).toBeLessThan(30_000);
     await new Promise((r) => setTimeout(r, 1_500));
     expect(stillRunning()).toBe(false);
   }, 60_000);

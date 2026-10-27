@@ -476,7 +476,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
 };
 `,
   'src/middleware/validate.ts': `import type { RequestHandler } from 'express';
-import type { ZodType } from 'zod';
+import { z, type ZodType } from 'zod';
 
 /** Checks the request body against a schema and replaces it with the parsed value; a bad body becomes a 400. */
 export const validateBody =
@@ -485,6 +485,22 @@ export const validateBody =
     req.body = schema.parse(req.body);
     next();
   };
+
+/**
+ * Fields as forms send them: use these in every resource's schema. A date input sends "2026-06-15" and a number
+ * input sends text, which z.string().datetime() and z.number() refuse, so every save fails.
+ */
+export const fields = {
+  /** "2026-06-15" or a full ISO date-time, stored as a Date. */
+  date: z
+    .string()
+    .refine((value) => !Number.isNaN(Date.parse(value)), 'Pick a date')
+    .transform((value) => new Date(value)),
+  /** 12 or "12". */
+  number: z.coerce.number(),
+  /** Text someone typed: trimmed, and not empty. */
+  text: z.string().trim().min(1, 'This field is required'),
+};
 `,
   'src/routes/health.ts': `import { Router } from 'express';
 import mongoose from 'mongoose';
@@ -805,10 +821,10 @@ export function nextSteps(kind: ProjectKind, folder: string): string {
     case 'fullstack':
       return [
         `Ready in ${folder}: client/ (Vite + React + TypeScript, Tailwind CSS 4, React Router; /api is proxied to the server) and server/ (Express + TypeScript + zod + Mongoose). The root "npm run dev" starts both.`,
-        `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has validateBody(schema), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading.`,
+        `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has validateBody(schema) and fields (fields.date takes what a date input sends, fields.number what a number input sends: build every schema from them), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading.`,
         `Client: ${cd}client/src/lib/api.ts calls the API (api('/tasks'), api('/tasks', { json: body })), pages in client/src/pages/ with routes in client/src/router.tsx; Home shows whether the API and database answer.`,
         AUTH_NEXT,
-        `Then: npm run typecheck in server/, npm run build in client/, start the root npm run dev with background=true, fetch_url http://localhost:4000/api/health, create a record through the API with curl -X POST (fetch_url only sends GET) and read it back, and check the client with check_page.`,
+        `Then: npm run typecheck in server/, npm run build in client/, start the root npm run dev with background=true, fetch_url http://localhost:4000/api/health, create the main record through the API with curl -X POST (fetch_url only sends GET), its body exactly as the form sends it (dates as a date input gives them), and read it back. Last, check_page the client with a script that signs up or in and does the app's main action through the screens, finishing only when the new item shows.`,
         '',
         DESIGN_STEP.replace(/src\//g, 'client/src/').replace('index.html', 'client/index.html'),
         kitApi(TSX_KIT).replace(/src\/kit/g, 'client/src/kit').replace(/src\/(main|index)/g, 'client/src/$1'),
