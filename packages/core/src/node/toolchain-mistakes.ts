@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 /**
@@ -146,7 +146,45 @@ export function scaffoldMistake(command: string, offered?: ReadonlySet<string>):
   return offered?.has('create_project') && HAND_SCAFFOLD.test(command) ? USE_CREATE_PROJECT : undefined;
 }
 
+/** `npx tsc` (not `npx -p typescript tsc`): with no TypeScript installed, npx fetches an unrelated old package called tsc. */
+const NPX_TSC = /(?:^|&&|;|\|\|)\s*npx\s+(?:(?:--yes|-y)\s+)?tsc\b/;
+const NAMES_TYPESCRIPT = /\s(?:-p|--package)[=\s]+typescript\b|\s--prefix[=\s]/;
+
+/** Folders up to two levels down whose node_modules has TypeScript, for the note to point at. */
+function typescriptFolders(root: string): string[] {
+  const found: string[] = [];
+  const look = (dir: string, depth: number) => {
+    let entries: string[] = [];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== 'node_modules' && !e.name.startsWith('.')).map((e) => e.name);
+    } catch {
+      return;
+    }
+    for (const name of entries) {
+      const sub = path.join(dir, name);
+      if (existsSync(path.join(sub, 'node_modules', 'typescript', 'package.json'))) found.push(path.relative(root, sub).replace(/\\/g, '/'));
+      else if (depth < 2) look(sub, depth + 1);
+      if (found.length >= 4) return;
+    }
+  };
+  look(root, 1);
+  return found;
+}
+
 export function toolchainMistake(command: string, cwd: string): string | undefined {
+  if (NPX_TSC.test(command) && !NAMES_TYPESCRIPT.test(command)) {
+    const cd = CD_FIRST.exec(command);
+    const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+    if (installedMajor(dir, 'typescript') === undefined) {
+      const folders = typescriptFolders(dir);
+      return (
+        'Not run: TypeScript is not installed in this folder, so `npx tsc` would download an unrelated old package also called tsc and fail ("This is not the tsc command you are looking for"). ' +
+        (folders.length
+          ? `Type-check in the folder that has it: ${folders.map((f) => `\`cd ${f} && npx tsc --noEmit\``).join(' or ')}, or run its own build script (\`npm run build --prefix ${folders[0]}\`).`
+          : 'Type-check in the folder whose package.json has typescript (`cd <folder> && npx tsc --noEmit`), or run its build script.')
+      );
+    }
+  }
   const init = TAILWIND_INIT.exec(command);
   if (init) {
     const pinned = init[1] ? Number(init[1].replace(/^@[\^~]?/, '').split('.')[0]) : undefined;
