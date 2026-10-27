@@ -38,7 +38,7 @@ import { detectChecks, structureMap, type ProjectCheck } from './agent/projectCh
 import { detectStack } from './agent/projectSnapshot';
 import { structureBlock, TEST_PROMPT, testBrief, testPlaybook } from './agent/testing';
 import { AgentSession, type SessionLogEntry, type TurnPlan } from './agent/session';
-import { isLimitFailure } from './agent/recovery';
+import { afterTokenLimit, isLimitFailure } from './agent/recovery';
 import { PDF_READER_MODEL, PDF_READER_MODELS, planVisionRoute } from './agent/visionRoute';
 import { attachmentViews, prepareAttachments, type AttachmentReaders } from './attachments/prepare';
 import { readImagesLocally } from './attachments/ocr';
@@ -71,6 +71,8 @@ const KEEP_GOING = 'freeagentcoder.keepGoing';
 const MAX_LIMIT_RESUMES = 6;
 /** How long after a key's reset the task picks up again (the reset is often a few seconds late). */
 const AFTER_RESET_MS = 15_000;
+/** How soon a task that paused at its token limit while making progress goes on: long enough to press Don't. */
+const CONTINUE_SOON_MS = 5_000;
 /** The person's finished tasks: kind and how long each took, for the estimate a new task starts with. On this computer only. */
 const TASK_TIMES = 'freeagentcoder.taskTimes';
 const MODEL_KEY = 'freeagentcoder.model';
@@ -1432,9 +1434,15 @@ export class Controller implements vscode.Disposable {
                     this.scheduleResume(turnId, ready.at + AFTER_RESET_MS, ready.why);
                 }
             });
-        } else if (message.reason === 'budget' && this.carryOn && message.files.length > 0 && this.selfResumes.budget < 1) {
-            this.selfResumes.budget++;
-            this.scheduleResume(turnId, Date.now() + AFTER_RESET_MS, 'you asked me to keep going, and it was making progress');
+        } else if (message.reason === 'budget') {
+            // Asked once, it finishes by itself while it makes progress; a part that went round in circles stops and says so.
+            const next = afterTokenLimit({ worked: message.worked, files: message.files.length }, this.selfResumes.budget);
+            if (next.resume) {
+                this.selfResumes.budget++;
+                this.scheduleResume(turnId, Date.now() + CONTINUE_SOON_MS, next.why);
+            } else {
+                this.post({ type: 'notice', turnId, level: 'info', message: next.note });
+            }
         }
     }
 

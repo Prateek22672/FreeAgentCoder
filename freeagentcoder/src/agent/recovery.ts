@@ -33,6 +33,27 @@ export function recoveryFor(message: string, attempt: number): { delayMs: number
     };
 }
 
+/** Continues a task sends itself after its token limit while it makes progress, before it waits for the user. */
+export const MAX_BUDGET_RESUMES = 3;
+
+/**
+ * After a task paused at its token limit: go on by itself, or say why not. Asked once, a task should finish
+ * without the user pressing Continue; but a part that changed no file and passed no check was going round in
+ * circles (one loaded the same page 30 times), and more of it would not help.
+ */
+export function afterTokenLimit(part: { worked?: boolean; files: number }, resumedSoFar: number): { resume: true; why: string } | { resume: false; note: string } {
+    const progress = !!part.worked || part.files > 0;
+    if (progress && resumedSoFar < MAX_BUDGET_RESUMES) {
+        return { resume: true, why: part.files ? `it changed ${part.files} file${part.files === 1 ? '' : 's'} in that part, so it is making progress` : 'it is making progress' };
+    }
+    return {
+        resume: false,
+        note: progress
+            ? `Not continuing by itself again: it already went on ${MAX_BUDGET_RESUMES} times for this request. Press Continue to go on, or say what to change.`
+            : 'Not continuing by itself: that part changed no files and passed no check, so more of the same is unlikely to help. Say what to look at, or press Continue to try once more.',
+    };
+}
+
 /** Every model failed only for limits (a daily limit, a rate limit, a busy spell), which end by themselves. */
 export function isLimitFailure(message: string): boolean {
     const reasons = failureReasons(message);
