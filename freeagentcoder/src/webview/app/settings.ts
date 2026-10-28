@@ -9,6 +9,7 @@ import type {
     LessonView,
     LogEntry,
     LogKind,
+    McpCatalogView,
     PermissionMode,
     ProviderView,
     QuotaWindow,
@@ -586,6 +587,16 @@ class AddKeyForm {
     }
 }
 
+/** A link that opens in the browser, with the arrow that says so. */
+const link = (text: string, url: string): HTMLAnchorElement => {
+    const a = h('a', { class: 'mcp-link', attrs: { href: url }, text: `${text} ↗` });
+    a.addEventListener('click', (event) => {
+        event.preventDefault();
+        send({ type: 'openExternal', url });
+    });
+    return a;
+};
+
 export class SettingsPanel {
     readonly el = h('div', { class: 'settings' });
     private readonly nav = h('nav', { class: 'settings-nav', attrs: { role: 'tablist' } });
@@ -690,14 +701,16 @@ export class SettingsPanel {
                           ),
                           // A server that is not working and came from the checked list can be connected again (a new token, a new sign-in).
                           !message.loading && !server.ok && message.catalog.some((entry) => entry.id === server.name)
-                              ? button('Reconnect', 'secondary small', () => send({ type: 'mcpConnect', id: server.name }), 'refresh', `Connect ${server.name} again`)
+                              ? button('Reconnect', 'secondary small', () => this.startConnect(message.catalog.find((entry) => entry.id === server.name)!), 'refresh', `Connect ${server.name} again`)
                               : null,
                           server.removable ? button('Remove', 'secondary small danger', () => send({ type: 'mcpRemove', name: server.name }), undefined, `Remove ${server.name}`) : null,
                       ),
                   ),
               )
             : h('p', { class: 'muted', text: 'No MCP server is connected yet. Connect one below; nothing starts until a task uses it.' });
-        const available = message.catalog.filter((entry) => !entry.connected);
+        // The ones that suit this project first: a suggestion, nothing more.
+        const available = message.catalog.filter((entry) => !entry.connected).sort((a, b) => Number(!!b.suits) - Number(!!a.suits));
+        this.lastMcp = message;
         fill(
             this.mcpBody,
             h('div', { class: 'mcp-head' }, h('strong', { text: 'Connected' }), message.servers.length && !message.loading ? button('Check again', 'link-button', () => send({ type: 'openMcp' })) : null),
@@ -707,22 +720,131 @@ export class SettingsPanel {
                       'div',
                       { class: 'mcp-add' },
                       h('strong', { text: 'Add a server' }),
-                      h(
-                          'ul',
-                          { class: 'mcp-list' },
-                          ...available.map((entry) =>
-                              h(
-                                  'li',
-                                  { class: 'mcp-row' },
-                                  h('div', { class: 'mcp-main' }, h('span', { class: 'mcp-name', text: entry.name }), h('span', { class: 'mcp-meta', text: entry.needs ? `${entry.what} Needs ${entry.needs}.` : entry.what })),
-                                  button('Connect', 'secondary small', () => send({ type: 'mcpConnect', id: entry.id }), 'plus', `Connect ${entry.name}`),
-                              ),
-                          ),
-                      ),
+                      h('p', { class: 'muted small', text: 'All optional. Each one lets the agent see and do more for its kind of work; connect the ones you use.' }),
+                      h('ul', { class: 'mcp-list' }, ...available.map((entry) => this.mcpRow(entry))),
                   )
                 : null,
             h('p', { class: 'muted small', text: "Your project's own .mcp.json or .vscode/mcp.json servers are listed too, and start only after you allow them." }),
         );
+    }
+
+    /** The last list of servers, drawn again when a connect starts or ends. */
+    private lastMcp: Msg<'mcp'> | undefined;
+    /** The server whose connect form is open. */
+    private mcpOpen: string | undefined;
+    /** What the last connect of each server said, or that it is under way. */
+    private readonly mcpResults = new Map<string, { ok: boolean; message: string; busy?: boolean }>();
+
+    /** How a connect from the panel went: said beside the server, not in a pop-up. */
+    mcpResult(message: Msg<'mcpResult'>): void {
+        this.mcpResults.set(message.id, { ok: message.ok, message: message.message });
+        if (this.lastMcp) {
+            this.mcp(this.lastMcp);
+        }
+    }
+
+    private redrawMcp(): void {
+        if (this.lastMcp) {
+            this.mcp(this.lastMcp);
+        }
+    }
+
+    /** Connect: a server that needs a token or a value asks for it here, beside itself; one that needs nothing connects. */
+    private startConnect(entry: McpCatalogView): void {
+        if (entry.secret || entry.value) {
+            this.mcpOpen = entry.id;
+            this.redrawMcp();
+            this.mcpBody.querySelector<HTMLInputElement>(`#mcp-input-${entry.id}`)?.focus();
+            return;
+        }
+        this.connectNow(entry.id, {});
+    }
+
+    private connectNow(id: string, given: { secret?: string; value?: string }): void {
+        this.mcpOpen = undefined;
+        this.mcpResults.set(id, { ok: true, message: 'Connecting…', busy: true });
+        this.redrawMcp();
+        send({ type: 'mcpConnect', id, inPanel: true, ...given });
+    }
+
+    private mcpRow(entry: McpCatalogView): HTMLLIElement {
+        const result = this.mcpResults.get(entry.id);
+        const open = this.mcpOpen === entry.id;
+        return h(
+            'li',
+            { class: `mcp-row${open ? ' open' : ''}` },
+            h(
+                'div',
+                { class: 'mcp-main' },
+                h('span', { class: 'mcp-name', text: entry.name }, entry.suits ? h('span', { class: 'mcp-suits', text: 'Suits this project', title: `Suggested because ${entry.suits}.` }) : null),
+                h('span', { class: 'mcp-meta', text: entry.what }),
+                h('span', { class: 'mcp-better', text: `Once connected, ${entry.better}` }),
+                entry.needs ? h('span', { class: 'mcp-needs', text: `Needs ${entry.needs}.${entry.note && !entry.secret ? ` ${entry.note}` : ''}` }) : null,
+                result ? h('span', { class: `mcp-result ${result.busy ? 'busy' : result.ok ? 'ok' : 'error'}`, attrs: { role: 'status' }, text: result.message }) : null,
+                open ? this.mcpForm(entry) : null,
+            ),
+            open ? null : button(result?.busy ? 'Connecting…' : 'Connect', 'secondary small', () => this.startConnect(entry), 'plus', `Connect ${entry.name}`),
+        );
+    }
+
+    /** The form beside a server that needs a token or a value: what it is for, where to get it, and how it is kept. */
+    private mcpForm(entry: McpCatalogView): HTMLFormElement {
+        const id = `mcp-input-${entry.id}`;
+        const secret = entry.secret ? h('input', { class: 'input mono', attrs: { id, type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'Paste it here' } }) : undefined;
+        const value = entry.value ? h('input', { class: 'input', attrs: { id: entry.secret ? `${id}-value` : id, type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: entry.value.placeholder } }) : undefined;
+        const problem = h('p', { class: 'mcp-result error', attrs: { role: 'alert' }, hidden: true });
+        const show = secret
+            ? button('Show', 'link small', () => {
+                  const shown = secret.type === 'text';
+                  secret.type = shown ? 'password' : 'text';
+                  show!.textContent = shown ? 'Show' : 'Hide';
+              })
+            : undefined;
+        const cancel = () => {
+            this.mcpOpen = undefined;
+            this.redrawMcp();
+        };
+        const form = h(
+            'form',
+            { class: 'mcp-form' },
+            entry.secret
+                ? h(
+                      'div',
+                      { class: 'mcp-field' },
+                      h('label', { attrs: { for: id }, text: entry.secret.prompt }),
+                      h('div', { class: 'mcp-secret' }, secret!, show!),
+                      h('p', { class: 'muted small', text: entry.secret.where }),
+                      entry.secret.link ? link('Get a token', entry.secret.link) : null,
+                  )
+                : null,
+            entry.value
+                ? h('div', { class: 'mcp-field' }, h('label', { attrs: { for: value!.id }, text: entry.value.prompt }), value!)
+                : null,
+            entry.secret
+                ? h('p', { class: 'mcp-safe', text: `Saved in VS Code's secret storage on this computer: never in your settings or a chat, and sent only to ${entry.name}.` })
+                : entry.note
+                  ? h('p', { class: 'muted small', text: entry.note })
+                  : null,
+            problem,
+            h('div', { class: 'mcp-actions' }, button('Cancel', 'secondary small', cancel), h('button', { class: 'btn primary small', attrs: { type: 'submit' }, text: 'Save & connect' })),
+        );
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            if (secret && !secret.value.trim()) {
+                problem.textContent = 'Paste the token first.';
+                problem.hidden = false;
+                secret.focus();
+                return;
+            }
+            this.connectNow(entry.id, { secret: secret?.value.trim(), value: value?.value.trim() });
+        });
+        form.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                cancel();
+            }
+        });
+        return form;
     }
 
     plans(message: Msg<'plans'>): void {

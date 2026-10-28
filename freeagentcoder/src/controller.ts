@@ -23,6 +23,7 @@ import { estimate, estimateKind, estimateNote, rememberTask, type PastTask } fro
 import { notifySystem } from './notify/attention';
 import { platformBlock } from './agent/platforms';
 import { McpService } from './mcp/service';
+import { suitsProject } from './mcp/suits';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
@@ -589,10 +590,14 @@ export class Controller implements vscode.Disposable {
             case 'openMcp':
                 await this.postMcp();
                 return;
-            case 'mcpConnect':
-                await this.mcp.connect(message.id);
+            case 'mcpConnect': {
+                const result = await this.mcp.connect(message.id, message.inPanel ? { secret: message.secret, value: message.value } : undefined);
+                if (message.inPanel && message.id && result) {
+                    this.sink?.post({ type: 'mcpResult', id: message.id, ok: result.ok, message: result.message });
+                }
                 await this.postMcp();
                 return;
+            }
             case 'mcpRemove':
                 if (await this.mcp.remove(String(message.name ?? ''))) {
                     this.toast(`Removed the MCP server ${message.name}.`, 'info');
@@ -1019,6 +1024,10 @@ export class Controller implements vscode.Disposable {
             if (platforms) {
                 agentPrompt += `\n\n${platforms.block}`;
                 notes.push(`Platform notes: ${platforms.names.join(', ')}`);
+                const hint = this.mcp.hintFor(platforms.names);
+                if (hint) {
+                    notes.push(hint);
+                }
             }
         }
 
@@ -1372,7 +1381,7 @@ export class Controller implements vscode.Disposable {
 
     /** Settings, MCP servers: the list at once, then each server checked (starting it if need be). */
     private async postMcp(): Promise<void> {
-        const catalog = this.mcp.catalog();
+        const catalog = this.mcp.catalog(await suitsProject(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath));
         const listed = await this.mcp.servers();
         this.sink?.post({
             type: 'mcp',

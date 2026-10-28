@@ -26,6 +26,16 @@ export interface McpCatalogView {
     /** What connecting it asks for: a token, a browser sign-in, or nothing. */
     needs?: string;
     connected: boolean;
+    /** What gets better once it is connected. */
+    better: string;
+    /** What happens the first time it starts ("Opens the browser to sign in…"). */
+    note?: string;
+    /** A token asked for in the panel, with where to get one. */
+    secret?: { prompt: string; where: string; link?: string };
+    /** A value asked for in the panel (optional to give). */
+    value?: { prompt: string; placeholder: string };
+    /** Why it suits the open project ("it uses Supabase"), when it does. */
+    suits?: string;
 }
 export type HistoryMode = 'ask' | 'on' | 'off';
 export type LogKind = 'provider' | 'agent' | 'extension';
@@ -541,6 +551,8 @@ export type ToWebview =
     | { type: 'crocs' }
     | { type: 'servers'; servers: ServerView[] }
     | { type: 'mcp'; loading: boolean; servers: McpServerView[]; catalog: McpCatalogView[] }
+    /** How a connect from the panel went, said beside the server. */
+    | { type: 'mcpResult'; id: string; ok: boolean; message: string }
     | { type: 'update'; notice: UpdateView | null }
     | { type: 'logs'; entries: LogEntry[]; stats: LogStats }
     | { type: 'usage'; sessionTokens: number; contextTokens: number; contextLimit: number }
@@ -567,7 +579,8 @@ export type FromWebview =
     | { type: 'newChat' }
     | { type: 'updateAction'; action: 'update' | 'notes' | 'dismiss' }
     | { type: 'openMcp' }
-    | { type: 'mcpConnect'; id?: string }
+    /** `inPanel`: what it needs (`secret`, `value`) was asked in the panel, so nothing pops up. */
+    | { type: 'mcpConnect'; id?: string; inPanel?: boolean; secret?: string; value?: string }
     | { type: 'mcpRemove'; name: string }
     | { type: 'openServer'; url: string }
     | { type: 'stopServer'; pid: number }

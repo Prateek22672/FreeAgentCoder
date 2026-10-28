@@ -234,6 +234,25 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .mcp-main { display: grid; flex: 1; min-width: 0; gap: 2px; }
 .mcp-name { font-weight: 600; }
 .mcp-meta { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.mcp-row.open { align-items: flex-start; border-color: var(--focus); }
+.mcp-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mcp-suits { padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 10.5px; font-weight: 600; }
+.mcp-better { font-size: 12px; color: var(--fg); opacity: 0.85; overflow-wrap: anywhere; }
+.mcp-needs { font-size: 11.5px; color: var(--muted); }
+.mcp-result { margin: 2px 0 0; font-size: 12px; }
+.mcp-result.ok { color: var(--ok); }
+.mcp-result.error { color: var(--bad); }
+.mcp-result.busy { color: var(--muted); }
+.mcp-form { display: grid; gap: 10px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border-soft); }
+.mcp-field { display: grid; gap: 5px; }
+.mcp-field label { font-size: 12px; font-weight: 600; }
+.mcp-field p { margin: 0; }
+.mcp-secret { display: flex; align-items: center; gap: 6px; }
+.mcp-secret .input { flex: 1; min-width: 0; }
+.mcp-link { justify-self: start; font-size: 12px; color: var(--accent); text-decoration: none; }
+.mcp-link:hover { text-decoration: underline; }
+.mcp-safe { margin: 0; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--ok) 10%, transparent); font-size: 11.5px; color: var(--fg); }
+.mcp-actions { display: flex; justify-content: flex-end; gap: 6px; }
 /* A newer version is out, or this one was just installed. */
 .update-card { margin: 8px 10px 0; padding: 9px 10px 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, var(--vscode-sideBar-background, var(--bg))); }
 .update-head { display: flex; align-items: center; gap: 8px; color: var(--accent); }

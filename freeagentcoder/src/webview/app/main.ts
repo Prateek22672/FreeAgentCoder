@@ -1050,6 +1050,9 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
         case 'mcp':
             settingsPanel.mcp(message);
             break;
+        case 'mcpResult':
+            settingsPanel.mcpResult(message);
+            break;
         case 'servers':
             servers = message.servers;
             renderRunning();

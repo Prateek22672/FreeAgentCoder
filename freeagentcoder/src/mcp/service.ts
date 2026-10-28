@@ -112,10 +112,41 @@ export class McpService implements vscode.Disposable {
         return entry.secret ? 'a token' : entry.note?.startsWith('Opens the browser') ? 'a sign-in the first time' : undefined;
     }
 
-    /** The checked servers, and which of them are connected, for Settings. */
-    catalog(): McpCatalogView[] {
+    /** The checked servers, which are connected, what each improves and which suit the open project, for Settings. */
+    catalog(suits: Record<string, string> = {}): McpCatalogView[] {
         const current = this.setting();
-        return CATALOG.map((entry) => ({ id: entry.id, name: entry.name, what: entry.what, needs: McpService.needs(entry), connected: entry.id in current }));
+        return CATALOG.map((entry) => ({
+            id: entry.id,
+            name: entry.name,
+            what: entry.what,
+            needs: McpService.needs(entry),
+            connected: entry.id in current,
+            better: entry.better,
+            note: entry.note,
+            secret: entry.secret ? { prompt: entry.secret.prompt, where: entry.secret.where, link: entry.secret.link } : undefined,
+            value: entry.value ? { prompt: entry.value.prompt, placeholder: entry.value.placeholder } : undefined,
+            suits: suits[entry.id],
+        }));
+    }
+
+    /** Servers already suggested in this window, so each hint is said once. */
+    private readonly hinted = new Set<string>();
+
+    /**
+     * One optional line when a task uses a service whose server is not connected: what connecting it would add, and
+     * where. Said once per server and window, and never more than one at a time: a suggestion, not a push.
+     */
+    hintFor(platforms: string[]): string | undefined {
+        const current = this.setting();
+        for (const name of platforms) {
+            const entry = CATALOG.find((e) => e.name.toLowerCase() === name.toLowerCase());
+            if (!entry || entry.id in current || this.hinted.has(entry.id)) {
+                continue;
+            }
+            this.hinted.add(entry.id);
+            return `Optional: connect ${entry.name} in Settings → MCP servers, and ${entry.better}`;
+        }
+        return undefined;
     }
 
     /** Each connected server, checked now, for Settings. */
@@ -149,7 +180,7 @@ export class McpService implements vscode.Disposable {
     }
 
     /** "FreeAgentCoder: Connect an MCP server": pick one from the checked list (or the one given), give what it needs, and it is in the setting. */
-    async connect(id?: string): Promise<void> {
+    async connect(id?: string, given?: { secret?: string; value?: string }): Promise<{ ok: boolean; message: string } | undefined> {
         const current = this.setting();
         let entry = id ? CATALOG.find((e) => e.id === id) : undefined;
         if (!entry) {
@@ -158,22 +189,33 @@ export class McpService implements vscode.Disposable {
                 { placeHolder: 'Connect an MCP server: FreeAgentCoder starts it only when a task uses it', matchOnDetail: true },
             );
             if (!pick) {
-                return;
+                return undefined;
             }
             entry = pick.entry;
         }
         let config = entry.config;
-        if (entry.secret) {
+        // From the panel: what it needs was asked there, beside the server, and nothing pops up.
+        if (given) {
+            if (entry.secret) {
+                if (!given.secret?.trim()) {
+                    return { ok: false, message: `Paste the ${entry.secret.prompt.replace(/^An? /, '').toLowerCase()} first.` };
+                }
+                await this.context.secrets.store(secretKey(entry.secret.name), given.secret.trim());
+            }
+            if (entry.value) {
+                config = entry.value.apply(config, (given.value ?? '').trim());
+            }
+        } else if (entry.secret) {
             const token = await vscode.window.showInputBox({ title: `${entry.name}: ${entry.secret.prompt}`, prompt: entry.secret.where, password: true, ignoreFocusOut: true });
             if (!token?.trim()) {
                 return;
             }
             await this.context.secrets.store(secretKey(entry.secret.name), token.trim());
         }
-        if (entry.value) {
+        if (entry.value && !given) {
             const value = await vscode.window.showInputBox({ title: entry.name, prompt: entry.value.prompt, placeHolder: entry.value.placeholder, ignoreFocusOut: true });
             if (value === undefined) {
-                return;
+                return undefined;
             }
             config = entry.value.apply(config, value.trim());
         }
@@ -186,11 +228,13 @@ export class McpService implements vscode.Disposable {
                 return { ok: false as const, error: (error as Error).message };
             }
         });
-        void vscode.window.showInformationMessage(
-            check.ok
-                ? `${entry.name} is connected: ${check.tools} tools. Tasks use it when it helps.`
-                : `${entry.name} is in your settings, but it did not start yet: ${check.error}${entry.note ? ` (${entry.note})` : ''}`,
-        );
+        const message = check.ok
+            ? `Connected: ${check.tools} tools. Tasks use it when it helps.`
+            : `Saved, but it did not start yet: ${check.error}${entry.note ? ` (${entry.note})` : ''}`;
+        if (!given) {
+            void vscode.window.showInformationMessage(`${entry.name}: ${message}`);
+        }
+        return { ok: check.ok, message };
     }
 
     /** "FreeAgentCoder: MCP servers": each one's state, checked now. */
