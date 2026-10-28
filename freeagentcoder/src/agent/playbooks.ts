@@ -484,7 +484,7 @@ export const PLAYBOOKS: Playbook[] = [FLUTTER, ML, DOTNET, FULLSTACK, PYTHON_API
 const DOCUMENT_INTENT = /\b(?:need|want|make|create|generate|build|prepare|produce|write|design|give\s+me)\b/i;
 
 const BUILD_INTENT =
-    /\b(?:build|create|make|develop|scaffold|generate|set\s*up|write|design|clone|train|fine-?tune)\b[\s\S]{0,80}?\b(?:app|application|website|site|web\s*app|project|api|backend|server|service|game|extension|bot|dashboard|platform|pipeline|(?:ml|ai|machine[\s-]learning|deep[\s-]learning|neural|prediction|predictive|classification|regression|language|llm|trained|train(?:ing)?\s+(?:a|the))\s+models?|tool|cli)\b/i;
+    /\b(?:build|create|make|develop|scaffold|generate|set\s*up|write|design|clone|train|fine-?tune)\b[\s\S]{0,80}?\b(?:app|application|website|site|web\s*app|project|api|backend|server|service|game|extension|bot|dashboard|platform|pipeline|tracker|planner|organi[sz]er|journal|crm|portal|marketplace|booking\s+system|(?:ml|ai|machine[\s-]learning|deep[\s-]learning|neural|prediction|predictive|classification|regression|language|llm|trained|train(?:ing)?\s+(?:a|the))\s+models?|tool|cli)\b/i;
 /** "create a presentation on …", "make a 10-slide deck about …": the thing asked for is the document. */
 const DOCUMENT_OBJECT =
     /\b(?:create|make|build|generate|prepare|design|write|need|want|give\s+me)\b(?:\s+(?!(?:that|which|who|to|with|for|and|app|apps|application|web|website|site|tool|bot|dashboard|platform|extension|game|system|api|service|page)\b)[\w-]+){0,4}?\s+(?:presentation|deck|slides?|slide\s*deck|pptx?|power\s*point|report|pdf|word\s+(?:doc|document|file)|docx|spreadsheet|xlsx)\b/i;
@@ -499,6 +499,9 @@ export function releaseIntent(prompt: string): boolean {
 }
 
 /** Playbooks for a deep build or change task, or none for questions and small work. */
+/** Signing in, as a request says it: an app with accounts. */
+const ACCOUNTS = /\b(?:sign(?:s|ing)?[\s-]?(?:in|up)|log(?:s|ging)?[\s-]?in|logins?|user accounts?|accounts? for (?:users|each)|authentication)\b/i;
+
 /** A client/ folder beside a server/ one, at the root or one folder down ("packlight/client"); names as projectNames gives them. */
 export function fullstackOnDisk(names: ReadonlySet<string>): boolean {
     return [...names].some((name) => /(?:^|\/)client$/.test(name) && names.has(name.replace(/client$/, 'server')));
@@ -527,7 +530,11 @@ export function choosePlaybooks(prompt: string, tier: Tier, rootFiles: ReadonlyS
     // An app on disk with a client and a server: fixing it needs the full-stack guide, whatever the words. "Trips I
     // create never show up on the dashboard" in PackLight got the web guide (for "dashboard"), and no word on
     // what the server sends against what the client reads, which was the bug.
-    if (!matched.includes(FULLSTACK) && matched.every((playbook) => playbook === WEB || playbook === NODE_API) && fullstackOnDisk(rootFiles)) {
+    // An app people sign in to keeps its accounts on a server: a full-stack app, named or not. "Make a habit tracker:
+    // sign in, add habits…" got the general guide, and its dashboard crashed after every sign-in on a { habits } the
+    // page read as a list, which the full-stack guide warns of and has it prove through the screens.
+    const accounts = build && ACCOUNTS.test(prompt) && !MOBILE.test(prompt);
+    if (!matched.includes(FULLSTACK) && matched.every((playbook) => playbook === WEB || playbook === NODE_API) && (fullstackOnDisk(rootFiles) || accounts)) {
         matched = [FULLSTACK, ...matched.filter((playbook) => playbook === WEB)];
     }
     if (!matched.length && MOBILE.test(prompt) && !OTHER_MOBILE.test(prompt)) {

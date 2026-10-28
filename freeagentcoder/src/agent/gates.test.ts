@@ -124,13 +124,24 @@ describe('checks after the last change (a real chat edited Dart files after its 
             await writeFile(path.join(open, 'packlight.zip'), '');
             const names = await projectNames(open);
             expect(names.has('packlight/client')).toBe(true);
-            const prompt = 'In PackLight, trips I create never show up, and after signing up the dashboard says Not authenticated. Fix both.';
+            const prompt = 'In PackLight, trips I create never show up on the dashboard. Fix it.';
             expect(choosePlaybooks(prompt, 'deep', names).map((p) => p.id)).toEqual(['fullstack', 'web']);
             expect(choosePlaybooks(prompt, 'deep', new Set(['packlight', 'packlight.zip'])).map((p) => p.id)).toEqual(['web']);
             expect(buildBrief(choosePlaybooks(prompt, 'deep', names), false, prompt)).toContain('"items.reduce is not a function"');
         } finally {
             await rm(open, { recursive: true, force: true });
         }
+    });
+
+    it('gives an app people sign in to the full-stack guide, named or not', () => {
+        const ids = (prompt: string) => choosePlaybooks(prompt, 'deep', new Set()).map((p) => p.id);
+        // The user's habit tracker got the general guide, and crashed after every sign-in.
+        expect(ids('Make a habit tracker: sign in, add habits, tick them off each day, and show a 7-day streak.')).toEqual(['fullstack']);
+        expect(ids('Build a recipe app where users can sign up and save recipes')).toEqual(['fullstack']);
+        expect(ids('Build a React dashboard with login')).toEqual(['fullstack', 'web']);
+        // Another platform keeps its own guide.
+        expect(ids('Build a Flutter mobile app with login')).toEqual(['flutter']);
+        expect(ids('Build a habit tracker')).toEqual(['general']);
     });
 
     it('counts a build run in a subfolder through the package manager (the PackLight report said "Not run")', () => {
