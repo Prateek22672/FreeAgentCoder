@@ -187,12 +187,13 @@ describe('loading a real page', async () => {
             path.join(base, 'trips.html'),
             '<!doctype html><title>Trips</title>' +
                 '<form id="signin"><label>Email <input name="email" type="email"></label><label for="pw">Password</label><input id="pw" type="password"><button type="submit">Sign in</button><p id="msg"></p></form>' +
-                '<section id="app" hidden><h1>Your trips</h1><button id="new">New trip</button><div id="create" hidden><input placeholder="Trip name"><input type="date" aria-label="Start date"><button id="save">Create</button></div><ul id="list"></ul></section>' +
+                // "Destination *" is a label not tied to its field, as in PackLight's real form.
+                '<section id="app" hidden><h1>Your trips</h1><button id="new">New trip</button><div id="create" hidden><input placeholder="Trip name"><div><label>Destination *</label><input id="where"></div><input type="date" aria-label="Start date"><button id="save">Create</button></div><ul id="list"></ul></section>' +
                 '<script>const state = {}; const bind = (el, key) => el.addEventListener("input", () => { state[key] = el.value; });' +
-                'bind(document.querySelector("[name=email]"), "email"); bind(document.getElementById("pw"), "pw"); bind(document.querySelector("[placeholder=\'Trip name\']"), "name"); bind(document.querySelector("[aria-label=\'Start date\']"), "start");' +
+                'bind(document.querySelector("[name=email]"), "email"); bind(document.getElementById("pw"), "pw"); bind(document.querySelector("[placeholder=\'Trip name\']"), "name"); bind(document.getElementById("where"), "where"); bind(document.querySelector("[aria-label=\'Start date\']"), "start");' +
                 'document.getElementById("signin").addEventListener("submit", (e) => { e.preventDefault(); if (!state.email || !state.pw) { msg.textContent = "Enter your email and password"; return; } setTimeout(() => { signin.hidden = true; app.hidden = false; }, 200); });' +
                 'document.getElementById("new").onclick = () => { create.hidden = false; };' +
-                'document.getElementById("save").onclick = () => { const li = document.createElement("li"); li.textContent = state.name + " from " + state.start; list.append(li); create.hidden = true; };</script>',
+                'document.getElementById("save").onclick = () => { const li = document.createElement("li"); li.textContent = state.name + " to " + state.where + " from " + state.start; list.append(li); create.hidden = true; };</script>',
         );
         server = await startStaticServer(base);
     });
@@ -427,10 +428,10 @@ describe('loading a real page', async () => {
             const previews = new PagePreviews();
             const script =
                 "await page.fill('Email', 'demo@example.com'); await page.fill('Password', 'Demo-pass-123'); await page.click('Sign in'); await page.waitFor('Your trips');" +
-                " await page.click('New trip'); await page.fill('Trip name', 'Goa'); await page.fill('Start date', '2026-12-01'); await page.click('Create'); await page.waitFor('Goa'); return page.text();";
+                " await page.click('New trip'); await page.fill('Trip name', 'Goa'); await page.fill('Destination', 'Panaji'); await page.fill('Start date', '2026-12-01'); await page.click('Create'); await page.waitFor('Goa'); return page.text();";
             const used = await previews.check(base, 'trips.html', undefined, script);
             expect(used?.scriptError).toBeUndefined();
-            expect(JSON.parse(used!.scriptResult!)).toContain('Goa from 2026-12-01');
+            expect(JSON.parse(used!.scriptResult!)).toContain('Goa to Panaji from 2026-12-01');
             // What is not there is said with what is.
             const missing = await previews.check(base, 'trips.html', undefined, "await page.click('Log out');");
             expect(missing?.scriptError).toBe('Nothing to click called "Log out". Buttons and links on the page: Sign in.');

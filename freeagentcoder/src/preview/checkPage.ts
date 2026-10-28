@@ -121,11 +121,30 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     for (const label of el.labels || []) out.push(label.innerText);
     return out.filter(Boolean).map(norm);
   };
+  // A label not tied to its field (no for=, not wrapped round it), as models often write them: the first field after
+  // it in its box. PackLight's "Trip Name *" sat above its input that way, and was not found.
+  const after = (label) => {
+    for (let box = label.parentElement, i = 0; box && i < 3; box = box.parentElement, i++) {
+      const next = Array.from(box.querySelectorAll('input:not([type=hidden]),textarea,select')).filter(shown).find((f) => label.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (next) return next;
+    }
+    return undefined;
+  };
+  const byLabel = (t, exact) => {
+    for (const label of Array.from(document.querySelectorAll('label')).filter(shown)) {
+      const text = norm(label.innerText).replace(/\s*\*$/, '');
+      if (exact ? text === t : text.includes(t)) {
+        const tied = label.control || after(label);
+        if (tied) return tied;
+      }
+    }
+    return undefined;
+  };
   const field = (target) => {
     const t = norm(target);
     const el = css(target);
     if (el && el.matches('input,textarea,select')) return el;
-    return fields().find((f) => names(f).some((n) => n === t)) || fields().find((f) => names(f).some((n) => n.includes(t)));
+    return fields().find((f) => names(f).some((n) => n === t)) || byLabel(t, true) || fields().find((f) => names(f).some((n) => n.includes(t))) || byLabel(t, false);
   };
   const clickables = () => Array.from(document.querySelectorAll('button,a,[role=button],[role=link],[role=tab],[role=menuitem],input[type=submit],input[type=button],summary')).filter(shown);
   const label = (el) => norm(el.innerText || el.value || el.getAttribute('aria-label') || el.title);
@@ -136,7 +155,8 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     return clickables().find((c) => label(c) === t) || clickables().find((c) => label(c).includes(t));
   };
   const list = (els, describe) => els.slice(0, 15).map((el) => String(describe(el) || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ') || 'none';
-  const fieldName = (f) => (f.labels && f.labels[0] && f.labels[0].innerText) || f.placeholder || f.getAttribute('aria-label') || f.name || f.id;
+  const before = (f) => Array.from(document.querySelectorAll('label')).filter(shown).find((label) => after(label) === f);
+  const fieldName = (f) => (f.labels && f.labels[0] && f.labels[0].innerText) || (before(f) && before(f).innerText) || f.placeholder || f.getAttribute('aria-label') || f.name || f.id;
   const clickName = (c) => c.innerText || c.value || c.getAttribute('aria-label') || c.title;
   const wait = async (find, ms, fail) => {
     const end = Date.now() + ms;
