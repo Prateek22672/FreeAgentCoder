@@ -100,9 +100,56 @@ describe('the documents playbook', () => {
     });
 
     it('carries the colour and path rules that broke real builds', () => {
-        const brief = buildBrief(choosePlaybooks('create a presentation on climate change', 'deep', new Set()), false, 'x');
+        const request = 'generate a pdf report of our sales data';
+        const brief = buildBrief(choosePlaybooks(request, 'deep', new Set()), false, request);
         expect(brief).toContain('RGBColor.from_string');
         expect(brief).toContain('os.path.dirname(os.path.abspath(__file__))');
+    });
+
+    it('sends only the part of its guide the request is for', () => {
+        const brief = (request: string) => buildBrief(choosePlaybooks(request, 'deep', new Set()), false, request);
+        const deck = brief('create a presentation on climate change');
+        expect(deck).toContain('make_deck');
+        expect(deck).not.toContain('python-docx');
+        expect(deck).not.toContain('openpyxl');
+        const report = brief('generate a pdf report of our sales data');
+        expect(report).toContain('reportlab');
+        expect(report).not.toContain('Gamma');
+        // "An Excel report" is a workbook.
+        const workbook = brief('make an excel report of my monthly expenses with a chart');
+        expect(workbook).toContain('ws.freeze_panes');
+        expect(workbook).toContain('check_document on the .xlsx');
+        expect(workbook).not.toContain('reportlab');
+        expect(workbook).not.toContain('Gamma');
+        // Nothing named: all of it.
+        const all = buildBrief([playbookById('documents')!], false, 'the usual');
+        expect(all).toContain('Gamma');
+        expect(all).toContain('openpyxl');
+    });
+});
+
+describe('the automation playbook', () => {
+    const ids = (request: string, files: string[] = []) => choosePlaybooks(request, 'deep', new Set(files)).map((p) => p.id);
+
+    it('is chosen for a chore script, with the documents guide when it makes a workbook or a report', () => {
+        expect(ids('write a python script that renames my photos by the date they were taken')).toEqual(['automation']);
+        expect(ids('i want to rename all my files in Downloads by type')).toEqual(['automation']);
+        expect(ids('automate turning sales.csv into an excel workbook every monday')).toEqual(['automation', 'documents']);
+        expect(ids('build a scraper tool that collects job posts')).toEqual(['automation']);
+    });
+
+    it('is not chosen for an app that automates something, or for another language', () => {
+        expect(ids('build a react web app that automates invoice reminders')).not.toContain('automation');
+        expect(ids('write a node script that renames my photos')).not.toContain('automation');
+        expect(ids('automate the release notes', ['package.json'])).not.toContain('automation');
+    });
+
+    it('makes it safe by default and tried on a sample first', () => {
+        const request = 'write a python script that renames my photos by the date they were taken';
+        const brief = buildBrief(choosePlaybooks(request, 'deep', new Set()), false, request);
+        expect(brief).toContain('--dry-run');
+        expect(brief).toContain('.freeagentcoder/sample/');
+        expect(brief).toContain('Ran on a sample (required)');
     });
 });
 

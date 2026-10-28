@@ -18,7 +18,7 @@ const EMU_PER_PT = 12_700;
 const PLACEHOLDER_TEXT = /lorem ipsum|click to (?:add|edit)|\[(?:insert|add|your)[^\]]*\]|\bTBD\b|\bTODO\b|xxx+|placeholder text|sample text/i;
 
 export interface DocReport {
-    kind: 'pptx' | 'docx' | 'pdf';
+    kind: 'pptx' | 'docx' | 'pdf' | 'xlsx';
     summary: string;
     problems: string[];
 }
@@ -174,6 +174,144 @@ function dedupe(items: string[]): string[] {
     return [...new Set(items)].slice(0, 25);
 }
 
+interface Cell {
+    row: number;
+    col: number;
+    /** What the cell shows (a number, a string, an error); empty for a formula openpyxl never calculated. */
+    value: string;
+    kind: 'number' | 'text' | 'error' | 'other';
+    formula?: string;
+}
+
+/** "AB" → 28. */
+function columnIndex(letters: string): number {
+    return [...letters.toUpperCase()].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+}
+
+function columnName(index: number): string {
+    let name = '';
+    for (let n = index; n > 0; n = Math.floor((n - 1) / 26)) {
+        name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
+    }
+    return name;
+}
+
+/** Figures written as text ("1,200.50", "$90", "12%"): sums, charts and sorting skip them. A bare digit string may be an ID. */
+const NUMBER_AS_TEXT = /^\s*[-+]?[$€£₹]?\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s?%?\s*$/;
+const LOOKS_FORMATTED = /[,.%$€£₹]/;
+const TOTAL_LABEL = /^\s*(?:grand\s+)?(?:sub)?totals?\b|^\s*(?:sum|average)\b/i;
+/** A cell or range in a formula, with its sheet when it names one: Sales!B2:B40, 'Q1 data'!C3, D7. */
+const REFERENCE = /(?<![\w.$])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))!)?\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?(?![\w(])/g;
+
+/**
+ * A workbook as someone opening it would meet it: errors in cells, formulas that point at a missing sheet or at empty
+ * cells, figures stored as text, a total typed in instead of summed, data with no header, a long sheet whose header
+ * scrolls away, text cut off by a column left at its default width, empty sheets and leftover placeholder text.
+ */
+export function checkXlsx(bytes: Uint8Array): DocReport {
+    const parts = partsOf(bytes);
+    const book = xml(parts, 'xl/workbook.xml');
+    const rels = xml(parts, 'xl/_rels/workbook.xml.rels');
+    const shared = xml(parts, 'xl/sharedStrings.xml');
+    const strings = shared ? childElements(shared, 'si').map(textOf) : [];
+    const targets = new Map((rels ? findAll(rels, 'Relationship') : []).map((r) => [r.attrs.Id ?? '', r.attrs.Target ?? '']));
+    const sheets = (book ? findAll(book, 'sheet') : []).map((s) => {
+        const target = targets.get(s.attrs.id ?? '') ?? '';
+        const file = target.startsWith('/') ? target.slice(1) : `xl/${target}`;
+        return { name: s.attrs.name ?? 'Sheet', doc: xml(parts, file) };
+    });
+    const known = new Set(sheets.map((s) => s.name.toLowerCase()));
+    const problems: string[] = [];
+    const cellsBySheet = new Map<string, Cell[]>();
+    let filled = 0;
+    let formulas = 0;
+
+    for (const sheet of sheets) {
+        const cells: Cell[] = [];
+        for (const c of sheet.doc ? findAll(sheet.doc, 'c') : []) {
+            const ref = /^([A-Z]+)(\d+)$/.exec(c.attrs.r ?? '');
+            if (!ref) {continue;}
+            const f = firstChild(c, 'f');
+            const v = firstChild(c, 'v');
+            const raw = v ? v.children.filter((x): x is string => typeof x === 'string').join('') : '';
+            const type = c.attrs.t;
+            const value = type === 's' ? (strings[Number(raw)] ?? '') : type === 'inlineStr' ? textOf(c) : raw;
+            const formula = f ? f.children.filter((x): x is string => typeof x === 'string').join('') : undefined;
+            if (!value && formula === undefined) {continue;}
+            const kind = type === 'e' ? 'error' : type === 's' || type === 'inlineStr' || type === 'str' ? 'text' : type === 'b' ? 'other' : 'number';
+            cells.push({ row: Number(ref[2]), col: columnIndex(ref[1]!), value, kind, formula });
+        }
+        cellsBySheet.set(sheet.name.toLowerCase(), cells);
+        filled += cells.length;
+        formulas += cells.filter((c) => c.formula !== undefined).length;
+    }
+
+    for (const sheet of sheets) {
+        const cells = cellsBySheet.get(sheet.name.toLowerCase()) ?? [];
+        const at = (c: Cell) => `${sheet.name}!${columnName(c.col)}${c.row}`;
+        if (!cells.length) {
+            problems.push(`Sheet "${sheet.name}" is empty: fill it or remove it.`);
+            continue;
+        }
+        for (const c of cells.filter((x) => x.kind === 'error').slice(0, 5)) {problems.push(`${at(c)} shows ${c.value}: fix the formula or the data it uses.`);}
+        for (const c of cells) {
+            if (c.formula === undefined) {continue;}
+            if (/#REF!/i.test(c.formula)) {
+                problems.push(`${at(c)}: the formula points at a cell that no longer exists (#REF!).`);
+                continue;
+            }
+            for (const m of c.formula.replace(/"[^"]*"/g, '""').matchAll(REFERENCE)) {
+                const target = (m[1]?.replace(/''/g, "'") ?? m[2] ?? sheet.name).toLowerCase();
+                if (!known.has(target)) {
+                    problems.push(`${at(c)}: the formula uses sheet "${m[1] ?? m[2]}", which this workbook does not have.`);
+                    break;
+                }
+                const [c1, r1] = [columnIndex(m[3]!), Number(m[4])];
+                const [c2, r2] = m[5] ? [columnIndex(m[5]), Number(m[6])] : [c1, r1];
+                const inside = (x: Cell) => x.row >= Math.min(r1, r2) && x.row <= Math.max(r1, r2) && x.col >= Math.min(c1, c2) && x.col <= Math.max(c1, c2);
+                if (!(cellsBySheet.get(target) ?? []).some(inside)) {
+                    problems.push(`${at(c)}: the formula's ${m[0].replace(/^.*!/, '')} is empty, so it shows nothing or 0: point it at the data.`);
+                    break;
+                }
+            }
+        }
+        const asText = cells.filter((x) => x.row > 1 && x.kind === 'text' && x.formula === undefined && NUMBER_AS_TEXT.test(x.value) && LOOKS_FORMATTED.test(x.value));
+        if (asText.length >= 3) {
+            const examples = asText.slice(0, 2).map((x) => `${columnName(x.col)}${x.row} "${x.value}"`).join(', ');
+            problems.push(`Sheet "${sheet.name}": ${asText.length} figures are stored as text (${examples}), so sums, charts and sorting skip them: write numbers and give them a number format.`);
+        }
+        for (const label of cells.filter((x) => x.kind === 'text' && TOTAL_LABEL.test(x.value))) {
+            const typed = cells.filter((x) => x.row === label.row && x.col > label.col && x.kind === 'number' && x.formula === undefined);
+            if (typed.length) {problems.push(`${at(label)} "${label.value.trim()}": its figures are typed in, so they stop matching when the data changes: use formulas (=SUM(…)).`);}
+        }
+        const rows = new Set(cells.map((x) => x.row));
+        const header = cells.filter((x) => x.row === 1);
+        if (rows.size >= 2 && header.length && !header.some((x) => x.kind === 'text')) {problems.push(`Sheet "${sheet.name}" has no header row: name each column in row 1.`);}
+        const frozen = sheet.doc ? findAll(sheet.doc, 'pane').some((p) => p.attrs.state === 'frozen') : false;
+        if (rows.size >= 25 && header.some((x) => x.kind === 'text') && !frozen) {problems.push(`Sheet "${sheet.name}" has ${rows.size} rows and its header scrolls away: freeze it (freeze_panes = "A2").`);}
+        const widths = (sheet.doc ? findAll(sheet.doc, 'col') : []).filter((col) => col.attrs.width);
+        const sized = (col: number) => widths.some((w) => col >= Number(w.attrs.min) && col <= Number(w.attrs.max));
+        const cut = new Map<number, number>();
+        for (const x of cells) {
+            if (x.kind === 'text' && x.value.length > 18 && !sized(x.col)) {cut.set(x.col, (cut.get(x.col) ?? 0) + 1);}
+        }
+        const narrow = [...cut].filter(([, count]) => count >= 3).map(([col]) => columnName(col));
+        if (narrow.length) {problems.push(`Sheet "${sheet.name}": column${narrow.length === 1 ? '' : 's'} ${narrow.join(', ')} ${narrow.length === 1 ? 'is' : 'are'} at the default width, so long text is cut off: set column widths to fit.`);}
+        const placeholder = cells.find((x) => x.kind === 'text' && PLACEHOLDER_TEXT.test(x.value));
+        if (placeholder) {problems.push(`${at(placeholder)}: placeholder text left in.`);}
+    }
+
+    const names = Object.keys(parts);
+    const charts = names.filter((n) => /^xl\/charts\/chart\d*\.xml$/i.test(n)).length;
+    const tables = names.filter((n) => /^xl\/tables\/table\d*\.xml$/i.test(n)).length;
+    const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+    return {
+        kind: 'xlsx',
+        summary: `${count(sheets.length, 'sheet')} (${sheets.map((s) => s.name).join(', ')}), ${count(filled, 'filled cell')}, ${count(formulas, 'formula')}, ${count(charts, 'chart')}, ${count(tables, 'table')}`,
+        problems: dedupe(problems),
+    };
+}
+
 /**
  * Looks at the rendered pages (a vision model reading the PDF) and returns
  * what a reader would notice, or undefined when no model can look.
@@ -214,10 +352,10 @@ export function documentCheckTool(look?: VisualReview): Tool<{ path: string }> {
     return {
         name: 'check_document',
         description:
-            'Open a finished .pptx, .docx or .pdf and report what a reader would notice: empty template placeholders, text off the slide or too long for its box, type too small, near-empty or crowded slides, blank paragraphs used as spacing, leftover placeholder text, blank pages. It also renders the pages and has a vision model look at them (cut-off or overlapping text, contrast, walls of text, weak pictures, inconsistent design, a weak structure). Run it on every document you make before calling it done, fix what it finds in the build script, rebuild and check again.',
+            'Open a finished .pptx, .docx, .pdf or .xlsx and report what a reader would notice: empty template placeholders, text off the slide or too long for its box, type too small, near-empty or crowded slides, blank paragraphs used as spacing, leftover placeholder text, blank pages; in a workbook, cell errors, formulas pointing at a missing sheet or at empty cells, figures stored as text and typed-in totals. For documents it also renders the pages and has a vision model look at them (cut-off or overlapping text, contrast, walls of text, weak pictures, inconsistent design, a weak structure). Run it on every document you make before calling it done, fix what it finds in the build script, rebuild and check again.',
         parameters: {
             type: 'object',
-            properties: { path: { type: 'string', description: 'The .pptx, .docx or .pdf to check' } },
+            properties: { path: { type: 'string', description: 'The .pptx, .docx, .pdf or .xlsx to check' } },
             required: ['path'],
         },
         kind: 'read',
@@ -226,17 +364,18 @@ export function documentCheckTool(look?: VisualReview): Tool<{ path: string }> {
         async prepare(args, ctx) {
             const file = ctx.workspace.resolve(args.path);
             const ext = path.extname(file).toLowerCase();
-            if (!['.pptx', '.docx', '.pdf'].includes(ext)) {return toolError('check_document reads .pptx, .docx and .pdf files.');}
+            if (!['.pptx', '.docx', '.pdf', '.xlsx'].includes(ext)) {return toolError('check_document reads .pptx, .docx, .pdf and .xlsx files.');}
             return {
                 run: async () => {
                     try {
                         const bytes = new Uint8Array(await readFile(file));
-                        const report = ext === '.pptx' ? checkPptx(bytes) : ext === '.docx' ? checkDocx(bytes) : await checkPdf(bytes);
+                        const report = ext === '.pptx' ? checkPptx(bytes) : ext === '.docx' ? checkDocx(bytes) : ext === '.xlsx' ? checkXlsx(bytes) : await checkPdf(bytes);
                         const shown = displayPath(ctx.workspace, file);
                         const structure = report.problems.length
                             ? `${shown}: ${report.summary}.\nNot done yet: fix these, rebuild, and check again:\n${report.problems.map((p) => `- ${p}`).join('\n')}`
                             : `${shown}: ${report.summary}. No layout problems found in the file.`;
-                        const seen = await lookAt(file, look, ctx.signal);
+                        // A workbook is read cell by cell; as rendered pages it would only be a grid cut across sheets of paper.
+                        const seen = ext === '.xlsx' ? 'Checked cell by cell (a workbook is not reviewed as pages).' : await lookAt(file, look, ctx.signal);
                         const reviewed = seen.startsWith('How it looks');
                         const ready = reviewed && /\bready as it is\b/i.test(seen);
                         return {
