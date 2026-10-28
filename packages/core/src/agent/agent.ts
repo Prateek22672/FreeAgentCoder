@@ -167,9 +167,9 @@ const PLAN_REMINDER_EVERY = 8;
  * this size, well before it nears a model's limit: every step resends the
  * whole conversation, so bulk nobody reads again is paid for on every step.
  */
-const TRIM_OLD_BULK_AT = 24_000;
+const TRIM_OLD_BULK_AT = 18_000;
 /** Growth, in tokens, before old output is masked again. */
-const MASK_AGAIN_AFTER = 12_000;
+const MASK_AGAIN_AFTER = 9_000;
 /** Tool results kept whole when masking. */
 const KEEP_RECENT_TOOLS = 4;
 /** History size above which a new, unrelated task starts with earlier output blanked. */

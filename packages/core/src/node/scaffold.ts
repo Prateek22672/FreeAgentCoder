@@ -1149,21 +1149,21 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
   return {
     name: 'create_project',
     description:
-      'Set up a new project from a known-good starting point, in one step: static (a plain HTML, CSS and JavaScript site with the design kit; for a business, a finished landing page built from the section library for what it is: a bakery, a clinic, a SaaS product, an agency, a shop, an event; instant, no build), react (Vite, React, TypeScript, Tailwind CSS 4, React Router, the design kit; checked to build), fullstack (that client plus an Express, zod and MongoDB API, proxied, one command to run both), next (Next.js App Router, Tailwind), chat (an AI chatbot: a server that keeps the API key and streams the answers of the model, picks the current model of the provider itself and runs in demo mode until there is a key, plus a designed chat page and tests; stack python for FastAPI, node for Express). Use it instead of scaffolding by hand; then write the real pages. The npm kinds take one to four minutes.',
+      'Set up a new project in one step instead of by hand: static (HTML, CSS, JS and the design kit; instant), react (Vite, React, TypeScript, Tailwind 4, React Router, the kit), fullstack (that client plus an Express, zod and MongoDB API with sign-in), next (Next.js, Tailwind), chat (an AI chatbot app with a server-side key, streaming and tests). A business site starts as a finished page for what it is. npm kinds take one to four minutes.',
     parameters: {
       type: 'object',
       properties: {
         kind: { type: 'string', enum: KINDS, description: 'static, react, fullstack, next or chat' },
-        folder: { type: 'string', description: 'New folder for the project, relative to the workspace, e.g. "gym-tracker"; "." for the workspace itself when it is empty' },
-        name: { type: 'string', description: 'The name people see (page title, header), e.g. "Gym Tracker"' },
-        description: { type: 'string', description: 'One sentence on what it is and who it is for ("A neighbourhood bakery with sourdough and coffee"): it picks the page a business site starts as' },
+        folder: { type: 'string', description: 'New folder, e.g. "gym-tracker"; "." for the empty workspace itself' },
+        name: { type: 'string', description: 'The name people see, e.g. "Gym Tracker"' },
+        description: { type: 'string', description: 'What it is and for whom, one sentence ("A neighbourhood bakery with sourdough and coffee"); it picks the page a business site starts as' },
         starter: {
           type: 'string',
           enum: ['portfolio'],
-          description: 'react only: "portfolio" starts from a finished, designed portfolio (nav with phone menu, hero, work, about, experience, contact) built from the kit; then you only fill src/data/site.ts',
+          description: 'react only: a finished personal portfolio; then you fill only src/data/site.ts',
         },
-        direction: { type: 'string', description: `The design direction's id for the starter's look: ${Object.keys(LOOKS).join(', ')}` },
-        stack: { type: 'string', enum: ['python', 'node'], description: 'chat only: python (FastAPI) when the user asks for Python, Flask or FastAPI; otherwise node (Express)' },
+        direction: { type: 'string', description: `The design direction id: ${Object.keys(LOOKS).join(', ')}` },
+        stack: { type: 'string', enum: ['python', 'node'], description: 'chat only: python (FastAPI) if they ask for Python, else node' },
       },
       required: ['kind', 'folder'],
     },
