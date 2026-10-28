@@ -475,7 +475,7 @@ export function Login() {
       </div>
       <p className="mt-6 text-sm text-ink/70">
         New here?{' '}
-        <Link to="/signup" className="font-medium text-accent hover:underline">
+        <Link to="/signup" className="font-medium text-accent-text hover:underline">
           Create an account
         </Link>
       </p>
@@ -549,7 +549,7 @@ export function Signup() {
       </div>
       <p className="mt-6 text-sm text-ink/70">
         Have an account?{' '}
-        <Link to="/login" className="font-medium text-accent hover:underline">
+        <Link to="/login" className="font-medium text-accent-text hover:underline">
           Sign in
         </Link>
       </p>
@@ -621,12 +621,48 @@ export const router = createBrowserRouter([
 ]);
 `;
 
+/** The router of a business site with accounts: the designed home page in its own frame, the account pages in the app's. */
+export const AUTH_SITE_ROUTER_TSX = String.raw`import { createBrowserRouter } from 'react-router';
+import { Layout } from './components/Layout';
+import { RequireAuth } from './components/RequireAuth';
+import { SiteLayout } from './components/SiteLayout';
+import { Dashboard } from './pages/Dashboard';
+import { Home } from './pages/Home';
+import { Login } from './pages/Login';
+import { NotFound } from './pages/NotFound';
+import { Signup } from './pages/Signup';
+
+/**
+ * Every page of the app: the site's own pages (the home page) in SiteLayout, with its designed nav and footer, and the
+ * account and signed-in pages in Layout. Add a route here and its component in src/pages/; wrap signed-in pages in
+ * <RequireAuth>.
+ */
+export const router = createBrowserRouter([
+  { element: <SiteLayout />, children: [{ path: '/', element: <Home /> }] },
+  {
+    element: <Layout />,
+    children: [
+      { path: '/login', element: <Login /> },
+      { path: '/signup', element: <Signup /> },
+      {
+        path: '/dashboard',
+        element: (
+          <RequireAuth>
+            <Dashboard />
+          </RequireAuth>
+        ),
+      },
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+]);
+`;
 export const AUTH_LAYOUT_TSX = String.raw`import { Link, NavLink, Outlet } from 'react-router';
 import { site } from '../data/site';
 import { useAuth } from '../lib/auth';
 
 const YEAR = new Date().getFullYear();
-const LINK = ({ isActive }: { isActive: boolean }) => (isActive ? 'text-accent' : 'text-ink/70 hover:text-ink');
+const LINK = ({ isActive }: { isActive: boolean }) => (isActive ? 'text-accent-text' : 'text-ink/70 hover:text-ink');
 
 /** The frame every page shares: a header with the navigation and the account links, the page, the footer. */
 export function Layout() {

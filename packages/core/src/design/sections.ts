@@ -898,7 +898,7 @@ const SECTION_WORDS: Record<string, string> = {
  * src/sections/, the page's order in src/pages/Home.tsx, the nav and footer in the Layout, which switches the kit's
  * attributes on (src/kit/attrs.js) on every route. The paths are the client's own (src/…, index.html).
  */
-export function landingReact(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look, kind), photos: (Picture | undefined)[] = []): Record<string, string> {
+export function landingReact(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look, kind), photos: (Picture | undefined)[] = [], options: { accounts?: boolean } = {}): Record<string, string> {
   tone = 0;
   shot = 0;
   pictures = photos;
@@ -907,6 +907,10 @@ export function landingReact(kind: string, look: Look, name: string, description
     const copy = COPY[kind] ?? LOCAL;
     const x: SectionContext = { name, description, copy, look };
     const drawn = sections.map((id) => ({ id, html: SECTIONS[id]?.(x) ?? '' })).filter((s) => s.html);
+    // An app people sign in to: its nav gets Sign in, and its main button opens an account.
+    if (options.accounts && drawn[0]) {
+      drawn[0].html = drawn[0].html.replace('</nav><a class="k-site-cta" href="#contact">', '<a href="/login">Sign in</a></nav><a class="k-site-cta" href="/signup">');
+    }
     const files: Record<string, string> = {};
     for (const { id, html } of drawn) {
       files[`src/sections/${componentName(id)}.tsx`] = sectionComponent(id, html, SECTION_WORDS[id.split('-')[0]!] ?? 'A section');
@@ -927,13 +931,15 @@ ${middle.map(({ id }) => `      <${componentName(id)} />`).join('\n')}
 }
 `;
     const frame = [nav, ...footers].filter((s): s is { id: string; html: string } => !!s);
-    files['src/components/Layout.tsx'] = `import { useEffect } from 'react';
+    // With accounts, the site's own pages (the home page) have this frame and the signed-in pages the app's Layout.
+    const frameName = options.accounts ? 'SiteLayout' : 'Layout';
+    files[`src/components/${frameName}.tsx`] = `import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { startKit } from '../kit/attrs';
 ${imports(frame, '../sections')}
 
-/** The frame every page shares: the site's nav, the page, the footer. The kit switches on what each page draws. */
-export function Layout() {
+/** ${options.accounts ? "The frame of the site's own pages (the home page): its nav, the page, its footer; the signed-in pages have the app's Layout." : "The frame every page shares: the site's nav, the page, the footer."} The kit switches on what each page draws. */
+export function ${frameName}() {
   const { pathname } = useLocation();
   useEffect(() => {
     startKit();
@@ -976,6 +982,7 @@ ${footers.map(({ id }) => `      <${componentName(id)} />`).join('\n')}
   --color-paper: var(--bg);
   --color-ink: var(--ink);
   --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
   --color-on-accent: var(--on-accent);
   --color-muted: var(--muted);
   --color-line: var(--line);

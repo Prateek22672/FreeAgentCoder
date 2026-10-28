@@ -206,6 +206,29 @@ describe('create_project', () => {
     expect(words).not.toContain('Names, marks, type and colour that hold together everywhere.');
   });
 
+  it('gives a business app with accounts the designed home page, and keeps the app frame for its account pages', async () => {
+    const dir = path.join(root, 'salon-app');
+    await mkdir(path.join(dir, 'client', 'src'), { recursive: true });
+    const description = 'A hair salon with online booking: clients sign in to book.';
+    const written = await writeFiles('fullstack', dir, 'Glow Hair Salon', description);
+    expect(written).toEqual(expect.arrayContaining(['client/src/components/SiteLayout.tsx', 'client/src/styles/sections.css', 'client/src/pages/Home.tsx', 'client/src/pages/Login.tsx']));
+    const router = await readFile(path.join(dir, 'client', 'src', 'router.tsx'), 'utf8');
+    expect(router).toContain("{ element: <SiteLayout />, children: [{ path: '/', element: <Home /> }] },");
+    expect(router).toContain("{ path: '/login', element: <Login /> },");
+    const plan = landingPlan('Glow Hair Salon', description)!;
+    const nav = await readFile(path.join(dir, 'client', 'src', 'sections', `${plan.sections[0]!.split('-').map((p) => p[0]!.toUpperCase() + p.slice(1)).join('')}.tsx`), 'utf8');
+    expect(nav).toContain('<a href="/login">Sign in</a>');
+    expect(nav).toContain('<a className="k-site-cta" href="/signup">');
+    // The account pages read the accent's text twin, which a pale accent needs to be read.
+    expect(await readFile(path.join(dir, 'client', 'src', 'index.css'), 'utf8')).toContain('--color-accent-text: var(--accent-text);');
+    expect(await readFile(path.join(dir, 'client', 'src', 'pages', 'Login.tsx'), 'utf8')).toContain('text-accent-text');
+    expect(nextSteps('fullstack', 'salon-app', plan)).toContain('Its home page is a designed local business page from the section library');
+    // An app that is not a business keeps its plain home, with the API's status on it.
+    const tracker = path.join(root, 'habit-app');
+    await mkdir(path.join(tracker, 'client', 'src'), { recursive: true });
+    expect(await writeFiles('fullstack', tracker, 'Habit Tracker', 'Track daily habits.')).not.toContain('client/src/components/SiteLayout.tsx');
+  });
+
   it('turns an accent round the colour wheel and keeps greys as they are', () => {
     const look = lookFor('warm-catalog');
     const turned = tokensCss(look, { frame: 'soft', words: 'italic', label: 'mono', texture: 'none', button: 'arrow', hue: 18 });

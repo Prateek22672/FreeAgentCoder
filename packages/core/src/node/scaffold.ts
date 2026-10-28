@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, type Look, type Picture, type Signature } from '../design';
-import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES } from './auth-starter';
+import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES, AUTH_SITE_ROUTER_TSX } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { truncateMiddle } from '../util/text';
 import { chatCommands, chatFiles, chatNextSteps, type ChatStack } from './chatStarter';
@@ -92,6 +92,8 @@ const INDEX_CSS = `@import "tailwindcss";
   --color-ink: #111114;
   --color-paper: #fafaf7;
   --color-accent: #c2562b;
+  /* The accent for words: a darker twin when the accent is pale. */
+  --color-accent-text: var(--color-accent);
 }
 
 /* The tokens the kit (src/kit) reads: set them from the design direction's palette. */
@@ -174,7 +176,7 @@ export function Layout() {
           <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
             {site.nav.map((item) => (
               <li key={item.to}>
-                <NavLink to={item.to} end className={({ isActive }) => (isActive ? 'text-accent' : 'text-ink/70 hover:text-ink')}>
+                <NavLink to={item.to} end className={({ isActive }) => (isActive ? 'text-accent-text' : 'text-ink/70 hover:text-ink')}>
                   {item.label}
                 </NavLink>
               </li>
@@ -246,7 +248,7 @@ export function NotFound() {
     <section className="mx-auto max-w-6xl px-5 py-24">
       <h1 className="text-4xl font-bold tracking-tight">Page not found</h1>
       <p className="mt-4 text-ink/70">The page you were looking for does not exist.</p>
-      <Link to="/" className="mt-8 inline-block font-medium text-accent hover:underline">
+      <Link to="/" className="mt-8 inline-block font-medium text-accent-text hover:underline">
         Back to the home page
       </Link>
     </section>
@@ -942,16 +944,18 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
       await put(relative, content);
     }
   }
-  // A business site in React starts as the same designed page as a plain one, in components.
-  const landing = kind === 'react' ? landingPlan(name, description, starter, direction) : undefined;
+  // A business site in React starts as the same designed page as a plain one, in components; with accounts (full
+  // stack) that is its home page, in a frame of its own, and the account pages keep the app's.
+  const landing = kind === 'react' || fullstack ? landingPlan(name, description, starter, direction) : undefined;
   if (landing) {
     const look = lookFor(landing.direction);
-    const photos = await startingPhotos(dir, landing, look, name, description, true);
-    written.push(...photos.files);
-    for (const [relative, content] of Object.entries(landingReact(landing.kind, look, name, description, landing.sections, landing.signature, photos.pictures))) {
-      await put(relative, content);
+    const photos = await startingPhotos(path.join(dir, client), landing, look, name, description, true);
+    written.push(...photos.files.map((file) => `${client}${file}`));
+    for (const [relative, content] of Object.entries(landingReact(landing.kind, look, name, description, landing.sections, landing.signature, photos.pictures, { accounts: fullstack }))) {
+      await put(`${client}${relative}`, content);
     }
-    await put('src/styles/sections.css', SECTIONS_CSS);
+    await put(`${client}src/styles/sections.css`, SECTIONS_CSS);
+    if (fullstack) await put('client/src/router.tsx', AUTH_SITE_ROUTER_TSX);
   }
   if (fullstack) {
     await put('client/src/lib/api.ts', API_TS);
@@ -1032,7 +1036,14 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
       return [
         `Ready in ${folder}: client/ (Vite + React + TypeScript, Tailwind CSS 4, React Router; /api is proxied to the server) and server/ (Express + TypeScript + zod + Mongoose). The root "npm run dev" starts both.`,
         `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has validateBody(schema) and fields (fields.date takes what a date input sends, fields.number what a number input sends: build every schema from them), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading. That database keeps its data in server/.data across restarts and has a demo account, demo@example.com / Demo-pass-123: sign in with it in check_page scripts, and give it to the user when they ask how to try the app. Never add a route that creates users or a password written in the code.`,
-        `Client: ${cd}client/src/lib/api.ts calls the API with paths after /api (api.get('/tasks'), api.post('/tasks', body), api.patch, api.delete), pages in client/src/pages/ with routes in client/src/router.tsx; Home shows whether the API and database answer.`,
+        `Client: ${cd}client/src/lib/api.ts calls the API with paths after /api (api.get('/tasks'), api.post('/tasks', body), api.patch, api.delete), pages in client/src/pages/ with routes in client/src/router.tsx; ${landing ? 'GET /api/health says whether the API and database answer.' : 'Home shows whether the API and database answer.'}`,
+        ...(landing
+          ? [
+              `Its home page is a designed ${KIND_NAMES[landing.kind] ?? 'business'} page from the section library: ${landing.sections.length} sections, one component each in ${cd}client/src/sections/, in order in client/src/pages/Home.tsx, with the site's nav (Sign in added) and footer in client/src/components/SiteLayout.tsx; the account pages (/login, /signup, /dashboard) keep client/src/components/Layout.tsx. Styled by client/src/styles/sections.css from the tokens in client/src/index.css (the ${landing.direction} direction).`,
+              LANDING_WORDS,
+              `Its signature, from the attributes on <body> in ${cd}client/index.html: ${describeSignature(landing.signature)}. The app's own screens use the same tokens through Tailwind (bg-accent with text-on-accent for buttons, text-accent-text for words in the accent, text-ink, font-heading).`,
+            ]
+          : []),
         "Each caller reads exactly what its route sends, and the build checks it: every record and every answer has a type in server/src/shared/api.ts (the client imports them from client/src/shared/api.ts, which passes them on: add types on the server, never copy them into the client). A route ends res.json({ data: habits } satisfies ListAnswer<Habit>) and its caller reads (await api<ListAnswer<Habit>>('/habits')).data; never api<Habit[]> for an answer that is { data }, which compiled and then crashed a page after sign-in with \"habits.map is not a function\".",
         AUTH_NEXT,
         `Then: npm run typecheck in server/, npm run build in client/, start the root npm run dev with background=true, fetch_url http://localhost:4000/api/health, create the main record through the API with curl -X POST (fetch_url only sends GET), its body exactly as the form sends it (dates as a date input gives them), and read it back. Last, check_page the client with a script that signs up or in and does the app's main action through the screens, finishing only when the new item shows.`,
@@ -1238,7 +1249,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
               ? `The project is set up in ${folder}, but "${broken.label}" fails; fix it first.`
               : args.starter === 'portfolio' && args.kind === 'react'
                 ? `${PORTFOLIO_NEXT}\n\n${kitApi(TSX_KIT)}`
-                : nextSteps(args.kind, folder, args.kind === 'static' || args.kind === 'react' ? landingPlan(name, description, args.starter, args.direction) : undefined, chat),
+                : nextSteps(args.kind, folder, args.kind === 'static' || args.kind === 'react' || args.kind === 'fullstack' ? landingPlan(name, description, args.starter, args.direction) : undefined, chat),
             '',
             'Steps:',
             ...log,
