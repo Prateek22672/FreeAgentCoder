@@ -11,6 +11,7 @@ import { icon, type IconName } from './icons';
 import { PlanBar } from './plan';
 import { PromptRail } from './promptRail';
 import { freeKeysCard, SettingsPanel, setupGuide } from './settings';
+import { filterCommands, SLASH_COMMANDS, slashAt, type SlashCommand, type SlashId } from './slashCommands';
 import { Transcript } from './transcript';
 
 const MODES: Record<PermissionMode, { label: string; icon: IconName; description: string }> = {
@@ -43,7 +44,7 @@ const MAX_ATTACHMENTS = 10;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const LONG_PASTE_CHARS = 4_000;
 const LONG_PASTE_LINES = 80;
-const PLACEHOLDER = 'Ask FreeAgentCoder to build, fix or explain… (@ to mention a file)';
+const PLACEHOLDER = 'Ask FreeAgentCoder to build, fix or explain… (@ for a file, / for commands)';
 
 const app = document.getElementById('app') as HTMLElement;
 
@@ -190,7 +191,8 @@ const modelButton = h('button', { class: 'pill', attrs: { type: 'button' } });
 const sendButton = h('button', { class: 'send-btn', attrs: { type: 'button' } });
 const menu = h('div', { class: 'menu', hidden: true });
 const fileInput = h('input', { hidden: true, attrs: { type: 'file', multiple: '', accept: ACCEPT } });
-const attachButton = iconButton('paperclip', 'Attach screenshots, PDFs, Word, PowerPoint, Excel or text files. You can also paste or drop them.', () => fileInput.click());
+// "+" holds what can go with a message (files, a project file, a web page) and the way to every command.
+const addButton = iconButton('plus', 'Add files, a project file or a web page. Type / for every command.', () => openAddMenu());
 const attachRow = h('div', { class: 'attach-row', hidden: true });
 const composer = h(
     'div',
@@ -198,7 +200,7 @@ const composer = h(
     menu,
     attachRow,
     input,
-    h('div', { class: 'composer-bar' }, attachButton, modeButton, modelButton, h('span', { class: 'spacer' }), sendButton),
+    h('div', { class: 'composer-bar' }, addButton, modeButton, modelButton, h('span', { class: 'spacer' }), sendButton),
     fileInput,
 );
 /** The ring of colour that sweeps once around the box when a prompt is sent. */
@@ -522,7 +524,9 @@ function openMenu(anchor: HTMLElement, items: MenuItem[]): void {
                 h('span', { class: 'menu-text' }, h('span', { class: 'menu-label', text: item.label }), item.description ? h('span', { class: 'menu-desc', text: item.description }) : null),
                 item.selected ? icon('check', 'menu-check') : null,
             );
-            row.addEventListener('click', () => {
+            row.addEventListener('click', (event) => {
+                // An item may open the next list (All commands, Choose the model), which this click must not close.
+                event.stopPropagation();
                 closeMenu();
                 item.run();
             });
@@ -536,6 +540,25 @@ function closeMenu(): void {
     menu.hidden = true;
     menuAnchor = undefined;
     mention = undefined;
+    slash = undefined;
+}
+
+function openAddMenu(): void {
+    const commands = SLASH_COMMANDS.filter((command) => command.group === 'Add to the message');
+    openMenu(addButton, [
+        ...commands.map((command): MenuItem => ({ kind: 'item', label: command.label, description: command.description, icon: command.icon, run: () => runSlash(command.id) })),
+        { kind: 'header', label: '' },
+        {
+            kind: 'item',
+            label: 'All commands',
+            description: 'Or type / at the start of a message',
+            icon: 'list',
+            run: () => {
+                writeAtStart('/');
+                checkSlash();
+            },
+        },
+    ]);
 }
 
 // @-mentions: typing @ suggests project files; the chosen one is written in as @path.
@@ -633,6 +656,180 @@ function mentionKey(event: KeyboardEvent): boolean {
     }
     event.preventDefault();
     return true;
+}
+
+// "/" at the start of the box lists the panel's commands, narrowing as you type (slashCommands.ts).
+let slash: { commands: SlashCommand[]; index: number; query: string } | undefined;
+
+function checkSlash(): void {
+    const query = slashAt(input.value, input.selectionStart ?? input.value.length);
+    const commands = query === undefined ? [] : filterCommands(query);
+    if (query === undefined || !commands.length) {
+        if (slash) {
+            closeMenu();
+        }
+        return;
+    }
+    slash = { commands, index: 0, query };
+    renderSlash();
+    menuAnchor = input;
+    menu.hidden = false;
+}
+
+function renderSlash(): void {
+    if (!slash) {
+        return;
+    }
+    const current = slash;
+    const rows: HTMLElement[] = [];
+    let group = '';
+    current.commands.forEach((command, index) => {
+        // In their groups for "/" alone; once narrowed, best first, so the groups would only repeat.
+        if (!current.query.trim() && command.group !== group) {
+            group = command.group;
+            rows.push(h('div', { class: 'menu-header', text: group }));
+        }
+        const row = h(
+            'button',
+            { class: `menu-item${index === current.index ? ' active' : ''}`, attrs: { type: 'button' } },
+            icon(command.icon),
+            h('span', { class: 'menu-text' }, h('span', { class: 'menu-label', text: command.label }), h('span', { class: 'menu-desc', text: command.description })),
+        );
+        // The box keeps its focus and caret; the click itself must not close a list the command opens.
+        row.addEventListener('mousedown', (event) => event.preventDefault());
+        row.addEventListener('click', (event) => {
+            event.stopPropagation();
+            pickSlash(index);
+        });
+        rows.push(row);
+    });
+    menu.replaceChildren(...rows);
+    menu.querySelector('.menu-item.active')?.scrollIntoView({ block: 'nearest' });
+}
+
+function pickSlash(index: number): void {
+    const command = slash?.commands[index];
+    if (!command) {
+        return;
+    }
+    // The command's own text goes; anything written after it stays for the request.
+    input.value = input.value.slice(input.selectionStart ?? input.value.length).replace(/^\s+/, '');
+    closeMenu();
+    input.focus();
+    input.setSelectionRange(0, 0);
+    autosize();
+    renderComposer();
+    runSlash(command.id);
+}
+
+function slashKey(event: KeyboardEvent): boolean {
+    if (!slash || menu.hidden) {
+        return false;
+    }
+    const count = slash.commands.length;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        slash.index = (slash.index + (event.key === 'ArrowDown' ? 1 : count - 1)) % count;
+        renderSlash();
+    } else if ((event.key === 'Enter' && !event.shiftKey && !event.isComposing) || event.key === 'Tab') {
+        pickSlash(slash.index);
+    } else if (event.key === 'Escape') {
+        closeMenu();
+    } else {
+        return false;
+    }
+    event.preventDefault();
+    return true;
+}
+
+/** Writes text at the start of the box, with the caret after it. */
+function writeAtStart(text: string): void {
+    input.value = text + input.value;
+    input.focus();
+    input.setSelectionRange(text.length, text.length);
+    autosize();
+    renderComposer();
+}
+
+/** Sends a request as if typed; while a task runs it waits in the box instead, since sending then stops the task. */
+function ask(text: string): void {
+    input.value = input.value.trim() ? `${text} ${input.value.trim()}` : text;
+    autosize();
+    renderComposer();
+    if (running) {
+        input.focus();
+        showToast('Your request is in the box: send it when this task is done.', 'info');
+    } else {
+        submit();
+    }
+}
+
+function copyConversation(): void {
+    document.body.classList.add('copying');
+    try {
+        const text = list.innerText.trim();
+        if (text) {
+            send({ type: 'copy', text });
+        }
+        showToast(text ? 'Copied the whole conversation.' : 'Nothing in this chat to copy yet.', 'info');
+    } finally {
+        document.body.classList.remove('copying');
+    }
+}
+
+function runSlash(id: SlashId): void {
+    switch (id) {
+        case 'attach':
+            fileInput.click();
+            break;
+        case 'mention':
+            writeAtStart('@');
+            checkMention();
+            break;
+        case 'web':
+            writeAtStart('Read this page: ');
+            break;
+        case 'explain':
+            ask('Explain how this project is structured');
+            break;
+        case 'fix':
+            ask('Find and fix bugs in the current code');
+            break;
+        case 'run':
+            ask('Run this project and show it to me.');
+            break;
+        case 'test':
+            send({ type: 'testProject' });
+            break;
+        case 'online':
+            ask('Put this project online and give me the live link.');
+            break;
+        case 'new':
+            send({ type: 'newChat' });
+            break;
+        case 'chats':
+            openSettings('history');
+            break;
+        case 'copy':
+            copyConversation();
+            break;
+        case 'undo':
+            if (!transcript.undoLast()) {
+                showToast('No task in this chat has changes left to undo.', 'info');
+            }
+            break;
+        case 'model':
+            modelButton.click();
+            break;
+        case 'mode':
+            modeButton.click();
+            break;
+        case 'keys':
+        case 'mcp':
+        case 'usage':
+        case 'health':
+            openSettings(id);
+            break;
+    }
 }
 
 modeButton.addEventListener('click', () => {
@@ -881,6 +1078,7 @@ function submit(): void {
 input.addEventListener('input', () => {
     autosize();
     checkMention();
+    checkSlash();
     sendButton.disabled = !running && !input.value.trim() && !attachments.length;
 });
 
@@ -945,7 +1143,7 @@ document.addEventListener(
 );
 
 input.addEventListener('keydown', (event) => {
-    if (mentionKey(event)) {
+    if (mentionKey(event) || slashKey(event)) {
         return;
     }
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {

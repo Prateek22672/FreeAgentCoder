@@ -214,6 +214,11 @@ export class Transcript {
         return this.list.childElementCount === 0;
     }
 
+    /** Undoes the latest task here that changed files and can still be undone; false when there is none. */
+    undoLast(): boolean {
+        return [...this.turns.values()].reverse().some((turn) => turn.undo());
+    }
+
     /** The chat's name, as the chat list gives it: its first real request (a greeting answered here never names it). */
     get title(): string | undefined {
         return this.firstRequest;
@@ -922,6 +927,15 @@ class TurnView {
     disableUndo(): void {
         this.undoButton?.remove();
         this.undoButton = undefined;
+    }
+
+    /** Undoes this task's changes, as its own button does; false when it has none left to undo. */
+    undo(): boolean {
+        if (!this.undoButton) {
+            return false;
+        }
+        this.undoButton.click();
+        return true;
     }
 
     dispose(): void {
