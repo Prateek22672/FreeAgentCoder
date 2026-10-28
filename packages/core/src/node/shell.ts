@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
-import { expectedPort, forgetServer, knownServers, portHolder, portOf, rememberServer, stopPid } from './servers';
+import { commandFolder, expectedPort, forgetServer, knownServers, portHolder, portOf, rememberServer, stopPid, withoutFolderFlag } from './servers';
 import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake } from './toolchain-mistakes';
 import { moveToTrash, plainDelete } from './trash';
 import { collapseCarriageReturns, stripAnsi, truncateMiddle } from '../util/text';
@@ -169,6 +169,8 @@ function cleanOutput(raw: string): string {
 interface BackgroundProcess {
   id: string;
   command: string;
+  /** The folder it was started from (the project root; the command may cd further). */
+  cwd: string;
   child: ChildProcess;
   output: string;
   readUpTo: number;
@@ -194,8 +196,10 @@ export class ProcessRegistry {
   }
 
   /** Counts a start of this app in the current task and returns how many there have been. */
-  countStart(command: string): number {
-    const key = appKey(command);
+  countStart(command: string, cwd = ''): number {
+    const key = appId(command, cwd);
+    // A start that came up after its start returned (an API that printed "listening" 30 s in) served all the same.
+    if (this.list().some((p) => appId(p.command, p.cwd) === key && !p.exited && serverAddress(p.output))) this.starts.delete(key);
     const n = (this.starts.get(key) ?? 0) + 1;
     this.starts.set(key, n);
     return n;
@@ -205,8 +209,14 @@ export class ProcessRegistry {
    * A start that served: the count begins again. Only starts that never worked count toward the limit; a dev server
    * started, used, then stopped for a rebuild was counted as a failure, and the next "run it" was refused.
    */
-  startWorked(command: string): void {
-    this.starts.delete(appKey(command));
+  startWorked(command: string, cwd = ''): void {
+    this.starts.delete(appId(command, cwd));
+  }
+
+  /** This app's earlier start that is still running, from this chat. */
+  running(command: string, cwd: string): BackgroundProcess | undefined {
+    const key = appId(command, cwd);
+    return this.list().find((p) => !p.exited && appId(p.command, p.cwd) === key);
   }
 
   start(shell: ShellInfo, command: string, cwd: string): BackgroundProcess {
@@ -214,6 +224,7 @@ export class ProcessRegistry {
     const proc: BackgroundProcess = {
       id: `p${++this.counter}`,
       command,
+      cwd,
       child,
       output: '',
       readUpTo: 0,
@@ -279,16 +290,28 @@ const LONG_RUNNING =
   /\bflutter(?:\.bat)?["']?\s+run\b|\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview|watch)\b|(?:^|&&|;|\|\|)\s*(?:npx\s+|bunx\s+|pnpm\s+(?:exec\s+)?)?vite(?:\s+(?:dev|preview|--)|\s*$)|\bnext\s+(?:dev|start)\b|\bng\s+serve\b|\bpython3?\s+-m\s+http\.server\b|\buvicorn\s|\bflask\s+run\b|manage\.py\s+runserver\b|\bphp\s+-S\b|\bdotnet\s+watch\b|\b(?:http-server|live-server|nodemon)\b/i;
 
 export function isLongRunning(command: string): boolean {
-  return LONG_RUNNING.test(command);
+  return LONG_RUNNING.test(withoutFolderFlag(command));
 }
 
 /** The app a command starts ("flutter run", "npm run", "python http.server"), whatever its ports and flags. */
 export function appKey(command: string): string {
-  const last = command.split(/&&|\|\||;/).pop() ?? command;
+  const last = withoutFolderFlag(command.split(/&&|\|\||;/).pop() ?? command);
   const words = last.trim().replace(/^(?:\w+=\S*\s+)*/, '').split(/\s+/).map((w) => w.replace(/^["']|["']$/g, ''));
   const program = (words[0] ?? '').split(/[\\/]/).pop()!.replace(/\.(?:bat|cmd|exe)$/i, '').toLowerCase();
   const sub = words.slice(1).find((w) => w && !w.startsWith('-')) ?? '';
   return `${program} ${sub.toLowerCase()}`.trim();
+}
+
+/** The app and the folder it runs in: a project's client and its server are two apps, however each was started. */
+export function appId(command: string, cwd: string): string {
+  const folder = path.resolve(commandFolder(command, cwd));
+  return `${process.platform === 'win32' ? folder.toLowerCase() : folder}\n${appKey(command)}`;
+}
+
+/** An app named for the person: its command, and its folder when that is not the project's own. */
+function appName(command: string, cwd: string): string {
+  const folder = path.relative(cwd || '.', commandFolder(command, cwd)).replace(/\\/g, '/');
+  return folder && !folder.startsWith('..') ? `${appKey(command)} in ${folder}` : appKey(command);
 }
 
 /** The port a command asks a server to listen on, when it names one. */
@@ -356,6 +379,21 @@ async function untilFree(port: number, ms = 6_000): Promise<boolean> {
  */
 export async function makeRoom(registry: ProcessRegistry, command: string, cwd: string): Promise<string> {
   if (!isLongRunning(command)) return '';
+  // The same app started again (to restart it, or because the last start looked quiet): the earlier one goes first.
+  // Left running, it held port 4000, and the new API died with EADDRINUSE while the agent killed it by its PID.
+  const again = registry.running(command, cwd);
+  if (again) {
+    registry.stop(again.id);
+    if (again.port) await untilFree(again.port);
+    else await new Promise((r) => setTimeout(r, 1500));
+    return `Stopped ${again.id} (${again.command}), the earlier start of this app, so this one takes its place.`;
+  }
+  const same = knownServers().find((r) => appId(r.command, r.cwd) === appId(command, cwd));
+  if (same) {
+    stopPid(same.pid);
+    if (same.port) await untilFree(same.port);
+    return `Stopped the earlier run of this app FreeAgentCoder started${same.port ? ` on port ${same.port}` : ''}, so this one takes its place.`;
+  }
   const port = expectedPort(command, cwd);
   if (!port || !(await portBusy(port))) return '';
   const mine = registry.list().find((p) => !p.exited && (p.port === port || portIn(p.command) === port));
@@ -376,7 +414,7 @@ export async function makeRoom(registry: ProcessRegistry, command: string, cwd: 
 }
 
 /** Why a background start should not happen, checked before anything runs; undefined when it may. */
-export async function startProblem(registry: ProcessRegistry, command: string): Promise<string | undefined> {
+export async function startProblem(registry: ProcessRegistry, command: string, cwd = ''): Promise<string | undefined> {
   const port = portIn(command);
   if (port && (await portBusy(port))) {
     const owner = registry.list().find((p) => !p.exited && portIn(p.command) === port);
@@ -386,9 +424,9 @@ export async function startProblem(registry: ProcessRegistry, command: string): 
     const free = await freePort(port);
     return `Not started: port ${port} is already in use by another program on this computer. Do not stop a program you did not start; use port ${free ?? port + 1} instead${free ? ' (it is free)' : ''}.`;
   }
-  const starts = registry.countStart(command);
+  const starts = registry.countStart(command, cwd);
   if (starts > MAX_STARTS) {
-    return `Not started: "${appKey(command)}" has been started ${starts - 1} times in this task and never served. Stop here and tell the user plainly: the exact error from the last start, which files you changed and why, and what you would try next. Do not start it again.`;
+    return `Not started: "${appName(command, cwd)}" has been started ${starts - 1} times in this task and never served. Stop here and tell the user plainly: the exact error from the last start, which files you changed and why, and what you would try next. Do not start it again.`;
   }
   return undefined;
 }
@@ -480,7 +518,29 @@ const PAGE_LINE = new RegExp(String.raw`\bLocal:\s*(${LOCAL_URL.source})`, 'i');
 export function serverAddress(output: string): string | undefined {
   const text = stripAnsi(output);
   const found = PAGE_LINE.exec(text)?.[1] ?? LOCAL_URL.exec(text)?.[0];
-  return found?.replace(/0\.0\.0\.0/, 'localhost').replace(/[.,;)\]]+$/, '');
+  if (found) return found.replace(/0\.0\.0\.0/, 'localhost').replace(/[.,;)\]]+$/, '');
+  // An API that names only its port ("API listening on port 4000") serves too: read as no address, three good
+  // starts counted as failures and the fourth was refused as "never served".
+  const port = LISTEN_PORT.exec(text)?.[1];
+  return port ? `http://localhost:${port}` : undefined;
+}
+
+const LISTEN_PORT = /\b(?:listening|running|started|serving|ready)\b[^\n]{0,40}?(?:\bport\s*:?\s*|\bon\s+:)(\d{2,5})\b/i;
+
+/** The port a server's crash says was taken: Node's EADDRINUSE, Python's "Address already in use". */
+function takenPort(output: string): number | undefined {
+  const m = /EADDRINUSE[^\n]*?:(\d{2,5})\b|address already in use[^\n]*?:(\d{2,5})\b/i.exec(stripAnsi(output));
+  return m ? Number(m[1] ?? m[2]) : undefined;
+}
+
+/** Who holds the port a start crashed on, and what to do about it. */
+function whoHolds(registry: ProcessRegistry, port: number): string {
+  const mine = registry.list().find((p) => !p.exited && p.port === port);
+  if (mine) return `Port ${port} is held by ${mine.id} (${mine.command}), which you started earlier: stop it with the process tool, then start this again. Do not kill it by its PID.`;
+  const earlier = knownServers().find((r) => r.port === port);
+  if (earlier) return `Port ${port} is held by a server FreeAgentCoder started earlier for ${path.basename(earlier.cwd)} (${earlier.command}). Tell the user that saying "stop the server on port ${port}" frees it, or use another port.`;
+  const holder = portHolder(port);
+  return `Port ${port} is held by another program${holder ? ` (process ${holder.pid}${holder.command ? `: ${holder.command.replace(/\s+/g, ' ').slice(0, 140)}` : ''})` : ''}. If it is this app's own earlier run, its output above or the process tool says so; otherwise use another port and do not stop a program you did not start.`;
 }
 
 /** Whether the output shows the page's own address (not only an API's), for a dev script to wait for. */
@@ -605,7 +665,7 @@ async function runBackground(
   signal: AbortSignal,
 ): Promise<ToolResult> {
   const room = await makeRoom(registry, command, cwd).catch(() => '');
-  const problem = await startProblem(registry, command);
+  const problem = await startProblem(registry, command, cwd);
   if (problem) return toolError(room ? `${room}\n${problem}` : problem);
   const proc = registry.start(shell, command, cwd);
   const ready = /localhost:\d+|127\.0\.0\.1:\d+|0\.0\.0\.0:\d+|ready in|listening (on|at)|compiled successfully|started server|server running|is being served at|running on http/i;
@@ -619,14 +679,17 @@ async function runBackground(
   proc.readUpTo = proc.output.length;
   const serving = proc.exited ? undefined : serverAddress(proc.output);
   if (serving) {
-    registry.startWorked(command);
+    registry.startWorked(command, cwd);
     proc.port = portOf(serving);
     if (proc.child.pid !== undefined) rememberServer({ pid: proc.child.pid, cwd, command, port: proc.port, startedAt: proc.startedAt });
   }
   const out = truncateMiddle(cleanOutput(proc.output), 4000, 0.3) || '(no output yet)';
-  const state = proc.exited
-    ? `It already exited with code ${proc.exitCode}.`
-    : 'It is still running. Use the process tool to read more output or stop it.';
+  const taken = takenPort(proc.output);
+  const state = taken
+    ? whoHolds(registry, taken)
+    : proc.exited
+      ? `It already exited with code ${proc.exitCode}.`
+      : 'It is still running. Use the process tool to read more output or stop it.';
   const address = serverAddress(proc.output);
   return {
     content: `${room ? `${room}\n` : ''}Started background process ${proc.id}: ${command}\n${state}${address ? `\nIt is serving at ${address}` : ''}\nOutput so far:\n${out}`,
@@ -767,6 +830,10 @@ export function processTool(registry: ProcessRegistry): Tool<ProcessArgs> {
           proc.readUpTo = proc.output.length;
           const state = proc.exited ? `exited with code ${proc.exitCode}` : 'running';
           const address = proc.exited ? undefined : serverAddress(proc.output);
+          if (address) {
+            registry.startWorked(proc.command, proc.cwd);
+            proc.port ??= portOf(address);
+          }
           return {
             content: `${proc.id} is ${state}.${address ? ` It is serving at ${address}.` : ''}\n${fresh ? `New output:\n${truncateMiddle(cleanOutput(fresh), 8000, 0.2)}` : 'No new output since the last check.'}`,
             summary: state,

@@ -61,6 +61,14 @@ describe('the address a server printed', () => {
     expect(serverAddress('Compiling...')).toBeUndefined();
   });
 
+  it('counts an API that names only its port as serving', () => {
+    expect(serverAddress('> tsx watch src/index.ts\nConnected to MongoDB\nAPI listening on port 4000\n')).toBe('http://localhost:4000');
+    expect(serverAddress('Server running on port: 8080')).toBe('http://localhost:8080');
+    expect(serverAddress('Using in-memory MongoDB server at: mongodb://127.0.0.1:54436/')).toBeUndefined();
+    expect(serverAddress('Error: listen EADDRINUSE: address already in use :::4000')).toBeUndefined();
+    expect(serverAddress('Port 5173 is in use, trying another one...')).toBeUndefined();
+  });
+
   it("gives the app's page, not the API a full-stack dev script prints first", () => {
     const both = [
       '[0] API listening on http://localhost:4000',
