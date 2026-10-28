@@ -5,6 +5,7 @@ import { button, fileLink, h, handleContentClick, openSettingsEvent, send } from
 import { icon, type IconName } from './icons';
 import { renderMarkdown } from './markdown';
 import { PlanCard } from './plan';
+import { nextWord, WORD_EVERY_MS, workingMark } from './working';
 
 type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
 
@@ -59,6 +60,9 @@ function preparingText(tool: string): string {
     }
     return READ_TOOLS.has(tool) ? 'Exploring the project…' : 'Working…';
 }
+
+/** The status while the model works out its next step: shown as one of our working words. */
+const THINKING = 'Thinking…';
 
 const VERBS: Record<string, string> = {
     Read: 'Reading',
@@ -577,7 +581,7 @@ class TurnView {
         this.modelChip.textContent = `${message.providerLabel} · ${model} · ${message.keyLabel}`;
         this.modelChip.title = `${message.providerLabel} · ${message.model} · key "${message.keyLabel}"`;
         if (!this.text) {
-            this.setStatus('Thinking…');
+            this.setStatus(THINKING);
         }
     }
 
@@ -643,7 +647,7 @@ class TurnView {
         }
         this.thinking.raw += delta;
         this.thinking.pre.textContent = this.thinking.raw.length > 6_000 ? `…${this.thinking.raw.slice(-6_000)}` : this.thinking.raw;
-        this.setStatus('Thinking…');
+        this.setStatus(THINKING);
     }
 
     preparing(tool: string): void {
@@ -683,7 +687,7 @@ class TurnView {
     toolEnd(message: Msg<'toolEnd'>): void {
         this.tools.get(message.callId)?.end(message);
         this.group?.refresh();
-        this.setStatus('Thinking…');
+        this.setStatus(THINKING);
     }
 
     todos(todos: TodoView[]): PlanCard {
@@ -1064,25 +1068,52 @@ class StatusLine {
     /** A friendly word on a long task: what's happening and roughly how long is left. */
     private readonly note = h('div', { class: 'status-note', attrs: { 'aria-live': 'polite' } });
     private readonly timer: number;
+    /** While the model works it out: the word shown, changed every few seconds. */
+    private word?: string;
+    private wordTimer?: number;
 
     constructor(
         private readonly startedAt: number,
         private readonly progress: () => Progress = () => ({ done: 0, total: 0 }),
     ) {
-        this.line.append(h('span', { class: 'spinner' }), this.label, this.time);
+        this.line.append(workingMark(), this.label, this.time);
         this.el.append(this.line, this.note);
         this.timer = window.setInterval(() => this.tick(), 1_000);
         this.tick();
     }
 
     set(text: string, attention: boolean): void {
-        this.label.textContent = text;
+        const musing = text === THINKING && !attention;
         this.line.classList.toggle('attention', attention);
+        this.line.classList.toggle('musing', musing);
+        if (!musing) {
+            this.stopWords();
+            this.label.textContent = text;
+            return;
+        }
+        // Still the same wait (several steps say so): its word stays.
+        if (this.wordTimer === undefined) {
+            this.showWord();
+            this.wordTimer = window.setInterval(() => this.showWord(), WORD_EVERY_MS);
+        }
     }
 
     dispose(): void {
         clearInterval(this.timer);
+        this.stopWords();
         this.el.remove();
+    }
+
+    private showWord(): void {
+        this.word = nextWord(this.word);
+        this.label.textContent = `${this.word}…`;
+    }
+
+    private stopWords(): void {
+        if (this.wordTimer !== undefined) {
+            clearInterval(this.wordTimer);
+            this.wordTimer = undefined;
+        }
     }
 
     private tick(): void {
