@@ -74,7 +74,7 @@ export class PagePreviews {
             return checkPage(browser, url, signal);
         }
         const target = new URL(url);
-        const proxy = await startProbeProxy(target.origin, probeScript(script), OBSERVER_SHIM);
+        const proxy = await startProbeProxy(target.origin, probeScript(script, target.origin), OBSERVER_SHIM);
         try {
             return await checkPage(browser, `${proxy.origin}${target.pathname}${target.search}`, signal, scripted(script));
         } finally {

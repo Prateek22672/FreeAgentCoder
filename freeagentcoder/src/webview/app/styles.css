@@ -343,6 +343,16 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .add { color: var(--ok); }
 .del { color: var(--bad); }
 .error-text { margin: 0; padding: 6px 10px; color: var(--bad); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; word-break: break-word; }
+/* A step the agent puts right in the next one: calm, in plain words, the details one click away. */
+.retry .row-state, .card.retry .card-head > .row-state { color: var(--muted); }
+.card.retry { border-color: var(--border-soft); }
+.tool-row.retry .row-detail { color: var(--muted); }
+.retry-note { display: flex; flex-direction: column; gap: 4px; }
+.card .retry-note { padding: 0 10px 8px; }
+.retry-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--muted); font-size: 12px; font-style: normal; white-space: normal; }
+.retry-more { padding: 0; font-size: 11px; }
+.retry-raw { padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--muted); }
+.copying .retry-raw[hidden] { display: block !important; }
 
 .diff { overflow-x: auto; border-top: 1px solid var(--border-soft); font-family: var(--mono); font-size: var(--mono-size); line-height: 1.45; }
 .diff-line { display: flex; min-width: max-content; white-space: pre; }

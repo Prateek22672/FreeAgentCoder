@@ -6,6 +6,7 @@ import { icon, type IconName } from './icons';
 import { renderMarkdown } from './markdown';
 import { PlanCard } from './plan';
 import { outputSummary } from './commandSummary';
+import { plainStep } from './plainStep';
 import { nextWord, WORD_EVERY_MS, workingMark } from './working';
 
 type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
@@ -1165,6 +1166,19 @@ class ExploreGroup {
     }
 }
 
+/**
+ * A step that did not work, as the agent goes on to put it right: one plain line of what happened and what comes next
+ * (plainStep), with the words the agent got behind Details. In red, in full, they read as the project failing.
+ */
+function retryNote(tool: string, error: string): HTMLElement {
+    const raw = h('pre', { class: 'error-text retry-raw', text: error, hidden: true });
+    const more = button('Details', 'link small retry-more', () => {
+        raw.hidden = !raw.hidden;
+        more.querySelector('.btn-label')!.textContent = raw.hidden ? 'Details' : 'Hide details';
+    });
+    return h('div', { class: 'retry-note' }, h('div', { class: 'retry-line' }, h('span', { text: plainStep(tool, error) }), more), raw);
+}
+
 class RowCard implements ToolView {
     readonly el: HTMLElement;
     readonly tool: string;
@@ -1189,13 +1203,13 @@ class RowCard implements ToolView {
     end(message: Msg<'toolEnd'>): void {
         this.done = true;
         this.failed = !message.ok && !message.denied;
-        const tone = message.denied ? 'denied' : message.ok ? 'ok' : 'failed';
-        this.el.classList.add(tone);
-        this.state.replaceChildren(icon(message.denied ? 'close' : message.ok ? 'check' : 'alert'));
-        this.summary.textContent = message.denied ? 'Declined' : message.ok ? (message.summary ?? '') : 'Failed';
+        const tone = message.denied ? 'denied' : message.ok ? 'ok' : 'failed retry';
+        this.el.classList.add(...tone.split(' '));
+        this.state.replaceChildren(icon(message.denied ? 'close' : message.ok ? 'check' : 'refresh'));
+        this.summary.textContent = message.denied ? 'Declined' : message.ok ? (message.summary ?? '') : '';
         if (this.failed && message.error) {
             this.detail.hidden = false;
-            this.detail.textContent = message.error;
+            this.detail.replaceChildren(retryNote(this.tool, message.error));
         }
     }
 
@@ -1236,10 +1250,10 @@ class EditCard implements ToolView {
             return;
         }
         if (!message.ok) {
-            this.el.classList.add('failed');
-            this.state.replaceChildren(icon('alert'));
+            this.el.classList.add('failed', 'retry');
+            this.state.replaceChildren(icon('refresh'));
             this.body.hidden = false;
-            this.body.append(h('pre', { class: 'error-text', text: message.error ?? 'The change could not be made.' }));
+            this.body.append(retryNote(message.tool, message.error ?? 'The change could not be made.'));
             return;
         }
         this.el.classList.add('ok');
@@ -1348,7 +1362,8 @@ class CommandCard implements ToolView {
         } else if (display?.timedOut) {
             [text, tone] = ['Timed out', 'bad'];
         } else if (display && display.exitCode !== null) {
-            [text, tone] = [`exit ${display.exitCode}`, display.exitCode === 0 ? 'ok' : 'bad'];
+            // A command that stopped with a problem is something the agent reads and works on, not the task failing.
+            [text, tone] = [`exit ${display.exitCode}`, display.exitCode === 0 ? 'ok' : 'warn'];
         } else {
             [text, tone] = message.ok ? ['Done', 'ok'] : ['Failed', 'bad'];
         }
@@ -1364,7 +1379,7 @@ class CommandCard implements ToolView {
 
     private setBadge(text: string, tone: string): void {
         this.badge.className = `badge ${tone}`;
-        this.badge.replaceChildren(icon(tone === 'ok' ? 'check' : tone === 'bad' ? 'alert' : tone === 'muted' ? 'close' : 'info'), h('span', { text }));
+        this.badge.replaceChildren(icon(tone === 'ok' ? 'check' : tone === 'bad' ? 'alert' : tone === 'warn' ? 'refresh' : tone === 'muted' ? 'close' : 'info'), h('span', { text }));
     }
 
     private paint(): void {

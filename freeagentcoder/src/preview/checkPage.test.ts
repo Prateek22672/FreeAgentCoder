@@ -140,8 +140,8 @@ describe('the probe', () => {
     });
 
     it('wraps the caller’s script so it can wait and return, with `page` to hand', () => {
-        const probe = probeScript('return 1;');
-        expect(probe).toContain('await (async () => { const page = (() => {');
+        const probe = probeScript('return 1;', 'http://localhost:5173');
+        expect(probe).toContain('await (async () => { const APP_ORIGIN = "http://localhost:5173";\nconst page = (() => {');
         expect(probe.indexOf('return 1;')).toBeGreaterThan(probe.indexOf('async waitFor('));
         expect(probeScript()).not.toContain('await (async () => {');
     });
@@ -463,6 +463,27 @@ describe('loading a real page', async () => {
             expect(JSON.parse(used!.scriptResult!)).toMatch(/\/trips\?x=1$/);
             const unknown = await previews.check(base, 'trips.html', undefined, "await page.locator('#save').click();");
             expect(unknown?.scriptError).toMatch(/^page\.locator is not available in this check\. page has: sleep, text, url, fill, click, waitFor, goto, press, type, check, selectOption, waitForTimeout, waitForSelector, waitForURL, goBack/);
+            previews.dispose();
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'clicks the form’s own button over a header link of the same name, and speaks of the app’s address',
+        async () => {
+            // The user's habit tracker: "Sign in" in the header (a link to this page) came first, and the form never sent.
+            await writeFile(
+                path.join(base, 'login.html'),
+                '<!doctype html><title>Habit Tracker</title><nav><a href="login.html">Sign in</a> <a href="#">Create account</a></nav><h1>Sign in</h1>' +
+                    '<form id="f"><label>Email <input name="email" type="email"></label><label>Password <input name="password" type="password"></label><button type="submit">Sign in</button></form>' +
+                    '<script>f.addEventListener("submit", (e) => { e.preventDefault(); history.pushState({}, "", "/dashboard"); document.body.innerHTML = "<h1>Habits</h1>"; });</script>',
+            );
+            const previews = new PagePreviews();
+            const script = "await page.fill('Email', 'demo@example.com'); await page.fill('Password', 'Demo-pass-123'); await page.click('Sign in'); await page.waitFor('Habits'); await page.waitForURL(`${APP}/dashboard`); return page.url();";
+            const report = await previews.checkUrl(`${server.origin}/login.html`, undefined, script.replace('${APP}', server.origin));
+            expect(report?.scriptError).toBeUndefined();
+            // Loaded through the check's own helper on another port, it still names the app's address.
+            expect(JSON.parse(report!.scriptResult!)).toBe(`${server.origin}/dashboard`);
             previews.dispose();
         },
         90_000,

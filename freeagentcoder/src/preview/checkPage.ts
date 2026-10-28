@@ -111,6 +111,8 @@ export const OBSERVER_SHIM = `(() => {
  * the page shows. What is not found is said with what is there ("Buttons and links on the page: Sign in, Register").
  */
 export const PAGE_HELPERS = String.raw`const page = (() => {
+  // The field filled last: fill lets go of it (blur, as a person moving on), and press('Enter') submits its form.
+  let filled = null;
   const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const shown = (el) => !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length));
@@ -148,12 +150,20 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
   };
   const clickables = () => Array.from(document.querySelectorAll('button,a,[role=button],[role=link],[role=tab],[role=menuitem],input[type=submit],input[type=button],summary')).filter(shown);
   const label = (el) => norm(el.innerText || el.value || el.getAttribute('aria-label') || el.title);
+  // The form being filled first, then a button before a link of the same name: "Sign in" clicked the header's link
+  // to the sign-in page, not the form's button, and a habit tracker never signed in.
+  const rank = (c) => (filled && filled.form && c.form === filled.form ? 0 : c.matches('button,input[type=submit],input[type=button],[role=button]') ? 1 : 2);
+  const best = (found) => found.sort((a, b) => rank(a) - rank(b))[0];
   const clickable = (target) => {
     const t = norm(target);
     const el = css(target);
     if (el) return el;
-    return clickables().find((c) => label(c) === t) || clickables().find((c) => label(c).includes(t));
+    return best(clickables().filter((c) => label(c) === t)) || best(clickables().filter((c) => label(c).includes(t)));
   };
+  // The app's own address: a check loads it through a helper on another port (127.0.0.1:52971), which the agent
+  // never asked for, so page.url() and waitForURL speak of the app's address instead.
+  const app = APP_ORIGIN || location.origin;
+  const here = () => app + location.pathname + location.search + location.hash;
   const list = (els, describe) => els.slice(0, 15).map((el) => String(describe(el) || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ') || 'none';
   const before = (f) => Array.from(document.querySelectorAll('label')).filter(shown).find((label) => after(label) === f);
   const fieldName = (f) => (f.labels && f.labels[0] && f.labels[0].innerText) || (before(f) && before(f).innerText) || f.placeholder || f.getAttribute('aria-label') || f.name || f.id;
@@ -168,12 +178,10 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     }
   };
   const body = () => norm(document.body && document.body.innerText);
-  // The field filled last: fill lets go of it (blur, as a person moving on), and press('Enter') submits its form.
-  let filled = null;
   const helpers = {
     sleep,
     text: () => (document.body ? document.body.innerText : '').replace(/\n\s*\n+/g, '\n').trim().slice(0, 1800),
-    url: () => location.href,
+    url: here,
     async fill(target, value) {
       const el = await wait(() => field(target), 3000, () => 'No field "' + target + '". Fields on the page: ' + list(fields(), fieldName) + '.');
       if (el.type === 'checkbox' || el.type === 'radio') {
@@ -206,8 +214,8 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     // Another address in the same app, without reloading (a reload would end the script): the router hears it as a
     // link followed. The check starts signed out, so sign in first on the page it opened.
     async goto(address) {
-      const next = new URL(String(address), location.href);
-      if (next.origin !== location.origin) throw new Error('goto opens addresses in this app only (' + location.origin + '); check ' + next.href + ' with its own url.');
+      const next = new URL(String(address), here());
+      if (next.origin !== app && next.origin !== location.origin) throw new Error('goto opens addresses in this app only (' + app + '); check ' + next.href + ' with its own url.');
       history.pushState({}, '', next.pathname + next.search + next.hash);
       window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
       await sleep(400);
@@ -229,7 +237,7 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     selectOption: helpers.fill,
     waitForTimeout: sleep,
     waitForSelector: (target, options) => wait(() => css(target) || (body().includes(norm(target)) ? document.body : null), (options && options.timeout) || 5000, () => '"' + target + '" never appeared. The page shows: ' + body().slice(0, 300)),
-    waitForURL: (want, options) => wait(() => (want instanceof RegExp ? want.test(location.href) : location.href.includes(String(want).replace(/^\*+/, '').replace(/\*+$/, ''))) ? document.body : null, (options && options.timeout) || 5000, () => 'The address never became ' + want + '; it is ' + location.href + '. The page shows: ' + body().slice(0, 300)),
+    waitForURL: (want, options) => wait(() => (want instanceof RegExp ? want.test(here()) : here().includes(String(want).replace(/^\*+/, '').replace(/\*+$/, ''))) ? document.body : null, (options && options.timeout) || 5000, () => 'The address never became ' + want + '; it is ' + here() + '. The page shows: ' + body().slice(0, 300)),
     goBack: async () => { history.back(); await sleep(400); },
   });
   const known = Object.keys(helpers).join(', ');
@@ -246,8 +254,8 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
  * runs the caller's script (which may click things and wait, with `page` to
  * hand), and leaves the findings in the page for the dump to carry out.
  */
-export function probeScript(script?: string): string {
-    const run = script ? `await (async () => { ${PAGE_HELPERS}\n${script}\n })()` : 'undefined';
+export function probeScript(script?: string, appOrigin = ''): string {
+    const run = script ? `await (async () => { const APP_ORIGIN = ${JSON.stringify(appOrigin)};\n${PAGE_HELPERS}\n${script}\n })()` : 'undefined';
     return `(() => {
   const done = (data) => {
     if (window.parent !== window) {
