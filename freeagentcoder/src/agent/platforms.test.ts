@@ -24,6 +24,17 @@ describe('platform notes', () => {
         expect(names('make the header sticky', ['netlify.toml'])).toEqual([]);
     });
 
+    it('picks the host that suits the project when "put it online" names none', () => {
+        // Left alone, a model tried four hosts in turn.
+        expect(names('put it online and give me a link', ['index.html', 'css', 'js'])).toEqual(['vercel']);
+        expect(names('deploy this project', ['crumb-co', 'crumb-co/index.html'])).toEqual(['vercel']);
+        expect(names('make it live', ['package.json', 'client', 'server'])).toEqual(['render', 'github', 'atlas']);
+        expect(names('deploy this and give me the live link', ['habit-tracker', 'habit-tracker/client', 'habit-tracker/server'])).toEqual(['render', 'github', 'atlas']);
+        const notes = platformBlock('Deploy this project and give me the live link', new Set(['index.html']))!;
+        expect(notes.block).toContain('Once it is live: fetch_url the address to confirm it answers');
+        expect(platformBlock('add stripe checkout')!.block).not.toContain('Once it is live');
+    });
+
     it('says how logins work and gives the commands', () => {
         const notes = platformBlock('deploy to vercel')!;
         expect(notes.names).toEqual(['Vercel']);

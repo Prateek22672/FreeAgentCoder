@@ -1014,7 +1014,8 @@ export class Controller implements vscode.Disposable {
                 agentPrompt += `\n\n${skills}`;
                 notes.push(`Skills you wrote: ${this.skills.map((s) => s.name).join(', ')}`);
             }
-            const platforms = platformBlock(understood ? `${prompt}\n${understood.request}` : prompt, new Set(await readdir(cwd).catch(() => [] as string[])));
+            // One level down too: a project made in its own folder is deployed from there.
+            const platforms = platformBlock(understood ? `${prompt}\n${understood.request}` : prompt, await projectNames(cwd));
             if (platforms) {
                 agentPrompt += `\n\n${platforms.block}`;
                 notes.push(`Platform notes: ${platforms.names.join(', ')}`);
