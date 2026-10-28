@@ -50,6 +50,7 @@ export {
   fontLinkTags,
   fontsFor,
   fontsLine,
+  placeholderTexts,
   type DesignAsk,
   type Direction,
   type FontFamily,

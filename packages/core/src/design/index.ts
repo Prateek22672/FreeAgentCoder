@@ -15,7 +15,7 @@ export { RECIPES, recipeById, type Recipe } from './recipes';
 export { KIT_JSX, KIT_STATIC, KIT_TSX } from './kitFiles';
 export { LOOKS, lookFor, portfolioStarter, PORTFOLIO_NEXT, type Look } from './starters';
 export { componentName } from './jsx';
-export { describeSignature, KIND_NAMES, landingDirection, landingHtml, landingKind, landingReact, planLanding, sectionCatalog, signatureAttributes, signatureFor, tokensCss, type Signature } from './sections';
+export { describeSignature, KIND_NAMES, landingDirection, landingHtml, landingKind, landingPhotoNotes, landingReact, photoQuery, placeholderTexts, planLanding, type Picture, sectionCatalog, signatureAttributes, signatureFor, tokensCss, type Signature } from './sections';
 export { SECTIONS_CSS } from './sectionStyles';
 export { FONT_LIBRARY, fontFamily, fontHas, fontHrefs, fontLinkTags, fontsFor, fontsLine, type FontFamily, type FontKind, type FontSource, type FontUse } from './fonts';
 

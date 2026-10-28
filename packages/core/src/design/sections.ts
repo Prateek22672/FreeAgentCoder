@@ -7,7 +7,7 @@
  * clients) are marked data-fill and never presented as real.
  */
 import { componentName, sectionComponent } from './jsx';
-import type { Look } from './starters';
+import { LOOKS, type Look } from './starters';
 
 /* ------------------------------------------------------------------ content */
 
@@ -483,14 +483,45 @@ const marquee = (seconds: number, items: string[]) => {
 };
 const oneLine = (title: string) => rich(title.replace(/\|/g, ' '));
 /** Something only the owner can say: shown as written, marked so it is replaced before the site goes live. */
-const fill = (text: string, what: string) => `<span data-fill="${esc(what)}">${esc(text)}</span>`;
+let collecting: Set<string> | undefined;
+const fill = (text: string, what: string) => {
+  collecting?.add(text);
+  return `<span data-fill="${esc(what)}">${esc(text)}</span>`;
+};
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 let tone = 0;
 const TONES = ['ink', 'accent', 'stone', 'dusk'] as const;
-/** A frame for a photo: until there is one, a panel in the site's colours that says which photo belongs there. */
-const photo = (note: string, extra = '') =>
-  `<div class="ph${extra ? ` ${extra}` : ''}" data-photo="${esc(note)}"><div class="k-frame-fallback" data-tone="${TONES[tone++ % TONES.length]}" role="img" aria-label="Photo: ${esc(note)}"><div class="k-grain"></div></div><span class="ph-note">Photo: ${esc(note)}</span></div>`;
+/** The photos the page starts with, by the order its frames are drawn in, and the notes of the frames drawn. */
+export interface Picture {
+  src: string;
+  alt: string;
+}
+let pictures: (Picture | undefined)[] = [];
+let shot = 0;
+let noted: string[] | undefined;
+/**
+ * A frame for a photo: the page's own photo when it has one; until then, a panel in the site's colours that says
+ * which photo belongs there (data-photo, the note).
+ */
+const photo = (note: string, extra = '') => {
+  noted?.push(note);
+  const picture = pictures[shot++];
+  const cls = `ph${extra ? ` ${extra}` : ''}`;
+  if (picture) return `<div class="${cls}"><img src="${esc(picture.src)}" alt="${esc(picture.alt)}" loading="lazy"></div>`;
+  return `<div class="${cls}" data-photo="${esc(note)}"><div class="k-frame-fallback" data-tone="${TONES[tone++ % TONES.length]}" role="img" aria-label="Photo: ${esc(note)}"><div class="k-grain"></div></div><span class="ph-note">Photo: ${esc(note)}</span></div>`;
+};
+
+/** What each photo frame of a page wants, in the order the page draws them: the queries for its starting photos. */
+export function landingPhotoNotes(kind: string, look: Look, name: string, description: string, sections: string[]): string[] {
+  noted = [];
+  try {
+    landingHtml(kind, look, name, description, sections);
+    return noted;
+  } finally {
+    noted = undefined;
+  }
+}
 
 const head = (eyebrow: string, title: string, lead = '', align: '' | 'center' | 'split' = '') =>
   align === 'split'
@@ -805,8 +836,10 @@ export function tokensCss(look: Look, signature?: Signature): string {
 }
 
 /** The page: every section in order, the fonts, the kit and the stylesheets. */
-export function landingHtml(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look, kind)): string {
+export function landingHtml(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look, kind), photos: (Picture | undefined)[] = []): string {
   tone = 0;
+  shot = 0;
+  pictures = photos;
   drawing = 'html';
   const copy = COPY[kind] ?? LOCAL;
   const x: SectionContext = { name, description, copy, look };
@@ -865,8 +898,10 @@ const SECTION_WORDS: Record<string, string> = {
  * src/sections/, the page's order in src/pages/Home.tsx, the nav and footer in the Layout, which switches the kit's
  * attributes on (src/kit/attrs.js) on every route. The paths are the client's own (src/…, index.html).
  */
-export function landingReact(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look, kind)): Record<string, string> {
+export function landingReact(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look, kind), photos: (Picture | undefined)[] = []): Record<string, string> {
   tone = 0;
+  shot = 0;
+  pictures = photos;
   drawing = 'react';
   try {
     const copy = COPY[kind] ?? LOCAL;
@@ -953,7 +988,50 @@ ${tokensCss(look, signature).replace("/* This site's own styles go below. */", "
     return files;
   } finally {
     drawing = 'html';
+    pictures = [];
   }
+}
+
+/** Starter words that stand for something only the owner can write: a name, a short story, the phone number. */
+const STANDS_FOR = /\b(?:name\b|short (?:line|story|quote|sentence)|what it|what is on|what makes|who will|a few words|the real|street and number|days and opening|the (?:phone|email|contact|help|studio|date|venue)\b|sector · year|role, organisation|client (?:one|two|three|four|five)|service (?:one|two|three|four)|how (?:to|many|fast)|another (?:short )?quote|a third quote)/i;
+
+let placeholderList: string[] | undefined;
+/**
+ * The words the library writes where only the owner can say what goes (a price, hours, a quote, a name, "Item name",
+ * "Street and number, area", "—"): what the page check looks for, so a site never goes out showing them.
+ */
+export function placeholderTexts(): string[] {
+  if (placeholderList) return placeholderList;
+  const found = new Set<string>(['—', 'from —']);
+  collecting = found;
+  try {
+    for (const kind of Object.keys(COPY)) landingHtml(kind, LOOKS['warm-catalog']!, 'Name', 'A description.', Object.keys(SECTIONS));
+  } finally {
+    collecting = undefined;
+  }
+  const walk = (value: unknown): void => {
+    if (typeof value === 'string') {
+      if (STANDS_FOR.test(value)) found.add(value);
+    } else if (Array.isArray(value)) value.forEach(walk);
+    else if (value && typeof value === 'object') Object.values(value).forEach(walk);
+  };
+  walk(Object.values(COPY));
+  placeholderList = [...found].map((text) => text.trim()).filter(Boolean);
+  return placeholderList;
+}
+
+/** Words of a photo note that say nothing a stock search can use. */
+const NOTE_FILLER = new Set(['a', 'an', 'the', 'of', 'or', 'and', 'at', 'in', 'on', 'for', 'with', 'its', 'their', 'your', 'our', 'up', 'photo', 'close', 'warm', 'friendly', 'real', 'striking', 'piece', 'one', 'two', 'three', 'four', 'five', 'another', 'item', 'who', 'that', 'is', 'it', 'when', 'what', 'where', 'how', 'plain', 'background']);
+
+/**
+ * The stock-photo search for one frame: what the business is (the word its request used: "bakery", "dental",
+ * "salon") and what the frame's note asks for, without the filler ("a close, warm photo of the signature dish or
+ * bake" at a bakery: "bakery signature dish bake").
+ */
+export function photoQuery(kind: string, request: string, note: string): string {
+  const subject = KINDS.find(([id]) => id === kind)?.[1].exec(request)?.[0]?.toLowerCase() ?? '';
+  const words = note.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 1 && !NOTE_FILLER.has(w) && w !== subject);
+  return [subject, ...words].filter(Boolean).slice(0, 6).join(' ');
 }
 
 /** What a request's words say the site is, most specific first. A personal site is none of these. */

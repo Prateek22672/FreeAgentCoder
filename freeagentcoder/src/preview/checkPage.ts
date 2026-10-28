@@ -1,3 +1,4 @@
+import { placeholderTexts } from '@agentic/core';
 import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -475,6 +476,31 @@ export function probeScript(script?: string, appOrigin = ''): string {
   };
   // Markup printed as text: an icon kept as an SVG string and rendered with {icon} showed its whole <path d="…"> on a
   // real portfolio, where a visitor saw three columns of numbers instead of LinkedIn, GitHub and X.
+  // Starter words still showing: the section library's stand-ins for what only the owner can say ("The phone number",
+  // "Item name", a figure of "—") and photo frames still marked for a photo. Only on a page built from the library.
+  const PLACEHOLDERS = new Set(${JSON.stringify(placeholderTexts())});
+  const starterWords = () => {
+    if (!document.querySelector('[data-fill], [data-photo], .s-head, .k-site-nav')) return '';
+    const unquote = (t) => t.replace(/^[“"']+|[”"']+$/g, '').replace(/\\s+/g, ' ').trim();
+    const seen = [];
+    let count = 0;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = unquote(node.textContent || '');
+      if (!text || !PLACEHOLDERS.has(text)) continue;
+      const el = node.parentElement;
+      if (!el || el.closest('script, style, [aria-hidden="true"]') || !el.getClientRects().length) continue;
+      // A short one ("Name", "—") only where the library marked a fact; a long one is a stand-in wherever it is.
+      if (text.length < 10 && !el.closest('[data-fill]')) continue;
+      count++;
+      if (seen.length < 5 && !seen.includes(text)) seen.push(text);
+    }
+    const frames = [...document.querySelectorAll('[data-photo]')].filter((el) => el.getClientRects().length).length;
+    const parts = [];
+    if (count) parts.push('Starter words are still on the page where the owner' + "'" + 's own belong (' + count + '): "' + seen.join('", "') + '". Put in what the user gave, or remove those elements: never invent a price, an address, a name or a quote.');
+    if (frames) parts.push(frames + (frames === 1 ? ' photo frame still shows' : ' photo frames still show') + ' "Photo: …" instead of a photo (the elements marked data-photo): get one with find_image for each note and put the <img> in its frame, or remove the frame.');
+    return parts.join(' ');
+  };
   const rawCode = () => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -581,7 +607,7 @@ export function probeScript(script?: string, appOrigin = ''): string {
     for (const animation of document.getAnimations ? document.getAnimations() : []) {
       try { animation.finish(); } catch (error) { /* endless */ }
     }
-    const data = { layout: measure(), hidden: invisible(), styles: deadSpacing(), code: rawCode(), quality: audit() };
+    const data = { layout: measure(), hidden: invisible(), styles: deadSpacing(), code: rawCode(), quality: audit(), starter: starterWords() };
     try {
       const value = ${run};
       if (${script ? 'true' : 'false'}) data.result = value === undefined ? 'undefined' : JSON.stringify(value);
@@ -596,14 +622,14 @@ export function probeScript(script?: string, appOrigin = ''): string {
 }
 
 /** What the probe left in the page. */
-export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; styles?: string; code?: string; crash?: string; scriptResult?: string; scriptError?: string } {
+export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; styles?: string; code?: string; crash?: string; starter?: string; scriptResult?: string; scriptError?: string } {
     const raw = new RegExp(`<script[^>]*id="${PROBE_ID}"[^>]*>([\\s\\S]*?)</script>`, 'i').exec(html)?.[1];
     if (!raw) {
         return { layout: [], quality: [] };
     }
     const strings = (value: unknown, limit: number) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, limit) : []);
     try {
-        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; styles?: unknown; code?: unknown; crash?: unknown; result?: unknown; error?: unknown };
+        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; styles?: unknown; code?: unknown; crash?: unknown; starter?: unknown; result?: unknown; error?: unknown };
         return {
             layout: strings(data.layout, 6),
             quality: strings(data.quality, 6),
@@ -611,6 +637,7 @@ export function readProbe(html: string): { layout: string[]; quality: string[]; 
             ...(typeof data.styles === 'string' && data.styles ? { styles: data.styles.slice(0, 600) } : {}),
             ...(typeof data.code === 'string' && data.code ? { code: data.code.slice(0, 500) } : {}),
             ...(typeof data.crash === 'string' && data.crash ? { crash: data.crash.slice(0, 600) } : {}),
+            ...(typeof data.starter === 'string' && data.starter ? { starter: data.starter.slice(0, 700) } : {}),
             scriptResult: typeof data.result === 'string' ? data.result.slice(0, 2_000) : undefined,
             scriptError: typeof data.error === 'string' ? data.error.slice(0, 500) : undefined,
         };
@@ -828,9 +855,9 @@ async function loadPage(
                     : 'The page did not load: the browser returned nothing.',
             );
         }
-        const { hidden, styles, code, crash, ...probe } = readProbe(stdout);
+        const { hidden, styles, code, crash, starter, ...probe } = readProbe(stdout);
         // An error screen, content a visitor never sees, styles that never apply and code printed as text are as broken as an error.
-        for (const problem of [crash, styles, code, hidden]) {
+        for (const problem of [crash, styles, code, hidden, starter]) {
             if (problem) {
                 consoleOutput.errors.push(problem);
             }

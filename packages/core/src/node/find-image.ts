@@ -101,6 +101,38 @@ export function useImageSearch(search: ImageSearch | undefined): void {
   stockSearch = search;
 }
 
+/**
+ * Stock photos for a page that starts with its pictures in place: one per query, saved at its target, none used
+ * twice, four at a time. Only with the host's stock search: the archives' scans and diagrams do not suit a
+ * bakery's or a clinic's page, so without it there are none and the page keeps its marked frames. A query nothing
+ * suits is left out.
+ */
+export async function stockPhotos(wanted: { query: string; target: string }[], signal: AbortSignal, minWidth = 1200): Promise<Map<string, ImageCandidate>> {
+  const saved = new Map<string, ImageCandidate>();
+  const search = stockSearch;
+  if (!search || !wanted.length) return saved;
+  const used = new Set<string>();
+  const one = async ({ query, target }: { query: string; target: string }) => {
+    try {
+      const found = (await search(query, minWidth, signal).catch(() => [])).filter((c) => usable(c, minWidth) && !used.has(c.url));
+      const best = found[0];
+      if (!best) return;
+      used.add(best.url);
+      const res = await fetch(best.url, { signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]), headers: { 'user-agent': UA } });
+      if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) return;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (bytes.length > MAX_BYTES) return;
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, bytes);
+      saved.set(target, best);
+    } catch {
+      // A photo that could not be had leaves its frame marked for the owner's photo.
+    }
+  };
+  for (let i = 0; i < wanted.length && !signal.aborted; i += 4) await Promise.all(wanted.slice(i, i + 4).map(one));
+  return saved;
+}
+
 /** One picture: search, download, save; the lines to report, or why it failed. */
 async function findOne(query: string, saveAs: string, minWidthArg: number | undefined, ctx: Parameters<Tool<Args>['prepare']>[1]): Promise<{ ok: boolean; lines: string[]; summary: string }> {
   query = query.trim().slice(0, 120);

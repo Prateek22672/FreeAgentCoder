@@ -409,6 +409,29 @@ describe('loading a real page', async () => {
     );
 
     it.skipIf(!browser)(
+        'will not let a designed page go out with the starter’s stand-ins or an empty photo frame',
+        async () => {
+            const page = (filled: boolean) =>
+                '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Clinic</title><meta name="description" content="Care"></head><body>' +
+                `<section class="info-strip"><p class="v">${filled ? '<span data-fill="phone">020 7946 0000</span>' : '<span data-fill="phone">The phone number</span>'}</p><p class="v"><span data-fill="hours">${filled ? 'Mon–Fri 8:00–18:00' : 'Days and opening times'}</span></p></section>` +
+                `<div class="stat"><b><span data-fill="a real figure">${filled ? '15' : '—'}</span></b><span>Years caring</span></div>` +
+                (filled ? '<div class="ph"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="The reception" width="10" height="10"></div>' : '<div class="ph" data-photo="the reception" style="height:40px"><span class="ph-note">Photo: the reception</span></div>') +
+                '</body></html>';
+            await writeFile(path.join(base, 'stand-ins.html'), page(false));
+            await writeFile(path.join(base, 'filled.html'), page(true));
+            const previews = new PagePreviews();
+            const before = await previews.check(base, 'stand-ins.html');
+            const after = await previews.check(base, 'filled.html');
+            previews.dispose();
+            expect(before!.errors).toContain(
+                'Starter words are still on the page where the owner\'s own belong (3): "The phone number", "Days and opening times", "—". Put in what the user gave, or remove those elements: never invent a price, an address, a name or a quote. 1 photo frame still shows "Photo: …" instead of a photo (the elements marked data-photo): get one with find_image for each note and put the <img> in its frame, or remove the frame.',
+            );
+            expect(after!.errors).toEqual([]);
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
         'checks a running app through the proxy, layout and quality included, and the app sees its own address',
         async () => {
             const hosts: string[] = [];

@@ -1,10 +1,11 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, type Signature } from '../design';
+import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, type Look, type Picture, type Signature } from '../design';
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { truncateMiddle } from '../util/text';
 import { chatCommands, chatFiles, chatNextSteps, type ChatStack } from './chatStarter';
+import { creditLine, stockPhotos } from './find-image';
 import { execShell, type ShellInfo } from './shell';
 
 /**
@@ -845,6 +846,41 @@ export function landingPlan(name: string, description: string, starter?: string,
   return { kind, direction: chosen, sections: planLanding(kind, seed), signature: signatureFor(seed, lookFor(chosen), kind) };
 }
 
+/**
+ * The page's starting photos: a stock photo for each of its frames, found with the editor's image search for what
+ * the frame's note asks at this kind of business, and saved in the project (images/ on a plain site, public/images/
+ * in React) with where each is from. Without the search or a connection there are none, and the frames stay marked
+ * for the owner's photos. Pages started as panels that said "Photo: the signature dish": the owner saw no photos.
+ */
+async function startingPhotos(dir: string, landing: LandingPlan, look: Look, name: string, description: string, react: boolean): Promise<{ pictures: (Picture | undefined)[]; files: string[] }> {
+  const notes = landingPhotoNotes(landing.kind, look, name, description, landing.sections);
+  const folder = react ? 'public/images' : 'images';
+  const request = `${name}. ${description}`;
+  const wanted = notes.map((note, i) => ({
+    query: photoQuery(landing.kind, request, note),
+    target: path.join(dir, folder, `${String(i + 1).padStart(2, '0')}-${packageName(note).slice(0, 40) || 'photo'}.jpg`),
+  }));
+  // At most 25 seconds: what has arrived by then is used, and the other frames stay marked for the owner's photos.
+  const saved = await stockPhotos(wanted, AbortSignal.timeout(25_000));
+  if (!saved.size) return { pictures: [], files: [] };
+  const pictures = wanted.map(({ target }, i) => {
+    const found = saved.get(target);
+    return found ? { src: `${react ? '/images/' : 'images/'}${path.basename(target)}`, alt: found.title || notes[i]! } : undefined;
+  });
+  const kept = wanted.filter(({ target }) => saved.has(target));
+  await fs.writeFile(
+    path.join(dir, folder, 'credits.txt'),
+    [
+      "Where each starting photo is from. They are free to use; swap them for the business's own photos when there are some.",
+      '',
+      ...kept.map(({ target }) => `${path.basename(target)}: ${creditLine(saved.get(target)!)}`),
+      '',
+    ].join('\n'),
+    'utf8',
+  );
+  return { pictures, files: [...kept.map(({ target }) => `${folder}/${path.basename(target)}`), `${folder}/credits.txt`] };
+}
+
 export interface LandingPlan {
   kind: string;
   direction: string;
@@ -869,7 +905,9 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     const landing = landingPlan(name, description, starter, direction);
     if (landing) {
       const look = lookFor(landing.direction);
-      await put('index.html', landingHtml(landing.kind, look, name, description, landing.sections, landing.signature));
+      const photos = await startingPhotos(dir, landing, look, name, description, false);
+      written.push(...photos.files);
+      await put('index.html', landingHtml(landing.kind, look, name, description, landing.sections, landing.signature, photos.pictures));
       await put('css/sections.css', SECTIONS_CSS);
       await put('css/style.css', tokensCss(look, landing.signature));
     } else {
@@ -908,7 +946,9 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
   const landing = kind === 'react' ? landingPlan(name, description, starter, direction) : undefined;
   if (landing) {
     const look = lookFor(landing.direction);
-    for (const [relative, content] of Object.entries(landingReact(landing.kind, look, name, description, landing.sections, landing.signature))) {
+    const photos = await startingPhotos(dir, landing, look, name, description, true);
+    written.push(...photos.files);
+    for (const [relative, content] of Object.entries(landingReact(landing.kind, look, name, description, landing.sections, landing.signature, photos.pictures))) {
       await put(relative, content);
     }
     await put('src/styles/sections.css', SECTIONS_CSS);
@@ -939,7 +979,7 @@ const DESIGN_STEP =
  */
 const LANDING_WORDS = [
   "Make it this business's own by changing the words, not the markup: keep every section's tags and class names as they are (the section stylesheet styles exactly those; a class it does not have shows unstyled), and change the text inside them to the user's (their name, what they offer, how they speak). The hero headline is 3 to 8 words with one of them in <em>, and keeps its class; .display is for one short line.",
-  'Every element marked data-fill holds a fact only the owner knows (a price, hours, an address, a quote, a figure, a client\'s name): put in what the user gave, or remove the element; never invent one, and never leave a placeholder showing. Every frame marked data-photo wants a photo: find one with find_image for its note and put <img src="…" alt="…"> inside that div.ph, in place of its panel and note (the div gives the photo its shape and size).',
+  'Every element marked data-fill holds a fact only the owner knows (a price, hours, an address, a quote, a figure, a client\'s name): put in what the user gave, or remove the element; never invent one, and never leave a placeholder showing. Most photo frames already hold a stock photo found for their note (credits in images/credits.txt; swap in the owner’s own when they send some); a frame still marked data-photo wants one: find it with find_image for its note and put <img src="…" alt="…"> inside that div.ph, in place of its panel and note (the div gives the photo its shape and size). check_page reports any starter word or empty frame left.',
   'Set no font sizes for headings: each section sizes its own, and the kit makes a long headline smaller so its words never break.',
 ].join(' ');
 

@@ -22,7 +22,7 @@ export { createProjectTool, type ProjectKind } from './scaffold';
 export { devServers, expectedPort, knownServers, listeners, stopPid, type Listener, type ServerRecord } from './servers';
 export { fetchUrlTool, htmlToText } from './fetch-url';
 export { libraryDocsTool } from './library-docs';
-export { findImageTool, useImageSearch, type ImageCandidate, type ImageSearch } from './find-image';
+export { creditLine, findImageTool, stockPhotos, useImageSearch, type ImageCandidate, type ImageSearch } from './find-image';
 export { formatRepoMap, importedNames, keyFiles, repoMap } from './repo-map';
 export { environmentTool, inspectEnvironment, TOOLCHAINS, type CommandRunner, type ToolchainCheck } from './environment';
 export {

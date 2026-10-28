@@ -6,7 +6,8 @@ import { FileReadTracker } from '../src/agent/state';
 import { LocalWorkspace } from '../src/node/local-workspace';
 import { checksFor, createProjectTool, folderProblem, landingPlan, nextSteps, offlineReport, packageName, runSteps, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
 import { detectShell } from '../src/node/shell';
-import { lookFor, tokensCss } from '../src/design';
+import { landingPhotoNotes, lookFor, photoQuery, placeholderTexts, tokensCss } from '../src/design';
+import { useImageSearch } from '../src/node/find-image';
 
 let root: string;
 
@@ -171,6 +172,38 @@ describe('create_project', () => {
     const software = Array.from({ length: 25 }, (_, i) => landingPlan(`Tool ${i}`, 'a SaaS dashboard for small teams')!);
     expect(software.some((p) => p.sections.includes('hero-mock'))).toBe(true);
     expect(software.some((p) => p.signature.texture === 'dots')).toBe(true);
+  });
+
+  it('starts a designed page with a stock photo in every frame it can, and its credits', async () => {
+    // Pages started as panels that said "Photo: the signature dish": the owner saw no photos at all.
+    const gif = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    useImageSearch(async (query) => (/team/.test(query) ? [] : [{ title: `Photo for ${query}`, url: `${gif}#${query}`, width: 2000, height: 1500, license: 'Pexels License', author: 'Ana', source: 'Pexels' }]));
+    try {
+      const dir = path.join(root, 'photo-bakery');
+      await mkdir(dir, { recursive: true });
+      const description = 'A neighbourhood bakery: sourdough, pastries and coffee.';
+      const written = await writeFiles('static', dir, 'Crumb & Co', description);
+      const plan = landingPlan('Crumb & Co', description)!;
+      const notes = landingPhotoNotes(plan.kind, lookFor(plan.direction), 'Crumb & Co', description, plan.sections);
+      const index = await readFile(path.join(dir, 'index.html'), 'utf8');
+      const photos = [...index.matchAll(/<img src="images\/(\d\d-[a-z0-9-]+\.jpg)" alt="Photo for ([^"]*)"/g)];
+      // Every frame gets one but the team's (its search found nothing) and one asking what another already got (never
+      // the same photo twice): those stay marked for the owner's photos.
+      expect(photos.length).toBeGreaterThan(notes.length / 2);
+      expect(photos.length + (index.match(/data-photo=/g) ?? []).length).toBe(notes.length);
+      expect(photos.every(([, , query]) => query!.startsWith('bakery') && !/team/.test(query!))).toBe(true);
+      expect(written).toEqual(expect.arrayContaining(['images/credits.txt', `images/${photos[0]![1]}`]));
+      expect(await readFile(path.join(dir, 'images', 'credits.txt'), 'utf8')).toContain(`${photos[0]![1]}: Photo for bakery`);
+    } finally {
+      useImageSearch(undefined);
+    }
+    expect(photoQuery('food', 'Crumb & Co. A neighbourhood bakery.', 'a close, warm photo of the signature dish or bake')).toBe('bakery signature dish bake');
+  });
+
+  it('knows the starter words that stand for what only the owner can say', () => {
+    const words = placeholderTexts();
+    expect(words).toEqual(expect.arrayContaining(['The phone number', 'Days and opening times', '—', 'Item name', 'Client one']));
+    expect(words).not.toContain('Names, marks, type and colour that hold together everywhere.');
   });
 
   it('turns an accent round the colour wheel and keeps greys as they are', () => {
