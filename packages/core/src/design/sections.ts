@@ -811,17 +811,44 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
-/** The section designs a site gets, in order: one per slot, chosen by the site's name. */
+/**
+ * Sections drawn from the same copy. Two of a group on one page say the same things twice: a SaaS page showed its four
+ * features under one headline in two sections in a row (features-index, then features-split).
+ */
+const SAME_COPY: Record<string, string[]> = {
+  features: ['features-bento', 'features-grid', 'features-index', 'features-split', 'features-checklist', 'features-highlight', 'features-compare', 'features-cards-photo', 'services-cards', 'proof-points'],
+  rows: ['features-rows', 'features-cards-photo', 'news-cards', 'story-timeline'],
+  offers: ['offer-cards', 'offer-featured', 'offer-track', 'services-cards', 'services-list', 'menu-photos'],
+  steps: ['steps-cards', 'steps-line', 'steps-photo', 'steps-timeline', 'events-list'],
+  quotes: ['quote-big', 'quote-cards', 'quote-marquee', 'quote-photo', 'quote-wall'],
+  showcase: ['before-after', 'gallery-band', 'gallery-grid', 'gallery-masonry', 'showcase-band', 'showcase-split'],
+  close: ['cta-band', 'cta-big', 'cta-booking', 'cta-card', 'cta-photo', 'cta-split', 'footer-cta', 'footer-newsletter'],
+  visit: ['contact-cards', 'contact-form', 'visit-card', 'visit-hours', 'visit-map'],
+};
+
+const copyOf = (id: string) => Object.keys(SAME_COPY).filter((group) => SAME_COPY[group]!.includes(id));
+
+/** The section designs a site gets, in order: one per slot, chosen by the site's name, each piece of copy once. */
 export function planLanding(kind: string, seed: string): string[] {
   const slots = PAGES[kind] ?? PAGES.local!;
   let h = hash(`${kind}:${seed}`);
+  const shown = new Set<string>();
   const picks = slots.map((choices) => {
-    const pick = choices[h % choices.length]!;
+    const start = h % choices.length;
     h = Math.imul(h ^ (h >>> 13), 2654435761) >>> 0;
-    return pick;
+    // The name's pick, or the next design in the slot whose copy is not on the page yet; none if every one repeats.
+    for (let i = 0; i < choices.length; i++) {
+      const id = choices[(start + i) % choices.length]!;
+      const groups = copyOf(id);
+      if (groups.every((group) => !shown.has(group))) {
+        groups.forEach((group) => shown.add(group));
+        return id;
+      }
+    }
+    return undefined;
   });
   // Each design once, and the facts once: a hero with its card of hours and address needs no strip of them below.
-  return picks.filter((id, i) => picks.indexOf(id) === i && !(id === 'info-strip' && picks.includes('hero-card')));
+  return picks.filter((id, i): id is string => !!id && picks.indexOf(id) === i && !(id === 'info-strip' && picks.includes('hero-card')));
 }
 
 /**
@@ -833,8 +860,8 @@ export function planLanding(kind: string, seed: string): string[] {
 export interface Signature {
   frame: 'soft' | 'arch' | 'offset' | 'inset';
   words: 'italic' | 'mark' | 'underline';
-  label: 'mono' | 'rule' | 'pill' | 'dot';
-  texture: 'none' | 'grain' | 'dots';
+  label: 'mono' | 'rule' | 'pill' | 'dot' | 'number';
+  texture: 'none' | 'grain' | 'dots' | 'lines';
   button: 'arrow' | 'circle';
   /** Degrees the accent turns (OKLCH hue), lightness and chroma kept. */
   hue: number;
@@ -843,8 +870,8 @@ export interface Signature {
 const TOUCHES = {
   frame: ['soft', 'arch', 'offset', 'inset'],
   words: ['italic', 'mark', 'underline'],
-  label: ['mono', 'rule', 'pill', 'dot'],
-  texture: ['none', 'grain', 'dots'],
+  label: ['mono', 'rule', 'pill', 'dot', 'number'],
+  texture: ['none', 'grain', 'dots', 'lines'],
   button: ['arrow', 'circle'],
   hue: [0, 10, -10, 18, -18],
 } as const;
@@ -874,8 +901,8 @@ export function signatureFor(seed: string, look: Look, kind?: string): Signature
 const TOUCH_WORDS = {
   frame: { soft: 'softly rounded photos', arch: 'arched photo frames', offset: 'photos with an accent block behind them', inset: 'photos with a fine inner border' },
   words: { italic: 'the marked headline word in accent italics', mark: 'the marked headline word highlighted', underline: 'the marked headline word underlined in the accent' },
-  label: { mono: 'small mono labels', rule: 'labels led by a short rule', pill: 'labels in soft pills', dot: 'labels led by an accent dot' },
-  texture: { none: 'clean backgrounds', grain: 'a fine grain over the page', dots: 'a dot grid behind the hero' },
+  label: { mono: 'small mono labels', rule: 'labels led by a short rule', pill: 'labels in soft pills', dot: 'labels led by an accent dot', number: 'numbered section labels (01 / Menu)' },
+  texture: { none: 'clean backgrounds', grain: 'a fine grain over the page', dots: 'a dot grid behind the hero', lines: 'fine rules between sections' },
   button: { arrow: 'an arrow on the main button', circle: 'the main button’s arrow in a circle' },
 } as const;
 

@@ -542,6 +542,10 @@ export const SECTIONS_CSS = String.raw`/* The landing sections. Their look comes
 [data-label="rule"] .eyebrow::before { content: ''; width: 28px; height: 1px; background: currentColor; }
 [data-label="dot"] .eyebrow::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 [data-label="pill"] .eyebrow { width: fit-content; padding: 7px 13px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); letter-spacing: 0.1em; }
+/* From the portfolio study: section labels numbered in order ("01 / Menu"), and hairlines between sections instead of boxes. */
+[data-label="number"] { counter-reset: label; }
+[data-label="number"] .s-head .eyebrow::before { counter-increment: label; content: counter(label, decimal-leading-zero) " / "; font-family: var(--font-mono); color: var(--muted); }
+[data-texture="lines"] section + section { border-top: 1px solid var(--line); }
 [data-texture="grain"]::after { content: ''; position: fixed; inset: 0; z-index: 90; pointer-events: none; opacity: 0.06; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 [data-texture="dots"] :is(.hero-split, .hero-center, .hero-mock, .hero-card, .hero-editorial) { position: relative; isolation: isolate; }
 [data-texture="dots"] :is(.hero-split, .hero-center, .hero-mock, .hero-card, .hero-editorial)::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.5px); background-size: 22px 22px; -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent); mask-image: linear-gradient(to bottom, #000 35%, transparent); }
