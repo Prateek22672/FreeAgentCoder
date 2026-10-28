@@ -494,6 +494,7 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .notice { display: flex; align-items: flex-start; gap: 6px; color: var(--muted); font-size: 12px; }
 .notice .icon { width: 14px; height: 14px; margin-top: 2px; }
 .notice.warn .icon { color: var(--warn); }
+.notice-times { flex: none; padding: 0 6px; border-radius: 8px; background: var(--surface-3); font-size: 11px; }
 .card.error-card { border-color: color-mix(in srgb, var(--bad) 55%, transparent); background: color-mix(in srgb, var(--bad) 7%, var(--surface-2)); }
 .card.error-card .card-head > .icon { color: var(--bad); }
 .card.error-card .card-title { white-space: normal; }

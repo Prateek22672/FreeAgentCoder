@@ -401,13 +401,17 @@ class TurnView {
     private footer?: HTMLElement;
     private undoButton?: HTMLButtonElement;
     private checksCard?: HTMLElement;
+    /** The last notice shown, so the same one again right after it is counted, not repeated. */
+    private lastNotice?: { text: string; el: HTMLElement; times: HTMLElement; count: number };
     /** It will send its own Continue: this part's end is a pause on the way, not the end of the task. */
     private resuming = false;
 
     constructor(readonly id: string) {
         // Asking again means for later long tasks too, so it also clears "Always for long tasks".
         this.ownChip.addEventListener('click', () => send({ type: 'setAutonomy', on: false, always: false }));
-        this.header.append(icon('mark', 'brand-mark'), h('span', { class: 'agent-name', text: 'FreeAgentCoder' }), this.modelChip, this.ownChip);
+        // The name only: the mark is in the panel's header and on the line that shows the task at work, and a mark on
+        // every reply put four or five of them on one screen.
+        this.header.append(h('span', { class: 'agent-name', text: 'FreeAgentCoder' }), this.modelChip, this.ownChip);
         this.root.append(h('div', { class: 'agent' }, this.header, this.body));
     }
 
@@ -735,10 +739,19 @@ class TurnView {
             this.setupNotice(message);
             return;
         }
-        this.append(h('div', { class: `notice ${level}` }, icon(level === 'warn' ? 'alert' : 'info'), h('span', { text: message })));
-        if (level === 'warn') {
-            this.setStatus(message.length > 90 ? `${message.slice(0, 87)}…` : message);
+        // The same word again, with nothing in between: one line that counts. "3 providers in a row could not be reached"
+        // stood four times in a row, the last copy on the line that shows the task at work.
+        const last = this.status ? this.status.el.previousElementSibling : this.body.lastElementChild;
+        if (this.lastNotice && this.lastNotice.text === message && this.lastNotice.el === last) {
+            this.lastNotice.count++;
+            this.lastNotice.times.textContent = `${this.lastNotice.count} times`;
+            this.lastNotice.times.hidden = false;
+            return;
         }
+        const times = h('span', { class: 'notice-times', hidden: true });
+        const el = h('div', { class: `notice ${level}` }, icon(level === 'warn' ? 'alert' : 'info'), h('span', { text: message }), times);
+        this.lastNotice = { text: message, el, times, count: 1 };
+        this.append(el);
     }
 
     /**
