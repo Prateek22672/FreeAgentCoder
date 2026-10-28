@@ -136,6 +136,19 @@ describe('create_project', () => {
     expect(broken?.offline).toBeUndefined();
   }, 30_000);
 
+  it('gives the server and the client one set of answer types, used by sign-in, so a mismatch does not build', async () => {
+    // PackLight's { items } and the habit tracker's { habits } were each read as a list, compiled, and crashed after sign-in.
+    const dir = path.join(root, 'answers');
+    await writeFiles('fullstack', dir, 'answers', 'An app');
+    const read = (file: string) => readFile(path.join(dir, file), 'utf8');
+    expect(await read('server/src/shared/api.ts')).toContain('export interface ListAnswer<T> {\n  data: T[];\n}');
+    expect(await read('client/src/lib/answers.ts')).toContain("export type * from '../../../server/src/shared/api';");
+    expect(await read('server/src/routes/auth.ts')).toContain('res.json({ user: user ? publicUser(user) : null } satisfies MeAnswer);');
+    expect(await read('client/src/components/AuthProvider.tsx')).toContain("api<MeAnswer>('/auth/me')");
+    expect(await read('client/src/pages/Home.tsx')).toContain("api<HealthAnswer>('/health')");
+    expect(nextSteps('fullstack', 'answers')).toContain("res.json({ data: habits } satisfies ListAnswer<Habit>)");
+  });
+
   it('keeps a full-stack app’s development data across restarts, with a demo account to sign in with', async () => {
     // A real task's account was gone after each restart tsx watch made, and the agent added a route with a fixed admin password.
     const dir = path.join(root, 'packlight');

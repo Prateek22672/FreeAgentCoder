@@ -200,12 +200,13 @@ const HOME_TSX = (withApi: boolean) =>
     ? `import { useEffect, useState } from 'react';
 import { site } from '../data/site';
 import { api } from '../lib/api';
+import type { HealthAnswer } from '../lib/answers';
 
 /** The first page. It also shows whether the API and its database answer, the proof that the two halves are wired. */
 export function Home() {
   const [status, setStatus] = useState('Checking the API…');
   useEffect(() => {
-    api<{ ok: boolean; database: string }>('/health')
+    api<HealthAnswer>('/health')
       .then((health) => setStatus(\`API: \${health.ok ? 'running' : 'not ready'}, database \${health.database}\`))
       .catch((error: Error) => setStatus(\`API not reachable: \${error.message}\`));
   }, []);
@@ -245,6 +246,11 @@ export function NotFound() {
     </section>
   );
 }
+`;
+
+/** The server's answer types, for the client: one place both sides read, so they cannot drift apart. */
+const ANSWERS_TS = `/** What every API route answers: the server's own types (server/src/shared/api.ts), so a call that reads one wrong does not build. */
+export type * from '../../../server/src/shared/api';
 `;
 
 const API_TS = `const BASE = import.meta.env.VITE_API_URL ?? '';
@@ -517,13 +523,59 @@ export const fields = {
   text: z.string().trim().min(1, 'This field is required'),
 };
 `,
+  'src/shared/api.ts': `/**
+ * What every route answers, one type each, shared by the server and the client: a route ends with
+ * res.json({ ... } satisfies SomeAnswer), and the client calls api<SomeAnswer>(...) (client/src/lib/answers.ts
+ * passes these on). Then an answer and its caller that disagree fail npm run build, instead of a page crashing after
+ * sign-in with "habits.map is not a function". Put each record's type here too, and an answer type for each route.
+ */
+
+/** A user as the client sees them: never the password hash. */
+export interface PublicUser {
+  id: string;
+  name: string;
+  email: string;
+}
+
+/** POST /api/auth/signup, /login and /google. */
+export interface UserAnswer {
+  user: PublicUser;
+}
+
+/** GET /api/auth/me: null when signed out. */
+export interface MeAnswer {
+  user: PublicUser | null;
+}
+
+/** GET /api/auth/providers: the Google client ID when Google sign-in is on. */
+export interface ProvidersAnswer {
+  google: string | null;
+}
+
+/** GET /api/health. */
+export interface HealthAnswer {
+  ok: boolean;
+  database: 'connected' | 'not connected';
+}
+
+/** A list of records, e.g. GET /api/tasks answers ListAnswer<Task>: res.json({ data: tasks } satisfies ListAnswer<Task>). */
+export interface ListAnswer<T> {
+  data: T[];
+}
+
+/** One record, e.g. POST /api/tasks answers ItemAnswer<Task>. */
+export interface ItemAnswer<T> {
+  data: T;
+}
+`,
   'src/routes/health.ts': `import { Router } from 'express';
 import mongoose from 'mongoose';
+import type { HealthAnswer } from '../shared/api.js';
 
 export const health = Router();
 
 health.get('/', (_req, res) => {
-  res.json({ ok: true, database: mongoose.connection.readyState === 1 ? 'connected' : 'not connected' });
+  res.json({ ok: true, database: mongoose.connection.readyState === 1 ? 'connected' : 'not connected' } satisfies HealthAnswer);
 });
 `,
   'src/app.ts': `import cors from 'cors';
@@ -798,6 +850,7 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
   }
   if (fullstack) {
     await put('client/src/lib/api.ts', API_TS);
+    await put('client/src/lib/answers.ts', ANSWERS_TS);
     for (const [relative, content] of Object.entries(AUTH_CLIENT_FILES)) await put(`client/${relative}`, content);
     await put('package.json', ROOT_PACKAGE(packageName(name)));
     await mergeLines(path.join(dir, '.gitignore'), ROOT_GITIGNORE);
@@ -841,7 +894,7 @@ export function nextSteps(kind: ProjectKind, folder: string): string {
         `Ready in ${folder}: client/ (Vite + React + TypeScript, Tailwind CSS 4, React Router; /api is proxied to the server) and server/ (Express + TypeScript + zod + Mongoose). The root "npm run dev" starts both.`,
         `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has validateBody(schema) and fields (fields.date takes what a date input sends, fields.number what a number input sends: build every schema from them), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading. That database keeps its data in server/.data across restarts and has a demo account, demo@example.com / Demo-pass-123: sign in with it in check_page scripts, and give it to the user when they ask how to try the app. Never add a route that creates users or a password written in the code.`,
         `Client: ${cd}client/src/lib/api.ts calls the API (api('/tasks'), api('/tasks', { json: body })), pages in client/src/pages/ with routes in client/src/router.tsx; Home shows whether the API and database answer.`,
-        "Each caller reads exactly what its route sends: a route that answers res.json({ habits }) is read as (await api<{ habits: Habit[] }>('/habits')).habits, never as api<Habit[]>, which compiles and then crashes the page after sign-in with \"habits.map is not a function\". Decide each answer's shape once, in the route, and type the call to match it.",
+        "Each caller reads exactly what its route sends, and the build checks it: every record and every answer has a type in server/src/shared/api.ts (the client imports them from client/src/lib/answers.ts). A route ends res.json({ data: habits } satisfies ListAnswer<Habit>) and its caller reads (await api<ListAnswer<Habit>>('/habits')).data; never api<Habit[]> for an answer that is { data }, which compiled and then crashed a page after sign-in with \"habits.map is not a function\".",
         AUTH_NEXT,
         `Then: npm run typecheck in server/, npm run build in client/, start the root npm run dev with background=true, fetch_url http://localhost:4000/api/health, create the main record through the API with curl -X POST (fetch_url only sends GET), its body exactly as the form sends it (dates as a date input gives them), and read it back. Last, check_page the client with a script that signs up or in and does the app's main action through the screens, finishing only when the new item shows.`,
         '',
