@@ -9,6 +9,7 @@ import { bonusClaimed, openWelcome } from './welcome';
 import { button, fill, h, iconButton, send } from './dom';
 import { icon, type IconName } from './icons';
 import { PlanBar } from './plan';
+import { PromptRail } from './promptRail';
 import { freeKeysCard, SettingsPanel, setupGuide } from './settings';
 import { Transcript } from './transcript';
 
@@ -180,6 +181,7 @@ const welcome = h('div', { class: 'welcome' });
 const list = h('div', { class: 'transcript' });
 const scroller = h('main', { class: 'scroller' }, welcome, list);
 const planBar = new PlanBar(scroller);
+const promptRail = new PromptRail(scroller, list);
 const transcript = new Transcript(scroller, list, () => updateEmpty(), (plan) => planBar.show(plan));
 
 const input = h('textarea', { class: 'composer-input', attrs: { rows: '1', placeholder: PLACEHOLDER } });
@@ -219,7 +221,7 @@ const foot = h('div', { class: 'composer-foot' });
 const toast = h('div', { class: 'toast', hidden: true, attrs: { role: 'status' } });
 
 const settingsPanel = new SettingsPanel({ close: closeSettings, toast: showToast });
-app.append(h('div', { class: 'chat' }, header, updateBox, runningPanel, banner, h('div', { class: 'chat-body' }, scroller, planBar.el), h('div', { class: 'composer-wrap' }, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
+app.append(h('div', { class: 'chat' }, header, updateBox, runningPanel, banner, h('div', { class: 'chat-body' }, scroller, planBar.el, promptRail.el), h('div', { class: 'composer-wrap' }, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
 
 function openSettings(section?: SettingsSection): void {
     closeMenu();

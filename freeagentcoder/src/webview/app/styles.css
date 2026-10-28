@@ -118,6 +118,22 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 
 /* Transcript */
 .chat-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* Your messages, one mark each on the right edge: hover to read, click to go there. */
+.prompt-rail { position: absolute; top: 52px; right: 12px; bottom: 12px; z-index: 4; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; gap: 10px; width: 22px; pointer-events: none; }
+.prompt-marks { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; max-height: 100%; overflow-y: auto; padding: 4px 4px 4px 0; scrollbar-width: none; pointer-events: auto; }
+.prompt-mark { position: relative; display: block; width: 10px; height: 3px; padding: 0; border: 0; border-radius: 2px; background: var(--muted); opacity: 0.45; cursor: pointer; transition: width 0.15s ease, opacity 0.15s ease, background 0.15s ease; }
+.prompt-mark::before { content: ""; position: absolute; inset: -5px -4px; }
+.prompt-mark:hover, .prompt-mark:focus-visible { width: 16px; opacity: 1; background: var(--fg); outline: none; }
+.prompt-mark.current { width: 14px; opacity: 1; background: var(--accent); }
+.prompt-tip { position: absolute; right: 26px; top: 50%; transform: translateY(-50%); width: max-content; max-width: 240px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--vscode-editorWidget-background, var(--bg)); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); color: var(--fg); font-size: 12px; line-height: 1.35; text-align: left; white-space: normal; opacity: 0; visibility: hidden; transition: opacity 0.12s ease; pointer-events: none; }
+.prompt-tip.shown { opacity: 1; visibility: visible; }
+.prompt-latest { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--vscode-editorWidget-background, var(--bg)); color: var(--fg); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); cursor: pointer; pointer-events: auto; }
+.prompt-latest .icon { width: 14px; height: 14px; }
+/* Room for the rail, so a mark never sits on the text. */
+.chat-body:has(.prompt-rail:not([hidden])) .transcript { padding-right: 24px; }
+.user-msg.flash { animation: prompt-flash 1.2s ease-out; }
+@keyframes prompt-flash { 0% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+@media (prefers-reduced-motion: reduce) { .prompt-mark, .prompt-tip { transition: none; } .user-msg.flash { animation: none; } }
 .scroller { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 12px 6px; }
 .transcript { display: flex; flex-direction: column; gap: 20px; }
 
