@@ -145,8 +145,12 @@ async function findOne(query: string, saveAs: string, minWidthArg: number | unde
     // Stock results keep the provider's own ranking among equally relevant titles; archive results prefer the larger.
     let found = stockSearch ? (await stockSearch(query, minWidth, signal).catch(() => [])).filter((c) => usable(c, minWidth)) : [];
     const stock = found.length > 0;
-    if (!found.length) found = (await commons(query, signal).catch(() => [])).filter((c) => usable(c, minWidth));
-    if (!found.length) found = (await openverse(query, signal).catch(() => [])).filter((c) => usable(c, minWidth));
+    // An archive's own ranking is by text, not by picture: a deck on AI got "Medical imaging instruction plate" for
+    // healthcare and "Observation tower" for privacy. From the archives only a title that shares a word with the
+    // query is taken; none is better than the wrong picture.
+    const fits = (c: ImageCandidate) => usable(c, minWidth) && relevance(c.title, query) > 0;
+    if (!found.length) found = (await commons(query, signal).catch(() => [])).filter(fits);
+    if (!found.length) found = (await openverse(query, signal).catch(() => [])).filter(fits);
     found.sort((a, b) => relevance(b.title, query) - relevance(a.title, query) || (stock ? 0 : b.width - a.width));
     const best = found[0];
     if (!best) {

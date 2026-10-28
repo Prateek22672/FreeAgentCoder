@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkPptx } from './docCheck';
-import { buildDeck, deckProblems, fitFont, type DeckSpec } from './deck';
+import { buildDeck, deckProblems, fitFont, repairDeck, type DeckSpec } from './deck';
 
 const deck = (slides: DeckSpec['slides']): DeckSpec => ({ path: 'a.pptx', title: 'Is AI an advantage for humans?', slides });
 
@@ -122,5 +122,48 @@ describe('outlines with the slips a real model made', () => {
     it('shows how a slide is written when it still cannot be built', () => {
         const { errors } = deckProblems(deck([{ layout: 'gallery', title: 'Only one', gallery: [{ heading: 'x', text: 'y' }] }]));
         expect(errors.join('\n')).toContain('Slide 1 is written like this: { layout: "gallery", title, gallery: [{ heading, text, image }] }');
+    });
+});
+
+describe('the combined layouts of Gamma decks', () => {
+    it('builds a tagged table, a quote beside panels, a line of stages and a photo band', async () => {
+        // Written the way models write them: a case study's panels as cards, a framework's stages as steps, matrix rows as lists.
+        const spec = repairDeck({
+            path: 'a.pptx',
+            title: 'Workplace communication',
+            slides: [
+                { layout: 'tagged_table', title: 'Hybrid work amplifies small gaps', legend: ['Risk', 'Fix'], table: { columns: ['Domain', 'Breakdown', 'Countermeasure'], rows: [['Context', 'Fragmented: context scatters across chat and email', 'Explicit: name the owner and the next step'], ['Silence', 'Misread: silence reads as agreement', 'Conventions: acknowledge at once']] } },
+                { layout: 'case_study', title: 'The update that lands badly', label: 'Slack · 4:45 PM', quote: 'We need this fixed today.', by: 'The designer is offline.', cards: [{ tag: 'Prompt 01', heading: 'What is unclear?', text: 'No owner, no criteria.' }, { tag: 'Prompt 02', heading: 'Which channel?', text: 'A short huddle, then a ticket.' }] },
+                { layout: 'framework', title: 'Use the CLEAR loop', steps: [{ label: 'Stage 1', heading: 'Clarify', text: 'State the decision needed.' }, { label: 'Stage 2', heading: 'Listen', text: 'Ask open questions.' }, { label: 'Stage 3', heading: 'Execute', text: 'Close the loop in writing.' }], callout: 'Principle: never assume alignment.' },
+                { layout: 'banner', title: 'Limits of solar thermal', imageNote: 'solar collectors on a roof', cards: [{ heading: 'Geography', text: 'Needs direct sun.' }, { heading: 'Cost', text: 'High at the start.' }] },
+            ],
+        }) as unknown as DeckSpec;
+        expect(spec.slides.map((sl) => sl.layout)).toEqual(['matrix', 'quote_panels', 'stages', 'banner']);
+        expect(spec.slides[0]!.matrix!.rows[0]).toEqual({ tag: 'Context', cells: [{ heading: 'Fragmented', text: 'context scatters across chat and email' }, { heading: 'Explicit', text: 'name the owner and the next step' }] });
+        expect(spec.slides[1]!.panels![1]).toEqual({ tag: 'Prompt 02', heading: 'Which channel?', text: 'A short huddle, then a ticket.' });
+        expect(spec.slides[2]!.stages![0]).toEqual({ tag: 'Stage 1', heading: 'Clarify', text: 'State the decision needed.' });
+        expect(deckProblems(spec).errors).toEqual([]);
+        const { bytes, missing } = await buildDeck(spec, '.');
+        expect(missing).toEqual(['solar collectors on a roof']);
+        expect(checkPptx(bytes).summary).toMatch(/^4 slides, /);
+    });
+
+    it('says what each one needs', () => {
+        const { errors } = deckProblems(
+            deck([
+                { layout: 'matrix', title: 'Gaps', matrix: { columns: ['Domain', 'Breakdown'], rows: [{ tag: '', cells: [{ heading: 'One' }, { heading: 'Two' }] }] } },
+                { layout: 'quote_panels', title: 'Case', panels: [{ heading: 'Only', text: 'one' }] },
+                { layout: 'stages', title: 'Loop', stages: [{ heading: 'One', text: 'a' }, { heading: 'Two', text: 'b' }] },
+                { layout: 'banner', title: 'Band', cards: [{ heading: 'a', text: 'b' }, { heading: 'c', text: 'd' }] },
+            ]),
+        );
+        const said = errors.join(' ');
+        expect(said).toContain('needs 2 to 5 matrix rows');
+        expect(said).toContain('row 1 needs a tag');
+        expect(said).toContain('row 1 needs 1 cells, one for each column after the tags');
+        expect(said).toContain('Slide 2 (quote_panels): needs the quote');
+        expect(said).toContain('needs 2 to 4 panels');
+        expect(said).toContain('needs 3 to 5 stages');
+        expect(said).toContain('needs image (a file) or imageNote for the band across the top');
     });
 });
