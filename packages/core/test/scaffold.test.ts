@@ -142,7 +142,9 @@ describe('create_project', () => {
     await writeFiles('fullstack', dir, 'answers', 'An app');
     const read = (file: string) => readFile(path.join(dir, file), 'utf8');
     expect(await read('server/src/shared/api.ts')).toContain('export interface ListAnswer<T> {\n  data: T[];\n}');
-    expect(await read('client/src/lib/answers.ts')).toContain("export type * from '../../../server/src/shared/api';");
+    expect(await read('client/src/shared/api.ts')).toContain("export type * from '../../../server/src/shared/api';");
+    expect(await read('client/src/lib/api.ts')).toContain("api.get = <T>(path: string");
+    expect(await read('client/src/lib/api.ts')).toContain("path.startsWith('/api/') ? path.slice(4) : path");
     expect(await read('server/src/routes/auth.ts')).toContain('res.json({ user: user ? publicUser(user) : null } satisfies MeAnswer);');
     expect(await read('client/src/components/AuthProvider.tsx')).toContain("api<MeAnswer>('/auth/me')");
     expect(await read('client/src/pages/Home.tsx')).toContain("api<HealthAnswer>('/health')");

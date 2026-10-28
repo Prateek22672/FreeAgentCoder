@@ -279,7 +279,7 @@ export async function ensureDemoAccount(): Promise<void> {
 export const AUTH_CLIENT_FILES: Record<string, string> = {
   'src/lib/auth.ts': String.raw`import { createContext, useContext } from 'react';
 
-import type { PublicUser } from './answers';
+import type { PublicUser } from '../shared/api';
 
 /** The signed-in user: the server's own type, so both sides agree. */
 export type User = PublicUser;
@@ -305,7 +305,7 @@ export function useAuth(): Auth {
 `,
   'src/components/AuthProvider.tsx': String.raw`import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from '../lib/api';
-import type { MeAnswer, UserAnswer } from '../lib/answers';
+import type { MeAnswer, UserAnswer } from '../shared/api';
 import { AuthContext, type User } from '../lib/auth';
 
 /** Who is signed in, for every page: checked once on load, then kept up to date by sign-in, sign-up and sign-out. */
@@ -361,7 +361,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 `,
   'src/components/GoogleButton.tsx': String.raw`import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
-import type { ProvidersAnswer } from '../lib/answers';
+import type { ProvidersAnswer } from '../shared/api';
 
 interface GoogleIdentity {
   accounts: {
@@ -693,7 +693,7 @@ export function Layout() {
 /** What the model is told about sign-in in a new full-stack project. */
 export const AUTH_NEXT = [
   'Sign-in is done and tested; build on it, never write it again: POST /api/auth/signup, /api/auth/login and /api/auth/logout, GET /api/auth/me (server/src/routes/auth.ts, the User model in server/src/models/user.ts, passwords hashed with scrypt, a signed httpOnly cookie, 50 tries per 15 minutes answered as JSON). On the client, useAuth() from client/src/lib/auth.ts gives user, signIn, signUp and signOut; client/src/pages/Login.tsx and Signup.tsx are the forms; wrap every signed-in page in <RequireAuth> in client/src/router.tsx (Dashboard is the starter one).',
-  "Every record a user owns: mount its router with router.use(requireAuth) (server/src/middleware/auth.ts) and read and write it with owner: res.locals.userId, so each user sees only their own. Give each record and each answer a type in server/src/shared/api.ts (the client reads them from client/src/lib/answers.ts): a route ends res.json({ data: items } satisfies ListAnswer<Item>) and its caller reads (await api<ListAnswer<Item>>('/items')).data, as the sign-in routes and AuthProvider do. Then a page that reads an answer the wrong way does not build, instead of crashing after sign-in.",
+  "Every record a user owns: mount its router with router.use(requireAuth) (server/src/middleware/auth.ts) and read and write it with owner: res.locals.userId, so each user sees only their own. Give each record and each answer a type in server/src/shared/api.ts (the client imports them from client/src/shared/api.ts, which passes them on): a route ends res.json({ data: items } satisfies ListAnswer<Item>) and its caller reads (await api<ListAnswer<Item>>('/items')).data, as the sign-in routes and AuthProvider do. Then a page that reads an answer the wrong way does not build, instead of crashing after sign-in.",
   '"Sign in with Google" turns on by itself once server/.env has GOOGLE_CLIENT_ID (a Web OAuth client from Google Cloud Console, APIs & Services, Credentials, with http://localhost:5173 under Authorized JavaScript origins). Only the user can make that client: tell them these steps when they ask for Google sign-in; the code is already there.',
   'Before finishing, leave the app running (the root npm run dev): FreeAgentCoder signs up a test account and signs in through the form to check the signed-in pages.',
 ].join('\n');

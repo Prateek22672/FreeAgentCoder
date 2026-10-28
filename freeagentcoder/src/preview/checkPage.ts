@@ -111,6 +111,11 @@ export const OBSERVER_SHIM = `(() => {
  * the page shows. What is not found is said with what is there ("Buttons and links on the page: Sign in, Register").
  */
 export const PAGE_HELPERS = String.raw`const page = (() => {
+  // A person answers "Are you sure?" with OK: a hidden browser answered every confirm() with Cancel, so a recipe's
+  // Delete never deleted and the agent spent steps on a bug that was not there. Alerts are read and closed.
+  window.confirm = () => true;
+  window.alert = () => {};
+  window.prompt = (message, value) => (value == null ? '' : String(value));
   // The field filled last: fill lets go of it (blur, as a person moving on), and press('Enter') submits its form.
   let filled = null;
   const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
