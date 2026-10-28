@@ -1,7 +1,7 @@
 import { compactNumber, formatDuration } from '../../shared/format';
 import { MOST_MINUTES, patienceNote, type Progress } from './patience';
 import { RATING_REASONS, type ApprovalView, type AttachmentView, type DiffLineView, type LessonView, type TodoView, type ToWebview, type TurnEndReason } from '../../shared/protocol';
-import { button, fileLink, h, handleContentClick, openSettingsEvent, send } from './dom';
+import { button, fileLink, h, handleContentClick, iconButton, openSettingsEvent, send } from './dom';
 import { icon, type IconName } from './icons';
 import { renderMarkdown } from './markdown';
 import { PlanCard } from './plan';
@@ -171,6 +171,17 @@ function deletedFile(path: string): HTMLElement {
 
 function plural(count: number, one: string, many = `${one}s`): string {
     return count ? `${count} ${count === 1 ? one : many}` : '';
+}
+
+/** Under each of your messages, shown on hover: copy it, or put it back in the box to change and send again. */
+function userActions(prompt: string): HTMLElement {
+    const copy = iconButton('copy', 'Copy', () => {
+        send({ type: 'copy', text: prompt });
+        copy.replaceChildren(icon('check'));
+        window.setTimeout(() => copy.replaceChildren(icon('copy')), 1_200);
+    });
+    const edit = iconButton('pencil', 'Edit and send again', () => window.dispatchEvent(new CustomEvent('fac:edit', { detail: prompt })));
+    return h('div', { class: 'user-actions' }, copy, edit);
 }
 
 function attachmentList(items: AttachmentView[]): HTMLElement {
@@ -538,6 +549,7 @@ class TurnView {
             });
             bubble.append(toggle);
         }
+        bubble.append(userActions(message.prompt));
         this.root.prepend(bubble);
         if (message.correction) {
             this.header.insertBefore(

@@ -1055,6 +1055,15 @@ window.addEventListener('fac:correct', () => {
     closeSettings();
 });
 
+// A message's Edit: it goes back in the box, to change and send again.
+window.addEventListener('fac:edit', (event) => {
+    input.value = String((event as CustomEvent<string>).detail ?? '');
+    autosize();
+    renderComposer();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+});
+
 function submit(): void {
     if (running) {
         send({ type: 'stop' });

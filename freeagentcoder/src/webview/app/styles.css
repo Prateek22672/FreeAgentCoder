@@ -187,6 +187,11 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
     word-break: break-word;
 }
 .user-msg.long { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+/* Copy and Edit under your message: there on hover or keyboard focus, and in their place always, so nothing moves. */
+.user-actions { display: flex; justify-content: flex-end; gap: 2px; height: 22px; margin: 2px 0 -8px; opacity: 0; transition: opacity 0.12s; }
+.user-actions .icon-btn { width: 22px; height: 22px; color: var(--muted); }
+.user-msg:hover .user-actions, .user-msg:focus-within .user-actions { opacity: 1; }
+@media (hover: none) { .user-actions { opacity: 1; } }
 .user-msg.folded .user-text { max-height: 9.5em; overflow: hidden; mask-image: linear-gradient(to bottom, #000 65%, transparent); }
 .agent { display: flex; flex-direction: column; gap: 8px; }
 .agent-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
