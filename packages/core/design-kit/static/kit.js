@@ -79,11 +79,13 @@
     // to 30%, before a word is cut in two. A headline is often longer than its design: "Sourdough, pastries & coffee
     // made by hand each morning", set as a poster title in a half-width hero, split "Sourdo|ugh" and ran eleven lines.
     const fitting = fresh('h1, .display, [data-k-fit]');
-    // 'whole' when it fits, 'long' when it takes too many lines, 'cut' when a word breaks or the text runs out of its box.
-    const measureFit = (el, most) => {
-      if (el.scrollWidth > el.clientWidth + 1) return 'cut';
-      const size = parseFloat(getComputedStyle(el).fontSize);
+    // One heading as it is drawn now: its box, its widest word, how many lines it takes, whether a word breaks.
+    const measureFit = (el) => {
+      const style = getComputedStyle(el);
+      const size = parseFloat(style.fontSize);
       const tops = [];
+      let widest = 0;
+      let cut = el.scrollWidth > el.clientWidth + 1;
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         for (const word of node.textContent.matchAll(/[^\s—–-]+/g)) {
@@ -92,26 +94,42 @@
           range.setEnd(node, word.index + word[0].length);
           const rects = [...range.getClientRects()].filter((r) => r.width > 0);
           if (!rects.length) continue;
-          // A word on two lines is a word cut in half.
-          if (rects.some((r) => Math.abs(r.top - rects[0].top) > size * 0.4)) return 'cut';
+          // A word on two lines is a word cut in half; its width is both parts.
+          if (rects.some((r) => Math.abs(r.top - rects[0].top) > size * 0.4)) cut = true;
+          widest = Math.max(widest, rects.reduce((sum, r) => sum + r.width, 0));
           tops.push(rects[0].top);
         }
       }
       const lines = tops.sort((a, b) => a - b).filter((top, i) => i === 0 || top - tops[i - 1] > size * 0.4).length;
-      return lines <= most ? 'whole' : 'long';
-    };
-    const fit = (el) => {
-      el.style.fontSize = '';
-      if (!el.getClientRects().length) return;
-      const style = getComputedStyle(el);
       const most = Number(el.dataset.kFit) || (style.whiteSpace === 'nowrap' ? 1 : el.matches('.display') ? 3 : 4);
-      const base = parseFloat(style.fontSize);
-      for (let size = base, state = measureFit(el, most); state !== 'whole' && size > base * (state === 'cut' ? 0.3 : 0.55); state = measureFit(el, most)) {
-        size *= 0.93;
-        el.style.fontSize = `${size.toFixed(1)}px`;
+      return { el, size, box: el.clientWidth, overflow: el.scrollWidth, widest, lines, most, cut };
+    };
+    // Every heading measured first and then all resized together, at most three times: one at a time, each step
+    // re-laid out the whole page, and a long page of headlines took the browser more than 40 seconds.
+    const fitAll = () => {
+      fitting.forEach((el) => (el.style.fontSize = ''));
+      const base = new Map();
+      for (let pass = 0; pass < 3; pass++) {
+        const measured = fitting.filter((el) => el.getClientRects().length).map(measureFit);
+        let changed = false;
+        for (const m of measured) {
+          if (!base.has(m.el)) base.set(m.el, m.size);
+          const start = base.get(m.el);
+          let scale = 1;
+          if (m.cut || m.widest > m.box) scale = Math.min(scale, (m.box / Math.max(m.widest, m.overflow, 1)) * 0.97);
+          if (m.lines > m.most) scale = Math.min(scale, (m.most / m.lines) * 1.05);
+          if (scale >= 0.995 && !(m.cut && pass > 0)) continue;
+          // Down to 55% of its size for the lines, and to 30% before a word is cut in two.
+          const floor = start * (m.cut || m.widest > m.box ? 0.3 : 0.55);
+          const next = Math.max(floor, m.size * Math.min(scale, 0.97));
+          if (next < m.size - 0.2) {
+            m.el.style.fontSize = `${next.toFixed(1)}px`;
+            changed = true;
+          }
+        }
+        if (!changed) break;
       }
     };
-    const fitAll = () => fitting.forEach(fit);
     if (fitting.length) {
       fitAll();
       document.fonts?.ready.then(fitAll);

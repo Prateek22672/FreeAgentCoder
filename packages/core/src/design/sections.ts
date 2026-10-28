@@ -542,6 +542,10 @@ type Render = (x: SectionContext) => string;
 
 /* ------------------------------------------------------------------ the sections */
 
+/** A boxed form field of the kit (input, then its label). */
+const field = (id: string, name: string, label: string, type = 'text', required = true) =>
+  `<div class="k-field k-field-box"><input id="${id}" name="${name}" type="${type}"${required ? ' required' : ''} placeholder=" "><label for="${id}">${esc(label)}</label></div>`;
+
 /** Every section, by its design's id. The kind is the part before the dash. */
 export const SECTIONS: Record<string, Render> = {
   'nav-bar': ({ name, copy }) =>
@@ -655,6 +659,121 @@ export const SECTIONS: Record<string, Render> = {
     `<footer class="footer footer-wordmark"><div class="wrap"><div class="row"><nav aria-label="Footer">${copy.nav.map((n) => `<a href="#${slug(n)}">${esc(n)}</a>`).join('')}</nav><a class="link-arrow" href="#top">Back to top ↑</a></div><p class="giant" aria-hidden="true" data-k-fit="1">${esc(name)}</p><div class="base"><span>© ${new Date().getFullYear()} ${esc(name)}</span><span>${fill(copy.facts[0]?.[1] ?? '', 'the real address or email')}</span></div></div></footer>`,
   'footer-newsletter': ({ name, copy }) =>
     `<footer class="footer footer-newsletter"><div class="wrap"><div class="grid"><div><h2 class="h2">${esc(copy.ctaTitle)}</h2><p class="muted" style="margin-top:12px">${esc(copy.ctaText)}</p></div><form data-k-signup="Thank you for subscribing."><div class="signup"><label class="sr-only" for="news-email">Email</label><input id="news-email" type="email" required placeholder="Your email" autocomplete="email"><button class="btn btn-primary" type="submit">Subscribe</button></div><p class="signup-note" aria-live="polite">A few emails a month, no more.</p></form></div><div class="base"><span>© ${new Date().getFullYear()} ${esc(name)}</span><nav aria-label="Footer" style="display:flex;gap:20px">${copy.nav.map((n) => `<a href="#${slug(n)}">${esc(n)}</a>`).join('')}</nav></div></div></footer>`,
+
+  /* ---------------------------------------------------------------- more designs (second library pass) */
+
+  'hero-collage': ({ description, copy }) =>
+    `<section class="hero-collage" id="top"><div class="wrap"><div class="copy"><p class="eyebrow">${esc(copy.eyebrow)}</p>${lines(copy.title, 'h1', 'h1')}<p class="lead" data-k-reveal="150">${esc(description)}</p>${buttons(copy)}<p class="trust">${esc(copy.trust)}</p></div><div class="collage" data-k-stagger="120">${photo(copy.heroPhoto, 'a')}${photo(copy.gallery[0] ?? copy.heroPhoto, 'b')}${photo(copy.gallery[1] ?? copy.visitPhoto, 'c')}</div></div></section>`,
+  'hero-stack': ({ description, copy }) =>
+    `<section class="hero-stack" id="top"><div class="wrap"><p class="eyebrow">${esc(copy.eyebrow)}</p>${lines(copy.title, 'h1', 'h1')}<div class="row"><p class="lead" data-k-reveal="150">${esc(description)}</p>${buttons(copy)}</div><div class="strip-photos" data-k-stagger="110">${[copy.heroPhoto, copy.gallery[0] ?? copy.heroPhoto, copy.gallery[1] ?? copy.visitPhoto].map((note) => photo(note)).join('')}</div></div></section>`,
+  'hero-booking': ({ description, copy }) =>
+    `<section class="hero-booking" id="top"><div class="wrap"><div class="copy"><p class="eyebrow">${esc(copy.eyebrow)}</p>${lines(copy.title, 'h1', 'h1')}<p class="lead" data-k-reveal="150">${esc(description)}</p><p class="trust">${esc(copy.trust)}</p></div><form class="booking k-form k-form-box" data-k-enquiry data-success="Thank you.|We will confirm your time soon." data-k-reveal="250"><p class="h3">${esc(copy.cta)}</p>${field('bk-name', 'name', 'Your name')}${field('bk-phone', 'phone', 'Phone or email')}${field('bk-when', 'when', 'Preferred day and time', 'text', false)}<button class="k-form-submit" type="submit">${esc(copy.cta)}</button><p class="small muted">${fill('We reply within one working day.', 'how fast the owner replies')}</p></form></div></section>`,
+  'hero-ticket': ({ name, description, copy }) =>
+    `<section class="hero-ticket s-ink" id="top" data-nav="dark"><div class="wrap"><p class="eyebrow">${esc(name)}</p>${lines(copy.title, 'h1', 'display')}<p class="lead" data-k-reveal="150">${esc(description)}</p><div class="ticket" data-k-reveal="250">${copy.facts.slice(0, 3).map(([label, value]) => `<div><span class="mono">${esc(label)}</span><b>${fill(value, label.toLowerCase())}</b></div>`).join('')}<a class="btn btn-primary" href="#contact">${esc(copy.cta)} <i>→</i></a></div></div></section>`,
+  'hero-showcase': ({ description, copy }) =>
+    `<section class="hero-showcase" id="top"><div class="wrap"><div class="copy"><span class="chip"><span class="dot"></span>${esc(copy.eyebrow)}</span>${lines(copy.title, 'h1', 'h1')}<p class="lead" data-k-reveal="150">${esc(description)}</p>${buttons(copy)}</div><div class="stage" data-k-tilt="1.4">${photo(copy.heroPhoto)}<span class="price-tag">${fill(copy.offers[0]?.price || 'From —', 'the real price')}</span></div></div></section>`,
+
+  'proof-points': ({ copy }) =>
+    `<section class="proof-points s-tight"><div class="wrap"><div class="points" data-k-stagger="80">${copy.features.slice(0, 4).map((f) => `<div class="point">${icon(f.icon)}<span>${esc(f.title)}</span></div>`).join('')}</div></div></section>`,
+  'stats-band': ({ copy }) =>
+    `<section class="stats-band s s-ink" data-nav="dark"><div class="wrap"><div class="grid" style="--n:${copy.stats.length}" data-k-stagger="100">${copy.stats.map(([value, label]) => `<div class="big-stat"><b>${fill(value, `a real figure: ${label.toLowerCase()}`)}</b><span>${esc(label)}</span></div>`).join('')}</div></div></section>`,
+  'logo-grid': ({ copy }) =>
+    copy.logos.length
+      ? `<section class="logo-grid s-tight"><div class="wrap"><p class="label">${fill('Trusted by teams at', 'names of real clients or partners, with permission')}</p><div class="grid" data-k-stagger="60">${copy.logos.map((l) => `<span class="wordmark" data-fill="a real client or partner name">${esc(l)}</span>`).join('')}</div></div></section>`
+      : '',
+
+  'features-split': ({ copy }) =>
+    `<section class="features-split s" id="${slug(copy.nav[1] ?? 'about')}"><div class="wrap">${photo(copy.rows[0]?.photo ?? copy.heroPhoto)}<div class="text">${head(copy.featuresEyebrow, copy.featuresTitle)}<div class="list" data-k-stagger="90">${copy.features.slice(0, 4).map((f) => `<div class="item">${icon(f.icon)}<div><h3 class="h3">${esc(f.title)}</h3><p>${esc(f.text)}</p></div></div>`).join('')}</div></div></div></section>`,
+  'features-checklist': ({ copy }) =>
+    `<section class="features-checklist s s-alt" id="${slug(copy.nav[1] ?? 'about')}"><div class="wrap">${head(copy.featuresEyebrow, copy.featuresTitle, '', 'split')}<ul class="checks" data-k-stagger="70">${copy.features.map((f) => `<li><span class="tick" aria-hidden="true">✓</span><div><b>${esc(f.title)}</b><p>${esc(f.text)}</p></div></li>`).join('')}</ul></div></section>`,
+  'features-cards-photo': ({ copy }) =>
+    `<section class="features-cards-photo s" id="${slug(copy.nav[1] ?? 'about')}"><div class="wrap">${head(copy.featuresEyebrow, copy.featuresTitle, '', 'center')}<div class="grid" data-k-stagger="100">${copy.rows.map((r) => `<article class="card">${photo(r.photo)}<h3 class="h3">${esc(r.title)}</h3><p>${esc(r.text)}</p></article>`).join('')}</div></div></section>`,
+  'features-highlight': ({ copy }) =>
+    `<section class="features-highlight s" id="${slug(copy.nav[1] ?? 'features')}"><div class="wrap">${head(copy.featuresEyebrow, copy.featuresTitle)}<div class="grid" data-k-stagger="90">${copy.features.slice(0, 4).map((f, i) => (i === 0 ? `<article class="lead-card">${icon(f.icon)}<h3 class="h2">${esc(f.title)}</h3><p class="lead">${esc(f.text)}</p></article>` : `<article class="card">${icon(f.icon)}<h3 class="h3">${esc(f.title)}</h3><p>${esc(f.text)}</p></article>`)).join('')}</div></div></section>`,
+  'features-compare': ({ name, copy }) =>
+    `<section class="features-compare s s-alt"><div class="wrap">${head('Why switch', `${name} and the usual way`, '', 'center')}<div class="compare" role="table" aria-label="Comparison"><div class="crow head" role="row"><span role="columnheader"></span><span role="columnheader">${esc(name)}</span><span role="columnheader">The usual way</span></div>${copy.features.slice(0, 5).map((f) => `<div class="crow" role="row"><span role="cell">${esc(f.title)}</span><span role="cell" class="yes">✓</span><span role="cell" class="no">–</span></div>`).join('')}</div></div></section>`,
+
+  'steps-cards': ({ copy }) =>
+    `<section class="steps-cards s"><div class="wrap">${head('', copy.stepsTitle, '', 'center')}<ol class="grid" style="--n:${copy.steps.length}" data-k-stagger="110">${copy.steps.map(([t, d], i) => `<li class="card"><span class="num">${String(i + 1).padStart(2, '0')}</span><h3 class="h3">${esc(t)}</h3><p>${esc(d)}</p></li>`).join('')}</ol></div></section>`,
+  'steps-photo': ({ copy }) =>
+    `<section class="steps-photo s s-alt"><div class="wrap"><div class="text">${head('', copy.stepsTitle)}<ol class="list" data-k-stagger="110">${copy.steps.map(([t, d], i) => `<li><span class="num">${i + 1}</span><div><h3 class="h3">${esc(t)}</h3><p>${esc(d)}</p></div></li>`).join('')}</ol></div>${photo(copy.rows[1]?.photo ?? copy.heroPhoto)}</div></section>`,
+
+  'offer-featured': ({ copy }) =>
+    `<section class="offer-featured s" id="${slug(copy.nav[0] ?? 'offer')}"><div class="wrap">${head(copy.offerEyebrow, copy.offerTitle)}<div class="layout"><a class="main" href="#contact">${photo(copy.offers[0]?.photo ?? copy.heroPhoto)}<div class="top"><h3 class="h2">${esc(copy.offers[0]?.name ?? '')}</h3>${copy.offers[0]?.price ? `<span class="mono">${fill(copy.offers[0].price, 'the real price')}</span>` : ''}</div><p class="lead">${esc(copy.offers[0]?.text ?? '')}</p></a><div class="side" data-k-stagger="90">${copy.offers.slice(1, 4).map((o) => `<a class="mini" href="#contact">${photo(o.photo)}<div><h3 class="h3">${esc(o.name)}</h3><p>${esc(o.text)}</p>${o.price ? `<span class="mono">${fill(o.price, 'the real price')}</span>` : ''}</div></a>`).join('')}</div></div></div></section>`,
+  'offer-track': ({ copy }) =>
+    `<section class="offer-track s" id="${slug(copy.nav[0] ?? 'offer')}"><div class="wrap">${head(copy.offerEyebrow, copy.offerTitle, '', 'split')}</div><div class="track" data-k-stagger="80">${copy.offers.map((o) => `<a class="offer" href="#contact">${photo(o.photo)}<div class="top"><h3 class="h3">${esc(o.name)}</h3>${o.price ? `<span class="mono">${fill(o.price, 'the real price')}</span>` : ''}</div><p>${esc(o.text)}</p></a>`).join('')}</div></section>`,
+  'services-cards': ({ copy }) =>
+    copy.services.length
+      ? `<section class="services-cards s" id="${slug(copy.nav[0] ?? 'services')}"><div class="wrap">${head(copy.offerEyebrow, copy.offerTitle, '', 'center')}<div class="grid" data-k-stagger="90">${copy.services.map(([n, d, p], i) => `<article class="card">${icon(copy.features[i % copy.features.length]?.icon ?? 'spark')}<h3 class="h3">${esc(n)}</h3><p>${esc(d)}</p><span class="mono">${fill(p, 'the real price')}</span></article>`).join('')}</div></div></section>`
+      : '',
+  'menu-photos': ({ copy }) =>
+    copy.menu.length
+      ? `<section class="menu-photos s" id="${slug(copy.nav[0] ?? 'menu')}"><div class="wrap">${head(copy.offerEyebrow, 'The menu', '', 'center')}<div class="groups">${copy.menu.map((group, g) => `<div class="group">${photo(copy.offers[g]?.photo ?? copy.heroPhoto)}<h3 class="h3">${esc(group.title)}</h3>${group.items.map(([n, d, p]) => `<div class="menu-item" data-fill="a real menu item, its description and price"><div class="top"><span class="name">${esc(n)}</span><span class="leader"></span><span class="price">${esc(p)}</span></div><p>${esc(d)}</p></div>`).join('')}</div>`).join('')}</div></div></section>`
+      : '',
+
+  'gallery-masonry': ({ copy }) =>
+    `<section class="gallery-masonry s"><div class="wrap">${head('', copy.showcaseTitle, copy.showcaseText, 'split')}<div class="cols" data-k-stagger="80">${copy.gallery.slice(0, 6).map((g) => photo(g)).join('')}</div></div></section>`,
+  'gallery-band': ({ copy }) =>
+    `<section class="gallery-band s"><div class="wrap">${head('', copy.showcaseTitle, '', 'center')}</div>${marquee(50, copy.gallery.slice(0, 5).map((g) => photo(g, 'shot')))}</section>`,
+  'showcase-split': ({ copy }) =>
+    `<section class="showcase-split s s-alt"><div class="wrap">${photo(copy.gallery[0] ?? copy.heroPhoto)}<div class="text">${head('', copy.showcaseTitle, copy.showcaseText)}<dl class="mini-stats">${copy.stats.slice(0, 3).map(([value, label]) => `<div><dt>${esc(label)}</dt><dd>${fill(value, `a real figure: ${label.toLowerCase()}`)}</dd></div>`).join('')}</dl></div></div></section>`,
+  'before-after': ({ copy }) =>
+    `<section class="before-after s"><div class="wrap">${head('', copy.showcaseTitle, '', 'center')}<div class="pair">${[['Before', copy.gallery[0] ?? 'before'], ['After', copy.gallery[1] ?? 'after']].map(([label, note]) => `<figure>${photo(`${label.toLowerCase()}: ${note}`)}<figcaption class="mono">${label}</figcaption></figure>`).join('')}</div></div></section>`,
+
+  'team-circles': ({ copy }) =>
+    copy.team?.length
+      ? `<section class="team-circles s s-alt" id="team"><div class="wrap">${head('Our team', copy.teamTitle ?? 'The people you will meet', '', 'center')}<div class="grid" data-k-stagger="90">${copy.team.map(([n, r, p]) => `<figure class="person">${photo(p)}<figcaption><b>${fill(n, 'the real name')}</b><span class="muted">${esc(r)}</span></figcaption></figure>`).join('')}</div></div></section>`
+      : '',
+  'team-feature': ({ copy }) =>
+    copy.team?.length
+      ? `<section class="team-feature s" id="team"><div class="wrap">${photo(copy.team[0]![2])}<div class="text"><p class="eyebrow">Meet ${esc(copy.team[0]![1].toLowerCase())}</p><h2 class="h2">${fill(copy.team[0]![0], 'the real name')}</h2><p class="lead" data-fill="a few lines from the person, in their own words">A few lines in their own words: why they do this work and what someone can expect when they visit.</p>${copy.team.length > 1 ? `<p class="small muted">With ${copy.team.slice(1).map(([n, r]) => `${esc(n)} (${esc(r.toLowerCase())})`).join(', ')}.</p>` : ''}</div></div></section>`
+      : '',
+
+  'quote-photo': ({ copy }) =>
+    `<section class="quote-photo s" id="${slug(copy.nav[2] ?? 'reviews')}"><div class="wrap">${photo(copy.gallery[2] ?? copy.heroPhoto)}<blockquote data-k-reveal><span class="stars" aria-hidden="true">★★★★★</span><p data-fill="a real quote, with permission">“${esc(copy.quotes[0]![0])}”</p><footer>— ${fill(copy.quotes[0]![1], 'the real name')}, ${esc(copy.quotes[0]![2])}</footer></blockquote></div></section>`,
+  'quote-wall': ({ copy }) =>
+    `<section class="quote-wall s s-alt" id="${slug(copy.nav[2] ?? 'reviews')}"><div class="wrap"><div class="summary"><span class="score">${fill('4.9', 'the real average rating')}</span><div><span class="stars" aria-hidden="true">★★★★★</span><p class="muted small">${fill('Rating · number of reviews', 'the real rating and where it is from')}</p></div></div><div class="grid" data-k-stagger="90">${copy.quotes.map(([q, n, r]) => `<figure class="card"><blockquote data-fill="a real quote, with permission">“${esc(q)}”</blockquote><figcaption><span class="avatar" aria-hidden="true">${esc(n.slice(0, 1))}</span><span><b>${esc(n)}</b><br><span class="muted">${esc(r)}</span></span></figcaption></figure>`).join('')}</div></div></section>`,
+
+  'pricing-table': ({ copy }) =>
+    copy.plans.length >= 2
+      ? `<section class="pricing-table s" id="${slug(copy.nav[2] ?? 'pricing')}"><div class="wrap">${head('', copy.pricingTitle, '', 'center')}<div class="ptable" role="table" aria-label="Plans"><div class="prow head" role="row"><span role="columnheader"></span>${copy.plans.map((p) => `<span role="columnheader"><b>${esc(p.name)}</b><span class="price">${fill(p.price, 'the real price')}</span></span>`).join('')}</div>${[...new Set(copy.plans.flatMap((p) => p.items))].slice(0, 6).map((item) => `<div class="prow" role="row"><span role="cell">${esc(item)}</span>${copy.plans.map((p) => `<span role="cell" class="${p.items.includes(item) ? 'yes' : 'no'}">${p.items.includes(item) ? '✓' : '–'}</span>`).join('')}</div>`).join('')}<div class="prow foot" role="row"><span role="cell"></span>${copy.plans.map((p) => `<span role="cell"><a class="btn ${p.featured ? 'btn-primary' : 'btn-ghost'}" href="#contact">${esc(copy.cta)}</a></span>`).join('')}</div></div></div></section>`
+      : '',
+  'pricing-single': ({ copy }) => {
+    const plan = copy.plans.find((p) => p.featured) ?? copy.plans[0];
+    return plan
+      ? `<section class="pricing-single s s-alt" id="${slug(copy.nav[2] ?? 'pricing')}"><div class="wrap">${head('', copy.pricingTitle, '', 'center')}<div class="plan-card" data-k-reveal><p class="eyebrow">${esc(plan.name)}</p><p class="price">${fill(plan.price, 'the real price')}<small>${esc(plan.per)}</small></p><p class="muted">${esc(plan.text)}</p><ul>${plan.items.map((item) => `<li>${esc(item)}</li>`).join('')}</ul><a class="btn btn-primary" href="#contact">${esc(copy.cta)} <i>→</i></a></div></div></section>`
+      : '';
+  },
+  'faq-columns': ({ copy }) =>
+    `<section class="faq-columns s" id="faq"><div class="wrap">${head('', 'Questions, answered', '', 'split')}<div class="grid">${copy.faqs.map(([q, a]) => `<div class="qa"><h3 class="h3">${esc(q)}</h3><p data-fill="the real answer">${esc(a)}</p></div>`).join('')}</div></div></section>`,
+
+  'cta-photo': ({ copy }) =>
+    `<section class="cta-photo" data-nav="dark">${photo(copy.visitPhoto)}<div class="wrap on-dark"><h2 class="display" data-k-reveal>${esc(copy.ctaTitle)}</h2><p class="lead">${esc(copy.ctaText)}</p>${buttons(copy, true)}</div></section>`,
+  'cta-booking': ({ copy }) =>
+    `<section class="cta-booking s s-ink" data-nav="dark"><div class="wrap"><div><h2 class="h2">${esc(copy.ctaTitle)}</h2><p class="lead">${esc(copy.ctaText)}</p></div><form class="k-form k-form-box" data-k-enquiry data-success="Thank you.|We will be in touch to confirm."><div class="fields">${field('cb-name', 'name', 'Name')}${field('cb-contact', 'contact', 'Phone or email')}</div><button class="k-form-submit" type="submit">${esc(copy.ctaButton)}</button></form></div></section>`,
+  'cta-card': ({ copy }) =>
+    `<section class="cta-card s"><div class="wrap"><div class="box" data-k-reveal>${icon(copy.features[0]?.icon ?? 'spark')}<h2 class="h2">${esc(copy.ctaTitle)}</h2><p class="lead">${esc(copy.ctaText)}</p>${buttons(copy)}</div></div></section>`,
+
+  'visit-hours': ({ copy }) =>
+    `<section class="visit-hours s s-alt" id="contact"><div class="wrap"><div><h2 class="h2">${esc(copy.visitTitle)}</h2><table class="hours"><caption class="sr-only">Opening hours</caption><tbody>${['Monday to Friday', 'Saturday', 'Sunday'].map((day) => `<tr><th scope="row">${day}</th><td>${fill('Opening times', `the real hours on ${day}`)}</td></tr>`).join('')}</tbody></table><dl class="facts">${copy.facts.filter(([label]) => !/hour/i.test(label)).slice(0, 3).map(([label, value]) => `<div class="fact"><dt>${esc(label)}</dt><dd>${fill(value, label.toLowerCase())}</dd></div>`).join('')}</dl></div>${photo(copy.visitPhoto)}</div></section>`,
+  'visit-map': ({ copy }) =>
+    `<section class="visit-map s" id="contact"><div class="wrap">${head('', copy.visitTitle, '', 'center')}${photo(`a map of where to find the place: ${copy.visitPhoto}`, 'map')}<div class="cards" data-k-stagger="90">${copy.facts.slice(0, 4).map(([label, value]) => `<div class="card">${icon(factIcon(label))}<p class="k">${esc(label)}</p><p class="v">${fill(value, label.toLowerCase())}</p></div>`).join('')}</div></div></section>`,
+  'contact-cards': ({ copy }) =>
+    `<section class="contact-cards s" id="contact"><div class="wrap">${head('', copy.visitTitle, copy.ctaText, 'center')}<div class="grid" data-k-stagger="90">${copy.facts.slice(0, 3).map(([label, value]) => `<div class="card">${icon(factIcon(label))}<h3 class="h3">${esc(label)}</h3><p>${fill(value, label.toLowerCase())}</p></div>`).join('')}</div><div class="actions" style="justify-content:center;margin-top:32px"><a class="btn btn-primary" href="#contact">${esc(copy.cta)} <i>→</i></a></div></div></section>`,
+
+  'story-split': ({ name, copy }) =>
+    `<section class="story-split s" id="${slug(copy.nav[1] ?? 'about')}"><div class="wrap"><div class="text"><p class="eyebrow">Our story</p><h2 class="h2">${esc(copy.rows[0]?.title ?? `About ${name}`)}</h2><p class="lead" data-fill="the owner's own story">${esc(copy.rows[0]?.text ?? '')}</p><p class="sign">${fill('The owner’s name', 'the real name of the owner')}</p></div>${photo(copy.rows[0]?.photo ?? copy.heroPhoto)}</div></section>`,
+  'story-timeline': ({ copy }) =>
+    `<section class="story-timeline s s-alt"><div class="wrap">${head('Our story', 'How we got here', '', 'center')}<ol class="years" data-k-stagger="100">${copy.rows.map((r, i) => `<li><span class="year">${fill(['First year', 'Then', 'Today'][i] ?? 'A year', 'the real year')}</span><div><h3 class="h3">${esc(r.title)}</h3><p>${esc(r.text)}</p></div></li>`).join('')}</ol></div></section>`,
+  'news-cards': ({ copy }) =>
+    `<section class="news-cards s"><div class="wrap">${head('News', 'The latest', '', 'split')}<div class="grid" data-k-stagger="100">${copy.rows.map((r) => `<article class="post">${photo(r.photo)}<span class="mono">${fill('The date', 'the real date')}</span><h3 class="h3">${esc(r.title)}</h3><p>${esc(r.text)}</p></article>`).join('')}</div></div></section>`,
+  'events-list': ({ copy }) =>
+    `<section class="events-list s s-alt"><div class="wrap">${head('', copy.stepsTitle, '', 'split')}<ul class="list">${copy.steps.map(([t, d]) => `<li><span class="when">${fill(t, 'the real date or time')}</span><div><h3 class="h3">${esc(d.split(/[.,]/)[0] ?? d)}</h3><p>${esc(d)}</p></div><a class="link-arrow" href="#contact">Details →</a></li>`).join('')}</ul></div></section>`,
+
+  'footer-cta': ({ name, copy }) =>
+    `<footer class="footer footer-cta"><div class="wrap"><div class="call"><h2 class="h2">${esc(copy.ctaTitle)}</h2><a class="btn btn-primary" href="#contact">${esc(copy.ctaButton)} <i>→</i></a></div><div class="grid">${copy.columns.map(([title, links]) => `<div><h4>${esc(title)}</h4>${links.map((l) => `<a href="#">${esc(l)}</a>`).join('')}</div>`).join('')}</div><div class="base"><span>© ${new Date().getFullYear()} ${esc(name)}</span><span>${fill(copy.facts[0]?.[1] ?? '', 'the real address or email')}</span></div></div></footer>`,
+  'footer-minimal': ({ name, copy }) =>
+    `<footer class="footer footer-minimal"><div class="wrap"><a class="k-site-brand" href="#top">${esc(name)}</a><nav aria-label="Footer">${copy.nav.map((n) => `<a href="#${slug(n)}">${esc(n)}</a>`).join('')}</nav><span class="muted">© ${new Date().getFullYear()}</span></div></footer>`,
 };
 
 function plan(p: Plan): string {
@@ -665,16 +784,16 @@ function plan(p: Plan): string {
 
 /** The sections a kind of site is made of, in order: each slot lists the designs it may take. */
 const PAGES: Record<string, string[][]> = {
-  food: [['nav-bar', 'nav-tab', 'nav-strip'], ['hero-card', 'hero-bleed', 'hero-split', 'hero-editorial'], ['info-strip'], ['proof-rating'], ['menu-list', 'offer-cards'], ['features-rows', 'gallery-grid'], ['team-grid', 'showcase-band'], ['quote-big', 'quote-cards', 'quote-marquee'], ['visit-card'], ['cta-band', 'cta-big'], ['footer-simple', 'footer-wordmark', 'footer-columns']],
-  saas: [['nav-bar', 'nav-strip'], ['hero-mock', 'hero-center', 'hero-split'], ['proof-logos', 'proof-stats'], ['features-bento', 'features-grid', 'features-index'], ['features-rows', 'showcase-band'], ['steps-line', 'steps-timeline'], ['quote-cards', 'quote-big', 'quote-marquee'], ['pricing-tiers', 'pricing-simple'], ['faq-accordion', 'faq-split'], ['cta-band', 'cta-split', 'cta-big'], ['footer-columns', 'footer-newsletter']],
-  app: [['nav-bar'], ['hero-mock', 'hero-split', 'hero-center'], ['proof-rating', 'proof-stats'], ['features-bento', 'features-rows'], ['steps-line'], ['quote-cards', 'quote-marquee'], ['faq-accordion', 'faq-split'], ['cta-band', 'cta-big'], ['footer-simple', 'footer-columns']],
-  agency: [['nav-tab', 'nav-bar'], ['hero-editorial', 'hero-center', 'hero-bleed'], ['proof-logos'], ['offer-cards', 'gallery-grid', 'features-rows'], ['features-index', 'services-list'], ['steps-line', 'steps-timeline'], ['quote-big', 'quote-marquee'], ['cta-big', 'cta-split'], ['footer-wordmark', 'footer-columns']],
-  local: [['nav-strip', 'nav-bar'], ['hero-card', 'hero-split', 'hero-bleed'], ['info-strip'], ['proof-rating'], ['offer-cards', 'services-list'], ['features-rows'], ['team-grid'], ['quote-cards', 'quote-big'], ['faq-accordion', 'faq-split'], ['visit-card', 'contact-form'], ['cta-band'], ['footer-columns', 'footer-simple']],
-  property: [['nav-tab', 'nav-bar'], ['hero-bleed', 'hero-editorial'], ['proof-stats'], ['features-rows'], ['gallery-grid', 'showcase-band'], ['quote-big'], ['contact-form', 'visit-card'], ['footer-wordmark', 'footer-columns']],
-  shop: [['nav-strip', 'nav-bar'], ['hero-bleed', 'hero-split', 'hero-editorial'], ['offer-cards'], ['features-rows', 'showcase-band'], ['gallery-grid'], ['quote-marquee', 'quote-cards'], ['faq-accordion'], ['footer-newsletter', 'footer-columns']],
-  event: [['nav-bar', 'nav-tab'], ['hero-center', 'hero-bleed', 'hero-editorial'], ['proof-stats'], ['features-index', 'features-grid'], ['steps-timeline', 'steps-line'], ['offer-cards'], ['pricing-tiers', 'pricing-simple'], ['faq-accordion', 'faq-split'], ['cta-big', 'cta-band'], ['footer-simple', 'footer-columns']],
-  course: [['nav-bar'], ['hero-split', 'hero-center', 'hero-editorial'], ['proof-stats', 'proof-rating'], ['features-index', 'features-grid'], ['steps-timeline', 'steps-line'], ['quote-cards', 'quote-big'], ['pricing-simple', 'pricing-tiers'], ['faq-accordion', 'faq-split'], ['cta-band', 'cta-split'], ['footer-columns', 'footer-simple']],
-  nonprofit: [['nav-strip', 'nav-bar'], ['hero-bleed', 'hero-split'], ['proof-stats'], ['features-rows'], ['gallery-grid'], ['quote-big'], ['cta-band'], ['contact-form'], ['footer-columns']],
+  food: [['nav-bar', 'nav-tab', 'nav-strip'], ['hero-card', 'hero-bleed', 'hero-split', 'hero-editorial', 'hero-collage', 'hero-stack'], ['info-strip'], ['proof-rating', 'proof-points'], ['menu-list', 'offer-cards', 'menu-photos', 'offer-featured'], ['features-rows', 'gallery-grid', 'gallery-masonry', 'story-split', 'story-timeline'], ['team-grid', 'showcase-band', 'gallery-band', 'team-feature'], ['quote-big', 'quote-cards', 'quote-marquee', 'quote-photo', 'quote-wall'], ['visit-card', 'visit-hours', 'visit-map'], ['cta-band', 'cta-big', 'cta-photo'], ['footer-simple', 'footer-wordmark', 'footer-columns', 'footer-cta']],
+  saas: [['nav-bar', 'nav-strip'], ['hero-mock', 'hero-center', 'hero-split', 'hero-stack'], ['proof-logos', 'proof-stats', 'logo-grid'], ['features-bento', 'features-grid', 'features-index', 'features-highlight'], ['features-rows', 'showcase-band', 'features-split', 'features-compare'], ['steps-line', 'steps-timeline', 'steps-cards'], ['quote-cards', 'quote-big', 'quote-marquee', 'quote-wall'], ['pricing-tiers', 'pricing-simple', 'pricing-table'], ['faq-accordion', 'faq-split', 'faq-columns'], ['cta-band', 'cta-split', 'cta-big', 'cta-card'], ['footer-columns', 'footer-newsletter', 'footer-cta']],
+  app: [['nav-bar'], ['hero-mock', 'hero-split', 'hero-center'], ['proof-rating', 'proof-stats', 'stats-band'], ['features-bento', 'features-rows', 'features-highlight', 'features-split'], ['steps-line', 'steps-cards'], ['quote-cards', 'quote-marquee', 'quote-wall'], ['faq-accordion', 'faq-split'], ['cta-band', 'cta-big', 'cta-card'], ['footer-simple', 'footer-columns', 'footer-minimal']],
+  agency: [['nav-tab', 'nav-bar'], ['hero-editorial', 'hero-center', 'hero-bleed', 'hero-stack', 'hero-collage'], ['proof-logos', 'logo-grid'], ['offer-cards', 'gallery-grid', 'features-rows', 'gallery-masonry', 'offer-featured'], ['features-index', 'services-list', 'features-split'], ['steps-line', 'steps-timeline', 'steps-cards'], ['quote-big', 'quote-marquee', 'quote-photo'], ['stats-band', 'showcase-split'], ['cta-big', 'cta-split', 'cta-photo'], ['footer-wordmark', 'footer-columns', 'footer-minimal']],
+  local: [['nav-strip', 'nav-bar'], ['hero-card', 'hero-split', 'hero-bleed', 'hero-booking', 'hero-collage'], ['info-strip'], ['proof-rating', 'proof-points'], ['offer-cards', 'services-list', 'services-cards'], ['features-rows', 'features-split', 'features-checklist', 'steps-photo', 'before-after'], ['team-grid', 'team-circles', 'team-feature'], ['quote-cards', 'quote-big', 'quote-photo', 'quote-wall'], ['faq-accordion', 'faq-split', 'faq-columns'], ['visit-card', 'contact-form', 'visit-hours', 'visit-map', 'contact-cards'], ['cta-band', 'cta-booking', 'cta-card'], ['footer-columns', 'footer-simple', 'footer-cta']],
+  property: [['nav-tab', 'nav-bar'], ['hero-bleed', 'hero-editorial', 'hero-collage'], ['proof-stats', 'stats-band'], ['features-rows', 'features-split', 'features-cards-photo'], ['gallery-grid', 'showcase-band', 'gallery-masonry', 'showcase-split'], ['quote-big', 'quote-photo'], ['contact-form', 'visit-card', 'visit-map'], ['footer-wordmark', 'footer-columns', 'footer-cta']],
+  shop: [['nav-strip', 'nav-bar'], ['hero-bleed', 'hero-split', 'hero-editorial', 'hero-showcase', 'hero-stack'], ['proof-points'], ['offer-cards', 'offer-featured', 'offer-track'], ['features-rows', 'showcase-band', 'story-split'], ['gallery-grid', 'gallery-masonry', 'gallery-band'], ['quote-marquee', 'quote-cards', 'quote-wall'], ['faq-accordion', 'faq-columns'], ['footer-newsletter', 'footer-columns', 'footer-cta']],
+  event: [['nav-bar', 'nav-tab'], ['hero-center', 'hero-bleed', 'hero-editorial', 'hero-ticket'], ['proof-stats', 'stats-band'], ['features-index', 'features-grid', 'features-cards-photo'], ['steps-timeline', 'steps-line', 'events-list'], ['offer-cards'], ['pricing-tiers', 'pricing-simple', 'pricing-table'], ['faq-accordion', 'faq-split', 'faq-columns'], ['cta-big', 'cta-band', 'cta-photo'], ['footer-simple', 'footer-columns']],
+  course: [['nav-bar'], ['hero-split', 'hero-center', 'hero-editorial', 'hero-stack'], ['proof-stats', 'proof-rating'], ['features-index', 'features-grid', 'features-checklist', 'features-highlight'], ['steps-timeline', 'steps-line', 'steps-cards'], ['quote-cards', 'quote-big', 'quote-wall'], ['pricing-simple', 'pricing-tiers', 'pricing-single'], ['faq-accordion', 'faq-split', 'faq-columns'], ['cta-band', 'cta-split', 'cta-card'], ['footer-columns', 'footer-simple']],
+  nonprofit: [['nav-strip', 'nav-bar'], ['hero-bleed', 'hero-split', 'hero-stack'], ['proof-stats', 'stats-band'], ['features-rows', 'story-split', 'features-cards-photo', 'story-timeline'], ['gallery-grid', 'gallery-masonry', 'news-cards'], ['quote-big', 'quote-photo'], ['cta-band', 'cta-photo', 'cta-card'], ['contact-form', 'contact-cards'], ['footer-columns', 'footer-cta']],
 };
 
 /** Which page a site gets, from its kind (the recipe ids, plus food, local, course and nonprofit). */
