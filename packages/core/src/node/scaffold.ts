@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { DIRECTIONS, KIT_STATIC, KIT_TSX, kitApi, LOOKS, portfolioStarter, PORTFOLIO_NEXT, staticKitApi, TSX_KIT } from '../design';
+import { DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, staticKitApi, tokensCss, TSX_KIT } from '../design';
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { truncateMiddle } from '../util/text';
@@ -822,6 +822,17 @@ export function checksFor(kind: ProjectKind, dir: string): Step[] {
 }
 
 /** Writes the editor's own files over the scaffolder's, and removes the template leftovers. */
+/**
+ * The designed page a plain site starts as: its kind from the request, a direction that suits it, and sections chosen
+ * by its name from the library. Every site came out as the same starter hero before, whatever it was for. A personal
+ * site has none: the portfolio starter is for that.
+ */
+export function landingPlan(name: string, description: string, starter?: string, direction?: string): { kind: string; direction: string; sections: string[] } | undefined {
+  const kind = starter === 'portfolio' ? undefined : landingKind(`${name}. ${description}`);
+  if (!kind) return undefined;
+  return { kind, direction: landingDirection(kind, name, direction, LOOKS), sections: planLanding(kind, name) };
+}
+
 export async function writeFiles(kind: ProjectKind, dir: string, name: string, description: string, starter?: Args['starter'], direction?: string): Promise<string[]> {
   const written: string[] = [];
   const put = async (relative: string, content: string) => {
@@ -832,9 +843,17 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
   };
   if (kind === 'next') return written;
   if (kind === 'static') {
-    await put('index.html', STATIC_HTML(name, description));
+    const landing = landingPlan(name, description, starter, direction);
+    if (landing) {
+      const look = lookFor(landing.direction);
+      await put('index.html', landingHtml(landing.kind, look, name, description, landing.sections));
+      await put('css/sections.css', SECTIONS_CSS);
+      await put('css/style.css', tokensCss(look));
+    } else {
+      await put('index.html', STATIC_HTML(name, description));
+      await put('css/style.css', STATIC_CSS);
+    }
     await put('favicon.svg', FAVICON(name));
-    await put('css/style.css', STATIC_CSS);
     for (const [relative, content] of Object.entries(KIT_STATIC)) await put(relative, content);
     return written;
   }
@@ -881,10 +900,20 @@ const DESIGN_STEP =
   "Make it look like the design direction in the task, not like this starter: its fonts in one Google Fonts <link> in index.html, its palette as the colours under @theme in src/index.css and as the kit tokens on :root there (--bg, --ink, --accent, --on-accent, --line, --muted), and its motion and surfaces through the kit below. Replace the starter's Layout and pages completely.";
 
 /** What the model is told once the project is set up: where things are and how to carry on. */
-export function nextSteps(kind: ProjectKind, folder: string): string {
+export function nextSteps(kind: ProjectKind, folder: string, landing?: { kind: string; direction: string; sections: string[] }): string {
   const cd = folder === '.' ? '' : `${folder}/`;
   switch (kind) {
     case 'static':
+      if (landing) {
+        return [
+          `Ready in ${folder}: a designed ${KIND_NAMES[landing.kind] ?? 'business'} page from the section library, nothing to install and no build: ${cd}index.html holds ${landing.sections.length} sections in order (${landing.sections.join(', ')}), styled by css/sections.css from the tokens in css/style.css (the ${landing.direction} direction; its fonts are linked in index.html). css/kit.css and js/kit.js run the motion, the nav, the phone menu and the form.`,
+          "Make it this business's own, in one write_file of index.html: replace every word with the user's (their name, what they offer, how they speak). Every element marked data-fill holds a fact only the owner knows (a price, hours, an address, a quote, a figure, a client's name): put in what the user gave, or remove the element; never invent one, and never leave a placeholder showing. Every frame marked data-photo wants a photo: find one with find_image for its note and put the <img class=\"k-frame-img\"> inside the frame, replacing its panel and note.",
+          `Keep the sections that fit the request, drop those that do not, and add one the brief needs by writing it in the same style. Restyle through the tokens in css/style.css (colours, fonts, radius), never by editing css/sections.css; put new rules below the tokens. Other section designs in the library: ${sectionCatalog()}.`,
+          `Then check it with check_page on ${cd}index.html, once plain and once with a script that uses the main controls, and look at what it says about the layout at both widths.`,
+          '',
+          staticKitApi(),
+        ].join('\n');
+      }
       return [
         `Ready in ${folder}: a plain HTML, CSS and JavaScript site with the design kit, nothing to install and no build: ${cd}index.html (a starter nav and hero to replace), css/style.css (the site's tokens and styles), css/kit.css and js/kit.js (the kit).`,
         'Write the real sections into index.html in one write_file, and their styles into css/style.css in another. The kit already handles reveals, headline lines, the nav, the phone menu, image frames, the timeline and the form: write no script for them.',
@@ -1013,14 +1042,14 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
   return {
     name: 'create_project',
     description:
-      'Set up a new project from a known-good starting point, in one step: static (a plain HTML, CSS and JavaScript site with the design kit: reveals, nav, phone menu, image frames, timeline and form included; instant, no build), react (Vite, React, TypeScript, Tailwind CSS 4, React Router, the design kit; checked to build), fullstack (that client plus an Express, zod and MongoDB API, proxied, one command to run both), next (Next.js App Router, Tailwind). Use it instead of scaffolding by hand; then write the real pages. The npm kinds take one to four minutes.',
+      'Set up a new project from a known-good starting point, in one step: static (a plain HTML, CSS and JavaScript site with the design kit; for a business, a finished landing page built from the section library for what it is: a bakery, a clinic, a SaaS product, an agency, a shop, an event; instant, no build), react (Vite, React, TypeScript, Tailwind CSS 4, React Router, the design kit; checked to build), fullstack (that client plus an Express, zod and MongoDB API, proxied, one command to run both), next (Next.js App Router, Tailwind). Use it instead of scaffolding by hand; then write the real pages. The npm kinds take one to four minutes.',
     parameters: {
       type: 'object',
       properties: {
         kind: { type: 'string', enum: KINDS, description: 'static, react, fullstack or next' },
         folder: { type: 'string', description: 'New folder for the project, relative to the workspace, e.g. "gym-tracker"; "." for the workspace itself when it is empty' },
         name: { type: 'string', description: 'The name people see (page title, header), e.g. "Gym Tracker"' },
-        description: { type: 'string', description: 'One sentence about it, for the page description' },
+        description: { type: 'string', description: 'One sentence on what it is and who it is for ("A neighbourhood bakery with sourdough and coffee"): it picks the page a business site starts as' },
         starter: {
           type: 'string',
           enum: ['portfolio'],
@@ -1108,7 +1137,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
               ? `The project is set up in ${folder}, but "${broken.label}" fails; fix it first.`
               : args.starter === 'portfolio' && args.kind === 'react'
                 ? `${PORTFOLIO_NEXT}\n\n${kitApi(TSX_KIT)}`
-                : nextSteps(args.kind, folder),
+                : nextSteps(args.kind, folder, args.kind === 'static' ? landingPlan(name, description, args.starter, args.direction) : undefined),
             '',
             'Steps:',
             ...log,

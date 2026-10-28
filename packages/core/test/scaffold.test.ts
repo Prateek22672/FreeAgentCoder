@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FileReadTracker } from '../src/agent/state';
 import { LocalWorkspace } from '../src/node/local-workspace';
-import { checksFor, createProjectTool, folderProblem, nextSteps, offlineReport, packageName, runSteps, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
+import { checksFor, createProjectTool, folderProblem, landingPlan, nextSteps, offlineReport, packageName, runSteps, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
 import { detectShell } from '../src/node/shell';
 
 let root: string;
@@ -68,6 +68,33 @@ describe('create_project', () => {
     const { create } = stepsFor('react', '/w', '/w', STAGING);
     expect(create[0]).toEqual({ label: 'Create the Vite + React + TypeScript app', command: `npx --yes create-vite@latest ${STAGING} --template react-ts --no-interactive --no-immediate`, cwd: '/w' });
     expect(stepsFor('next', '/w', '/w', STAGING).create[0]!.command).toContain(`create-next-app@latest ${STAGING} `);
+  });
+
+  it('starts a business site as a designed page from the section library, different for each kind and each name', async () => {
+    // Every site came out as the same starter hero, whatever it was for.
+    const prepared = await tool.prepare!(tool.normalize!({ kind: 'static', folder: 'crumb', name: 'Crumb & Co', description: 'A neighbourhood bakery: sourdough, pastries and good coffee.' }) as never, ctx());
+    if ('content' in prepared) throw new Error(prepared.content);
+    const result = await prepared.run();
+    const dir = path.join(root, 'crumb');
+    const index = await readFile(path.join(dir, 'index.html'), 'utf8');
+    const plan = landingPlan('Crumb & Co', 'A neighbourhood bakery: sourdough, pastries and good coffee.')!;
+    expect(plan.kind).toBe('food');
+    expect(index).toContain(`The sections of this page, in order: ${plan.sections.join(', ')}.`);
+    expect(index).toContain('data-fill=');
+    expect(index).toContain('data-photo=');
+    expect(await readFile(path.join(dir, 'css', 'sections.css'), 'utf8')).toContain('.hero-split');
+    expect(await readFile(path.join(dir, 'css', 'style.css'), 'utf8')).toContain('--display-weight:');
+    expect(result.content).toContain('a designed restaurant, café or bakery page from the section library');
+    expect(result.content).toContain('never invent one');
+    // Other kinds, and other names of the same kind, get other pages.
+    const kinds = ['Ledgerly: invoices for small teams, a SaaS platform', 'Northside Studio, a branding agency', 'Brightsmile Dental clinic', 'Fernway Goods, handmade ceramics shop', 'Frontier Summit, a one-day conference'].map((text) => landingPlan(text, text)!);
+    expect(kinds.map((k) => k.kind)).toEqual(['saas', 'agency', 'local', 'shop', 'event']);
+    expect(new Set([plan, ...kinds].map((k) => k.sections.join())).size).toBe(6);
+    const bakeries = ['Crumb & Co', 'Rise Bakery', 'Golden Crust', 'The Flour Room'].map((n) => landingPlan(n, 'a bakery')!.sections.join());
+    expect(new Set(bakeries).size).toBeGreaterThan(2);
+    // A personal site, or one that says nothing of what it is for, keeps the plain starter.
+    expect(landingPlan('Raju Sansey', 'My portfolio')).toBeUndefined();
+    expect(landingPlan('Raju Sansey', '')).toBeUndefined();
   });
 
   it('sets up a plain site with the kit in an instant: nothing to install, nothing to build', async () => {

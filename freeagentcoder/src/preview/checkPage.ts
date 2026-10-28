@@ -328,7 +328,8 @@ export function probeScript(script?: string, appOrigin = ''): string {
     const reported = [];
     for (const el of document.querySelectorAll('h1, h2, h3, h4, p, a, button, li, label, blockquote, figcaption, td, th, img, input')) {
       if (reported.length >= 3 || layout.length >= 6) break;
-      if (reported.some((other) => other.contains(el)) || el.closest('[aria-hidden="true"], [hidden]')) continue;
+      // A moving band (the kit's marquee) runs past the edge on purpose: its quotes and names are not cut off.
+      if (reported.some((other) => other.contains(el)) || el.closest('[aria-hidden="true"], [hidden], .k-marquee, [data-k-marquee]')) continue;
       const style = getComputedStyle(el);
       if (style.pointerEvents === 'none' || style.visibility === 'hidden') continue;
       const box = el.getBoundingClientRect();
