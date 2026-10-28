@@ -88,6 +88,17 @@ interface DirectionFonts {
  * playable-paper (a cast of five faces) keep their own fonts only.
  */
 const DIRECTION_FONTS: Record<string, DirectionFonts> = {
+    'soft-care': {
+        needs: { display: { weights: [500], italics: [500] }, text: { weights: [400, 500, 600] } },
+        line: 'Fonts: {display} 500 roman and italic for headings and figures; {text} 400/500/600 for the rest (body 400, 17px). Load them with {link}.',
+        alternatives: [
+            { display: 'Fraunces', text: 'DM Sans' },
+            { display: 'Newsreader', text: 'Figtree' },
+            { display: 'Lora', text: 'Nunito Sans' },
+            { display: 'Source Serif 4', text: 'Albert Sans' },
+            { display: 'Gambetta', text: 'General Sans' },
+        ],
+    },
     'quiet-luxury': {
         needs: { display: { weights: [400], italics: [400] }, text: { weights: [300, 400, 500, 600] } },
         line: 'Fonts: {display} 400 roman and italic for headings, figures and the full-screen phone menu; {text} 300/400/500/600 for the rest (body 300). Load them with {link}.',

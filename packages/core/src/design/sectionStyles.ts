@@ -294,8 +294,23 @@ a { color: inherit; }
 .footer-wordmark .giant { margin: clamp(40px, 6vw, 80px) 0 0; font-family: var(--font-display), sans-serif; font-weight: var(--display-weight); font-size: calc(clamp(56px, 16vw, 260px) * var(--display-scale, 1)); line-height: 0.82; letter-spacing: calc(var(--display-tracking) * 1.2); text-transform: var(--display-case); white-space: nowrap; }
 .footer-newsletter .grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 40px; align-items: end; }
 
+/* Info strip: the practical facts (hours, where, how to reach them), straight under the hero of a place people visit. */
+.info-strip { padding-block: 0 clamp(16px, 2vw, 28px); }
+.hero-bleed + .info-strip { padding-top: clamp(12px, 1.4vw, 20px); }
+.info-strip .cells { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)) auto; align-items: center; gap: 16px 28px; padding: 18px clamp(18px, 2.4vw, 30px); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.info-strip .cell { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.info-strip .k { margin: 0; color: var(--muted); font-family: var(--font-mono), ui-monospace, monospace; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; }
+.info-strip .v { margin: 2px 0 0; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+
+/* Team: the people someone visiting meets, as portraits. */
+.team-grid .grid { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 20px; }
+.member { display: grid; gap: 12px; margin: 0; }
+.member .ph { aspect-ratio: 4 / 5; }
+.member figcaption { display: grid; gap: 2px; }
+.member .name { font-family: var(--font-display), sans-serif; font-size: 20px; font-weight: var(--display-weight); line-height: 1.25; }
+
 /* The signature: touches of this site's own on top of its direction, switched on by the attributes on <body>. */
-[data-frame="arch"] :is(.hero-split, .hero-card, .features-rows, .visit, .offer) .ph { border-radius: 50% 50% var(--radius) var(--radius) / 30% 30% var(--radius) var(--radius); }
+[data-frame="arch"] :is(.hero-split, .hero-card, .features-rows, .visit, .offer, .member) .ph { border-radius: 50% 50% var(--radius) var(--radius) / 30% 30% var(--radius) var(--radius); }
 [data-frame="offset"] :is(.hero-split, .hero-card, .hero-editorial, .features-rows, .visit, .showcase-band) .ph { box-shadow: clamp(8px, 1vw, 14px) clamp(8px, 1vw, 14px) 0 var(--accent); }
 [data-frame="inset"] .ph::before { content: ''; position: absolute; inset: clamp(8px, 1vw, 12px); z-index: 2; border: 1px solid rgb(255 255 255 / 0.55); border-radius: max(0px, calc(var(--radius) - 8px)); pointer-events: none; }
 [data-words="mark"] :is(.h1, .h2, .display) em { font-style: normal; color: inherit; padding-inline: 0.04em; margin-inline: -0.02em; background: linear-gradient(transparent 56%, color-mix(in srgb, var(--accent) 48%, transparent) 56% 90%, transparent 90%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -311,6 +326,9 @@ a { color: inherit; }
 
 /* Narrower screens. */
 @media (max-width: 900px) {
+  .info-strip .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .info-strip .btn { grid-column: 1 / -1; justify-self: start; }
+  .team-grid .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero-split .wrap, .hero-card .wrap, .hero-editorial .below, .features-rows .row, .cta-split .wrap, .visit .wrap, .contact-form .wrap, .faq-split .wrap, .footer-newsletter .grid, .s-head.split { grid-template-columns: minmax(0, 1fr); }
   .features-rows .row:nth-child(even) .ph { order: 0; }
   .features-grid .grid, .quote-cards .grid, .pricing-tiers .grid, .offer-cards .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -327,6 +345,8 @@ a { color: inherit; }
 }
 @media (max-width: 600px) {
   body { font-size: 16px; }
+  .info-strip .cells { grid-template-columns: minmax(0, 1fr); }
+  .offer .ph { aspect-ratio: 4 / 3; }
   .strip { font-size: 13px; }
   .features-grid .grid, .quote-cards .grid, .pricing-tiers .grid, .pricing-simple .grid, .offer-cards .grid, .menu-list .cols, .proof-stats .grid, .steps-line ol, .footer-columns .grid { grid-template-columns: minmax(0, 1fr); }
   .stat + .stat { padding-left: 0; border-left: 0; }

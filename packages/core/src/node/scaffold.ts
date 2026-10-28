@@ -842,7 +842,7 @@ export function landingPlan(name: string, description: string, starter?: string,
   if (!kind) return undefined;
   const seed = `${name}|${description}`;
   const chosen = landingDirection(kind, seed, direction, LOOKS);
-  return { kind, direction: chosen, sections: planLanding(kind, seed), signature: signatureFor(seed, lookFor(chosen)) };
+  return { kind, direction: chosen, sections: planLanding(kind, seed), signature: signatureFor(seed, lookFor(chosen), kind) };
 }
 
 export interface LandingPlan {

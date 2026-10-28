@@ -19,6 +19,21 @@ export interface Direction {
 
 export const DIRECTIONS: Direction[] = [
     {
+        id: 'soft-care',
+        name: 'Soft care, light',
+        fits: 'clinics, dentists, doctors, physiotherapy and therapy, vets, pharmacies, salons and beauty, home services, tutors, daycare: local places people visit and need to trust',
+        tags: ['clinic', 'dental', 'dentist', 'doctor', 'medical', 'health', 'physio', 'therapy', 'therapist', 'counselling', 'vet', 'veterinary', 'pharmacy', 'optician', 'care', 'wellness', 'salon', 'beauty', 'nails', 'barber', 'cleaning', 'plumber', 'electrician', 'tutor', 'daycare', 'nursery', 'family', 'local'],
+        theme: 'light',
+        spec: `Fonts: Fraunces 500 roman and italic for headings and figures; DM Sans 400/500/600 for the rest (body 400, 17px); DM Mono 400 for small labels.
+Palette: warm white #F7F5F0 page, sand #EFEBE3 for alternate sections, deep teal ink #15302B for text and the footer, calm teal #1F7A6B for buttons and marks (#17695C as text), pale mint #DCEDE7 behind icons and the info strip. One accent; no gradients.
+Type: hero h1 clamp(2.6rem,5.4vw,4.6rem), lh 1.04, ls -.02em, one word in italic teal; section h2 clamp(2rem,3.6vw,3.2rem); body lh 1.7, max 60ch; labels 13px DM Mono, ls .12em, uppercase.
+Layout: photo first. The hero is a split with a real photo of the place or the people (5:6, radius 22) and a floating card with today's hours, the address and the phone; straight under it an info strip (hours, where, call, book). Then the services as photo cards with a line each and a price when known, the team with portraits, what to expect in three steps, reviews with names, questions, a visit block with the opening hours and a photo of the place, and a booking band. Sections 7rem (4rem on phones), 1200px.
+Surfaces: soft cards (radius 22, 1px hairline, no shadow), pill buttons, small round icons on pale mint, photos with radius 22.
+Motion: gentle: reveals that rise 16px, staggered cards; no parallax, pinned scenes or marquees.
+Imagery: warm, natural-light photographs of the real place, the team and the work (a treatment room, a calm patient, the shopfront); never stock handshakes or screens. Until there are photos, soft panels in the palette marked for the owner's photos.
+Avoid: dark or neon themes, a centred hero with a pill badge, dot grids, product mock-ups, glass panels, giant type, rows of figures without real numbers, icons as the main imagery.`,
+    },
+    {
         id: 'quiet-luxury',
         name: 'Quiet luxury editorial',
         fits: 'real estate, architecture, interiors, hotels, restaurants, wine, jewellery, weddings, premium services',

@@ -70,6 +70,9 @@ export interface Copy {
   facts: [string, string][];
   visitPhoto: string;
   columns: [string, string[]][];
+  /** The people someone visiting meets: name, role, the portrait wanted. */
+  team?: [string, string, string][];
+  teamTitle?: string;
 }
 
 const FOOD: Copy = {
@@ -129,6 +132,8 @@ const FOOD: Copy = {
   visitTitle: 'Find us',
   facts: [['Address', 'Street and number, area'], ['Hours', 'Days and opening times'], ['Phone', 'The phone number'], ['Orders', 'How to order ahead']],
   visitPhoto: 'the shop front or a map of the street',
+  teamTitle: 'The people behind the counter',
+  team: [['Name', 'Head baker', 'a portrait of the head baker at work'], ['Name', 'Pastry', 'a portrait of the pastry chef'], ['Name', 'Front of house', 'a portrait of the person who serves at the counter']],
   columns: [['Visit', ['Address', 'Hours', 'Directions']], ['Order', ['Menu', 'Order ahead', 'Catering']], ['Follow', ['Instagram', 'Facebook', 'Newsletter']]],
 };
 
@@ -271,7 +276,7 @@ const LOCAL: Copy = {
     { icon: 'phone', title: 'Easy to reach', text: 'Call, message or book online, whichever suits you.' },
   ],
   rows: [
-    { title: 'Meet the team.', text: 'Who will look after you, their experience and what they enjoy about the work.', photo: 'the team' },
+    { title: 'Your first visit.', text: 'What happens when you arrive, how long it takes and what to bring.', photo: 'a calm first visit: a welcome at the front desk' },
     { title: 'A space that feels right.', text: 'What the place is like when you arrive.', photo: 'the reception or the treatment room' },
     { title: 'After your visit.', text: 'The follow-up and care that come with every appointment.', photo: 'a client being helped' },
   ],
@@ -303,6 +308,8 @@ const LOCAL: Copy = {
   visitTitle: 'Visit us',
   facts: [['Address', 'Street and number, area'], ['Hours', 'Days and opening times'], ['Phone', 'The phone number'], ['Email', 'The email address']],
   visitPhoto: 'the front of the place or a map',
+  teamTitle: 'The people you will meet',
+  team: [['Name', 'Founder', 'a friendly portrait of the founder'], ['Name', 'Specialist', 'a portrait of a specialist at work'], ['Name', 'Specialist', 'a portrait of another specialist'], ['Name', 'Front desk', 'a portrait of the person who welcomes visitors']],
   columns: [['Visit', ['Address', 'Hours', 'Parking']], ['Services', ['All services', 'Prices', 'Book']], ['Follow', ['Instagram', 'Facebook', 'Google reviews']]],
 };
 
@@ -446,6 +453,9 @@ const ICON_PATHS = {
   refresh: '<path d="M19 12a7 7 0 1 1-2-5"/><path d="M19 4v4h-4"/>',
 } as const;
 type IconName = keyof typeof ICON_PATHS;
+
+/** The icon for a practical fact, by its label. */
+const factIcon = (label: string): IconName => (/hour|open|time|date/i.test(label) ? 'clock' : /address|where|venue|find|studio|shipping/i.test(label) ? 'map' : /phone|call|email|contact|sales|support|help/i.test(label) ? 'phone' : 'spark');
 
 const icon = (name: IconName) =>
   `<span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name]}</svg></span>`;
@@ -592,6 +602,15 @@ export const SECTIONS: Record<string, Render> = {
   'cta-big': ({ copy }) =>
     `<section class="cta-big s"><div class="wrap">${lines(copy.ctaTitle.replace(/\.\s*$/, '.'), 'h2', 'display')}<div class="actions"><a class="btn btn-primary" href="#contact">${esc(copy.ctaButton)} <i>→</i></a></div></div></section>`,
 
+  'info-strip': ({ copy }) =>
+    `<section class="info-strip" aria-label="${esc(copy.visitTitle)}"><div class="wrap"><div class="cells" style="--n:${Math.min(copy.facts.length, 3)}">${copy.facts
+      .slice(0, 3)
+      .map(([label, value]) => `<div class="cell">${icon(factIcon(label))}<div><p class="k">${esc(label)}</p><p class="v">${fill(value, label.toLowerCase())}</p></div></div>`)
+      .join('')}<a class="btn btn-primary" href="#contact">${esc(copy.cta)} <i>→</i></a></div></div></section>`,
+  'team-grid': ({ copy }) =>
+    copy.team?.length
+      ? `<section class="team-grid s" id="team"><div class="wrap">${head('Our team', copy.teamTitle ?? 'The people you will meet', '', 'split')}<div class="grid" style="--n:${copy.team.length}" data-k-stagger="90">${copy.team.map(([n, r, p]) => `<figure class="member">${photo(p)}<figcaption><span class="name">${fill(n, 'the real name')}</span><span class="muted">${esc(r)}</span></figcaption></figure>`).join('')}</div></div></section>`
+      : '',
   'visit-card': ({ copy }) =>
     `<section class="visit s" id="contact"><div class="wrap"><div><h2 class="h2" style="margin-bottom:32px">${esc(copy.visitTitle)}</h2><dl class="facts">${copy.facts.map(([label, value]) => `<div class="fact"><dt>${esc(label)}</dt><dd>${fill(value, label.toLowerCase())}</dd></div>`).join('')}</dl><div class="actions" style="margin-top:32px"><a class="btn btn-primary" href="#contact">${esc(copy.cta)} <i>→</i></a></div></div>${photo(copy.visitPhoto)}</div></section>`,
   'contact-form': ({ copy }) =>
@@ -615,16 +634,16 @@ function plan(p: Plan): string {
 
 /** The sections a kind of site is made of, in order: each slot lists the designs it may take. */
 const PAGES: Record<string, string[][]> = {
-  food: [['nav-bar', 'nav-tab', 'nav-strip'], ['hero-card', 'hero-bleed', 'hero-split', 'hero-editorial'], ['proof-rating', 'proof-stats'], ['menu-list', 'offer-cards'], ['features-rows', 'features-grid', 'gallery-grid'], ['quote-big', 'quote-cards', 'quote-marquee'], ['visit-card'], ['cta-band', 'cta-big'], ['footer-simple', 'footer-wordmark', 'footer-columns']],
+  food: [['nav-bar', 'nav-tab', 'nav-strip'], ['hero-card', 'hero-bleed', 'hero-split', 'hero-editorial'], ['info-strip'], ['proof-rating'], ['menu-list', 'offer-cards'], ['features-rows', 'gallery-grid'], ['team-grid', 'showcase-band'], ['quote-big', 'quote-cards', 'quote-marquee'], ['visit-card'], ['cta-band', 'cta-big'], ['footer-simple', 'footer-wordmark', 'footer-columns']],
   saas: [['nav-bar', 'nav-strip'], ['hero-mock', 'hero-center', 'hero-split'], ['proof-logos', 'proof-stats'], ['features-bento', 'features-grid', 'features-index'], ['features-rows', 'showcase-band'], ['steps-line', 'steps-timeline'], ['quote-cards', 'quote-big', 'quote-marquee'], ['pricing-tiers', 'pricing-simple'], ['faq-accordion', 'faq-split'], ['cta-band', 'cta-split', 'cta-big'], ['footer-columns', 'footer-newsletter']],
   app: [['nav-bar'], ['hero-mock', 'hero-split', 'hero-center'], ['proof-rating', 'proof-stats'], ['features-bento', 'features-rows'], ['steps-line'], ['quote-cards', 'quote-marquee'], ['faq-accordion', 'faq-split'], ['cta-band', 'cta-big'], ['footer-simple', 'footer-columns']],
   agency: [['nav-tab', 'nav-bar'], ['hero-editorial', 'hero-center', 'hero-bleed'], ['proof-logos'], ['offer-cards', 'gallery-grid', 'features-rows'], ['features-index', 'services-list'], ['steps-line', 'steps-timeline'], ['quote-big', 'quote-marquee'], ['cta-big', 'cta-split'], ['footer-wordmark', 'footer-columns']],
-  local: [['nav-strip', 'nav-bar'], ['hero-split', 'hero-card', 'hero-center'], ['proof-rating', 'proof-stats'], ['services-list', 'offer-cards'], ['features-grid', 'features-rows'], ['quote-cards', 'quote-big'], ['faq-accordion', 'faq-split'], ['visit-card', 'contact-form'], ['cta-band'], ['footer-columns', 'footer-simple']],
+  local: [['nav-strip', 'nav-bar'], ['hero-card', 'hero-split', 'hero-bleed'], ['info-strip'], ['proof-rating'], ['offer-cards', 'services-list'], ['features-rows'], ['team-grid'], ['quote-cards', 'quote-big'], ['faq-accordion', 'faq-split'], ['visit-card', 'contact-form'], ['cta-band'], ['footer-columns', 'footer-simple']],
   property: [['nav-tab', 'nav-bar'], ['hero-bleed', 'hero-editorial'], ['proof-stats'], ['features-rows'], ['gallery-grid', 'showcase-band'], ['quote-big'], ['contact-form', 'visit-card'], ['footer-wordmark', 'footer-columns']],
-  shop: [['nav-strip', 'nav-bar'], ['hero-bleed', 'hero-split', 'hero-editorial'], ['offer-cards'], ['features-grid'], ['features-rows', 'showcase-band', 'gallery-grid'], ['quote-marquee', 'quote-cards'], ['faq-accordion'], ['footer-newsletter', 'footer-columns']],
+  shop: [['nav-strip', 'nav-bar'], ['hero-bleed', 'hero-split', 'hero-editorial'], ['offer-cards'], ['features-rows', 'showcase-band'], ['gallery-grid'], ['quote-marquee', 'quote-cards'], ['faq-accordion'], ['footer-newsletter', 'footer-columns']],
   event: [['nav-bar', 'nav-tab'], ['hero-center', 'hero-bleed', 'hero-editorial'], ['proof-stats'], ['features-index', 'features-grid'], ['steps-timeline', 'steps-line'], ['offer-cards'], ['pricing-tiers', 'pricing-simple'], ['faq-accordion', 'faq-split'], ['cta-big', 'cta-band'], ['footer-simple', 'footer-columns']],
   course: [['nav-bar'], ['hero-split', 'hero-center', 'hero-editorial'], ['proof-stats', 'proof-rating'], ['features-index', 'features-grid'], ['steps-timeline', 'steps-line'], ['quote-cards', 'quote-big'], ['pricing-simple', 'pricing-tiers'], ['faq-accordion', 'faq-split'], ['cta-band', 'cta-split'], ['footer-columns', 'footer-simple']],
-  nonprofit: [['nav-strip', 'nav-bar'], ['hero-bleed', 'hero-center'], ['proof-stats'], ['features-rows'], ['quote-big'], ['cta-band'], ['contact-form'], ['footer-columns']],
+  nonprofit: [['nav-strip', 'nav-bar'], ['hero-bleed', 'hero-split'], ['proof-stats'], ['features-rows'], ['gallery-grid'], ['quote-big'], ['cta-band'], ['contact-form'], ['footer-columns']],
 };
 
 /** Which page a site gets, from its kind (the recipe ids, plus food, local, course and nonprofit). */
@@ -646,11 +665,13 @@ function hash(text: string): number {
 export function planLanding(kind: string, seed: string): string[] {
   const slots = PAGES[kind] ?? PAGES.local!;
   let h = hash(`${kind}:${seed}`);
-  return slots.map((choices) => {
+  const picks = slots.map((choices) => {
     const pick = choices[h % choices.length]!;
     h = Math.imul(h ^ (h >>> 13), 2654435761) >>> 0;
     return pick;
   });
+  // Each design once, and the facts once: a hero with its card of hours and address needs no strip of them below.
+  return picks.filter((id, i) => picks.indexOf(id) === i && !(id === 'info-strip' && picks.includes('hero-card')));
 }
 
 /**
@@ -678,7 +699,10 @@ const TOUCHES = {
   hue: [0, 10, -10, 18, -18],
 } as const;
 
-export function signatureFor(seed: string, look: Look): Signature {
+/** Kinds that sell software or a course: a dot grid suits them; a place people visit gets photos, not a tech texture. */
+const PRODUCT_KINDS = new Set(['saas', 'app', 'course', 'agency', 'event']);
+
+export function signatureFor(seed: string, look: Look, kind?: string): Signature {
   let h = hash(`signature:${seed}`);
   const pick = <T>(choices: readonly T[]): T => {
     const choice = choices[h % choices.length]!;
@@ -691,7 +715,7 @@ export function signatureFor(seed: string, look: Look): Signature {
     frame: pick(square ? TOUCHES.frame.filter((f) => f !== 'arch') : TOUCHES.frame),
     words: pick(TOUCHES.words),
     label: pick(square ? TOUCHES.label.filter((l) => l !== 'pill') : TOUCHES.label),
-    texture: pick(TOUCHES.texture),
+    texture: pick(!kind || PRODUCT_KINDS.has(kind) ? TOUCHES.texture : TOUCHES.texture.filter((t) => t !== 'dots')),
     button: pick(TOUCHES.button),
     hue: pick(TOUCHES.hue),
   };
@@ -781,7 +805,7 @@ export function tokensCss(look: Look, signature?: Signature): string {
 }
 
 /** The page: every section in order, the fonts, the kit and the stylesheets. */
-export function landingHtml(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look)): string {
+export function landingHtml(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look, kind)): string {
   tone = 0;
   drawing = 'html';
   const copy = COPY[kind] ?? LOCAL;
@@ -841,7 +865,7 @@ const SECTION_WORDS: Record<string, string> = {
  * src/sections/, the page's order in src/pages/Home.tsx, the nav and footer in the Layout, which switches the kit's
  * attributes on (src/kit/attrs.js) on every route. The paths are the client's own (src/…, index.html).
  */
-export function landingReact(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look)): Record<string, string> {
+export function landingReact(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look, kind)): Record<string, string> {
   tone = 0;
   drawing = 'react';
   try {
@@ -967,12 +991,12 @@ const SUITS: Record<string, string[]> = {
   saas: ['glass-dark', 'cinema', 'editorial-light', 'mono-app'],
   app: ['mono-app', 'glass-dark', 'cinema', 'bright-portfolio'],
   agency: ['studio-dark', 'quiet-luxury', 'editorial-light', 'kinetic-poster'],
-  local: ['warm-catalog', 'editorial-light', 'index-light', 'quiet-luxury'],
+  local: ['soft-care', 'warm-catalog', 'soft-care', 'quiet-luxury'],
   property: ['quiet-luxury', 'editorial-light', 'cinema'],
   shop: ['editorial-light', 'warm-catalog', 'quiet-luxury', 'bright-portfolio'],
   event: ['cinema', 'kinetic-poster', 'glass-dark', 'studio-dark'],
   course: ['bright-portfolio', 'editorial-light', 'warm-catalog', 'index-light'],
-  nonprofit: ['editorial-light', 'warm-catalog', 'quiet-luxury', 'index-light'],
+  nonprofit: ['warm-catalog', 'soft-care', 'editorial-light', 'quiet-luxury'],
 };
 
 /** The direction a landing page gets: the one asked for when there is a look for it, else one that suits its kind. */

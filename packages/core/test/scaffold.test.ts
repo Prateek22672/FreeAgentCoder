@@ -156,6 +156,23 @@ describe('create_project', () => {
     expect(await writeFiles('react', plain, 'Raju Sansey', 'My portfolio')).not.toContain('src/styles/sections.css');
   });
 
+  it('gives a place people visit photos and its practical facts, and keeps the product look for software', () => {
+    // A family dental clinic came out as a software page: a centred statement with a pill badge on a dot grid.
+    const places = ['a family dental clinic', 'a friendly hair salon', 'a neighbourhood bakery', 'a plumbing company'].flatMap((d) => Array.from({ length: 25 }, (_, i) => landingPlan(`Place ${i}`, d)!));
+    for (const plan of places) {
+      expect(plan.sections.filter((id) => id === 'hero-center' || id === 'hero-mock'), plan.sections.join()).toEqual([]);
+      expect(plan.signature.texture).not.toBe('dots');
+      expect(plan.sections.includes('info-strip') || plan.sections.includes('hero-card'), plan.sections.join()).toBe(true);
+      expect(new Set(plan.sections).size).toBe(plan.sections.length);
+    }
+    const clinics = places.filter((p) => p.kind === 'local');
+    expect(clinics.filter((p) => p.direction === 'soft-care').length).toBeGreaterThan(clinics.length / 4);
+    expect(clinics.some((p) => p.sections.includes('team-grid'))).toBe(true);
+    const software = Array.from({ length: 25 }, (_, i) => landingPlan(`Tool ${i}`, 'a SaaS dashboard for small teams')!);
+    expect(software.some((p) => p.sections.includes('hero-mock'))).toBe(true);
+    expect(software.some((p) => p.signature.texture === 'dots')).toBe(true);
+  });
+
   it('turns an accent round the colour wheel and keeps greys as they are', () => {
     const look = lookFor('warm-catalog');
     const turned = tokensCss(look, { frame: 'soft', words: 'italic', label: 'mono', texture: 'none', button: 'arrow', hue: 18 });
