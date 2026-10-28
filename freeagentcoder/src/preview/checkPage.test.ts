@@ -73,6 +73,14 @@ describe('describing a report', () => {
         expect(describeReport('a.html', report({ scriptError: 'roll is null' }))).toContain('Your script threw: roll is null');
         expect(describeReport('a.html', report({ layout: ['div#board cuts off its content: 640px wide inside 432px.'] }))).toContain('- div#board cuts off its content');
     });
+
+    it('puts what a script hit first, and leaves the page notes to the plain check', () => {
+        const notes = { quality: ['No meta description (the text search results show under the title).'], warnings: ['A font failed to load'] };
+        const scripted = describeReport('http://localhost:5174/login', report({ ...notes, scriptError: '"Dashboard" never appeared.' })).split('\n');
+        expect(scripted[1]).toBe('Your script threw: "Dashboard" never appeared.');
+        expect(scripted.join('\n')).not.toContain('Quality');
+        expect(describeReport('http://localhost:5174/login', report(notes))).toContain('Quality (fix when it is your page):');
+    });
 });
 
 describe('what sends the agent back', () => {
@@ -437,6 +445,46 @@ describe('loading a real page', async () => {
             expect(missing?.scriptError).toBe('Nothing to click called "Log out". Buttons and links on the page: Sign in.');
             const noField = await previews.check(base, 'trips.html', undefined, "await page.fill('Phone', '1');");
             expect(noField?.scriptError).toBe('No field "Phone". Fields on the page: Email, Password.');
+            previews.dispose();
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'takes the Playwright names models write, and says what it has for the rest',
+        async () => {
+            const previews = new PagePreviews();
+            // page.waitForSelector, page.waitForURL and page.waitForTimeout each threw "is not a function" in a real task.
+            const script =
+                "await page.type('Email', 'demo@example.com'); await page.fill('Password', 'Demo-pass-123'); await page.press('Enter'); await page.waitForSelector('Your trips', { timeout: 3000 });" +
+                " await page.waitForTimeout(50); await page.click('New trip'); await page.waitForSelector('#save'); await page.goto('/trips?x=1'); await page.waitForURL('**/trips?x=1'); return page.url();";
+            const used = await previews.check(base, 'trips.html', undefined, script);
+            expect(used?.scriptError).toBeUndefined();
+            expect(JSON.parse(used!.scriptResult!)).toMatch(/\/trips\?x=1$/);
+            const unknown = await previews.check(base, 'trips.html', undefined, "await page.locator('#save').click();");
+            expect(unknown?.scriptError).toMatch(/^page\.locator is not available in this check\. page has: sleep, text, url, fill, click, waitFor, goto, press, type, check, selectOption, waitForTimeout, waitForSelector, waitForURL, goBack/);
+            previews.dispose();
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'counts an app’s error screen as an error, with the component and line it names',
+        async () => {
+            // React Router draws its default error page as plain text: PackLight's crash on items.reduce read as "no errors".
+            await writeFile(
+                path.join(base, 'crash.html'),
+                '<!doctype html><title>client</title><h2>Unexpected Application Error!</h2><h3 style="font-style:italic">items.reduce is not a function</h3>' +
+                    '<pre>TypeError: items.reduce is not a function\n    at PackingWorkspace (http://localhost:5173/src/pages/PackingWorkspace.tsx:126:29)\n    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=e8405625:14139:12)</pre>',
+            );
+            await writeFile(path.join(base, 'missing.html'), '<!doctype html><title>client</title><h2>Unexpected Application Error!</h2><h3>404 Not Found</h3><p>Hey developer</p>');
+            const previews = new PagePreviews();
+            const crash = await previews.check(base, 'crash.html');
+            expect(crash?.errors).toEqual([
+                'The app crashed while drawing this screen, so React Router shows its error page instead: "items.reduce is not a function", in PackingWorkspace at src/pages/PackingWorkspace.tsx:126. Fix the cause (often data in another shape than the code expects), then check this screen again.',
+            ]);
+            const missing = await previews.check(base, 'missing.html');
+            expect(missing?.errors).toEqual(['The app shows its 404 error page at /missing.html: no route of the app matches this address. Open one of the routes it defines.']);
             previews.dispose();
         },
         90_000,

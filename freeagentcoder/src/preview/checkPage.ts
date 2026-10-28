@@ -167,21 +167,32 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
       await sleep(100);
     }
   };
-  return {
+  const body = () => norm(document.body && document.body.innerText);
+  // The field filled last: fill lets go of it (blur, as a person moving on), and press('Enter') submits its form.
+  let filled = null;
+  const helpers = {
     sleep,
     text: () => (document.body ? document.body.innerText : '').replace(/\n\s*\n+/g, '\n').trim().slice(0, 1800),
+    url: () => location.href,
     async fill(target, value) {
       const el = await wait(() => field(target), 3000, () => 'No field "' + target + '". Fields on the page: ' + list(fields(), fieldName) + '.');
       if (el.type === 'checkbox' || el.type === 'radio') {
         if (el.checked !== Boolean(value)) el.click();
         return;
       }
+      // A select is filled by what its options show as well as by their values ("Clothing" for value="clothing").
+      let text = String(value);
+      if (el instanceof HTMLSelectElement && !Array.from(el.options).some((o) => o.value === text)) {
+        const option = Array.from(el.options).find((o) => norm(o.text) === norm(text)) || Array.from(el.options).find((o) => norm(o.text).includes(norm(text)));
+        if (option) text = option.value;
+      }
       const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
       el.focus();
-      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, String(value));
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, text);
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
       el.blur();
+      filled = el;
     },
     async click(target) {
       const el = await wait(() => clickable(target), 3000, () => 'Nothing to click called "' + target + '". Buttons and links on the page: ' + list(clickables(), clickName) + '.');
@@ -190,10 +201,44 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     },
     async waitFor(text, ms) {
       const t = norm(text);
-      const body = () => norm(document.body && document.body.innerText);
       await wait(() => (body().includes(t) ? document.body : null), ms || 5000, () => '"' + text + '" never appeared. The page shows: ' + body().slice(0, 300));
     },
+    // Another address in the same app, without reloading (a reload would end the script): the router hears it as a
+    // link followed. The check starts signed out, so sign in first on the page it opened.
+    async goto(address) {
+      const next = new URL(String(address), location.href);
+      if (next.origin !== location.origin) throw new Error('goto opens addresses in this app only (' + location.origin + '); check ' + next.href + ' with its own url.');
+      history.pushState({}, '', next.pathname + next.search + next.hash);
+      window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+      await sleep(400);
+    },
+    async press(key) {
+      const active = document.activeElement;
+      const el = active && active !== document.body ? active : filled && filled.isConnected ? filled : document.body;
+      let sent = true;
+      for (const type of ['keydown', 'keypress', 'keyup']) sent = el.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true })) && sent;
+      if (key === 'Enter' && sent && el.form) el.form.requestSubmit();
+      await sleep(400);
+    },
   };
+  // What models write from Playwright habit: page.waitForSelector, page.waitForURL, page.waitForTimeout, page.type.
+  // Each threw "is not a function" in a real task, three checks running.
+  Object.assign(helpers, {
+    type: helpers.fill,
+    check: (target) => helpers.fill(target, true),
+    selectOption: helpers.fill,
+    waitForTimeout: sleep,
+    waitForSelector: (target, options) => wait(() => css(target) || (body().includes(norm(target)) ? document.body : null), (options && options.timeout) || 5000, () => '"' + target + '" never appeared. The page shows: ' + body().slice(0, 300)),
+    waitForURL: (want, options) => wait(() => (want instanceof RegExp ? want.test(location.href) : location.href.includes(String(want).replace(/^\*+/, '').replace(/\*+$/, ''))) ? document.body : null, (options && options.timeout) || 5000, () => 'The address never became ' + want + '; it is ' + location.href + '. The page shows: ' + body().slice(0, 300)),
+    goBack: async () => { history.back(); await sleep(400); },
+  });
+  const known = Object.keys(helpers).join(', ');
+  return new Proxy(helpers, {
+    get: (all, name) => {
+      if (typeof name !== 'string' || name in all || name === 'then') return all[name];
+      return () => { throw new Error('page.' + name + ' is not available in this check. page has: ' + known + ' (fill and click find things by the text a person sees).'); };
+    },
+  });
 })();`;
 
 /**
@@ -372,6 +417,26 @@ export function probeScript(script?: string): string {
     if (unnamed) notes.push(unnamed + (unnamed === 1 ? ' button or link has' : ' buttons or links have') + ' no name a screen reader can read (no text, aria-label or title).');
     return notes;
   };
+  // A framework's error screen where the app should be. React Router's "Unexpected Application Error!" is drawn as
+  // ordinary text, so a real PackLight screen that crashed on items.reduce, and a route that did not exist, both
+  // read as "no errors". Read after the script, on the screen it ended on.
+  const crashed = () => {
+    const overlay = document.querySelector('vite-error-overlay');
+    if (overlay) {
+      const message = overlay.shadowRoot && overlay.shadowRoot.querySelector('.message');
+      return 'Vite shows an error over the page: ' + ((message && message.textContent) || 'see the dev server output').trim().replace(/\\s+/g, ' ').slice(0, 300);
+    }
+    const text = document.body ? document.body.innerText : '';
+    const router = /Unexpected Application Error!\\s*([^\\n]*)/.exec(text);
+    if (router) {
+      if (/^404\\b/.test(router[1].trim())) return 'The app shows its 404 error page at ' + location.pathname + ': no route of the app matches this address. Open one of the routes it defines.';
+      const at = /\\n\\s*at (\\S+) \\((?:https?:\\/\\/[^/]+)?\\/?([^)?]+?)(?:\\?[^):]*)?:(\\d+):\\d+\\)/.exec(text);
+      return 'The app crashed while drawing this screen, so React Router shows its error page instead: "' + router[1].trim().slice(0, 200) + '"' + (at ? ', in ' + at[1] + ' at ' + at[2] + ':' + at[3] : '') + '. Fix the cause (often data in another shape than the code expects), then check this screen again.';
+    }
+    const next = /Unhandled Runtime Error\\s*([^\\n]*)|Application error: a client-side exception has occurred[^\\n]*|Uncaught runtime errors:\\s*([^\\n]*)/.exec(text);
+    if (next) return 'The app shows an error screen instead of its page: "' + next[0].replace(/\\s+/g, ' ').trim().slice(0, 240) + '".';
+    return '';
+  };
   // Scroll through the page as a visitor would, so scroll-triggered reveals get their chance to run. Each jump is
   // instant: with the page's scroll-behavior: smooth the browser glides instead, and the reveals never fire.
   const jump = (y) => window.scrollTo({ top: y, left: 0, behavior: 'instant' });
@@ -434,6 +499,7 @@ export function probeScript(script?: string): string {
     } catch (error) {
       data.error = String(error && error.message ? error.message : error);
     }
+    data.crash = crashed();
     done(data);
   };
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
@@ -441,20 +507,21 @@ export function probeScript(script?: string): string {
 }
 
 /** What the probe left in the page. */
-export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; styles?: string; code?: string; scriptResult?: string; scriptError?: string } {
+export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; styles?: string; code?: string; crash?: string; scriptResult?: string; scriptError?: string } {
     const raw = new RegExp(`<script[^>]*id="${PROBE_ID}"[^>]*>([\\s\\S]*?)</script>`, 'i').exec(html)?.[1];
     if (!raw) {
         return { layout: [], quality: [] };
     }
     const strings = (value: unknown, limit: number) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, limit) : []);
     try {
-        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; styles?: unknown; code?: unknown; result?: unknown; error?: unknown };
+        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; styles?: unknown; code?: unknown; crash?: unknown; result?: unknown; error?: unknown };
         return {
             layout: strings(data.layout, 6),
             quality: strings(data.quality, 6),
             ...(typeof data.hidden === 'string' && data.hidden ? { hidden: data.hidden.slice(0, 500) } : {}),
             ...(typeof data.styles === 'string' && data.styles ? { styles: data.styles.slice(0, 600) } : {}),
             ...(typeof data.code === 'string' && data.code ? { code: data.code.slice(0, 500) } : {}),
+            ...(typeof data.crash === 'string' && data.crash ? { crash: data.crash.slice(0, 600) } : {}),
             scriptResult: typeof data.result === 'string' ? data.result.slice(0, 2_000) : undefined,
             scriptError: typeof data.error === 'string' ? data.error.slice(0, 500) : undefined,
         };
@@ -661,9 +728,9 @@ async function loadPage(
                     : 'The page did not load: the browser returned nothing.',
             );
         }
-        const { hidden, styles, code, ...probe } = readProbe(stdout);
-        // Content a visitor never sees, styles that never apply and code printed as text are as broken as an error.
-        for (const problem of [styles, code, hidden]) {
+        const { hidden, styles, code, crash, ...probe } = readProbe(stdout);
+        // An error screen, content a visitor never sees, styles that never apply and code printed as text are as broken as an error.
+        for (const problem of [crash, styles, code, hidden]) {
             if (problem) {
                 consoleOutput.errors.push(problem);
             }
@@ -681,6 +748,14 @@ export function describeReport(page: string, report: PageReport): string {
     for (const error of report.errors) {
         lines.push(`- ${error}`);
     }
+    // What the script found comes before the notes on the page: a sign-in flow failing for five different reasons
+    // read as one repeated mistake when every report began with the same "Quality" notes.
+    const scripted = report.scriptError !== undefined || report.scriptResult !== undefined;
+    if (report.scriptError !== undefined) {
+        lines.push(`Your script threw: ${report.scriptError}`);
+    } else if (report.scriptResult !== undefined) {
+        lines.push(`Your script returned: ${report.scriptResult}`);
+    }
     if (report.warnings.length) {
         lines.push('Warnings:', ...report.warnings.map((warning) => `- ${warning}`));
     }
@@ -690,13 +765,9 @@ export function describeReport(page: string, report: PageReport): string {
     if (report.phoneLayout.length) {
         lines.push(`Layout, on a phone (${PHONE.width}px wide):`, ...report.phoneLayout.map((item) => `- ${item}`));
     }
-    if (report.quality.length) {
+    // The plain check already said them; a script that uses the app is about the app.
+    if (report.quality.length && !scripted) {
         lines.push('Quality (fix when it is your page):', ...report.quality.map((item) => `- ${item}`));
-    }
-    if (report.scriptError !== undefined) {
-        lines.push(`Your script threw: ${report.scriptError}`);
-    } else if (report.scriptResult !== undefined) {
-        lines.push(`Your script returned: ${report.scriptResult}`);
     }
     lines.push(`Title: ${report.title || '(none)'} · ${report.elements} elements in the body.`);
     lines.push(report.text ? `Text on the page: ${report.text}` : 'The page shows no text.');

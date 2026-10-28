@@ -219,11 +219,16 @@ export function errorSignature(tool: string, content: string): string {
   // File tools quote the file after their message: "return res.status(400).json({ error: … })" from a quoted line made
   // eight different failed edits "the same error", and the task stopped.
   if (FILE_TOOLS.has(tool)) return `${tool}: ${normalSignature(lines[0] ?? '')}`;
+  // A page check's script failing is its mistake. Five checks that failed for five reasons (a missing helper, a text
+  // that never appeared, a 404) all began with the same "Quality (…):" heading, and stopped a task as one repeat.
+  const threw = lines.find((l) => /^Your script threw:/.test(l));
+  if (threw) return `${tool}: ${normalSignature(threw)}`;
   // A compiler's coded error ("error TS6133:", "error CS0103:") is the mistake; every failed `npm run build`
   // starts with the same "> app@0.0.0 build" echo, which made each different build error look like a repeat.
   const coded = lines.find((l) => /\berror\s+[A-Z]{1,4}\d{2,5}\b/.test(l));
   const named = coded ?? [...lines].reverse().find((l) => /^[\w.]*(Error|Exception)\b|\berror(\[\w+\])?:|^(?:✘\s*)?\[ERROR\]|^ERROR\b/i.test(l));
-  const line = named ?? lines.find((l) => !/^exit\b|^>\s|^Loaded \S+ in a browser\b|^npm (?:ERR!|error) (?:code|path|errno|command|A complete log)/i.test(l)) ?? lines[0] ?? '';
+  // Headings ("Warnings:", "Quality (fix when it is your page):") are the same in every report, never the mistake.
+  const line = named ?? lines.find((l) => !/^exit\b|^>\s|^Loaded \S+ in a browser\b|^npm (?:ERR!|error) (?:code|path|errno|command|A complete log)|^[^:]{0,60}:$/i.test(l)) ?? lines[0] ?? '';
   return `${tool}: ${normalSignature(line)}`;
 }
 
