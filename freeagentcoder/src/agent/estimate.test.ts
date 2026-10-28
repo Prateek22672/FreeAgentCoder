@@ -15,6 +15,13 @@ describe('how long a task will take', () => {
         expect(estimate('fix', mine, NOW)).toEqual({ low: 4, high: 6, basis: 'yours', count: 3 });
     });
 
+    it('never says more than 15 minutes, or 25 for a full-stack build', () => {
+        // Builds that ran long over several Continues made "about 30 to 60 minutes", a reason to give up before starting.
+        const long = [task('build-fullstack', 30), task('build-fullstack', 45), task('build-fullstack', 60)];
+        expect(estimate('build-fullstack', long, NOW)).toEqual({ low: 19, high: 25, basis: 'yours', count: 3, real: 45 });
+        expect(estimate('fix', [task('fix', 20), task('fix', 35), task('fix', 50)], NOW)).toEqual({ low: 11, high: 15, basis: 'yours', count: 3, real: 35 });
+    });
+
     it('says nothing for quick answers', () => {
         expect(estimate('question', [], NOW)).toBeUndefined();
         expect(estimate('explain', [], NOW)).toBeUndefined();
@@ -25,7 +32,7 @@ describe('how long a task will take', () => {
         expect(estimateNote('build-fullstack', [], NOW, true)).toBe(
             'Estimate: about 10 to 20 minutes (typical for full-stack builds). You can work in another window: FreeAgentCoder notifies you if it needs you and when it is done.',
         );
-        expect(estimateNote('fix', [task('fix', 4), task('fix', 6), task('fix', 9)], NOW, false)).toBe('Estimate: about 4 to 6 minutes (your last 3 fixes took that long).');
+        expect(estimateNote('fix', [task('fix', 4), task('fix', 6), task('fix', 9)], NOW, false)).toBe('Estimate: about 4 to 6 minutes (based on your last 3 fixes).');
         let past: PastTask[] = [];
         for (let i = 0; i < 105; i++) {
             past = rememberTask(past, task('fix', i));

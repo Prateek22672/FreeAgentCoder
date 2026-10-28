@@ -38,15 +38,26 @@ export function estimateKind(kind: string, prompt: string): string {
     return kind === 'build' && FULL_STACK.test(prompt) ? 'build-fullstack' : kind;
 }
 
+/**
+ * The most minutes an estimate says: 25 for a full-stack build, 15 for anything else. Past tasks that ran long (a
+ * build over three Continues) made "about 30 to 60 minutes", and a number like that reads as a reason to give up
+ * before it starts; the webview's line under the status keeps to the same limits.
+ */
+const MOST = 15;
+const MOST_FULL_STACK = 25;
+
 const quantile = (sorted: number[], q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * (sorted.length - 1)))]!;
 
 /** Minutes, low and high, and where the figure comes from; undefined when the task is quick or of a kind with no figure. */
-export function estimate(kind: string, past: PastTask[], now: number): { low: number; high: number; basis: 'yours' | 'typical'; count?: number } | undefined {
+export function estimate(kind: string, past: PastTask[], now: number): { low: number; high: number; basis: 'yours' | 'typical'; count?: number; real?: number } | undefined {
     const mine = past.filter((t) => t.kind === kind && now - t.at < 60 * DAY).map((t) => t.ms / MINUTE).sort((a, b) => a - b);
     if (mine.length >= 3) {
-        const low = Math.max(1, Math.round(quantile(mine, 0.25)));
-        const high = Math.max(low + 1, Math.round(quantile(mine, 0.8)));
-        return high < 3 ? undefined : { low, high, basis: 'yours', count: mine.length };
+        const most = kind === 'build-fullstack' ? MOST_FULL_STACK : MOST;
+        const real = Math.max(2, Math.round(quantile(mine, 0.8)));
+        const high = Math.min(most, real);
+        const low = Math.min(Math.max(1, Math.round(quantile(mine, 0.25))), high - Math.max(1, Math.round(high / 4)));
+        // What is said is capped; the agent's own time check keeps the real figure (taskBudgetMinutes).
+        return high < 3 ? undefined : { low: Math.max(1, low), high, basis: 'yours', count: mine.length, ...(real > high ? { real } : {}) };
     }
     const typical = TYPICAL[kind];
     return typical && typical[1] >= 3 ? { low: typical[0], high: typical[1], basis: 'typical' } : undefined;
@@ -73,7 +84,7 @@ export function estimateNote(kind: string, past: PastTask[], now: number, notify
     if (!e) {
         return undefined;
     }
-    const basis = e.basis === 'yours' ? `your last ${e.count} ${LABELS[kind] ?? 'tasks like this'} took that long` : `typical for ${LABELS[kind] ?? 'a task like this'}`;
+    const basis = e.basis === 'yours' ? `based on your last ${e.count} ${LABELS[kind] ?? 'tasks like this'}` : `typical for ${LABELS[kind] ?? 'a task like this'}`;
     return `Estimate: about ${e.low} to ${e.high} minutes (${basis}).${notifying ? ' You can work in another window: FreeAgentCoder notifies you if it needs you and when it is done.' : ''}`;
 }
 

@@ -7,18 +7,30 @@
 export interface Progress {
     done: number;
     total: number;
+    /** A big build (its estimate went past 15 minutes): time left is said up to 25 minutes instead of 15. */
+    big?: boolean;
 }
 
 const MINUTE = 60_000;
+
+/**
+ * The most minutes ever said: 15, or 25 for a big build. "1 of 8 steps done. Hang tight, around 41 minutes to go."
+ * read as a reason to close the panel and try something else, though the task finished well inside that.
+ */
+export const MOST_MINUTES = 15;
+export const MOST_MINUTES_BIG = 25;
 
 function minutes(ms: number): string {
     const m = Math.max(1, Math.round(ms / MINUTE));
     return m === 1 ? 'about a minute' : m <= 3 ? `about ${m} minutes` : `around ${m} minutes`;
 }
 
-/** Time left from the plan so far: the average step time times the steps left. Unknown until a step is done. */
+/**
+ * Time left from the plan so far: the average step time times the steps left. Unknown until two steps are done: the
+ * first holds the setup (installs, the starter), and a guess from it alone made a 19-minute task read as 41.
+ */
 export function estimateLeft(elapsedMs: number, progress: Progress): number | undefined {
-    if (progress.total < 2 || progress.done < 1 || progress.done >= progress.total) {
+    if (progress.total < 2 || progress.done < 2 || progress.done >= progress.total) {
         return undefined;
     }
     return (elapsedMs / progress.done) * (progress.total - progress.done);
@@ -29,8 +41,15 @@ export function patienceNote(elapsedMs: number, progress: Progress): string | un
         return undefined;
     }
     const minute = Math.floor(elapsedMs / MINUTE);
-    const left = estimateLeft(elapsedMs, progress);
+    const guess = estimateLeft(elapsedMs, progress);
+    const most = (progress.big ? MOST_MINUTES_BIG : MOST_MINUTES) * MINUTE;
+    const left = guess !== undefined && guess <= most ? guess : undefined;
     const steps = progress.total ? `${progress.done} of ${progress.total} steps done` : '';
+    if (guess !== undefined && left === undefined) {
+        // Longer than is worth a number: how far it is, without one.
+        const lines = [`${steps}. Moving along steadily, one step at a time.`, `Making progress: ${steps}. Still on it.`, `${steps}, and the rest is on its way.`];
+        return lines[minute % lines.length];
+    }
     if (left !== undefined) {
         const lines = [
             `Still going! ${steps}, ${minutes(left)} left, I think.`,

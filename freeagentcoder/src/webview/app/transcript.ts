@@ -1,5 +1,5 @@
 import { compactNumber, formatDuration } from '../../shared/format';
-import { patienceNote, type Progress } from './patience';
+import { MOST_MINUTES, patienceNote, type Progress } from './patience';
 import { RATING_REASONS, type ApprovalView, type AttachmentView, type DiffLineView, type LessonView, type TodoView, type ToWebview, type TurnEndReason } from '../../shared/protocol';
 import { button, fileLink, h, handleContentClick, openSettingsEvent, send } from './dom';
 import { icon, type IconName } from './icons';
@@ -787,6 +787,11 @@ class TurnView {
         this.setup.list.append(h('div', { text: message }));
         this.setup.method = /^Method: ([^.]+)/.exec(message)?.[1] ?? this.setup.method;
         this.setup.estimate = /^Estimate: (about [^(.]+?)\s*(?:\(|\.|$)/.exec(message)?.[1] ?? this.setup.estimate;
+        // A big build may say up to 25 minutes left as it goes; anything else up to 15 (patience.ts).
+        const high = Number(/^Estimate: about \d+ to (\d+) minutes/.exec(message)?.[1]);
+        if (high) {
+            this.progress.big = high > MOST_MINUTES;
+        }
         this.setup.label.textContent = [this.setup.method, this.setup.estimate].filter(Boolean).join(' · ') || 'How this task is run';
     }
 

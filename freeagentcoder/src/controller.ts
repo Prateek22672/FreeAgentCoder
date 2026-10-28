@@ -902,7 +902,8 @@ export class Controller implements vscode.Disposable {
             const kind = estimateKind(this.turnShape.kind, prompt);
             const past = this.context.globalState.get<PastTask[]>(TASK_TIMES, []);
             const expected = estimate(kind, past, Date.now());
-            this.taskClock = { kind, ms: 0, budgetMs: expected ? expected.high * 60_000 : undefined };
+            // The agent is told to wrap up when the task runs past what such tasks really take, not the capped figure it shows.
+            this.taskClock = { kind, ms: 0, budgetMs: expected ? (expected.real ?? expected.high) * 60_000 : undefined };
             const note = estimateNote(kind, past, Date.now(), this.notifyWhenAway());
             if (note) {
                 notes.push(note);
