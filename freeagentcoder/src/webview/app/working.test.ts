@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { nextWord, WORKING_WORDS } from './working';
+import { MOTIONS, nextMotion, nextWord, WORKING_WORDS } from './working';
+
+describe('how the mark moves while it works', () => {
+    it('has six movements and never repeats the one just shown', () => {
+        expect(MOTIONS).toHaveLength(6);
+        let motion: string | undefined = 'fit';
+        for (let i = 0; i < 100; i++) {
+            const next = nextMotion(motion);
+            expect(next).not.toBe(motion);
+            motion = next;
+        }
+    });
+});
 
 describe('the word while it works', () => {
     it('is ours: none of the words Claude Code shows', () => {

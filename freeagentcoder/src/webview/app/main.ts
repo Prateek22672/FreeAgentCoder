@@ -53,7 +53,8 @@ chatButton.addEventListener('click', () => openSettings('history'));
 const header = h(
     'header',
     { class: 'app-header' },
-    h('div', { class: 'brand' }, h('span', { class: 'brand-logo', title: 'FreeAgentCoder', attrs: { role: 'img', 'aria-label': 'FreeAgentCoder' } }, icon('mark', 'brand-mark')), chatButton),
+    // The chat's name alone: the editor tab (or the activity bar) already shows the mark just above it.
+    h('div', { class: 'brand' }, chatButton),
     h(
         'div',
         { class: 'header-actions' },

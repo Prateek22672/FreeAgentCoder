@@ -7,7 +7,7 @@ import { renderMarkdown } from './markdown';
 import { PlanCard } from './plan';
 import { outputSummary } from './commandSummary';
 import { plainStep } from './plainStep';
-import { nextWord, WORD_EVERY_MS, workingMark } from './working';
+import { nextMotion, nextWord, WORD_EVERY_MS, workingMark } from './working';
 
 type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
 
@@ -1088,15 +1088,16 @@ class StatusLine {
     /** A friendly word on a long task: what's happening and roughly how long is left. */
     private readonly note = h('div', { class: 'status-note', attrs: { 'aria-live': 'polite' } });
     private readonly timer: number;
-    /** While the model works it out: the word shown, changed every few seconds. */
+    /** While the model works it out: the word shown, changed every few seconds, and the mark's movement with it. */
     private word?: string;
+    private readonly mark = workingMark();
     private wordTimer?: number;
 
     constructor(
         private readonly startedAt: number,
         private readonly progress: () => Progress = () => ({ done: 0, total: 0 }),
     ) {
-        this.line.append(workingMark(), this.label, this.time);
+        this.line.append(this.mark, this.label, this.time);
         this.el.append(this.line, this.note);
         this.timer = window.setInterval(() => this.tick(), 1_000);
         this.tick();
@@ -1126,6 +1127,10 @@ class StatusLine {
 
     private showWord(): void {
         this.word = nextWord(this.word);
+        // A new word, a new movement: the first wait keeps the mark's own fitting-together.
+        if (this.wordTimer !== undefined) {
+            this.mark.dataset.motion = nextMotion(this.mark.dataset.motion);
+        }
         this.label.textContent = `${this.word}…`;
     }
 

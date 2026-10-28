@@ -511,16 +511,36 @@ details[open] > summary .caret { transform: rotate(90deg); }
 /* The mark at work: its two brackets ease apart and fit back round the centre square, which turns a quarter each time. */
 .working-mark { display: inline-flex; flex: none; width: 14px; height: 14px; color: var(--accent); }
 .working-mark svg { width: 100%; height: 100%; overflow: visible; }
-.working-mark path { transform-box: fill-box; transform-origin: center; animation: 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
-.working-mark .top { animation-name: mark-top; }
-.working-mark .bottom { animation-name: mark-bottom; }
-.working-mark .core { animation-name: mark-core; }
-@keyframes mark-top { 0%, 100% { transform: translate(0, 0); } 38%, 62% { transform: translate(-1.6px, -1.6px); } }
-@keyframes mark-bottom { 0%, 100% { transform: translate(0, 0); } 38%, 62% { transform: translate(1.6px, 1.6px); } }
+.working-mark svg, .working-mark path { transform-box: fill-box; transform-origin: center; animation: 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+/* Six ways the mark moves, a new one with each word (working.ts: MOTIONS). Fit: the brackets ease apart and fit back. */
+.working-mark[data-motion='fit'] .top { animation-name: mark-top; }
+.working-mark[data-motion='fit'] .bottom { animation-name: mark-bottom; }
+.working-mark[data-motion='fit'] .core { animation-name: mark-core; }
+/* Turn: the whole mark turns half way and settles (it looks the same upside down), the square pulsing as it goes. */
+.working-mark[data-motion='turn'] svg { animation-name: mark-turn; animation-duration: 2s; }
+.working-mark[data-motion='turn'] .core { animation-name: mark-pulse; animation-duration: 2s; }
+/* Hop: the square hops into one bracket's corner, then the other's. */
+.working-mark[data-motion='hop'] .core { animation-name: mark-hop; animation-duration: 1.6s; }
+/* Slide: the brackets slide past each other along their arms. */
+.working-mark[data-motion='slide'] .top { animation-name: mark-slide-top; animation-duration: 2.2s; }
+.working-mark[data-motion='slide'] .bottom { animation-name: mark-slide-bottom; animation-duration: 2.2s; }
+/* Breathe: the mark draws in and out, slowly. */
+.working-mark[data-motion='breathe'] svg { animation-name: mark-breathe; animation-duration: 2.4s; animation-timing-function: ease-in-out; }
+.working-mark[data-motion='breathe'] .core { animation-name: mark-fade; animation-duration: 2.4s; animation-timing-function: ease-in-out; }
+/* Orbit: the square circles inside the frame. */
+.working-mark[data-motion='orbit'] .core { animation-name: mark-orbit; animation-duration: 1.6s; animation-timing-function: linear; }
 @keyframes mark-core { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(45deg) scale(1.45); opacity: 0.75; } 100% { transform: rotate(90deg) scale(1); } }
+@keyframes mark-turn { 0%, 15% { transform: rotate(0deg); } 70%, 100% { transform: rotate(180deg); } }
+@keyframes mark-pulse { 0%, 15%, 100% { transform: scale(1); } 45% { transform: scale(0.4); } }
+@keyframes mark-hop { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-1.6px, -1.6px); } 50% { transform: translate(0, 0); } 75% { transform: translate(1.6px, 1.6px); } }
+@keyframes mark-slide-top { 0%, 100% { transform: translate(0, 0); } 30%, 42% { transform: translate(1.8px, 0); } 62%, 74% { transform: translate(0, 1.8px); } }
+@keyframes mark-slide-bottom { 0%, 100% { transform: translate(0, 0); } 30%, 42% { transform: translate(-1.8px, 0); } 62%, 74% { transform: translate(0, -1.8px); } }
+@keyframes mark-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.8); } }
+@keyframes mark-fade { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes mark-orbit { 0% { transform: translate(0, -1.4px); } 25% { transform: translate(1.4px, 0); } 50% { transform: translate(0, 1.4px); } 75% { transform: translate(-1.4px, 0); } 100% { transform: translate(0, -1.4px); } }
 /* Waiting on you: the mark holds still, in the colour that asks for attention. */
 .status-line.attention .working-mark { color: var(--warn); }
-.status-line.attention .working-mark path { animation: none; }
+.status-line.attention .working-mark path, .status-line.attention .working-mark svg { animation: none; }
 /* A working word, with a light passing over it. */
 .status-line.musing .status-text {
     background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 38%, var(--fg) 50%, var(--muted) 62%, var(--muted) 100%) 0 0 / 300% 100%;
@@ -531,7 +551,7 @@ details[open] > summary .caret { transform: rotate(90deg); }
 }
 @keyframes word-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) {
-    .working-mark path, .status-line.musing .status-text { animation: none; }
+    .working-mark path, .working-mark svg, .status-line.musing .status-text { animation: none; }
     .status-line.musing .status-text { color: var(--muted); background: none; }
 }
 
