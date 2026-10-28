@@ -894,7 +894,14 @@ function selectedText(): string {
         const end = active.selectionEnd ?? 0;
         return active.type === 'password' || end <= start ? '' : active.value.slice(start, end);
     }
-    return window.getSelection()?.toString() ?? '';
+    // A command's output is folded to one line, but a copy of the chat takes all of it: for the moment of reading the
+    // selection the outputs are drawn (styles.css: .copying), which the selection only counts when they are.
+    document.body.classList.add('copying');
+    try {
+        return window.getSelection()?.toString() ?? '';
+    } finally {
+        document.body.classList.remove('copying');
+    }
 }
 
 function copySelection(): void {

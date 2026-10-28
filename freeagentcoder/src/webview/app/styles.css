@@ -363,6 +363,17 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .collapsible > .btn.link { margin: 2px 10px 4px; }
 
 .card.command .card-head { font-family: var(--mono); font-size: var(--mono-size); }
+/* Folded to its line: the arrow opens the output (only when there is some), turning down as it does. */
+.card.command .card-head > .caret { flex: none; color: var(--muted); visibility: hidden; }
+.card.command.has-output .card-head { cursor: pointer; }
+.card.command.has-output .card-head > .caret { visibility: visible; }
+.card.command:not(.folded) .card-head > .caret { transform: rotate(90deg); }
+.card.command.has-output .card-head:hover .command-text { color: var(--fg); }
+.card.command .card-head:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.command-summary { overflow: hidden; padding: 0 10px 7px 50px; margin-top: -3px; color: var(--muted); font-family: var(--mono); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+/* Copying the chat takes every output, folded or not (main.ts adds .copying for the moment of the copy). */
+.copying .card.command .terminal-wrap[hidden] { display: block !important; }
+.copying .card.command .command-summary { display: none !important; }
 .prompt { color: var(--muted); }
 .command-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal {

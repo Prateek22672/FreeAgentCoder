@@ -5,6 +5,7 @@ import { button, fileLink, h, handleContentClick, openSettingsEvent, send } from
 import { icon, type IconName } from './icons';
 import { renderMarkdown } from './markdown';
 import { PlanCard } from './plan';
+import { outputSummary } from './commandSummary';
 import { nextWord, WORD_EVERY_MS, workingMark } from './working';
 
 type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
@@ -1269,20 +1270,54 @@ class EditCard implements ToolView {
     }
 }
 
+/**
+ * A command, folded to what it is and what came of it: the command and its exit on one line, and below it, muted,
+ * the line of output that matters ({"habits":[]}, "✓ built in 2.30s", the error). The arrow opens the whole output.
+ * A real chat's cards were mostly curl's progress meter. Copying the chat still takes every output (main.ts: copying).
+ */
 class CommandCard implements ToolView {
-    readonly el = h('div', { class: 'card command' });
+    readonly el = h('div', { class: 'card command folded' });
     private readonly badge = h('span', { class: 'badge info' }, h('span', { class: 'spinner small' }), h('span', { text: 'Running' }));
     private readonly command: HTMLElement;
+    private readonly caret = icon('chevron', 'caret');
+    private readonly head: HTMLElement;
+    private readonly summary = h('div', { class: 'command-summary', hidden: true });
     private readonly screen = h('pre', { class: 'terminal' });
     private readonly wrap = h('div', { class: 'terminal-wrap', hidden: true }, this.screen);
     private raw = '';
+    private exitCode?: number | null;
     private frame = 0;
     private done = false;
+    private open = false;
 
     constructor(message: Msg<'toolStart'>) {
         const text = message.label.replace(/^\$\s*/, '');
         this.command = h('code', { class: 'command-text', text, title: text });
-        this.el.append(h('div', { class: 'card-head' }, icon('terminal'), h('span', { class: 'prompt', text: '$' }), this.command, this.badge), this.wrap);
+        this.head = h('div', { class: 'card-head', attrs: { role: 'button', tabindex: '0', 'aria-expanded': 'false', title: 'Show the output' } }, this.caret, icon('terminal'), h('span', { class: 'prompt', text: '$' }), this.command, this.badge);
+        const toggle = () => {
+            if (!this.raw.trim()) {
+                return;
+            }
+            this.open = !this.open;
+            this.el.classList.toggle('folded', !this.open);
+            this.head.setAttribute('aria-expanded', String(this.open));
+            this.head.title = this.open ? 'Hide the output' : 'Show the output';
+            this.paint();
+        };
+        this.head.addEventListener('click', (event) => {
+            // Selecting the command to copy it is not a click to open.
+            if (!window.getSelection()?.toString()) {
+                toggle();
+            }
+            event.stopPropagation();
+        });
+        this.head.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                toggle();
+            }
+        });
+        this.el.append(this.head, this.summary, this.wrap);
     }
 
     output(chunk: string): void {
@@ -1297,8 +1332,10 @@ class CommandCard implements ToolView {
             this.command.textContent = display.command;
             this.command.title = display.command;
             this.raw = display.output.replace(ANSI, '');
+            this.exitCode = display.exitCode;
         } else if (!message.ok && message.error) {
             this.raw = message.error;
+            this.exitCode = 1;
         }
         this.paint();
 
@@ -1336,9 +1373,16 @@ class CommandCard implements ToolView {
         }
         this.frame = requestAnimationFrame(() => {
             this.frame = 0;
-            this.wrap.hidden = !this.raw.trim();
+            const any = !!this.raw.trim();
+            this.el.classList.toggle('has-output', any);
+            this.wrap.hidden = !any || !this.open;
             this.screen.textContent = this.raw;
             this.screen.scrollTop = this.screen.scrollHeight;
+            // While it runs, its latest line; once done, what came of it.
+            const line = outputSummary(this.raw, this.done ? this.exitCode : undefined);
+            this.summary.textContent = line;
+            this.summary.title = line;
+            this.summary.hidden = !line || this.open;
         });
     }
 }
