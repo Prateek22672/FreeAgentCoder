@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FileReadTracker } from '../src/agent/state';
 import { LocalWorkspace } from '../src/node/local-workspace';
-import { checksFor, createProjectTool, folderProblem, nextSteps, packageName, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
+import { checksFor, createProjectTool, folderProblem, nextSteps, offlineReport, packageName, runSteps, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
 import { detectShell } from '../src/node/shell';
 
 let root: string;
@@ -113,5 +113,39 @@ describe('create_project', () => {
     expect(nextSteps('react', 'site')).toContain('there is no tailwind.config.js');
     expect(nextSteps('fullstack', 'gym')).toContain('wait for "API listening" with the process tool');
     expect(nextSteps('next', '.')).toContain('src/app/');
+  });
+
+  it('says plainly when the connection dropped mid-setup, with the steps left to run', async () => {
+    // A real setup sat at "Install the server packages" for ten minutes after the internet went.
+    const log: string[] = [];
+    const steps = stepsFor('fullstack', path.join(root, 'habits'), root, 'habits');
+    const dropped = { label: 'Install the server packages', command: `node -e "console.error('npm error code EAI_AGAIN'); process.exit(1)"`, cwd: root };
+    const stopped = await runSteps(detectShell(), [dropped], { signal: new AbortController().signal }, log);
+    expect(stopped).toMatchObject({ label: 'Install the server packages', offline: true });
+    expect(log[0]).toMatch(/^✗ Install the server packages .*: the internet connection dropped/);
+    const failed = steps.install.find((step) => step.label === 'Install the server packages')!;
+    const report = offlineReport(failed, [...steps.create, ...steps.install], root, 'habits');
+    expect(report).toContain('stopped at "Install the server packages": the internet connection dropped');
+    expect(report.split('\n').slice(-3)).toEqual([
+      '- cd habits/server && npm install express cors helmet zod mongoose dotenv',
+      '- cd habits/server && npm install -D typescript tsx @types/express @types/cors @types/node mongodb-memory-server-core',
+      '- cd habits && npm install -D concurrently',
+    ]);
+    // A failure of the project's own is still reported as one.
+    const broken = await runSteps(detectShell(), [{ label: 'Build', command: 'node -e "process.exit(2)"', cwd: root }], { signal: new AbortController().signal }, []);
+    expect(broken?.offline).toBeUndefined();
+  }, 30_000);
+
+  it('keeps a full-stack app’s development data across restarts, with a demo account to sign in with', async () => {
+    // A real task's account was gone after each restart tsx watch made, and the agent added a route with a fixed admin password.
+    const dir = path.join(root, 'packlight');
+    await writeFiles('fullstack', dir, 'packlight', 'A packing list app');
+    const db = await readFile(path.join(dir, 'server', 'src', 'db.ts'), 'utf8');
+    expect(db).toContain("path.resolve(import.meta.dirname, '../.data/db')");
+    expect(db).toContain("storageEngine: 'wiredTiger'");
+    expect(await readFile(path.join(dir, 'server', 'src', 'index.ts'), 'utf8')).toContain('if (local) await ensureDemoAccount();');
+    expect(await readFile(path.join(dir, 'server', 'src', 'lib', 'demo.ts'), 'utf8')).toContain("email: 'demo@example.com', password: 'Demo-pass-123'");
+    expect((await readFile(path.join(dir, '.gitignore'), 'utf8')).split('\n')).toContain('.data');
+    expect(nextSteps('fullstack', 'packlight')).toContain('demo@example.com / Demo-pass-123');
   });
 });

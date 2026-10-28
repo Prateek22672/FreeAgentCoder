@@ -402,17 +402,20 @@ if (!parsed.success) {
 
 export const config = parsed.data;
 `,
-  'src/db.ts': `import mongoose from 'mongoose';
+  'src/db.ts': `import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import mongoose from 'mongoose';
 import { config } from './config.js';
 
 /**
  * Connects to MONGODB_URI. In development with none set, starts a MongoDB of
  * its own (downloaded once for the computer on the first start) so the app runs with
- * nothing installed; its data is reset when the server restarts, and
- * seedIfEmpty fills it again. Set MONGODB_URI (MongoDB Atlas or a local
- * MongoDB) to keep data.
+ * nothing installed. It keeps its data in server/.data/db, so accounts and
+ * records outlive the restart tsx watch makes after every edit; delete that
+ * folder to start empty. Set MONGODB_URI (MongoDB Atlas or a local MongoDB)
+ * for data that is shared or deployed. Says whether the database is that local one.
  */
-export async function connectDatabase(): Promise<void> {
+export async function connectDatabase(): Promise<{ local: boolean }> {
   let uri = config.MONGODB_URI;
   if (!uri) {
     if (config.NODE_ENV === 'production') {
@@ -420,11 +423,23 @@ export async function connectDatabase(): Promise<void> {
     }
     console.log('No MONGODB_URI set: starting a development MongoDB (the first start downloads it once for this computer, a few minutes)…');
     const { MongoMemoryServer } = await import('mongodb-memory-server-core');
-    const memory = await MongoMemoryServer.create();
-    uri = memory.getUri('app');
+    const dbPath = path.resolve(import.meta.dirname, '../.data/db');
+    mkdirSync(dbPath, { recursive: true });
+    // Right after a restart the last server's MongoDB can hold the folder for a moment: wait for it.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const memory = await MongoMemoryServer.create({ instance: { dbPath, storageEngine: 'wiredTiger' } });
+        uri = memory.getUri('app');
+        break;
+      } catch (error) {
+        if (attempt >= 10 || !/lock|in use/i.test(String((error as Error)?.message ?? error))) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
   }
   await mongoose.connect(uri);
   console.log(\`Database connected (\${mongoose.connection.name}).\`);
+  return { local: !config.MONGODB_URI };
 }
 `,
   'src/seed.ts': `/**
@@ -546,9 +561,11 @@ export function createApp() {
   'src/index.ts': `import { createApp } from './app.js';
 import { config } from './config.js';
 import { connectDatabase } from './db.js';
+import { ensureDemoAccount } from './lib/demo.js';
 import { seedIfEmpty } from './seed.js';
 
-await connectDatabase();
+const { local } = await connectDatabase();
+if (local) await ensureDemoAccount();
 await seedIfEmpty();
 const server = createApp().listen(config.PORT, () => {
   console.log(\`API listening on http://localhost:\${config.PORT}\`);
@@ -587,6 +604,7 @@ dist
 .env
 .env.local
 *.log
+.data
 `;
 
 // ------------------------------------------------------------------- helpers
@@ -821,7 +839,7 @@ export function nextSteps(kind: ProjectKind, folder: string): string {
     case 'fullstack':
       return [
         `Ready in ${folder}: client/ (Vite + React + TypeScript, Tailwind CSS 4, React Router; /api is proxied to the server) and server/ (Express + TypeScript + zod + Mongoose). The root "npm run dev" starts both.`,
-        `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has validateBody(schema) and fields (fields.date takes what a date input sends, fields.number what a number input sends: build every schema from them), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading.`,
+        `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has validateBody(schema) and fields (fields.date takes what a date input sends, fields.number what a number input sends: build every schema from them), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading. That database keeps its data in server/.data across restarts and has a demo account, demo@example.com / Demo-pass-123: sign in with it in check_page scripts, and give it to the user when they ask how to try the app. Never add a route that creates users or a password written in the code.`,
         `Client: ${cd}client/src/lib/api.ts calls the API (api('/tasks'), api('/tasks', { json: body })), pages in client/src/pages/ with routes in client/src/router.tsx; Home shows whether the API and database answer.`,
         AUTH_NEXT,
         `Then: npm run typecheck in server/, npm run build in client/, start the root npm run dev with background=true, fetch_url http://localhost:4000/api/health, create the main record through the API with curl -X POST (fetch_url only sends GET), its body exactly as the form sends it (dates as a date input gives them), and read it back. Last, check_page the client with a script that signs up or in and does the app's main action through the screens, finishing only when the new item shows.`,
@@ -838,16 +856,89 @@ export function nextSteps(kind: ProjectKind, folder: string): string {
   }
 }
 
-async function runSteps(shell: ShellInfo, steps: Step[], ctx: ToolContext, log: string[]): Promise<Step | undefined> {
+/** A failure that is the connection's, not the project's: npm's own codes when the registry cannot be reached. */
+const NETWORK = /\b(?:EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH)\b|\bnetwork (?:request|connectivity)\b/i;
+
+/**
+ * Whether npm goes to its public registry by itself: no proxy and no other registry set (in the environment or an
+ * .npmrc), so asking registry.npmjs.org whether it answers says whether an install can go on.
+ */
+async function directRegistry(cwd: string): Promise<boolean> {
+  const env = process.env;
+  if (env.HTTPS_PROXY || env.HTTP_PROXY || env.https_proxy || env.http_proxy || env.npm_config_proxy || env.npm_config_https_proxy || env.npm_config_registry) return false;
+  for (const rc of [path.join(cwd, '.npmrc'), path.join(path.dirname(cwd), '.npmrc'), path.join(env.USERPROFILE ?? env.HOME ?? '', '.npmrc')]) {
+    const text = await fs.readFile(rc, 'utf8').catch(() => '');
+    if (/^\s*(?:registry|proxy|https-proxy|@[\w-]+:registry)\s*=/im.test(text)) return false;
+  }
+  return true;
+}
+
+async function registryAnswers(): Promise<boolean> {
+  try {
+    await fetch('https://registry.npmjs.org/', { method: 'HEAD', signal: AbortSignal.timeout(5_000) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Stops an install when the registry has not answered for about a minute. npm waits up to five minutes on each
+ * request with no connection, so a real setup sat at "Install the server packages" for ten minutes, saying nothing,
+ * after the internet dropped. Asked only once the step has run a minute; a slow install that still reaches the
+ * registry goes on.
+ */
+function watchRegistry(stop: AbortController, offline: () => void): () => void {
+  let misses = 0;
+  let timer: NodeJS.Timeout;
+  const probe = async () => {
+    misses = (await registryAnswers()) ? 0 : misses + 1;
+    if (misses >= 4) {
+      offline();
+      stop.abort();
+      return;
+    }
+    timer = setTimeout(probe, 15_000);
+  };
+  timer = setTimeout(probe, 60_000);
+  return () => clearTimeout(timer);
+}
+
+/** A step that did not finish; `offline` when the connection dropped, not the step. */
+type Stopped = Step & { offline?: boolean };
+
+export async function runSteps(shell: ShellInfo, steps: Step[], ctx: Pick<ToolContext, 'signal' | 'onOutput'>, log: string[]): Promise<Stopped | undefined> {
   for (const step of steps) {
     ctx.onOutput?.(`\n▸ ${step.label}: ${step.command}\n`);
-    const run = await execShell(shell, step.command, step.cwd, INSTALL_MS, ctx);
+    const watch = /^\s*(?:npm\s+(?:install|i|ci|add)\b|npx\s)/.test(step.command) && (await directRegistry(step.cwd)) ? new AbortController() : undefined;
+    let dropped = false;
+    const unwatch = watch ? watchRegistry(watch, () => (dropped = true)) : undefined;
+    const signal = watch ? AbortSignal.any([ctx.signal, watch.signal]) : ctx.signal;
+    const run = await execShell(shell, step.command, step.cwd, INSTALL_MS, { signal, onOutput: ctx.onOutput });
+    unwatch?.();
     const ok = run.startError === undefined && run.exit === 0;
-    log.push(`${ok ? '✓' : '✗'} ${step.label} (${step.command})${ok ? '' : `: ${run.startError ?? (run.timedOut ? 'timed out' : run.interrupted ? 'stopped' : `exit ${run.exit}`)}\n${truncateMiddle(run.output, 3_000, 0.3)}`}`);
+    const offline = dropped || (!ok && !run.interrupted && NETWORK.test(run.output));
+    const why = offline ? 'the internet connection dropped' : run.startError ?? (run.timedOut ? 'timed out' : run.interrupted ? 'stopped' : `exit ${run.exit}`);
+    log.push(`${ok ? '✓' : '✗'} ${step.label} (${step.command})${ok ? '' : `: ${why}\n${truncateMiddle(run.output, 3_000, 0.3)}`}`);
+    if (offline) return { ...step, offline: true };
     if (run.interrupted) return step;
     if (!ok && !step.optional) return step;
   }
   return undefined;
+}
+
+/** What to tell the agent when the connection dropped mid-setup: nothing is wrong, and the steps left, to run when it is back. */
+export function offlineReport(failed: Step, steps: Step[], root: string, folder: string): string {
+  const from = Math.max(0, steps.findIndex((step) => step.command === failed.command && step.cwd === failed.cwd));
+  const rest = steps.slice(from).map((step) => {
+    const where = path.relative(root, step.cwd).replace(/\\/g, '/');
+    return `- ${where ? `cd ${where} && ` : ''}${step.command}`;
+  });
+  return [
+    `The setup of ${folder} stopped at "${failed.label}": the internet connection dropped (npm could not reach its registry), so it stopped instead of waiting. Nothing is wrong with the project, and what is set up so far stays.`,
+    'Tell the user the connection dropped and that the setup goes on when it is back. Then run what is left, in order, with run_command (do not run create_project again, and do not set it up by hand):',
+    ...rest,
+  ].join('\n');
 }
 
 export function createProjectTool(shell: ShellInfo): Tool<Args> {
@@ -919,6 +1010,14 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
             if (staged) await unstage(dir, name);
             await writeFiles(args.kind, dir, name, description, args.starter, args.direction).then((files) => written.push(...files));
             failed = await runSteps(shell, steps.install, ctx, log);
+          }
+          if (failed?.offline) {
+            return {
+              content: `${offlineReport(failed, [...steps.create, ...steps.install], workspace.root, folder)}\n\nSteps:\n${log.join('\n')}`,
+              isError: true,
+              summary: 'stopped: the connection dropped',
+              display: { type: 'command', command: failed.command, output: log.join('\n').slice(-4000), exitCode: 1 },
+            };
           }
           if (failed) {
             return {

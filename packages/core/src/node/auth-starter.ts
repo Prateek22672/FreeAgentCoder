@@ -257,6 +257,21 @@ auth.post('/google', tries, validateBody(googleBody), async (req, res) => {
   res.json({ user: publicUser(user) });
 });
 `,
+  // Asked for an account to try the app, an agent added a route that made an admin with a fixed password, and the
+  // account was gone at the next restart anyway. The local development database has one to sign in with instead.
+  'src/lib/demo.ts': String.raw`import { User } from '../models/user.js';
+import { hashPassword } from './session.js';
+
+/** An account to try the app with, made only on the local development database (never when MONGODB_URI is set). */
+export const DEMO_ACCOUNT = { name: 'Demo', email: 'demo@example.com', password: 'Demo-pass-123' };
+
+export async function ensureDemoAccount(): Promise<void> {
+  if (!(await User.exists({ email: DEMO_ACCOUNT.email }))) {
+    await User.create({ name: DEMO_ACCOUNT.name, email: DEMO_ACCOUNT.email, passwordHash: await hashPassword(DEMO_ACCOUNT.password) });
+  }
+  console.log('Demo account (local development database only): ' + DEMO_ACCOUNT.email + ' / ' + DEMO_ACCOUNT.password);
+}
+`,
 };
 
 export const AUTH_CLIENT_FILES: Record<string, string> = {
