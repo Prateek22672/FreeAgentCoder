@@ -1133,11 +1133,28 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .health-entry-main { flex: 1; min-width: 0; }
 .health-entry-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 12px; }
 .health-model { overflow-wrap: anywhere; }
-.health-error { overflow: hidden; margin-top: 2px; color: var(--bad); font-family: var(--mono); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.health-error { overflow: hidden; margin-top: 2px; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.health-entry.failing .health-error, .health-entry.invalid .health-error { color: var(--bad); }
 .health-pill { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: 10.5px; white-space: nowrap; }
 .health-pill.healthy { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
 .health-pill.cooldown, .health-pill.exhausted { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 .health-pill.failing, .health-pill.invalid { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+/* One line per provider in a job; its keys and models fold out under it. */
+.health-summary { margin: 0; padding: 9px 11px; border-radius: var(--radius); background: var(--surface-2); font-size: 12.5px; line-height: 1.5; }
+.health-providers { display: flex; flex-direction: column; gap: 4px; }
+.health-provider { border-radius: var(--radius-sm); background: var(--surface); }
+.health-provider > summary { display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px; border-radius: var(--radius-sm); cursor: pointer; list-style: none; }
+.health-provider > summary::-webkit-details-marker { display: none; }
+.health-provider > summary:hover { background: var(--vscode-list-hoverBackground, var(--surface-3)); }
+.health-provider > summary > .status-dot { margin-top: 5px; }
+.health-provider .health-entry-main { display: block; }
+.health-provider-detail { display: block; margin-top: 1px; color: var(--muted); font-size: 11px; }
+.health-provider.waiting .health-provider-detail { color: var(--warn); }
+.health-provider.failing .health-provider-detail, .health-provider.rejected .health-provider-detail { color: var(--bad); }
+.health-caret { flex: none; margin-top: 1px; color: var(--muted); transition: transform 0.15s; }
+.health-provider[open] .health-caret { transform: rotate(90deg); }
+.health-provider > .health-entries { padding: 0 6px 6px 20px; }
+.health-provider .health-entry { background: var(--surface-2); }
 .health-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 
 @media (max-width: 300px) {

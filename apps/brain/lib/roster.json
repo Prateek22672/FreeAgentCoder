@@ -1828,6 +1828,13 @@
         ]
       },
       {
+        "provider": "cohere",
+        "label": "Cohere",
+        "models": [
+          "command-a-plus-05-2026"
+        ]
+      },
+      {
         "provider": "mistral",
         "label": "Mistral",
         "models": [
@@ -1883,7 +1890,7 @@
       "20+ formats"
     ],
     "weaknesses": [
-      "Scanned pages with no text layer need a vision model (Gemini, Mistral, OpenAI or Anthropic key)"
+      "Screenshots a vision model must read need a key whose model sees images (Gemini, Cohere, Mistral, OpenAI or Anthropic); scanned PDFs need Gemini"
     ],
     "improvements": [
       "Table structure from scanned PDFs"

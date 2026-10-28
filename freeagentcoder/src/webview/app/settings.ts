@@ -21,6 +21,7 @@ import type {
 } from '../../shared/protocol';
 import { crocsLine, crocsLink } from './crocs';
 import { button, fill, h, handleContentClick, iconButton, send } from './dom';
+import { byProvider, healthSummary, keepTogether, lastTryFailed, plainError, type ProviderHealth, type ProviderState } from './healthView';
 import { icon, type IconName } from './icons';
 
 type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
@@ -297,7 +298,7 @@ export function setupGuide(data: SettingsView, onAdd: (provider: string) => void
 }
 
 const HEALTH_TEXT: Record<HealthStatus, string> = {
-    healthy: 'Healthy',
+    healthy: 'Working',
     untested: 'Not used yet',
     cooldown: 'Rate-limited',
     exhausted: 'Daily limit used',
@@ -318,7 +319,7 @@ const HEALTH_DOT: Record<HealthStatus, string> = {
 
 const ROLE_TEXT: Record<RoleHealth['status'], string> = {
     ok: 'Working',
-    degraded: 'Working · some keys unavailable',
+    degraded: 'Working · some keys resting',
     down: 'Not working right now',
     unconfigured: 'Not set up',
 };
@@ -332,22 +333,55 @@ function healthEntryRow(entry: HealthEntry): HTMLElement {
               entry.avgLatencyMs !== undefined ? ` · ${formatLatency(entry.avgLatencyMs)} average` : ''
           }`
         : 'No requests since VS Code started';
-    const troubled = entry.status !== 'healthy' && entry.status !== 'untested';
+    // Usable, but its last request failed: "Working" beside "1 failed" read as a contradiction.
+    const retry = entry.status === 'healthy' && lastTryFailed(entry);
+    // A limit already says why in its status line; Google's whole quota message under it only repeated it.
+    const why = entry.lastError && (retry || entry.status === 'failing' || entry.status === 'invalid');
     return h(
         'div',
         { class: `health-entry ${entry.status}` },
-        h('span', { class: `status-dot ${HEALTH_DOT[entry.status]}` }),
+        h('span', { class: `status-dot ${retry ? 'unverified' : HEALTH_DOT[entry.status]}` }),
         h(
             'div',
             { class: 'health-entry-main' },
-            h('div', { class: 'health-entry-line' }, h('span', { class: 'health-model', text: `${entry.providerLabel} · ${model}`, title: entry.model }), h('span', { class: 'muted', text: entry.keyLabel })),
+            h('div', { class: 'health-entry-line' }, h('span', { class: 'health-model', text: model, title: entry.model }), h('span', { class: 'muted', text: entry.keyLabel })),
             h('div', { class: 'muted small', text: entry.statusDetail ? `${entry.statusDetail} · ${stats}` : stats }),
-            troubled && entry.lastError
-                ? h('div', { class: 'health-error', text: `${entry.lastErrorAt ? `${formatAgo(entry.lastErrorAt)}: ` : ''}${entry.lastError}`, title: entry.lastError })
+            why
+                ? h('div', { class: 'health-error', text: `Last try${entry.lastErrorAt ? ` ${formatAgo(entry.lastErrorAt)}` : ''}: ${plainError(entry.lastError!)}`, title: entry.lastError })
                 : null,
         ),
-        h('span', { class: `health-pill ${entry.status}`, text: HEALTH_TEXT[entry.status] }),
+        h('span', { class: `health-pill ${retry ? 'untested' : entry.status}`, text: retry ? 'Ready' : HEALTH_TEXT[entry.status] }),
     );
+}
+
+const PROVIDER_TEXT: Record<ProviderState, string> = { working: 'Working', ready: 'Ready', waiting: 'Waiting', failing: 'Failing', rejected: 'Key rejected', off: 'Off' };
+const PROVIDER_PILL: Record<ProviderState, HealthStatus> = { working: 'healthy', ready: 'untested', waiting: 'exhausted', failing: 'failing', rejected: 'invalid', off: 'disabled' };
+const PROVIDER_DOT: Record<ProviderState, string> = { working: 'active', ready: 'active', waiting: 'cooldown', failing: 'invalid', rejected: 'invalid', off: 'disabled' };
+
+/** One provider serving a job, in a line; its keys and models, one row each, fold out under it. */
+function providerRow(line: ProviderHealth, open: boolean, toggled: (open: boolean) => void): HTMLElement {
+    const what = [`${line.keys} key${line.keys === 1 ? '' : 's'}`, `${line.models} model${line.models === 1 ? '' : 's'}`].join(' · ');
+    const row = h(
+        'details',
+        { class: `health-provider ${line.state}` },
+        h(
+            'summary',
+            {},
+            h('span', { class: `status-dot ${PROVIDER_DOT[line.state]}` }),
+            h(
+                'span',
+                { class: 'health-entry-main' },
+                h('span', { class: 'health-entry-line' }, h('strong', { text: line.label }), h('span', { class: 'muted small', text: what })),
+                h('span', { class: 'health-provider-detail', text: keepTogether(line.detail) }),
+            ),
+            h('span', { class: `health-pill ${PROVIDER_PILL[line.state]}`, text: PROVIDER_TEXT[line.state] }),
+            icon('chevron', 'health-caret'),
+        ),
+        h('div', { class: 'health-entries' }, ...line.entries.map(healthEntryRow)),
+    );
+    (row as HTMLDetailsElement).open = open;
+    row.addEventListener('toggle', () => toggled((row as HTMLDetailsElement).open));
+    return row;
 }
 
 function groupLabel(time: number, now: number): string {
@@ -614,6 +648,8 @@ export class SettingsPanel {
     private readonly expanded = new Set<string>();
     private readonly renaming = new Set<string>();
     private readonly testing = new Set<string>();
+    /** The providers opened on the Health page (job:provider), kept open when it is drawn again. */
+    private readonly healthOpen = new Set<string>();
     private readonly testResults = new Map<string, { ok: boolean; message: string }>();
     private active: SettingsSection = 'overview';
     private logFilter: 'all' | LogKind = 'all';
@@ -1648,7 +1684,7 @@ export class SettingsPanel {
                     ((role.id === 'vision' || role.id === 'documents') && !featureOn('readAttachments')) || (role.id === 'learning' && !featureOn('learning'));
                 const needs =
                     role.id === 'vision'
-                        ? 'No active key can read images. A free Gemini key does this best (Mistral, OpenAI and Anthropic keys work too).'
+                        ? 'No active key can read images. A free Gemini key does this best (Cohere, Mistral, OpenAI and Anthropic keys work too).'
                         : role.id === 'documents'
                           ? 'Scanned PDFs need a Gemini key.'
                           : 'No active key can serve this yet.';
@@ -1670,7 +1706,15 @@ export class SettingsPanel {
                     h('span', { class: 'health-role-status', text: ROLE_TEXT[role.status] }),
                 ),
                 h('p', { class: 'muted small health-role-desc', text: role.description }),
-                empty ?? h('div', { class: 'health-entries' }, ...role.entries.map(healthEntryRow)),
+                empty ??
+                    h(
+                        'div',
+                        { class: 'health-providers' },
+                        ...byProvider(role.entries).map((line) => {
+                            const id = `${role.id}:${line.provider}`;
+                            return providerRow(line, this.healthOpen.has(id), (open) => (open ? this.healthOpen.add(id) : this.healthOpen.delete(id)));
+                        }),
+                    ),
             );
         };
 
@@ -1682,6 +1726,7 @@ export class SettingsPanel {
                 tile('Recovered today', fullNumber(health.recoveredToday), 'handled without stopping'),
                 tile('Need attention', fullNumber(health.unresolvedToday), 'not recovered today', health.unresolvedToday ? ' warn' : ''),
             ),
+            h('p', { class: 'health-summary', text: keepTogether(healthSummary(health.roles)) }),
             ...health.roles.map(roleCard),
             h(
                 'div',

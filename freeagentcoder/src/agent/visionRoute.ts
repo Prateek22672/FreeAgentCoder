@@ -6,6 +6,8 @@ export const VISION_MODELS: [provider: string, model: string][] = [
     ['gemini', 'gemini-3.8-flash'],
     // The same key's older model, for when the newest is busy at Google (it then sends nothing for minutes).
     ['gemini', 'gemini-3.6-flash'],
+    // Cohere's free key: Command A+ sees images too, so screenshots are still read when Gemini's daily limit is used.
+    ['cohere', 'command-a-plus-05-2026'],
     ['mistral', 'mistral-medium-latest'],
     ['openai', 'gpt-5-mini'],
     ['anthropic', 'claude-haiku-4-5'],
