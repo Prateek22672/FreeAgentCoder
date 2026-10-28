@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, type Signature } from '../design';
+import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, type Signature } from '../design';
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { truncateMiddle } from '../util/text';
@@ -891,6 +891,15 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
       await put(relative, content);
     }
   }
+  // A business site in React starts as the same designed page as a plain one, in components.
+  const landing = kind === 'react' ? landingPlan(name, description, starter, direction) : undefined;
+  if (landing) {
+    const look = lookFor(landing.direction);
+    for (const [relative, content] of Object.entries(landingReact(landing.kind, look, name, description, landing.sections, landing.signature))) {
+      await put(relative, content);
+    }
+    await put('src/styles/sections.css', SECTIONS_CSS);
+  }
   if (fullstack) {
     await put('client/src/lib/api.ts', API_TS);
     await put('client/src/shared/api.ts', ANSWERS_TS);
@@ -945,6 +954,16 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
         staticKitApi(),
       ].join('\n');
     case 'react':
+      if (landing) {
+        const components = landing.sections.map(componentName);
+        return [
+          `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 and React Router, with a designed ${KIND_NAMES[landing.kind] ?? 'business'} site from the section library. Its ${components.length} sections are components, one file each in ${cd}src/sections/ (${components.join(', ')}): the nav and footer in src/components/Layout.tsx, the rest in order in src/pages/Home.tsx. They are styled by src/styles/sections.css from the tokens in src/index.css (the ${landing.direction} direction; its fonts are linked in index.html), and the Layout calls startKit() from src/kit/attrs.js on every route, which runs the motion, the nav's phone menu, the form and headlines that fit from the data-k-* attributes.`,
+          LANDING_WORDS,
+          `Its signature, from the attributes on <body> in ${cd}index.html: ${describeSignature(landing.signature)}. Keep those attributes; a section you add gets the signature by using the same pieces (div.ph frames, p.eyebrow labels, one <em> word in a heading, a.btn.btn-primary with <i>→</i>).`,
+          `Keep the sections that fit the request, drop those that do not (the file and its line in Home.tsx), and add one the brief needs as a new file in src/sections/, written in the same style. Restyle through the tokens in src/index.css (colours, fonts, radius), never by editing src/styles/sections.css. Other section designs in the library: ${sectionCatalog()}. Another page: its component in src/pages/ and a route in src/router.tsx.`,
+          `Then: npm run build in ${folder}, start npm run dev with background=true, and check the running app with check_page and its address, once plain and once with a script that uses the main controls.`,
+        ].join('\n');
+      }
       return [
         `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 (configured: theme colours and fonts go under @theme in ${cd}src/index.css; there is no tailwind.config.js), and React Router.`,
         `Structure: ${cd}src/router.tsx (every route), src/components/Layout.tsx (header, navigation, footer), src/pages/ (one component per page; Home and NotFound are starters to replace), src/data/site.ts (name, description, navigation), and add src/hooks/ and src/lib/ as needed.`,
@@ -1159,7 +1178,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
               ? `The project is set up in ${folder}, but "${broken.label}" fails; fix it first.`
               : args.starter === 'portfolio' && args.kind === 'react'
                 ? `${PORTFOLIO_NEXT}\n\n${kitApi(TSX_KIT)}`
-                : nextSteps(args.kind, folder, args.kind === 'static' ? landingPlan(name, description, args.starter, args.direction) : undefined),
+                : nextSteps(args.kind, folder, args.kind === 'static' || args.kind === 'react' ? landingPlan(name, description, args.starter, args.direction) : undefined),
             '',
             'Steps:',
             ...log,

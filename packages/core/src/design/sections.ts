@@ -6,6 +6,7 @@
  * words are a starting point to be replaced; facts only the owner knows (prices, hours, an address, quotes, figures,
  * clients) are marked data-fill and never presented as real.
  */
+import { componentName, sectionComponent } from './jsx';
 import type { Look } from './starters';
 
 /* ------------------------------------------------------------------ content */
@@ -455,7 +456,21 @@ const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').
 /** Text with *one word* set in italic. */
 const rich = (text: string) => esc(text).replace(/\*([^*]+)\*/g, '<em>$1</em>');
 /** A headline as rising lines (the kit's data-k-lines), one per "|". */
-const lines = (title: string, tag: string, cls: string) => `<${tag} class="${cls}" data-k-lines>${title.split('|').map((line) => `<span>${rich(line)}</span>`).join(' ')}</${tag}>`;
+/**
+ * How the sections are drawn: as a plain page, or as React components. In React the kit's lines and moving bands are
+ * written out as the kit would build them, since React keeps its own elements where it put them.
+ */
+let drawing: 'html' | 'react' = 'html';
+const lines = (title: string, tag: string, cls: string) =>
+  drawing === 'react'
+    ? `<${tag} class="${cls}" data-k-lines>${title.split('|').map((line, i) => `<span class="k-line"><span style="--k-delay:${i * 90}ms">${rich(line)}</span></span>`).join(' ')}</${tag}>`
+    : `<${tag} class="${cls}" data-k-lines>${title.split('|').map((line) => `<span>${rich(line)}</span>`).join(' ')}</${tag}>`;
+/** A moving band (the kit's data-k-marquee): its items, then a hidden copy of them, so the loop has no seam. */
+const marquee = (seconds: number, items: string[]) => {
+  if (drawing === 'html') return `<div data-k-marquee="${seconds}">${items.join('')}</div>`;
+  const track = items.map((item) => item.replace('class="', 'class="k-marquee-item ')).join('');
+  return `<div data-k-marquee="${seconds}" class="k-marquee" style="--k-duration:${seconds}s"><div class="k-marquee-track">${track}<span aria-hidden="true" style="display:contents">${track}</span></div></div>`;
+};
 const oneLine = (title: string) => rich(title.replace(/\|/g, ' '));
 /** Something only the owner can say: shown as written, marked so it is replaced before the site goes live. */
 const fill = (text: string, what: string) => `<span data-fill="${esc(what)}">${esc(text)}</span>`;
@@ -509,7 +524,7 @@ export const SECTIONS: Record<string, Render> = {
 
   'proof-logos': ({ copy }) =>
     copy.logos.length
-      ? `<section class="proof-logos s-tight"><div class="wrap"><p class="label">${fill('Trusted by teams at', 'names of real clients or partners, with permission')}</p><div data-k-marquee="36">${copy.logos.map((l) => `<span class="wordmark" data-fill="a real client or partner name">${esc(l)}</span>`).join('')}</div></div></section>`
+      ? `<section class="proof-logos s-tight"><div class="wrap"><p class="label">${fill('Trusted by teams at', 'names of real clients or partners, with permission')}</p>${marquee(36, copy.logos.map((l) => `<span class="wordmark" data-fill="a real client or partner name">${esc(l)}</span>`))}</div></section>`
       : '',
   'proof-stats': ({ copy }) =>
     `<section class="proof-stats s-tight"><div class="wrap"><div class="grid" style="--n:${copy.stats.length}">${copy.stats.map(([value, label]) => `<div class="stat" data-k-reveal><b>${fill(value, `a real figure: ${label.toLowerCase()}`)}</b><span>${esc(label)}</span></div>`).join('')}</div></div></section>`,
@@ -554,7 +569,7 @@ export const SECTIONS: Record<string, Render> = {
   'quote-cards': ({ copy }) =>
     `<section class="quote-cards s s-alt" id="${slug(copy.nav[2] ?? 'reviews')}"><div class="wrap">${head('', copy.rating, '', 'center')}<div class="grid" data-k-stagger="100">${copy.quotes.map(([q, n, r]) => `<figure class="card"><span class="stars" aria-hidden="true">★★★★★</span><blockquote data-fill="a real quote, with permission">“${esc(q)}”</blockquote><figcaption><span class="avatar" aria-hidden="true">${esc(n.slice(0, 1))}</span><span><b>${esc(n)}</b><br><span class="muted">${esc(r)}</span></span></figcaption></figure>`).join('')}</div></div></section>`,
   'quote-marquee': ({ copy }) =>
-    `<section class="quote-marquee s" id="${slug(copy.nav[2] ?? 'reviews')}"><div class="wrap">${head('', copy.rating, '', 'center')}</div><div data-k-marquee="60">${[...copy.quotes, ...copy.quotes].map(([q, n, r]) => `<figure class="q" data-fill="a real quote, with permission"><p>“${esc(q)}”</p><span class="small muted">${esc(n)} · ${esc(r)}</span></figure>`).join('')}</div></section>`,
+    `<section class="quote-marquee s" id="${slug(copy.nav[2] ?? 'reviews')}"><div class="wrap">${head('', copy.rating, '', 'center')}</div>${marquee(60, [...copy.quotes, ...copy.quotes].map(([q, n, r]) => `<figure class="q" data-fill="a real quote, with permission"><p>“${esc(q)}”</p><span class="small muted">${esc(n)} · ${esc(r)}</span></figure>`))}</section>`,
 
   'pricing-tiers': ({ copy }) =>
     copy.plans.length >= 3
@@ -573,7 +588,7 @@ export const SECTIONS: Record<string, Render> = {
   'cta-band': ({ copy }) =>
     `<section class="cta-band s"><div class="wrap"><div class="box" data-k-reveal><div><h2 class="h2">${esc(copy.ctaTitle)}</h2><p class="lead" style="margin-top:14px">${esc(copy.ctaText)}</p></div><a class="btn btn-ink" href="#contact">${esc(copy.ctaButton)} <i>→</i></a></div></div></section>`,
   'cta-split': ({ copy }) =>
-    `<section class="cta-split s s-alt"><div class="wrap"><div class="s-head" style="margin:0"><h2 class="h2">${esc(copy.ctaTitle)}</h2><p class="lead">${esc(copy.ctaText)}</p></div><form class="signup-form" onsubmit="event.preventDefault(); this.querySelector('.signup-note').textContent = 'Thank you. We will be in touch.';"><div class="signup"><label class="sr-only" for="cta-email">Email</label><input id="cta-email" type="email" required placeholder="Your email" autocomplete="email"><button class="btn btn-primary" type="submit">${esc(copy.ctaButton)}</button></div><p class="signup-note" aria-live="polite">No spam. Unsubscribe any time.</p></form></div></section>`,
+    `<section class="cta-split s s-alt"><div class="wrap"><div class="s-head" style="margin:0"><h2 class="h2">${esc(copy.ctaTitle)}</h2><p class="lead">${esc(copy.ctaText)}</p></div><form class="signup-form" data-k-signup="Thank you. We will be in touch."><div class="signup"><label class="sr-only" for="cta-email">Email</label><input id="cta-email" type="email" required placeholder="Your email" autocomplete="email"><button class="btn btn-primary" type="submit">${esc(copy.ctaButton)}</button></div><p class="signup-note" aria-live="polite">No spam. Unsubscribe any time.</p></form></div></section>`,
   'cta-big': ({ copy }) =>
     `<section class="cta-big s"><div class="wrap">${lines(copy.ctaTitle.replace(/\.\s*$/, '.'), 'h2', 'display')}<div class="actions"><a class="btn btn-primary" href="#contact">${esc(copy.ctaButton)} <i>→</i></a></div></div></section>`,
 
@@ -589,7 +604,7 @@ export const SECTIONS: Record<string, Render> = {
   'footer-wordmark': ({ name, copy }) =>
     `<footer class="footer footer-wordmark"><div class="wrap"><div class="row"><nav aria-label="Footer">${copy.nav.map((n) => `<a href="#${slug(n)}">${esc(n)}</a>`).join('')}</nav><a class="link-arrow" href="#top">Back to top ↑</a></div><p class="giant" aria-hidden="true" data-k-fit="1">${esc(name)}</p><div class="base"><span>© ${new Date().getFullYear()} ${esc(name)}</span><span>${fill(copy.facts[0]?.[1] ?? '', 'the real address or email')}</span></div></div></footer>`,
   'footer-newsletter': ({ name, copy }) =>
-    `<footer class="footer footer-newsletter"><div class="wrap"><div class="grid"><div><h2 class="h2">${esc(copy.ctaTitle)}</h2><p class="muted" style="margin-top:12px">${esc(copy.ctaText)}</p></div><form onsubmit="event.preventDefault(); this.querySelector('.signup-note').textContent = 'Thank you for subscribing.';"><div class="signup"><label class="sr-only" for="news-email">Email</label><input id="news-email" type="email" required placeholder="Your email" autocomplete="email"><button class="btn btn-primary" type="submit">Subscribe</button></div><p class="signup-note" aria-live="polite">A few emails a month, no more.</p></form></div><div class="base"><span>© ${new Date().getFullYear()} ${esc(name)}</span><nav aria-label="Footer" style="display:flex;gap:20px">${copy.nav.map((n) => `<a href="#${slug(n)}">${esc(n)}</a>`).join('')}</nav></div></div></footer>`,
+    `<footer class="footer footer-newsletter"><div class="wrap"><div class="grid"><div><h2 class="h2">${esc(copy.ctaTitle)}</h2><p class="muted" style="margin-top:12px">${esc(copy.ctaText)}</p></div><form data-k-signup="Thank you for subscribing."><div class="signup"><label class="sr-only" for="news-email">Email</label><input id="news-email" type="email" required placeholder="Your email" autocomplete="email"><button class="btn btn-primary" type="submit">Subscribe</button></div><p class="signup-note" aria-live="polite">A few emails a month, no more.</p></form></div><div class="base"><span>© ${new Date().getFullYear()} ${esc(name)}</span><nav aria-label="Footer" style="display:flex;gap:20px">${copy.nav.map((n) => `<a href="#${slug(n)}">${esc(n)}</a>`).join('')}</nav></div></div></footer>`,
 };
 
 function plan(p: Plan): string {
@@ -768,6 +783,7 @@ export function tokensCss(look: Look, signature?: Signature): string {
 /** The page: every section in order, the fonts, the kit and the stylesheets. */
 export function landingHtml(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look)): string {
   tone = 0;
+  drawing = 'html';
   const copy = COPY[kind] ?? LOCAL;
   const x: SectionContext = { name, description, copy, look };
   const body = sections.map((id) => SECTIONS[id]?.(x) ?? '').filter(Boolean);
@@ -797,6 +813,123 @@ export function landingHtml(kind: string, look: Look, name: string, description:
   </body>
 </html>
 `;
+}
+
+/** What each kind of section is, for the comment at the top of its component. */
+const SECTION_WORDS: Record<string, string> = {
+  nav: "The site's navigation",
+  hero: 'The hero',
+  proof: 'Proof',
+  features: 'What it offers',
+  steps: 'How it works',
+  menu: 'The menu',
+  offer: 'What is on offer',
+  services: 'The services',
+  showcase: 'A showcase',
+  gallery: 'A gallery',
+  quote: 'What people say',
+  pricing: 'Pricing',
+  faq: 'Questions',
+  cta: 'The call to action',
+  visit: 'Where to find it',
+  contact: 'The contact form',
+  footer: 'The footer',
+};
+
+/**
+ * The same designed page for a React project (Vite, React Router, Tailwind): each section its own component in
+ * src/sections/, the page's order in src/pages/Home.tsx, the nav and footer in the Layout, which switches the kit's
+ * attributes on (src/kit/attrs.js) on every route. The paths are the client's own (src/…, index.html).
+ */
+export function landingReact(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look)): Record<string, string> {
+  tone = 0;
+  drawing = 'react';
+  try {
+    const copy = COPY[kind] ?? LOCAL;
+    const x: SectionContext = { name, description, copy, look };
+    const drawn = sections.map((id) => ({ id, html: SECTIONS[id]?.(x) ?? '' })).filter((s) => s.html);
+    const files: Record<string, string> = {};
+    for (const { id, html } of drawn) {
+      files[`src/sections/${componentName(id)}.tsx`] = sectionComponent(id, html, SECTION_WORDS[id.split('-')[0]!] ?? 'A section');
+    }
+    const [nav, ...rest] = drawn;
+    const footers = rest.filter((s) => s.html.startsWith('<footer'));
+    const middle = rest.filter((s) => !s.html.startsWith('<footer'));
+    const imports = (list: { id: string }[], from: string) => list.map(({ id }) => `import { ${componentName(id)} } from '${from}/${componentName(id)}';`).join('\n');
+    files['src/pages/Home.tsx'] = `${imports(middle, '../sections')}
+
+/** The home page: its sections in order, each its own file in src/sections/. Reorder, drop or add them here. */
+export function Home() {
+  return (
+    <>
+${middle.map(({ id }) => `      <${componentName(id)} />`).join('\n')}
+    </>
+  );
+}
+`;
+    const frame = [nav, ...footers].filter((s): s is { id: string; html: string } => !!s);
+    files['src/components/Layout.tsx'] = `import { useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router';
+import { startKit } from '../kit/attrs';
+${imports(frame, '../sections')}
+
+/** The frame every page shares: the site's nav, the page, the footer. The kit switches on what each page draws. */
+export function Layout() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    startKit();
+  }, [pathname]);
+  return (
+    <>
+${nav ? `      <${componentName(nav.id)} />\n` : ''}      <main id="main">
+        <Outlet />
+      </main>
+${footers.map(({ id }) => `      <${componentName(id)} />`).join('\n')}
+    </>
+  );
+}
+`;
+    files['index.html'] = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${esc(name)}</title>
+    <meta name="description" content="${esc(description)}" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="${esc(look.fonts)}" />
+  </head>
+  <body ${signatureAttributes(signature)}>
+    <!-- This site's signature, from the attributes on <body>: ${describeSignature(signature)}. Its sections, in order: ${sections.join(', ')} (src/sections/, the order in src/pages/Home.tsx). -->
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+`;
+    files['src/index.css'] = `@import "tailwindcss";
+@import "./styles/sections.css";
+
+/* Tailwind's colours and fonts are the site's tokens below, so bg-accent, text-muted or font-heading match the sections. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-paper: var(--bg);
+  --color-ink: var(--ink);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-surface: var(--surface);
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-heading: var(--font-display), system-ui, sans-serif;
+}
+
+${tokensCss(look, signature).replace("/* This site's own styles go below. */", "/* This site's own styles go below, in @layer components { } when Tailwind classes should still win over them. */")}`;
+    return files;
+  } finally {
+    drawing = 'html';
+  }
 }
 
 /** What a request's words say the site is, most specific first. A personal site is none of these. */

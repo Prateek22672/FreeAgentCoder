@@ -123,6 +123,39 @@ describe('create_project', () => {
     expect(landingPlan('Crumb & Co', 'a bakery for sourdough')!.signature).not.toEqual(landingPlan('Crumb & Co', 'a café with pastries and coffee')!.signature);
   });
 
+  it('starts a business site in React as the same designed page, one component per section', async () => {
+    const dir = path.join(root, 'fernway');
+    await mkdir(path.join(dir, 'src'), { recursive: true });
+    const description = 'A shop of handmade ceramics and linen.';
+    const written = await writeFiles('react', dir, 'Fernway Goods', description);
+    const plan = landingPlan('Fernway Goods', description)!;
+    const components = plan.sections.map((id) => `src/sections/${id.split('-').map((p) => p[0]!.toUpperCase() + p.slice(1)).join('')}.tsx`);
+    expect(written).toEqual(expect.arrayContaining([...components, 'src/styles/sections.css', 'src/kit/attrs.js', 'src/kit/attrs.d.ts']));
+    const home = await readFile(path.join(dir, 'src', 'pages', 'Home.tsx'), 'utf8');
+    const layout = await readFile(path.join(dir, 'src', 'components', 'Layout.tsx'), 'utf8');
+    // The nav and the footer frame every page; the rest is the home page, in the plan's order.
+    expect(layout).toContain("import { startKit } from '../kit/attrs';");
+    expect(layout).toContain('startKit();');
+    const middle = plan.sections.slice(1).filter((id) => !id.startsWith('footer'));
+    expect([...home.matchAll(/^ {6}<(\w+) \/>$/gm)].map((m) => m[1])).toEqual(middle.map((id) => id.split('-').map((p) => p[0]!.toUpperCase() + p.slice(1)).join('')));
+    const index = await readFile(path.join(dir, 'index.html'), 'utf8');
+    expect(index).toContain(`data-frame="${plan.signature.frame}"`);
+    expect(index).toContain('/src/main.tsx');
+    expect(index).toMatch(/<link rel="stylesheet" href="https:\/\/(?:fonts\.googleapis\.com|api\.fontshare\.com)/);
+    const css = await readFile(path.join(dir, 'src', 'index.css'), 'utf8');
+    expect(css.startsWith('@import "tailwindcss";\n@import "./styles/sections.css";')).toBe(true);
+    expect(css).toContain('--color-accent: var(--accent);');
+    expect(css).toContain('--display-weight:');
+    const steps = nextSteps('react', 'fernway', plan);
+    expect(steps).toContain('one file each in fernway/src/sections/');
+    expect(steps).toContain('by changing the words, not the markup');
+    expect(steps).toContain('Its signature, from the attributes on <body> in fernway/index.html');
+    // A personal site keeps the plain React starter.
+    const plain = path.join(root, 'personal');
+    await mkdir(path.join(plain, 'src'), { recursive: true });
+    expect(await writeFiles('react', plain, 'Raju Sansey', 'My portfolio')).not.toContain('src/styles/sections.css');
+  });
+
   it('turns an accent round the colour wheel and keeps greys as they are', () => {
     const look = lookFor('warm-catalog');
     const turned = tokensCss(look, { frame: 'soft', words: 'italic', label: 'mono', texture: 'none', button: 'arrow', hue: 18 });
