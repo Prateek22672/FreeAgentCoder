@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
-import { PHONE_PATH, phoneFrame } from './checkPage';
+import { answerWait, PHONE_PATH, phoneFrame, WAIT_PATH } from './checkPage';
 import { injectInto } from './probeProxy';
 
 /**
@@ -90,6 +90,9 @@ export function startStaticServer(folder: string, options: { inject?: string; ea
             }
             if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(request.headers.host ?? '')) {
                 return send(403, 'This preview answers only on this computer.');
+            }
+            if (request.url?.startsWith(`${WAIT_PATH}?`)) {
+                return answerWait(request.url, response);
             }
             if (options.inject && request.url?.startsWith(`${PHONE_PATH}?`)) {
                 return send(200, phoneFrame(new URL(request.url, 'http://x').searchParams.get('path') ?? '/'), 'text/html; charset=utf-8');

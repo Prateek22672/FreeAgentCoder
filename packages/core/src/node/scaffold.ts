@@ -4,6 +4,7 @@ import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, lan
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { truncateMiddle } from '../util/text';
+import { chatCommands, chatFiles, chatNextSteps, type ChatStack } from './chatStarter';
 import { execShell, type ShellInfo } from './shell';
 
 /**
@@ -19,7 +20,7 @@ import { execShell, type ShellInfo } from './shell';
  * every reveal and nav from scratch.
  */
 
-export type ProjectKind = 'react' | 'fullstack' | 'next' | 'static';
+export type ProjectKind = 'react' | 'fullstack' | 'next' | 'static' | 'chat';
 
 interface Args {
   kind: ProjectKind;
@@ -30,9 +31,13 @@ interface Args {
   starter?: 'portfolio';
   /** The design direction's id, for the starter's look. */
   direction?: string;
+  /** chat only: the server's language. */
+  stack?: ChatStack;
 }
 
-const KINDS: ProjectKind[] = ['react', 'fullstack', 'next', 'static'];
+const KINDS: ProjectKind[] = ['react', 'fullstack', 'next', 'static', 'chat'];
+/** The shell a step list is written for when none is given (the previews of a command). */
+const DEFAULT_SHELL: ShellInfo = { kind: process.platform === 'win32' ? 'powershell' : 'bash', path: '', label: '' };
 /** Files that may already be in a folder that is "empty" for a new project. */
 const IGNORABLE = /^(?:\.git|\.gitignore|\.vscode|\.idea|\.DS_Store|Thumbs\.db|\.freeagentcoder|README\.md|LICENSE)$/i;
 const INSTALL_MS = 600_000;
@@ -724,7 +729,7 @@ export const STAGING = 'fac-new-project';
  * are in place in `dir`, so npm never finds a missing package.json and walks
  * up into another project.
  */
-export function stepsFor(kind: ProjectKind, dir: string, cwd: string, made: string): { create: Step[]; install: Step[] } {
+export function stepsFor(kind: ProjectKind, dir: string, cwd: string, made: string, chat?: { stack: ChatStack; shell: ShellInfo }): { create: Step[]; install: Step[] } {
   // npx with the scaffolder's own flags: no "--" for the shell to swallow, and no question that waits for an answer.
   const vite = (folder: string, at: string): Step => ({
     label: 'Create the Vite + React + TypeScript app',
@@ -739,6 +744,8 @@ export function stepsFor(kind: ProjectKind, dir: string, cwd: string, made: stri
   switch (kind) {
     case 'static':
       return { create: [], install: [] };
+    case 'chat':
+      return { create: [], install: chatCommands(chat?.stack ?? 'node', chat?.shell ?? DEFAULT_SHELL).setup.map((step) => ({ ...step, cwd: dir })) };
     case 'react':
       return { create: [vite(made, cwd)], install: clientInstalls(dir) };
     case 'fullstack': {
@@ -804,11 +811,13 @@ async function mergeLines(file: string, wanted: string): Promise<void> {
 }
 
 /** The checks that prove the setup builds, run before the model writes anything. */
-export function checksFor(kind: ProjectKind, dir: string): Step[] {
+export function checksFor(kind: ProjectKind, dir: string, chat?: { stack: ChatStack; shell: ShellInfo }): Step[] {
   switch (kind) {
     case 'static':
       // Nothing to build: check_page loads the page once it is written.
       return [];
+    case 'chat':
+      return [{ label: 'Tests', command: chatCommands(chat?.stack ?? 'node', chat?.shell ?? DEFAULT_SHELL).test, cwd: dir }];
     case 'react':
       return [{ label: 'Production build', command: 'npm run build', cwd: dir }];
     case 'fullstack':
@@ -843,7 +852,7 @@ export interface LandingPlan {
   signature: Signature;
 }
 
-export async function writeFiles(kind: ProjectKind, dir: string, name: string, description: string, starter?: Args['starter'], direction?: string): Promise<string[]> {
+export async function writeFiles(kind: ProjectKind, dir: string, name: string, description: string, starter?: Args['starter'], direction?: string, stack: ChatStack = 'node'): Promise<string[]> {
   const written: string[] = [];
   const put = async (relative: string, content: string) => {
     const file = path.join(dir, relative);
@@ -852,6 +861,10 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     written.push(relative.replace(/\\/g, '/'));
   };
   if (kind === 'next') return written;
+  if (kind === 'chat') {
+    for (const [relative, content] of Object.entries(chatFiles(stack, name, description, packageName(name)))) await put(relative, content);
+    return written;
+  }
   if (kind === 'static') {
     const landing = landingPlan(name, description, starter, direction);
     if (landing) {
@@ -930,9 +943,11 @@ const LANDING_WORDS = [
   'Set no font sizes for headings: each section sizes its own, and the kit makes a long headline smaller so its words never break.',
 ].join(' ');
 
-export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPlan): string {
+export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPlan, chat?: { stack: ChatStack; shell: ShellInfo }): string {
   const cd = folder === '.' ? '' : `${folder}/`;
   switch (kind) {
+    case 'chat':
+      return chatNextSteps(chat?.stack ?? 'node', folder, chat?.shell ?? DEFAULT_SHELL);
     case 'static':
       if (landing) {
         return [
@@ -1083,11 +1098,11 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
   return {
     name: 'create_project',
     description:
-      'Set up a new project from a known-good starting point, in one step: static (a plain HTML, CSS and JavaScript site with the design kit; for a business, a finished landing page built from the section library for what it is: a bakery, a clinic, a SaaS product, an agency, a shop, an event; instant, no build), react (Vite, React, TypeScript, Tailwind CSS 4, React Router, the design kit; checked to build), fullstack (that client plus an Express, zod and MongoDB API, proxied, one command to run both), next (Next.js App Router, Tailwind). Use it instead of scaffolding by hand; then write the real pages. The npm kinds take one to four minutes.',
+      'Set up a new project from a known-good starting point, in one step: static (a plain HTML, CSS and JavaScript site with the design kit; for a business, a finished landing page built from the section library for what it is: a bakery, a clinic, a SaaS product, an agency, a shop, an event; instant, no build), react (Vite, React, TypeScript, Tailwind CSS 4, React Router, the design kit; checked to build), fullstack (that client plus an Express, zod and MongoDB API, proxied, one command to run both), next (Next.js App Router, Tailwind), chat (an AI chatbot: a server that keeps the API key and streams the answers of the model, picks the current model of the provider itself and runs in demo mode until there is a key, plus a designed chat page and tests; stack python for FastAPI, node for Express). Use it instead of scaffolding by hand; then write the real pages. The npm kinds take one to four minutes.',
     parameters: {
       type: 'object',
       properties: {
-        kind: { type: 'string', enum: KINDS, description: 'static, react, fullstack or next' },
+        kind: { type: 'string', enum: KINDS, description: 'static, react, fullstack, next or chat' },
         folder: { type: 'string', description: 'New folder for the project, relative to the workspace, e.g. "gym-tracker"; "." for the workspace itself when it is empty' },
         name: { type: 'string', description: 'The name people see (page title, header), e.g. "Gym Tracker"' },
         description: { type: 'string', description: 'One sentence on what it is and who it is for ("A neighbourhood bakery with sourdough and coffee"): it picks the page a business site starts as' },
@@ -1097,27 +1112,31 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
           description: 'react only: "portfolio" starts from a finished, designed portfolio (nav with phone menu, hero, work, about, experience, contact) built from the kit; then you only fill src/data/site.ts',
         },
         direction: { type: 'string', description: `The design direction's id for the starter's look: ${Object.keys(LOOKS).join(', ')}` },
+        stack: { type: 'string', enum: ['python', 'node'], description: 'chat only: python (FastAPI) when the user asks for Python, Flask or FastAPI; otherwise node (Express)' },
       },
       required: ['kind', 'folder'],
     },
     kind: 'exec',
     normalize(args) {
       const kind = String(args.kind ?? '').toLowerCase().replace(/[^a-z]/g, '');
-      const aliases: Record<string, ProjectKind> = { vite: 'react', reactvite: 'react', mern: 'fullstack', fullstackapp: 'fullstack', nextjs: 'next', html: 'static', plain: 'static', plainhtml: 'static', statichtml: 'static', website: 'static' };
+      const aliases: Record<string, ProjectKind> = { vite: 'react', reactvite: 'react', mern: 'fullstack', fullstackapp: 'fullstack', nextjs: 'next', html: 'static', plain: 'static', plainhtml: 'static', statichtml: 'static', website: 'static', chatbot: 'chat', chatapp: 'chat', aichat: 'chat', aichatbot: 'chat', bot: 'chat' };
       const starter = /portfolio|resume|cv|personal/i.test(String(args.starter ?? '')) ? 'portfolio' : undefined;
       const wanted = String(args.direction ?? '').toLowerCase().trim();
       // The id, or the name the brief gives it ("Editorial index, light").
       const direction = DIRECTIONS.find((d) => d.id === wanted || d.name.toLowerCase() === wanted)?.id ?? (wanted || undefined);
-      return { ...args, kind: aliases[kind] ?? kind, starter, direction };
+      const stack: ChatStack = /py|flask|fastapi|django/i.test(String(args.stack ?? '')) ? 'python' : 'node';
+      return { ...args, kind: aliases[kind] ?? kind, starter, direction, stack };
     },
     label: (args) =>
       args.starter === 'portfolio' && args.kind === 'react'
         ? `Set up a designed portfolio in ${args.folder}`
-        : `Set up a ${args.kind === 'fullstack' ? 'full-stack' : args.kind === 'next' ? 'Next.js' : args.kind === 'static' ? 'plain HTML' : 'React'} project in ${args.folder}`,
+        : args.kind === 'chat'
+          ? `Set up an AI chat app (${args.stack === 'python' ? 'Python' : 'Node'}) in ${args.folder}`
+          : `Set up a ${args.kind === 'fullstack' ? 'full-stack' : args.kind === 'next' ? 'Next.js' : args.kind === 'static' ? 'plain HTML' : 'React'} project in ${args.folder}`,
     paths: (args, workspace) => [workspace.resolve(args.folder)],
     command: (args) => {
       if (!KINDS.includes(args.kind)) return 'create_project';
-      const { create, install } = stepsFor(args.kind, args.folder, '.', args.folder);
+      const { create, install } = stepsFor(args.kind, args.folder, '.', args.folder, { stack: args.stack ?? 'node', shell });
       return [...create, ...install].map((step) => step.command).join(' && ') || `create_project ${args.kind}`;
     },
     async prepare(args, ctx) {
@@ -1135,18 +1154,19 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
       const name = args.name?.trim() || path.basename(dir).replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
       const description = args.description?.trim() || `${name}.`;
       // The scaffolders refuse a folder with any file in it, so in the workspace itself they work in a new folder, moved up after.
-      const staged = inRoot && args.kind !== 'fullstack' && args.kind !== 'static';
-      const steps = stepsFor(args.kind, dir, staged ? dir : path.dirname(dir), staged ? STAGING : path.basename(dir));
+      const staged = inRoot && args.kind !== 'fullstack' && args.kind !== 'static' && args.kind !== 'chat';
+      const chat = { stack: args.stack ?? 'node', shell };
+      const steps = stepsFor(args.kind, dir, staged ? dir : path.dirname(dir), staged ? STAGING : path.basename(dir), chat);
       return {
         preview: { type: 'command', command: [...steps.create, ...steps.install].map((step) => step.command).join('\n'), output: '', exitCode: null },
         run: async (): Promise<ToolResult> => {
           const log: string[] = [];
           const written: string[] = [];
-          await fs.mkdir(args.kind === 'fullstack' || args.kind === 'static' ? dir : path.dirname(dir), { recursive: true });
+          await fs.mkdir(args.kind === 'fullstack' || args.kind === 'static' || args.kind === 'chat' ? dir : path.dirname(dir), { recursive: true });
           let failed = await runSteps(shell, steps.create, ctx, log);
           if (!failed) {
             if (staged) await unstage(dir, name);
-            await writeFiles(args.kind, dir, name, description, args.starter, args.direction).then((files) => written.push(...files));
+            await writeFiles(args.kind, dir, name, description, args.starter, args.direction, chat.stack).then((files) => written.push(...files));
             failed = await runSteps(shell, steps.install, ctx, log);
           }
           if (failed?.offline) {
@@ -1165,7 +1185,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
               display: { type: 'command', command: failed.command, output: log.join('\n').slice(-4000), exitCode: 1 },
             };
           }
-          const broken = await runSteps(shell, checksFor(args.kind, dir), ctx, log);
+          const broken = await runSteps(shell, checksFor(args.kind, dir, chat), ctx, log);
           // The starter is the editor's, written a moment ago and meant to be replaced: the model may write over it
           // without reading each file first. A real task sent five such writes in its first reply and was refused all five.
           for (const file of written) {
@@ -1178,7 +1198,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
               ? `The project is set up in ${folder}, but "${broken.label}" fails; fix it first.`
               : args.starter === 'portfolio' && args.kind === 'react'
                 ? `${PORTFOLIO_NEXT}\n\n${kitApi(TSX_KIT)}`
-                : nextSteps(args.kind, folder, args.kind === 'static' || args.kind === 'react' ? landingPlan(name, description, args.starter, args.direction) : undefined),
+                : nextSteps(args.kind, folder, args.kind === 'static' || args.kind === 'react' ? landingPlan(name, description, args.starter, args.direction) : undefined, chat),
             '',
             'Steps:',
             ...log,
@@ -1189,7 +1209,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
           return {
             content: report,
             isError: !!broken,
-            summary: broken ? `set up, ${broken.label} fails` : args.kind === 'static' ? 'set up' : 'set up, builds',
+            summary: broken ? `set up, ${broken.label} fails` : args.kind === 'static' ? 'set up' : args.kind === 'chat' ? 'set up, tests pass' : 'set up, builds',
             display: { type: 'command', command: `create_project ${args.kind} ${folder}`, output: log.join('\n').slice(-4000), exitCode: broken ? 1 : 0 },
           };
         },

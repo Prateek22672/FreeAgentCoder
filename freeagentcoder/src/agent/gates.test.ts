@@ -78,6 +78,16 @@ describe('Continue', () => {
     });
 });
 
+describe('the chat playbook', () => {
+    it('is chosen for a chatbot, whatever stack the words name', () => {
+        // The real request that spent 48 steps on a retired model and a missing key.
+        const student = 'Create a simple GenAI project called AI Student Chatbot. Build a basic chatbot using an LLM API. Use Python + Flask/FastAPI for the backend.';
+        expect(choosePlaybooks(student, 'deep', new Set()).map((p) => p.id)).toEqual(['chat']);
+        expect(choosePlaybooks('build an ai chat app for my bakery customers in react', 'deep', new Set()).map((p) => p.id)).toEqual(['chat']);
+        expect(choosePlaybooks('build a website for my shop', 'deep', new Set()).map((p) => p.id)).not.toContain('chat');
+    });
+});
+
 describe('the documents playbook', () => {
     it('is chosen for a request to make slides or a PDF', () => {
         const nepal = 'i need a small ppt for presenting this so min 10 slides, 12 slides total on Nepal floods 2026, keep images and flow charts and causes, a pdf';

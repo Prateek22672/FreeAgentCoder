@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>__NAME__</title>
+    <meta name="description" content="__DESCRIPTION__" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" />
+    <link rel="stylesheet" href="chat.css" />
+  </head>
+  <body>
+    <!-- The chat's words are here (its name, greeting, intro and the three suggestions); its personality is prompt.md. -->
+    <div class="app">
+      <header class="top">
+        <div class="bot">
+          <span class="avatar" aria-hidden="true">__INITIAL__</span>
+          <div>
+            <h1 class="name">__NAME__</h1>
+            <p class="state" id="state">Connecting…</p>
+          </div>
+        </div>
+        <button class="ghost" id="new-chat" type="button">New chat</button>
+      </header>
+
+      <main class="thread" id="thread" aria-live="polite">
+        <section class="welcome" id="welcome">
+          <span class="avatar big" aria-hidden="true">__INITIAL__</span>
+          <h2>Hi, I'm __NAME__.</h2>
+          <p>__DESCRIPTION__</p>
+          <div class="suggestions" id="suggestions">
+            <button type="button">Explain a topic in simple words</button>
+            <button type="button">Give me three tips to get started</button>
+            <button type="button">What can you help me with?</button>
+          </div>
+        </section>
+      </main>
+
+      <form class="composer" id="composer">
+        <label class="sr-only" for="message">Message</label>
+        <textarea id="message" name="message" rows="1" placeholder="Ask anything…" autocomplete="off"></textarea>
+        <button class="send" id="send" type="submit" aria-label="Send">
+          <svg class="icon-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+          <svg class="icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+        </button>
+      </form>
+      <p class="fineprint">Answers come from an AI model and can be wrong. Check what matters.</p>
+    </div>
+    <script src="chat.js" type="module"></script>
+  </body>
+</html>

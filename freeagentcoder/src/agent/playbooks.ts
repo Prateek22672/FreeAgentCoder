@@ -256,6 +256,29 @@ const FULLSTACK: Playbook = {
     ],
 };
 
+/**
+ * An AI chatbot. A real "AI Student Chatbot" build spent 48 steps and 900K tokens on a model the provider had
+ * retired ("llama3-8b-8192 has been decommissioned"), a key that was never set ("Invalid API Key") and a dozen
+ * throwaway test scripts, and asked the user to install uv first. The chat starter has none of that to get wrong.
+ */
+const CHAT: Playbook = {
+    id: 'chat',
+    name: 'AI chat app',
+    request: /\b(?:chat\s?bots?|ai\s+(?:chat|assistant|tutor|helper|companion)|chat\s+(?:app|assistant|interface|ui)|gen\s?ai\s+(?:app|project|chat\w*)|llm\s+(?:app|api|chat\w*))\b/i,
+    projectFiles: [],
+    toolchains: [],
+    guide: [
+        'Start with create_project kind chat, stack python when the user asks for Python, Flask or FastAPI and node otherwise: a server that keeps the API key and streams the answers, a chat page with Stop and New chat, tests, and a demo mode that says so until there is a key. Never build the chat by hand.',
+        "Make it the user's: its personality, audience and rules in prompt.md, its name, greeting and three suggestions in public/index.html, its colours at the top of public/chat.css.",
+        'The key goes in .env, put there by the user: never ask for it in this chat and never write one into a file. Never write a model name from memory into the code (models are retired); the server asks the provider for its current one.',
+        'Tests go in tests/ (Python) or test/ (Node) and run with the project\'s test command; write no throwaway scripts (tmp_test.py, test_groq.py).',
+        "Check it like a person: start the server with background=true, then check_page http://localhost:8000/ with a script that fills 'Message', clicks 'Send' and waits for the answer (\"Demo mode\" until there is a key).",
+    ],
+    gates: [{ id: 'test', label: 'Tests', command: 'the project\'s tests (pytest or npm test)', matches: new RegExp(String.raw`\bpytest\b|\b${PM}\s+(?:run\s+)?test\b|\bnode\s+--test\b`), required: 'always' }],
+    security: ['The API key only in .env on the server, .env in .gitignore, never in the page or in git.', 'Questions are size-limited and the conversation sent is capped.'],
+    release: ['.env.example lists every variable.', 'A health endpoint (GET /api/health).'],
+};
+
 const PYTHON_API: Playbook = {
     id: 'python-api',
     name: 'Python backend',
@@ -478,7 +501,7 @@ const GENERAL: Playbook = {
     release: ['README with setup, run and test instructions.', 'A license file.', 'Build and tests pass on a clean checkout.'],
 };
 
-export const PLAYBOOKS: Playbook[] = [FLUTTER, ML, DOTNET, FULLSTACK, PYTHON_API, NODE_API, WEB];
+export const PLAYBOOKS: Playbook[] = [FLUTTER, ML, DOTNET, CHAT, FULLSTACK, PYTHON_API, NODE_API, WEB];
 
 /** Asking for a document to be made, in any wording: "i need a ppt…", "generate a pdf…". */
 const DOCUMENT_INTENT = /\b(?:need|want|make|create|generate|build|prepare|produce|write|design|give\s+me)\b/i;
@@ -519,6 +542,10 @@ export function choosePlaybooks(prompt: string, tier: Tier, rootFiles: ReadonlyS
         return [];
     }
     let matched = PLAYBOOKS.filter((playbook) => playbook.request.test(prompt));
+    // A chatbot starts from the chat starter, whatever else the words name (FastAPI, Express, a web page).
+    if (matched.includes(CHAT)) {
+        return [CHAT];
+    }
     // ASP.NET renders its own pages; the web playbook's Vite and React advice would pull the wrong way.
     if (matched.includes(DOTNET)) {
         matched = matched.filter((playbook) => playbook !== WEB);

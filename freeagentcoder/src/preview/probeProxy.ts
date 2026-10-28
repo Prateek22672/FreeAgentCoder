@@ -1,7 +1,7 @@
 import * as http from 'node:http';
 import * as net from 'node:net';
 import type { AddressInfo } from 'node:net';
-import { PHONE_PATH, phoneFrame } from './checkPage';
+import { answerWait, PHONE_PATH, phoneFrame, WAIT_PATH } from './checkPage';
 
 /**
  * Stands in front of an app running on this computer (a Vite, Next or Express
@@ -64,6 +64,10 @@ export function startProbeProxy(target: string, inject: string, early?: string):
     };
 
     const server = http.createServer((request, response) => {
+        if (request.url?.startsWith(`${WAIT_PATH}?`)) {
+            answerWait(request.url, response);
+            return;
+        }
         if (request.url?.startsWith(`${PHONE_PATH}?`)) {
             response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
             response.end(phoneFrame(new URL(request.url, 'http://x').searchParams.get('path') ?? '/'));

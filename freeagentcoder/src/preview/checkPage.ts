@@ -120,6 +120,12 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
   let filled = null;
   const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // The check runs the page on its own clock, which races ahead whenever the page is idle, so a wait in page time
+  // alone ended before a chat's streamed answer or a slow server reply could arrive ("Demo" and nothing after it).
+  // The check's server answers /__fac_wait after that many real milliseconds, and the page's clock stands still
+  // while a request is out: each wait gives the page's timers their time and the network real time as well.
+  const pause = (ms) => fetch('/__fac_wait?ms=' + Math.round(ms), { cache: 'no-store' }).then(() => undefined, () => undefined);
+  const rest = async (ms) => { await sleep(ms); await pause(Math.min(ms, 3000)); };
   const shown = (el) => !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length));
   const css = (target) => { try { return document.querySelector(target); } catch (error) { return null; } };
   const fields = () => Array.from(document.querySelectorAll('input:not([type=hidden]),textarea,select')).filter(shown);
@@ -173,18 +179,18 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
   const before = (f) => Array.from(document.querySelectorAll('label')).filter(shown).find((label) => after(label) === f);
   const fieldName = (f) => (f.labels && f.labels[0] && f.labels[0].innerText) || (before(f) && before(f).innerText) || f.placeholder || f.getAttribute('aria-label') || f.name || f.id;
   const clickName = (c) => c.innerText || c.value || c.getAttribute('aria-label') || c.title;
+  // Counted in turns of a tenth of a second: the page's own clock stands still while a turn waits on the network.
   const wait = async (find, ms, fail) => {
-    const end = Date.now() + ms;
-    for (;;) {
+    for (let turn = 0; ; turn++) {
       const el = find();
       if (el) return el;
-      if (Date.now() > end) throw new Error(fail());
-      await sleep(100);
+      if (turn * 100 >= ms) throw new Error(fail());
+      await rest(100);
     }
   };
   const body = () => norm(document.body && document.body.innerText);
   const helpers = {
-    sleep,
+    sleep: rest,
     text: () => (document.body ? document.body.innerText : '').replace(/\n\s*\n+/g, '\n').trim().slice(0, 1800),
     url: here,
     async fill(target, value) {
@@ -210,7 +216,7 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     async click(target) {
       const el = await wait(() => clickable(target), 3000, () => 'Nothing to click called "' + target + '". Buttons and links on the page: ' + list(clickables(), clickName) + '.');
       el.click();
-      await sleep(400);
+      await rest(400);
     },
     async waitFor(text, ms) {
       const t = norm(text);
@@ -223,7 +229,7 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
       if (next.origin !== app && next.origin !== location.origin) throw new Error('goto opens addresses in this app only (' + app + '); check ' + next.href + ' with its own url.');
       history.pushState({}, '', next.pathname + next.search + next.hash);
       window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
-      await sleep(400);
+      await rest(400);
     },
     async press(key) {
       const active = document.activeElement;
@@ -231,7 +237,7 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
       let sent = true;
       for (const type of ['keydown', 'keypress', 'keyup']) sent = el.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true })) && sent;
       if (key === 'Enter' && sent && el.form) el.form.requestSubmit();
-      await sleep(400);
+      await rest(400);
     },
   };
   // What models write from Playwright habit: page.waitForSelector, page.waitForURL, page.waitForTimeout, page.type.
@@ -240,10 +246,10 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     type: helpers.fill,
     check: (target) => helpers.fill(target, true),
     selectOption: helpers.fill,
-    waitForTimeout: sleep,
+    waitForTimeout: rest,
     waitForSelector: (target, options) => wait(() => css(target) || (body().includes(norm(target)) ? document.body : null), (options && options.timeout) || 5000, () => '"' + target + '" never appeared. The page shows: ' + body().slice(0, 300)),
     waitForURL: (want, options) => wait(() => (want instanceof RegExp ? want.test(here()) : here().includes(String(want).replace(/^\*+/, '').replace(/\*+$/, ''))) ? document.body : null, (options && options.timeout) || 5000, () => 'The address never became ' + want + '; it is ' + here() + '. The page shows: ' + body().slice(0, 300)),
-    goBack: async () => { history.back(); await sleep(400); },
+    goBack: async () => { history.back(); await rest(400); },
   });
   const known = Object.keys(helpers).join(', ');
   return new Proxy(helpers, {
@@ -707,6 +713,17 @@ export const PHONE = { width: 390, height: 844 };
 
 /** Where the servers that add the probe answer with the phone frame. */
 export const PHONE_PATH = '/__fac_phone';
+/** What the check's servers answer after ?ms= real milliseconds: the page's scripts wait on it (PAGE_HELPERS). */
+export const WAIT_PATH = '/__fac_wait';
+
+/** Answers a wait request once its time has passed (at most three seconds). */
+export function answerWait(url: string, response: { writeHead(status: number, headers: Record<string, string>): unknown; end(): unknown }): void {
+    const ms = Math.min(3000, Math.max(0, Number(new URL(url, 'http://x').searchParams.get('ms')) || 0));
+    setTimeout(() => {
+        response.writeHead(204, { 'cache-control': 'no-store' });
+        response.end();
+    }, ms);
+}
 
 /** The page that holds `target` (a path on the same server) in a phone-sized frame, and carries out what its probe found. */
 export function phoneFrame(target: string): string {
