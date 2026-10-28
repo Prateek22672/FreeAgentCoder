@@ -378,6 +378,37 @@ describe('loading a real page', async () => {
     );
 
     it.skipIf(!browser)(
+        'says when rewritten markup lost its styles or a headline breaks a word, and the kit keeps the words whole',
+        async () => {
+            // A real bakery page: the hero rewritten as div.hero-copy with a poster-sized headline in half the width.
+            const site = path.join(base, 'bakery');
+            await mkdir(path.join(site, 'css'), { recursive: true });
+            await mkdir(path.join(site, 'js'), { recursive: true });
+            for (const [file, content] of Object.entries(KIT_STATIC)) {await writeFile(path.join(site, file), content);}
+            const page = (kit: boolean) =>
+                '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bakery</title><meta name="description" content="Bread"><link rel="stylesheet" href="css/kit.css">' +
+                '<style>body{margin:0;font:16px sans-serif} .wrap{width:1000px;margin:auto;display:grid;grid-template-columns:420px 1fr} .btn{padding:12px} .stat{display:grid} .display{font-size:150px;line-height:.9;margin:0;overflow-wrap:break-word}</style>' +
+                `${kit ? '<script src="js/kit.js" defer></script>' : ''}</head><body><section class="wrap"><div class="hero-copy"><h1 class="display">Sourdough, pastries &amp; coffee</h1><a class="btn btn-outline" href="#menu">Menu</a></div><div class="hero-visual">The shop</div></section>` +
+                '<div class="stat"><span class="stat-value">18</span><span class="stat-label">Hours of rising</span></div></body></html>';
+            await writeFile(path.join(site, 'plain.html'), page(false));
+            await writeFile(path.join(site, 'kit.html'), page(true));
+            const previews = new PagePreviews();
+            const plain = await previews.check(base, 'bakery/plain.html');
+            const kit = await previews.check(base, 'bakery/kit.html', undefined, "return parseFloat(getComputedStyle(document.querySelector('h1')).fontSize);");
+            previews.dispose();
+            // btn-outline beside btn and stat-value beside stat count too: variants of a class that has rules.
+            expect(plain!.layout).toContain('No stylesheet has a rule for the classes hero-copy, btn-outline, hero-visual, stat-value, stat-label (on 5 elements), so those parts show unstyled. Use the classes the stylesheets already style (a designed section keeps its own), or write rules for these.');
+            expect(plain!.layout.some((item) => /^h1\.display breaks the word "Sourdough," across two lines \(150px text in a 420px column\)/.test(item))).toBe(true);
+            // Said once: the phone run has the same classes.
+            expect(plain!.phoneLayout.join(' ')).not.toContain('No stylesheet has a rule');
+            // The kit sets the headline smaller until every word fits on its line.
+            expect(Number(kit!.scriptResult)).toBeLessThan(150);
+            expect(kit!.layout.join(' ')).not.toContain('breaks the word');
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
         'checks a running app through the proxy, layout and quality included, and the app sees its own address',
         async () => {
             const hosts: string[] = [];

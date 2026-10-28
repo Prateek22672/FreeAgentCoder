@@ -62,6 +62,54 @@
   });
   onView(headlines, (el) => el.classList.add('is-in'));
 
+  // Fit: every h1, .display and <h2 data-k-fit="3"> keeps its words whole and takes at most that many lines (4 for an
+  // h1, 3 for a .display, 1 for nowrap), getting smaller instead: down to 55% of its size for the lines, and further,
+  // to 30%, before a word is cut in two. A headline is often longer than its design: "Sourdough, pastries & coffee
+  // made by hand each morning", set as a poster title in a half-width hero, split "Sourdo|ugh" and ran eleven lines.
+  const fitting = all('h1, .display, [data-k-fit]');
+  // 'whole' when it fits, 'long' when it takes too many lines, 'cut' when a word breaks or the text runs out of its box.
+  const measureFit = (el, most) => {
+    if (el.scrollWidth > el.clientWidth + 1) return 'cut';
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    const tops = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (const word of node.textContent.matchAll(/[^\s—–-]+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        if (!rects.length) continue;
+        // A word on two lines is a word cut in half.
+        if (rects.some((r) => Math.abs(r.top - rects[0].top) > size * 0.4)) return 'cut';
+        tops.push(rects[0].top);
+      }
+    }
+    const lines = tops.sort((a, b) => a - b).filter((top, i) => i === 0 || top - tops[i - 1] > size * 0.4).length;
+    return lines <= most ? 'whole' : 'long';
+  };
+  const fit = (el) => {
+    el.style.fontSize = '';
+    if (!el.getClientRects().length) return;
+    const style = getComputedStyle(el);
+    const most = Number(el.dataset.kFit) || (style.whiteSpace === 'nowrap' ? 1 : el.matches('.display') ? 3 : 4);
+    const base = parseFloat(style.fontSize);
+    for (let size = base, state = measureFit(el, most); state !== 'whole' && size > base * (state === 'cut' ? 0.3 : 0.55); state = measureFit(el, most)) {
+      size *= 0.93;
+      el.style.fontSize = `${size.toFixed(1)}px`;
+    }
+  };
+  const fitAll = () => fitting.forEach(fit);
+  if (fitting.length) {
+    fitAll();
+    document.fonts?.ready.then(fitAll);
+    let wait;
+    addEventListener('resize', () => {
+      clearTimeout(wait);
+      wait = setTimeout(fitAll, 150);
+    });
+  }
+
   // Marquee: <div data-k-marquee="28"><span>Design</span><span>Build</span></div> runs as an endless band.
   all('[data-k-marquee]').forEach((el) => {
     const items = [...el.children];

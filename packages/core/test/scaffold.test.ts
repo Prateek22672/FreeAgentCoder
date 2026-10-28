@@ -6,6 +6,7 @@ import { FileReadTracker } from '../src/agent/state';
 import { LocalWorkspace } from '../src/node/local-workspace';
 import { checksFor, createProjectTool, folderProblem, landingPlan, nextSteps, offlineReport, packageName, runSteps, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
 import { detectShell } from '../src/node/shell';
+import { lookFor, tokensCss } from '../src/design';
 
 let root: string;
 
@@ -95,6 +96,41 @@ describe('create_project', () => {
     // A personal site, or one that says nothing of what it is for, keeps the plain starter.
     expect(landingPlan('Raju Sansey', 'My portfolio')).toBeUndefined();
     expect(landingPlan('Raju Sansey', '')).toBeUndefined();
+  });
+
+  it('gives every designed site a signature of its own, and tells the model to change words, not markup', async () => {
+    // The same bakery asked for twice came out as one page in two colours; rewritten whole, pages lost their design.
+    const prepared = await tool.prepare!(tool.normalize!({ kind: 'static', folder: 'rise', name: 'Rise Bakery', description: 'A bakery: sourdough loaves, pastries and coffee.' }) as never, ctx());
+    if ('content' in prepared) throw new Error(prepared.content);
+    const result = await prepared.run();
+    const dir = path.join(root, 'rise');
+    const plan = landingPlan('Rise Bakery', 'A bakery: sourdough loaves, pastries and coffee.')!;
+    const index = await readFile(path.join(dir, 'index.html'), 'utf8');
+    expect(index).toContain(`<body data-frame="${plan.signature.frame}" data-words="${plan.signature.words}" data-label="${plan.signature.label}" data-texture="${plan.signature.texture}" data-button="${plan.signature.button}">`);
+    expect(index).toContain('keep its tags and classes');
+    const style = await readFile(path.join(dir, 'css', 'style.css'), 'utf8');
+    // Tracking carries its unit, as a model writing letter-spacing expects.
+    expect(style).toMatch(/--display-tracking: -0\.\d+em;/);
+    expect(await readFile(path.join(dir, 'css', 'sections.css'), 'utf8')).toContain('[data-frame="arch"]');
+    expect(result.content).toContain('by changing the words, not the markup');
+    expect(result.content).toContain('Its signature, from the attributes on <body>:');
+    expect(result.content).toContain('Set no font sizes for headings');
+    // Ten bakeries: several signatures, and the accent turned round the wheel for some of them.
+    const signatures = Array.from({ length: 10 }, (_, i) => landingPlan(`Bakery ${i}`, 'a bakery')!.signature);
+    expect(new Set(signatures.map((s) => JSON.stringify(s))).size).toBeGreaterThan(7);
+    expect(signatures.some((s) => s.hue !== 0)).toBe(true);
+    // The same name with another description is another page.
+    expect(landingPlan('Crumb & Co', 'a bakery for sourdough')!.signature).not.toEqual(landingPlan('Crumb & Co', 'a café with pastries and coffee')!.signature);
+  });
+
+  it('turns an accent round the colour wheel and keeps greys as they are', () => {
+    const look = lookFor('warm-catalog');
+    const turned = tokensCss(look, { frame: 'soft', words: 'italic', label: 'mono', texture: 'none', button: 'arrow', hue: 18 });
+    const accent = /--accent: (#[0-9A-F]{6});/.exec(turned)![1]!;
+    expect(accent).not.toBe(look.accent.toUpperCase());
+    expect(tokensCss(look)).toContain(`--accent: ${look.accent};`);
+    const grey = tokensCss({ ...look, accent: '#FFFFFF' }, { frame: 'soft', words: 'italic', label: 'mono', texture: 'none', button: 'arrow', hue: 18 });
+    expect(grey).toContain('--accent: #FFFFFF;');
   });
 
   it('sets up a plain site with the kit in an instant: nothing to install, nothing to build', async () => {

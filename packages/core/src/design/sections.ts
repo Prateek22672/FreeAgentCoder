@@ -587,7 +587,7 @@ export const SECTIONS: Record<string, Render> = {
   'footer-columns': ({ name, description, copy }) =>
     `<footer class="footer footer-columns"><div class="wrap"><div class="grid"><div><b>${esc(name)}</b><p class="muted small" style="max-width:32ch">${esc(description)}</p></div>${copy.columns.map(([title, links]) => `<div><h4>${esc(title)}</h4><ul>${links.map((l) => `<li><a href="#">${esc(l)}</a></li>`).join('')}</ul></div>`).join('')}</div><div class="base"><span>© ${new Date().getFullYear()} ${esc(name)}</span><span>Privacy · Terms</span></div></div></footer>`,
   'footer-wordmark': ({ name, copy }) =>
-    `<footer class="footer footer-wordmark"><div class="wrap"><div class="row"><nav aria-label="Footer">${copy.nav.map((n) => `<a href="#${slug(n)}">${esc(n)}</a>`).join('')}</nav><a class="link-arrow" href="#top">Back to top ↑</a></div><p class="giant" aria-hidden="true">${esc(name)}</p><div class="base"><span>© ${new Date().getFullYear()} ${esc(name)}</span><span>${fill(copy.facts[0]?.[1] ?? '', 'the real address or email')}</span></div></div></footer>`,
+    `<footer class="footer footer-wordmark"><div class="wrap"><div class="row"><nav aria-label="Footer">${copy.nav.map((n) => `<a href="#${slug(n)}">${esc(n)}</a>`).join('')}</nav><a class="link-arrow" href="#top">Back to top ↑</a></div><p class="giant" aria-hidden="true" data-k-fit="1">${esc(name)}</p><div class="base"><span>© ${new Date().getFullYear()} ${esc(name)}</span><span>${fill(copy.facts[0]?.[1] ?? '', 'the real address or email')}</span></div></div></footer>`,
   'footer-newsletter': ({ name, copy }) =>
     `<footer class="footer footer-newsletter"><div class="wrap"><div class="grid"><div><h2 class="h2">${esc(copy.ctaTitle)}</h2><p class="muted" style="margin-top:12px">${esc(copy.ctaText)}</p></div><form onsubmit="event.preventDefault(); this.querySelector('.signup-note').textContent = 'Thank you for subscribing.';"><div class="signup"><label class="sr-only" for="news-email">Email</label><input id="news-email" type="email" required placeholder="Your email" autocomplete="email"><button class="btn btn-primary" type="submit">Subscribe</button></div><p class="signup-note" aria-live="polite">A few emails a month, no more.</p></form></div><div class="base"><span>© ${new Date().getFullYear()} ${esc(name)}</span><nav aria-label="Footer" style="display:flex;gap:20px">${copy.nav.map((n) => `<a href="#${slug(n)}">${esc(n)}</a>`).join('')}</nav></div></div></footer>`,
 };
@@ -638,16 +638,111 @@ export function planLanding(kind: string, seed: string): string[] {
   });
 }
 
-/** The tokens style.css starts with, from a direction's look. */
-export function tokensCss(look: Look): string {
+/**
+ * Small touches of a site's own, on top of its direction: how its photos are framed, how a headline's marked word is
+ * set, how its labels look, a texture, the arrow on its main button, and its accent turned a little round the colour
+ * wheel. Two bakeries in the same direction came out as one page in two colours; with these each has its own feel,
+ * without a second design language. Chosen by the site's name, set as attributes on <body>, styled in sections.css.
+ */
+export interface Signature {
+  frame: 'soft' | 'arch' | 'offset' | 'inset';
+  words: 'italic' | 'mark' | 'underline';
+  label: 'mono' | 'rule' | 'pill' | 'dot';
+  texture: 'none' | 'grain' | 'dots';
+  button: 'arrow' | 'circle';
+  /** Degrees the accent turns (OKLCH hue), lightness and chroma kept. */
+  hue: number;
+}
+
+const TOUCHES = {
+  frame: ['soft', 'arch', 'offset', 'inset'],
+  words: ['italic', 'mark', 'underline'],
+  label: ['mono', 'rule', 'pill', 'dot'],
+  texture: ['none', 'grain', 'dots'],
+  button: ['arrow', 'circle'],
+  hue: [0, 10, -10, 18, -18],
+} as const;
+
+export function signatureFor(seed: string, look: Look): Signature {
+  let h = hash(`signature:${seed}`);
+  const pick = <T>(choices: readonly T[]): T => {
+    const choice = choices[h % choices.length]!;
+    h = Math.imul(h ^ (h >>> 13), 2654435761) >>> 0;
+    return choice;
+  };
+  // A square-cornered direction keeps its corners: no arches, no pills.
+  const square = look.radius < 6;
+  return {
+    frame: pick(square ? TOUCHES.frame.filter((f) => f !== 'arch') : TOUCHES.frame),
+    words: pick(TOUCHES.words),
+    label: pick(square ? TOUCHES.label.filter((l) => l !== 'pill') : TOUCHES.label),
+    texture: pick(TOUCHES.texture),
+    button: pick(TOUCHES.button),
+    hue: pick(TOUCHES.hue),
+  };
+}
+
+const TOUCH_WORDS = {
+  frame: { soft: 'softly rounded photos', arch: 'arched photo frames', offset: 'photos with an accent block behind them', inset: 'photos with a fine inner border' },
+  words: { italic: 'the marked headline word in accent italics', mark: 'the marked headline word highlighted', underline: 'the marked headline word underlined in the accent' },
+  label: { mono: 'small mono labels', rule: 'labels led by a short rule', pill: 'labels in soft pills', dot: 'labels led by an accent dot' },
+  texture: { none: 'clean backgrounds', grain: 'a fine grain over the page', dots: 'a dot grid behind the hero' },
+  button: { arrow: 'an arrow on the main button', circle: 'the main button’s arrow in a circle' },
+} as const;
+
+/** The signature in words, for the page's comment and the next steps. */
+export function describeSignature(s: Signature): string {
+  return [TOUCH_WORDS.frame[s.frame], TOUCH_WORDS.words[s.words], TOUCH_WORDS.label[s.label], TOUCH_WORDS.texture[s.texture], TOUCH_WORDS.button[s.button]].join(', ');
+}
+
+/** The attributes on <body> (or the page's outer element) that switch the signature on. */
+export function signatureAttributes(s: Signature): string {
+  return `data-frame="${s.frame}" data-words="${s.words}" data-label="${s.label}" data-texture="${s.texture}" data-button="${s.button}"`;
+}
+
+/* A colour turned round the OKLCH wheel, lightness and chroma kept (chroma lowered only to stay displayable). */
+const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toSrgb = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+function turnHue(hex: string, degrees: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m || !degrees) return hex;
+  const n = parseInt(m[1]!, 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => toLinear(v / 255)) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const mm = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * mm - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * mm + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * mm - 0.808675766 * s;
+  let chroma = Math.hypot(A, B);
+  // A grey (white, black) has no hue to turn.
+  if (chroma < 0.02) return hex;
+  const hue = Math.atan2(B, A) + (degrees * Math.PI) / 180;
+  for (let tries = 0; tries < 40; tries++, chroma *= 0.96) {
+    const a = chroma * Math.cos(hue);
+    const bb = chroma * Math.sin(hue);
+    const l3 = (L + 0.3963377774 * a + 0.2158037573 * bb) ** 3;
+    const m3 = (L - 0.1055613458 * a - 0.0638541728 * bb) ** 3;
+    const s3 = (L - 0.0894841775 * a - 1.291485548 * bb) ** 3;
+    const rgb = [4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3, -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3, -0.0041960863 * l3 - 0.7034186147 * m3 + 1.707614701 * s3];
+    if (rgb.every((c) => c >= -0.0005 && c <= 1.0005)) {
+      return `#${rgb.map((c) => Math.round(Math.min(1, Math.max(0, toSrgb(Math.min(1, Math.max(0, c))))) * 255).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+    }
+  }
+  return hex;
+}
+
+/** The tokens style.css starts with, from a direction's look, with the signature's accent turn. */
+export function tokensCss(look: Look, signature?: Signature): string {
   const r = look.radius;
+  const hue = signature?.hue ?? 0;
   return `/* This site's tokens: every section reads them (sections.css), so changing them restyles the whole site. */
 :root {
   --bg: ${look.bg};
   --ink: ${look.ink};
-  --accent: ${look.accent};
+  --accent: ${turnHue(look.accent, hue)};
   --on-accent: ${look.onAccent};
-  --accent-text: ${look.accentText};
+  --accent-text: ${turnHue(look.accentText, hue)};
   --line: color-mix(in srgb, var(--ink) 11%, transparent);
   --line-strong: color-mix(in srgb, var(--ink) 26%, transparent);
   --muted: color-mix(in srgb, var(--ink) 64%, var(--bg));
@@ -660,7 +755,7 @@ export function tokensCss(look: Look): string {
   --font-body: ${look.body};
   --font-mono: ${look.mono};
   --display-weight: ${look.displayWeight};
-  --display-tracking: ${look.displayTracking};
+  --display-tracking: ${look.displayTracking}em;
   --display-case: ${look.displayCase};
   --display-scale: ${look.displayScale ?? 1};
 }
@@ -671,7 +766,7 @@ export function tokensCss(look: Look): string {
 }
 
 /** The page: every section in order, the fonts, the kit and the stylesheets. */
-export function landingHtml(kind: string, look: Look, name: string, description: string, sections: string[]): string {
+export function landingHtml(kind: string, look: Look, name: string, description: string, sections: string[], signature = signatureFor(name, look)): string {
   tone = 0;
   const copy = COPY[kind] ?? LOCAL;
   const x: SectionContext = { name, description, copy, look };
@@ -691,8 +786,8 @@ export function landingHtml(kind: string, look: Look, name: string, description:
     <link rel="stylesheet" href="css/sections.css" />
     <link rel="stylesheet" href="css/style.css" />
   </head>
-  <body>
-    <!-- The sections of this page, in order: ${sections.join(', ')}. Each is one block; replace its words, and every element marked data-fill, with the owner's own (or remove it). -->
+  <body ${signatureAttributes(signature)}>
+    <!-- The sections of this page, in order: ${sections.join(', ')}. Each is one block: replace its words, and every element marked data-fill, with the owner's own (or remove it), and keep its tags and classes, which css/sections.css styles. This site's signature, from the attributes on <body>: ${describeSignature(signature)}. -->
     ${nav}
     <main>
       ${rest.filter((s) => !s.startsWith('<footer')).join('\n      ')}

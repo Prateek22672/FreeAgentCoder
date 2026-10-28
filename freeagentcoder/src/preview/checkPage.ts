@@ -274,12 +274,81 @@ export function probeScript(script?: string, appOrigin = ''): string {
     document.documentElement.appendChild(out);
   };
   const name = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.classList.length ? '.' + el.classList[0] : '');
+  // Classes no stylesheet on the page has a rule for. A designed page rewritten with names of the model's own
+  // (div.hero-copy, .stat-value, .btn-outline, .num and .lbl) showed those parts unstyled, a clinic's figures ran into
+  // their labels ("15+Years Serving Families"), and every check passed. An element counts when none of its classes
+  // has a rule, or one is a variant of a class that has rules and has none itself (btn-outline beside btn).
+  const unstyled = () => {
+    const defined = new Set();
+    const read = (rules) => {
+      for (const rule of rules) {
+        if (rule.selectorText) for (const m of rule.selectorText.matchAll(/\\.((?:\\\\.|[\\w-])+)/g)) defined.add(m[1].replace(/\\\\/g, ''));
+        if (rule.cssRules) read(rule.cssRules);
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try { rules = sheet.cssRules; } catch (error) {
+        // A font service's sheet holds only @font-face; any other sheet that cannot be read could style anything.
+        if (/fonts\\.googleapis\\.com|api\\.fontshare\\.com|fonts\\.bunny\\.net|use\\.typekit\\.net/.test(sheet.href || '')) continue;
+        return '';
+      }
+      read(rules);
+    }
+    if (defined.size < 5) return '';
+    const hook = /^(?:js-|is-|has-|k-)|^(?:active|open|show|shown|hidden|selected|current|visible|solid|dark|light|on-dark|disabled|loading|sr-only)$/;
+    const variant = (c) => {
+      const parts = c.split('-');
+      for (let i = parts.length - 1; i > 0; i--) if (defined.has(parts.slice(0, i).join('-'))) return true;
+      return false;
+    };
+    const missing = new Set();
+    let elements = 0, seen = 0;
+    for (const el of document.querySelectorAll('body [class]')) {
+      if (++seen > 3000) break;
+      if (el.closest('svg') || !el.getClientRects().length) continue;
+      const classes = [...el.classList].filter((c) => !hook.test(c));
+      const none = classes.filter((c) => !defined.has(c));
+      const lost = none.length && none.length === classes.length ? none : none.filter(variant);
+      if (!lost.length) continue;
+      elements++;
+      lost.forEach((c) => missing.add(c));
+    }
+    return missing.size >= 2 && elements >= 3
+      ? 'No stylesheet has a rule for the classes ' + [...missing].slice(0, 8).join(', ') + ' (on ' + elements + ' elements), so those parts show unstyled. Use the classes the stylesheets already style (a designed section keeps its own), or write rules for these.'
+      : '';
+  };
   const measure = () => {
     const layout = [];
     const root = document.documentElement;
     const clipped = [root, document.body].some((el) => el && /hidden|clip/.test(getComputedStyle(el).overflowX));
     if (!clipped && root.scrollWidth > window.innerWidth + 4) {
       layout.push('The page is wider than the window (' + root.scrollWidth + 'px of content in ' + window.innerWidth + 'px), so it scrolls sideways.');
+    }
+    // Said once, at the desktop width: the classes are the same on a phone.
+    const lost = window.innerWidth > 700 ? unstyled() : '';
+    if (lost) layout.push(lost);
+    // A word cut in two at the end of a line: a headline set larger than its column broke "Sourdough," into "Sourdo"
+    // and "ugh," on a real bakery page (the browser's last resort), and nothing else said so.
+    let cutWords = 0;
+    for (const el of document.querySelectorAll('h1, h2, h3, .display')) {
+      if (cutWords >= 2) break;
+      if (el.closest('[aria-hidden="true"], .k-marquee, [data-k-marquee]') || !el.getClientRects().length) continue;
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let cut = '';
+      for (let node = walker.nextNode(); node && !cut; node = walker.nextNode()) {
+        for (const word of node.textContent.matchAll(/[^\\s\\u2014\\u2013-]+/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+          if (rects.some((r) => Math.abs(r.top - rects[0].top) > size * 0.4)) { cut = word[0]; break; }
+        }
+      }
+      if (!cut) continue;
+      cutWords++;
+      layout.push(name(el) + ' breaks the word "' + cut + '" across two lines (' + Math.round(size) + 'px text in a ' + el.clientWidth + 'px column): "' + (el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 60) + '". Shorten the heading or set it smaller.');
     }
     // A box that clips on purpose: a slider, a marquee, a masked headline line, an image frame, a pinned scene.
     const meantToClip = /scroll|carousel|slider|track|marquee|ticker|k-hs|k-frame|k-stack|k-line|k-pin|k-grain/i;
@@ -321,7 +390,7 @@ export function probeScript(script?: string, appOrigin = ''): string {
         const r = child.getBoundingClientRect();
         if (r.height && (r.top < box.top - 4 || r.bottom > box.bottom + 4)) { cut = child; break; }
       }
-      if (cut) layout.push(name(el) + ' cuts off text at its top or bottom (' + el.scrollHeight + 'px of content in ' + el.clientHeight + 'px): "' + (cut.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40) + '". Make the text smaller or the box taller.');
+      if (cut) layout.push(name(el) + ' cuts off text at its top or bottom (' + el.scrollHeight + 'px of content in ' + el.clientHeight + 'px): "' + (cut.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 40) + '". Make the text smaller or the box taller.');
     }
     // Text past the right edge of the screen (overflow hidden on the page hides it from the check above), or wider than
     // its own box and spilling over what is beside it: a heading's box is as wide as its column, so its text is measured.
