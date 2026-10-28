@@ -826,6 +826,12 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .checklist ul { margin: 0; padding: 0 12px 8px 32px; color: var(--muted); font-size: 12px; }
 .checklist li { margin: 2px 0; }
 .checks-note { margin: 0; padding: 6px 10px 8px; color: var(--muted); font-size: 11px; }
+/* A part the task carries on from: its checks so far are one quiet line, opened on a click. */
+.card.checks.interim { border-color: var(--border-soft); }
+.card.checks.interim .card-head { cursor: pointer; }
+.card.checks.interim .card-title { color: var(--muted); font-weight: 500; }
+.card.checks.interim .badge { opacity: 0.75; }
+.card.checks.interim:not(.open) > :not(.card-head) { display: none; }
 
 /* Settings tabs */
 .nav-chip .icon { flex: none; width: 16px; height: 16px; }

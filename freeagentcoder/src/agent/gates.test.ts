@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { classifyTask, isFollowUp } from './catalog';
-import { completionReview, filesNear, gateResults } from './gates';
+import { completionReview, filesNear, gateResults, projectNames } from './gates';
 import { buildBrief, choosePlaybooks, evaluateGates, playbookById, reviewMessage, runChecks } from './playbooks';
 
 let root: string;
@@ -113,6 +113,33 @@ describe('checks after the last change (a real chat edited Dart files after its 
         expect(analyze).toMatchObject({ status: 'not_run', stale: true, required: true });
         expect(reviewMessage([analyze!], 'Done!')).toContain('not run since your last change');
         expect(evaluateGates(flutter, [...runs, { command: 'flutter analyze', exitCode: 0, background: false, seq: 6 }], false, undefined, 5).find((g) => g.label.includes('analysis'))?.status).toBe('passed');
+    });
+
+    it('gives a fix in a client-and-server app the full-stack guide, even one folder down', async () => {
+        const open = await mkdtemp(path.join(tmpdir(), 'fac-zip-chore-'));
+        try {
+            for (const dir of ['packlight/client/src', 'packlight/server/src', 'node_modules/x']) {
+                await mkdir(path.join(open, dir), { recursive: true });
+            }
+            await writeFile(path.join(open, 'packlight.zip'), '');
+            const names = await projectNames(open);
+            expect(names.has('packlight/client')).toBe(true);
+            const prompt = 'In PackLight, trips I create never show up, and after signing up the dashboard says Not authenticated. Fix both.';
+            expect(choosePlaybooks(prompt, 'deep', names).map((p) => p.id)).toEqual(['fullstack', 'web']);
+            expect(choosePlaybooks(prompt, 'deep', new Set(['packlight', 'packlight.zip'])).map((p) => p.id)).toEqual(['web']);
+            expect(buildBrief(choosePlaybooks(prompt, 'deep', names), false, prompt)).toContain('"items.reduce is not a function"');
+        } finally {
+            await rm(open, { recursive: true, force: true });
+        }
+    });
+
+    it('counts a build run in a subfolder through the package manager (the PackLight report said "Not run")', () => {
+        const web = [playbookById('web')!];
+        const status = (command: string, exitCode = 0) => evaluateGates(web, [{ command, exitCode, background: false, seq: 9 }], false).find((g) => g.label === 'Production build')?.status;
+        expect(status('npm --prefix packlight/client run build')).toBe('passed');
+        expect(status('pnpm -C "my app" build', 2)).toBe('failed');
+        expect(status('yarn --cwd=client build')).toBe('passed');
+        expect(status('npm --prefix packlight/client run dev')).toBe('not_run');
     });
 
     it('a run task keeps only the compile check, errors only, and only once code changed', () => {

@@ -34,6 +34,27 @@ export async function filesNear(root: string, touched: Iterable<string>): Promis
     return names;
 }
 
+/**
+ * The names at the project root, and one folder down as "folder/name", for telling what the project is: PackLight's
+ * client/ and server/ sat inside the folder that was open, and a fix in it got the guide for a website.
+ */
+export async function projectNames(root: string): Promise<Set<string>> {
+    const names = new Set<string>();
+    const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
+    const folders = entries.filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules').slice(0, 40);
+    for (const entry of entries) {
+        names.add(entry.name);
+    }
+    await Promise.all(
+        folders.map(async (folder) => {
+            for (const name of await fs.readdir(path.join(root, folder.name)).catch(() => [] as string[])) {
+                names.add(`${folder.name}/${name}`);
+            }
+        }),
+    );
+    return names;
+}
+
 /** How each gate stands for this task, with gates that cannot apply here not required. */
 export async function gateResults(
     playbooks: Playbook[],

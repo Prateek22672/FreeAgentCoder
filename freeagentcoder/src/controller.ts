@@ -38,6 +38,7 @@ import { detectChecks, structureMap, type ProjectCheck } from './agent/projectCh
 import { detectStack } from './agent/projectSnapshot';
 import { structureBlock, TEST_PROMPT, testBrief, testPlaybook } from './agent/testing';
 import { AgentSession, type SessionLogEntry, type TurnPlan } from './agent/session';
+import { projectNames } from './agent/gates';
 import { afterTokenLimit, isLimitFailure } from './agent/recovery';
 import { PDF_READER_MODEL, PDF_READER_MODELS, planVisionRoute } from './agent/visionRoute';
 import { attachmentViews, prepareAttachments, type AttachmentReaders } from './attachments/prepare';
@@ -859,9 +860,9 @@ export class Controller implements vscode.Disposable {
                   : understood?.kind === 'run' || understood?.kind === 'setup'
                     ? [
                           playbookById('run')!,
-                          ...runChecks(choosePlaybooks(`${prompt}\n${understood.request}`, tier, new Set(await readdir(cwd).catch(() => [] as string[])))),
+                          ...runChecks(choosePlaybooks(`${prompt}\n${understood.request}`, tier, await projectNames(cwd))),
                       ]
-                    : choosePlaybooks(understood ? `${prompt}\n${understood.request}` : prompt, tier, new Set(await readdir(cwd).catch(() => [] as string[])));
+                    : choosePlaybooks(understood ? `${prompt}\n${understood.request}` : prompt, tier, await projectNames(cwd));
         const release = !test && senior && (carryChecks ? this.session.lastRelease : releaseIntent(prompt));
         const notes = route.note ? [route.note] : [];
         if (fyxHandover) {

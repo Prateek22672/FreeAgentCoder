@@ -394,6 +394,9 @@ class TurnView {
     private readonly progress: Progress = { done: 0, total: 0 };
     private footer?: HTMLElement;
     private undoButton?: HTMLButtonElement;
+    private checksCard?: HTMLElement;
+    /** It will send its own Continue: this part's end is a pause on the way, not the end of the task. */
+    private resuming = false;
 
     constructor(readonly id: string) {
         // Asking again means for later long tasks too, so it also clears "Always for long tasks".
@@ -466,16 +469,41 @@ class TurnView {
         ].join('\n');
     }
 
-    /** It will pick itself up again: a stop for limits that end by themselves reads as a pause, not a failure. */
+    /**
+     * It will pick itself up again: a stop for limits that end by themselves reads as a pause, not a failure, and a
+     * part it carries on from is a step on the way. Each of three automatic token-limit pauses in a real task ended in
+     * a full quality report, Continue, "Point out a fix" and "How did this go?", for a task still running. The word
+     * that it will go on comes before the part's end is drawn, so the end is drawn knowing it.
+     */
     waitingToResume(): void {
-        // The card that says when owns Continue now (and keeps a Continue if called off): no second button here.
-        this.footer?.querySelector('.btn.continue')?.remove();
-        const line = this.footer?.querySelector('.turn-end-line');
-        if (!this.footer?.classList.contains('bad') || !line) {
+        this.resuming = true;
+        if (this.checksCard) {
+            this.foldChecks(this.checksCard);
+        }
+        if (this.footer) {
+            this.pauseOnTheWay(this.footer);
+        }
+    }
+
+    /** The card that says when owns Continue now (and keeps a Continue if called off): no second button, rating or fix. */
+    private pauseOnTheWay(footer: HTMLElement): void {
+        footer.querySelectorAll('.btn.continue, .rate, .btn.fix').forEach((el) => el.remove());
+        const line = footer.querySelector('.turn-end-line');
+        if (!footer.classList.contains('bad') || !line) {
             return;
         }
-        this.footer.classList.replace('bad', 'warn');
+        footer.classList.replace('bad', 'warn');
         line.replaceChildren(icon('history'), h('strong', { text: 'Paused for key limits' }), ...line.querySelectorAll('.muted'));
+    }
+
+    /** The checks of a part the task carries on from: one line, opened on a click; the last part's report is the one that counts. */
+    private foldChecks(card: HTMLElement): void {
+        card.classList.add('interim');
+        const title = card.querySelector('.card-title');
+        if (title && !title.textContent?.startsWith('Quality so far')) {
+            title.textContent = title.textContent?.replace(/^Quality report/, 'Quality so far') ?? '';
+        }
+        card.querySelector('.card-head')?.addEventListener('click', () => card.classList.toggle('open'));
     }
 
     start(message: Msg<'turnStart'>): void {
@@ -771,7 +799,13 @@ class TurnView {
             return;
         }
         this.footer = this.buildFooter(message);
-        this.body.append(this.footer);
+        // The card that says when it goes on comes first (it is sent as the part ends) but reads after the part's end.
+        const resume = this.resuming ? this.body.querySelector(':scope > .card.resume') : null;
+        if (resume) {
+            resume.before(this.footer);
+        } else {
+            this.body.append(this.footer);
+        }
     }
 
     checks(message: Msg<'checks'>): void {
@@ -845,6 +879,10 @@ class TurnView {
                 text: 'Checks reflect the commands the agent actually ran. Review the checklists yourself; the agent reports what it covered above.',
             }),
         );
+        this.checksCard = card;
+        if (this.resuming) {
+            this.foldChecks(card);
+        }
         this.append(card);
     }
 
@@ -943,7 +981,7 @@ class TurnView {
         }
         if (message.reason === 'completed' || message.reason === 'max_steps' || message.reason === 'budget') {
             actions.append(
-                button('Point out a fix', 'ghost small', () => window.dispatchEvent(new CustomEvent('fac:correct')), 'target', 'Tell FreeAgentCoder exactly what is wrong. Attach a screenshot if it helps.'),
+                button('Point out a fix', 'ghost small fix', () => window.dispatchEvent(new CustomEvent('fac:correct')), 'target', 'Tell FreeAgentCoder exactly what is wrong. Attach a screenshot if it helps.'),
             );
         }
         if (actions.childElementCount) {
@@ -951,6 +989,9 @@ class TurnView {
         }
         if (message.rate) {
             footer.append(this.ratingBar());
+        }
+        if (this.resuming) {
+            this.pauseOnTheWay(footer);
         }
         return footer;
     }

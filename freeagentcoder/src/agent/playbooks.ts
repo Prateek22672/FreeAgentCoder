@@ -222,7 +222,10 @@ const FULLSTACK: Playbook = {
         'Sign-in, when the app needs accounts: passwords hashed with bcrypt, a JWT signed with JWT_SECRET from the environment and kept in an httpOnly, sameSite cookie (never localStorage), a requireAuth middleware on private routes, and on the client an auth context, a guarded route and a sign-out. Sign-up signs the new user in too (sets the cookie), and sign-up, sign-in and /me all answer { user } with the same public fields.',
         "One answer shape, written once and used everywhere: { data } for records (a list, or one record) and { user } for sign-in, with src/lib/api.ts returning exactly that data under matching types. A server that sent { trips } to a client expecting an array left the dashboard blank, then crashed on the first new trip.",
         "Forms and the API agree on every field. A date input sends \"2026-06-15\" and a number input sends text, so the server takes them as forms send them (the starter's fields.date and fields.number; never z.string().datetime() or z.number() alone), and every form shows the server's error message (api.ts throws it) beside its button, never swallowing it. A real app could not save a single trip: the form sent a date, the server wanted a date-time, and the form said nothing.",
-        'A seed script (npm run seed in server/) with a few realistic records, so every screen has something to show the first time. It ends by disconnecting, stopping any in-memory database it started (await memoryServer.stop()) and exiting with process.exit, success or failure: a seed that left mongodb-memory-server running never returned. An in-memory database lives only while the server that started it runs, so seed it from the server at startup, not from a separate script.',
+        'A seed script (npm run seed in server/) with a few realistic records, so every screen has something to show the first time. It ends by disconnecting, stopping any in-memory database it started (await memoryServer.stop()) and exiting with process.exit, success or failure: a seed that left mongodb-memory-server running never returned. The starter\'s development database keeps its data in server/.data across restarts; one made by hand with no dbPath is emptied on every restart (tsx watch restarts after each edit), so seed it from the server at startup.',
+        "An account to try it with, when the user asks for one or a check needs one: the starter's development database has demo@example.com / Demo-pass-123; otherwise sign one up through the app's own sign-up route (curl -X POST, the body as the form sends it) and give the user that email and password. Never add a route that creates users or an admin, or a password written in the code: a real task did, and the account was gone at the next restart anyway.",
+        'Servers: start the dev script once with background=true and leave it running; tsx watch and Vite reload by themselves after every edit, so a change needs no restart. Starting the same app again stops its earlier run first. Never stop a server by killing its PID, and never let a second copy take the next port (5174): its page talks to an API that may be the old one.',
+        "Fixing an app that exists: read the route and the screen that uses it together. A list that stays empty after a save, or a screen that crashes with \"trips.map is not a function\" or \"items.reduce is not a function\", is nearly always the server answering { trips: [...] } where the client reads an array (or the reverse): make every caller read what the route sends, then check_page that screen after creating an item. \"Not authenticated\" right after sign-up means sign-up did not set the cookie.",
         'Postgres (PERN) instead of MongoDB: Prisma or Drizzle with migrations committed, DATABASE_URL from the environment, and the same layout. SQLite for a local-only app.',
         "Prove each main job works the way a person does it before calling it done: npm run typecheck in server/ and npm run build in client/ pass; the root dev script runs with background=true; curl the main action with the body exactly as the form sends it and read it back; then check_page http://localhost:5173/ with a script that signs up or in and does the main action through the screens (page.fill, page.click, page.waitFor), finishing only when the new item shows. Sign-in working while the main action fails is not done.",
         'When it works, end with one offer for what comes next, such as hosted data and sign-in so it runs beyond this computer: Supabase (Postgres, sign-in and file storage, with a free plan), or Firebase, Neon (Postgres) or MongoDB Atlas. With the Supabase MCP server connected in Settings, MCP servers, the agent can see the project\'s tables and logs.',
@@ -496,6 +499,11 @@ export function releaseIntent(prompt: string): boolean {
 }
 
 /** Playbooks for a deep build or change task, or none for questions and small work. */
+/** A client/ folder beside a server/ one, at the root or one folder down ("packlight/client"); names as projectNames gives them. */
+export function fullstackOnDisk(names: ReadonlySet<string>): boolean {
+    return [...names].some((name) => /(?:^|\/)client$/.test(name) && names.has(name.replace(/client$/, 'server')));
+}
+
 export function choosePlaybooks(prompt: string, tier: Tier, rootFiles: ReadonlySet<string>): Playbook[] {
     if (tier !== 'deep') {
         return [];
@@ -514,6 +522,12 @@ export function choosePlaybooks(prompt: string, tier: Tier, rootFiles: ReadonlyS
     }
     // The full-stack guide covers its client and server; the web guide adds the client's framework detail.
     if (matched.includes(FULLSTACK)) {
+        matched = [FULLSTACK, ...matched.filter((playbook) => playbook === WEB)];
+    }
+    // An app on disk with a client and a server: fixing it needs the full-stack guide, whatever the words. "Trips I
+    // create never show up on the dashboard" in PackLight got the web guide (for "dashboard"), and no word on
+    // what the server sends against what the client reads, which was the bug.
+    if (!matched.includes(FULLSTACK) && matched.every((playbook) => playbook === WEB || playbook === NODE_API) && fullstackOnDisk(rootFiles)) {
         matched = [FULLSTACK, ...matched.filter((playbook) => playbook === WEB)];
     }
     if (!matched.length && MOBILE.test(prompt) && !OTHER_MOBILE.test(prompt)) {
@@ -587,6 +601,12 @@ export function gatesApply(playbook: Playbook, nearby: ReadonlySet<string> | und
 }
 
 /**
+ * A package manager pointed at another folder runs the same script there: `npm --prefix packlight/client run build`
+ * passed in a real task while its report still said the build was "Not run".
+ */
+const FOLDER_FLAG = /\s(?:--prefix|-C|--dir|--cwd)(?:=|\s+)(?:"[^"]*"|'[^']*'|(?:\\ |\S)+)/g;
+
+/**
  * How each gate stands. `nearby` is the names of the files beside what the
  * task changed; a playbook whose manifests are all missing there has nothing
  * to build or test, so none of its gates is required.
@@ -597,7 +617,7 @@ export function evaluateGates(playbooks: Playbook[], runs: CommandRun[], release
     const fresh = (r: CommandRun) => !lastEditSeq || r.seq === undefined || r.seq > lastEditSeq;
     return playbooks.flatMap((playbook) =>
         playbook.gates.map((gate) => {
-            const matching = [...runs].reverse().filter((r) => !r.background && gate.matches.test(r.command));
+            const matching = [...runs].reverse().filter((r) => !r.background && gate.matches.test(r.command.replace(FOLDER_FLAG, '')));
             const run = matching.find(fresh);
             return {
                 label: prefix ? `${playbook.name}: ${gate.label}` : gate.label,
