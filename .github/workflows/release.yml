@@ -1,20 +1,28 @@
 name: Release extension
 
-# Push a tag like v0.1.0 to package the extension, publish it to the
-# VS Code Marketplace and Open VSX, and attach the .vsix to a GitHub release.
+# Publishes the extension to the VS Code Marketplace, only when started by hand: Actions → Release extension →
+# Run workflow, on main. It installs, tests the engine and the extension, packages, and publishes that exact .vsix
+# with Marketplace Trusted Publishing (GitHub OIDC): no token is stored anywhere. The Marketplace policy names this
+# repository (Prateek22672/FreeAgentCoder) and this file (release.yml). Then it records the release here, tagged
+# with the version, with the .vsix attached.
+#
+# Before a run: the version in freeagentcoder/package.json is new (the Marketplace refuses one it already has), the
+# changelog has its entry, and main holds what is to be published. For a private repository, a new Marketplace
+# policy must be used within 48 hours of being created, or it expires (it can be reopened).
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: write
+  # The short-lived GitHub identity the Marketplace checks against its Trusted Publishing policy.
+  id-token: write
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    # Windows, where the extension is built and its tests are run every day; the package has no files that need
+    # Unix permissions.
+    runs-on: windows-latest
     env:
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
       OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@v4
@@ -29,26 +37,35 @@ jobs:
           npm ci
           npm ci --prefix freeagentcoder
 
-      - name: Test the engine
+      - name: Test the engine and the site
+        run: npx vitest run
+
+      - name: Test the extension
+        working-directory: freeagentcoder
         run: npx vitest run
 
       - name: Package
         working-directory: freeagentcoder
         run: npx --yes @vscode/vsce package --no-dependencies --out freeagentcoder.vsix
 
-      - name: Publish to the VS Code Marketplace
-        if: env.VSCE_PAT != ''
+      - name: Publish to the VS Code Marketplace (Trusted Publishing)
         working-directory: freeagentcoder
-        run: npx --yes @vscode/vsce publish --no-dependencies --packagePath freeagentcoder.vsix
+        run: npx --yes @vscode/vsce@latest publish --oidc --no-dependencies --packagePath freeagentcoder.vsix
 
       - name: Publish to Open VSX
         if: env.OVSX_PAT != ''
         working-directory: freeagentcoder
         run: npx --yes ovsx publish freeagentcoder.vsix
 
-      - name: Attach the .vsix to the GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Read the version
+        id: version
+        shell: bash
+        run: echo "version=$(node -p "require('./freeagentcoder/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Record the release, with the .vsix
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: FreeAgentCoder ${{ steps.version.outputs.version }}
           files: freeagentcoder/freeagentcoder.vsix
           generate_release_notes: true
