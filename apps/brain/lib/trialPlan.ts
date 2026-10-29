@@ -60,29 +60,45 @@ export function avoidBusy(order: PoolTarget[], tier: 'fast' | 'deep', busy: Read
     }
     return [...ready, ...later];
 }
-/** Keys tried per provider before moving on: keys of one provider often share a limit, so a third rarely helps. */
+/** Keys tried per provider before moving on, so a request never spends all its attempts on one provider that is out. */
 const PER_PROVIDER = 2;
+/** Keys of a task's own provider tried before it moves to another: each key is its own account, so another may answer. */
+const PER_PROVIDER_STAYING = 4;
+
+/** What "the same model" means across keys: the provider, or a custom provider by its address. */
+export const groupOf = (t: PoolTarget) => (t.provider === 'custom' ? `custom:${t.baseURL}` : t.provider);
+
+/** The provider and key that answered a task's last step (lib/trialTask.ts). */
+export interface Stay {
+    group: string;
+    keyId?: string;
+}
 
 /**
  * Keys in the order to try, for a request this size: two of each provider in
  * the tier's order (least used first), then the rest. A request never spends
  * all its attempts on one provider that is out of requests. Keys marked "use
  * first" (a generous allowance worth using up) lead, in the same way.
+ *
+ * A task that is under way stays where its last step was answered: its key
+ * first, then its provider's other keys, and only then another provider.
  */
-export function plan(targets: PoolTarget[], tier: 'fast' | 'deep', size: number): PoolTarget[] {
+export function plan(targets: PoolTarget[], tier: 'fast' | 'deep', size: number, stay?: Stay): PoolTarget[] {
     const fits = targets.filter((t) => modelFor(t, tier) && size <= Math.min(t.maxRequestTokens ?? Infinity, t.contextWindow * 0.9));
     // Each custom provider is its own group: two keys of one service share its limit, two services do not.
-    const group = (t: PoolTarget) => (t.provider === 'custom' ? `custom:${t.baseURL}` : t.provider);
+    const staying = (t: PoolTarget) => !!stay && groupOf(t) === stay.group;
     const rank = (t: PoolTarget) => {
         const at = ORDER[tier].indexOf(t.provider);
-        return (t.first ? -100 : 0) + (at < 0 ? ORDER[tier].length : at);
+        return (staying(t) ? -1_000 : 0) + (t.first ? -100 : 0) + (at < 0 ? ORDER[tier].length : at);
     };
+    const own = (t: PoolTarget) => (stay?.keyId && t.id === stay.keyId ? -1 : 0);
     const groups = new Map<string, PoolTarget[]>();
-    for (const t of [...fits].sort((a, b) => rank(a) - rank(b) || a.usedToday - b.usedToday)) {
-        const key = `${t.first ? 'first:' : ''}${group(t)}`;
+    for (const t of [...fits].sort((a, b) => rank(a) - rank(b) || own(a) - own(b) || a.usedToday - b.usedToday)) {
+        const key = `${t.first ? 'first:' : ''}${groupOf(t)}`;
         groups.set(key, [...(groups.get(key) ?? []), t]);
     }
     const byProvider = [...groups.values()];
-    return [...byProvider.flatMap((keys) => keys.slice(0, PER_PROVIDER)), ...byProvider.flatMap((keys) => keys.slice(PER_PROVIDER))];
+    const take = (keys: PoolTarget[]) => (staying(keys[0]!) ? PER_PROVIDER_STAYING : PER_PROVIDER);
+    return [...byProvider.flatMap((keys) => keys.slice(0, take(keys))), ...byProvider.flatMap((keys) => keys.slice(take(keys)))];
 }
 

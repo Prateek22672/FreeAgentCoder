@@ -2,8 +2,9 @@ import { dailyQuota, noteKeyFull, poolTargets, recordPoolCall, restPoolKey, rest
 import { logEvent } from '@/lib/events';
 import { zeroAllowance } from '@/lib/keyhealth';
 import { store } from '@/lib/kv';
-import { avoidBusy, BUSY_SECONDS, busyRef, modelsFor, plan } from '@/lib/trialPlan';
+import { avoidBusy, BUSY_SECONDS, busyRef, groupOf, modelsFor, plan } from '@/lib/trialPlan';
 import { liveTrialSettings } from '@/lib/trialCapacity';
+import { noteAttemptFailed, noteStay, readStay } from '@/lib/trialTask';
 import { addressFrom, allowance, charge, installFrom, note, noteTaskRunning, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
 
 export const runtime = 'nodejs';
@@ -94,7 +95,9 @@ export async function POST(request: Request): Promise<Response> {
     }
     const tier = body.model === 'fast' ? 'fast' : 'deep';
     const size = Math.ceil(text.length / 4);
-    const order = plan(await poolTargets(), tier, size);
+    // A task under way stays on the key and model that answered its last step, while they can answer.
+    const [targets, stay] = await Promise.all([poolTargets(), readStay(install, task, tier)]);
+    const order = plan(targets, tier, size, stay);
     if (!order.length) {
         void note('failed', install);
         // Keys exist, but the ones that take a request this size are used up or resting. Said as busy, not as
@@ -144,6 +147,7 @@ export async function POST(request: Request): Promise<Response> {
             clearTimeout(deadline);
             if (request.signal.aborted) return error('Cancelled.', 499, 'aborted');
             void recordPoolCall(target.id, false);
+            noteAttemptFailed();
             if (clock.signal.aborted) {
                 markBusy(target, model, `sent nothing in ${Math.round(Math.min(START_MS, timeLeft) / 1000)}s`);
                 last = { status: 504, text: `${model} sent nothing in time` };
@@ -160,6 +164,7 @@ export async function POST(request: Request): Promise<Response> {
             clearTimeout(deadline);
             if (retryable(upstream.status, full)) {
                 void recordPoolCall(target.id, false);
+                noteAttemptFailed();
                 if (upstream.status === 429 || /rate limit|quota/i.test(full)) {
                     // A key its provider allows 0 requests (no plan) would fail every minute; set it aside for a day.
                     const seconds = zeroAllowance(upstream.headers) ? 86_400 : restSeconds(upstream.headers.get('retry-after'), full);
@@ -181,6 +186,7 @@ export async function POST(request: Request): Promise<Response> {
                 headers: { 'content-type': 'application/json' },
             });
         }
+        void noteStay(install, task, tier, stay, { group: groupOf(target), keyId: target.id, model });
         // From the bonus, the limit headers describe what is left of it, so the extension does not set the trial aside as spent.
         const bonusRequests = allowed.fromBonus ? Math.ceil((allowed.bonusLeft ?? 0) / TOKENS_PER_REQUEST) : 0;
         return relay(upstream.body, {

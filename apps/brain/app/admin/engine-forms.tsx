@@ -401,6 +401,11 @@ export function ExtTrial({ settings, days, poolKeys, capacity }: { settings: Ext
         ['Hit their limit', day ? n(day.reachedLimit) : '0', 'People today'],
         ['Turned away', n(refused), day ? `${n(day.refusedClosed)} by the daily cap · ${n(day.finish)} finished past a limit` : ''],
         ['Last 7 days', n(week.requests), `${n(week.newInstalls)} new people`],
+        [
+            'Tasks today',
+            day ? n(day.tasks) : '0',
+            day?.tasks ? `${n(day.switchedTasks)} changed model (${Math.round((day.switchedTasks / day.tasks) * 100)}%) · ${n(day.attemptsFailed)} failed attempts` : 'Counted from this version on',
+        ],
     ];
     const limits: [keyof ExtTrialSettings, string, number, string][] = [
         ['requestsPerInstall', 'Requests per person, a day', settings.requestsPerInstall, 'A task is usually 8 to 15'],
@@ -415,7 +420,7 @@ export function ExtTrial({ settings, days, poolKeys, capacity }: { settings: Ext
     return (
         <div className="col-span-full grid gap-4">
             <p className={`rounded-lg border border-line bg-panel px-4 py-3 text-[13.5px] ${status.tone}`}>{status.text}</p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
                 {tiles.map(([title, value, hint]) => (
                     <div key={title} className="rounded-lg border border-line bg-panel p-3">
                         <div className="text-[11px] uppercase tracking-wide text-muted">{title}</div>
@@ -428,7 +433,7 @@ export function ExtTrial({ settings, days, poolKeys, capacity }: { settings: Ext
                 <table className="w-full text-[13px] tabular-nums">
                     <thead className="bg-panel text-left text-[11px] uppercase tracking-wide text-muted">
                         <tr>
-                            {['Day', 'People', 'New', 'Requests', 'Tokens', 'Hit limit', 'Turned away', 'Failed', 'Served by'].map((h) => (
+                            {['Day', 'People', 'New', 'Requests', 'Tokens', 'Tasks', 'Changed model', 'Hit limit', 'Turned away', 'Failed', 'Served by'].map((h) => (
                                 <th key={h} className="px-3 py-2">
                                     {h}
                                 </th>
@@ -443,6 +448,8 @@ export function ExtTrial({ settings, days, poolKeys, capacity }: { settings: Ext
                                 <td className="px-3 py-2">{n(d.newInstalls)}</td>
                                 <td className="px-3 py-2">{n(d.requests)}</td>
                                 <td className="px-3 py-2">{n(d.tokens)}</td>
+                                <td className="px-3 py-2">{d.tasks ? n(d.tasks) : '\u2014'}</td>
+                                <td className="px-3 py-2">{d.tasks ? `${n(d.switchedTasks)} (${Math.round((d.switchedTasks / d.tasks) * 100)}%)` : '\u2014'}</td>
                                 <td className="px-3 py-2">{n(d.reachedLimit)}</td>
                                 <td className="px-3 py-2">{n(d.refusedLimit + d.refusedClosed + d.refusedOff)}</td>
                                 <td className="px-3 py-2">{n(d.failed)}</td>
