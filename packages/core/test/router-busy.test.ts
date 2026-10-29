@@ -84,11 +84,14 @@ describe('busy models', () => {
 
     await drive(router); // busy: aside for 10 min
     now += 11 * 60_000;
+    router.newTask();
     await drive(router); // busy again: aside for 20 min
     now += 11 * 60_000;
+    router.newTask();
     await drive(router);
     expect(newest.provider.requests).toHaveLength(2);
     now += 10 * 60_000;
+    router.newTask();
     expect((await drive(router)).message.content).toBe('back');
   });
 

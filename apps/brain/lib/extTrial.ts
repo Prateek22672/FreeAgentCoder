@@ -287,6 +287,11 @@ export interface ExtTrialDay {
     bonusTokens: number;
     /** Requests served past the limits so a running task could finish. */
     finish: number;
+    /** Tasks that used the trial, those whose provider changed partway, how many changes, and attempts that failed before a key answered. */
+    tasks: number;
+    switchedTasks: number;
+    switches: number;
+    attemptsFailed: number;
     providers: Record<string, number>;
 }
 
@@ -316,6 +321,10 @@ export async function extTrialStats(days = 7): Promise<ExtTrialDay[]> {
             bonuses: counts.bonuses ?? 0,
             bonusTokens: counts.bonusTokens ?? 0,
             finish: counts.finish ?? 0,
+            tasks: counts.tasks ?? 0,
+            switchedTasks: counts.switchedTasks ?? 0,
+            switches: counts.switches ?? 0,
+            attemptsFailed: counts.attemptsFailed ?? 0,
             providers,
         });
     }

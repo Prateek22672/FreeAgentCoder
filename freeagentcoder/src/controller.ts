@@ -761,7 +761,12 @@ export class Controller implements vscode.Disposable {
         }
 
         this.turnWatch = { prompt, runs: [], edits: 0 };
-        startTrialTask(crypto.randomUUID());
+        // A task carried on after its token limit (the automatic resume, or Continue) is the same task: the free trial
+        // keeps it on the model it was on and lets it finish past the allowance, which a new id lost.
+        if (!this.resuming && typed !== CONTINUE_PROMPT) {
+            startTrialTask(crypto.randomUUID());
+            this.router.newTask();
+        }
         const fyxPicked = this.model === FYX_CHOICE;
         let fyxHandover = false;
         if (!test && !explicitCorrection && (fyxPicked || this.fyxEnabled())) {

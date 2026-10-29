@@ -22,6 +22,22 @@ const key = (id: string, provider: string, usedToday = 0, maxRequestTokens?: num
 });
 
 describe('free trial rotation', () => {
+    it('keeps a task on the key and provider that answered its last step, and tries more of that provider before another', () => {
+        const pool = [
+            ...Array.from({ length: 6 }, (_, i) => key(`gem${i}`, 'gemini', i)),
+            ...Array.from({ length: 5 }, (_, i) => key(`nv${i}`, 'nvidia', i)),
+            key('or1', 'openrouter'),
+        ];
+        // A deep task that NVIDIA's nv3 answered: nv3 again, then NVIDIA's other keys (least used first), then Gemini.
+        const ids = plan(pool, 'deep', 1_000, { group: 'nvidia', keyId: 'nv3' }).map((t) => t.id);
+        expect(ids.slice(0, 6)).toEqual(['nv3', 'nv0', 'nv1', 'nv2', 'gem0', 'gem1']);
+        // Its key is resting now (not in the pool): the same provider's other keys still come first.
+        const rested = plan(pool.filter((t) => t.id !== 'nv3'), 'deep', 1_000, { group: 'nvidia', keyId: 'nv3' }).map((t) => t.id);
+        expect(rested.slice(0, 4)).toEqual(['nv0', 'nv1', 'nv2', 'nv4']);
+        // A new task starts in the usual order, Gemini first for deep work.
+        expect(plan(pool, 'deep', 1_000)[0]!.id).toBe('gem0');
+    });
+
     it('tries two keys of each provider before more of the same, so eight tired Gemini keys cannot use up every attempt', () => {
         const pool = [
             ...Array.from({ length: 8 }, (_, i) => key(`gem${i}`, 'gemini', i)),
