@@ -175,7 +175,9 @@ language sql stable as $$
                count(*) filter (where completed and not corrected and worked) as useful,
                count(*) filter (where worked is not null) as reported
         from public.fac_task_outcomes
-        where created_at > now() - make_interval(days => p_days) and provider <> ''
+        -- A part that paused at its token limit is not a finished or failed task: the part that carries it on is.
+        -- Counted as not finished, the pauses (77% of reported stops) put every deep model at 20 to 48%.
+        where created_at > now() - make_interval(days => p_days) and provider <> '' and not coalesce(paused, false)
         group by tier, provider, model
     ), f as (
         select provider, model, count(*) filter (where good) as good, count(*) filter (where not good) as bad

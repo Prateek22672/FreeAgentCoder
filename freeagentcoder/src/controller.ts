@@ -179,6 +179,22 @@ function dailyLimitFrom(message: string): number | undefined {
     return match ? Number(match[1]) : undefined;
 }
 
+type TaskCounts = { corrected: boolean; changedCode: boolean; verified: boolean; requests: number; tokens: number };
+
+/** A task told in parts (each pause at the token limit, then its Continue) as one. */
+function joinParts(before: TaskCounts | undefined, part: TaskCounts): TaskCounts {
+    if (!before) {
+        return part;
+    }
+    return {
+        corrected: before.corrected || part.corrected,
+        changedCode: before.changedCode || part.changedCode,
+        verified: part.changedCode ? part.verified : before.verified,
+        requests: before.requests + part.requests,
+        tokens: before.tokens + part.tokens,
+    };
+}
+
 /** The extension-side brain: keys, usage, routing, attachments, memory, history, logs, and the chat session. */
 export class Controller implements vscode.Disposable {
     private readonly keys: KeyStore;
@@ -221,6 +237,8 @@ export class Controller implements vscode.Disposable {
     private carryOn = false;
     /** Continues the task started by itself since the user last wrote: after limits reset, and after a pause. */
     private selfResumes = { limits: 0, budget: 0 };
+    /** The parts so far of a task that paused at its token limit, reported once it ends. */
+    private pausedPart?: { specialist?: string; shape: TaskCounts };
     /** A Continue the task will send by itself, at a time shown in the chat. */
     private resume?: { turnId: string; at: number; timer: ReturnType<typeof setTimeout> };
     /** Set while the task sends its own Continue, so that is not taken for the user writing. */
@@ -735,6 +753,11 @@ export class Controller implements vscode.Disposable {
         if (!this.resuming) {
             this.cancelResume(false);
             this.selfResumes = { limits: 0, budget: 0 };
+        }
+        // A task left paused at its token limit and not carried on stopped there.
+        if (this.pausedPart && !this.resuming && typed !== CONTINUE_PROMPT) {
+            this.telemetry.taskFinished('failed', 'token-limit', this.pausedPart.specialist, this.pausedPart.shape);
+            this.pausedPart = undefined;
         }
 
         this.turnWatch = { prompt, runs: [], edits: 0 };
@@ -2214,19 +2237,28 @@ export class Controller implements vscode.Disposable {
         });
         this.turnRequests = 0;
         this.dailyWarned.clear();
-        this.telemetry.taskFinished(
-            end.reason === 'completed' ? 'done' : end.reason === 'aborted' ? 'stopped' : 'failed',
-            end.reason === 'max_steps' ? 'max-steps' : end.reason === 'budget' ? 'token-limit' : (this.lastFailure ?? 'unknown'),
-            this.lastSpecialist,
-            {
-                // A correction means the previous answer was not right: counted against accuracy.
-                corrected: !!watched.correction,
-                changedCode: watched.edits > 0,
-                verified: !!watched.okAfterEdit,
-                requests: turnRequests,
-                tokens: end.tokens,
-            },
-        );
+        const shape = {
+            // A correction means the previous answer was not right: counted against accuracy.
+            corrected: !!watched.correction,
+            changedCode: watched.edits > 0,
+            verified: !!watched.okAfterEdit,
+            requests: turnRequests,
+            tokens: end.tokens,
+        };
+        const whole = joinParts(this.pausedPart?.shape, shape);
+        if (end.reason === 'budget') {
+            // Paused at its token limit: counted with the part that carries it on. Each pause was a failed task, so one
+            // finished in three parts counted as two failures and one success, and token-limit led the reasons to stop.
+            this.pausedPart = { specialist: this.lastSpecialist, shape: whole };
+        } else {
+            this.pausedPart = undefined;
+            this.telemetry.taskFinished(
+                end.reason === 'completed' ? 'done' : end.reason === 'aborted' ? 'stopped' : 'failed',
+                end.reason === 'max_steps' ? 'max-steps' : (this.lastFailure ?? 'unknown'),
+                this.lastSpecialist,
+                whole,
+            );
+        }
         this.lastFailure = undefined;
         void vscode.commands.executeCommand('setContext', 'freeagentcoder.hasRunTask', true);
         const candidate = this.learning;
