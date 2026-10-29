@@ -6,7 +6,7 @@ import { listPool, type PoolKeyView } from './keypool';
 /** What the pool's keys can answer in a day, planned with this week's request size. */
 export function capacityOf(pool: PoolKeyView[], days: ExtTrialDay[]): TrialCapacity {
     const { tokensPerRequest, requestsPerPerson } = trialAverages(days.slice(0, 7));
-    const keys = pool.map((k) => ({ provider: k.provider, enabled: k.enabled, unusable: k.health?.state === 'invalid', full: k.full, limits: k.health?.limits }));
+    const keys = pool.map((k) => ({ provider: k.provider, enabled: k.enabled, unusable: k.health?.state === 'invalid', full: k.full, best: k.best, limits: k.health?.limits }));
     return { ...planCapacity(keys, tokensPerRequest), requestsPerPerson };
 }
 

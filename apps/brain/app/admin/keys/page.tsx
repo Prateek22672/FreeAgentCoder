@@ -22,8 +22,8 @@ const name = (provider: string) => PROVIDER_NAMES[provider] ?? providerLabel(pro
 const millions = (tokens: number) => (tokens >= 1e9 ? `${(tokens / 1e9).toFixed(1)}B` : tokens >= 1e6 ? `${Math.round(tokens / 1e6)}M` : `${Math.round(tokens / 1e3)}K`);
 const SOURCE: Record<ProviderCapacity['source'], string> = {
     published: 'its published limit',
-    measured: 'what its keys answered the day they ran out',
-    cautious: 'a cautious figure, until a key runs out and shows its own',
+    reported: 'what Google\u2019s users report for free keys (it publishes no figure now)',
+    measured: 'the most its keys have answered in a day so far (a floor: no published limit)',
 };
 
 /** The day's requests and tokens the free keys can answer, by provider, and how many people that serves. */

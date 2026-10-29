@@ -9,45 +9,56 @@ const { dailyQuota, restSeconds } = await import('../lib/keypool');
 const key = (provider: string, more: Partial<CapacityKey> = {}): CapacityKey => ({ provider, enabled: true, unusable: false, ...more });
 
 describe('what the keys can answer in a day', () => {
-    it('adds up each account’s own allowance, and leaves out keys that cannot answer, paid keys and photo keys', () => {
+    it('plans with published figures, what Google’s users report, and what the keys did, never a guess', () => {
         const capacity = planCapacity(
             [
                 key('gemini'),
                 key('gemini'),
-                key('nvidia'),
+                // Two NVIDIA keys have answered on their best days; a third has had nothing asked of it.
+                key('nvidia', { best: 155 }),
                 key('nvidia', { full: 320 }),
+                key('nvidia'),
                 key('groq'),
                 key('openrouter'),
                 key('openrouter', { limits: ['Free models: 1,000 requests a day (credits bought)'] }),
                 key('gemini', { unusable: true }),
                 key('nvidia', { enabled: false }),
                 key('openai'),
+                key('mistral'),
                 key('pexels'),
             ],
             18_000,
         );
         const by = Object.fromEntries(capacity.providers.map((p) => [p.provider, p]));
-        expect(by.gemini).toMatchObject({ keys: 2, perKey: 250, requests: 500, source: 'cautious' });
-        // One key measured on the day it ran out, one planned: half measured reads as measured.
-        expect(by.nvidia).toMatchObject({ keys: 2, requests: 820, source: 'measured' });
+        // Google publishes none now: the 20 a day its free keys are reported to get.
+        expect(by.gemini).toMatchObject({ keys: 2, perKey: 20, requests: 40, source: 'reported' });
+        // NVIDIA publishes only a minute limit: its best days (155, 320), and the unasked key the lowest of those.
+        expect(by.nvidia).toMatchObject({ keys: 3, requests: 155 + 320 + 155, source: 'measured' });
         // Groq runs out of its 200,000 tokens a day long before its 1,000 requests at 18K a request.
         expect(by.groq).toMatchObject({ perKey: 11, requests: 11, source: 'published' });
         expect(by.openrouter!.requests).toBe(1_050);
-        expect(by.openai).toBeUndefined();
-        expect(by.pexels).toBeUndefined();
-        expect(capacity.requests).toBe(500 + 820 + 11 + 1_050);
+        for (const left of ['openai', 'mistral', 'pexels']) expect(by[left]).toBeUndefined();
+        expect(capacity.requests).toBe(40 + 630 + 11 + 1_050);
         expect(capacity.cap).toBe(Math.floor(capacity.requests * 0.7));
         expect(capacity.tokens).toBe(capacity.requests * 18_000);
         // Biggest first.
         expect(capacity.providers[0]!.provider).toBe('openrouter');
     });
 
+    it('lets what a key really answered replace a published figure that is lower, and counts nothing for a provider it has seen nothing from', () => {
+        // A Gemini key that has answered 60 in a day is not planned at 20.
+        expect(planCapacity([key('gemini', { best: 60 })]).providers[0]).toMatchObject({ requests: 60, source: 'measured' });
+        // NVIDIA with nothing answered yet, and a custom provider with nothing: nothing is promised.
+        expect(planCapacity([key('nvidia'), key('custom')]).requests).toBe(0);
+    });
+
     it('counts nothing for a key whose provider allows it no requests', () => {
-        expect(planCapacity([key('mistral', { limits: ['0 of 0 req a minute left'] }), key('nvidia')]).providers.map((p) => p.provider)).toEqual(['nvidia']);
+        expect(planCapacity([key('mistral', { limits: ['0 of 0 req a minute left'] }), key('nvidia', { best: 100 })]).providers.map((p) => p.provider)).toEqual(['nvidia']);
+        expect(planCapacity([key('nvidia', { best: 100, limits: ['0 of 0 req a minute left'] })]).requests).toBe(0);
     });
 
     it('ignores a measured day too small to be a key’s allowance', () => {
-        expect(planCapacity([key('gemini', { full: 3 })]).providers[0]).toMatchObject({ perKey: 250, source: 'cautious' });
+        expect(planCapacity([key('gemini', { best: 3 })]).providers[0]).toMatchObject({ perKey: 20, source: 'reported' });
     });
 
     it('takes the request size and use per person from the week, with defaults for a quiet pool', () => {
@@ -95,14 +106,14 @@ describe('a quiet day shares what others are not using', () => {
 
 describe('the day’s table', () => {
     it('splits what the keys can answer into what the trial keeps, what is used and left, and what is held back', () => {
-        const capacity = planCapacity([key('nvidia'), key('nvidia'), key('gemini'), key('openrouter')], 20_000);
-        // nvidia 1,000, gemini 250, openrouter 50: 1,300 requests, of which a cap of 650 keeps half.
-        const plan = dayPlan(capacity, 650, { nvidia: 300, gemini: 20 });
+        const capacity = planCapacity([key('nvidia', { best: 500 }), key('nvidia', { best: 500 }), key('gemini'), key('openrouter')], 20_000);
+        // nvidia 1,000, gemini 20, openrouter 50: 1,070 requests, of which a cap of 535 keeps half.
+        const plan = dayPlan(capacity, 535, { nvidia: 300, gemini: 5 });
         const by = Object.fromEntries(plan.rows.map((r) => [r.provider, r]));
         expect(by.nvidia).toMatchObject({ requests: 1_000, tokens: 20_000_000, kept: 500, used: 300, left: 200, heldBack: 500 });
-        expect(by.gemini).toMatchObject({ kept: 125, used: 20, left: 105, heldBack: 125 });
-        expect(plan.total).toMatchObject({ keys: 4, requests: 1_300, kept: 650, used: 320, left: 330, heldBack: 650 });
+        expect(by.gemini).toMatchObject({ requests: 20, kept: 10, used: 5, left: 5, heldBack: 10 });
+        expect(plan.total).toMatchObject({ keys: 4, requests: 1_070, kept: 535, used: 305, left: 230, heldBack: 535 });
         // A cap above what the keys can answer keeps all of it and holds nothing back.
-        expect(dayPlan(capacity, 99_999, {}).total).toMatchObject({ kept: 1_300, heldBack: 0, left: 1_300 });
+        expect(dayPlan(capacity, 99_999, {}).total).toMatchObject({ kept: 1_070, heldBack: 0, left: 1_070 });
     });
 });
