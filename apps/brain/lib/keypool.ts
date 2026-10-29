@@ -53,6 +53,8 @@ export interface PoolKeyView {
     custom?: CustomProvider;
     /** What it answered on the last day it ran out (in the last two weeks): its own day's allowance. */
     full?: number;
+    /** The most it answered on any one day in the last two weeks: a floor under its real allowance. */
+    best?: number;
 }
 
 const POOL = 'pb:keypool';
@@ -215,8 +217,25 @@ export async function removePoolKey(id: string): Promise<void> {
     await writePool(renumbered((await readPool()).filter((k) => k.id !== id)));
 }
 
+/** The most each key answered on any one of the last `days` days, from the daily counts every answer is added to. */
+async function bestDays(days: number): Promise<Record<string, number>> {
+    const best: Record<string, number> = {};
+    const all = await Promise.all(
+        Array.from({ length: days }, (_, i) => store.counts(`pb:keyuse:${new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10)}`).catch(() => ({}) as Record<string, number>)),
+    );
+    for (const counts of all) {
+        for (const [field, value] of Object.entries(counts)) {
+            if (!field.endsWith(':ok')) continue;
+            const id = field.slice(0, -3);
+            best[id] = Math.max(best[id] ?? 0, value);
+        }
+    }
+    return best;
+}
+
 export async function listPool(): Promise<PoolKeyView[]> {
     const [pool, counts] = await Promise.all([readPool(), store.counts(`pb:keyuse:${today()}`)]);
+    const best = await bestDays(14);
     const [benched, resting, full] = await Promise.all([
         store.getMany(pool.map((k) => `pb:keybench:${k.id}`)),
         store.getMany(pool.map((k) => `pb:keyrest:${k.id}`)),
@@ -236,6 +255,7 @@ export async function listPool(): Promise<PoolKeyView[]> {
         published: PUBLISHED_LIMITS[k.provider],
         custom: k.custom,
         full: Number(full[i]) || undefined,
+        best: best[k.id] || undefined,
     }));
 }
 

@@ -4,10 +4,13 @@
  * that stops working lowers them.
  *
  * Every key here is its own account, so each brings its own allowance and
- * they add up. A provider that publishes a daily figure is planned with it;
- * one that limits only by the minute (NVIDIA) or no longer publishes
- * (Gemini) is planned with a cautious figure, until a key runs out for the day
- * and shows what it really answers.
+ * they add up. No figure is a guess. A provider that publishes a daily limit
+ * is planned with it (Groq, OpenRouter); Google no longer does, so Gemini is
+ * planned with the 20 a day its free keys are reported to get; NVIDIA
+ * publishes only a minute limit, so it is planned with what its keys have
+ * answered on their best day. Whatever a key has really answered on a day
+ * (the day it ran out, or its best day so far) replaces a figure that is
+ * lower, so the plan can only be corrected upwards by what the keys did.
  */
 
 export interface CapacityKey {
@@ -17,6 +20,8 @@ export interface CapacityKey {
     unusable: boolean;
     /** What it answered on the last day it ran out, when it has. */
     full?: number;
+    /** The most it has answered on any one day in the last two weeks: a floor, since demand may not have reached its limit. */
+    best?: number;
     /** What its provider said about it, e.g. "Free models: 1,000 requests a day (credits bought)". */
     limits?: string[];
 }
@@ -25,8 +30,8 @@ export interface ProviderCapacity {
     provider: string;
     keys: number;
     perKey: number;
-    /** Where the per-key figure comes from. */
-    source: 'published' | 'measured' | 'cautious';
+    /** Where the per-key figure comes from: the provider's published limit, what its users report (Google no longer publishes), or what the keys did. */
+    source: 'published' | 'reported' | 'measured';
     requests: number;
 }
 
@@ -51,20 +56,20 @@ export const CAP_SHARE = 0.7;
 export const TOKENS_PER_REQUEST = 18_000;
 
 /**
- * Requests one free key answers in a day. Groq's is the smaller of its
- * requests and its tokens a day; OpenRouter's grows once the account has
- * bought $10 of credits. Paid providers are left out: they never run out, but
- * every request costs money.
+ * Requests one free key answers in a day, where a figure exists. Groq's is the
+ * smaller of its requests and its tokens a day; OpenRouter's grows once the
+ * account has bought $10 of credits. Gemini's 20 is what Google's own forum
+ * reports for free Flash keys since December 2025 (it publishes no figure
+ * now); the keys here stop at 10 to 14 answers. NVIDIA and a custom provider
+ * have none: only what their keys did counts. Paid providers are left out:
+ * they never run out, but every request costs money.
  */
-const PER_KEY: Record<string, { requests: number; tokens?: number; source: ProviderCapacity['source'] }> = {
-    gemini: { requests: 250, source: 'cautious' },
+const PER_KEY: Record<string, { requests?: number; tokens?: number; source: ProviderCapacity['source'] }> = {
+    gemini: { requests: 20, source: 'reported' },
     groq: { requests: 1_000, tokens: 200_000, source: 'published' },
     openrouter: { requests: 50, source: 'published' },
-    // About 40 requests a minute per model, with no daily figure: a share that leaves the minute limit room.
-    nvidia: { requests: 500, source: 'cautious' },
-    // About one request a second on the free Experiment plan.
-    cerebras: { requests: 200, source: 'cautious' },
-    custom: { requests: 300, source: 'cautious' },
+    nvidia: { source: 'measured' },
+    custom: { source: 'measured' },
 };
 
 /** Its provider's own figures say it may make no requests at all ("0 of 0 req a minute left": a Mistral workspace with no plan). */
@@ -72,7 +77,7 @@ export const noAllowance = (limits?: string[]) => !!limits?.some((line) => /^0 o
 
 const credited = (limits?: string[]) => !!limits?.some((line) => /1,000 requests a day \(credits bought\)/.test(line));
 
-/** A measured figure under this is a key shared with other work that day, not its allowance. */
+/** A measured day under this is a key shared with other work that day, not its allowance. */
 const MEASURED_FLOOR = 5;
 
 export function planCapacity(keys: CapacityKey[], tokensPerRequest = TOKENS_PER_REQUEST): Capacity {
@@ -85,22 +90,28 @@ export function planCapacity(keys: CapacityKey[], tokensPerRequest = TOKENS_PER_
     const providers: ProviderCapacity[] = [];
     for (const [provider, group] of groups) {
         const figure = PER_KEY[provider]!;
+        const daily = (k: CapacityKey) => {
+            const base = provider === 'openrouter' && credited(k.limits) ? 1_000 : (figure.requests ?? 0);
+            return figure.tokens ? Math.min(base, Math.floor(figure.tokens / size)) : base;
+        };
+        const did = (k: CapacityKey) => Math.max(k.full ?? 0, k.best ?? 0);
+        const seen = group.map(did).filter((v) => v >= MEASURED_FLOOR);
+        // A key nothing has been asked of yet is planned with the lowest its provider's other keys have shown, never more.
+        const lowest = seen.length ? Math.min(...seen) : 0;
         let requests = 0;
         let measured = 0;
         for (const k of group) {
-            if (k.full && k.full >= MEASURED_FLOOR) {
-                requests += k.full;
-                measured++;
-                continue;
-            }
-            const daily = provider === 'openrouter' && credited(k.limits) ? 1_000 : figure.requests;
-            requests += figure.tokens ? Math.min(daily, Math.floor(figure.tokens / size)) : daily;
+            const base = daily(k);
+            const shown = did(k) >= MEASURED_FLOOR ? did(k) : 0;
+            const value = Math.max(base, shown || (base ? 0 : lowest));
+            requests += value;
+            if (value > base || !base) measured++;
         }
         providers.push({
             provider,
             keys: group.length,
             perKey: Math.round(requests / group.length),
-            source: measured * 2 >= group.length ? 'measured' : figure.source,
+            source: !figure.requests && !figure.tokens ? 'measured' : measured * 2 >= group.length ? 'measured' : figure.source,
             requests,
         });
     }
