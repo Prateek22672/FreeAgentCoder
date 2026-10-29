@@ -194,7 +194,7 @@ export const FREE_API_KEYS: Article = {
         ul([
             'Start with Gemini: it handles the largest amount of code at once.',
             'Add Groq for speed on small tasks.',
-            'Add NVIDIA and OpenRouter for extra headroom, and Cohere as a last backup. Mistral is optional: its free plan works only after a phone check.',
+            'Add NVIDIA and OpenRouter for extra headroom, and Cohere as a last backup. Mistral is not free for the API: its free plan works only in its own console, so a key needs billing.',
             'In FreeAgentCoder, work moves between your keys automatically when one hits its limit.',
         ]),
         h2('Keep them safe'),
@@ -230,7 +230,7 @@ export const FOR_STUDENTS: Article = {
     ],
     faq: [
         { q: 'Is it free for students?', a: 'It is free for everyone. There is no student plan because there is no paid plan.' },
-        { q: 'Do I need a credit card?', a: 'No. Gemini and Groq give free keys without a card, and so do NVIDIA, OpenRouter and Cohere. Mistral needs no card either, but its free plan works only after a phone check.' },
+        { q: 'Do I need a credit card?', a: 'No. Gemini and Groq give free keys without a card, and so do NVIDIA, OpenRouter and Cohere. Mistral does not: its free plan works only in its own console, so a key needs billing.' },
         { q: 'Does it work on a school laptop?', a: 'It runs wherever VS Code runs. The models run in the cloud through your free keys, so it does not need a powerful computer.' },
     ],
 };

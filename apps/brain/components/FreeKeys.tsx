@@ -13,7 +13,7 @@ const FREE = [
 ];
 
 const NOT_FREE = [
-    { name: 'Mistral', note: 'gets 0 requests until you turn on its free plan with a phone check' },
+    { name: 'Mistral', note: 'not free for the API: its free plan works only in its own console, so a key here needs billing (pay per token)' },
     { name: 'Cerebras', note: 'needs a card' },
     { name: 'OpenAI', note: 'paid only' },
     { name: 'Anthropic (Claude)', note: 'paid only' },

@@ -152,7 +152,7 @@ export function insights(input: InsightInput): Insight[] {
             id: 'no-plan',
             severity: 'act',
             title: `${noPlan.length === 1 ? 'A key has' : `${noPlan.length} keys have`} no plan, so ${noPlan.length === 1 ? 'it gets' : 'they get'} 0 requests`,
-            detail: `${noPlan.map((k) => `${k.label} (${name(k.provider)})`).join(', ')}. For Mistral, turn on the free Experiment plan once (a phone check) at console.mistral.ai → Billing, then press Test; until then the trial sets ${noPlan.length === 1 ? 'it' : 'them'} aside.`,
+            detail: `${noPlan.map((k) => `${k.label} (${name(k.provider)})`).join(', ')}. A Mistral key needs billing (its free plan works only in its own console): remove it, or switch it to pay-as-you-go; until then the trial sets ${noPlan.length === 1 ? 'it' : 'them'} aside.`,
             action: keysPage,
             links: noPlan.some((k) => k.provider === 'mistral') ? [{ label: 'Open the Mistral console', href: 'https://console.mistral.ai/' }] : undefined,
         });

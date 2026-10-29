@@ -5,7 +5,7 @@
  *
  * Every key here is its own account, so each brings its own allowance and
  * they add up. A provider that publishes a daily figure is planned with it;
- * one that limits only by the minute (NVIDIA, Mistral) or no longer publishes
+ * one that limits only by the minute (NVIDIA) or no longer publishes
  * (Gemini) is planned with a cautious figure, until a key runs out for the day
  * and shows what it really answers.
  */
@@ -63,7 +63,6 @@ const PER_KEY: Record<string, { requests: number; tokens?: number; source: Provi
     // About 40 requests a minute per model, with no daily figure: a share that leaves the minute limit room.
     nvidia: { requests: 500, source: 'cautious' },
     // About one request a second on the free Experiment plan.
-    mistral: { requests: 500, source: 'cautious' },
     cerebras: { requests: 200, source: 'cautious' },
     custom: { requests: 300, source: 'cautious' },
 };

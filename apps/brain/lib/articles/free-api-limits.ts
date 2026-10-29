@@ -44,7 +44,7 @@ export const FREE_API_LIMITS: Article = {
             [
                 ['Google Gemini', 'Yes', 'No', 'Gemini 3.8 Flash', '1,048,576', 'Not published', 'Yes'],
                 ['Groq', 'Yes', 'No', 'openai/gpt-oss-120b', '131,072', '1,000', 'Yes, one model'],
-                ['Mistral', 'Only after a phone check', 'No', 'Not published', 'Not published', 'About 1 a second', 'Not published'],
+                ['Mistral', 'Not for the API (console only)', 'Yes, to use a key', 'Not published', 'Not published', 'Not published', 'Not published'],
                 ['OpenRouter', 'Yes', 'No', 'Varies by model', 'Varies', '50, or 1,000', 'Varies'],
                 ['Cohere', 'Trial key', 'No', 'Command A+', '128,000', '1,000 a month', 'Yes'],
                 ['SambaNova', 'Yes', 'No', 'DeepSeek-V3.2', 'Not published', '20', 'Not published'],
@@ -122,10 +122,10 @@ export const FREE_API_LIMITS: Article = {
             'Check the live pages: [Cohere rate limits](https://docs.cohere.com/docs/rate-limits) and [pricing](https://cohere.com/pricing). [Get a free Cohere key](/go/cohere).',
         ]),
 
-        h2('Mistral — free only after a phone check'),
+        h2('Mistral — the free plan is for its console, not the API'),
         ul([
-            'There is no card to add, but a key gets 0 requests until you turn on the free "Experiment" plan with a phone check (in the console, under Billing). Many people see "rate limited" on every request and assume it is paid.',
-            'Once on, it allows about 1 request a second, and Mistral may use free-plan requests to train its models, so keep it for spare capacity, not private code.',
+            'The free plan of Mistral works only inside its own web console. A key used from another app or editor gets 0 requests until the workspace is switched to pay-as-you-go, so many people see "rate limited" on every request.',
+            'On pay-as-you-go you are charged per token, so treat it as a paid provider, not a free one.',
             'The limits exist but are only shown in your account, under API › Limits. Mistral counts tokens per minute and requests per second rather than requests per day.',
             'Whether free-tier data trains their models is not stated in writing; their plan table lists an opt-out for paid plans and leaves the free column blank.',
             'Check the live page: [Mistral usage limits](https://docs.mistral.ai/admin/billing-usage/usage-limits). [Get a Mistral key](/go/mistral).',
@@ -168,7 +168,7 @@ export const FREE_API_LIMITS: Article = {
         },
         {
             q: 'Do any of these need a credit card?',
-            a: 'Gemini, Groq, OpenRouter, Cohere and SambaNova do not. Mistral needs no card but asks for a phone check before its free plan works. Cerebras, DeepSeek and Together AI do. For Z.ai and NVIDIA it is not published.',
+            a: 'Gemini, Groq, OpenRouter, Cohere and SambaNova do not. The Mistral API needs billing: its free plan works only in its own console. Cerebras, DeepSeek and Together AI do. For Z.ai and NVIDIA it is not published.',
         },
         {
             q: 'Will my code be used to train their models?',
