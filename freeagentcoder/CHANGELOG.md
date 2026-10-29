@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.7 — in progress
+## 0.6.7 — 2026-10-29
 
 ### Added
 
