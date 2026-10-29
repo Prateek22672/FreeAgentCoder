@@ -141,6 +141,10 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .welcome h1 { margin: 8px 0 0; font-size: 17px; font-weight: 600; }
 .welcome h1.welcome-brand { display: inline-flex; align-items: center; gap: 9px; margin: 4px 0 2px; font-size: 21px; letter-spacing: -0.01em; }
 .welcome-brand .icon { flex: none; width: 21px; height: 21px; color: var(--accent); }
+.welcome-brand .working-mark { width: 21px; height: 21px; }
+/* On the home screen the mark moves once, a little after the panel opens, then rests. */
+.welcome-mark svg, .welcome-mark path { animation-iteration-count: 1; animation-delay: 0.25s; animation-duration: 1.4s; }
+.welcome-mark.still svg, .welcome-mark.still path { animation: none; }
 .welcome-sub { max-width: 300px; margin: 0 0 12px; color: var(--muted); }
 .welcome .card.setup { width: 100%; margin-bottom: 4px; text-align: left; }
 .welcome .card.setup p { margin: 0; }
@@ -157,7 +161,38 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
     text-align: left;
     cursor: pointer;
 }
-.suggestion:hover { border-color: var(--focus); background: var(--surface-3); }
+.suggestion:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border-soft)); background: var(--surface-3); }
+/*
+ * The signature: the mark's two brackets as a frame. What is in hand, the box being typed in or the suggestion under
+ * the pointer, gets the mark's top-left and bottom-right corners in the accent, easing in from inside.
+ */
+.suggestion, .composer { position: relative; }
+.suggestion::before, .suggestion::after, .composer::before, .composer::after {
+    content: '';
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border: 0 solid var(--accent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.suggestion::before, .composer::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: inherit; transform: translate(3px, 3px); }
+.suggestion::after, .composer::after { right: -1px; bottom: -1px; border-right-width: 2px; border-bottom-width: 2px; border-bottom-right-radius: inherit; transform: translate(-3px, -3px); }
+.suggestion:hover::before, .suggestion:hover::after, .suggestion:focus-visible::before, .suggestion:focus-visible::after,
+.composer:focus-within::before, .composer:focus-within::after { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .suggestion::before, .suggestion::after, .composer::before, .composer::after { transition: none; } }
+/* The mark's centre square leads each heading of the home screen. */
+.recent-head > span:first-child::before, .suggestions-head::before {
+    content: '';
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-right: 8px;
+    border-radius: 1px;
+    background: var(--accent);
+    vertical-align: 1px;
+}
 .suggestion .icon { color: var(--accent); }
 .welcome-status { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--muted); font-size: 12px; }
 /* The last few chats: quiet rows, one click to reopen. */
@@ -662,7 +697,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .composer-wrap { padding: 8px 10px; border-top: 1px solid var(--border-soft); }
 .composer-shell { position: relative; }
 .composer { z-index: 1; position: relative; border: 1px solid var(--vscode-input-border, var(--border)); border-radius: 10px; background: var(--vscode-input-background); }
-.composer:focus-within { border-color: var(--focus); }
+.composer:focus-within { border-color: color-mix(in srgb, var(--accent) 45%, var(--vscode-input-border, var(--border))); }
 .composer-input {
     display: block;
     width: 100%;

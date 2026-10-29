@@ -13,11 +13,12 @@ import { PromptRail } from './promptRail';
 import { freeKeysCard, SettingsPanel, setupGuide } from './settings';
 import { filterCommands, SLASH_COMMANDS, slashAt, type SlashCommand, type SlashId } from './slashCommands';
 import { Transcript } from './transcript';
+import { workingMark } from './working';
 
 const MODES: Record<PermissionMode, { label: string; icon: IconName; description: string }> = {
     ask: { label: 'Manual', icon: 'shield', description: 'Ask before edits, commands and web requests' },
     'auto-edit': { label: 'Auto-edit', icon: 'pencil', description: 'Edit files freely; ask before commands' },
-    auto: { label: 'Auto', icon: 'bolt', description: 'Edit and run commands; ask only for risky ones' },
+    auto: { label: 'Full auto', icon: 'bolt', description: 'Edit and run commands; ask only for risky ones' },
 };
 
 const SUGGESTIONS = [
@@ -258,6 +259,22 @@ function bonusChip(): HTMLElement | null {
     return h('div', { class: 'bonus-row' }, chip);
 }
 
+/**
+ * The mark on the home screen, in its three pieces: its brackets ease apart and fit back once when the panel opens,
+ * the movement the status line makes while a task works. Only the first time: the home screen is drawn again as
+ * settings arrive, and a mark that moved each time would fidget.
+ */
+let markShown = false;
+function welcomeMark(): HTMLElement {
+    const mark = workingMark();
+    mark.classList.add('welcome-mark');
+    if (markShown) {
+        mark.classList.add('still');
+    }
+    markShown = true;
+    return mark;
+}
+
 function renderWelcome(): void {
     const needsKey = settings !== undefined && settings.usableKeys === 0;
     // A task left paused is a chat to go back to: it leads the recent chats, above what to start next.
@@ -267,7 +284,7 @@ function renderWelcome(): void {
     fill(
         welcome,
         // The mark beside the name, one line: the way the brand is written, not a logo above a heading.
-        h('h1', { class: 'welcome-brand' }, icon('mark'), h('span', { text: 'FreeAgentCoder' })),
+        h('h1', { class: 'welcome-brand' }, welcomeMark(), h('span', { text: 'FreeAgentCoder' })),
         h('p', { class: 'welcome-sub', text: 'Plans, writes, runs and verifies code in your project using free AI models.' }),
         crocsLine(),
         bonusChip(),
@@ -443,7 +460,7 @@ function renderComposer(): void {
     modeButton.replaceChildren(icon(mode.icon), h('span', { text: mode.label }), icon('chevronDown', 'caret'));
     modeButton.title = `Permissions — ${mode.description}`;
     const model = settings?.model ?? 'auto';
-    modelButton.replaceChildren(icon(model === 'auto' ? 'spark' : model === 'fyx' ? 'bolt' : 'layers'), h('span', { text: model === 'auto' ? 'Auto' : modelName(model) }), icon('chevronDown', 'caret'));
+    modelButton.replaceChildren(icon(model === 'auto' ? 'spark' : model === 'fyx' ? 'bolt' : 'layers'), h('span', { text: model === 'auto' ? 'Best model' : modelName(model) }), icon('chevronDown', 'caret'));
     modelButton.title = model === 'auto' ? 'Smart routing: fast models for quick tasks, strong models for builds' : `Model: ${model}`;
     sendButton.replaceChildren(icon(running ? 'stop' : 'send'));
     sendButton.title = running ? 'Stop (Esc)' : 'Send (Enter)';
@@ -863,7 +880,7 @@ modelButton.addEventListener('click', () => {
         send({ type: 'setModel', model });
     };
     const items: MenuItem[] = [
-        { kind: 'item', label: 'Auto', description: 'Fast models for quick tasks, strongest for builds', icon: 'spark', selected: current === 'auto', run: () => setModel('auto') },
+        { kind: 'item', label: 'Best model', description: 'Fast models for quick tasks, strongest for builds', icon: 'spark', selected: current === 'auto', run: () => setModel('auto') },
         {
             kind: 'item',
             label: 'Fyx · 0 tokens',

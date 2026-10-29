@@ -1875,7 +1875,7 @@ export class SettingsPanel {
         const modes: [PermissionMode, IconName, string, string][] = [
             ['ask', 'shield', 'Manual', 'Reads files freely. Asks before every file change, command and web request.'],
             ['auto-edit', 'pencil', 'Auto-edit', 'Changes files automatically. Still asks before running commands or fetching web pages.'],
-            ['auto', 'bolt', 'Auto', 'Changes files and runs commands automatically. Always asks before risky commands (deleting files, git push, deploys, system-wide installs) and anything outside this folder.'],
+            ['auto', 'bolt', 'Full auto', 'Changes files and runs commands automatically. Always asks before risky commands (deleting files, git push, deploys, system-wide installs) and anything outside this folder.'],
         ];
         this.sections.permissions.content.replaceChildren(
             ...modes.map(([mode, iconName, title, description]) => radioCard(data.mode === mode, iconName, title, description, () => send({ type: 'setMode', mode }))),
