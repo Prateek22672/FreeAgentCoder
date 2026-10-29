@@ -31,12 +31,18 @@ const PROVIDER_GROUPS: { label: string; providers: Record<string, string> }[] = 
         label: 'AI models (free tiers)',
         providers: { gemini: 'Google Gemini', groq: 'Groq', nvidia: 'NVIDIA', openrouter: 'OpenRouter' },
     },
-    { label: 'AI models (optional)', providers: { mistral: 'Mistral (free only after a phone check)' } },
+    { label: 'AI models (billing needed)', providers: { mistral: 'Mistral (needs billing)' } },
     { label: 'AI models (paid)', providers: { openai: 'OpenAI', anthropic: 'Anthropic', cerebras: 'Cerebras (trial needs a card)' } },
     { label: 'Any other AI provider', providers: { custom: 'OpenAI-compatible (any provider)…' } },
     { label: 'Stock photos (for decks and documents)', providers: { pexels: 'Pexels', pixabay: 'Pixabay', unsplash: 'Unsplash' } },
 ];
 const PHOTO_PROVIDERS = new Set(['pexels', 'pixabay', 'unsplash']);
+
+/** The name a key gets when the label is left empty, as the server will give it: "Gemini 25" for the 25th Gemini key. */
+function nextLabel(provider: string, keys: { provider: string }[]): string {
+    const shown = PROVIDER_GROUPS.flatMap((g) => Object.entries(g.providers)).find(([id]) => id === provider)?.[1] ?? provider;
+    return `${shown.replace(/\s*\(.*\)$/, '')} ${keys.filter((k) => k.provider === provider).length + 1}`;
+}
 
 const HEALTH_TONE = { ok: 'text-ok', limited: 'text-warn', invalid: 'text-bad', error: 'text-warn' } as const;
 const HEALTH_WORD = { ok: 'Working', limited: 'Rate limited', invalid: 'Invalid key', error: 'Could not check' } as const;
@@ -209,7 +215,7 @@ export function KeyPool({ keys, providers, needStore }: { keys: PoolKeyView[]; p
                 </div>
                 <div>
                     <span className={label}>Label</span>
-                    <input name="label" placeholder={provider === 'custom' ? 'Bonus month' : PHOTO_PROVIDERS.has(provider) ? 'Main Pexels' : 'Main Gemini'} maxLength={40} className={`${field} mt-1`} />
+                    <input name="label" placeholder={provider === 'custom' ? 'Bonus month' : `Automatic: ${nextLabel(provider, keys)}`} maxLength={40} className={`${field} mt-1`} />
                 </div>
                 <div>
                     <span className={label}>API key</span>
