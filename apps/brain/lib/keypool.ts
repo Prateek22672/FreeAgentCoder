@@ -138,8 +138,31 @@ export async function addPoolKey(provider: string, label: string, key: string, c
     } catch (error) {
         return { error: (error as Error).message };
     }
-    await writePool(pool);
+    await writePool(renumbered(pool));
     return { ok: true };
+}
+
+/**
+ * Every key named by its provider and the order it was added, "Google Gemini 1", "Google Gemini 2", "Groq 1": the
+ * names typed over time (g1, G17, Main Gemini) said nothing and repeated. A custom provider keeps its own name.
+ */
+export function renumbered<T extends { provider: string; label: string; addedAt: number }>(pool: T[]): T[] {
+    const counts = new Map<string, number>();
+    const byAge = [...pool].sort((a, b) => a.addedAt - b.addedAt);
+    const named = new Map<T, string>();
+    for (const k of byAge) {
+        if (k.provider === 'custom') continue;
+        const base = (PRESETS[k.provider]?.label ?? k.provider.charAt(0).toUpperCase() + k.provider.slice(1)).replace(/\s*\(.*\)$/, '');
+        const n = (counts.get(k.provider) ?? 0) + 1;
+        counts.set(k.provider, n);
+        named.set(k, `${base} ${n}`);
+    }
+    return pool.map((k) => (named.has(k) ? { ...k, label: named.get(k)! } : k));
+}
+
+/** Gives every key its numbered name (also done whenever a key is added or removed). */
+export async function renumberPool(): Promise<void> {
+    await writePool(renumbered(await readPool()));
 }
 
 /**
@@ -189,7 +212,7 @@ export async function setPoolKeyEnabled(id: string, enabled: boolean): Promise<v
 }
 
 export async function removePoolKey(id: string): Promise<void> {
-    await writePool((await readPool()).filter((k) => k.id !== id));
+    await writePool(renumbered((await readPool()).filter((k) => k.id !== id)));
 }
 
 export async function listPool(): Promise<PoolKeyView[]> {

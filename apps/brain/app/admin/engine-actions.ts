@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { isSignedIn } from '@/lib/admin';
-import { addPoolKey, checkPoolKeys, listPool, removePoolKey, setPoolKeyEnabled } from '@/lib/keypool';
+import { addPoolKey, checkPoolKeys, listPool, removePoolKey, renumberPool, setPoolKeyEnabled } from '@/lib/keypool';
 import { SPECIALIST_INFO, writeSpecialists, type SpecialistSetting } from '@/lib/specialists';
 import { writeExtTrialSettings } from '@/lib/extTrial';
 
@@ -34,6 +34,12 @@ export async function checkKeysAction(form: FormData): Promise<void> {
     // Test sends one real request per key, to prove it answers and to read its limits; Validate only asks
     // whether the provider accepts the key (free: no tokens and no request against the allowance).
     await checkPoolKeys(id ? [id] : (await listPool()).map((k) => k.id), 0, form.get('mode') !== 'validate');
+    revalidatePath('/admin', 'layout');
+}
+
+export async function renumberKeysAction(): Promise<void> {
+    if (!(await isSignedIn())) return;
+    await renumberPool();
     revalidatePath('/admin', 'layout');
 }
 
