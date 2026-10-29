@@ -1,9 +1,9 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { Fragment, useActionState, useState } from 'react';
 import type { PoolKeyView } from '@/lib/keypool';
 import type { SpecialistId, SpecialistSetting } from '@/lib/specialists';
-import { addKeyAction, checkKeysAction, removeKeyAction, saveExtTrialAction, saveSpecialistsAction, toggleKeyAction, type FormState } from './engine-actions';
+import { addKeyAction, checkKeysAction, removeKeyAction, renumberKeysAction, saveExtTrialAction, saveSpecialistsAction, toggleKeyAction, type FormState } from './engine-actions';
 import type { ExtTrialDay, ExtTrialSettings } from '@/lib/extTrial';
 import { CAP_SHARE, type TrialCapacity } from '@/lib/capacity';
 
@@ -51,6 +51,20 @@ export function KeyPool({ keys, providers, needStore }: { keys: PoolKeyView[]; p
     const [state, action, pending] = useActionState<FormState | undefined, FormData>(addKeyAction, undefined);
     const [provider, setProvider] = useState('gemini');
     const offered = new Set(providers);
+    // One block per provider: the providers answering most of the trial first, photo keys last.
+    const ORDER = ['gemini', 'nvidia', 'openrouter', 'groq', 'custom', 'mistral', 'cerebras', 'openai', 'anthropic'];
+    const groupOf = (k: PoolKeyView) => (k.provider === 'custom' ? `custom:${k.custom?.name ?? k.label}` : k.provider);
+    const shownName = (id: string) =>
+        PROVIDER_GROUPS.flatMap((g) => Object.entries(g.providers))
+            .find(([key]) => key === id)?.[1]
+            ?.replace(/\s*\(.*\)$/, '') ?? id;
+    const rank = (id: string) => (PHOTO_PROVIDERS.has(id) ? 100 : ORDER.indexOf(id) < 0 ? 50 : ORDER.indexOf(id));
+    const groups = [...new Set(keys.map(groupOf))]
+        .map((id) => {
+            const list = keys.filter((k) => groupOf(k) === id).sort((a, b) => a.addedAt - b.addedAt);
+            return { id, provider: list[0]!.provider, name: id.startsWith('custom:') ? id.slice(7) : shownName(id), keys: list };
+        })
+        .sort((a, b) => rank(a.provider) - rank(b.provider));
     return (
         <div className="col-span-full grid gap-4">
             <p className="rounded-lg border border-warn/30 bg-warn/10 px-4 py-3 text-[13px] leading-relaxed text-warn">
@@ -83,10 +97,24 @@ export function KeyPool({ keys, providers, needStore }: { keys: PoolKeyView[]; p
                             </tr>
                         </thead>
                         <tbody>
-                            {keys.map((k) => (
+                            {groups.map((g) => {
+                                const ready = g.keys.filter((k) => k.enabled && !k.benched && !k.resting && k.health?.state !== 'invalid').length;
+                                const ok = g.keys.reduce((s, k) => s + k.today.ok, 0);
+                                const failed = g.keys.reduce((s, k) => s + k.today.failed, 0);
+                                return (
+                                    <Fragment key={g.id}>
+                                        <tr className="border-t border-line-strong bg-panel/60">
+                                            <td colSpan={6} className="px-3 py-2">
+                                                <span className="font-semibold text-fg">{g.name}</span>
+                                                <span className="ml-2 text-[12px] text-muted">
+                                                    {g.keys.length} {g.keys.length === 1 ? 'key' : 'keys'} · {ready} ready · {ok} ok, {failed} failed today
+                                                </span>
+                                            </td>
+                                        </tr>
+                            {g.keys.map((k) => (
                                 <tr key={k.id} className="border-t border-line">
                                     <td className="px-3 py-2">
-                                        <span className="text-fg">{k.label}</span> <span className="text-faint">· {k.custom?.name ?? k.provider} · …{k.last4}</span>
+                                        <span className="text-fg">{k.label}</span> <span className="text-faint">· …{k.last4}</span>
                                         {k.custom && (
                                             <span className="block text-[11.5px] text-faint" title={k.custom.baseURL}>
                                                 {k.custom.fast === k.custom.deep ? k.custom.fast : `${k.custom.fast} / ${k.custom.deep}`} · {Math.round(k.custom.contextWindow / 1024)}K
@@ -177,9 +205,21 @@ export function KeyPool({ keys, providers, needStore }: { keys: PoolKeyView[]; p
                                     </td>
                                 </tr>
                             ))}
+                                    </Fragment>
+                                );
+                            })}
                         </tbody>
                     </table>
                     <div className="flex justify-end gap-2 border-t border-line px-3 py-2">
+                        <form action={renumberKeysAction}>
+                            <button
+                                type="submit"
+                                title="Names every key by its provider and the order it was added. Also done whenever a key is added or removed."
+                                className="rounded-md border border-line px-3 py-1 text-[12px] text-muted hover:text-fg"
+                            >
+                                Number the names
+                            </button>
+                        </form>
                         <form action={checkKeysAction}>
                             <input type="hidden" name="mode" value="validate" />
                             <button type="submit" className="rounded-md border border-line px-3 py-1 text-[12px] text-muted hover:text-fg">
@@ -214,8 +254,12 @@ export function KeyPool({ keys, providers, needStore }: { keys: PoolKeyView[]; p
                     </select>
                 </div>
                 <div>
-                    <span className={label}>Label</span>
-                    <input name="label" placeholder={provider === 'custom' ? 'Bonus month' : `Automatic: ${nextLabel(provider, keys)}`} maxLength={40} className={`${field} mt-1`} />
+                    <span className={label}>Name</span>
+                    {provider === 'custom' ? (
+                        <input name="label" placeholder="Bonus month" maxLength={40} className={`${field} mt-1`} />
+                    ) : (
+                        <div className={`${field} mt-1 flex items-center text-muted`}>{nextLabel(provider, keys)} (automatic)</div>
+                    )}
                 </div>
                 <div>
                     <span className={label}>API key</span>
