@@ -57,7 +57,7 @@ export const FREE_KEYS: { name: string; note: string }[] = [
 ];
 
 export const NOT_FREE_KEYS: { name: string; note: string }[] = [
-    { name: 'Mistral', note: 'gets 0 requests until you turn on its free plan with a phone check, then about 1 a second' },
+    { name: 'Mistral', note: 'its free plan works only in its own console; a key here needs billing (pay per token)' },
     { name: 'Cerebras', note: 'needs a card' },
     { name: 'OpenAI', note: 'paid only' },
     { name: 'Anthropic (Claude)', note: 'paid only' },
