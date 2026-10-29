@@ -40,7 +40,7 @@ export function zeroAllowance(headers: Headers): boolean {
 }
 
 const NO_PLAN: Record<string, string> = {
-    mistral: 'Mistral allows this key 0 requests: its workspace has no plan. Turn on the free Experiment plan once (a phone check) at console.mistral.ai → Billing, then press Test.',
+    mistral: 'Mistral allows this key 0 requests: its API needs billing (the free plan works only in its own console). Remove the key, or switch the workspace to pay-as-you-go and press Test.',
 };
 
 /**
@@ -55,7 +55,7 @@ export const PUBLISHED_LIMITS: Record<string, string> = {
     groq: 'Free tier: 1,000 requests a day, 30 a minute, 200,000 tokens a day',
     openrouter: 'Free models: 20 a minute; 50 a day, or 1,000 a day after $10 of credits',
     nvidia: 'Free developer key: about 40 requests a minute per model, no daily figure published (NVIDIA calls it a trial service)',
-    mistral: 'Free only on the Experiment plan: turn it on once with a phone check (console.mistral.ai → Billing). Without it a key gets 0 requests. About 1 request a second, and Mistral may use free-plan requests to train its models',
+    mistral: 'Paid: the API needs billing (pay per token); the free plan works only in its own console, so a free key gets 0 requests',
     cerebras: 'Paid: the $5 trial needs a card and expires after 30 days',
     openai: 'Paid: set by your account\'s usage tier',
     anthropic: 'Paid: set by your account\'s usage tier',

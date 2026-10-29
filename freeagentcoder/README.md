@@ -234,7 +234,7 @@ If you're looking at **GitHub Copilot**, **Cursor**, **Windsurf**, **Cline**, **
 | Google Gemini | Free tier | 1M-token context; daily request quota |
 | Groq | Free tier | Very fast; small per-minute token limit |
 | NVIDIA | Free developer key | Nemotron models for complex work; about 40 requests a minute; key starts nvapi- |
-| Mistral | Optional | Not a free tier for most: its "Experiment" plan works only after a phone check, allows about 1 request a second and may use your requests for training; otherwise paid |
+| Mistral | Needs billing | Not free for the API: its free plan only works inside Mistral's own web console, so using a key here is paid per token (pay-as-you-go) |
 | OpenRouter | Free models | 50 requests a day, or 1,000 after a one-time $10 top-up |
 | Cohere | Optional | 1,000 calls a month; personal, non-commercial use only |
 | OpenAI | Paid | Bring your own key |

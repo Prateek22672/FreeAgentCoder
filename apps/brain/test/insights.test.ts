@@ -105,14 +105,14 @@ describe('admin insights', () => {
 });
 
 describe('keys with no plan', () => {
-    it('asks to turn on the plan, not to replace the key', async () => {
+    it('says a Mistral key needs billing, and is not read as a bad key', async () => {
         const { zeroAllowance } = await import('../lib/keyhealth');
         // What a Mistral workspace with no plan answers: a limit of zero, not a limit used up.
         expect(zeroAllowance(new Headers({ 'x-ratelimit-limit-req-minute': '0', 'x-ratelimit-remaining-req-minute': '0' }))).toBe(true);
         expect(zeroAllowance(new Headers({ 'x-ratelimit-limit-req-minute': '60', 'x-ratelimit-remaining-req-minute': '0' }))).toBe(false);
         const pool = [...base().pool, key('mistral', { label: 'm1', state: 'invalid', noPlan: true })];
         const out = insights(base({ pool }));
-        expect(out.find((x) => x.id === 'no-plan')?.detail).toContain('Experiment plan');
+        expect(out.find((x) => x.id === 'no-plan')?.detail).toContain('needs billing');
         expect(out.map((x) => x.id)).not.toContain('invalid');
     });
 });
