@@ -134,7 +134,7 @@ export async function addPoolKey(provider: string, label: string, key: string, c
     const clean = key.trim();
     if (!/^[\x21-\x7e]{16,256}$/.test(clean)) return { error: 'That does not look like an API key. Paste the whole key.' };
     const pool = await readPool();
-    if (pool.length >= 50) return { error: 'The pool holds up to 50 keys.' };
+    if (pool.length >= 120) return { error: 'The pool holds up to 120 keys.' };
     const last4 = clean.slice(-4);
     if (pool.some((k) => k.provider === provider && k.last4 === last4)) return { error: 'That key looks like one already in the pool.' };
     if (settingsNeedStore) return { error: NO_STORE_MESSAGE };

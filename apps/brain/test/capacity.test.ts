@@ -42,6 +42,10 @@ describe('what the keys can answer in a day', () => {
         expect(capacity.providers[0]!.provider).toBe('openrouter');
     });
 
+    it('counts nothing for a key whose provider allows it no requests', () => {
+        expect(planCapacity([key('mistral', { limits: ['0 of 0 req a minute left'] }), key('nvidia')]).providers.map((p) => p.provider)).toEqual(['nvidia']);
+    });
+
     it('ignores a measured day too small to be a key’s allowance', () => {
         expect(planCapacity([key('gemini', { full: 3 })]).providers[0]).toMatchObject({ perKey: 250, source: 'cautious' });
     });
