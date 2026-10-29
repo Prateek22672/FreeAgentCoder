@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { isSignedIn } from '@/lib/admin';
 import { recentEvents } from '@/lib/events';
-import { extTrialStats, readExtTrialSettings } from '@/lib/extTrial';
+import { extTrialStats } from '@/lib/extTrial';
+import { liveTrialSettings } from '@/lib/trialCapacity';
 import { listPool } from '@/lib/keypool';
 import { failingSteps, listResults, readTasks } from '@/lib/lab';
 import { feedbackSummary, learningAvailable, listErrors, listLessons, modelScores, type ErrorRow, type LessonRow, type ModelScore } from '@/lib/learning';
@@ -39,7 +40,7 @@ export default async function SystemPage() {
         readStats(DAYS),
         readScore(DAYS),
         safe(extTrialStats(1), []),
-        readExtTrialSettings(),
+        liveTrialSettings(),
         safe(listPool(), []),
         safe(modelScores(DAYS), [] as ModelScore[]),
         safe(feedbackSummary(DAYS), { good: 0, bad: 0, reasons: {} as Record<string, number> }),

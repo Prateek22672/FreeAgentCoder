@@ -51,6 +51,8 @@ export interface PoolKeyView {
     /** The provider's published free-tier limits, for when it sends no live figures. */
     published?: string;
     custom?: CustomProvider;
+    /** What it answered on the last day it ran out (in the last two weeks): its own day's allowance. */
+    full?: number;
 }
 
 const POOL = 'pb:keypool';
@@ -201,7 +203,11 @@ export async function removePoolKey(id: string): Promise<void> {
 
 export async function listPool(): Promise<PoolKeyView[]> {
     const [pool, counts] = await Promise.all([readPool(), store.counts(`pb:keyuse:${today()}`)]);
-    const [benched, resting] = await Promise.all([store.getMany(pool.map((k) => `pb:keybench:${k.id}`)), store.getMany(pool.map((k) => `pb:keyrest:${k.id}`))]);
+    const [benched, resting, full] = await Promise.all([
+        store.getMany(pool.map((k) => `pb:keybench:${k.id}`)),
+        store.getMany(pool.map((k) => `pb:keyrest:${k.id}`)),
+        store.getMany(pool.map((k) => `pb:keyfull:${k.id}`)),
+    ]);
     return pool.map((k, i) => ({
         id: k.id,
         provider: k.provider,
@@ -215,6 +221,7 @@ export async function listPool(): Promise<PoolKeyView[]> {
         health: k.health,
         published: PUBLISHED_LIMITS[k.provider],
         custom: k.custom,
+        full: Number(full[i]) || undefined,
     }));
 }
 
@@ -427,12 +434,42 @@ export function recordPoolCall(id: string, ok: boolean): Promise<void> {
 export function restSeconds(retryAfter: string | null, message: string, now = Date.now()): number {
     const said = Number(retryAfter);
     if (Number.isFinite(said) && said > 0) return Math.min(86_400, Math.ceil(said));
-    if (/per\s*day|daily|requests?\s+per\s+day|RPD|quota exceeded|exceeded your current quota|free-models-per-day/i.test(message)) {
+    if (dailyQuota(message)) {
         const midnight = new Date(now);
         midnight.setUTCHours(24, 5, 0, 0);
         return Math.max(60, Math.ceil((midnight.getTime() - now) / 1000));
     }
+    // Gemini says how long its minute limit lasts in the message ("Please retry in 41.2s"), not in a header.
+    const wait = /retry\s+in\s+(\d+(?:\.\d+)?)\s*s\b|"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i.exec(message);
+    const seconds = Number(wait?.[1] ?? wait?.[2]);
+    if (Number.isFinite(seconds) && seconds > 0) return Math.min(86_400, Math.max(10, Math.ceil(seconds)));
     return 60;
+}
+
+/**
+ * A provider's words for "this key is out of requests until tomorrow", as
+ * opposed to "for this minute". Gemini's minute limit also says "Quota
+ * exceeded", with "PerMinute" and "retry in 41s": read as a day's, it set a
+ * Gemini key aside until midnight after one busy minute.
+ */
+export const dailyQuota = (message: string) =>
+    /per\s*day|PerDay|daily|RPD|free-models-per-day/i.test(message) ||
+    (!/per\s*minute|PerMinute|retry\s+in\s+\d|"retryDelay"/i.test(message) && /quota exceeded|exceeded your current quota/i.test(message));
+
+/**
+ * Remembers what a key answered today, now that it ran out for the day: its
+ * own day's allowance, which the free trial's capacity then plans with in
+ * place of a cautious figure. Kept two weeks, so a provider's changed limits
+ * show within that.
+ */
+export async function noteKeyFull(id: string): Promise<void> {
+    try {
+        const counts = await store.counts(`pb:keyuse:${today()}`);
+        const answered = counts[`${id}:ok`] ?? 0;
+        if (answered > 0) await store.put(`pb:keyfull:${id}`, String(answered), 14 * 24 * 60 * 60);
+    } catch {
+        // Never worth failing an answer over.
+    }
 }
 
 /** Sets a rate-limited key aside so the next requests go straight to keys that can answer. */

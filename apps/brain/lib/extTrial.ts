@@ -27,8 +27,16 @@ export interface ExtTrialSettings {
     tokensPerInstall: number;
     /** Model requests per network address per day. */
     requestsPerAddress: number;
-    /** Model requests for everyone together per day. */
+    /** Model requests for everyone together per day, when the cap does not follow the keys. */
     dailyCap: number;
+    /** The cap follows what the keys can answer in a day (lib/capacity.ts), rising as keys are added. */
+    autoCap: boolean;
+    /**
+     * On a quiet day (under half the cap used so far), a person may use up to
+     * this many times their allowance: what others are not using is shared,
+     * and once the day is busy everyone is back to the allowance. 1 turns it off.
+     */
+    quietTimes: number;
     /** The one-time welcome bonus, in tokens: used when the daily allowance or the user's own keys run out. 0 turns it off. */
     bonusTokens: number;
     /** Bonuses handed out across everyone per day, so a wave of fresh installs cannot drain the pool. */
@@ -42,11 +50,14 @@ export interface ExtTrialSettings {
 
 export const DEFAULT_EXT_TRIAL: ExtTrialSettings = {
     enabled: true,
-    // 35% below the first limits (40, 400K, 120, 1,500), to spend the pool's keys more slowly.
-    requestsPerInstall: 26,
-    tokensPerInstall: 260_000,
-    requestsPerAddress: 78,
+    // One real build a day: a trial request is about 18K tokens, so 260K ran out after 14, before most tasks were done.
+    // The cap that follows the keys keeps the pool safe, which the lower limits (26, 260K, 78) did by hand.
+    requestsPerInstall: 40,
+    tokensPerInstall: 600_000,
+    requestsPerAddress: 120,
     dailyCap: 975,
+    autoCap: true,
+    quietTimes: 2,
     bonusTokens: 300_000,
     bonusesPerDay: 300,
     finishRequests: 40,
@@ -81,9 +92,10 @@ export async function writeExtTrialSettings(input: ExtTrialSettings): Promise<st
         !whole(input.tokensPerInstall, 100_000_000) ||
         !whole(input.bonusTokens, 10_000_000) ||
         !whole(input.bonusesPerDay, 100_000) ||
-        !whole(input.finishRequests, 10_000)
+        !whole(input.finishRequests, 10_000) ||
+        !whole(input.quietTimes, 10)
     ) {
-        return 'Each limit must be a whole number, zero or more.';
+        return 'Each limit must be a whole number, zero or more (a quiet day: 10 times at most).';
     }
     const clean: ExtTrialSettings = {
         enabled: input.enabled,
@@ -91,6 +103,8 @@ export async function writeExtTrialSettings(input: ExtTrialSettings): Promise<st
         tokensPerInstall: Math.round(input.tokensPerInstall),
         requestsPerAddress: Math.round(input.requestsPerAddress),
         dailyCap: Math.round(input.dailyCap),
+        autoCap: input.autoCap,
+        quietTimes: Math.max(1, Math.round(input.quietTimes)),
         bonusTokens: Math.round(input.bonusTokens),
         bonusesPerDay: Math.round(input.bonusesPerDay),
         finishRequests: Math.round(input.finishRequests),
@@ -203,12 +217,16 @@ export async function allowance(install: string, address: string, settings: ExtT
         store.counts(`pb:exttrial:day:${day}`),
         store.getMany([task ? taskKey(who, task) : `pb:exttrial:none:${who}`, `pb:exttrial:recent:${who}`]),
     ]);
-    const requestsLeft = Math.max(0, settings.requestsPerInstall - (mine.r ?? 0));
-    const tokensLeft = Math.max(0, settings.tokensPerInstall - (mine.t ?? 0));
+    // A quiet day so far: what others are not using is shared, up to quietTimes the allowance.
+    const times = settings.quietTimes > 1 && (all.requests ?? 0) < settings.dailyCap * 0.5 ? settings.quietTimes : 1;
+    const perInstall = settings.requestsPerInstall * times;
+    const perAddress = settings.requestsPerAddress * times;
+    const requestsLeft = Math.max(0, perInstall - (mine.r ?? 0));
+    const tokensLeft = Math.max(0, settings.tokensPerInstall * times - (mine.t ?? 0));
     // A task is running when its id was seen inside the allowance; without an id, when the last request was minutes ago.
     const inTask = task ? running !== null : recent !== null;
     const finishLeft = inTask ? Math.max(0, settings.finishRequests - (mine.f ?? 0)) : 0;
-    const base = { requestsLeft, tokensLeft, limit: settings.requestsPerInstall, finishLeft };
+    const base = { requestsLeft, tokensLeft, limit: perInstall, finishLeft };
     const finish = (): Allowance | undefined => (finishLeft > 0 ? { ...base, ok: true, fromFinish: true } : undefined);
     const spentToo = inTask ? ' The extra requests that let a running task finish are used up too.' : '';
     if (!settings.enabled) return { ...base, finishLeft: 0, ok: false, code: 'trial_off', reason: 'The FreeAgentCoder free trial is switched off. Add your own free key in Settings → API Keys.' };
@@ -216,14 +234,14 @@ export async function allowance(install: string, address: string, settings: ExtT
         return finish() ?? { ...base, ok: false, code: 'trial_closed', reason: `FreeAgentCoder free trial: the shared allowance per day is used up for everyone today.${spentToo} ${resetNote}` };
     }
     // The daily allowance is spent (or this install has its own keys and they are): the welcome bonus carries on.
-    if (requestsLeft <= 0 || tokensLeft <= 0 || (net.r ?? 0) >= settings.requestsPerAddress) {
+    if (requestsLeft <= 0 || tokensLeft <= 0 || (net.r ?? 0) >= perAddress) {
         const bonus = settings.bonusTokens > 0 ? await bonusLeft(install) : 0;
         if (bonus > 0) return { ...base, ok: true, fromBonus: true, bonusLeft: bonus };
     }
     if (requestsLeft <= 0 || tokensLeft <= 0) {
         return finish() ?? { ...base, ok: false, code: 'trial_daily_limit', reason: `FreeAgentCoder free trial: today's allowance per day is used up.${spentToo} ${resetNote}` };
     }
-    if ((net.r ?? 0) >= settings.requestsPerAddress) {
+    if ((net.r ?? 0) >= perAddress) {
         return finish() ?? { ...base, ok: false, code: 'trial_daily_limit', reason: `FreeAgentCoder free trial: this network has used today's allowance per day.${spentToo} ${resetNote}` };
     }
     return { ...base, ok: true };

@@ -4,7 +4,7 @@ vi.mock('server-only', () => ({}));
 
 const { allowance, charge, DEFAULT_EXT_TRIAL, noteTaskRunning } = await import('../lib/extTrial');
 
-const settings = { ...DEFAULT_EXT_TRIAL, requestsPerInstall: 2, tokensPerInstall: 1_000_000, requestsPerAddress: 1_000, bonusTokens: 0, finishRequests: 3 };
+const settings = { ...DEFAULT_EXT_TRIAL, requestsPerInstall: 2, tokensPerInstall: 1_000_000, requestsPerAddress: 1_000, bonusTokens: 0, finishRequests: 3, quietTimes: 1 };
 
 /** One request the way the trial route makes it: ask, mark the task, charge. */
 async function request(install: string, task: string | undefined) {

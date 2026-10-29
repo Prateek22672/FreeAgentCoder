@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { isSignedIn } from '@/lib/admin';
 import { providerLabel } from '@/lib/ai';
 import { PROVIDER_NAMES } from '@/lib/insights';
+import { CAP_SHARE, type ProviderCapacity, type TrialCapacity } from '@/lib/capacity';
 import { POOL_PROVIDERS } from '@/lib/keypool';
 import { settingsNeedStore, storeName } from '@/lib/kv';
 import { Card, colorFor } from '../charts';
@@ -17,6 +18,66 @@ const PHOTOS = new Set(['pexels', 'pixabay', 'unsplash']);
 const KEY_ACTIONS = new Set(['store', 'trial-off', 'no-plan', 'invalid', 'no-model-keys', 'missing-providers', 'photos', 'photos-backup', 'cap-ran-out', 'per-install', 'trial-failures', 'near-cap', 'growth', 'bonus', 'benched', 'first-used-up']);
 const n = (value: number) => Math.round(value).toLocaleString('en-US');
 const name = (provider: string) => PROVIDER_NAMES[provider] ?? providerLabel(provider);
+const millions = (tokens: number) => (tokens >= 1e9 ? `${(tokens / 1e9).toFixed(1)}B` : tokens >= 1e6 ? `${Math.round(tokens / 1e6)}M` : `${Math.round(tokens / 1e3)}K`);
+const SOURCE: Record<ProviderCapacity['source'], string> = {
+    published: 'its published limit',
+    measured: 'what its keys answered the day they ran out',
+    cautious: 'a cautious figure, until a key runs out and shows its own',
+};
+
+/** The day's requests and tokens the free keys can answer, by provider, and how many people that serves. */
+function Capacity({ capacity, cap, follows, perInstall }: { capacity: TrialCapacity; cap: number; follows: boolean; perInstall: number }) {
+    if (!capacity.requests) return <p className="text-[13px] text-faint">No free model key to plan with yet. The cap typed below stands.</p>;
+    const people = capacity.requestsPerPerson ? Math.floor(cap / capacity.requestsPerPerson) : 0;
+    return (
+        <div className="grid gap-3">
+            <p className="text-[13.5px] text-fg">
+                About <b>{n(capacity.requests)}</b> requests a day, about <b>{millions(capacity.tokens)}</b> tokens at this week&rsquo;s {n(capacity.tokensPerRequest)} a request.{' '}
+                {follows ? (
+                    <>
+                        The trial&rsquo;s cap follows it: <b>{n(cap)}</b> a day ({Math.round(CAP_SHARE * 100)}%), leaving room for the site&rsquo;s own use and for figures that are off.
+                    </>
+                ) : (
+                    <>
+                        The trial&rsquo;s cap is set by hand at <b>{n(cap)}</b> a day ({Math.round((cap / capacity.requests) * 100)}% of this).
+                    </>
+                )}
+            </p>
+            <p className="text-[13px] text-muted">
+                That serves about <b className="text-fg">{n(people || Math.floor(cap / Math.max(1, perInstall)))}</b> people a day
+                {people ? ` at this week’s ${n(capacity.requestsPerPerson)} requests each, or ${n(Math.floor(cap / Math.max(1, perInstall)))} if everyone used the whole allowance of ${n(perInstall)}` : ` using the whole allowance of ${n(perInstall)} each`}.
+            </p>
+            <div className="overflow-x-auto">
+                <table className="w-full text-[12.5px] tabular-nums">
+                    <thead className="text-left text-[11px] uppercase tracking-wide text-muted">
+                        <tr>
+                            <th className="pb-2 font-medium">Provider</th>
+                            <th className="pb-2 text-right font-medium">Free keys</th>
+                            <th className="pb-2 text-right font-medium">A key, a day</th>
+                            <th className="pb-2 text-right font-medium">All, a day</th>
+                            <th className="pb-2 pl-4 font-medium">Figure from</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {capacity.providers.map((p) => (
+                            <tr key={p.provider} className="border-t border-line/60">
+                                <td className="py-1.5 pr-2 text-fg">{name(p.provider)}</td>
+                                <td className="text-right text-muted">{n(p.keys)}</td>
+                                <td className="text-right text-muted">{n(p.perKey)}</td>
+                                <td className="text-right text-fg">{n(p.requests)}</td>
+                                <td className="pl-4 text-muted">{SOURCE[p.source]}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            <p className="text-[11.5px] text-faint">
+                Paid keys (OpenAI, Anthropic) and photo keys are not counted. Groq&rsquo;s figure is its 200,000 tokens a day over the request size; OpenRouter&rsquo;s is 50 a day, or 1,000 once
+                the account has bought $10 of credits.
+            </p>
+        </div>
+    );
+}
 
 /** The key pool, photo keys and the extension's free trial, with what to add next and how each provider is carrying the load. */
 export default async function KeysPage() {
@@ -29,7 +90,7 @@ export default async function KeysPage() {
             </main>
         );
     }
-    const { trialDays, trialSettings, pool, actions } = await adminData();
+    const { trialDays, trialSettings, trialStored, capacity, pool, actions } = await adminData();
     const week = trialDays.slice(0, 7);
     const groups = new Map<string, { keys: typeof pool; answers: number }>();
     for (const k of pool) {
@@ -109,13 +170,18 @@ export default async function KeysPage() {
             </section>
 
             <div className="mt-4">
+                <Card title="What the keys can answer in a day" subtitle="Each key is its own account, so their allowances add up. The trial’s cap and the people it can serve follow from this.">
+                    <Capacity capacity={capacity} cap={trialSettings.dailyCap} follows={trialStored.autoCap && capacity.requests > 0} perInstall={trialSettings.requestsPerInstall} />
+                </Card>
+            </div>
+            <div className="mt-4">
                 <Card title={`Key pool · stored in ${storeName}`} subtitle="Validate asks the provider whether it accepts a key (free); Test sends one real request and reads its limits.">
                     <KeyPool keys={pool} providers={POOL_PROVIDERS} needStore={settingsNeedStore} />
                 </Card>
             </div>
             <div className="mt-4">
                 <Card title="Extension free trial" subtitle="For installs with no key of their own, and for the welcome bonus once their own keys are spent.">
-                    <ExtTrial settings={trialSettings} days={trialDays.slice(0, 7)} poolKeys={trialKeys} />
+                    <ExtTrial settings={trialStored} days={trialDays.slice(0, 7)} poolKeys={trialKeys} capacity={capacity} />
                 </Card>
             </div>
         </main>

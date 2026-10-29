@@ -76,7 +76,7 @@ describe('the kit in a project', () => {
         const files = { ...react, ...kitChanges(brief({ idea: 'a bakery' }), react) };
         const context = projectContext(files, 'make the hero bigger');
         expect(context).not.toContain('export function Marquee');
-        expect(context).toContain('the kit (src/kit/kit.css, src/kit/motion.jsx, src/kit/scroll.jsx, src/kit/ui.jsx)');
+        expect(context).toContain('the kit (src/kit/kit.css, src/kit/motion.jsx, src/kit/scroll.jsx, src/kit/ui.jsx, src/kit/attrs.js)');
         expect(context).toContain('<file path="src/App.jsx">');
         // Changed by hand, it is sent like any other file.
         const edited = projectContext({ ...files, 'src/kit/ui.jsx': `${files['src/kit/ui.jsx']}\n// mine` }, 'x');
