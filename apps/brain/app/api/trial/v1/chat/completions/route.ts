@@ -1,9 +1,10 @@
-import { poolTargets, recordPoolCall, restPoolKey, restSeconds, type PoolTarget } from '@/lib/keypool';
+import { dailyQuota, noteKeyFull, poolTargets, recordPoolCall, restPoolKey, restSeconds, type PoolTarget } from '@/lib/keypool';
 import { logEvent } from '@/lib/events';
 import { zeroAllowance } from '@/lib/keyhealth';
 import { store } from '@/lib/kv';
 import { avoidBusy, BUSY_SECONDS, busyRef, modelsFor, plan } from '@/lib/trialPlan';
-import { addressFrom, allowance, charge, installFrom, note, noteTaskRunning, readExtTrialSettings, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
+import { liveTrialSettings } from '@/lib/trialCapacity';
+import { addressFrom, allowance, charge, installFrom, note, noteTaskRunning, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -72,7 +73,7 @@ export async function POST(request: Request): Promise<Response> {
     const begun = Date.now();
     const install = installFrom(request);
     if (!install) return error('This endpoint is for the FreeAgentCoder extension’s free trial.', 401, 'invalid_api_key');
-    const settings = await readExtTrialSettings();
+    const settings = await liveTrialSettings();
     const address = addressFrom(request);
     const task = taskFrom(request);
     const allowed = await allowance(install, address, settings, task);
@@ -153,16 +154,20 @@ export async function POST(request: Request): Promise<Response> {
             continue;
         }
         if (!upstream.ok || !upstream.body) {
-            const detail = (await upstream.text().catch(() => '')).slice(0, 300);
+            // Read whole: Gemini says which limit it was (PerMinute, "retry in 41s") past the first few hundred characters.
+            const full = (await upstream.text().catch(() => '')).slice(0, 8_000);
+            const detail = full.slice(0, 300);
             clearTimeout(deadline);
-            if (retryable(upstream.status, detail)) {
+            if (retryable(upstream.status, full)) {
                 void recordPoolCall(target.id, false);
-                if (upstream.status === 429 || /rate limit|quota/i.test(detail)) {
+                if (upstream.status === 429 || /rate limit|quota/i.test(full)) {
                     // A key its provider allows 0 requests (no plan) would fail every minute; set it aside for a day.
-                    const seconds = zeroAllowance(upstream.headers) ? 86_400 : restSeconds(upstream.headers.get('retry-after'), detail);
+                    const seconds = zeroAllowance(upstream.headers) ? 86_400 : restSeconds(upstream.headers.get('retry-after'), full);
                     void restPoolKey(target.id, seconds);
+                    // Out for the day: what it answered today is its real allowance, for planning the trial's cap.
+                    if (dailyQuota(full) && !zeroAllowance(upstream.headers)) void noteKeyFull(target.id);
                     void logEvent(`pool:${target.provider}`, 'info', `Key ${target.id.slice(0, 6)} rate-limited; resting ${seconds >= 3600 ? `${Math.round(seconds / 3600)} h` : `${seconds} s`}`);
-                } else if (overloaded(upstream.status, detail)) {
+                } else if (overloaded(upstream.status, full)) {
                     markBusy(target, model, `is overloaded (${upstream.status})`);
                 } else {
                     void logEvent(`trial:${target.provider}`, 'warn', `${upstream.status}: ${detail}`);
@@ -171,7 +176,7 @@ export async function POST(request: Request): Promise<Response> {
                 continue;
             }
             // The request itself was refused (a malformed tool call, say): the extension handles that best.
-            return new Response(detail || JSON.stringify({ error: { message: `HTTP ${upstream.status}` } }), {
+            return new Response(full || JSON.stringify({ error: { message: `HTTP ${upstream.status}` } }), {
                 status: upstream.status,
                 headers: { 'content-type': 'application/json' },
             });

@@ -10,6 +10,7 @@ import { modelScores, type ModelScore } from '@/lib/learning';
 import { marketplaceStats } from '@/lib/marketplace';
 import { readScore } from '@/lib/score';
 import { readStats } from '@/lib/stats';
+import { capacityOf, withCap } from '@/lib/trialCapacity';
 
 const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
 
@@ -17,7 +18,7 @@ const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
 export async function adminData({ check = true }: { check?: boolean } = {}) {
     // Keys not checked in the last half hour are checked now (a few seconds at most), so health is never stale.
     if (check) await checkPoolKeys().catch(() => undefined);
-    const [market, stats, score, trialDays, trialSettings, pool, models, events] = await Promise.all([
+    const [market, stats, score, trialDays, trialStored, pool, models, events] = await Promise.all([
         safe(marketplaceStats(), undefined),
         readStats(30),
         readScore(30),
@@ -27,6 +28,9 @@ export async function adminData({ check = true }: { check?: boolean } = {}) {
         safe(modelScores(14), [] as ModelScore[]),
         safe(recentEvents(7), []),
     ]);
+    // What the keys can answer in a day; the cap every page and action uses follows it when the setting says so.
+    const capacity = capacityOf(pool, trialDays);
+    const trialSettings = withCap(trialStored, capacity);
     const actions: Insight[] = insights({
         pool: pool.map((k) => ({
             provider: k.provider,
@@ -52,5 +56,5 @@ export async function adminData({ check = true }: { check?: boolean } = {}) {
         signup: { ...KEY_LINKS, ...PHOTO_SIGNUP },
         published: PUBLISHED_LIMITS,
     });
-    return { market, stats, score, trialDays, trialSettings, pool, models, events, actions };
+    return { market, stats, score, trialDays, trialSettings, trialStored, capacity, pool, models, events, actions };
 }

@@ -73,6 +73,8 @@ export async function saveExtTrialAction(_state: FormState | undefined, form: Fo
         tokensPerInstall: Number(form.get('tokensPerInstall')),
         requestsPerAddress: Number(form.get('requestsPerAddress')),
         dailyCap: Number(form.get('dailyCap')),
+        autoCap: form.get('autoCap') === 'on',
+        quietTimes: Number(form.get('quietTimes')),
         bonusTokens: Number(form.get('bonusTokens')),
         bonusesPerDay: Number(form.get('bonusesPerDay')),
         finishRequests: Number(form.get('finishRequests')),

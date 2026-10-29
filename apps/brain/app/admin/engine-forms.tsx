@@ -5,6 +5,7 @@ import type { PoolKeyView } from '@/lib/keypool';
 import type { SpecialistId, SpecialistSetting } from '@/lib/specialists';
 import { addKeyAction, checkKeysAction, removeKeyAction, saveExtTrialAction, saveSpecialistsAction, toggleKeyAction, type FormState } from './engine-actions';
 import type { ExtTrialDay, ExtTrialSettings } from '@/lib/extTrial';
+import { CAP_SHARE, type TrialCapacity } from '@/lib/capacity';
 
 const field = 'h-10 w-full rounded-md border border-line-strong bg-panel px-3 text-[14px] text-fg outline-none placeholder:text-faint focus:border-accent';
 const label = 'block text-[11px] font-semibold uppercase tracking-wide text-muted';
@@ -325,8 +326,10 @@ export function SpecialistsForm({
 const n = (value: number) => value.toLocaleString('en-US');
 
 /** The extension's free trial: is it reaching people, how much it costs the pool, and its limits. */
-export function ExtTrial({ settings, days, poolKeys }: { settings: ExtTrialSettings; days: ExtTrialDay[]; poolKeys: number }) {
+export function ExtTrial({ settings, days, poolKeys, capacity }: { settings: ExtTrialSettings; days: ExtTrialDay[]; poolKeys: number; capacity?: TrialCapacity }) {
     const [state, action, pending] = useActionState<FormState | undefined, FormData>(saveExtTrialAction, undefined);
+    const keysCap = settings.autoCap && capacity?.requests ? capacity.cap : undefined;
+    const cap = keysCap ?? settings.dailyCap;
     const day = days[0];
     const week = days.reduce((sum, d) => ({ requests: sum.requests + d.requests, newInstalls: sum.newInstalls + d.newInstalls }), { requests: 0, newInstalls: 0 });
     const served = day ? day.requests : 0;
@@ -340,10 +343,10 @@ export function ExtTrial({ settings, days, poolKeys }: { settings: ExtTrialSetti
             : served
               ? { tone: 'text-ok', text: `Working: ${n(day!.installs)} people used it today.` }
               : { tone: 'text-muted', text: 'On and ready. No one has used it yet today.' };
-    const capShare = settings.dailyCap ? Math.min(100, Math.round((served / settings.dailyCap) * 100)) : 0;
+    const capShare = cap ? Math.min(100, Math.round((served / cap) * 100)) : 0;
     const tiles: [string, string, string][] = [
         ['People today', day ? n(day.installs) : '0', day ? `${n(day.newInstalls)} new` : ''],
-        ['Requests today', n(served), `${capShare}% of the ${n(settings.dailyCap)} daily cap`],
+        ['Requests today', n(served), `${capShare}% of the ${n(cap)} daily cap${keysCap ? ' (follows the keys)' : ''}`],
         ['Tokens today', day ? n(day.tokens) : '0', 'Prompts and replies'],
         ['Hit their limit', day ? n(day.reachedLimit) : '0', 'People today'],
         ['Turned away', n(refused), day ? `${n(day.refusedClosed)} by the daily cap · ${n(day.finish)} finished past a limit` : ''],
@@ -353,7 +356,8 @@ export function ExtTrial({ settings, days, poolKeys }: { settings: ExtTrialSetti
         ['requestsPerInstall', 'Requests per person, a day', settings.requestsPerInstall, 'A task is usually 8 to 15'],
         ['tokensPerInstall', 'Tokens per person, a day', settings.tokensPerInstall, 'Stops one huge project draining it'],
         ['requestsPerAddress', 'Requests per network, a day', settings.requestsPerAddress, 'Stops resets by reinstalling'],
-        ['dailyCap', 'Requests for everyone, a day', settings.dailyCap, 'Keep it under the pool\u2019s free quota'],
+        ['dailyCap', 'Requests for everyone, a day', settings.dailyCap, settings.autoCap ? 'Used only when the cap does not follow the keys' : 'Keep it under the pool\u2019s free quota'],
+        ['quietTimes', 'Allowance on a quiet day, times', settings.quietTimes, 'While under half the cap is used, a person may go up to this many times their allowance. 1 turns it off'],
         ['bonusTokens', 'Welcome bonus, tokens', settings.bonusTokens, 'One time per install; used when limits or keys run out. 0 turns it off'],
         ['bonusesPerDay', 'Bonuses given out, a day', settings.bonusesPerDay, 'Caps new claims across everyone'],
         ['finishRequests', 'Requests to finish a task, a day', settings.finishRequests, 'Past every limit, so a running task is not cut off halfway. 0 turns it off'],
@@ -407,6 +411,11 @@ export function ExtTrial({ settings, days, poolKeys }: { settings: ExtTrialSetti
                 <label className="flex items-center gap-2 text-[14px] text-fg sm:col-span-2 lg:col-span-5">
                     <input type="checkbox" name="enabled" defaultChecked={settings.enabled} className="size-4 accent-[var(--accent)]" />
                     Offer the free trial to extension users who have no key
+                </label>
+                <label className="flex items-center gap-2 text-[14px] text-fg sm:col-span-2 lg:col-span-5">
+                    <input type="checkbox" name="autoCap" defaultChecked={settings.autoCap} className="size-4 accent-[var(--accent)]" />
+                    The cap for everyone follows the keys: {Math.round(CAP_SHARE * 100)}% of what they can answer in a day
+                    {capacity?.requests ? ` (${n(capacity.cap)} today)` : ''}, so adding a key raises it
                 </label>
                 {limits.map(([name, title, value, hint]) => (
                     <div key={name}>
