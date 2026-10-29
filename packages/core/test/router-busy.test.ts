@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isOverloaded, ProviderError } from '../src/providers/errors';
 import { OpenAICompatProvider } from '../src/providers/openai';
-import { firstReplyFor, ModelRouter, type RouterEntry, type RouterEvent } from '../src/providers/router';
+import { congestedReplyFor, firstReplyFor, ModelRouter, type RouterEntry, type RouterEvent } from '../src/providers/router';
 import type { AssistantMessage } from '../src/types';
 import { say, ScriptedProvider, type Step } from './helpers';
 
@@ -48,6 +48,23 @@ describe('busy models', () => {
     expect((await drive(router)).message.content).toBe('newest is back');
   });
 
+  it("gives the provider's other models a shorter wait while one has just been busy, for five minutes", async () => {
+    // Four Gemini models in a row each got 40 to 56 seconds; the task's first reply came after nearly three minutes.
+    let now = 0;
+    const newest = entry(new ScriptedProvider([silent], 'gemini'), 'gemini-3.8-flash');
+    const older = entry(new ScriptedProvider([say('from 3.6'), say('3.6 again')], 'gemini'), 'gemini-3.6-flash');
+    const nvidia = entry(new ScriptedProvider([say('never asked')], 'nvidia'), 'nemotron');
+    const router = new ModelRouter([newest, older, nvidia], { now: () => now, sleep: async () => {} });
+
+    expect((await drive(router)).message.content).toBe('from 3.6');
+    const congested = older.provider.requests[0]!.firstReplyMs!;
+    expect(congested).toBeLessThan(newest.provider.requests[0]!.firstReplyMs!);
+    expect(congested).toBe(congestedReplyFor(0));
+    now += 6 * 60_000;
+    expect((await drive(router)).message.content).toBe('3.6 again');
+    expect(older.provider.requests[1]!.firstReplyMs).toBe(firstReplyFor(0));
+  });
+
   it('sets the model aside for every key, since the provider is busy, not the key', async () => {
     const keyA = entry(new ScriptedProvider([highDemand], 'gemini'), 'gemini-3.8-flash');
     const keyB = entry(new ScriptedProvider([say('never asked')], 'gemini'), 'gemini-3.8-flash');
@@ -67,11 +84,14 @@ describe('busy models', () => {
 
     await drive(router); // busy: aside for 10 min
     now += 11 * 60_000;
+    router.newTask();
     await drive(router); // busy again: aside for 20 min
     now += 11 * 60_000;
+    router.newTask();
     await drive(router);
     expect(newest.provider.requests).toHaveLength(2);
     now += 10 * 60_000;
+    router.newTask();
     expect((await drive(router)).message.content).toBe('back');
   });
 

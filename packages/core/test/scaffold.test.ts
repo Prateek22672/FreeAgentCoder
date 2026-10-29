@@ -4,8 +4,10 @@ import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FileReadTracker } from '../src/agent/state';
 import { LocalWorkspace } from '../src/node/local-workspace';
-import { checksFor, createProjectTool, folderProblem, nextSteps, packageName, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
+import { checksFor, createProjectTool, folderProblem, landingPlan, nextSteps, offlineReport, packageName, runSteps, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
 import { detectShell } from '../src/node/shell';
+import { landingPhotoNotes, lookFor, photoQuery, placeholderTexts, tokensCss } from '../src/design';
+import { useImageSearch } from '../src/node/find-image';
 
 let root: string;
 
@@ -44,7 +46,7 @@ describe('create_project', () => {
     expect(await refusal({ kind: 'react', folder: 'taken' })).toMatch(/^taken already has files/);
     expect(await refusal({ kind: 'react', folder: 'My Site' })).toBe('Use a folder name in lowercase letters, numbers and hyphens (npm requires it), e.g. "my-site".');
     expect(await refusal({ kind: 'react', folder: '../elsewhere' })).toBe('../elsewhere is outside the project folder.');
-    expect(await refusal({ kind: 'django', folder: 'x' })).toBe('kind must be one of react, fullstack, next, static.');
+    expect(await refusal({ kind: 'django', folder: 'x' })).toBe('kind must be one of react, fullstack, next, static, chat.');
     // Ways models name the kinds.
     expect(await refusal({ kind: 'MERN', folder: 'taken' })).toMatch(/^taken already has files/);
   });
@@ -68,6 +70,173 @@ describe('create_project', () => {
     const { create } = stepsFor('react', '/w', '/w', STAGING);
     expect(create[0]).toEqual({ label: 'Create the Vite + React + TypeScript app', command: `npx --yes create-vite@latest ${STAGING} --template react-ts --no-interactive --no-immediate`, cwd: '/w' });
     expect(stepsFor('next', '/w', '/w', STAGING).create[0]!.command).toContain(`create-next-app@latest ${STAGING} `);
+  });
+
+  it('starts a business site as a designed page from the section library, different for each kind and each name', async () => {
+    // Every site came out as the same starter hero, whatever it was for.
+    const prepared = await tool.prepare!(tool.normalize!({ kind: 'static', folder: 'crumb', name: 'Crumb & Co', description: 'A neighbourhood bakery: sourdough, pastries and good coffee.' }) as never, ctx());
+    if ('content' in prepared) throw new Error(prepared.content);
+    const result = await prepared.run();
+    const dir = path.join(root, 'crumb');
+    const index = await readFile(path.join(dir, 'index.html'), 'utf8');
+    const plan = landingPlan('Crumb & Co', 'A neighbourhood bakery: sourdough, pastries and good coffee.')!;
+    expect(plan.kind).toBe('food');
+    expect(index).toContain(`The sections of this page, in order: ${plan.sections.join(', ')}.`);
+    expect(index).toContain('data-fill=');
+    expect(index).toContain('data-photo=');
+    expect(await readFile(path.join(dir, 'css', 'sections.css'), 'utf8')).toContain('.hero-split');
+    expect(await readFile(path.join(dir, 'css', 'style.css'), 'utf8')).toContain('--display-weight:');
+    expect(result.content).toContain('a designed restaurant, café or bakery page from the section library');
+    expect(result.content).toContain('never invent one');
+    // Other kinds, and other names of the same kind, get other pages.
+    const kinds = ['Ledgerly: invoices for small teams, a SaaS platform', 'Northside Studio, a branding agency', 'Brightsmile Dental clinic', 'Fernway Goods, handmade ceramics shop', 'Frontier Summit, a one-day conference'].map((text) => landingPlan(text, text)!);
+    expect(kinds.map((k) => k.kind)).toEqual(['saas', 'agency', 'local', 'shop', 'event']);
+    expect(new Set([plan, ...kinds].map((k) => k.sections.join())).size).toBe(6);
+    const bakeries = ['Crumb & Co', 'Rise Bakery', 'Golden Crust', 'The Flour Room'].map((n) => landingPlan(n, 'a bakery')!.sections.join());
+    expect(new Set(bakeries).size).toBeGreaterThan(2);
+    // A personal site, or one that says nothing of what it is for, keeps the plain starter.
+    expect(landingPlan('Raju Sansey', 'My portfolio')).toBeUndefined();
+    expect(landingPlan('Raju Sansey', '')).toBeUndefined();
+  });
+
+  it('gives every designed site a signature of its own, and tells the model to change words, not markup', async () => {
+    // The same bakery asked for twice came out as one page in two colours; rewritten whole, pages lost their design.
+    const prepared = await tool.prepare!(tool.normalize!({ kind: 'static', folder: 'rise', name: 'Rise Bakery', description: 'A bakery: sourdough loaves, pastries and coffee.' }) as never, ctx());
+    if ('content' in prepared) throw new Error(prepared.content);
+    const result = await prepared.run();
+    const dir = path.join(root, 'rise');
+    const plan = landingPlan('Rise Bakery', 'A bakery: sourdough loaves, pastries and coffee.')!;
+    const index = await readFile(path.join(dir, 'index.html'), 'utf8');
+    expect(index).toContain(`<body data-frame="${plan.signature.frame}" data-words="${plan.signature.words}" data-label="${plan.signature.label}" data-texture="${plan.signature.texture}" data-button="${plan.signature.button}">`);
+    expect(index).toContain('keep its tags and classes');
+    const style = await readFile(path.join(dir, 'css', 'style.css'), 'utf8');
+    // Tracking carries its unit, as a model writing letter-spacing expects.
+    expect(style).toMatch(/--display-tracking: -0\.\d+em;/);
+    expect(await readFile(path.join(dir, 'css', 'sections.css'), 'utf8')).toContain('[data-frame="arch"]');
+    expect(result.content).toContain('by changing the words, not the markup');
+    expect(result.content).toContain('Its signature, from the attributes on <body>:');
+    expect(result.content).toContain('Set no font sizes for headings');
+    // Ten bakeries: several signatures, and the accent turned round the wheel for some of them.
+    const signatures = Array.from({ length: 10 }, (_, i) => landingPlan(`Bakery ${i}`, 'a bakery')!.signature);
+    expect(new Set(signatures.map((s) => JSON.stringify(s))).size).toBeGreaterThan(7);
+    expect(signatures.some((s) => s.hue !== 0)).toBe(true);
+    // The same name with another description is another page.
+    expect(landingPlan('Crumb & Co', 'a bakery for sourdough')!.signature).not.toEqual(landingPlan('Crumb & Co', 'a café with pastries and coffee')!.signature);
+  });
+
+  it('starts a business site in React as the same designed page, one component per section', async () => {
+    const dir = path.join(root, 'fernway');
+    await mkdir(path.join(dir, 'src'), { recursive: true });
+    const description = 'A shop of handmade ceramics and linen.';
+    const written = await writeFiles('react', dir, 'Fernway Goods', description);
+    const plan = landingPlan('Fernway Goods', description)!;
+    const components = plan.sections.map((id) => `src/sections/${id.split('-').map((p) => p[0]!.toUpperCase() + p.slice(1)).join('')}.tsx`);
+    expect(written).toEqual(expect.arrayContaining([...components, 'src/styles/sections.css', 'src/kit/attrs.js', 'src/kit/attrs.d.ts']));
+    const home = await readFile(path.join(dir, 'src', 'pages', 'Home.tsx'), 'utf8');
+    const layout = await readFile(path.join(dir, 'src', 'components', 'Layout.tsx'), 'utf8');
+    // The nav and the footer frame every page; the rest is the home page, in the plan's order.
+    expect(layout).toContain("import { startKit } from '../kit/attrs';");
+    expect(layout).toContain('startKit();');
+    const middle = plan.sections.slice(1).filter((id) => !id.startsWith('footer'));
+    expect([...home.matchAll(/^ {6}<(\w+) \/>$/gm)].map((m) => m[1])).toEqual(middle.map((id) => id.split('-').map((p) => p[0]!.toUpperCase() + p.slice(1)).join('')));
+    const index = await readFile(path.join(dir, 'index.html'), 'utf8');
+    expect(index).toContain(`data-frame="${plan.signature.frame}"`);
+    expect(index).toContain('/src/main.tsx');
+    expect(index).toMatch(/<link rel="stylesheet" href="https:\/\/(?:fonts\.googleapis\.com|api\.fontshare\.com)/);
+    const css = await readFile(path.join(dir, 'src', 'index.css'), 'utf8');
+    expect(css.startsWith('@import "tailwindcss";\n@import "./styles/sections.css";')).toBe(true);
+    expect(css).toContain('--color-accent: var(--accent);');
+    expect(css).toContain('--display-weight:');
+    const steps = nextSteps('react', 'fernway', plan);
+    expect(steps).toContain('one file each in fernway/src/sections/');
+    expect(steps).toContain('by changing the words, not the markup');
+    expect(steps).toContain('Its signature, from the attributes on <body> in fernway/index.html');
+    // A personal site keeps the plain React starter.
+    const plain = path.join(root, 'personal');
+    await mkdir(path.join(plain, 'src'), { recursive: true });
+    expect(await writeFiles('react', plain, 'Raju Sansey', 'My portfolio')).not.toContain('src/styles/sections.css');
+  });
+
+  it('gives a place people visit photos and its practical facts, and keeps the product look for software', () => {
+    // A family dental clinic came out as a software page: a centred statement with a pill badge on a dot grid.
+    const places = ['a family dental clinic', 'a friendly hair salon', 'a neighbourhood bakery', 'a plumbing company'].flatMap((d) => Array.from({ length: 25 }, (_, i) => landingPlan(`Place ${i}`, d)!));
+    for (const plan of places) {
+      expect(plan.sections.filter((id) => id === 'hero-center' || id === 'hero-mock'), plan.sections.join()).toEqual([]);
+      expect(plan.signature.texture).not.toBe('dots');
+      expect(plan.sections.includes('info-strip') || plan.sections.includes('hero-card'), plan.sections.join()).toBe(true);
+      expect(new Set(plan.sections).size).toBe(plan.sections.length);
+    }
+    const clinics = places.filter((p) => p.kind === 'local');
+    expect(clinics.filter((p) => p.direction === 'soft-care').length).toBeGreaterThan(clinics.length / 4);
+    expect(clinics.some((p) => p.sections.includes('team-grid'))).toBe(true);
+    const software = Array.from({ length: 25 }, (_, i) => landingPlan(`Tool ${i}`, 'a SaaS dashboard for small teams')!);
+    expect(software.some((p) => p.sections.includes('hero-mock'))).toBe(true);
+    expect(software.some((p) => p.signature.texture === 'dots')).toBe(true);
+  });
+
+  it('starts a designed page with a stock photo in every frame it can, and its credits', async () => {
+    // Pages started as panels that said "Photo: the signature dish": the owner saw no photos at all.
+    const gif = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    useImageSearch(async (query) => (/team/.test(query) ? [] : [{ title: `Photo for ${query}`, url: `${gif}#${query}`, width: 2000, height: 1500, license: 'Pexels License', author: 'Ana', source: 'Pexels' }]));
+    try {
+      const dir = path.join(root, 'photo-bakery');
+      await mkdir(dir, { recursive: true });
+      const description = 'A neighbourhood bakery: sourdough, pastries and coffee.';
+      const written = await writeFiles('static', dir, 'Crumb & Co', description);
+      const plan = landingPlan('Crumb & Co', description)!;
+      const notes = landingPhotoNotes(plan.kind, lookFor(plan.direction), 'Crumb & Co', description, plan.sections);
+      const index = await readFile(path.join(dir, 'index.html'), 'utf8');
+      const photos = [...index.matchAll(/<img src="images\/(\d\d-[a-z0-9-]+\.jpg)" alt="Photo for ([^"]*)"/g)];
+      // Every frame gets one but the team's (its search found nothing) and one asking what another already got (never
+      // the same photo twice): those stay marked for the owner's photos.
+      expect(photos.length).toBeGreaterThan(notes.length / 2);
+      expect(photos.length + (index.match(/data-photo=/g) ?? []).length).toBe(notes.length);
+      expect(photos.every(([, , query]) => query!.startsWith('bakery') && !/team/.test(query!))).toBe(true);
+      expect(written).toEqual(expect.arrayContaining(['images/credits.txt', `images/${photos[0]![1]}`]));
+      expect(await readFile(path.join(dir, 'images', 'credits.txt'), 'utf8')).toContain(`${photos[0]![1]}: Photo for bakery`);
+    } finally {
+      useImageSearch(undefined);
+    }
+    expect(photoQuery('food', 'Crumb & Co. A neighbourhood bakery.', 'a close, warm photo of the signature dish or bake')).toBe('bakery signature dish bake');
+  });
+
+  it('knows the starter words that stand for what only the owner can say', () => {
+    const words = placeholderTexts();
+    expect(words).toEqual(expect.arrayContaining(['The phone number', 'Days and opening times', '—', 'Item name', 'Client one']));
+    expect(words).not.toContain('Names, marks, type and colour that hold together everywhere.');
+  });
+
+  it('gives a business app with accounts the designed home page, and keeps the app frame for its account pages', async () => {
+    const dir = path.join(root, 'salon-app');
+    await mkdir(path.join(dir, 'client', 'src'), { recursive: true });
+    const description = 'A hair salon with online booking: clients sign in to book.';
+    const written = await writeFiles('fullstack', dir, 'Glow Hair Salon', description);
+    expect(written).toEqual(expect.arrayContaining(['client/src/components/SiteLayout.tsx', 'client/src/styles/sections.css', 'client/src/pages/Home.tsx', 'client/src/pages/Login.tsx']));
+    const router = await readFile(path.join(dir, 'client', 'src', 'router.tsx'), 'utf8');
+    expect(router).toContain("{ element: <SiteLayout />, children: [{ path: '/', element: <Home /> }] },");
+    expect(router).toContain("{ path: '/login', element: <Login /> },");
+    const plan = landingPlan('Glow Hair Salon', description)!;
+    const nav = await readFile(path.join(dir, 'client', 'src', 'sections', `${plan.sections[0]!.split('-').map((p) => p[0]!.toUpperCase() + p.slice(1)).join('')}.tsx`), 'utf8');
+    expect(nav).toContain('<a href="/login">Sign in</a>');
+    expect(nav).toContain('<a className="k-site-cta" href="/signup">');
+    // The account pages read the accent's text twin, which a pale accent needs to be read.
+    expect(await readFile(path.join(dir, 'client', 'src', 'index.css'), 'utf8')).toContain('--color-accent-text: var(--accent-text);');
+    expect(await readFile(path.join(dir, 'client', 'src', 'pages', 'Login.tsx'), 'utf8')).toContain('text-accent-text');
+    expect(nextSteps('fullstack', 'salon-app', plan)).toContain('Its home page is a designed local business page from the section library');
+    // An app that is not a business keeps its plain home, with the API's status on it.
+    const tracker = path.join(root, 'habit-app');
+    await mkdir(path.join(tracker, 'client', 'src'), { recursive: true });
+    expect(await writeFiles('fullstack', tracker, 'Habit Tracker', 'Track daily habits.')).not.toContain('client/src/components/SiteLayout.tsx');
+  });
+
+  it('turns an accent round the colour wheel and keeps greys as they are', () => {
+    const look = lookFor('warm-catalog');
+    const turned = tokensCss(look, { frame: 'soft', words: 'italic', label: 'mono', texture: 'none', button: 'arrow', hue: 18 });
+    const accent = /--accent: (#[0-9A-F]{6});/.exec(turned)![1]!;
+    expect(accent).not.toBe(look.accent.toUpperCase());
+    expect(tokensCss(look)).toContain(`--accent: ${look.accent};`);
+    const grey = tokensCss({ ...look, accent: '#FFFFFF' }, { frame: 'soft', words: 'italic', label: 'mono', texture: 'none', button: 'arrow', hue: 18 });
+    expect(grey).toContain('--accent: #FFFFFF;');
   });
 
   it('sets up a plain site with the kit in an instant: nothing to install, nothing to build', async () => {
@@ -113,5 +282,54 @@ describe('create_project', () => {
     expect(nextSteps('react', 'site')).toContain('there is no tailwind.config.js');
     expect(nextSteps('fullstack', 'gym')).toContain('wait for "API listening" with the process tool');
     expect(nextSteps('next', '.')).toContain('src/app/');
+  });
+
+  it('says plainly when the connection dropped mid-setup, with the steps left to run', async () => {
+    // A real setup sat at "Install the server packages" for ten minutes after the internet went.
+    const log: string[] = [];
+    const steps = stepsFor('fullstack', path.join(root, 'habits'), root, 'habits');
+    const dropped = { label: 'Install the server packages', command: `node -e "console.error('npm error code EAI_AGAIN'); process.exit(1)"`, cwd: root };
+    const stopped = await runSteps(detectShell(), [dropped], { signal: new AbortController().signal }, log);
+    expect(stopped).toMatchObject({ label: 'Install the server packages', offline: true });
+    expect(log[0]).toMatch(/^✗ Install the server packages .*: the internet connection dropped/);
+    const failed = steps.install.find((step) => step.label === 'Install the server packages')!;
+    const report = offlineReport(failed, [...steps.create, ...steps.install], root, 'habits');
+    expect(report).toContain('stopped at "Install the server packages": the internet connection dropped');
+    expect(report.split('\n').slice(-3)).toEqual([
+      '- cd habits/server && npm install express cors helmet zod mongoose dotenv',
+      '- cd habits/server && npm install -D typescript tsx @types/express @types/cors @types/node mongodb-memory-server-core',
+      '- cd habits && npm install -D concurrently',
+    ]);
+    // A failure of the project's own is still reported as one.
+    const broken = await runSteps(detectShell(), [{ label: 'Build', command: 'node -e "process.exit(2)"', cwd: root }], { signal: new AbortController().signal }, []);
+    expect(broken?.offline).toBeUndefined();
+  }, 30_000);
+
+  it('gives the server and the client one set of answer types, used by sign-in, so a mismatch does not build', async () => {
+    // PackLight's { items } and the habit tracker's { habits } were each read as a list, compiled, and crashed after sign-in.
+    const dir = path.join(root, 'answers');
+    await writeFiles('fullstack', dir, 'answers', 'An app');
+    const read = (file: string) => readFile(path.join(dir, file), 'utf8');
+    expect(await read('server/src/shared/api.ts')).toContain('export interface ListAnswer<T> {\n  data: T[];\n}');
+    expect(await read('client/src/shared/api.ts')).toContain("export type * from '../../../server/src/shared/api';");
+    expect(await read('client/src/lib/api.ts')).toContain("api.get = <T>(path: string");
+    expect(await read('client/src/lib/api.ts')).toContain("path.startsWith('/api/') ? path.slice(4) : path");
+    expect(await read('server/src/routes/auth.ts')).toContain('res.json({ user: user ? publicUser(user) : null } satisfies MeAnswer);');
+    expect(await read('client/src/components/AuthProvider.tsx')).toContain("api<MeAnswer>('/auth/me')");
+    expect(await read('client/src/pages/Home.tsx')).toContain("api<HealthAnswer>('/health')");
+    expect(nextSteps('fullstack', 'answers')).toContain("res.json({ data: habits } satisfies ListAnswer<Habit>)");
+  });
+
+  it('keeps a full-stack app’s development data across restarts, with a demo account to sign in with', async () => {
+    // A real task's account was gone after each restart tsx watch made, and the agent added a route with a fixed admin password.
+    const dir = path.join(root, 'packlight');
+    await writeFiles('fullstack', dir, 'packlight', 'A packing list app');
+    const db = await readFile(path.join(dir, 'server', 'src', 'db.ts'), 'utf8');
+    expect(db).toContain("path.resolve(import.meta.dirname, '../.data/db')");
+    expect(db).toContain("storageEngine: 'wiredTiger'");
+    expect(await readFile(path.join(dir, 'server', 'src', 'index.ts'), 'utf8')).toContain('if (local) await ensureDemoAccount();');
+    expect(await readFile(path.join(dir, 'server', 'src', 'lib', 'demo.ts'), 'utf8')).toContain("email: 'demo@example.com', password: 'Demo-pass-123'");
+    expect((await readFile(path.join(dir, '.gitignore'), 'utf8')).split('\n')).toContain('.data');
+    expect(nextSteps('fullstack', 'packlight')).toContain('demo@example.com / Demo-pass-123');
   });
 });

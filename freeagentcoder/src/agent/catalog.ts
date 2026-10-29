@@ -1,10 +1,11 @@
 import { PRESETS } from '@agentic/core';
 import { AUTO_MODEL, type ProviderView, type Tier } from '../shared/protocol';
 import { getKeyUrl } from '../shared/site';
+import { quickFirst } from '../usage/speed';
 
 /** Providers a user adds keys for, in display order. */
-// Gemini, Groq, NVIDIA and OpenRouter are the dependable free ones; Mistral (free only
-// after a phone check) and Cohere (1,000 calls a month) are optional extras. Cerebras is gone: its free keys stopped working.
+// Gemini, Groq, NVIDIA and OpenRouter are the dependable free ones; Cohere (1,000 calls a month) is an optional
+// extra, and Mistral needs billing (its free plan works only in its own console). Cerebras is gone: its free keys stopped working.
 export const KEY_PROVIDERS = ['gemini', 'groq', 'nvidia', 'openrouter', 'mistral', 'cohere', 'openai', 'anthropic'];
 
 /** Fast first: Groq answers in a second or two, and small requests fit its free tier. Cohere last: 1,000 calls a month. */
@@ -28,7 +29,8 @@ export const TIER_MODELS: Record<string, Record<Tier, string[]>> = {
     cerebras: { fast: ['gpt-oss-120b'], deep: ['gpt-oss-120b'] },
     gemini: {
         fast: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'],
-        deep: ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'],
+        // 3.6 before 3.7: over 14 days to 2026-10-29, 3.6 finished 44% of 85 big tasks and 3.7 24% of 50.
+        deep: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'],
     },
     // Big open models on NVIDIA's free developer tier: strong at long, tool-heavy builds.
     nvidia: {
@@ -62,15 +64,15 @@ export function providerLabel(id: string): string {
     return SHORT_LABELS[id] ?? PRESETS[id]?.label ?? id;
 }
 
-/** Free only with conditions: shown as optional, never as a free tier. */
-const OPTIONAL_PROVIDERS = new Set(['mistral']);
+/** Needs billing to use from an app, whatever the provider's console offers: shown as paid, never as a free tier. */
+const BILLED_PROVIDERS = new Set(['mistral']);
 
 export function providerViews(version = '0.0.0'): ProviderView[] {
     return KEY_PROVIDERS.map((id) => PRESETS[id]).filter((p) => p !== undefined).map((p) => ({
         id: p.id,
         label: providerLabel(p.id),
         free: p.free,
-        tag: OPTIONAL_PROVIDERS.has(p.id) ? ('optional' as const) : p.free ? ('free' as const) : ('paid' as const),
+        tag: BILLED_PROVIDERS.has(p.id) ? ('paid' as const) : p.free ? ('free' as const) : ('paid' as const),
         models: p.models,
         defaultModel: p.defaultModel,
         signupUrl: p.signupUrl,
@@ -140,6 +142,8 @@ export function planRoute<K extends KeyRef>(
     tier: Tier,
     load: (keyId: string) => number,
     learned?: { fast?: string[]; deep?: string[] },
+    /** Providers slow to answer small requests here lately: quick work goes to the others first. */
+    slow?: Set<string>,
 ): { steps: RouteStep<K>[]; note?: string } {
     const byProvider = new Map<string, K[]>();
     for (const key of keys) {
@@ -175,7 +179,9 @@ export function planRoute<K extends KeyRef>(
         return { steps };
     }
 
-    for (const id of orderWith(tier === 'fast' ? FAST_ORDER : DEEP_ORDER, learned?.[tier])) {
+    // Quick work is about the answer coming quickly; deep work keeps the strongest first however long it takes.
+    const order = orderWith(tier === 'fast' ? FAST_ORDER : DEEP_ORDER, learned?.[tier]);
+    for (const id of tier === 'fast' && slow?.size ? quickFirst(order, slow, KEEP_PLACE) : order) {
         add(id, TIER_MODELS[id][tier]);
     }
     if (!steps.length) {

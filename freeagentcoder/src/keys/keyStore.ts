@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
+import { providerLabel } from '../agent/catalog';
 
 /** Everything about a key except the secret, which lives only in SecretStorage. */
 export interface StoredKey {
@@ -143,6 +144,30 @@ export class KeyStore implements vscode.Disposable {
         });
     }
 
+    /**
+     * Keys named "Key 1", "Key 2" by an earlier version take their provider's name ("Groq 1", "Groq 2"), in the order
+     * they were added. A name the person typed stays as it is.
+     */
+    renameAutomatic(): Promise<void> {
+        return this.serial(async () => {
+            const keys = this.list();
+            let renamed = false;
+            const sorted = [...keys].sort((a, b) => a.createdAt - b.createdAt);
+            for (const key of sorted) {
+                if (!OLD_AUTOMATIC.test(key.label)) {
+                    continue;
+                }
+                const others = keys.filter((k) => k.id !== key.id && !(k.provider === key.provider && OLD_AUTOMATIC.test(k.label)));
+                const label = nextLabel(others, key.provider);
+                keys[keys.indexOf(key)] = { ...key, label };
+                renamed = true;
+            }
+            if (renamed) {
+                await this.write(keys);
+            }
+        });
+    }
+
     dispose(): void {
         this.changed.dispose();
     }
@@ -159,14 +184,19 @@ export class KeyStore implements vscode.Disposable {
     }
 }
 
+/** The name a key gets when it is added without one: "Gemini 1", "Gemini 2", "Groq 1", so a long list reads at a glance. */
 function nextLabel(keys: StoredKey[], provider: string): string {
     const taken = new Set(keys.filter((k) => k.provider === provider).map((k) => k.label.toLowerCase()));
+    const base = providerLabel(provider).replace(/\s*\(.*\)$/, '');
     let n = taken.size + 1;
-    while (taken.has(`key ${n}`)) {
+    while (taken.has(`${base} ${n}`.toLowerCase())) {
         n++;
     }
-    return `Key ${n}`;
+    return `${base} ${n}`;
 }
+
+/** A name FreeAgentCoder gave before keys were named after their provider. */
+const OLD_AUTOMATIC = /^key \d+$/i;
 
 function assertUniqueLabel(keys: StoredKey[], provider: string, label: string): void {
     if (keys.some((k) => k.provider === provider && k.label.toLowerCase() === label.toLowerCase())) {

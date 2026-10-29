@@ -1,11 +1,11 @@
 import { KIT_STATIC } from '@agentic/core';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import * as http from 'node:http';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { browserCandidates, checkPage, describeReport, findBrowser, parseConsole, probeScript, readDom, readProbe, type PageReport } from './checkPage';
-import { isBlank, pageFeedback, pageProblem, PagePreviews, previewLocation } from './pages';
+import { checkPageTool, isBlank, pageFeedback, pageProblem, PagePreviews, previewLocation } from './pages';
 import { injectInto, isLocalAddress } from './probeProxy';
 import { startStaticServer, type StaticServer } from './staticServer';
 
@@ -73,6 +73,14 @@ describe('describing a report', () => {
         expect(describeReport('a.html', report({ scriptError: 'roll is null' }))).toContain('Your script threw: roll is null');
         expect(describeReport('a.html', report({ layout: ['div#board cuts off its content: 640px wide inside 432px.'] }))).toContain('- div#board cuts off its content');
     });
+
+    it('puts what a script hit first, and leaves the page notes to the plain check', () => {
+        const notes = { quality: ['No meta description (the text search results show under the title).'], warnings: ['A font failed to load'] };
+        const scripted = describeReport('http://localhost:5174/login', report({ ...notes, scriptError: '"Dashboard" never appeared.' })).split('\n');
+        expect(scripted[1]).toBe('Your script threw: "Dashboard" never appeared.');
+        expect(scripted.join('\n')).not.toContain('Quality');
+        expect(describeReport('http://localhost:5174/login', report(notes))).toContain('Quality (fix when it is your page):');
+    });
 });
 
 describe('what sends the agent back', () => {
@@ -131,13 +139,39 @@ describe('the probe', () => {
         expect(isLocalAddress('not a url')).toBe(false);
     });
 
-    it('wraps the caller’s script so it can wait and return', () => {
-        expect(probeScript('return 1;')).toContain('await (async () => { return 1;');
+    it('wraps the caller’s script so it can wait and return, with `page` to hand', () => {
+        const probe = probeScript('return 1;', 'http://localhost:5173');
+        expect(probe).toContain('await (async () => { const APP_ORIGIN = "http://localhost:5173";\nconst page = (() => {');
+        expect(probe.indexOf('return 1;')).toBeGreaterThan(probe.indexOf('async waitFor('));
         expect(probeScript()).not.toContain('await (async () => {');
     });
 });
 
 // A real browser, when this computer has one: the check that matters most.
+describe('checking a page its dev server builds', () => {
+    it('points at the dev server instead of opening the file, which is always blank, and still opens a plain page', async () => {
+        // As the real React client's index.html: checked as a file five times, blank each time.
+        const base = await mkdtemp(path.join(tmpdir(), 'fac-vite-'));
+        await writeFile(path.join(base, 'index.html'), '<!doctype html>\n<div id="root"></div>\n    <script type="module" src="/src/main.tsx"></script>\n');
+        await writeFile(path.join(base, 'plain.html'), '<!doctype html><title>Plain</title><script type="module" src="js/app.js"></script>');
+        const workspace = {
+            root: base,
+            resolve: (p: string) => path.resolve(base, p),
+            relative: (p: string) => path.relative(base, p).replace(/\\/g, '/'),
+            isInside: (p: string) => p.startsWith(base),
+            stat: async () => ({ type: 'file' }),
+            readFile: (p: string) => readFile(p, 'utf8'),
+        };
+        const tool = checkPageTool(new PagePreviews());
+        const ctx = { workspace, signal: new AbortController().signal } as never;
+        const refused = await tool.prepare({ path: 'index.html' }, ctx);
+        expect(refused).toMatchObject({ isError: true });
+        expect(JSON.stringify(refused)).toMatch(/always blank.*check its address with url instead, e\.g\. http:\/\/localhost:5173\//);
+        expect('run' in (await tool.prepare({ path: 'plain.html' }, ctx))).toBe(true);
+        await rm(base, { recursive: true, force: true });
+    });
+});
+
 describe('loading a real page', async () => {
     const browser = await findBrowser();
     let base: string;
@@ -155,6 +189,19 @@ describe('loading a real page', async () => {
             path.join(base, 'counter.html'),
             '<!doctype html><title>Counter</title><button id="add">Add</button><output id="n">0</output><div id="board" style="width:300px;overflow:hidden"><div style="width:900px">a very wide row</div></div><div class="wrap" style="width:400px;overflow:auto"><div style="width:600px">wider than its box</div></div><pre style="width:200px;overflow:auto">a long line of code that is meant to scroll sideways inside its box</pre>' +
                 "<script>let n = 0; document.getElementById('add').onclick = () => setTimeout(() => { document.getElementById('n').textContent = String(++n); }, 300);</script>",
+        );
+        // Like a React form: it knows only what typing told it, so setting .value alone leaves it empty.
+        await writeFile(
+            path.join(base, 'trips.html'),
+            '<!doctype html><title>Trips</title>' +
+                '<form id="signin"><label>Email <input name="email" type="email"></label><label for="pw">Password</label><input id="pw" type="password"><button type="submit">Sign in</button><p id="msg"></p></form>' +
+                // "Destination *" is a label not tied to its field, as in PackLight's real form.
+                '<section id="app" hidden><h1>Your trips</h1><button id="new">New trip</button><div id="create" hidden><input placeholder="Trip name"><div><label>Destination *</label><input id="where"></div><input type="date" aria-label="Start date"><button id="save">Create</button></div><ul id="list"></ul></section>' +
+                '<script>const state = {}; const bind = (el, key) => el.addEventListener("input", () => { state[key] = el.value; });' +
+                'bind(document.querySelector("[name=email]"), "email"); bind(document.getElementById("pw"), "pw"); bind(document.querySelector("[placeholder=\'Trip name\']"), "name"); bind(document.getElementById("where"), "where"); bind(document.querySelector("[aria-label=\'Start date\']"), "start");' +
+                'document.getElementById("signin").addEventListener("submit", (e) => { e.preventDefault(); if (!state.email || !state.pw) { msg.textContent = "Enter your email and password"; return; } setTimeout(() => { signin.hidden = true; app.hidden = false; }, 200); });' +
+                'document.getElementById("new").onclick = () => { create.hidden = false; };' +
+                'document.getElementById("save").onclick = () => { const li = document.createElement("li"); li.textContent = state.name + " to " + state.where + " from " + state.start; list.append(li); create.hidden = true; };</script>',
         );
         server = await startStaticServer(base);
     });
@@ -331,6 +378,60 @@ describe('loading a real page', async () => {
     );
 
     it.skipIf(!browser)(
+        'says when rewritten markup lost its styles or a headline breaks a word, and the kit keeps the words whole',
+        async () => {
+            // A real bakery page: the hero rewritten as div.hero-copy with a poster-sized headline in half the width.
+            const site = path.join(base, 'bakery');
+            await mkdir(path.join(site, 'css'), { recursive: true });
+            await mkdir(path.join(site, 'js'), { recursive: true });
+            for (const [file, content] of Object.entries(KIT_STATIC)) {await writeFile(path.join(site, file), content);}
+            const page = (kit: boolean) =>
+                '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bakery</title><meta name="description" content="Bread"><link rel="stylesheet" href="css/kit.css">' +
+                '<style>body{margin:0;font:16px sans-serif} .wrap{width:1000px;margin:auto;display:grid;grid-template-columns:420px 1fr} .btn{padding:12px} .stat{display:grid} .display{font-size:150px;line-height:.9;margin:0;overflow-wrap:break-word}</style>' +
+                `${kit ? '<script src="js/kit.js" defer></script>' : ''}</head><body><section class="wrap"><div class="hero-copy"><h1 class="display">Sourdough, pastries &amp; coffee</h1><a class="btn btn-outline" href="#menu">Menu</a></div><div class="hero-visual">The shop</div></section>` +
+                '<div class="stat"><span class="stat-value">18</span><span class="stat-label">Hours of rising</span></div></body></html>';
+            await writeFile(path.join(site, 'plain.html'), page(false));
+            await writeFile(path.join(site, 'kit.html'), page(true));
+            const previews = new PagePreviews();
+            const plain = await previews.check(base, 'bakery/plain.html');
+            const kit = await previews.check(base, 'bakery/kit.html', undefined, "return parseFloat(getComputedStyle(document.querySelector('h1')).fontSize);");
+            previews.dispose();
+            // btn-outline beside btn and stat-value beside stat count too: variants of a class that has rules.
+            expect(plain!.layout).toContain('No stylesheet has a rule for the classes hero-copy, btn-outline, hero-visual, stat-value, stat-label (on 5 elements), so those parts show unstyled. Use the classes the stylesheets already style (a designed section keeps its own), or write rules for these.');
+            expect(plain!.layout.some((item) => /^h1\.display breaks the word "Sourdough," across two lines \(150px text in a 420px column\)/.test(item))).toBe(true);
+            // Said once: the phone run has the same classes.
+            expect(plain!.phoneLayout.join(' ')).not.toContain('No stylesheet has a rule');
+            // The kit sets the headline smaller until every word fits on its line.
+            expect(Number(kit!.scriptResult)).toBeLessThan(150);
+            expect(kit!.layout.join(' ')).not.toContain('breaks the word');
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'will not let a designed page go out with the starter’s stand-ins or an empty photo frame',
+        async () => {
+            const page = (filled: boolean) =>
+                '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Clinic</title><meta name="description" content="Care"></head><body>' +
+                `<section class="info-strip"><p class="v">${filled ? '<span data-fill="phone">020 7946 0000</span>' : '<span data-fill="phone">The phone number</span>'}</p><p class="v"><span data-fill="hours">${filled ? 'Mon–Fri 8:00–18:00' : 'Days and opening times'}</span></p></section>` +
+                `<div class="stat"><b><span data-fill="a real figure">${filled ? '15' : '—'}</span></b><span>Years caring</span></div>` +
+                (filled ? '<div class="ph"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="The reception" width="10" height="10"></div>' : '<div class="ph" data-photo="the reception" style="height:40px"><span class="ph-note">Photo: the reception</span></div>') +
+                '</body></html>';
+            await writeFile(path.join(base, 'stand-ins.html'), page(false));
+            await writeFile(path.join(base, 'filled.html'), page(true));
+            const previews = new PagePreviews();
+            const before = await previews.check(base, 'stand-ins.html');
+            const after = await previews.check(base, 'filled.html');
+            previews.dispose();
+            expect(before!.errors).toContain(
+                'Starter words are still on the page where the owner\'s own belong (3): "The phone number", "Days and opening times", "—". Put in what the user gave, or remove those elements: never invent a price, an address, a name or a quote. 1 photo frame still shows "Photo: …" instead of a photo (the elements marked data-photo): get one with find_image for each note and put the <img> in its frame, or remove the frame.',
+            );
+            expect(after!.errors).toEqual([]);
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
         'checks a running app through the proxy, layout and quality included, and the app sees its own address',
         async () => {
             const hosts: string[] = [];
@@ -378,6 +479,87 @@ describe('loading a real page', async () => {
             // The page a person previews is served without the probe.
             const url = await previews.urlFor(base, 'counter.html');
             expect(await (await fetch(url!)).text()).not.toContain('__fac_probe');
+            previews.dispose();
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'signs in and uses the main feature through `page`, by what the page shows',
+        async () => {
+            const previews = new PagePreviews();
+            const script =
+                "await page.fill('Email', 'demo@example.com'); await page.fill('Password', 'Demo-pass-123'); await page.click('Sign in'); await page.waitFor('Your trips');" +
+                " await page.click('New trip'); await page.fill('Trip name', 'Goa'); await page.fill('Destination', 'Panaji'); await page.fill('Start date', '2026-12-01'); await page.click('Create'); await page.waitFor('Goa'); return page.text();";
+            const used = await previews.check(base, 'trips.html', undefined, script);
+            expect(used?.scriptError).toBeUndefined();
+            expect(JSON.parse(used!.scriptResult!)).toContain('Goa to Panaji from 2026-12-01');
+            // What is not there is said with what is.
+            const missing = await previews.check(base, 'trips.html', undefined, "await page.click('Log out');");
+            expect(missing?.scriptError).toBe('Nothing to click called "Log out". Buttons and links on the page: Sign in.');
+            const noField = await previews.check(base, 'trips.html', undefined, "await page.fill('Phone', '1');");
+            expect(noField?.scriptError).toBe('No field "Phone". Fields on the page: Email, Password.');
+            previews.dispose();
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'takes the Playwright names models write, and says what it has for the rest',
+        async () => {
+            const previews = new PagePreviews();
+            // page.waitForSelector, page.waitForURL and page.waitForTimeout each threw "is not a function" in a real task.
+            const script =
+                "await page.type('Email', 'demo@example.com'); await page.fill('Password', 'Demo-pass-123'); await page.press('Enter'); await page.waitForSelector('Your trips', { timeout: 3000 });" +
+                " await page.waitForTimeout(50); await page.click('New trip'); await page.waitForSelector('#save'); await page.goto('/trips?x=1'); await page.waitForURL('**/trips?x=1'); return page.url();";
+            const used = await previews.check(base, 'trips.html', undefined, script);
+            expect(used?.scriptError).toBeUndefined();
+            expect(JSON.parse(used!.scriptResult!)).toMatch(/\/trips\?x=1$/);
+            const unknown = await previews.check(base, 'trips.html', undefined, "await page.locator('#save').click();");
+            expect(unknown?.scriptError).toMatch(/^page\.locator is not available in this check\. page has: sleep, text, url, fill, click, waitFor, goto, press, type, check, selectOption, waitForTimeout, waitForSelector, waitForURL, goBack/);
+            previews.dispose();
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'clicks the form’s own button over a header link of the same name, and speaks of the app’s address',
+        async () => {
+            // The user's habit tracker: "Sign in" in the header (a link to this page) came first, and the form never sent.
+            await writeFile(
+                path.join(base, 'login.html'),
+                '<!doctype html><title>Habit Tracker</title><nav><a href="login.html">Sign in</a> <a href="#">Create account</a></nav><h1>Sign in</h1>' +
+                    '<form id="f"><label>Email <input name="email" type="email"></label><label>Password <input name="password" type="password"></label><button type="submit">Sign in</button></form>' +
+                    '<script>f.addEventListener("submit", (e) => { e.preventDefault(); history.pushState({}, "", "/dashboard"); document.body.innerHTML = "<h1>Habits</h1>"; });</script>',
+            );
+            const previews = new PagePreviews();
+            const script = "await page.fill('Email', 'demo@example.com'); await page.fill('Password', 'Demo-pass-123'); await page.click('Sign in'); await page.waitFor('Habits'); await page.waitForURL(`${APP}/dashboard`); return page.url();";
+            const report = await previews.checkUrl(`${server.origin}/login.html`, undefined, script.replace('${APP}', server.origin));
+            expect(report?.scriptError).toBeUndefined();
+            // Loaded through the check's own helper on another port, it still names the app's address.
+            expect(JSON.parse(report!.scriptResult!)).toBe(`${server.origin}/dashboard`);
+            previews.dispose();
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'counts an app’s error screen as an error, with the component and line it names',
+        async () => {
+            // React Router draws its default error page as plain text: PackLight's crash on items.reduce read as "no errors".
+            await writeFile(
+                path.join(base, 'crash.html'),
+                '<!doctype html><title>client</title><h2>Unexpected Application Error!</h2><h3 style="font-style:italic">items.reduce is not a function</h3>' +
+                    '<pre>TypeError: items.reduce is not a function\n    at PackingWorkspace (http://localhost:5173/src/pages/PackingWorkspace.tsx:126:29)\n    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=e8405625:14139:12)</pre>',
+            );
+            await writeFile(path.join(base, 'missing.html'), '<!doctype html><title>client</title><h2>Unexpected Application Error!</h2><h3>404 Not Found</h3><p>Hey developer</p>');
+            const previews = new PagePreviews();
+            const crash = await previews.check(base, 'crash.html');
+            expect(crash?.errors).toEqual([
+                'The app crashed while drawing this screen, so React Router shows its error page instead: "items.reduce is not a function", in PackingWorkspace at src/pages/PackingWorkspace.tsx:126. Fix the cause (often data in another shape than the code expects), then check this screen again.',
+            ]);
+            const missing = await previews.check(base, 'missing.html');
+            expect(missing?.errors).toEqual(['The app shows its 404 error page at /missing.html: no route of the app matches this address. Open one of the routes it defines.']);
             previews.dispose();
         },
         90_000,

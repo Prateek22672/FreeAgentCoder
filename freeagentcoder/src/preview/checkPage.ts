@@ -1,3 +1,4 @@
+import { placeholderTexts } from '@agentic/core';
 import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -104,12 +105,169 @@ export const OBSERVER_SHIM = `(() => {
 })();`;
 
 /**
- * Runs inside the page once it has loaded: measures what does not fit, then
- * runs the caller's script (which may click things and wait), and leaves the
- * findings in the page for the dump to carry out.
+ * `page`, for a check's script: use the page like a person, by what it shows. A model's own script set
+ * `input.value`, which a React form never sees, and clicked by guessing selectors; an agent that could not get past
+ * a sign-in page loaded it 30 times instead. fill finds a field by its label, placeholder or name and types into it
+ * the way React hears; click finds a button or link by its text; waitFor waits for text to appear; text returns what
+ * the page shows. What is not found is said with what is there ("Buttons and links on the page: Sign in, Register").
  */
-export function probeScript(script?: string): string {
-    const run = script ? `await (async () => { ${script}\n })()` : 'undefined';
+export const PAGE_HELPERS = String.raw`const page = (() => {
+  // A person answers "Are you sure?" with OK: a hidden browser answered every confirm() with Cancel, so a recipe's
+  // Delete never deleted and the agent spent steps on a bug that was not there. Alerts are read and closed.
+  window.confirm = () => true;
+  window.alert = () => {};
+  window.prompt = (message, value) => (value == null ? '' : String(value));
+  // The field filled last: fill lets go of it (blur, as a person moving on), and press('Enter') submits its form.
+  let filled = null;
+  const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // The check runs the page on its own clock, which races ahead whenever the page is idle, so a wait in page time
+  // alone ended before a chat's streamed answer or a slow server reply could arrive ("Demo" and nothing after it).
+  // The check's server answers /__fac_wait after that many real milliseconds, and the page's clock stands still
+  // while a request is out: each wait gives the page's timers their time and the network real time as well.
+  const pause = (ms) => fetch('/__fac_wait?ms=' + Math.round(ms), { cache: 'no-store' }).then(() => undefined, () => undefined);
+  const rest = async (ms) => { await sleep(ms); await pause(Math.min(ms, 3000)); };
+  const shown = (el) => !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length));
+  const css = (target) => { try { return document.querySelector(target); } catch (error) { return null; } };
+  const fields = () => Array.from(document.querySelectorAll('input:not([type=hidden]),textarea,select')).filter(shown);
+  const names = (el) => {
+    const out = [el.getAttribute('aria-label'), el.placeholder, el.name, el.id];
+    for (const label of el.labels || []) out.push(label.innerText);
+    return out.filter(Boolean).map(norm);
+  };
+  // A label not tied to its field (no for=, not wrapped round it), as models often write them: the first field after
+  // it in its box. PackLight's "Trip Name *" sat above its input that way, and was not found.
+  const after = (label) => {
+    for (let box = label.parentElement, i = 0; box && i < 3; box = box.parentElement, i++) {
+      const next = Array.from(box.querySelectorAll('input:not([type=hidden]),textarea,select')).filter(shown).find((f) => label.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (next) return next;
+    }
+    return undefined;
+  };
+  const byLabel = (t, exact) => {
+    for (const label of Array.from(document.querySelectorAll('label')).filter(shown)) {
+      const text = norm(label.innerText).replace(/\s*\*$/, '');
+      if (exact ? text === t : text.includes(t)) {
+        const tied = label.control || after(label);
+        if (tied) return tied;
+      }
+    }
+    return undefined;
+  };
+  const field = (target) => {
+    const t = norm(target);
+    const el = css(target);
+    if (el && el.matches('input,textarea,select')) return el;
+    return fields().find((f) => names(f).some((n) => n === t)) || byLabel(t, true) || fields().find((f) => names(f).some((n) => n.includes(t))) || byLabel(t, false);
+  };
+  const clickables = () => Array.from(document.querySelectorAll('button,a,[role=button],[role=link],[role=tab],[role=menuitem],input[type=submit],input[type=button],summary')).filter(shown);
+  const label = (el) => norm(el.innerText || el.value || el.getAttribute('aria-label') || el.title);
+  // The form being filled first, then a button before a link of the same name: "Sign in" clicked the header's link
+  // to the sign-in page, not the form's button, and a habit tracker never signed in.
+  const rank = (c) => (filled && filled.form && c.form === filled.form ? 0 : c.matches('button,input[type=submit],input[type=button],[role=button]') ? 1 : 2);
+  const best = (found) => found.sort((a, b) => rank(a) - rank(b))[0];
+  const clickable = (target) => {
+    const t = norm(target);
+    const el = css(target);
+    if (el) return el;
+    return best(clickables().filter((c) => label(c) === t)) || best(clickables().filter((c) => label(c).includes(t)));
+  };
+  // The app's own address: a check loads it through a helper on another port (127.0.0.1:52971), which the agent
+  // never asked for, so page.url() and waitForURL speak of the app's address instead.
+  const app = APP_ORIGIN || location.origin;
+  const here = () => app + location.pathname + location.search + location.hash;
+  const list = (els, describe) => els.slice(0, 15).map((el) => String(describe(el) || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ') || 'none';
+  const before = (f) => Array.from(document.querySelectorAll('label')).filter(shown).find((label) => after(label) === f);
+  const fieldName = (f) => (f.labels && f.labels[0] && f.labels[0].innerText) || (before(f) && before(f).innerText) || f.placeholder || f.getAttribute('aria-label') || f.name || f.id;
+  const clickName = (c) => c.innerText || c.value || c.getAttribute('aria-label') || c.title;
+  // Counted in turns of a tenth of a second: the page's own clock stands still while a turn waits on the network.
+  const wait = async (find, ms, fail) => {
+    for (let turn = 0; ; turn++) {
+      const el = find();
+      if (el) return el;
+      if (turn * 100 >= ms) throw new Error(fail());
+      await rest(100);
+    }
+  };
+  const body = () => norm(document.body && document.body.innerText);
+  const helpers = {
+    sleep: rest,
+    text: () => (document.body ? document.body.innerText : '').replace(/\n\s*\n+/g, '\n').trim().slice(0, 1800),
+    url: here,
+    async fill(target, value) {
+      const el = await wait(() => field(target), 3000, () => 'No field "' + target + '". Fields on the page: ' + list(fields(), fieldName) + '.');
+      if (el.type === 'checkbox' || el.type === 'radio') {
+        if (el.checked !== Boolean(value)) el.click();
+        return;
+      }
+      // A select is filled by what its options show as well as by their values ("Clothing" for value="clothing").
+      let text = String(value);
+      if (el instanceof HTMLSelectElement && !Array.from(el.options).some((o) => o.value === text)) {
+        const option = Array.from(el.options).find((o) => norm(o.text) === norm(text)) || Array.from(el.options).find((o) => norm(o.text).includes(norm(text)));
+        if (option) text = option.value;
+      }
+      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      el.focus();
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, text);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.blur();
+      filled = el;
+    },
+    async click(target) {
+      const el = await wait(() => clickable(target), 3000, () => 'Nothing to click called "' + target + '". Buttons and links on the page: ' + list(clickables(), clickName) + '.');
+      el.click();
+      await rest(400);
+    },
+    async waitFor(text, ms) {
+      const t = norm(text);
+      await wait(() => (body().includes(t) ? document.body : null), ms || 5000, () => '"' + text + '" never appeared. The page shows: ' + body().slice(0, 300));
+    },
+    // Another address in the same app, without reloading (a reload would end the script): the router hears it as a
+    // link followed. The check starts signed out, so sign in first on the page it opened.
+    async goto(address) {
+      const next = new URL(String(address), here());
+      if (next.origin !== app && next.origin !== location.origin) throw new Error('goto opens addresses in this app only (' + app + '); check ' + next.href + ' with its own url.');
+      history.pushState({}, '', next.pathname + next.search + next.hash);
+      window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+      await rest(400);
+    },
+    async press(key) {
+      const active = document.activeElement;
+      const el = active && active !== document.body ? active : filled && filled.isConnected ? filled : document.body;
+      let sent = true;
+      for (const type of ['keydown', 'keypress', 'keyup']) sent = el.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true })) && sent;
+      if (key === 'Enter' && sent && el.form) el.form.requestSubmit();
+      await rest(400);
+    },
+  };
+  // What models write from Playwright habit: page.waitForSelector, page.waitForURL, page.waitForTimeout, page.type.
+  // Each threw "is not a function" in a real task, three checks running.
+  Object.assign(helpers, {
+    type: helpers.fill,
+    check: (target) => helpers.fill(target, true),
+    selectOption: helpers.fill,
+    waitForTimeout: rest,
+    waitForSelector: (target, options) => wait(() => css(target) || (body().includes(norm(target)) ? document.body : null), (options && options.timeout) || 5000, () => '"' + target + '" never appeared. The page shows: ' + body().slice(0, 300)),
+    waitForURL: (want, options) => wait(() => (want instanceof RegExp ? want.test(here()) : here().includes(String(want).replace(/^\*+/, '').replace(/\*+$/, ''))) ? document.body : null, (options && options.timeout) || 5000, () => 'The address never became ' + want + '; it is ' + here() + '. The page shows: ' + body().slice(0, 300)),
+    goBack: async () => { history.back(); await rest(400); },
+  });
+  const known = Object.keys(helpers).join(', ');
+  return new Proxy(helpers, {
+    get: (all, name) => {
+      if (typeof name !== 'string' || name in all || name === 'then') return all[name];
+      return () => { throw new Error('page.' + name + ' is not available in this check. page has: ' + known + ' (fill and click find things by the text a person sees).'); };
+    },
+  });
+})();`;
+
+/**
+ * Runs inside the page once it has loaded: measures what does not fit, then
+ * runs the caller's script (which may click things and wait, with `page` to
+ * hand), and leaves the findings in the page for the dump to carry out.
+ */
+export function probeScript(script?: string, appOrigin = ''): string {
+    const run = script ? `await (async () => { const APP_ORIGIN = ${JSON.stringify(appOrigin)};\n${PAGE_HELPERS}\n${script}\n })()` : 'undefined';
     return `(() => {
   const done = (data) => {
     if (window.parent !== window) {
@@ -123,12 +281,81 @@ export function probeScript(script?: string): string {
     document.documentElement.appendChild(out);
   };
   const name = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.classList.length ? '.' + el.classList[0] : '');
+  // Classes no stylesheet on the page has a rule for. A designed page rewritten with names of the model's own
+  // (div.hero-copy, .stat-value, .btn-outline, .num and .lbl) showed those parts unstyled, a clinic's figures ran into
+  // their labels ("15+Years Serving Families"), and every check passed. An element counts when none of its classes
+  // has a rule, or one is a variant of a class that has rules and has none itself (btn-outline beside btn).
+  const unstyled = () => {
+    const defined = new Set();
+    const read = (rules) => {
+      for (const rule of rules) {
+        if (rule.selectorText) for (const m of rule.selectorText.matchAll(/\\.((?:\\\\.|[\\w-])+)/g)) defined.add(m[1].replace(/\\\\/g, ''));
+        if (rule.cssRules) read(rule.cssRules);
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try { rules = sheet.cssRules; } catch (error) {
+        // A font service's sheet holds only @font-face; any other sheet that cannot be read could style anything.
+        if (/fonts\\.googleapis\\.com|api\\.fontshare\\.com|fonts\\.bunny\\.net|use\\.typekit\\.net/.test(sheet.href || '')) continue;
+        return '';
+      }
+      read(rules);
+    }
+    if (defined.size < 5) return '';
+    const hook = /^(?:js-|is-|has-|k-)|^(?:active|open|show|shown|hidden|selected|current|visible|solid|dark|light|on-dark|disabled|loading|sr-only)$/;
+    const variant = (c) => {
+      const parts = c.split('-');
+      for (let i = parts.length - 1; i > 0; i--) if (defined.has(parts.slice(0, i).join('-'))) return true;
+      return false;
+    };
+    const missing = new Set();
+    let elements = 0, seen = 0;
+    for (const el of document.querySelectorAll('body [class]')) {
+      if (++seen > 3000) break;
+      if (el.closest('svg') || !el.getClientRects().length) continue;
+      const classes = [...el.classList].filter((c) => !hook.test(c));
+      const none = classes.filter((c) => !defined.has(c));
+      const lost = none.length && none.length === classes.length ? none : none.filter(variant);
+      if (!lost.length) continue;
+      elements++;
+      lost.forEach((c) => missing.add(c));
+    }
+    return missing.size >= 2 && elements >= 3
+      ? 'No stylesheet has a rule for the classes ' + [...missing].slice(0, 8).join(', ') + ' (on ' + elements + ' elements), so those parts show unstyled. Use the classes the stylesheets already style (a designed section keeps its own), or write rules for these.'
+      : '';
+  };
   const measure = () => {
     const layout = [];
     const root = document.documentElement;
     const clipped = [root, document.body].some((el) => el && /hidden|clip/.test(getComputedStyle(el).overflowX));
     if (!clipped && root.scrollWidth > window.innerWidth + 4) {
       layout.push('The page is wider than the window (' + root.scrollWidth + 'px of content in ' + window.innerWidth + 'px), so it scrolls sideways.');
+    }
+    // Said once, at the desktop width: the classes are the same on a phone.
+    const lost = window.innerWidth > 700 ? unstyled() : '';
+    if (lost) layout.push(lost);
+    // A word cut in two at the end of a line: a headline set larger than its column broke "Sourdough," into "Sourdo"
+    // and "ugh," on a real bakery page (the browser's last resort), and nothing else said so.
+    let cutWords = 0;
+    for (const el of document.querySelectorAll('h1, h2, h3, .display')) {
+      if (cutWords >= 2) break;
+      if (el.closest('[aria-hidden="true"], .k-marquee, [data-k-marquee]') || !el.getClientRects().length) continue;
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let cut = '';
+      for (let node = walker.nextNode(); node && !cut; node = walker.nextNode()) {
+        for (const word of node.textContent.matchAll(/[^\\s\\u2014\\u2013-]+/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+          if (rects.some((r) => Math.abs(r.top - rects[0].top) > size * 0.4)) { cut = word[0]; break; }
+        }
+      }
+      if (!cut) continue;
+      cutWords++;
+      layout.push(name(el) + ' breaks the word "' + cut + '" across two lines (' + Math.round(size) + 'px text in a ' + el.clientWidth + 'px column): "' + (el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 60) + '". Shorten the heading or set it smaller.');
     }
     // A box that clips on purpose: a slider, a marquee, a masked headline line, an image frame, a pinned scene.
     const meantToClip = /scroll|carousel|slider|track|marquee|ticker|k-hs|k-frame|k-stack|k-line|k-pin|k-grain/i;
@@ -170,14 +397,15 @@ export function probeScript(script?: string): string {
         const r = child.getBoundingClientRect();
         if (r.height && (r.top < box.top - 4 || r.bottom > box.bottom + 4)) { cut = child; break; }
       }
-      if (cut) layout.push(name(el) + ' cuts off text at its top or bottom (' + el.scrollHeight + 'px of content in ' + el.clientHeight + 'px): "' + (cut.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40) + '". Make the text smaller or the box taller.');
+      if (cut) layout.push(name(el) + ' cuts off text at its top or bottom (' + el.scrollHeight + 'px of content in ' + el.clientHeight + 'px): "' + (cut.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 40) + '". Make the text smaller or the box taller.');
     }
     // Text past the right edge of the screen (overflow hidden on the page hides it from the check above), or wider than
     // its own box and spilling over what is beside it: a heading's box is as wide as its column, so its text is measured.
     const reported = [];
     for (const el of document.querySelectorAll('h1, h2, h3, h4, p, a, button, li, label, blockquote, figcaption, td, th, img, input')) {
       if (reported.length >= 3 || layout.length >= 6) break;
-      if (reported.some((other) => other.contains(el)) || el.closest('[aria-hidden="true"], [hidden]')) continue;
+      // A moving band (the kit's marquee) runs past the edge on purpose: its quotes and names are not cut off.
+      if (reported.some((other) => other.contains(el)) || el.closest('[aria-hidden="true"], [hidden], .k-marquee, [data-k-marquee]')) continue;
       const style = getComputedStyle(el);
       if (style.pointerEvents === 'none' || style.visibility === 'hidden') continue;
       const box = el.getBoundingClientRect();
@@ -248,6 +476,31 @@ export function probeScript(script?: string): string {
   };
   // Markup printed as text: an icon kept as an SVG string and rendered with {icon} showed its whole <path d="…"> on a
   // real portfolio, where a visitor saw three columns of numbers instead of LinkedIn, GitHub and X.
+  // Starter words still showing: the section library's stand-ins for what only the owner can say ("The phone number",
+  // "Item name", a figure of "—") and photo frames still marked for a photo. Only on a page built from the library.
+  const PLACEHOLDERS = new Set(${JSON.stringify(placeholderTexts())});
+  const starterWords = () => {
+    if (!document.querySelector('[data-fill], [data-photo], .s-head, .k-site-nav')) return '';
+    const unquote = (t) => t.replace(/^[“"']+|[”"']+$/g, '').replace(/\\s+/g, ' ').trim();
+    const seen = [];
+    let count = 0;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = unquote(node.textContent || '');
+      if (!text || !PLACEHOLDERS.has(text)) continue;
+      const el = node.parentElement;
+      if (!el || el.closest('script, style, [aria-hidden="true"]') || !el.getClientRects().length) continue;
+      // A short one ("Name", "—") only where the library marked a fact; a long one is a stand-in wherever it is.
+      if (text.length < 10 && !el.closest('[data-fill]')) continue;
+      count++;
+      if (seen.length < 5 && !seen.includes(text)) seen.push(text);
+    }
+    const frames = [...document.querySelectorAll('[data-photo]')].filter((el) => el.getClientRects().length).length;
+    const parts = [];
+    if (count) parts.push('Starter words are still on the page where the owner' + "'" + 's own belong (' + count + '): "' + seen.join('", "') + '". Put in what the user gave, or remove those elements: never invent a price, an address, a name or a quote.');
+    if (frames) parts.push(frames + (frames === 1 ? ' photo frame still shows' : ' photo frames still show') + ' "Photo: …" instead of a photo (the elements marked data-photo): get one with find_image for each note and put the <img> in its frame, or remove the frame.');
+    return parts.join(' ');
+  };
   const rawCode = () => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -278,6 +531,26 @@ export function probeScript(script?: string): string {
     }).length;
     if (unnamed) notes.push(unnamed + (unnamed === 1 ? ' button or link has' : ' buttons or links have') + ' no name a screen reader can read (no text, aria-label or title).');
     return notes;
+  };
+  // A framework's error screen where the app should be. React Router's "Unexpected Application Error!" is drawn as
+  // ordinary text, so a real PackLight screen that crashed on items.reduce, and a route that did not exist, both
+  // read as "no errors". Read after the script, on the screen it ended on.
+  const crashed = () => {
+    const overlay = document.querySelector('vite-error-overlay');
+    if (overlay) {
+      const message = overlay.shadowRoot && overlay.shadowRoot.querySelector('.message');
+      return 'Vite shows an error over the page: ' + ((message && message.textContent) || 'see the dev server output').trim().replace(/\\s+/g, ' ').slice(0, 300);
+    }
+    const text = document.body ? document.body.innerText : '';
+    const router = /Unexpected Application Error!\\s*([^\\n]*)/.exec(text);
+    if (router) {
+      if (/^404\\b/.test(router[1].trim())) return 'The app shows its 404 error page at ' + location.pathname + ': no route of the app matches this address. Open one of the routes it defines.';
+      const at = /\\n\\s*at (\\S+) \\((?:https?:\\/\\/[^/]+)?\\/?([^)?]+?)(?:\\?[^):]*)?:(\\d+):\\d+\\)/.exec(text);
+      return 'The app crashed while drawing this screen, so React Router shows its error page instead: "' + router[1].trim().slice(0, 200) + '"' + (at ? ', in ' + at[1] + ' at ' + at[2] + ':' + at[3] : '') + '. Fix the cause (often data in another shape than the code expects), then check this screen again.';
+    }
+    const next = /Unhandled Runtime Error\\s*([^\\n]*)|Application error: a client-side exception has occurred[^\\n]*|Uncaught runtime errors:\\s*([^\\n]*)/.exec(text);
+    if (next) return 'The app shows an error screen instead of its page: "' + next[0].replace(/\\s+/g, ' ').trim().slice(0, 240) + '".';
+    return '';
   };
   // Scroll through the page as a visitor would, so scroll-triggered reveals get their chance to run. Each jump is
   // instant: with the page's scroll-behavior: smooth the browser glides instead, and the reveals never fire.
@@ -334,13 +607,14 @@ export function probeScript(script?: string): string {
     for (const animation of document.getAnimations ? document.getAnimations() : []) {
       try { animation.finish(); } catch (error) { /* endless */ }
     }
-    const data = { layout: measure(), hidden: invisible(), styles: deadSpacing(), code: rawCode(), quality: audit() };
+    const data = { layout: measure(), hidden: invisible(), styles: deadSpacing(), code: rawCode(), quality: audit(), starter: starterWords() };
     try {
       const value = ${run};
       if (${script ? 'true' : 'false'}) data.result = value === undefined ? 'undefined' : JSON.stringify(value);
     } catch (error) {
       data.error = String(error && error.message ? error.message : error);
     }
+    data.crash = crashed();
     done(data);
   };
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
@@ -348,20 +622,22 @@ export function probeScript(script?: string): string {
 }
 
 /** What the probe left in the page. */
-export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; styles?: string; code?: string; scriptResult?: string; scriptError?: string } {
+export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; styles?: string; code?: string; crash?: string; starter?: string; scriptResult?: string; scriptError?: string } {
     const raw = new RegExp(`<script[^>]*id="${PROBE_ID}"[^>]*>([\\s\\S]*?)</script>`, 'i').exec(html)?.[1];
     if (!raw) {
         return { layout: [], quality: [] };
     }
     const strings = (value: unknown, limit: number) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, limit) : []);
     try {
-        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; styles?: unknown; code?: unknown; result?: unknown; error?: unknown };
+        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; styles?: unknown; code?: unknown; crash?: unknown; starter?: unknown; result?: unknown; error?: unknown };
         return {
             layout: strings(data.layout, 6),
             quality: strings(data.quality, 6),
             ...(typeof data.hidden === 'string' && data.hidden ? { hidden: data.hidden.slice(0, 500) } : {}),
             ...(typeof data.styles === 'string' && data.styles ? { styles: data.styles.slice(0, 600) } : {}),
             ...(typeof data.code === 'string' && data.code ? { code: data.code.slice(0, 500) } : {}),
+            ...(typeof data.crash === 'string' && data.crash ? { crash: data.crash.slice(0, 600) } : {}),
+            ...(typeof data.starter === 'string' && data.starter ? { starter: data.starter.slice(0, 700) } : {}),
             scriptResult: typeof data.result === 'string' ? data.result.slice(0, 2_000) : undefined,
             scriptError: typeof data.error === 'string' ? data.error.slice(0, 500) : undefined,
         };
@@ -464,6 +740,17 @@ export const PHONE = { width: 390, height: 844 };
 
 /** Where the servers that add the probe answer with the phone frame. */
 export const PHONE_PATH = '/__fac_phone';
+/** What the check's servers answer after ?ms= real milliseconds: the page's scripts wait on it (PAGE_HELPERS). */
+export const WAIT_PATH = '/__fac_wait';
+
+/** Answers a wait request once its time has passed (at most three seconds). */
+export function answerWait(url: string, response: { writeHead(status: number, headers: Record<string, string>): unknown; end(): unknown }): void {
+    const ms = Math.min(3000, Math.max(0, Number(new URL(url, 'http://x').searchParams.get('ms')) || 0));
+    setTimeout(() => {
+        response.writeHead(204, { 'cache-control': 'no-store' });
+        response.end();
+    }, ms);
+}
 
 /** The page that holds `target` (a path on the same server) in a phone-sized frame, and carries out what its probe found. */
 export function phoneFrame(target: string): string {
@@ -492,10 +779,10 @@ export function phoneUrl(url: string): string {
  * Scripts get eight seconds of the page's own time to run (timers included)
  * before the page is read.
  */
-export async function checkPage(browser: string, url: string, signal?: AbortSignal, options: { phone?: boolean } = {}): Promise<PageReport> {
+export async function checkPage(browser: string, url: string, signal?: AbortSignal, options: { phone?: boolean; budgetMs?: number } = {}): Promise<PageReport> {
     const [desktop, phone] = await Promise.all([
-        loadPage(browser, url, DESKTOP, signal),
-        options.phone ? loadPage(browser, phoneUrl(url), DESKTOP, signal).catch(() => undefined) : undefined,
+        loadPage(browser, url, DESKTOP, signal, options.budgetMs),
+        options.phone ? loadPage(browser, phoneUrl(url), DESKTOP, signal, options.budgetMs).catch(() => undefined) : undefined,
     ]);
     // An error only the phone run hit (a script that breaks on a narrow screen) is still an error.
     // The same finding with other counts ("12 of 40 uses" against "14 of 40") is said once.
@@ -504,7 +791,56 @@ export async function checkPage(browser: string, url: string, signal?: AbortSign
     return { ...desktop, errors, phoneLayout: phone?.layout ?? [] };
 }
 
-async function loadPage(browser: string, url: string, size: { width: number; height: number }, signal?: AbortSignal): Promise<Omit<PageReport, 'phoneLayout'>> {
+/**
+ * A web page as the browser ends up drawing it, for fetch_url: a React or Vue site sends an empty shell that only its
+ * scripts fill in. A fresh profile each time, so nothing of the user's own browsing (cookies, sign-ins) goes along.
+ */
+export async function renderPage(browser: string, url: string, signal?: AbortSignal): Promise<string | undefined> {
+    const profile = await fs.mkdtemp(path.join(tmpdir(), 'fac-read-'));
+    try {
+        return await new Promise<string | undefined>((resolve) => {
+            const child = spawn(
+                browser,
+                ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio', `--user-data-dir=${profile}`, `--window-size=${DESKTOP.width},${DESKTOP.height}`, '--virtual-time-budget=6000', '--dump-dom', url],
+                { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true },
+            );
+            let out = '';
+            child.stdout.on('data', (chunk: Buffer) => (out = (out + chunk.toString('utf8')).slice(0, 3_000_000)));
+            const stop = () => child.kill();
+            const timer = setTimeout(stop, 25_000);
+            signal?.addEventListener('abort', stop, { once: true });
+            child.on('error', () => {
+                clearTimeout(timer);
+                resolve(undefined);
+            });
+            child.on('close', () => {
+                clearTimeout(timer);
+                signal?.removeEventListener('abort', stop);
+                resolve(out.trim() ? out : undefined);
+            });
+        });
+    } finally {
+        void fs.rm(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 }).catch(() => undefined);
+    }
+}
+
+/** fetch_url's browser: the one on this computer, or none (it then reads what the server sends). */
+export async function readInBrowser(url: string, signal: AbortSignal): Promise<string | undefined> {
+    const browser = await findBrowser();
+    return browser ? renderPage(browser, url, signal) : undefined;
+}
+
+/** Page time a plain load gets; a script that signs in and uses the app needs more (its waits run in this time). */
+const LOAD_BUDGET_MS = 8_000;
+export const SCRIPT_BUDGET_MS = 20_000;
+
+async function loadPage(
+    browser: string,
+    url: string,
+    size: { width: number; height: number },
+    signal?: AbortSignal,
+    budgetMs = LOAD_BUDGET_MS,
+): Promise<Omit<PageReport, 'phoneLayout'>> {
     const profile = await fs.mkdtemp(path.join(tmpdir(), 'fac-page-'));
     try {
         let slow = false;
@@ -522,7 +858,7 @@ async function loadPage(browser: string, url: string, size: { width: number; hei
                     '--enable-logging=stderr',
                     '--v=0',
                     `--window-size=${size.width},${size.height}`,
-                    '--virtual-time-budget=8000',
+                    `--virtual-time-budget=${budgetMs}`,
                     '--dump-dom',
                     url,
                 ],
@@ -558,9 +894,9 @@ async function loadPage(browser: string, url: string, size: { width: number; hei
                     : 'The page did not load: the browser returned nothing.',
             );
         }
-        const { hidden, styles, code, ...probe } = readProbe(stdout);
-        // Content a visitor never sees, styles that never apply and code printed as text are as broken as an error.
-        for (const problem of [styles, code, hidden]) {
+        const { hidden, styles, code, crash, starter, ...probe } = readProbe(stdout);
+        // An error screen, content a visitor never sees, styles that never apply and code printed as text are as broken as an error.
+        for (const problem of [crash, styles, code, hidden, starter]) {
             if (problem) {
                 consoleOutput.errors.push(problem);
             }
@@ -578,6 +914,14 @@ export function describeReport(page: string, report: PageReport): string {
     for (const error of report.errors) {
         lines.push(`- ${error}`);
     }
+    // What the script found comes before the notes on the page: a sign-in flow failing for five different reasons
+    // read as one repeated mistake when every report began with the same "Quality" notes.
+    const scripted = report.scriptError !== undefined || report.scriptResult !== undefined;
+    if (report.scriptError !== undefined) {
+        lines.push(`Your script threw: ${report.scriptError}`);
+    } else if (report.scriptResult !== undefined) {
+        lines.push(`Your script returned: ${report.scriptResult}`);
+    }
     if (report.warnings.length) {
         lines.push('Warnings:', ...report.warnings.map((warning) => `- ${warning}`));
     }
@@ -587,13 +931,9 @@ export function describeReport(page: string, report: PageReport): string {
     if (report.phoneLayout.length) {
         lines.push(`Layout, on a phone (${PHONE.width}px wide):`, ...report.phoneLayout.map((item) => `- ${item}`));
     }
-    if (report.quality.length) {
+    // The plain check already said them; a script that uses the app is about the app.
+    if (report.quality.length && !scripted) {
         lines.push('Quality (fix when it is your page):', ...report.quality.map((item) => `- ${item}`));
-    }
-    if (report.scriptError !== undefined) {
-        lines.push(`Your script threw: ${report.scriptError}`);
-    } else if (report.scriptResult !== undefined) {
-        lines.push(`Your script returned: ${report.scriptResult}`);
     }
     lines.push(`Title: ${report.title || '(none)'} · ${report.elements} elements in the body.`);
     lines.push(report.text ? `Text on the page: ${report.text}` : 'The page shows no text.');

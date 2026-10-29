@@ -147,6 +147,28 @@ describe('finishing the plan', () => {
   });
 });
 
+describe('the plan reminder', () => {
+  it('asks for finished steps to be marked when the plan has not moved since the last reminder', async () => {
+    // A full-stack task built five screens under "7/13; in progress: Develop the Dashboard" and never marked one.
+    const files = Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`/src/part${i}.ts`, `export const part${i} = ${i};\n`]));
+    const { agent, provider } = setup(
+      [
+        call('todo_write', { todos: [{ content: 'Build the dashboard', status: 'in_progress' }, { content: 'Build the login page', status: 'pending' }] }),
+        ...Array.from({ length: 17 }, (_, i) => call('read_file', { path: `src/part${i}.ts` })),
+        say('Stopping here.'),
+        say('Stopping here.'),
+        say('Stopping here.'),
+      ],
+      files,
+    );
+    await collect(agent.run('build it'));
+    const reminders = provider.requests.flatMap((r) => r.messages).filter((m) => m.role === 'user' && m.content.startsWith('[Plan: '));
+    const unique = [...new Set(reminders.map((m) => m.content))];
+    expect(unique[0]).toBe('[Plan: 0/2 done; in progress: "Build the dashboard"]');
+    expect(unique.some((text) => text.includes('It has not changed for a while: mark the steps that are done with todo_write now'))).toBe(true);
+  });
+});
+
 describe('the token estimate', () => {
   it('learns from what the provider reports', async () => {
     const provider = new ScriptedProvider([]);

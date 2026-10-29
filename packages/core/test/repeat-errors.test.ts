@@ -50,6 +50,24 @@ describe('errorSignature', () => {
       errorSignature('check_page', page('Spacing classes do nothing: 40 of 52 uses (p-6, mb-4) compute to 0')),
     );
   });
+
+  it('reads a page check by what its script hit, not the notes every report shares', () => {
+    // As the user's PackLight chat had it (older reports put the notes first): five different failures, stopped as one.
+    const report = (threw: string) =>
+      `Loaded http://localhost:5174/login in a browser: no errors.\nQuality (fix when it is your page):\n- No meta description (the text search results show under the title).\n- No h1: the page has no main heading for readers and search engines.\nYour script threw: ${threw}\nTitle: client · 68 elements in the body.`;
+    const seen = new Set(
+      [
+        'page.waitForSelector is not a function',
+        '"Dashboard" never appeared. The page shows: packlight create your account',
+        'No field "Email Address". Fields on the page: none.',
+        'Nothing to click called "Create New Trip". Buttons and links on the page: My Trips, New Trip, Sign Out, New Trip.',
+        '"My Test Trip" never appeared. The page shows: packlight luggage & packing assistant my trips new trip',
+      ].map((threw) => errorSignature('check_page', report(threw))),
+    );
+    expect(seen.size).toBe(5);
+    expect(errorSignature('check_page', report('page.waitForURL is not a function'))).toBe(errorSignature('check_page', report('page.waitForURL is not a function')));
+    expect(errorSignature('check_page', 'Loaded x in a browser: no errors.\nQuality (fix when it is your page):\n- No page title.')).toBe('check_page: - No page title.');
+  });
 });
 
 describe('a repeated error', () => {

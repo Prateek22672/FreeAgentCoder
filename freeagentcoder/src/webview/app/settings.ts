@@ -9,6 +9,7 @@ import type {
     LessonView,
     LogEntry,
     LogKind,
+    McpCatalogView,
     PermissionMode,
     ProviderView,
     QuotaWindow,
@@ -19,14 +20,17 @@ import type {
     UsageCounts,
 } from '../../shared/protocol';
 import { crocsLine, crocsLink } from './crocs';
-import { button, h, handleContentClick, iconButton, send } from './dom';
+import { button, fill, h, handleContentClick, iconButton, send } from './dom';
+import { byProvider, healthSummary, keepTogether, lastTryFailed, plainError, type ProviderHealth, type ProviderState } from './healthView';
 import { icon, type IconName } from './icons';
+import { keyAdvice } from './keyAdvice';
 
 type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
 
 const TABS: [SettingsSection, string, IconName][] = [
     ['overview', 'Overview', 'grid'],
     ['keys', 'API Keys', 'key'],
+    ['mcp', 'MCP servers', 'target'],
     ['plans', 'Plans', 'layers'],
     ['usage', 'Usage', 'gauge'],
     ['health', 'Health', 'health'],
@@ -42,6 +46,7 @@ const DESCRIPTIONS: Record<SettingsSection, string> = {
     plans: 'What is free, and what the paid tier offers when your free limits run out.',
     overview: "Prompts left today, this project's status, and the features you can turn on or off.",
     keys: 'Add several keys per provider: when one hits its limit, the next takes over.',
+    mcp: 'Services the agent can use as it works: GitHub issues, a Supabase database, Vercel deploys, current docs, a real browser. Each starts only when a task uses it.',
     usage: 'Counted on this machine from every provider response, with advice on how many keys you need.',
     health: 'Each job FreeAgentCoder gives to its own models, and whether every key and model serving it is working right now.',
     history: 'Reopen, search and delete your past conversations.',
@@ -244,6 +249,51 @@ export function freeKeysCard(): HTMLElement {
     );
 }
 
+/** The keys that would help this person most, and why, in their own numbers; none when theirs cover how they work. */
+function adviceCard(data: SettingsView, onAdd: (provider: string) => void): HTMLElement | undefined {
+    const advice = keyAdvice(data);
+    if (!advice.tips.length && !advice.doubled.length) {
+        return undefined;
+    }
+    const rows = advice.tips.flatMap(({ provider: id, why }) => {
+        const provider = data.providers.find((p) => p.id === id);
+        if (!provider) {
+            return [];
+        }
+        const host = provider.signupUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+        return [
+            h(
+                'div',
+                { class: 'setup-row' },
+                h('span', { class: 'setup-check' }, icon('key')),
+                h(
+                    'div',
+                    { class: 'setup-text' },
+                    h('strong', { text: provider.label }),
+                    h('span', { class: 'muted', text: why }),
+                    h('a', { class: 'setup-link', text: `${host} ↗`, title: `Opens ${provider.signupUrl} in your browser`, attrs: { href: provider.signupUrl, 'data-external': '1' } }),
+                ),
+                button('Add', 'secondary small', () => onAdd(id), 'plus'),
+            ),
+        ];
+    });
+    const names = (ids: string[]) => ids.map((id) => data.providers.find((p) => p.id === id)?.label ?? id).join(' and ');
+    return h(
+        'div',
+        { class: 'card setup-guide' },
+        h('div', { class: 'card-head' }, icon('bulb'), h('span', { class: 'card-title', text: rows.length ? 'Keys that would help you most' : 'Your keys' })),
+        h(
+            'div',
+            { class: 'card-body' },
+            h('p', { class: 'muted small', text: `${advice.usage}${rows.length ? '' : ' Your keys cover how you work.'}` }),
+            rows.length ? h('div', { class: 'setup-rows' }, ...rows) : null,
+            advice.doubled.length
+                ? h('p', { class: 'muted small', text: `You have more than one ${names(advice.doubled)} key. Keys from one account share its limit, so a key from a provider you don’t have yet adds more.` })
+                : null,
+        ),
+    );
+}
+
 export function setupGuide(data: SettingsView, onAdd: (provider: string) => void): HTMLElement | undefined {
     const have = usableProviders(data);
     const count = setupCount(data);
@@ -294,7 +344,7 @@ export function setupGuide(data: SettingsView, onAdd: (provider: string) => void
 }
 
 const HEALTH_TEXT: Record<HealthStatus, string> = {
-    healthy: 'Healthy',
+    healthy: 'Working',
     untested: 'Not used yet',
     cooldown: 'Rate-limited',
     exhausted: 'Daily limit used',
@@ -315,7 +365,7 @@ const HEALTH_DOT: Record<HealthStatus, string> = {
 
 const ROLE_TEXT: Record<RoleHealth['status'], string> = {
     ok: 'Working',
-    degraded: 'Working · some keys unavailable',
+    degraded: 'Working · some keys resting',
     down: 'Not working right now',
     unconfigured: 'Not set up',
 };
@@ -329,22 +379,55 @@ function healthEntryRow(entry: HealthEntry): HTMLElement {
               entry.avgLatencyMs !== undefined ? ` · ${formatLatency(entry.avgLatencyMs)} average` : ''
           }`
         : 'No requests since VS Code started';
-    const troubled = entry.status !== 'healthy' && entry.status !== 'untested';
+    // Usable, but its last request failed: "Working" beside "1 failed" read as a contradiction.
+    const retry = entry.status === 'healthy' && lastTryFailed(entry);
+    // A limit already says why in its status line; Google's whole quota message under it only repeated it.
+    const why = entry.lastError && (retry || entry.status === 'failing' || entry.status === 'invalid');
     return h(
         'div',
         { class: `health-entry ${entry.status}` },
-        h('span', { class: `status-dot ${HEALTH_DOT[entry.status]}` }),
+        h('span', { class: `status-dot ${retry ? 'unverified' : HEALTH_DOT[entry.status]}` }),
         h(
             'div',
             { class: 'health-entry-main' },
-            h('div', { class: 'health-entry-line' }, h('span', { class: 'health-model', text: `${entry.providerLabel} · ${model}`, title: entry.model }), h('span', { class: 'muted', text: entry.keyLabel })),
+            h('div', { class: 'health-entry-line' }, h('span', { class: 'health-model', text: model, title: entry.model }), h('span', { class: 'muted', text: entry.keyLabel })),
             h('div', { class: 'muted small', text: entry.statusDetail ? `${entry.statusDetail} · ${stats}` : stats }),
-            troubled && entry.lastError
-                ? h('div', { class: 'health-error', text: `${entry.lastErrorAt ? `${formatAgo(entry.lastErrorAt)}: ` : ''}${entry.lastError}`, title: entry.lastError })
+            why
+                ? h('div', { class: 'health-error', text: `Last try${entry.lastErrorAt ? ` ${formatAgo(entry.lastErrorAt)}` : ''}: ${plainError(entry.lastError!)}`, title: entry.lastError })
                 : null,
         ),
-        h('span', { class: `health-pill ${entry.status}`, text: HEALTH_TEXT[entry.status] }),
+        h('span', { class: `health-pill ${retry ? 'untested' : entry.status}`, text: retry ? 'Ready' : HEALTH_TEXT[entry.status] }),
     );
+}
+
+const PROVIDER_TEXT: Record<ProviderState, string> = { working: 'Working', ready: 'Ready', waiting: 'Waiting', failing: 'Failing', rejected: 'Key rejected', off: 'Off' };
+const PROVIDER_PILL: Record<ProviderState, HealthStatus> = { working: 'healthy', ready: 'untested', waiting: 'exhausted', failing: 'failing', rejected: 'invalid', off: 'disabled' };
+const PROVIDER_DOT: Record<ProviderState, string> = { working: 'active', ready: 'active', waiting: 'cooldown', failing: 'invalid', rejected: 'invalid', off: 'disabled' };
+
+/** One provider serving a job, in a line; its keys and models, one row each, fold out under it. */
+function providerRow(line: ProviderHealth, open: boolean, toggled: (open: boolean) => void): HTMLElement {
+    const what = [`${line.keys} key${line.keys === 1 ? '' : 's'}`, `${line.models} model${line.models === 1 ? '' : 's'}`].join(' · ');
+    const row = h(
+        'details',
+        { class: `health-provider ${line.state}` },
+        h(
+            'summary',
+            {},
+            h('span', { class: `status-dot ${PROVIDER_DOT[line.state]}` }),
+            h(
+                'span',
+                { class: 'health-entry-main' },
+                h('span', { class: 'health-entry-line' }, h('strong', { text: line.label }), h('span', { class: 'muted small', text: what })),
+                h('span', { class: 'health-provider-detail', text: keepTogether(line.detail) }),
+            ),
+            h('span', { class: `health-pill ${PROVIDER_PILL[line.state]}`, text: PROVIDER_TEXT[line.state] }),
+            icon('chevron', 'health-caret'),
+        ),
+        h('div', { class: 'health-entries' }, ...line.entries.map(healthEntryRow)),
+    );
+    (row as HTMLDetailsElement).open = open;
+    row.addEventListener('toggle', () => toggled((row as HTMLDetailsElement).open));
+    return row;
 }
 
 function groupLabel(time: number, now: number): string {
@@ -584,10 +667,21 @@ class AddKeyForm {
     }
 }
 
+/** A link that opens in the browser, with the arrow that says so. */
+const link = (text: string, url: string): HTMLAnchorElement => {
+    const a = h('a', { class: 'mcp-link', attrs: { href: url }, text: `${text} ↗` });
+    a.addEventListener('click', (event) => {
+        event.preventDefault();
+        send({ type: 'openExternal', url });
+    });
+    return a;
+};
+
 export class SettingsPanel {
     readonly el = h('div', { class: 'settings' });
     private readonly nav = h('nav', { class: 'settings-nav', attrs: { role: 'tablist' } });
     private readonly plansBody = h('div', { class: 'plans' });
+    private readonly mcpBody = h('div', { class: 'mcp' });
     private readonly scroller = h('div', { class: 'settings-scroll' });
     /** The version and build being used, always in view. */
     private readonly versionTag = h('span', { class: 'settings-version' });
@@ -600,6 +694,8 @@ export class SettingsPanel {
     private readonly expanded = new Set<string>();
     private readonly renaming = new Set<string>();
     private readonly testing = new Set<string>();
+    /** The providers opened on the Health page (job:provider), kept open when it is drawn again. */
+    private readonly healthOpen = new Set<string>();
     private readonly testResults = new Map<string, { ok: boolean; message: string }>();
     private active: SettingsSection = 'overview';
     private logFilter: 'all' | LogKind = 'all';
@@ -624,6 +720,7 @@ export class SettingsPanel {
             overview: make('overview'),
             // Your keys come first; what is free and how keys are kept come after them.
             keys: make('keys', this.keySummary, button('Add API key', 'primary block', () => this.form.open(), 'plus'), this.form.el, this.keyGroups, trustCard()),
+            mcp: make('mcp', this.mcpBody),
             plans: make('plans', this.plansBody),
             usage: make('usage'),
             health: make('health'),
@@ -662,6 +759,174 @@ export class SettingsPanel {
         this.renderLearning();
         this.renderModel();
         this.renderPermissions();
+    }
+
+    /** The connected MCP servers, each with whether it works now, and the checked ones that can be added. */
+    mcp(message: Msg<'mcp'>): void {
+        const connected = message.servers.length
+            ? h(
+                  'ul',
+                  { class: 'mcp-list' },
+                  ...message.servers.map((server) =>
+                      h(
+                          'li',
+                          { class: 'mcp-row' },
+                          h('span', { class: `mcp-dot ${message.loading ? 'checking' : server.ok ? 'ok' : 'error'}`, attrs: { 'aria-hidden': 'true' } }),
+                          h(
+                              'div',
+                              { class: 'mcp-main' },
+                              h('span', { class: 'mcp-name', text: server.name }),
+                              h('span', {
+                                  class: 'mcp-meta',
+                                  text: message.loading ? `Checking… · ${server.source}` : server.ok ? `${server.tools} tool${server.tools === 1 ? '' : 's'} · ${server.source}` : `Not working: ${server.error ?? 'no answer'}`,
+                              }),
+                          ),
+                          // A server that is not working and came from the checked list can be connected again (a new token, a new sign-in).
+                          !message.loading && !server.ok && message.catalog.some((entry) => entry.id === server.name)
+                              ? button('Reconnect', 'secondary small', () => this.startConnect(message.catalog.find((entry) => entry.id === server.name)!), 'refresh', `Connect ${server.name} again`)
+                              : null,
+                          server.removable ? button('Remove', 'secondary small danger', () => send({ type: 'mcpRemove', name: server.name }), undefined, `Remove ${server.name}`) : null,
+                      ),
+                  ),
+              )
+            : h('p', { class: 'muted', text: 'No MCP server is connected yet. Connect one below; nothing starts until a task uses it.' });
+        // The ones that suit this project first: a suggestion, nothing more.
+        const available = message.catalog.filter((entry) => !entry.connected).sort((a, b) => Number(!!b.suits) - Number(!!a.suits));
+        this.lastMcp = message;
+        fill(
+            this.mcpBody,
+            h('div', { class: 'mcp-head' }, h('strong', { text: 'Connected' }), message.servers.length && !message.loading ? button('Check again', 'link-button', () => send({ type: 'openMcp' })) : null),
+            connected,
+            available.length
+                ? h(
+                      'div',
+                      { class: 'mcp-add' },
+                      h('strong', { text: 'Add a server' }),
+                      h('p', { class: 'muted small', text: 'All optional. Each one lets the agent see and do more for its kind of work; connect the ones you use.' }),
+                      h('ul', { class: 'mcp-list' }, ...available.map((entry) => this.mcpRow(entry))),
+                  )
+                : null,
+            h('p', { class: 'muted small', text: "Your project's own .mcp.json or .vscode/mcp.json servers are listed too, and start only after you allow them." }),
+        );
+    }
+
+    /** The last list of servers, drawn again when a connect starts or ends. */
+    private lastMcp: Msg<'mcp'> | undefined;
+    /** The server whose connect form is open. */
+    private mcpOpen: string | undefined;
+    /** What the last connect of each server said, or that it is under way. */
+    private readonly mcpResults = new Map<string, { ok: boolean; message: string; busy?: boolean }>();
+
+    /** How a connect from the panel went: said beside the server, not in a pop-up. */
+    mcpResult(message: Msg<'mcpResult'>): void {
+        this.mcpResults.set(message.id, { ok: message.ok, message: message.message });
+        if (this.lastMcp) {
+            this.mcp(this.lastMcp);
+        }
+    }
+
+    private redrawMcp(): void {
+        if (this.lastMcp) {
+            this.mcp(this.lastMcp);
+        }
+    }
+
+    /** Connect: a server that needs a token or a value asks for it here, beside itself; one that needs nothing connects. */
+    private startConnect(entry: McpCatalogView): void {
+        if (entry.secret || entry.value) {
+            this.mcpOpen = entry.id;
+            this.redrawMcp();
+            this.mcpBody.querySelector<HTMLInputElement>(`#mcp-input-${entry.id}`)?.focus();
+            return;
+        }
+        this.connectNow(entry.id, {});
+    }
+
+    private connectNow(id: string, given: { secret?: string; value?: string }): void {
+        this.mcpOpen = undefined;
+        this.mcpResults.set(id, { ok: true, message: 'Connecting…', busy: true });
+        this.redrawMcp();
+        send({ type: 'mcpConnect', id, inPanel: true, ...given });
+    }
+
+    private mcpRow(entry: McpCatalogView): HTMLLIElement {
+        const result = this.mcpResults.get(entry.id);
+        const open = this.mcpOpen === entry.id;
+        return h(
+            'li',
+            { class: `mcp-row${open ? ' open' : ''}` },
+            h(
+                'div',
+                { class: 'mcp-main' },
+                h('span', { class: 'mcp-name', text: entry.name }, entry.suits ? h('span', { class: 'mcp-suits', text: 'Suits this project', title: `Suggested because ${entry.suits}.` }) : null),
+                h('span', { class: 'mcp-meta', text: entry.what }),
+                h('span', { class: 'mcp-better', text: `Once connected, ${entry.better}` }),
+                entry.needs ? h('span', { class: 'mcp-needs', text: `Needs ${entry.needs}.${entry.note && !entry.secret ? ` ${entry.note}` : ''}` }) : null,
+                result ? h('span', { class: `mcp-result ${result.busy ? 'busy' : result.ok ? 'ok' : 'error'}`, attrs: { role: 'status' }, text: result.message }) : null,
+                open ? this.mcpForm(entry) : null,
+            ),
+            open ? null : button(result?.busy ? 'Connecting…' : 'Connect', 'secondary small', () => this.startConnect(entry), 'plus', `Connect ${entry.name}`),
+        );
+    }
+
+    /** The form beside a server that needs a token or a value: what it is for, where to get it, and how it is kept. */
+    private mcpForm(entry: McpCatalogView): HTMLFormElement {
+        const id = `mcp-input-${entry.id}`;
+        const secret = entry.secret ? h('input', { class: 'input mono', attrs: { id, type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'Paste it here' } }) : undefined;
+        const value = entry.value ? h('input', { class: 'input', attrs: { id: entry.secret ? `${id}-value` : id, type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: entry.value.placeholder } }) : undefined;
+        const problem = h('p', { class: 'mcp-result error', attrs: { role: 'alert' }, hidden: true });
+        const show = secret
+            ? button('Show', 'link small', () => {
+                  const shown = secret.type === 'text';
+                  secret.type = shown ? 'password' : 'text';
+                  show!.textContent = shown ? 'Show' : 'Hide';
+              })
+            : undefined;
+        const cancel = () => {
+            this.mcpOpen = undefined;
+            this.redrawMcp();
+        };
+        const form = h(
+            'form',
+            { class: 'mcp-form' },
+            entry.secret
+                ? h(
+                      'div',
+                      { class: 'mcp-field' },
+                      h('label', { attrs: { for: id }, text: entry.secret.prompt }),
+                      h('div', { class: 'mcp-secret' }, secret!, show!),
+                      h('p', { class: 'muted small', text: entry.secret.where }),
+                      entry.secret.link ? link('Get a token', entry.secret.link) : null,
+                  )
+                : null,
+            entry.value
+                ? h('div', { class: 'mcp-field' }, h('label', { attrs: { for: value!.id }, text: entry.value.prompt }), value!)
+                : null,
+            entry.secret
+                ? h('p', { class: 'mcp-safe', text: `Saved in VS Code's secret storage on this computer: never in your settings or a chat, and sent only to ${entry.name}.` })
+                : entry.note
+                  ? h('p', { class: 'muted small', text: entry.note })
+                  : null,
+            problem,
+            h('div', { class: 'mcp-actions' }, button('Cancel', 'secondary small', cancel), h('button', { class: 'btn primary small', attrs: { type: 'submit' }, text: 'Save & connect' })),
+        );
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            if (secret && !secret.value.trim()) {
+                problem.textContent = 'Paste the token first.';
+                problem.hidden = false;
+                secret.focus();
+                return;
+            }
+            this.connectNow(entry.id, { secret: secret?.value.trim(), value: value?.value.trim() });
+        });
+        form.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                cancel();
+            }
+        });
+        return form;
     }
 
     plans(message: Msg<'plans'>): void {
@@ -773,6 +1038,10 @@ export class SettingsPanel {
             this.renderPlans({ loading: true });
             send({ type: 'openPlans' });
         }
+        if (id === 'mcp') {
+            // Each server is checked when the section opens: that is what "working" means here.
+            send({ type: 'openMcp' });
+        }
         for (const [key, section] of Object.entries(this.sections) as [SettingsSection, { el: HTMLElement }][]) {
             section.el.hidden = key !== id;
         }
@@ -819,7 +1088,10 @@ export class SettingsPanel {
             [count((k) => k.status === 'invalid'), 'invalid', 'invalid'],
             [count((k) => k.status === 'disabled'), 'disabled', 'disabled'],
         ];
+        // How many keys there are in all, and from whom, before how they are doing.
+        const byProvider = data.providers.map((p) => [p.label, count((k) => k.provider === p.id)] as const).filter(([, n]) => n > 0);
         this.keySummary.replaceChildren(
+            h('span', { class: 'pill-stat', title: byProvider.map(([label, n]) => `${label} ${n}`).join(' · ') }, icon('key'), `${keys.length} key${keys.length === 1 ? '' : 's'}`),
             ...stats
                 .filter(([n], index) => n > 0 || (index === 0 && keys.length > 0))
                 .map(([n, status, label]) => h('span', { class: 'pill-stat' }, h('span', { class: `status-dot ${status}` }), `${n} ${label}`)),
@@ -860,8 +1132,9 @@ export class SettingsPanel {
             );
         }
 
-        // With no key yet the setup guide leads; once there are keys they come first, and the guide follows.
-        const guide = setupGuide(data, (provider) => this.form.open(provider));
+        // With no key yet the setup guide leads; once there are keys they come first, then the keys that would help
+        // this person most, from how they work.
+        const guide = keys.length ? adviceCard(data, (provider) => this.form.open(provider)) : setupGuide(data, (provider) => this.form.open(provider));
         if (guide) {
             if (keys.length) {
                 groups.push(guide);
@@ -1458,7 +1731,7 @@ export class SettingsPanel {
                     ((role.id === 'vision' || role.id === 'documents') && !featureOn('readAttachments')) || (role.id === 'learning' && !featureOn('learning'));
                 const needs =
                     role.id === 'vision'
-                        ? 'No active key can read images. A free Gemini key does this best (Mistral, OpenAI and Anthropic keys work too).'
+                        ? 'No active key can read images. A free Gemini key does this best (Cohere, Mistral, OpenAI and Anthropic keys work too).'
                         : role.id === 'documents'
                           ? 'Scanned PDFs need a Gemini key.'
                           : 'No active key can serve this yet.';
@@ -1480,7 +1753,15 @@ export class SettingsPanel {
                     h('span', { class: 'health-role-status', text: ROLE_TEXT[role.status] }),
                 ),
                 h('p', { class: 'muted small health-role-desc', text: role.description }),
-                empty ?? h('div', { class: 'health-entries' }, ...role.entries.map(healthEntryRow)),
+                empty ??
+                    h(
+                        'div',
+                        { class: 'health-providers' },
+                        ...byProvider(role.entries).map((line) => {
+                            const id = `${role.id}:${line.provider}`;
+                            return providerRow(line, this.healthOpen.has(id), (open) => (open ? this.healthOpen.add(id) : this.healthOpen.delete(id)));
+                        }),
+                    ),
             );
         };
 
@@ -1492,6 +1773,7 @@ export class SettingsPanel {
                 tile('Recovered today', fullNumber(health.recoveredToday), 'handled without stopping'),
                 tile('Need attention', fullNumber(health.unresolvedToday), 'not recovered today', health.unresolvedToday ? ' warn' : ''),
             ),
+            h('p', { class: 'health-summary', text: keepTogether(healthSummary(health.roles)) }),
             ...health.roles.map(roleCard),
             h(
                 'div',
@@ -1593,7 +1875,7 @@ export class SettingsPanel {
         const modes: [PermissionMode, IconName, string, string][] = [
             ['ask', 'shield', 'Manual', 'Reads files freely. Asks before every file change, command and web request.'],
             ['auto-edit', 'pencil', 'Auto-edit', 'Changes files automatically. Still asks before running commands or fetching web pages.'],
-            ['auto', 'bolt', 'Auto', 'Changes files and runs commands automatically. Always asks before risky commands (deleting files, git push, deploys, system-wide installs) and anything outside this folder.'],
+            ['auto', 'bolt', 'Full auto', 'Changes files and runs commands automatically. Always asks before risky commands (deleting files, git push, deploys, system-wide installs) and anything outside this folder.'],
         ];
         this.sections.permissions.content.replaceChildren(
             ...modes.map(([mode, iconName, title, description]) => radioCard(data.mode === mode, iconName, title, description, () => send({ type: 'setMode', mode }))),

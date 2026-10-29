@@ -35,6 +35,8 @@ export interface Playbook {
     /** Its gates are required only once the task has changed files (running a project that already compiles needs no analysis). */
     onlyAfterEdits?: boolean;
     guide: string[];
+    /** More guide, sent only when the request names what it is for; with none named, all of it. */
+    parts?: { when: RegExp; guide: string[] }[];
     gates: QualityGate[];
     security: string[];
     release: string[];
@@ -214,14 +216,21 @@ const FULLSTACK: Playbook = {
     manifests: ['package.json'],
     guide: [
         'Start with create_project kind fullstack: it sets up everything below, wired and building, in one step. The layout it makes (and, without that tool, what to build by hand): one project folder with client/ (Vite + React + TypeScript + Tailwind CSS) and server/ (Express + TypeScript), each with its own package.json, plus a root package.json with concurrently and the scripts "dev" (`npm run dev --prefix server` and `npm run dev --prefix client` together), "build" and "start".',
+        "The product first. Before any screen, write the app's main jobs from the brief as the plan (PackLight: create a trip with dates and a weight limit, add items with weights, see the total against the limit), and build each one end to end, form, API route, model and list, before any polish. Sign-in comes ready with create_project: build on it, never rewrite it. Extras the brief did not ask for (Google sign-in, emails, payments) wait for the offer at the end.",
         'Server: src/index.ts (reads the config, connects the database, starts listening on PORT, default 4000), src/app.ts (express(), express.json() with a size limit, the routes, one error handler), src/routes/, src/controllers/, src/models/ (Mongoose schemas with TypeScript types), src/middleware/ (auth, validation, errors), src/config.ts (reads and checks every environment variable). Develop with `tsx watch src/index.ts`; build with tsc to dist/.',
         'API: every route under /api, every body and query validated with zod, errors passed to the one error handler, which answers { "error": message } with the right status (400, 401, 404, 409, 500), and GET /api/health. Lists are paginated.',
         "The client calls relative /api/... URLs through one src/lib/api.ts (JSON in and out, throws with the server's error message; it reads the body as text and parses it only when it is JSON, so a plain-text answer such as a rate limit shows its own words, never an Unexpected token error; every page calls it, none calls fetch itself), and vite.config.ts proxies /api to http://localhost:4000, so development needs no CORS and no host written into the code. In production the server serves client/dist, or CORS allows only the client's address.",
         'MongoDB: the address comes from MONGODB_URI in server/.env, with server/.env.example. Use the one the user gave, or a local MongoDB if inspect_environment finds mongod; otherwise a development MongoDB (mongodb-memory-server), so the app runs with nothing to install. Its first start downloads MongoDB once for the computer (about 800 MB on Windows, a few minutes): start the server in the background, wait for "API listening" with the process tool, and never restart it while it says Downloading. Say in the report how to switch to a free MongoDB Atlas cluster. Never write a real connection string or password into code.',
-        'Sign-in, when the app needs accounts: passwords hashed with bcrypt, a JWT signed with JWT_SECRET from the environment and kept in an httpOnly, sameSite cookie (never localStorage), a requireAuth middleware on private routes, and on the client an auth context, a guarded route and a sign-out.',
-        'A seed script (npm run seed in server/) with a few realistic records, so every screen has something to show the first time.',
+        'Sign-in, when the app needs accounts: passwords hashed with bcrypt, a JWT signed with JWT_SECRET from the environment and kept in an httpOnly, sameSite cookie (never localStorage), a requireAuth middleware on private routes, and on the client an auth context, a guarded route and a sign-out. Sign-up signs the new user in too (sets the cookie), and sign-up, sign-in and /me all answer { user } with the same public fields.',
+        "One answer shape, written once and used everywhere: { data } for records (a list, or one record) and { user } for sign-in, with src/lib/api.ts returning exactly that data under matching types. A server that sent { trips } to a client expecting an array left the dashboard blank, then crashed on the first new trip.",
+        "Forms and the API agree on every field. A date input sends \"2026-06-15\" and a number input sends text, so the server takes them as forms send them (the starter's fields.date and fields.number; never z.string().datetime() or z.number() alone), and every form shows the server's error message (api.ts throws it) beside its button, never swallowing it. A real app could not save a single trip: the form sent a date, the server wanted a date-time, and the form said nothing.",
+        'A seed script (npm run seed in server/) with a few realistic records, so every screen has something to show the first time. It ends by disconnecting, stopping any in-memory database it started (await memoryServer.stop()) and exiting with process.exit, success or failure: a seed that left mongodb-memory-server running never returned. The starter\'s development database keeps its data in server/.data across restarts; one made by hand with no dbPath is emptied on every restart (tsx watch restarts after each edit), so seed it from the server at startup.',
+        "An account to try it with, when the user asks for one or a check needs one: the starter's development database has demo@example.com / Demo-pass-123; otherwise sign one up through the app's own sign-up route (curl -X POST, the body as the form sends it) and give the user that email and password. Never add a route that creates users or an admin, or a password written in the code: a real task did, and the account was gone at the next restart anyway.",
+        'Servers: start the dev script once with background=true and leave it running; tsx watch and Vite reload by themselves after every edit, so a change needs no restart. Starting the same app again stops its earlier run first. Never stop a server by killing its PID, and never let a second copy take the next port (5174): its page talks to an API that may be the old one.',
+        "Fixing an app that exists: read the route and the screen that uses it together. A list that stays empty after a save, or a screen that crashes with \"trips.map is not a function\" or \"items.reduce is not a function\", is nearly always the server answering { trips: [...] } where the client reads an array (or the reverse): make every caller read what the route sends, then check_page that screen after creating an item. \"Not authenticated\" right after sign-up means sign-up did not set the cookie.",
         'Postgres (PERN) instead of MongoDB: Prisma or Drizzle with migrations committed, DATABASE_URL from the environment, and the same layout. SQLite for a local-only app.',
-        'Check it for real: npx tsc --noEmit in server/ and client/, npm run build in client/, then start the root dev script with background=true, fetch_url http://localhost:4000/api/health, create one record through the API and read it back, and check the client with check_page and its url (http://localhost:5173/).',
+        "Prove each main job works the way a person does it before calling it done: npm run typecheck in server/ and npm run build in client/ pass; the root dev script runs with background=true; curl the main action with the body exactly as the form sends it and read it back; then check_page http://localhost:5173/ with a script that signs up or in and does the main action through the screens (page.fill, page.click, page.waitFor), finishing only when the new item shows. Sign-in working while the main action fails is not done.",
+        'When it works, end with one offer for what comes next, such as hosted data and sign-in so it runs beyond this computer: Supabase (Postgres, sign-in and file storage, with a free plan), or Firebase, Neon (Postgres) or MongoDB Atlas. With the Supabase MCP server connected in Settings, MCP servers, the agent can see the project\'s tables and logs.',
     ],
     gates: [
         {
@@ -247,6 +256,29 @@ const FULLSTACK: Playbook = {
         'A health check, graceful shutdown and structured logs without secrets.',
         'README with setup, seed, run and deploy steps; .env.example lists every variable.',
     ],
+};
+
+/**
+ * An AI chatbot. A real "AI Student Chatbot" build spent 48 steps and 900K tokens on a model the provider had
+ * retired ("llama3-8b-8192 has been decommissioned"), a key that was never set ("Invalid API Key") and a dozen
+ * throwaway test scripts, and asked the user to install uv first. The chat starter has none of that to get wrong.
+ */
+const CHAT: Playbook = {
+    id: 'chat',
+    name: 'AI chat app',
+    request: /\b(?:chat\s?bots?|ai\s+(?:chat|assistant|tutor|helper|companion)|chat\s+(?:app|assistant|interface|ui)|gen\s?ai\s+(?:app|project|chat\w*)|llm\s+(?:app|api|chat\w*))\b/i,
+    projectFiles: [],
+    toolchains: [],
+    guide: [
+        'Start with create_project kind chat, stack python when the user asks for Python, Flask or FastAPI and node otherwise: a server that keeps the API key and streams the answers, a chat page with Stop and New chat, tests, and a demo mode that says so until there is a key. Never build the chat by hand.',
+        "Make it the user's: its personality, audience and rules in prompt.md, its name, greeting and three suggestions in public/index.html, its colours at the top of public/chat.css.",
+        'The key goes in .env, put there by the user: never ask for it in this chat and never write one into a file. Never write a model name from memory into the code (models are retired); the server asks the provider for its current one.',
+        'Tests go in tests/ (Python) or test/ (Node) and run with the project\'s test command; write no throwaway scripts (tmp_test.py, test_groq.py).',
+        "Check it like a person: start the server with background=true, then check_page http://localhost:8000/ with a script that fills 'Message', clicks 'Send' and waits for the answer (\"Demo mode\" until there is a key).",
+    ],
+    gates: [{ id: 'test', label: 'Tests', command: 'the project\'s tests (pytest or npm test)', matches: new RegExp(String.raw`\bpytest\b|\b${PM}\s+(?:run\s+)?test\b|\bnode\s+--test\b`), required: 'always' }],
+    security: ['The API key only in .env on the server, .env in .gitignore, never in the page or in git.', 'Questions are size-limited and the conversation sent is capped.'],
+    release: ['.env.example lists every variable.', 'A health endpoint (GET /api/health).'],
 };
 
 const PYTHON_API: Playbook = {
@@ -319,6 +351,13 @@ const ML: Playbook = {
     ],
 };
 
+/** What a documents request is for, to send only the part of the guide it needs. */
+const DECK_WORDS = /\b(?:pptx?|power\s*point|slides?|slide\s*deck|deck|presentation)\b/i;
+const WORKBOOK_WORDS = /\b(?:excel|xlsx|spreadsheets?|workbooks?)\b/i;
+/** "An Excel report" is a workbook, not a Word report. */
+const REPORT_WORDS = /\b(?:pdf|docx|word\s+(?:doc|document|file)|(?<!(?:excel|xlsx|spreadsheet)\s)report|infographic|poster|brochure|handout)\b/i;
+const SCRIPT_WORDS = new RegExp(`${REPORT_WORDS.source}|${WORKBOOK_WORDS.source}`, 'i');
+
 /**
  * Slides, PDFs, Word and Excel files made by a script. The guide holds the
  * mistakes that cost real tasks most: colour formats that differ between
@@ -327,29 +366,58 @@ const ML: Playbook = {
  */
 const DOCUMENTS: Playbook = {
     id: 'documents',
-    name: 'Documents and presentations',
-    request: /\b(?:pptx?|power\s*point|slides?|slide\s*deck|presentation|pdf|docx|word\s+(?:doc|document|file)|xlsx|spreadsheet|excel\s+(?:file|sheet|report)|report|infographic|poster|brochure|handout)\b/i,
+    name: 'Documents, workbooks and presentations',
+    request: /\b(?:pptx?|power\s*point|slides?|slide\s*deck|presentation|pdf|docx|word\s+(?:doc|document|file)|xlsx|spreadsheets?|workbooks?|excel|report|infographic|poster|brochure|handout)\b/i,
     projectFiles: [],
     toolchains: ['python'],
     manifests: ['*.py'],
-    guide: [
-        'A presentation, deck or slides means a real .pptx file (and a PDF copy), not an HTML page, unless the user asks for web slides. Build every deck with make_deck: never write python-pptx or matplotlib code for slides.',
-        'Make it look like a deck made with Gamma, the standard people now expect. Plan the story first: a title slide with a picture, an opening that frames the question, sections in a logical order, a close with the takeaways, then a closing statement and sources. Ten to twelve slides for a talk.',
-        'Each slide: a short tag (subtitle, two or three words in capitals, e.g. "WHY IT MATTERS"), a title that is the point as a sentence ("AI already reads scans faster than doctors", not "Healthcare"), and one visual anchor: icons on cards, a picture filling one side, a chart, a big number, a table, steps or a timeline. Prefer cards with icons, steps and tables over bullet lists; use bullets at most twice per deck.',
-        'Layout for the content: four short ideas are cards (2 x 2, each with an icon, a two-word heading and one sentence); a comparison is two_columns; risks and remedies or options side by side are a table; a process or stages are steps; dates are a timeline; one strong figure is big_number; trends with real figures are a chart; three examples with pictures are a gallery. Never three slides alike in a row, and no empty section slides in a short deck.',
-        'Use callout on two or three key slides for the one line to remember ("Final thought: …"), and end with closing: the conclusion as one strong sentence, subtitle "Thank you".',
-        'Facts: only figures you are sure of, rounded, with their source on the slide (chart and big_number need one). Never invent scores, ratings or percentages to fill a chart: without real figures use cards or a table. A quote only when you are certain of the exact words and who said them; otherwise leave it out. A question with two sides ("is X an advantage or a disadvantage") gets both sides fairly, then a clear conclusion. End with a sources slide that lists what you cited.',
-        'Keep the user\'s folder clean: only the .pptx and its PDF go where the user asked. Save pictures with find_image under .freeagentcoder/images/ (e.g. save_as ".freeagentcoder/images/ai-doctor.jpg") and pass that path as image. Never leave scripts, drafts or extra copies beside the deck.',
-        'Pictures: find_image with concrete, photographable subjects ("radiologist reading a scan on screen", "robot arms in a car factory"), for the title slide and two or three others; pass the saved file as image with its credit, and it fills one side of the slide. Check each result fits the point: a picture that does not clearly show it (an old print, an unrelated landscape) is worse than none, so drop it and use imageNote or another layout.',
-        'Theme: workshop (white, bold, blue title slide) for business, school and training; editorial (dark charcoal, serif, copper) for culture, history and stories; terminal (black, mono) for technology; or midnight, ember, ivory, forest, ocean. Keep one theme for the whole deck.',
-        'Steps cost the user tokens, so keep a deck to a few: get every picture in one find_image call (images: a list of query and save_as), then one make_deck call. make_deck creates the folder, checks the file and exports the PDF itself: no mkdir, no Python, no check_document after it.',
-        'If make_deck says Not built, change only the fields it lists (it shows how each slide is written) and call it again with the same path; never switch to writing a script, and never make a second deck file. To change a deck later, call make_deck again on the same path with the edited outline.',
-        'make_deck returns the file check and a review of the rendered slides. Fix what it lists by changing the outline and calling make_deck again, at most three rounds, and tell the user what the last review still noted. Never edit the .pptx by hand.',
-        'A report means .docx or .pdf, made by one build script kept out of sight in .freeagentcoder/scripts/build_<name>.py (the user sees only the report). After any change, run that script again; never edit an output by hand, and edit the one script instead of writing a new one.',
-        'Paths from the script itself: HERE = os.path.dirname(os.path.abspath(__file__)), and every figure and output joined to HERE, so it runs from any folder. Write each figure to the exact name the document reads.',
-        'Colours: keep the palette as hex strings ("1B2A33"). matplotlib takes "#1B2A33" and python-docx RGBColor.from_string("1B2A33"). Never pass a 0-255 tuple to matplotlib. Figures with matplotlib (Agg backend): axis limits from the data, never a fixed range smaller than the values; labelled axes; 200 dpi PNGs; one idea per figure.',
-        'Word documents (python-docx): built-in Heading 1-3 styles, a title page, paragraph spacing instead of empty paragraphs, tables with a header row and the same style throughout, images with captions, page numbers in the footer. PDF reports (reportlab platypus): the same structure, with a header and page numbers, and no page left blank.',
-        'Write text files with encoding="utf-8". Then run check_document on every .docx and .pdf you made: it checks the file and looks at the rendered pages. Fix what it lists, rebuild and check again (at most three rounds).',
+    guide: [],
+    // Only what the request is for: a deck does not need the Word rules, and a report does not need the slide rules.
+    parts: [
+        {
+            when: DECK_WORDS,
+            guide: [
+                'A presentation, deck or slides means a real .pptx file (and a PDF copy), not an HTML page, unless the user asks for web slides. Build every deck with make_deck: never write python-pptx or matplotlib code for slides.',
+                'Make it look like a deck made with Gamma, the standard people now expect. Plan the story first: a title slide with a picture, an opening that frames the question, sections in a logical order, a close with the takeaways, then a closing statement and sources. Ten to twelve slides for a talk.',
+                'Each slide: a short tag (subtitle, two or three words in capitals, e.g. "WHY IT MATTERS"), a title that is the point as a sentence ("AI already reads scans faster than doctors", not "Healthcare"), and one visual anchor: icons on cards, a picture filling one side, a chart, a big number, a table, steps or a timeline. Prefer cards with icons, steps and tables over bullet lists; use bullets at most twice per deck.',
+                'Layout for the content: four short ideas are cards (2 x 2, each with an icon, a two-word heading and one sentence); a comparison is two_columns; risks and remedies or options side by side are a table, or a matrix when each row is a kind (a coloured tag per row, legend chips for what the colours mean); a scenario or case study is quote_panels (the message itself beside the questions it raises); a framework or loop is stages along one line; a list of limits under one photo is a banner; a process is steps; dates are a timeline; one strong figure is big_number; trends with real figures are a chart; three examples with pictures are a gallery. Never three slides alike in a row, and no empty section slides in a short deck.',
+                'Use callout on two or three key slides for the one line to remember ("Final thought: …"), and end with closing: the conclusion as one strong sentence, subtitle "Thank you".',
+                'Facts: only figures you are sure of, rounded, with their source on the slide (chart and big_number need one). Never invent scores, ratings or percentages to fill a chart: without real figures use cards or a table. A quote only when you are certain of the exact words and who said them; otherwise leave it out. A question with two sides ("is X an advantage or a disadvantage") gets both sides fairly, then a clear conclusion. End with a sources slide that lists what you cited.',
+                'Keep the user\'s folder clean: only the .pptx and its PDF go where the user asked. Save pictures with find_image under .freeagentcoder/images/ (e.g. save_as ".freeagentcoder/images/ai-doctor.jpg") and pass that path as image. Never leave scripts, drafts or extra copies beside the deck.',
+                'Pictures: find_image with concrete, photographable subjects ("radiologist reading a scan on screen", "robot arms in a car factory"), for the title slide and two or three others; pass the saved file as image with its credit, and it fills one side of the slide. Check each result fits the point: a picture that does not clearly show it (an old print, an unrelated landscape) is worse than none, so drop it and use imageNote or another layout.',
+                'Theme: workshop (white, bold, blue title slide) for business, school and training; editorial (dark charcoal, serif, copper) for culture, history and stories; terminal (black, mono) for technology; or midnight, ember, ivory, forest, ocean. Keep one theme for the whole deck.',
+                'Steps cost the user tokens, so keep a deck to a few: get every picture in one find_image call (images: a list of query and save_as), then one make_deck call. make_deck creates the folder, checks the file and exports the PDF itself: no mkdir, no Python, no check_document after it.',
+                'If make_deck says Not built, change only the fields it lists (it shows how each slide is written) and call it again with the same path; never switch to writing a script, and never make a second deck file. To change a deck later, call make_deck again on the same path with the edited outline.',
+                'make_deck returns the file check and a review of the rendered slides. Fix what it lists by changing the outline and calling make_deck again, at most three rounds, and tell the user what the last review still noted. Never edit the .pptx by hand.',
+            ],
+        },
+        {
+            when: SCRIPT_WORDS,
+            guide: [
+                'A report or a workbook is made by one build script kept out of sight in .freeagentcoder/scripts/build_<name>.py (the user sees only the file it makes), unless the script itself is what was asked for. After any change, run that script again; never edit an output by hand, and edit the one script instead of writing a new one.',
+                'Paths from the script itself: HERE = os.path.dirname(os.path.abspath(__file__)), and every figure and output joined to HERE, so it runs from any folder. Write each figure to the exact name the document reads.',
+                'Colours: keep the palette as hex strings ("1B2A33"). matplotlib takes "#1B2A33" and python-docx RGBColor.from_string("1B2A33"). Never pass a 0-255 tuple to matplotlib. Figures with matplotlib (Agg backend): axis limits from the data, never a fixed range smaller than the values; labelled axes; 200 dpi PNGs; one idea per figure.',
+                'Write text files with encoding="utf-8".',
+            ],
+        },
+        {
+            when: REPORT_WORDS,
+            guide: [
+                'Word documents (python-docx): built-in Heading 1-3 styles, a title page, paragraph spacing instead of empty paragraphs, tables with a header row and the same style throughout, images with captions, page numbers in the footer. PDF reports (reportlab platypus): the same structure, with a header and page numbers, and no page left blank.',
+                'Facts: only figures you are sure of, with their source; never invent figures to fill a table or a chart.',
+                'Then run check_document on every .docx and .pdf you made: it checks the file and looks at the rendered pages. Fix what it lists, rebuild and check again (at most three rounds).',
+            ],
+        },
+        {
+            when: WORKBOOK_WORDS,
+            guide: [
+                'An Excel file means a real .xlsx written with openpyxl (pandas only to read the source data). A workbook people can use: a Summary sheet first with the key figures (and a chart when it helps), then one sheet per table of data.',
+                'Each table: a bold header row with a fill, frozen under it (ws.freeze_panes = "A2"), an Excel table (ws.add_table) or at least an auto filter, column widths set to fit the content, and no merged cells inside the data.',
+                'Numbers stay numbers: write int, float and datetime values, never text such as "1,200.50", and give them a number format ("#,##0.00", "0.0%", "dd mmm yyyy"). Totals and anything worked out from other cells are formulas (=SUM(B2:B40), =IFERROR(C2/B2,0)), so the workbook recalculates when someone edits it.',
+                'Charts with openpyxl.chart (BarChart, LineChart, PieChart) built from cell references, with a title and axis titles, placed beside their table, not over it. Conditional formatting (CellIsRule, ColorScaleRule) only for what should stand out.',
+                'Then run check_document on the .xlsx: it reports cell errors, formulas that point at a missing sheet or at empty cells, figures stored as text, totals typed in, a header that scrolls away and text cut off by narrow columns. Fix the build script, rebuild and check again (at most three rounds).',
+            ],
+        },
     ],
     gates: [
         {
@@ -362,6 +430,31 @@ const DOCUMENTS: Playbook = {
     ],
     security: ['No personal data or API keys in the document or the script.'],
     release: ['The script, its outputs and a short README on how to rebuild them.'],
+};
+
+/**
+ * A script that does a chore on the user's files or data: rename and sort, convert, merge, clean, fetch, report. It
+ * runs on real files, so it is safe by default and tried on a sample first.
+ */
+const AUTOMATION: Playbook = {
+    id: 'automation',
+    name: 'Automation script',
+    request: /\b(?:python\s+script|scripts?\s+(?:to|that|which)|automat(?:e|es|ed|ing|ion)|batch[\s-](?:rename|convert|resize|process)|(?:rename|sort|organi[sz]e|move|resize|convert)\s+(?:all\s+)?(?:my|the|these|all)\s+(?:files|photos|pictures|images|pdfs|documents)|scrap(?:e|er|ing)|cron\s+job|task\s+scheduler)\b/i,
+    projectFiles: [],
+    toolchains: ['python'],
+    manifests: ['*.py'],
+    guide: [
+        'The script is what was asked for: keep it in the user\'s folder with a clear name (rename_photos.py), a docstring saying what it does and the command to run it, argparse options for the folders and choices, and `if __name__ == "__main__":`. The standard library first (pathlib, csv, shutil, datetime); a package only when it does the job much better (openpyxl, pandas, requests, Pillow), listed in requirements.txt.',
+        'Safe by default: anything that moves, renames, overwrites or deletes files has --dry-run, which lists what it would do; it never overwrites an existing file (it adds a number instead), it writes what it changed to a log (changes.csv) so it can be undone, and it moves files to a trash folder rather than deleting them.',
+        'Try it on a sample first: copy a few of the user\'s files, or make some, into .freeagentcoder/sample/, run it there with --dry-run, then for real, and read what it printed and the files it made. Never run it first on the user\'s real files; when it is right, give the user the one command to run it on theirs.',
+        'It runs from anywhere: paths come from its options or from its own folder (Path(__file__).parent), never from where it was started; pathlib, so Windows and macOS paths both work; text files read and written with encoding="utf-8".',
+        'It fails clearly: a missing folder, an unreadable file or a bad row is one plain line saying what to do; it carries on with the rest and ends with a summary ("12 renamed, 2 skipped: …"), with no stack trace for a problem it expected.',
+        'Reading the web: an official API or a download link when there is one; otherwise requests with a timeout and a browser User-Agent, a pause between pages, and the site\'s robots.txt respected.',
+        'To run it on a schedule (every Monday, each morning), give the exact Task Scheduler steps (Windows) or crontab line (macOS, Linux) with the full paths to python and the script; do not set it up yourself.',
+    ],
+    gates: [{ id: 'run', label: 'Ran on a sample', command: 'python <script>.py --dry-run, then for real, on a sample folder', matches: /\bpython3?\b[^|;&]*\.py\b/, required: 'always' }],
+    security: ['No API keys or passwords in the script: read them from environment variables or a .env file that git ignores.', 'It touches only the folders it is given.'],
+    release: ['A README: what it does, how to install what it needs (pip install -r requirements.txt) and the exact command to run it.'],
 };
 
 const DOTNET: Playbook = {
@@ -471,20 +564,21 @@ const GENERAL: Playbook = {
     release: ['README with setup, run and test instructions.', 'A license file.', 'Build and tests pass on a clean checkout.'],
 };
 
-export const PLAYBOOKS: Playbook[] = [FLUTTER, ML, DOTNET, FULLSTACK, PYTHON_API, NODE_API, WEB];
+export const PLAYBOOKS: Playbook[] = [FLUTTER, ML, DOTNET, CHAT, FULLSTACK, PYTHON_API, NODE_API, WEB, AUTOMATION];
 
 /** Asking for a document to be made, in any wording: "i need a ppt…", "generate a pdf…". */
 const DOCUMENT_INTENT = /\b(?:need|want|make|create|generate|build|prepare|produce|write|design|give\s+me)\b/i;
 
 const BUILD_INTENT =
-    /\b(?:build|create|make|develop|scaffold|generate|set\s*up|write|design|clone|train|fine-?tune)\b[\s\S]{0,80}?\b(?:app|application|website|site|web\s*app|project|api|backend|server|service|game|extension|bot|dashboard|platform|pipeline|(?:ml|ai|machine[\s-]learning|deep[\s-]learning|neural|prediction|predictive|classification|regression|language|llm|trained|train(?:ing)?\s+(?:a|the))\s+models?|tool|cli)\b/i;
+    /\b(?:build|create|make|develop|scaffold|generate|set\s*up|write|design|clone|train|fine-?tune)\b[\s\S]{0,80}?\b(?:app|application|website|site|web\s*app|project|api|backend|server|service|game|extension|bot|dashboard|platform|pipeline|tracker|planner|organi[sz]er|journal|crm|portal|marketplace|booking\s+system|(?:ml|ai|machine[\s-]learning|deep[\s-]learning|neural|prediction|predictive|classification|regression|language|llm|trained|train(?:ing)?\s+(?:a|the))\s+models?|tool|cli)\b/i;
 /** "create a presentation on …", "make a 10-slide deck about …": the thing asked for is the document. */
 const DOCUMENT_OBJECT =
-    /\b(?:create|make|build|generate|prepare|design|write|need|want|give\s+me)\b(?:\s+(?!(?:that|which|who|to|with|for|and|app|apps|application|web|website|site|tool|bot|dashboard|platform|extension|game|system|api|service|page)\b)[\w-]+){0,4}?\s+(?:presentation|deck|slides?|slide\s*deck|pptx?|power\s*point|report|pdf|word\s+(?:doc|document|file)|docx|spreadsheet|xlsx)\b/i;
+    /\b(?:create|make|build|generate|prepare|design|write|need|want|give\s+me)\b(?:\s+(?!(?:that|which|who|to|with|for|and|app|apps|application|web|website|site|tool|bot|dashboard|platform|extension|game|system|api|service|page)\b)[\w-]+){0,4}?\s+(?:presentation|deck|slides?|slide\s*deck|pptx?|power\s*point|report|pdf|word\s+(?:doc|document|file)|docx|spreadsheets?|workbooks?|excel|xlsx)\b/i;
 const CHANGE_INTENT = /\b(?:fix|debug|refactor|upgrade|migrate|implement|add|integrate|optimi[sz]e|improve)\b/i;
 const RELEASE_INTENT = /\b(?:publish\w*|release|production|deploy\w*|play\s*store|app\s*store|apk|aab|ready\s+to\s+(?:ship|launch))\b/i;
 const MOBILE = /\b(?:mobile|android|ios|iphone|cross-platform)\s+(?:app|application)\b|\bapp\s+for\s+(?:android|ios)\b/i;
 const OTHER_MOBILE = /\b(?:react\s*native|expo|kotlin|swift(?:ui)?|jetpack\s+compose|ionic|capacitor|xamarin|maui)\b/i;
+const OTHER_LANGUAGE = /\b(?:node(?:\.?js)?|javascript|typescript|deno|bun|bash|shell\s+script|powershell|golang|rust|java|c#|ruby|php|puppeteer|playwright)\b/i;
 export const EXPLAINS_BLOCKER = /\b(?:not installed|isn't installed|is not installed|missing|cannot run|can't run|couldn't run|could not run|unable to run|not available)\b/i;
 
 export function releaseIntent(prompt: string): boolean {
@@ -492,24 +586,57 @@ export function releaseIntent(prompt: string): boolean {
 }
 
 /** Playbooks for a deep build or change task, or none for questions and small work. */
+/** Signing in, as a request says it: an app with accounts. */
+const ACCOUNTS = /\b(?:sign(?:s|ing)?[\s-]?(?:in|up)|log(?:s|ging)?[\s-]?in|logins?|user accounts?|accounts? for (?:users|each)|authentication)\b/i;
+
+/** A client/ folder beside a server/ one, at the root or one folder down ("packlight/client"); names as projectNames gives them. */
+export function fullstackOnDisk(names: ReadonlySet<string>): boolean {
+    return [...names].some((name) => /(?:^|\/)client$/.test(name) && names.has(name.replace(/client$/, 'server')));
+}
+
 export function choosePlaybooks(prompt: string, tier: Tier, rootFiles: ReadonlySet<string>): Playbook[] {
     if (tier !== 'deep') {
         return [];
     }
-    if (DOCUMENTS.request.test(prompt) && DOCUMENT_INTENT.test(prompt) && (DOCUMENT_OBJECT.test(prompt) || !BUILD_INTENT.test(prompt))) {
-        return [DOCUMENTS];
+    // A chore script ("a python script that renames my photos by date", "automate the weekly sales workbook"): its own
+    // guide, with the documents one when what it makes is a workbook or a report. In Python, unless the request or the
+    // project says otherwise: a Node project's "automate the release notes" is not a Python job.
+    const chore = AUTOMATION.request.test(prompt) && (/\bpython\b/i.test(prompt) || (!OTHER_LANGUAGE.test(prompt) && !rootFiles.has('package.json')));
+    if (DOCUMENTS.request.test(prompt) && (DOCUMENT_INTENT.test(prompt) || chore) && (DOCUMENT_OBJECT.test(prompt) || !BUILD_INTENT.test(prompt))) {
+        return chore ? [AUTOMATION, DOCUMENTS] : [DOCUMENTS];
     }
     const build = BUILD_INTENT.test(prompt) || RELEASE_INTENT.test(prompt);
+    if (chore && !build) {
+        return [AUTOMATION];
+    }
     if (!build && !CHANGE_INTENT.test(prompt)) {
         return [];
     }
-    let matched = PLAYBOOKS.filter((playbook) => playbook.request.test(prompt));
+    let matched = PLAYBOOKS.filter((playbook) => playbook.request.test(prompt) && (playbook !== AUTOMATION || chore));
+    // An app that automates something is an app: its own stack's guide, not the script one.
+    if (matched.length > 1) {
+        matched = matched.filter((playbook) => playbook !== AUTOMATION);
+    }
+    // A chatbot starts from the chat starter, whatever else the words name (FastAPI, Express, a web page).
+    if (matched.includes(CHAT)) {
+        return [CHAT];
+    }
     // ASP.NET renders its own pages; the web playbook's Vite and React advice would pull the wrong way.
     if (matched.includes(DOTNET)) {
         matched = matched.filter((playbook) => playbook !== WEB);
     }
     // The full-stack guide covers its client and server; the web guide adds the client's framework detail.
     if (matched.includes(FULLSTACK)) {
+        matched = [FULLSTACK, ...matched.filter((playbook) => playbook === WEB)];
+    }
+    // An app on disk with a client and a server: fixing it needs the full-stack guide, whatever the words. "Trips I
+    // create never show up on the dashboard" in PackLight got the web guide (for "dashboard"), and no word on
+    // what the server sends against what the client reads, which was the bug.
+    // An app people sign in to keeps its accounts on a server: a full-stack app, named or not. "Make a habit tracker:
+    // sign in, add habits…" got the general guide, and its dashboard crashed after every sign-in on a { habits } the
+    // page read as a list, which the full-stack guide warns of and has it prove through the screens.
+    const accounts = build && ACCOUNTS.test(prompt) && !MOBILE.test(prompt);
+    if (!matched.includes(FULLSTACK) && matched.every((playbook) => playbook === WEB || playbook === NODE_API) && (fullstackOnDisk(rootFiles) || accounts)) {
         matched = [FULLSTACK, ...matched.filter((playbook) => playbook === WEB)];
     }
     if (!matched.length && MOBILE.test(prompt) && !OTHER_MOBILE.test(prompt)) {
@@ -531,8 +658,22 @@ function isRequired(gate: QualityGate, release: boolean): boolean {
     return gate.required === 'always' || (gate.required === 'release' && release);
 }
 
+/**
+ * With the full-stack playbook, the web one adds only the client's framework detail: its site starters and other
+ * frameworks pull the wrong way, and its gates repeat the full-stack ones (they are still checked and reported).
+ * A full-stack task resent all of it, about 1,700 characters, on every one of 56 steps.
+ */
+const SITE_ONLY = /^(?:A portfolio, CV|If no stack is named|Next\.js when|Vue, Svelte)/;
+
+function partsFor(playbook: Playbook, request: string): string[] {
+    const parts = playbook.parts ?? [];
+    const named = parts.filter((part) => part.when.test(request));
+    return (named.length ? named : parts).flatMap((part) => part.guide);
+}
+
 export function buildBrief(playbooks: Playbook[], release: boolean, request: string): string {
     const toolchains = [...new Set(playbooks.flatMap((p) => p.toolchains))];
+    const withFullstack = playbooks.includes(FULLSTACK);
     const lines = [
         '<task-brief source="FreeAgentCoder">',
         'The editor added this brief because this is a complex task. Follow it; the user did not type it.',
@@ -548,9 +689,14 @@ export function buildBrief(playbooks: Playbook[], release: boolean, request: str
         `6. End with the usual report plus a "### Security" section${release ? ' and a "### Before publishing" section' : ''}, saying what is done and what the user still has to do.`,
     ];
     for (const playbook of playbooks) {
-        lines.push('', `## ${playbook.name} playbook`, ...playbook.guide.map((item) => `- ${item}`), '', '### Quality gates');
-        for (const gate of playbook.gates) {
-            lines.push(`- ${gate.label}${isRequired(gate, release) ? ' (required)' : ''}: \`${gate.command}\``);
+        const clientOnly = withFullstack && playbook === WEB;
+        const guide = clientOnly ? playbook.guide.filter((item) => !SITE_ONLY.test(item)) : [...playbook.guide, ...partsFor(playbook, request)];
+        lines.push('', `## ${playbook.name} playbook`, ...guide.map((item) => `- ${item}`));
+        if (!clientOnly) {
+            lines.push('', '### Quality gates');
+            for (const gate of playbook.gates) {
+                lines.push(`- ${gate.label}${isRequired(gate, release) ? ' (required)' : ''}: \`${gate.command}\``);
+            }
         }
         lines.push('', '### Security', ...playbook.security.map((item) => `- ${item}`));
         if (release) {
@@ -570,6 +716,12 @@ export function gatesApply(playbook: Playbook, nearby: ReadonlySet<string> | und
 }
 
 /**
+ * A package manager pointed at another folder runs the same script there: `npm --prefix packlight/client run build`
+ * passed in a real task while its report still said the build was "Not run".
+ */
+const FOLDER_FLAG = /\s(?:--prefix|-C|--dir|--cwd)(?:=|\s+)(?:"[^"]*"|'[^']*'|(?:\\ |\S)+)/g;
+
+/**
  * How each gate stands. `nearby` is the names of the files beside what the
  * task changed; a playbook whose manifests are all missing there has nothing
  * to build or test, so none of its gates is required.
@@ -580,7 +732,7 @@ export function evaluateGates(playbooks: Playbook[], runs: CommandRun[], release
     const fresh = (r: CommandRun) => !lastEditSeq || r.seq === undefined || r.seq > lastEditSeq;
     return playbooks.flatMap((playbook) =>
         playbook.gates.map((gate) => {
-            const matching = [...runs].reverse().filter((r) => !r.background && gate.matches.test(r.command));
+            const matching = [...runs].reverse().filter((r) => !r.background && gate.matches.test(r.command.replace(FOLDER_FLAG, '')));
             const run = matching.find(fresh);
             return {
                 label: prefix ? `${playbook.name}: ${gate.label}` : gate.label,

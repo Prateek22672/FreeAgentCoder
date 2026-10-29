@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { classifyTask, isFollowUp } from './catalog';
-import { completionReview, filesNear, gateResults } from './gates';
+import { completionReview, filesNear, gateResults, projectNames } from './gates';
 import { buildBrief, choosePlaybooks, evaluateGates, playbookById, reviewMessage, runChecks } from './playbooks';
 
 let root: string;
@@ -78,6 +78,16 @@ describe('Continue', () => {
     });
 });
 
+describe('the chat playbook', () => {
+    it('is chosen for a chatbot, whatever stack the words name', () => {
+        // The real request that spent 48 steps on a retired model and a missing key.
+        const student = 'Create a simple GenAI project called AI Student Chatbot. Build a basic chatbot using an LLM API. Use Python + Flask/FastAPI for the backend.';
+        expect(choosePlaybooks(student, 'deep', new Set()).map((p) => p.id)).toEqual(['chat']);
+        expect(choosePlaybooks('build an ai chat app for my bakery customers in react', 'deep', new Set()).map((p) => p.id)).toEqual(['chat']);
+        expect(choosePlaybooks('build a website for my shop', 'deep', new Set()).map((p) => p.id)).not.toContain('chat');
+    });
+});
+
 describe('the documents playbook', () => {
     it('is chosen for a request to make slides or a PDF', () => {
         const nepal = 'i need a small ppt for presenting this so min 10 slides, 12 slides total on Nepal floods 2026, keep images and flow charts and causes, a pdf';
@@ -90,9 +100,56 @@ describe('the documents playbook', () => {
     });
 
     it('carries the colour and path rules that broke real builds', () => {
-        const brief = buildBrief(choosePlaybooks('create a presentation on climate change', 'deep', new Set()), false, 'x');
+        const request = 'generate a pdf report of our sales data';
+        const brief = buildBrief(choosePlaybooks(request, 'deep', new Set()), false, request);
         expect(brief).toContain('RGBColor.from_string');
         expect(brief).toContain('os.path.dirname(os.path.abspath(__file__))');
+    });
+
+    it('sends only the part of its guide the request is for', () => {
+        const brief = (request: string) => buildBrief(choosePlaybooks(request, 'deep', new Set()), false, request);
+        const deck = brief('create a presentation on climate change');
+        expect(deck).toContain('make_deck');
+        expect(deck).not.toContain('python-docx');
+        expect(deck).not.toContain('openpyxl');
+        const report = brief('generate a pdf report of our sales data');
+        expect(report).toContain('reportlab');
+        expect(report).not.toContain('Gamma');
+        // "An Excel report" is a workbook.
+        const workbook = brief('make an excel report of my monthly expenses with a chart');
+        expect(workbook).toContain('ws.freeze_panes');
+        expect(workbook).toContain('check_document on the .xlsx');
+        expect(workbook).not.toContain('reportlab');
+        expect(workbook).not.toContain('Gamma');
+        // Nothing named: all of it.
+        const all = buildBrief([playbookById('documents')!], false, 'the usual');
+        expect(all).toContain('Gamma');
+        expect(all).toContain('openpyxl');
+    });
+});
+
+describe('the automation playbook', () => {
+    const ids = (request: string, files: string[] = []) => choosePlaybooks(request, 'deep', new Set(files)).map((p) => p.id);
+
+    it('is chosen for a chore script, with the documents guide when it makes a workbook or a report', () => {
+        expect(ids('write a python script that renames my photos by the date they were taken')).toEqual(['automation']);
+        expect(ids('i want to rename all my files in Downloads by type')).toEqual(['automation']);
+        expect(ids('automate turning sales.csv into an excel workbook every monday')).toEqual(['automation', 'documents']);
+        expect(ids('build a scraper tool that collects job posts')).toEqual(['automation']);
+    });
+
+    it('is not chosen for an app that automates something, or for another language', () => {
+        expect(ids('build a react web app that automates invoice reminders')).not.toContain('automation');
+        expect(ids('write a node script that renames my photos')).not.toContain('automation');
+        expect(ids('automate the release notes', ['package.json'])).not.toContain('automation');
+    });
+
+    it('makes it safe by default and tried on a sample first', () => {
+        const request = 'write a python script that renames my photos by the date they were taken';
+        const brief = buildBrief(choosePlaybooks(request, 'deep', new Set()), false, request);
+        expect(brief).toContain('--dry-run');
+        expect(brief).toContain('.freeagentcoder/sample/');
+        expect(brief).toContain('Ran on a sample (required)');
     });
 });
 
@@ -113,6 +170,44 @@ describe('checks after the last change (a real chat edited Dart files after its 
         expect(analyze).toMatchObject({ status: 'not_run', stale: true, required: true });
         expect(reviewMessage([analyze!], 'Done!')).toContain('not run since your last change');
         expect(evaluateGates(flutter, [...runs, { command: 'flutter analyze', exitCode: 0, background: false, seq: 6 }], false, undefined, 5).find((g) => g.label.includes('analysis'))?.status).toBe('passed');
+    });
+
+    it('gives a fix in a client-and-server app the full-stack guide, even one folder down', async () => {
+        const open = await mkdtemp(path.join(tmpdir(), 'fac-zip-chore-'));
+        try {
+            for (const dir of ['packlight/client/src', 'packlight/server/src', 'node_modules/x']) {
+                await mkdir(path.join(open, dir), { recursive: true });
+            }
+            await writeFile(path.join(open, 'packlight.zip'), '');
+            const names = await projectNames(open);
+            expect(names.has('packlight/client')).toBe(true);
+            const prompt = 'In PackLight, trips I create never show up on the dashboard. Fix it.';
+            expect(choosePlaybooks(prompt, 'deep', names).map((p) => p.id)).toEqual(['fullstack', 'web']);
+            expect(choosePlaybooks(prompt, 'deep', new Set(['packlight', 'packlight.zip'])).map((p) => p.id)).toEqual(['web']);
+            expect(buildBrief(choosePlaybooks(prompt, 'deep', names), false, prompt)).toContain('"items.reduce is not a function"');
+        } finally {
+            await rm(open, { recursive: true, force: true });
+        }
+    });
+
+    it('gives an app people sign in to the full-stack guide, named or not', () => {
+        const ids = (prompt: string) => choosePlaybooks(prompt, 'deep', new Set()).map((p) => p.id);
+        // The user's habit tracker got the general guide, and crashed after every sign-in.
+        expect(ids('Make a habit tracker: sign in, add habits, tick them off each day, and show a 7-day streak.')).toEqual(['fullstack']);
+        expect(ids('Build a recipe app where users can sign up and save recipes')).toEqual(['fullstack']);
+        expect(ids('Build a React dashboard with login')).toEqual(['fullstack', 'web']);
+        // Another platform keeps its own guide.
+        expect(ids('Build a Flutter mobile app with login')).toEqual(['flutter']);
+        expect(ids('Build a habit tracker')).toEqual(['general']);
+    });
+
+    it('counts a build run in a subfolder through the package manager (the PackLight report said "Not run")', () => {
+        const web = [playbookById('web')!];
+        const status = (command: string, exitCode = 0) => evaluateGates(web, [{ command, exitCode, background: false, seq: 9 }], false).find((g) => g.label === 'Production build')?.status;
+        expect(status('npm --prefix packlight/client run build')).toBe('passed');
+        expect(status('pnpm -C "my app" build', 2)).toBe('failed');
+        expect(status('yarn --cwd=client build')).toBe('passed');
+        expect(status('npm --prefix packlight/client run dev')).toBe('not_run');
     });
 
     it('a run task keeps only the compile check, errors only, and only once code changed', () => {
@@ -145,6 +240,20 @@ describe('the full-stack playbook', () => {
         expect(brief).toContain('mongodb-memory-server');
         expect(brief).toContain('httpOnly');
         expect(brief).toContain('Preflight: call inspect_environment with ["node","npm"]');
+    });
+
+    it('takes from the web playbook only what the client needs, without its site starters, other frameworks or repeated gates', () => {
+        const chosen = choosePlaybooks('build a full-stack web app with a react dashboard', 'deep', new Set());
+        expect(chosen.map((p) => p.id)).toEqual(['fullstack', 'web']);
+        const brief = buildBrief(chosen, false, 'x');
+        expect(brief).toContain('## Web app playbook');
+        expect(brief).toContain('createBrowserRouter');
+        expect(brief).toContain('Tailwind CSS 4');
+        expect(brief).not.toContain('A portfolio, CV or personal site');
+        expect(brief).not.toContain('create-next-app');
+        expect(brief.match(/### Quality gates/g)).toHaveLength(1);
+        // On its own, the web playbook keeps all of it.
+        expect(buildBrief(choosePlaybooks('build a react dashboard for my sales numbers', 'deep', new Set()), false, 'x')).toContain('A portfolio, CV or personal site');
     });
 });
 

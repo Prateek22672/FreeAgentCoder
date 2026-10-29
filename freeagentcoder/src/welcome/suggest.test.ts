@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { projectFacts } from './facts';
+import { projectFacts, projectLine } from './facts';
 import { welcomeHeading, welcomeSuggestions, type Habit, type ProjectFacts } from './suggest';
 
 const NOW = Date.UTC(2026, 9, 24, 10);
@@ -76,5 +76,25 @@ describe('what the welcome screen reads about a folder', () => {
         writeFileSync(path.join(app, 'client', 'package.json'), JSON.stringify({ dependencies: { react: '19' } }));
         writeFileSync(path.join(app, 'server', 'package.json'), JSON.stringify({ dependencies: { express: '5' }, scripts: { test: 'vitest run' } }));
         expect(await projectFacts(app)).toEqual({ empty: false, name: 'new2', scripts: ['dev', 'build', 'test'], stack: 'fullstack', tests: true, git: true });
+    });
+});
+
+describe('the project line on the home screen', () => {
+    it('names the project, its branch and what it is built with', async () => {
+        const root = mkdtempSync(path.join(tmpdir(), 'fac-line-'));
+        const app = path.join(root, 'new2');
+        for (const dir of ['client', 'server', '.git']) {
+            mkdirSync(path.join(app, dir), { recursive: true });
+        }
+        writeFileSync(path.join(app, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+        writeFileSync(path.join(app, 'client', 'package.json'), JSON.stringify({ dependencies: { react: '19' }, devDependencies: { typescript: '5', tailwindcss: '4', vite: '6' } }));
+        writeFileSync(path.join(app, 'server', 'package.json'), JSON.stringify({ dependencies: { express: '5', mongoose: '8' } }));
+        expect(await projectLine(app)).toEqual({ name: 'new2', branch: 'main', tech: ['React', 'TypeScript', 'Tailwind', 'Express', 'MongoDB'] });
+
+        const py = path.join(root, 'api');
+        mkdirSync(path.join(py, '.git'), { recursive: true });
+        writeFileSync(path.join(py, '.git', 'HEAD'), 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0\n');
+        writeFileSync(path.join(py, 'pyproject.toml'), '[project]\ndependencies = [\n  "fastapi>=0.115",\n]\n');
+        expect(await projectLine(py)).toEqual({ name: 'api', branch: 'a1b2c3d', tech: ['FastAPI', 'Python'] });
     });
 });

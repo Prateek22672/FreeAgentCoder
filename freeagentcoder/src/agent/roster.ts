@@ -394,7 +394,7 @@ export function buildRoster(): Role[] {
             checks: ['Reports plainly when a file could not be read, never describes an image it was not shown'],
             tokens: { typical: '0 to 3K', note: 'Local reading uses no tokens.' },
             strengths: ['Private: documents are read on your computer', '20+ formats'],
-            weaknesses: ['Scanned pages with no text layer need a vision model (Gemini, Mistral, OpenAI or Anthropic key)'],
+            weaknesses: ['Screenshots a vision model must read need a key whose model sees images (Gemini, Cohere, Mistral, OpenAI or Anthropic); scanned PDFs need Gemini'],
             improvements: ['Table structure from scanned PDFs'],
         },
         {

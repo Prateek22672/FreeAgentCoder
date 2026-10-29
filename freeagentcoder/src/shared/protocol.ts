@@ -3,7 +3,40 @@ export type PermissionMode = 'ask' | 'auto-edit' | 'auto';
 export type Tier = 'fast' | 'deep';
 export type KeyStatus = 'active' | 'cooldown' | 'invalid' | 'disabled' | 'unverified';
 export type KeySource = 'extension' | 'env' | 'config';
-export type SettingsSection = 'overview' | 'keys' | 'plans' | 'usage' | 'health' | 'learning' | 'history' | 'model' | 'permissions' | 'logs';
+export type SettingsSection = 'overview' | 'keys' | 'mcp' | 'plans' | 'usage' | 'health' | 'learning' | 'history' | 'model' | 'permissions' | 'logs';
+
+/** A connected MCP server, as Settings shows it: checked when the section opens. */
+export interface McpServerView {
+    name: string;
+    /** Where it is configured: "FreeAgentCoder settings", ".mcp.json". */
+    source: string;
+    transport: 'stdio' | 'http' | 'sse';
+    ok: boolean;
+    tools?: number;
+    error?: string;
+    /** In FreeAgentCoder's own setting, so it can be removed here (a project file's server is the project's). */
+    removable: boolean;
+}
+
+/** A server FreeAgentCoder offers to connect. */
+export interface McpCatalogView {
+    id: string;
+    name: string;
+    what: string;
+    /** What connecting it asks for: a token, a browser sign-in, or nothing. */
+    needs?: string;
+    connected: boolean;
+    /** What gets better once it is connected. */
+    better: string;
+    /** What happens the first time it starts ("Opens the browser to sign in…"). */
+    note?: string;
+    /** A token asked for in the panel, with where to get one. */
+    secret?: { prompt: string; where: string; link?: string };
+    /** A value asked for in the panel (optional to give). */
+    value?: { prompt: string; placeholder: string };
+    /** Why it suits the open project ("it uses Supabase"), when it does. */
+    suits?: string;
+}
 export type HistoryMode = 'ask' | 'on' | 'off';
 export type LogKind = 'provider' | 'agent' | 'extension';
 /** `budget`: paused after using the tokens one task may use, for the user to say continue. */
@@ -104,7 +137,8 @@ export interface UsageView {
 
 /** A card at the top of the panel: a newer version is out, or this one was just installed. */
 export interface UpdateView {
-    kind: 'available' | 'installed';
+    /** A newer version is out, this one was just installed, or (once it has helped) a rating would help others find it. */
+    kind: 'available' | 'installed' | 'rate';
     /** The version the card is about: the one that is out, or the one just installed. */
     version: string;
     /** The version running now. */
@@ -127,7 +161,14 @@ export interface ServerView {
 
 export interface SettingsView {
     /** The welcome screen's suggestions, for this folder and this person. */
-    welcome?: { heading: string; items: WelcomeSuggestion[] };
+    welcome?: {
+        heading: string;
+        items: WelcomeSuggestion[];
+        /** The open project in one line: its name, git branch and what it is built with. */
+        project?: { name: string; branch?: string; tech: string[] };
+        /** The latest saved chats, this project's first, to reopen in one click. */
+        recent?: ChatSummary[];
+    };
     mode: PermissionMode;
     model: string;
     /** Fyx, the built-in chore engine, is on. */
@@ -397,6 +438,8 @@ export interface ApprovalView {
 export interface ChangedFile {
     path: string;
     created: boolean;
+    /** Deleted by the task (kept in the trash): Undo brings it back. */
+    deleted?: boolean;
     added: number;
     removed: number;
     diffId: string;
@@ -427,6 +470,8 @@ export type ToWebview =
           lessons?: number;
           /** A "Test my project" run. */
           test?: boolean;
+          /** Answered at once on this computer (a greeting, thanks): no model, and not part of the work or a chat's title. */
+          quiet?: boolean;
       }
     /** Posted before work starts when today's remaining limits may not cover the task. */
     | { type: 'capacity'; turnId: string; level: 'tight' | 'short'; title: string; detail: string }
@@ -455,6 +500,15 @@ export type ToWebview =
       }
     | { type: 'approval'; turnId: string; approval: ApprovalView }
     | { type: 'approvalResolved'; turnId: string; id: string; allowed: boolean }
+    /** A long task asks whether it may carry on by itself, approving routine steps, while the user is away. */
+    | { type: 'autonomyOffer'; turnId: string }
+    /** Whether the task carries on by itself. */
+    | { type: 'autonomy'; turnId: string; on: boolean }
+    /** A routine step the task allowed by itself while carrying on alone. */
+    | { type: 'autoApproved'; turnId: string; label: string }
+    /** The task will continue by itself at this time: its keys' limits reset, or it paused while carrying on alone. */
+    | { type: 'resumeAt'; turnId: string; at: number; why: string }
+    | { type: 'resumeCancelled'; turnId: string }
     | { type: 'todos'; turnId: string; todos: TodoView[] }
     | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn' }
     | {
@@ -483,6 +537,8 @@ export type ToWebview =
           worked?: boolean;
           /** It should have built something and did nothing: shown as not finished, never as "Done". */
           idle?: boolean;
+          /** An answer given at once on this computer: no "Done" line under it. */
+          quiet?: boolean;
       }
     | { type: 'undone'; turnId: string; restored: string[]; deleted: string[] }
     | { type: 'checks'; turnId: string; playbooks: string[]; gates: GateView[]; security: string[]; release: string[] }
@@ -495,6 +551,9 @@ export type ToWebview =
     | { type: 'bonusOffer'; tokens: number }
     | { type: 'crocs' }
     | { type: 'servers'; servers: ServerView[] }
+    | { type: 'mcp'; loading: boolean; servers: McpServerView[]; catalog: McpCatalogView[] }
+    /** How a connect from the panel went, said beside the server. */
+    | { type: 'mcpResult'; id: string; ok: boolean; message: string }
     | { type: 'update'; notice: UpdateView | null }
     | { type: 'logs'; entries: LogEntry[]; stats: LogStats }
     | { type: 'usage'; sessionTokens: number; contextTokens: number; contextLimit: number }
@@ -519,11 +578,18 @@ export type FromWebview =
     | { type: 'stop' }
     | { type: 'continue' }
     | { type: 'newChat' }
-    | { type: 'updateAction'; action: 'update' | 'notes' | 'dismiss' }
+    | { type: 'updateAction'; action: 'update' | 'notes' | 'dismiss' | 'rate' }
+    | { type: 'openMcp' }
+    /** `inPanel`: what it needs (`secret`, `value`) was asked in the panel, so nothing pops up. */
+    | { type: 'mcpConnect'; id?: string; inPanel?: boolean; secret?: string; value?: string }
+    | { type: 'mcpRemove'; name: string }
     | { type: 'openServer'; url: string }
     | { type: 'stopServer'; pid: number }
     | { type: 'refreshServers' }
     | { type: 'approve'; id: string; allow: boolean; remember?: boolean; feedback?: string }
+    /** Carry on by itself (or not) for this task; `always` makes it the answer for every long task. */
+    | { type: 'setAutonomy'; on: boolean; always?: boolean }
+    | { type: 'resume'; now: boolean }
     | { type: 'setMode'; mode: PermissionMode }
     | { type: 'setModel'; model: string }
     | { type: 'setFyx'; enabled: boolean }

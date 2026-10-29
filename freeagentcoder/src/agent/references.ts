@@ -1,4 +1,4 @@
-import { bestMatches, LOOKS, pickDirection, pickRecipe, readAsk } from '@agentic/core';
+import { bestMatches, FONT_LIBRARY, fontsFor, LOOKS, pickDirection, pickRecipe, readAsk } from '@agentic/core';
 import { BUILT_IN_DESIGNS, DOMAIN_BLUEPRINTS } from './domains';
 import { asksForSomethingNew } from './intent';
 import type { RemoteReference } from './remoteConfig';
@@ -125,7 +125,7 @@ function designFor(text: string, library: RemoteReference[]): Design[] {
     // A design is chosen by what the site is about, not by its stack: "a portfolio website in react and tailwind
     // with best ui" shared "react", "tailwind" and "ui" with a smart-parking phone app and got its vehicle tiles.
     const fits = library.filter((r) => MOBILE.test(text) || !r.tags.some((tag) => MOBILE.test(tag)));
-    const remote = bestMatches(fits, text, (r) => ({ name: subjectWords(r.name), tags: r.tags.map(subjectWords).filter(Boolean) }), 1);
+    const remote = bestMatches(fits, text, (r) => ({ name: subjectWords(r.name), tags: r.tags.map(subjectWords).filter(Boolean) }), 1, REFERENCE_MATCH);
     if (remote.length) {
         return remote;
     }
@@ -136,7 +136,19 @@ function designFor(text: string, library: RemoteReference[]): Design[] {
     const ask = readAsk(text);
     const recipe = pickRecipe(ask);
     const direction = pickDirection(ask, recipe, text);
-    return [{ name: direction.name, points: direction.spec.split('\n'), fits: direction.fits, id: direction.id, recipe: recipe.id }];
+    const points = direction.spec.split('\n');
+    // The direction's own fonts or one of its alternatives, the same for this request every time. A portfolio keeps
+    // the own ones (the designed starter is measured for them), and so does a brief that names its fonts.
+    const fonts = recipe.id === 'portfolio' || namesItsFonts(text) ? undefined : fontsFor(direction.id, text);
+    if (fonts && points[0]?.startsWith('Fonts:')) {
+        points[0] = fonts;
+    }
+    return [{ name: direction.name, points, fits: direction.fits, id: direction.id, recipe: recipe.id }];
+}
+
+/** The brief chooses its own type: a family from the library named where fonts are discussed. */
+export function namesItsFonts(text: string): boolean {
+    return /\b(?:fonts?|typefaces?|typography)\b/i.test(text) && FONT_LIBRARY.some((family) => new RegExp(`\\b${family.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(text));
 }
 
 /**
@@ -175,16 +187,44 @@ export interface Matched {
 }
 
 /**
+ * How closely a downloaded reference must fit: a whole tag found (2) and two of its words, or four of its words. At 3,
+ * a travel-packing app's brief got an ASP.NET CRM blueprint from "Core User Workflow" and "based on added items"
+ * ("asp.net core", "role based access control", "lead workflow"), and a recruiting site's terracotta design from
+ * "sidebar", "dashboard" and "accents".
+ */
+const REFERENCE_MATCH = 4;
+
+/** Stacks other than the JavaScript ones FreeAgentCoder starts projects in: a reference built on one fits only a request that names it. */
+const OTHER_STACKS: [RegExp, RegExp][] = [
+    [/\basp\.?net\b|\.net\b|\bc#|\bblazor\b|\bentity framework\b/i, /\basp\.?net\b|\.net\b|\bc#|\bcsharp\b|\bblazor\b|\bdotnet\b/i],
+    [/\bdjango\b|\bflask\b|\bfastapi\b/i, /\bdjango\b|\bflask\b|\bfastapi\b|\bpython\b/i],
+    [/\blaravel\b|\bphp\b|\bwordpress\b/i, /\blaravel\b|\bphp\b|\bwordpress\b/i],
+    [/\brails\b|\bruby\b/i, /\brails\b|\bruby\b/i],
+    [/\bspring\b|\bjava\b|\bkotlin\b/i, /\bspring\b|\bjava\b(?!script)|\bkotlin\b/i],
+    [/\bgolang\b|\bgo\s+(?:api|server|backend)\b/i, /\bgolang\b|\bgo\b/i],
+    [/\bflutter\b|\bdart\b/i, /\bflutter\b|\bdart\b/i],
+];
+
+export function stackFits(text: string, reference: { name: string; tags: string[] }): boolean {
+    const about = `${reference.name} ${reference.tags.join(' ')}`;
+    return OTHER_STACKS.every(([inReference, inRequest]) => !inReference.test(about) || inRequest.test(text));
+}
+
+/** The brief gives its own colours ("Colors: deep navy blue…", "#0f2a44"): they win over any direction's palette. */
+const OWN_COLOURS = /\b(?:colou?rs?|palette|colou?r\s+scheme)\s*(?::|[-–—]\s)|#[0-9a-f]{6}\b/i;
+
+/**
  * The library entries that fit: the downloaded ones first, the built-in
  * blueprints when none of those fit. A design reference only for work on how
  * something looks.
  */
 export function matchLibrary(text: string, library: RemoteReference[] = []): Matched {
     const remote = bestMatches(
-        library.filter((r) => r.kind !== 'design'),
+        library.filter((r) => r.kind !== 'design' && stackFits(text, r)),
         text,
         (r) => r,
         2,
+        REFERENCE_MATCH,
     );
     // How a kind of project is built helps when building one, not when fixing a bug in it ("cart.js" is not a store).
     const building = asksForSomethingNew(text) || isSpec(text);
@@ -202,6 +242,12 @@ export function referenceBlock(prompt: string, documentText = '', library: Remot
     const matched = matchLibrary(`${prompt}\n${documentText}`, library);
     for (const blueprint of matched.blueprints) {
         parts.push(`How strong solutions of this kind are built (${blueprint.name}):\n${blueprint.points.map((p) => `- ${p}`).join('\n')}`);
+    }
+    if (matched.designs.length && OWN_COLOURS.test(prompt)) {
+        parts.push("The user gave their own colours: use exactly those. Take only layout, type, spacing and motion from the design below, never its palette.");
+    }
+    if (matched.designs.length && namesItsFonts(prompt)) {
+        parts.push('The user named their own fonts: use those, at the sizes and weights the design below gives its type.');
     }
     for (const design of matched.designs) {
         parts.push(

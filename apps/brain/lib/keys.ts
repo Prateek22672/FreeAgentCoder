@@ -36,8 +36,11 @@ export interface StoredKey {
 const STORAGE = 'projectBrain.ownKeys';
 const OLD_STORAGE = 'projectBrain.ownKey';
 const CHANGED = 'projectbrain:key';
-/** Several keys from different providers add up their free limits. */
-export const MAX_KEYS = 6;
+/**
+ * Several keys from different providers add up their free limits. At 6, a seventh key quietly pushed out the oldest
+ * and the add button disappeared, so someone with six Gemini keys could not add a Groq one.
+ */
+export const MAX_KEYS = 12;
 
 const valid = (k: unknown): k is StoredKey =>
     !!k && typeof k === 'object' && KEY_PROVIDERS.some((p) => p.id === (k as StoredKey).provider) && typeof (k as StoredKey).key === 'string';
@@ -91,7 +94,10 @@ export function useOwnKey(): {
         };
     }, []);
     const save = useCallback((value: StoredKey) => {
-        const list = [...read().filter((k) => k.key !== value.key), value].slice(-MAX_KEYS);
+        const others = read().filter((k) => k.key !== value.key);
+        // Full: refused, never by dropping a key the person saved earlier.
+        if (others.length >= MAX_KEYS) return false;
+        const list = [...others, value];
         const ok = write(list);
         setKeys(list);
         window.dispatchEvent(new Event(CHANGED));

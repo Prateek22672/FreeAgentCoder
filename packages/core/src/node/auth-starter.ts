@@ -57,6 +57,7 @@ export const config = {
 };
 `,
   'src/models/user.ts': String.raw`import mongoose from 'mongoose';
+import type { PublicUser } from '../shared/api.js';
 
 const userSchema = new mongoose.Schema(
   {
@@ -72,7 +73,7 @@ const userSchema = new mongoose.Schema(
 export const User = mongoose.model('User', userSchema);
 
 /** What the client is told about a user: never the password hash. */
-export function publicUser(user: { _id: unknown; name: string; email: string }) {
+export function publicUser(user: { _id: unknown; name: string; email: string }): PublicUser {
   return { id: String(user._id), name: user.name, email: user.email };
 }
 `,
@@ -145,7 +146,7 @@ import { HttpError } from './errors.js';
  * Lets only a signed-in user through, with their id in res.locals.userId. Every
  * record a user owns is read and written with it:
  *   tasks.use(requireAuth);
- *   tasks.get('/', async (_req, res) => res.json({ data: await Task.find({ owner: res.locals.userId }) }));
+ *   tasks.get('/', async (_req, res) => res.json({ data: await Task.find({ owner: res.locals.userId }) } satisfies ListAnswer<Task>));
  */
 export const requireAuth: RequestHandler = (req, res, next) => {
   const userId = sessionUser(req);
@@ -187,6 +188,7 @@ import { rateLimit } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import { validateBody } from '../middleware/validate.js';
 import { publicUser, User } from '../models/user.js';
+import type { MeAnswer, ProvidersAnswer, UserAnswer } from '../shared/api.js';
 
 export const auth = Router();
 
@@ -209,7 +211,7 @@ auth.post('/signup', tries, validateBody(signUpBody), async (req, res) => {
   if (await User.exists({ email })) throw new HttpError(409, 'An account with this email already exists. Sign in instead.');
   const user = await User.create({ name, email, passwordHash: await hashPassword(password) });
   startSession(res, String(user._id));
-  res.status(201).json({ user: publicUser(user) });
+  res.status(201).json({ user: publicUser(user) } satisfies UserAnswer);
 });
 
 auth.post('/login', tries, validateBody(signInBody), async (req, res) => {
@@ -217,7 +219,7 @@ auth.post('/login', tries, validateBody(signInBody), async (req, res) => {
   const user = await User.findOne({ email }).select('+passwordHash');
   if (!user || !(await verifyPassword(password, user.passwordHash))) throw new HttpError(401, 'Wrong email or password.');
   startSession(res, String(user._id));
-  res.json({ user: publicUser(user) });
+  res.json({ user: publicUser(user) } satisfies UserAnswer);
 });
 
 auth.post('/logout', (_req, res) => {
@@ -229,12 +231,12 @@ auth.post('/logout', (_req, res) => {
 auth.get('/me', async (req, res) => {
   const userId = sessionUser(req);
   const user = userId ? await User.findById(userId) : null;
-  res.json({ user: user ? publicUser(user) : null });
+  res.json({ user: user ? publicUser(user) : null } satisfies MeAnswer);
 });
 
 /** Whether "Sign in with Google" is on, so the client shows Google's button only then. */
 auth.get('/providers', (_req, res) => {
-  res.json({ google: config.GOOGLE_CLIENT_ID ?? null });
+  res.json({ google: config.GOOGLE_CLIENT_ID ?? null } satisfies ProvidersAnswer);
 });
 
 /** "Sign in with Google": the ID token from Google's button, confirmed by Google, then the account found or made. */
@@ -254,19 +256,33 @@ auth.post('/google', tries, validateBody(googleBody), async (req, res) => {
     (await User.findOneAndUpdate({ email }, { $set: { googleId: token.sub }, $setOnInsert: { name: token.name || email.split('@')[0] } }, { new: true, upsert: true }));
   if (!user) throw new HttpError(500, 'Could not save the account. Try again.');
   startSession(res, String(user._id));
-  res.json({ user: publicUser(user) });
+  res.json({ user: publicUser(user) } satisfies UserAnswer);
 });
+`,
+  // Asked for an account to try the app, an agent added a route that made an admin with a fixed password, and the
+  // account was gone at the next restart anyway. The local development database has one to sign in with instead.
+  'src/lib/demo.ts': String.raw`import { User } from '../models/user.js';
+import { hashPassword } from './session.js';
+
+/** An account to try the app with, made only on the local development database (never when MONGODB_URI is set). */
+export const DEMO_ACCOUNT = { name: 'Demo', email: 'demo@example.com', password: 'Demo-pass-123' };
+
+export async function ensureDemoAccount(): Promise<void> {
+  if (!(await User.exists({ email: DEMO_ACCOUNT.email }))) {
+    await User.create({ name: DEMO_ACCOUNT.name, email: DEMO_ACCOUNT.email, passwordHash: await hashPassword(DEMO_ACCOUNT.password) });
+  }
+  console.log('Demo account (local development database only): ' + DEMO_ACCOUNT.email + ' / ' + DEMO_ACCOUNT.password);
+}
 `,
 };
 
 export const AUTH_CLIENT_FILES: Record<string, string> = {
   'src/lib/auth.ts': String.raw`import { createContext, useContext } from 'react';
 
-export interface User {
-  id: string;
-  name: string;
-  email: string;
-}
+import type { PublicUser } from '../shared/api';
+
+/** The signed-in user: the server's own type, so both sides agree. */
+export type User = PublicUser;
 
 export interface Auth {
   user: User | null;
@@ -289,6 +305,7 @@ export function useAuth(): Auth {
 `,
   'src/components/AuthProvider.tsx': String.raw`import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from '../lib/api';
+import type { MeAnswer, UserAnswer } from '../shared/api';
 import { AuthContext, type User } from '../lib/auth';
 
 /** Who is signed in, for every page: checked once on load, then kept up to date by sign-in, sign-up and sign-out. */
@@ -297,20 +314,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api<{ user: User | null }>('/auth/me')
+    api<MeAnswer>('/auth/me')
       .then((answer) => setUser(answer.user))
       .catch(() => setUser(null))
       .finally(() => setLoading(false));
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    setUser((await api<{ user: User }>('/auth/login', { json: { email, password } })).user);
+    setUser((await api<UserAnswer>('/auth/login', { json: { email, password } })).user);
   }, []);
   const signUp = useCallback(async (name: string, email: string, password: string) => {
-    setUser((await api<{ user: User }>('/auth/signup', { json: { name, email, password } })).user);
+    setUser((await api<UserAnswer>('/auth/signup', { json: { name, email, password } })).user);
   }, []);
   const signInWithGoogle = useCallback(async (credential: string) => {
-    setUser((await api<{ user: User }>('/auth/google', { json: { credential } })).user);
+    setUser((await api<UserAnswer>('/auth/google', { json: { credential } })).user);
   }, []);
   const signOut = useCallback(async () => {
     await api('/auth/logout', { method: 'POST' });
@@ -344,6 +361,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 `,
   'src/components/GoogleButton.tsx': String.raw`import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
+import type { ProvidersAnswer } from '../shared/api';
 
 interface GoogleIdentity {
   accounts: {
@@ -367,7 +385,7 @@ export function GoogleButton({ onCredential }: { onCredential: (credential: stri
   });
 
   useEffect(() => {
-    api<{ google: string | null }>('/auth/providers')
+    api<ProvidersAnswer>('/auth/providers')
       .then((answer) => setClientId(answer.google))
       .catch(() => setClientId(null));
   }, []);
@@ -457,7 +475,7 @@ export function Login() {
       </div>
       <p className="mt-6 text-sm text-ink/70">
         New here?{' '}
-        <Link to="/signup" className="font-medium text-accent hover:underline">
+        <Link to="/signup" className="font-medium text-accent-text hover:underline">
           Create an account
         </Link>
       </p>
@@ -531,7 +549,7 @@ export function Signup() {
       </div>
       <p className="mt-6 text-sm text-ink/70">
         Have an account?{' '}
-        <Link to="/login" className="font-medium text-accent hover:underline">
+        <Link to="/login" className="font-medium text-accent-text hover:underline">
           Sign in
         </Link>
       </p>
@@ -603,12 +621,48 @@ export const router = createBrowserRouter([
 ]);
 `;
 
+/** The router of a business site with accounts: the designed home page in its own frame, the account pages in the app's. */
+export const AUTH_SITE_ROUTER_TSX = String.raw`import { createBrowserRouter } from 'react-router';
+import { Layout } from './components/Layout';
+import { RequireAuth } from './components/RequireAuth';
+import { SiteLayout } from './components/SiteLayout';
+import { Dashboard } from './pages/Dashboard';
+import { Home } from './pages/Home';
+import { Login } from './pages/Login';
+import { NotFound } from './pages/NotFound';
+import { Signup } from './pages/Signup';
+
+/**
+ * Every page of the app: the site's own pages (the home page) in SiteLayout, with its designed nav and footer, and the
+ * account and signed-in pages in Layout. Add a route here and its component in src/pages/; wrap signed-in pages in
+ * <RequireAuth>.
+ */
+export const router = createBrowserRouter([
+  { element: <SiteLayout />, children: [{ path: '/', element: <Home /> }] },
+  {
+    element: <Layout />,
+    children: [
+      { path: '/login', element: <Login /> },
+      { path: '/signup', element: <Signup /> },
+      {
+        path: '/dashboard',
+        element: (
+          <RequireAuth>
+            <Dashboard />
+          </RequireAuth>
+        ),
+      },
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+]);
+`;
 export const AUTH_LAYOUT_TSX = String.raw`import { Link, NavLink, Outlet } from 'react-router';
 import { site } from '../data/site';
 import { useAuth } from '../lib/auth';
 
 const YEAR = new Date().getFullYear();
-const LINK = ({ isActive }: { isActive: boolean }) => (isActive ? 'text-accent' : 'text-ink/70 hover:text-ink');
+const LINK = ({ isActive }: { isActive: boolean }) => (isActive ? 'text-accent-text' : 'text-ink/70 hover:text-ink');
 
 /** The frame every page shares: a header with the navigation and the account links, the page, the footer. */
 export function Layout() {
@@ -675,7 +729,7 @@ export function Layout() {
 /** What the model is told about sign-in in a new full-stack project. */
 export const AUTH_NEXT = [
   'Sign-in is done and tested; build on it, never write it again: POST /api/auth/signup, /api/auth/login and /api/auth/logout, GET /api/auth/me (server/src/routes/auth.ts, the User model in server/src/models/user.ts, passwords hashed with scrypt, a signed httpOnly cookie, 50 tries per 15 minutes answered as JSON). On the client, useAuth() from client/src/lib/auth.ts gives user, signIn, signUp and signOut; client/src/pages/Login.tsx and Signup.tsx are the forms; wrap every signed-in page in <RequireAuth> in client/src/router.tsx (Dashboard is the starter one).',
-  'Every record a user owns: mount its router with router.use(requireAuth) (server/src/middleware/auth.ts) and read and write it with owner: res.locals.userId, so each user sees only their own. Answer lists as { data: [...] } and read them on the client as (await api<{ data: Item[] }>(...)).data.',
+  "Every record a user owns: mount its router with router.use(requireAuth) (server/src/middleware/auth.ts) and read and write it with owner: res.locals.userId, so each user sees only their own. Give each record and each answer a type in server/src/shared/api.ts (the client imports them from client/src/shared/api.ts, which passes them on): a route ends res.json({ data: items } satisfies ListAnswer<Item>) and its caller reads (await api<ListAnswer<Item>>('/items')).data, as the sign-in routes and AuthProvider do. Then a page that reads an answer the wrong way does not build, instead of crashing after sign-in.",
   '"Sign in with Google" turns on by itself once server/.env has GOOGLE_CLIENT_ID (a Web OAuth client from Google Cloud Console, APIs & Services, Credentials, with http://localhost:5173 under Authorized JavaScript origins). Only the user can make that client: tell them these steps when they ask for Google sign-in; the code is already there.',
   'Before finishing, leave the app running (the root npm run dev): FreeAgentCoder signs up a test account and signs in through the form to check the signed-in pages.',
 ].join('\n');

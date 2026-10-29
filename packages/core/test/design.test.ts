@@ -69,8 +69,11 @@ describe('the design library', () => {
   it('describes the kit with the import paths of the project it is in', () => {
     expect(kitApi(TSX_KIT)).toContain('from src/kit/motion (a relative path');
     expect(kitApi(TSX_KIT)).toContain('imported once in src/main.tsx');
-    expect(Object.keys(KIT_TSX).sort()).toEqual(['src/kit/kit.css', 'src/kit/motion.tsx', 'src/kit/scroll.tsx', 'src/kit/ui.tsx']);
-    expect(Object.keys(KIT_JSX).sort()).toEqual(['src/kit/kit.css', 'src/kit/motion.jsx', 'src/kit/scroll.jsx', 'src/kit/ui.jsx']);
+    expect(Object.keys(KIT_TSX).sort()).toEqual(['src/kit/attrs.d.ts', 'src/kit/attrs.js', 'src/kit/kit.css', 'src/kit/motion.tsx', 'src/kit/scroll.tsx', 'src/kit/ui.tsx']);
+    expect(Object.keys(KIT_JSX).sort()).toEqual(['src/kit/attrs.js', 'src/kit/kit.css', 'src/kit/motion.jsx', 'src/kit/scroll.jsx', 'src/kit/ui.jsx']);
+    // The plain-page script as a module, for React pages built from the section library.
+    expect(KIT_TSX['src/kit/attrs.js']).toContain('export function startKit()');
+    expect(KIT_TSX['src/kit/attrs.js']).not.toMatch(/^\(\(\) => \{/m);
     // In JavaScript projects the kit's files reach one another with the extension.
     expect(KIT_JSX['src/kit/ui.jsx']).toContain('from "./motion.jsx"');
     expect(KIT_JSX['src/kit/motion.jsx']).not.toMatch(/: (?:number|string|ReactNode)\b|import type/);

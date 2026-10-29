@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { QuotaSnapshot, QuotaWindow, UsageCounts, UsageDay } from '../shared/protocol';
+import { nextSpeed, slowProviders, type Speed } from './speed';
 
 interface DayEvents {
     rateLimits: Record<string, number>;
@@ -52,6 +53,8 @@ interface Persisted {
     quota: Record<string, QuotaSnapshot>;
     events: Record<string, DayEvents>;
     limits: Record<string, LearnedLimit>;
+    /** How quickly each provider answers a small request here. */
+    speed: Record<string, Speed>;
 }
 
 export interface TaskStats {
@@ -116,7 +119,7 @@ export class UsageStore implements vscode.Disposable {
 
     constructor(private readonly context: vscode.ExtensionContext) {
         const raw = context.globalState.get<Partial<Persisted>>(STORAGE_KEY);
-        this.data = { days: raw?.days ?? {}, lastUsed: raw?.lastUsed ?? {}, quota: raw?.quota ?? {}, events: raw?.events ?? {}, limits: raw?.limits ?? {} };
+        this.data = { days: raw?.days ?? {}, lastUsed: raw?.lastUsed ?? {}, quota: raw?.quota ?? {}, events: raw?.events ?? {}, limits: raw?.limits ?? {}, speed: raw?.speed ?? {} };
         this.prune();
     }
 
@@ -150,6 +153,20 @@ export class UsageStore implements vscode.Disposable {
         }
         this.health.set(id, entry);
         this.touch();
+    }
+
+    /** One answered call's time, counted towards its provider's speed when the request was a small one. */
+    recordSpeed(provider: string, call: { ms: number; inputTokens: number }): void {
+        const next = nextSpeed(this.data.speed[provider], call);
+        if (next && next !== this.data.speed[provider]) {
+            this.data.speed[provider] = next;
+            this.touch();
+        }
+    }
+
+    /** Providers slow to answer small requests here lately, for quick work to go to the others first. */
+    slowProviders(): Set<string> {
+        return slowProviders(this.data.speed);
     }
 
     callHealth(keyId: string, model: string): CallHealth | undefined {

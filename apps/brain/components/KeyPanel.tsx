@@ -2,7 +2,7 @@
 
 import { FreeKeys } from './FreeKeys';
 import { useState } from 'react';
-import { KEY_PROVIDERS, detectProvider, maskKey, providerById, useOwnKey, type KeyProvider } from '@/lib/keys';
+import { KEY_PROVIDERS, MAX_KEYS, detectProvider, maskKey, providerById, useOwnKey, type KeyProvider } from '@/lib/keys';
 import { Icon } from './icons';
 import { Button, cx } from './ui';
 
@@ -31,7 +31,10 @@ export function KeyPanel({ reason, onSaved }: { reason?: string; onSaved?: () =>
             setError('That does not look like a whole API key. Copy it again from the provider — it is one long line with no spaces.');
             return;
         }
-        save({ provider, key: trimmed });
+        if (!save({ provider, key: trimmed })) {
+            setError(keys.length >= MAX_KEYS ? `You can keep up to ${MAX_KEYS} keys here. Remove one to add another.` : 'This browser would not save the key (private window or blocked site data).');
+            return;
+        }
         setKey('');
         setAdding(false);
         onSaved?.();
@@ -58,9 +61,9 @@ export function KeyPanel({ reason, onSaved }: { reason?: string; onSaved?: () =>
                         </li>
                     ))}
                 </ul>
-                {next && keys.length < 6 && (
+                {keys.length < MAX_KEYS && (
                     <button type="button" onClick={() => setAdding(true)} className="mt-2 text-[13px] text-accent underline underline-offset-4">
-                        Add a {next.label} key too: its free limit adds to yours
+                        {next ? `Add a ${next.label} key too: its free limit adds to yours` : 'Add another key'}
                     </button>
                 )}
             </div>

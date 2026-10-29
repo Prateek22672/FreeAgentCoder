@@ -25,6 +25,8 @@ export interface ToolResult {
   /** One short line for UIs, e.g. "42 lines" or "exit 0". */
   summary?: string;
   display?: ToolDisplay;
+  /** Files or folders this call deleted undoably, relative to the project root. */
+  deleted?: string[];
 }
 
 export interface FileTracker {
@@ -42,6 +44,8 @@ export interface FileTracker {
 export interface Checkpointer {
   /** Remember a file's content before the first change in this turn (null = file did not exist). */
   record(absPath: string, before: string | null): void;
+  /** A file or folder a delete moved aside: undo calls `restore`. */
+  recordRemoval?(absPath: string, restore: () => Promise<void>): void;
 }
 
 export interface ToolContext {

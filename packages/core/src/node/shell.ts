@@ -1,11 +1,13 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
-import { expectedPort, forgetServer, knownServers, portHolder, portOf, rememberServer, stopPid } from './servers';
+import { commandFolder, expectedPort, forgetServer, knownServers, portHolder, portOf, rememberServer, stopPid, withoutFolderFlag } from './servers';
 import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake } from './toolchain-mistakes';
+import { moveToTrash, plainDelete } from './trash';
 import { collapseCarriageReturns, stripAnsi, truncateMiddle } from '../util/text';
 
 export interface ShellInfo {
@@ -76,8 +78,43 @@ function commandEnv(): NodeJS.ProcessEnv {
   });
 }
 
+/**
+ * Git Bash keeps every process a command starts in the command's own process group, but not always under it in
+ * Windows' process tree: running a script (npm, npx and yarn are scripts there) starts a new Windows process whose
+ * parent has already gone. taskkill /T from the shell then stopped the shell alone: `npm run seed` and the in-memory
+ * database it started ran on for hours, the command never came back, and Stop could not end it. So under Git Bash on
+ * Windows each command first writes its MSYS process id, and a stop ends every process of that group, each with its
+ * Windows tree.
+ */
+interface MsysGroup {
+  /** Where the command wrote its shell's MSYS process id. */
+  marker: string;
+  ps: string;
+}
+const msysGroups = new WeakMap<ChildProcess, MsysGroup>();
+let markers = 0;
+
+/** Git for Windows' own ps, which knows each process's MSYS group and Windows id. */
+function gitBashPs(shell: ShellInfo): string | undefined {
+  if (process.platform !== 'win32' || shell.kind !== 'bash') return undefined;
+  const dir = path.dirname(shell.path);
+  return [path.join(dir, 'ps.exe'), path.join(dir, '..', 'usr', 'bin', 'ps.exe')].find((candidate) => existsSync(candidate));
+}
+
+/** The Windows ids of the processes in one MSYS group, from Git Bash's ps ("PID PPID PGID WINPID …" per line). */
+export function msysGroupWinPids(table: string, group: string): string[] {
+  return table
+    .split('\n')
+    .map((line) => /^\s*[A-Z]?\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s/.exec(line))
+    .filter((m): m is RegExpExecArray => !!m && m[3] === group)
+    .map((m) => m[4]!);
+}
+
 function spawnShell(shell: ShellInfo, command: string, cwd: string): ChildProcess {
-  return spawn(shell.path, shellArgs(shell, command), {
+  const ps = gitBashPs(shell);
+  const marker = ps ? path.join(tmpdir(), `fac-${process.pid}-${++markers}.pid`) : undefined;
+  const line = marker ? `echo $$ > "${marker.replace(/\\/g, '/').replace(/["$`]/g, '\\$&')}"; ${command}` : command;
+  const child = spawn(shell.path, shellArgs(shell, line), {
     cwd,
     env: commandEnv(),
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -85,14 +122,29 @@ function spawnShell(shell: ShellInfo, command: string, cwd: string): ChildProces
     // Own process group on POSIX so the whole tree can be killed.
     detached: process.platform !== 'win32',
   });
+  if (marker && ps) {
+    msysGroups.set(child, { marker, ps });
+    child.once('close', () => rmSync(marker, { force: true }));
+  }
+  return child;
 }
 
 export function killTree(child: ChildProcess): void {
-  if (child.pid === undefined || child.exitCode !== null) return;
+  if (child.pid === undefined) return;
   if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    const pids = new Set<string>();
+    if (child.exitCode === null) pids.add(String(child.pid));
+    // The shell may have ended already while what it started runs on.
+    const group = msysGroups.get(child);
+    if (group && existsSync(group.marker)) {
+      const id = readFileSync(group.marker, 'utf8').trim();
+      const table = spawnSync(group.ps, [], { encoding: 'utf8', windowsHide: true }).stdout ?? '';
+      if (/^\d+$/.test(id)) for (const pid of msysGroupWinPids(table, id)) pids.add(pid);
+    }
+    for (const pid of pids) spawnSync('taskkill', ['/pid', pid, '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
     return;
   }
+  if (child.exitCode !== null) return;
   const pid = child.pid;
   try {
     process.kill(-pid, 'SIGTERM');
@@ -117,6 +169,8 @@ function cleanOutput(raw: string): string {
 interface BackgroundProcess {
   id: string;
   command: string;
+  /** The folder it was started from (the project root; the command may cd further). */
+  cwd: string;
   child: ChildProcess;
   output: string;
   readUpTo: number;
@@ -142,8 +196,10 @@ export class ProcessRegistry {
   }
 
   /** Counts a start of this app in the current task and returns how many there have been. */
-  countStart(command: string): number {
-    const key = appKey(command);
+  countStart(command: string, cwd = ''): number {
+    const key = appId(command, cwd);
+    // A start that came up after its start returned (an API that printed "listening" 30 s in) served all the same.
+    if (this.list().some((p) => appId(p.command, p.cwd) === key && !p.exited && serverAddress(p.output))) this.starts.delete(key);
     const n = (this.starts.get(key) ?? 0) + 1;
     this.starts.set(key, n);
     return n;
@@ -153,8 +209,14 @@ export class ProcessRegistry {
    * A start that served: the count begins again. Only starts that never worked count toward the limit; a dev server
    * started, used, then stopped for a rebuild was counted as a failure, and the next "run it" was refused.
    */
-  startWorked(command: string): void {
-    this.starts.delete(appKey(command));
+  startWorked(command: string, cwd = ''): void {
+    this.starts.delete(appId(command, cwd));
+  }
+
+  /** This app's earlier start that is still running, from this chat. */
+  running(command: string, cwd: string): BackgroundProcess | undefined {
+    const key = appId(command, cwd);
+    return this.list().find((p) => !p.exited && appId(p.command, p.cwd) === key);
   }
 
   start(shell: ShellInfo, command: string, cwd: string): BackgroundProcess {
@@ -162,6 +224,7 @@ export class ProcessRegistry {
     const proc: BackgroundProcess = {
       id: `p${++this.counter}`,
       command,
+      cwd,
       child,
       output: '',
       readUpTo: 0,
@@ -227,16 +290,28 @@ const LONG_RUNNING =
   /\bflutter(?:\.bat)?["']?\s+run\b|\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview|watch)\b|(?:^|&&|;|\|\|)\s*(?:npx\s+|bunx\s+|pnpm\s+(?:exec\s+)?)?vite(?:\s+(?:dev|preview|--)|\s*$)|\bnext\s+(?:dev|start)\b|\bng\s+serve\b|\bpython3?\s+-m\s+http\.server\b|\buvicorn\s|\bflask\s+run\b|manage\.py\s+runserver\b|\bphp\s+-S\b|\bdotnet\s+watch\b|\b(?:http-server|live-server|nodemon)\b/i;
 
 export function isLongRunning(command: string): boolean {
-  return LONG_RUNNING.test(command);
+  return LONG_RUNNING.test(withoutFolderFlag(command));
 }
 
 /** The app a command starts ("flutter run", "npm run", "python http.server"), whatever its ports and flags. */
 export function appKey(command: string): string {
-  const last = command.split(/&&|\|\||;/).pop() ?? command;
+  const last = withoutFolderFlag(command.split(/&&|\|\||;/).pop() ?? command);
   const words = last.trim().replace(/^(?:\w+=\S*\s+)*/, '').split(/\s+/).map((w) => w.replace(/^["']|["']$/g, ''));
   const program = (words[0] ?? '').split(/[\\/]/).pop()!.replace(/\.(?:bat|cmd|exe)$/i, '').toLowerCase();
   const sub = words.slice(1).find((w) => w && !w.startsWith('-')) ?? '';
   return `${program} ${sub.toLowerCase()}`.trim();
+}
+
+/** The app and the folder it runs in: a project's client and its server are two apps, however each was started. */
+export function appId(command: string, cwd: string): string {
+  const folder = path.resolve(commandFolder(command, cwd));
+  return `${process.platform === 'win32' ? folder.toLowerCase() : folder}\n${appKey(command)}`;
+}
+
+/** An app named for the person: its command, and its folder when that is not the project's own. */
+function appName(command: string, cwd: string): string {
+  const folder = path.relative(cwd || '.', commandFolder(command, cwd)).replace(/\\/g, '/');
+  return folder && !folder.startsWith('..') ? `${appKey(command)} in ${folder}` : appKey(command);
 }
 
 /** The port a command asks a server to listen on, when it names one. */
@@ -304,6 +379,21 @@ async function untilFree(port: number, ms = 6_000): Promise<boolean> {
  */
 export async function makeRoom(registry: ProcessRegistry, command: string, cwd: string): Promise<string> {
   if (!isLongRunning(command)) return '';
+  // The same app started again (to restart it, or because the last start looked quiet): the earlier one goes first.
+  // Left running, it held port 4000, and the new API died with EADDRINUSE while the agent killed it by its PID.
+  const again = registry.running(command, cwd);
+  if (again) {
+    registry.stop(again.id);
+    if (again.port) await untilFree(again.port);
+    else await new Promise((r) => setTimeout(r, 1500));
+    return `Stopped ${again.id} (${again.command}), the earlier start of this app, so this one takes its place.`;
+  }
+  const same = knownServers().find((r) => appId(r.command, r.cwd) === appId(command, cwd));
+  if (same) {
+    stopPid(same.pid);
+    if (same.port) await untilFree(same.port);
+    return `Stopped the earlier run of this app FreeAgentCoder started${same.port ? ` on port ${same.port}` : ''}, so this one takes its place.`;
+  }
   const port = expectedPort(command, cwd);
   if (!port || !(await portBusy(port))) return '';
   const mine = registry.list().find((p) => !p.exited && (p.port === port || portIn(p.command) === port));
@@ -324,7 +414,7 @@ export async function makeRoom(registry: ProcessRegistry, command: string, cwd: 
 }
 
 /** Why a background start should not happen, checked before anything runs; undefined when it may. */
-export async function startProblem(registry: ProcessRegistry, command: string): Promise<string | undefined> {
+export async function startProblem(registry: ProcessRegistry, command: string, cwd = ''): Promise<string | undefined> {
   const port = portIn(command);
   if (port && (await portBusy(port))) {
     const owner = registry.list().find((p) => !p.exited && portIn(p.command) === port);
@@ -334,9 +424,9 @@ export async function startProblem(registry: ProcessRegistry, command: string): 
     const free = await freePort(port);
     return `Not started: port ${port} is already in use by another program on this computer. Do not stop a program you did not start; use port ${free ?? port + 1} instead${free ? ' (it is free)' : ''}.`;
   }
-  const starts = registry.countStart(command);
+  const starts = registry.countStart(command, cwd);
   if (starts > MAX_STARTS) {
-    return `Not started: "${appKey(command)}" has been started ${starts - 1} times in this task and never served. Stop here and tell the user plainly: the exact error from the last start, which files you changed and why, and what you would try next. Do not start it again.`;
+    return `Not started: "${appName(command, cwd)}" has been started ${starts - 1} times in this task and never served. Stop here and tell the user plainly: the exact error from the last start, which files you changed and why, and what you would try next. Do not start it again.`;
   }
   return undefined;
 }
@@ -417,9 +507,45 @@ export function windowsSwitches(shell: ShellInfo, command: string, platform: str
 }
 
 /** The address a dev server printed, so the agent opens and reports the real one instead of guessing. */
+const LOCAL_URL = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d+)?(?:\/[^\s'"`<>]*)?/i;
+/** A dev server's own line for its page: Vite's and Next's "Local:   http://localhost:5173/". */
+const PAGE_LINE = new RegExp(String.raw`\bLocal:\s*(${LOCAL_URL.source})`, 'i');
+
+/**
+ * Where a server's output says it is served. The page's "Local:" line wins: a full-stack dev script prints the
+ * API's address first, and the link given was the API, not the app.
+ */
 export function serverAddress(output: string): string | undefined {
-  const match = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d+)?(?:\/[^\s'"`<>]*)?/i.exec(stripAnsi(output));
-  return match?.[0].replace(/0\.0\.0\.0/, 'localhost').replace(/[.,;)\]]+$/, '');
+  const text = stripAnsi(output);
+  const found = PAGE_LINE.exec(text)?.[1] ?? LOCAL_URL.exec(text)?.[0];
+  if (found) return found.replace(/0\.0\.0\.0/, 'localhost').replace(/[.,;)\]]+$/, '');
+  // An API that names only its port ("API listening on port 4000") serves too: read as no address, three good
+  // starts counted as failures and the fourth was refused as "never served".
+  const port = LISTEN_PORT.exec(text)?.[1];
+  return port ? `http://localhost:${port}` : undefined;
+}
+
+const LISTEN_PORT = /\b(?:listening|running|started|serving|ready)\b[^\n]{0,40}?(?:\bport\s*:?\s*|\bon\s+:)(\d{2,5})\b/i;
+
+/** The port a server's crash says was taken: Node's EADDRINUSE, Python's "Address already in use". */
+function takenPort(output: string): number | undefined {
+  const m = /EADDRINUSE[^\n]*?:(\d{2,5})\b|address already in use[^\n]*?:(\d{2,5})\b/i.exec(stripAnsi(output));
+  return m ? Number(m[1] ?? m[2]) : undefined;
+}
+
+/** Who holds the port a start crashed on, and what to do about it. */
+function whoHolds(registry: ProcessRegistry, port: number): string {
+  const mine = registry.list().find((p) => !p.exited && p.port === port);
+  if (mine) return `Port ${port} is held by ${mine.id} (${mine.command}), which you started earlier: stop it with the process tool, then start this again. Do not kill it by its PID.`;
+  const earlier = knownServers().find((r) => r.port === port);
+  if (earlier) return `Port ${port} is held by a server FreeAgentCoder started earlier for ${path.basename(earlier.cwd)} (${earlier.command}). Tell the user that saying "stop the server on port ${port}" frees it, or use another port.`;
+  const holder = portHolder(port);
+  return `Port ${port} is held by another program${holder ? ` (process ${holder.pid}${holder.command ? `: ${holder.command.replace(/\s+/g, ' ').slice(0, 140)}` : ''})` : ''}. If it is this app's own earlier run, its output above or the process tool says so; otherwise use another port and do not stop a program you did not start.`;
+}
+
+/** Whether the output shows the page's own address (not only an API's), for a dev script to wait for. */
+export function servesPage(output: string): boolean {
+  return PAGE_LINE.test(stripAnsi(output));
 }
 
 // ---------------------------------------------------------------- tools
@@ -462,13 +588,17 @@ export function execShell(shell: ShellInfo, command: string, cwd: string, timeou
 
     let timedOut = false;
     let interrupted = false;
+    // A stopped run comes back within moments, even if something it started still holds its output.
+    const giveUp = () => setTimeout(() => settle({ exit: child.exitCode ?? child.signalCode, output: cleanOutput(output), timedOut, interrupted }), KILL_GRACE_MS).unref();
     const timer = setTimeout(() => {
       timedOut = true;
       killTree(child);
+      giveUp();
     }, timeoutMs);
     const onAbort = () => {
       interrupted = true;
       killTree(child);
+      giveUp();
     };
     ctx.signal.addEventListener('abort', onAbort, { once: true });
 
@@ -482,7 +612,31 @@ export function execShell(shell: ShellInfo, command: string, cwd: string, timeou
     };
     child.on('error', (err) => settle({ exit: null, output, timedOut, interrupted, startError: err.message }));
     child.on('close', (code, sig) => settle({ exit: code ?? sig, output: cleanOutput(output), timedOut, interrupted }));
+    // The command has ended and its last output follows within moments. A program it left running can hold the output
+    // open for good, and the run would never come back: it ends anyway, and says so.
+    child.on('exit', (code, sig) => {
+      setTimeout(() => settle({ exit: code ?? sig, output: `${cleanOutput(output)}\n${LEFT_RUNNING}`.trim(), timedOut, interrupted }), EXIT_GRACE_MS).unref();
+    });
   });
+}
+
+/** How long a run may take to come back after a stop or a time-out. */
+const KILL_GRACE_MS = 3_000;
+/** How long after a command ends its last output may still arrive. */
+const EXIT_GRACE_MS = 2_000;
+const LEFT_RUNNING =
+  '[The command ended, but something it started is still running and holding its output. A server or watcher belongs in the background (background=true); a script that starts a database or a helper should stop it before it exits.]';
+
+/** Package installs and restores: slow on a first run, never a reason to stop early. */
+const INSTALL =
+  /(?:^|[\s;&|(])(?:npm\s+(?:install|i|ci|add)|pnpm\s+(?:install|i|add)|yarn(?:\s+(?:install|add))?(?=\s|$)|bun\s+(?:install|i|add)|pip3?\s+install|uv\s+(?:sync|pip\s+install)|poetry\s+install|dotnet\s+restore|flutter\s+pub\s+get)\b/i;
+
+/**
+ * Seconds a command may run when the call does not say. Installs get five minutes: on Windows a fresh `npm install`
+ * took two minutes, was stopped as it finished, and the agent could only guess that it had worked.
+ */
+export function defaultTimeout(command: string): number {
+  return INSTALL.test(command) ? 300 : 120;
 }
 
 async function runForeground(shell: ShellInfo, command: string, cwd: string, timeoutSec: number, ctx: ToolContext): Promise<ToolResult> {
@@ -511,25 +665,31 @@ async function runBackground(
   signal: AbortSignal,
 ): Promise<ToolResult> {
   const room = await makeRoom(registry, command, cwd).catch(() => '');
-  const problem = await startProblem(registry, command);
+  const problem = await startProblem(registry, command, cwd);
   if (problem) return toolError(room ? `${room}\n${problem}` : problem);
   const proc = registry.start(shell, command, cwd);
   const ready = /localhost:\d+|127\.0\.0\.1:\d+|0\.0\.0\.0:\d+|ready in|listening (on|at)|compiled successfully|started server|server running|is being served at|running on http/i;
-  for (let waited = 0; waited < 8000 && !proc.exited && !signal.aborted; waited += 250) {
-    if (ready.test(proc.output)) break;
+  // A dev script (the full-stack starter's runs the API and the page together) is ready when the page says where it
+  // is: the API's "listening on port 4000" came first, so the start returned with no link for the app.
+  const page = /\brun\s+dev\b|\bconcurrently\b|\bvite\b|\bnext\s+dev\b/i.test(command);
+  for (let waited = 0; waited < (page ? 20_000 : 8000) && !proc.exited && !signal.aborted; waited += 250) {
+    if (page ? servesPage(proc.output) || (waited >= 8000 && ready.test(proc.output)) : ready.test(proc.output)) break;
     await new Promise((r) => setTimeout(r, 250));
   }
   proc.readUpTo = proc.output.length;
   const serving = proc.exited ? undefined : serverAddress(proc.output);
   if (serving) {
-    registry.startWorked(command);
+    registry.startWorked(command, cwd);
     proc.port = portOf(serving);
     if (proc.child.pid !== undefined) rememberServer({ pid: proc.child.pid, cwd, command, port: proc.port, startedAt: proc.startedAt });
   }
   const out = truncateMiddle(cleanOutput(proc.output), 4000, 0.3) || '(no output yet)';
-  const state = proc.exited
-    ? `It already exited with code ${proc.exitCode}.`
-    : 'It is still running. Use the process tool to read more output or stop it.';
+  const taken = takenPort(proc.output);
+  const state = taken
+    ? whoHolds(registry, taken)
+    : proc.exited
+      ? `It already exited with code ${proc.exitCode}.`
+      : 'It is still running. Use the process tool to read more output or stop it.';
   const address = serverAddress(proc.output);
   return {
     content: `${room ? `${room}\n` : ''}Started background process ${proc.id}: ${command}\n${state}${address ? `\nIt is serving at ${address}` : ''}\nOutput so far:\n${out}`,
@@ -542,21 +702,31 @@ async function runBackground(
 export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Tool<RunArgs> {
   return {
     name: 'run_command',
-    description: `Run a shell command (${shell.label}) in the project folder and get its output and exit code: install packages, build, run tests, use git, etc. There is no terminal or keyboard input, so pass non-interactive flags. Default timeout 120s (max 600). Start dev servers and other long-running processes with background=true.`,
+    description: `Run a shell command (${shell.label}) in the project folder and get its output and exit code: install packages, build, run tests, use git, etc. There is no terminal or keyboard input, so pass non-interactive flags. Default timeout 120s, 300s for package installs (max 600). Start dev servers and other long-running processes with background=true.`,
     parameters: {
       type: 'object',
       properties: {
         command: { type: 'string', description: 'The command to run' },
-        timeout: { type: 'integer', description: 'Seconds before the command is stopped. Default 120, max 600' },
+        timeout: { type: 'integer', description: 'Seconds before the command is stopped. Default 120 (300 for package installs), max 600' },
         background: { type: 'boolean', description: 'Keep it running in the background (servers, watchers). Default false' },
       },
       required: ['command'],
     },
-    kind: 'exec',
+    // A plain delete of named files in the project goes to the trash and Undo brings it back: a file change, asked
+    // about like one (only in "ask" mode), not a risky command.
+    kind: (a) => (plainDelete(a.command) ? 'write' : 'exec'),
     label: (a) => `$ ${a.command}${a.background ? '  (background)' : ''}`,
-    command: (a) => a.command,
+    command: (a) => (plainDelete(a.command) ? undefined : a.command),
+    paths: (a, workspace) => (plainDelete(a.command) ?? []).map((target) => workspace.resolve(target)),
     async prepare(args, ctx) {
       const cwd = ctx.workspace.root;
+      const deleting = plainDelete(args.command);
+      if (deleting) {
+        return {
+          preview: { type: 'command', command: args.command, output: '', exitCode: null },
+          run: () => deleteUndoably(args.command, deleting, ctx),
+        };
+      }
       const mistake =
         shellMistake(shell, args.command) ??
         sdkGuard(args.command) ??
@@ -573,9 +743,38 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
         run: () =>
           background
             ? runBackground(registry, shell, command, cwd, ctx.signal)
-            : runForeground(shell, command, cwd, args.timeout ?? 120, ctx),
+            : runForeground(shell, command, cwd, args.timeout ?? defaultTimeout(args.command), ctx),
       };
     },
+  };
+}
+
+/** Runs a plain delete by moving each target to the trash, recorded so Undo puts it back. */
+async function deleteUndoably(command: string, targets: string[], ctx: ToolContext): Promise<ToolResult> {
+  const deleted: string[] = [];
+  const missing: string[] = [];
+  for (const target of targets) {
+    const abs = ctx.workspace.resolve(target);
+    try {
+      const moved = await moveToTrash(abs, ctx.workspace.root);
+      if (!moved) {
+        missing.push(target);
+        continue;
+      }
+      ctx.checkpoints.recordRemoval?.(abs, moved.restore);
+      deleted.push(ctx.workspace.relative(abs));
+    } catch (error) {
+      const why = (error as NodeJS.ErrnoException).code === 'EBUSY' || (error as NodeJS.ErrnoException).code === 'EPERM' ? 'it is in use (a running server or an open file holds it)' : String((error as Error).message ?? error);
+      return toolError(`Could not delete ${target}: ${why}.${deleted.length ? ` Deleted before it: ${deleted.join(', ')}.` : ''}`);
+    }
+  }
+  const lines = [deleted.length ? `Deleted ${deleted.join(', ')}. Undo changes brings ${deleted.length === 1 ? 'it' : 'them'} back.` : '', missing.length ? `Not there, so nothing to delete: ${missing.join(', ')}.` : ''].filter(Boolean);
+  const output = lines.join('\n');
+  return {
+    content: `Exit code: 0\n${output}`,
+    summary: deleted.length ? `deleted ${deleted.length}` : 'nothing to delete',
+    display: { type: 'command', command, output, exitCode: 0 },
+    deleted,
   };
 }
 
@@ -631,6 +830,10 @@ export function processTool(registry: ProcessRegistry): Tool<ProcessArgs> {
           proc.readUpTo = proc.output.length;
           const state = proc.exited ? `exited with code ${proc.exitCode}` : 'running';
           const address = proc.exited ? undefined : serverAddress(proc.output);
+          if (address) {
+            registry.startWorked(proc.command, proc.cwd);
+            proc.port ??= portOf(address);
+          }
           return {
             content: `${proc.id} is ${state}.${address ? ` It is serving at ${address}.` : ''}\n${fresh ? `New output:\n${truncateMiddle(cleanOutput(fresh), 8000, 0.2)}` : 'No new output since the last check.'}`,
             summary: state,

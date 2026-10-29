@@ -7,13 +7,23 @@ const route = (tier: 'fast' | 'deep') => planRoute(keys, 'auto', tier, () => 0).
 describe('planRoute', () => {
     it('tries every Gemini model on the key before another provider, and the free router last', () => {
         const deep = route('deep');
-        expect(deep.slice(0, 5)).toEqual(['gemini:gemini-3.8-flash', 'gemini:gemini-3.7-flash', 'gemini:gemini-3.6-flash', 'gemini:gemini-3.5-flash', 'gemini:gemini-2.5-flash']);
+        expect(deep.slice(0, 5)).toEqual(['gemini:gemini-3.8-flash', 'gemini:gemini-3.6-flash', 'gemini:gemini-3.7-flash', 'gemini:gemini-3.5-flash', 'gemini:gemini-2.5-flash']);
         expect(deep.indexOf('groq:openai/gpt-oss-120b')).toBeLessThan(deep.indexOf('cohere:command-a-plus-05-2026'));
         expect(deep.at(-1)).toBe('openrouter:openrouter/free');
     });
 
     it('starts quick tasks on Groq with a backup model on the same key', () => {
         expect(route('fast').slice(0, 2)).toEqual(['groq:openai/gpt-oss-120b', 'groq:qwen/qwen3.8-27b']);
+    });
+
+    it('sends quick work past a provider that has been slow here, but keeps deep work on the strongest', () => {
+        // The order every install was sent, and a Gemini that took 18 to 25 seconds to say hello back.
+        const learned = { fast: ['gemini', 'groq', 'nvidia'], deep: ['gemini', 'nvidia'] };
+        const providers = (tier: 'fast' | 'deep', slow?: Set<string>) => [...new Set(planRoute(keys, 'auto', tier, () => 0, learned, slow).steps.map((s) => s.provider))];
+        expect(providers('fast')).toEqual(['gemini', 'groq', 'openrouter', 'cohere']);
+        // Behind the quick ones, still ahead of the free router and Cohere's trial key.
+        expect(providers('fast', new Set(['gemini']))).toEqual(['groq', 'gemini', 'openrouter', 'cohere']);
+        expect(providers('deep', new Set(['gemini']))[0]).toBe('gemini');
     });
 });
 

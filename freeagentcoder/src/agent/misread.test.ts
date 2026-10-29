@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { choosePlaybooks } from './playbooks';
 import { chooseSpecialist } from './specialists';
 import { isCorrection } from './correction';
-import { exchangesFrom, parseUnderstanding, settleUnderstanding, understandingBlock, withInputsFrom } from './understand';
+import { exchangesFrom, madeUp, parseUnderstanding, settleUnderstanding, understandingBlock, withInputsFrom } from './understand';
 
 /** Requests from real chats that were misread, and what they mean. */
 describe('requests that used to be misread', () => {
@@ -61,5 +61,37 @@ describe('understanding the request', () => {
             { user: 'run my app', agent: 'Flutter is not installed.' },
             { user: 'you run it', agent: '' },
         ]);
+    });
+
+    it('leaves greetings answered here out of the conversation', () => {
+        const ex = exchangesFrom([
+            { type: 'turnStart', turnId: 'q', prompt: 'hi', quiet: true },
+            { type: 'assistant', turnId: 'q', content: 'Hi! What should we work on?' },
+            { type: 'turnStart', turnId: 'a', prompt: 'build a portfolio' },
+        ]);
+        expect(ex).toEqual([{ user: 'build a portfolio', agent: '' }]);
+    });
+});
+
+describe('an understanding the message does not support', () => {
+    const understood = (request: string, deliverable = '') => parseUnderstanding(JSON.stringify({ request, kind: 'chore', deliverable }))!;
+
+    it('is caught when a short message shares no word with it', () => {
+        // The real one: "ji", read from the folder's path alone, and the agent ran `code .`.
+        expect(madeUp('ji', understood('Open the folder at c:\\Users\\Public\\Documents\\FreeAgentCoder release check\\2026-10-24T17-46\\zip-chore in the workspace', 'a link to the opened folder in VS Code'))).toBe(true);
+        expect(madeUp('sdfsdf', understood('Run the project and give the link'))).toBe(true);
+    });
+
+    it('lets short real requests through, typos and other forms of a word too', () => {
+        expect(madeUp('dark mode', understood('Add a dark mode to the site'))).toBe(false);
+        expect(madeUp('deploy', understood('Deploy the project to production'))).toBe(false);
+        expect(madeUp('biuld portfolio', understood('Build a portfolio website'))).toBe(false);
+        expect(madeUp('ppt on solar', understood('Create a presentation about solar energy', 'a .pptx file'))).toBe(false);
+        expect(madeUp('dockerize', understood('Add Docker support to the project'))).toBe(false);
+    });
+
+    it('leaves longer messages and paths to the model', () => {
+        expect(madeUp('make the hero section feel calmer please', understood('Redesign the landing page header'))).toBe(false);
+        expect(madeUp('C:\\Downloads\\flutter.zip', understood('Install Flutter from the downloaded file'))).toBe(false);
     });
 });

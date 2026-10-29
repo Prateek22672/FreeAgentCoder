@@ -167,9 +167,9 @@ const PLAN_REMINDER_EVERY = 8;
  * this size, well before it nears a model's limit: every step resends the
  * whole conversation, so bulk nobody reads again is paid for on every step.
  */
-const TRIM_OLD_BULK_AT = 24_000;
+const TRIM_OLD_BULK_AT = 18_000;
 /** Growth, in tokens, before old output is masked again. */
-const MASK_AGAIN_AFTER = 12_000;
+const MASK_AGAIN_AFTER = 9_000;
 /** Tool results kept whole when masking. */
 const KEEP_RECENT_TOOLS = 4;
 /** History size above which a new, unrelated task starts with earlier output blanked. */
@@ -219,11 +219,16 @@ export function errorSignature(tool: string, content: string): string {
   // File tools quote the file after their message: "return res.status(400).json({ error: … })" from a quoted line made
   // eight different failed edits "the same error", and the task stopped.
   if (FILE_TOOLS.has(tool)) return `${tool}: ${normalSignature(lines[0] ?? '')}`;
+  // A page check's script failing is its mistake. Five checks that failed for five reasons (a missing helper, a text
+  // that never appeared, a 404) all began with the same "Quality (…):" heading, and stopped a task as one repeat.
+  const threw = lines.find((l) => /^Your script threw:/.test(l));
+  if (threw) return `${tool}: ${normalSignature(threw)}`;
   // A compiler's coded error ("error TS6133:", "error CS0103:") is the mistake; every failed `npm run build`
   // starts with the same "> app@0.0.0 build" echo, which made each different build error look like a repeat.
   const coded = lines.find((l) => /\berror\s+[A-Z]{1,4}\d{2,5}\b/.test(l));
   const named = coded ?? [...lines].reverse().find((l) => /^[\w.]*(Error|Exception)\b|\berror(\[\w+\])?:|^(?:✘\s*)?\[ERROR\]|^ERROR\b/i.test(l));
-  const line = named ?? lines.find((l) => !/^exit\b|^>\s|^Loaded \S+ in a browser\b|^npm (?:ERR!|error) (?:code|path|errno|command|A complete log)/i.test(l)) ?? lines[0] ?? '';
+  // Headings ("Warnings:", "Quality (fix when it is your page):") are the same in every report, never the mistake.
+  const line = named ?? lines.find((l) => !/^exit\b|^>\s|^Loaded \S+ in a browser\b|^npm (?:ERR!|error) (?:code|path|errno|command|A complete log)|^[^:]{0,60}:$/i.test(l)) ?? lines[0] ?? '';
   return `${tool}: ${normalSignature(line)}`;
 }
 
@@ -264,6 +269,8 @@ export class Agent {
   private calibration = 1;
   /** Context size right after the last masking, so masking happens in batches, not on every step. */
   private maskedAt = 0;
+  /** The plan as it stood at the last reminder, to tell a plan nobody updates from one that moves. */
+  private planAtReminder = '';
   /** The tools and reasoning effort of the turn being run. */
   private turnSchemas: ToolSchema[];
   private turnEffort?: RunOptions['effort'];
@@ -637,10 +644,15 @@ export class Agent {
       const open = this.todos.filter((t) => t.status !== 'completed');
       if (open.length && step % PLAN_REMINDER_EVERY === 0) {
         const doing = this.todos.find((t) => t.status === 'in_progress');
+        // The same plan as at the last reminder: a full-stack task built five screens under "7/13; in progress:
+        // Develop the Dashboard" and never marked one, so the plan the user watched stood still.
+        const plan = JSON.stringify(this.todos);
+        const unchanged = plan === this.planAtReminder;
+        this.planAtReminder = plan;
         this.messages.push({
           role: 'user',
           synthetic: true,
-          content: `[Plan: ${this.todos.length - open.length}/${this.todos.length} done${doing ? `; in progress: "${doing.content}"` : ''}]`,
+          content: `[Plan: ${this.todos.length - open.length}/${this.todos.length} done${doing ? `; in progress: "${doing.content}"` : ''}]${unchanged ? ' It has not changed for a while: mark the steps that are done with todo_write now, since the user follows this plan.' : ''}`,
         });
       }
     }

@@ -20,6 +20,10 @@ import type { ChatRequest, Provider, StreamEvent } from './types';
  * - Requests too big for a provider's free tier are routed around it.
  * - A retired model id is replaced from the provider's live model list.
  * - A refusal is final: we never shop a declined request to another provider.
+ * - A task stays on the model that answered its last step while that model
+ *   can answer: the same model reads the same growing history (its provider's
+ *   cache of it too), and a task that had to move on never flips back.
+ *   newTask() starts the next task on the best model again.
  */
 
 export interface RouterEntry {
@@ -131,6 +135,18 @@ export function firstReplyFor(estimatedTokens: number): number {
   return Math.min(75_000, 30_000 + Math.round(estimatedTokens / 1000) * 1_000);
 }
 
+/**
+ * The same while another model at its provider has just sent nothing in time: 20 seconds plus half a second per
+ * thousand tokens. Four Gemini models in a row each got 40 to 56 seconds, and the task's first reply came after
+ * nearly three minutes.
+ */
+export function congestedReplyFor(estimatedTokens: number): number {
+  return 20_000 + Math.round(estimatedTokens / 2000) * 1_000;
+}
+
+/** How long one busy model makes its provider's other models wait less. */
+const PROVIDER_BUSY_MEMORY_MS = 5 * 60_000;
+
 export function refOf(entry: RouterEntry): string {
   return `${entry.provider.id}:${entry.model}`;
 }
@@ -176,11 +192,15 @@ export class ModelRouter {
   private failStreak = new Map<RouterEntry, number>();
   /** Busy models by "provider:model", shared by every key that calls them, and how often in a row. */
   private busyUntil = new Map<string, number>();
+  /** When a model at each provider was last found busy. */
+  private providerBusyAt = new Map<string, number>();
   private busyStreak = new Map<string, number>();
   private now: () => number;
   private sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   private maxInlineWaitMs: number;
   private onCall?: (record: CallRecord) => void;
+  /** The model that answered this task's last step. */
+  private lastGood?: RouterEntry;
 
   constructor(entries: RouterEntry[], opts: RouterOptions = {}) {
     this.entries = [...entries];
@@ -222,6 +242,7 @@ export class ModelRouter {
 
   /** Forget cooldowns and disabled flags (e.g. after keys were changed). */
   reset(): void {
+    this.lastGood = undefined;
     this.cooldownUntil.clear();
     this.disabled.clear();
     this.rejectedAt.clear();
@@ -248,8 +269,14 @@ export class ModelRouter {
     return this.primary ? refOf(this.primary) : '(none)';
   }
 
+  /** A new task: it starts on the best model again, not on the one the last task ended on. */
+  newTask(): void {
+    this.lastGood = undefined;
+  }
+
   /** Move a model to the front (the /model command). */
   prefer(entry: RouterEntry): void {
+    this.lastGood = undefined;
     this.entries = [entry, ...this.entries.filter((e) => refOf(e) !== refOf(entry))];
     this.disabled.delete(entry);
     this.cooldownUntil.delete(entry);
@@ -283,8 +310,10 @@ export class ModelRouter {
     const failures: { ref: string; error: ProviderError }[] = [];
     // Ready models first, weak fallbacks after strong ones; cooling models last, waiting for the soonest.
     // A step fixing a repeated error instead waits for a strong model that is cooling before any fallback.
+    // The model that answered the last step goes first while it can answer (a step needing a strong model leaves a fallback).
+    const stays = (e: RouterEntry) => e === this.lastGood && !this.resting(e) && !(req.strong && e.fallback);
     const rank = (e: RouterEntry) =>
-      req.strong ? (e.fallback ? 2 : 0) + (this.resting(e) ? 1 : 0) : (this.resting(e) ? 2 : 0) + (e.fallback ? 1 : 0);
+      stays(e) ? -1 : req.strong ? (e.fallback ? 2 : 0) + (this.resting(e) ? 1 : 0) : (this.resting(e) ? 2 : 0) + (e.fallback ? 1 : 0);
     const order = [...fitting].sort((a, b) => rank(a) - rank(b));
 
     const deferred = new Set<RouterEntry>();
@@ -313,7 +342,10 @@ export class ModelRouter {
 
       const hasAlternative = order.slice(i + 1).some((e) => !this.resting(e));
       const outcome = yield* this.attempt(entry, req, estimate, hasAlternative);
-      if (outcome.ok) return outcome.message;
+      if (outcome.ok) {
+        this.lastGood = entry;
+        return outcome.message;
+      }
       failures.push({ ref: nameOf(entry), error: outcome.error });
       unreachable = isUnreachable(outcome.error) ? [...unreachable, entry] : [];
       const providers = new Set(unreachable.map((e) => e.provider.id)).size;
@@ -357,6 +389,14 @@ export class ModelRouter {
     const streak = (this.busyStreak.get(ref) ?? 0) + 1;
     this.busyStreak.set(ref, streak);
     this.busyUntil.set(ref, this.now() + Math.min(MAX_OVERLOAD_PARK_MS, OVERLOAD_PARK_MS * 2 ** (streak - 1)));
+    this.providerBusyAt.set(entry.provider.id, this.now());
+  }
+
+  /** How long this model may take to start: shorter while another model at its provider has just been busy. */
+  private firstReplyWindow(entry: RouterEntry, estimate: number): number {
+    const usual = entry.firstReplyMs ?? firstReplyFor(estimate);
+    const busyAt = this.providerBusyAt.get(entry.provider.id);
+    return busyAt !== undefined && this.now() - busyAt < PROVIDER_BUSY_MEMORY_MS ? Math.min(usual, congestedReplyFor(estimate)) : usual;
   }
 
   private parkAfterFailure(entry: RouterEntry, kind: ProviderErrorKind): void {
@@ -402,7 +442,7 @@ export class ModelRouter {
         });
       try {
         const temperature = lastError?.kind === 'bad_tool_call' ? 0.2 : entry.temperature;
-        const firstReplyMs = hasAlternative ? (entry.firstReplyMs ?? firstReplyFor(estimate)) : undefined;
+        const firstReplyMs = hasAlternative ? this.firstReplyWindow(entry, estimate) : undefined;
         for await (const event of entry.provider.stream({ ...req, model: entry.model, temperature, firstReplyMs })) {
           if (event.type === 'done') {
             this.cooldownUntil.delete(entry);

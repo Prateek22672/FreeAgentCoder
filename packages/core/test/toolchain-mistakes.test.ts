@@ -15,6 +15,26 @@ function project(tailwind?: string): string {
     return root;
 }
 
+describe('npx tsc where TypeScript is not installed', () => {
+    // The real case: `npx tsc --noEmit` at zip-chore's root fetched tsc@2.0.4, "This is not the tsc command you are looking for".
+    const root = mkdtempSync(path.join(tmpdir(), 'fac-tsc-'));
+    mkdirSync(path.join(root, 'packlight', 'client', 'node_modules', 'typescript'), { recursive: true });
+    writeFileSync(path.join(root, 'packlight', 'client', 'node_modules', 'typescript', 'package.json'), '{"version":"5.9.3"}');
+
+    it('is refused before npx downloads the wrong package, pointing at the folder that has TypeScript', () => {
+        expect(toolchainMistake('npx tsc --noEmit', root)).toBe(
+            'Not run: TypeScript is not installed in this folder, so `npx tsc` would download an unrelated old package also called tsc and fail ("This is not the tsc command you are looking for"). Type-check in the folder that has it: `cd packlight/client && npx tsc --noEmit`, or run its own build script (`npm run build --prefix packlight/client`).',
+        );
+    });
+
+    it('runs where TypeScript is installed, or when the command names the package', () => {
+        expect(toolchainMistake('cd packlight/client && npx tsc --noEmit', root)).toBeUndefined();
+        expect(toolchainMistake('npx -p typescript tsc --noEmit', root)).toBeUndefined();
+        expect(toolchainMistake('npx --prefix packlight/client tsc --noEmit', root)).toBeUndefined();
+        expect(toolchainMistake('npm run build --prefix packlight/client', root)).toBeUndefined();
+    });
+});
+
 describe('commands for an older version of a tool', () => {
     it('refuses tailwindcss init on Tailwind 4 with the setup that works, in every spelling a real task tried', () => {
         const root = project('4.3.3');
@@ -55,6 +75,14 @@ describe('a project scaffolded by hand while create_project is on offer', () => 
             'npx create-react-app old-school',
         ]) {
             expect(scaffoldMistake(command, offered), command).toMatch(/^Not run: use create_project/);
+        }
+    });
+
+    it('refuses create_project run as an npm package, offered or not', () => {
+        // The real command: the task did not have the tool, the playbook named it, and the model made up a package.
+        for (const command of ['npm create @freeagentcoder/create-project@latest packlight -- --kind fullstack --yes', 'npx create-project packlight --kind fullstack', 'cd app && npx -y @freeagentcoder/create-project my-app']) {
+            expect(scaffoldMistake(command, offered), command).toMatch(/^Not run: create_project is a FreeAgentCoder tool.*Call the create_project tool/);
+            expect(scaffoldMistake(command, new Set(['run_command'])), command).toMatch(/does not have it\. Set the project up by hand/);
         }
     });
 

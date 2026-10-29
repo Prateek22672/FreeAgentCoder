@@ -139,6 +139,17 @@ describe('write_file', () => {
     const blocked = await run('write_file', { path: 'src/app.ts', content: 'x' });
     expect(blocked.isError).toBe(true);
   });
+
+  it('refuses a code file whose line breaks were escaped twice, and writes one that only mentions "\\n"', async () => {
+    // As a real task sent its API client three times: the whole file on one line, every break the two characters \n.
+    const oneLine = Array.from({ length: 12 }, (_, i) => `export const route${i} = '/api/items/${i}';`).join('\\n');
+    const refused = await run('write_file', { path: 'src/lib/api.ts', content: oneLine });
+    expect(refused.isError).toBe(true);
+    expect(refused.content).toMatch(/one line of \d+ characters with 11 "\\n".*real line breaks/);
+    expect(await ws.stat('/src/lib/api.ts')).toBeFalsy();
+    const fine = await run('write_file', { path: 'src/lib/split.ts', content: `export const lines = (s: string) => s.split('\\n');\nexport const join = (a: string[]) => a.join('\\n');\n` });
+    expect(fine.isError).toBeFalsy();
+  });
 });
 
 describe('search tools', () => {

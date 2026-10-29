@@ -126,7 +126,7 @@ const SCENES = {
     sub: 'Every dev server on your computer, with its address and project. Open it, stop it, or just ask “what’s running?”',
     bullets: ['<b>One port per app</b>: the old server is stopped first', '<b>Open or Stop</b>, no terminal needed', '<b>“What’s running?”</b> answered with 0 tokens'],
     panel: panelPage(
-      SETTINGS({ welcome: { heading: 'Suggested for notes-app', items: [
+      SETTINGS({ welcome: { heading: 'Suggested for notes-app', project: { name: 'notes-app', branch: 'main', tech: ['React', 'Vite', 'Node', 'Prisma'] }, items: [
         { id: 'run', label: 'Run notes-app locally', prompt: 'Run the website locally', icon: 'bolt', note: 'Fyx, 0 tokens', why: '' },
         { id: 'test', label: 'Test my project and explain any failures', action: 'test', icon: 'shield', why: '' },
         { id: 'fix', label: 'Find and fix bugs in the current code', prompt: 'x', icon: 'spark', why: '' },
@@ -189,7 +189,7 @@ const SCENES = {
     bullets: ['<b>Install</b> from the Marketplace', '<b>Open</b> the FreeAgentCoder icon in the left bar', '<b>Ask</b>: “build a portfolio”, “fix this error”'],
     numbered: true,
     footer: 'Works on Windows, macOS and Linux · VS Code 1.137+',
-    panel: panelPage(SETTINGS({ welcome: { heading: 'What would you like to make?', items: [
+    panel: panelPage(SETTINGS({ welcome: { heading: 'What would you like to make?', project: { name: 'my-first-app', branch: '', tech: [] }, items: [
       { id: 'portfolio', label: 'Create a portfolio website for me', prompt: 'x', icon: 'spark', note: 'designed start', why: '' },
       { id: 'fullstack', label: 'Build a full-stack app with sign-in and a database', prompt: 'x', icon: 'spark', note: 'set up in one step', why: '' },
       { id: 'landing', label: 'Make a landing page for my business', prompt: 'x', icon: 'spark', why: '' },

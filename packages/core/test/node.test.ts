@@ -66,10 +66,11 @@ describe('run_command', () => {
     expect(r.content).toContain('Exit code: 3');
   });
 
+  // A stopped command may take up to 3 s more to end with its tree (KILL_GRACE_MS), and a busy machine starts node slowly.
   it('stops commands that exceed the timeout', async () => {
     const r = await run({ command: 'node -e "setTimeout(() => {}, 60000)"', timeout: 1 });
     expect(r.content).toContain('Timed out');
-  });
+  }, 30_000);
 
   it('starts, inspects and stops background processes', async () => {
     const r = await run({ command: 'node -e "console.log(\'server ready on http://localhost:5999\'); setInterval(() => {}, 1000)"', background: true });

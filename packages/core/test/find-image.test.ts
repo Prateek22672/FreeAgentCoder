@@ -34,6 +34,17 @@ describe('find_image with a stock-photo search', () => {
     vi.unstubAllGlobals();
   });
 
+  it('takes no archive picture whose title shares no word with the slide', async () => {
+    // A deck on AI got "Observation tower" for privacy: the archive ranks by text, not by what the picture shows.
+    const root = mkdtempSync(path.join(tmpdir(), 'fac-img-'));
+    const page = { title: 'File:Observation tower.jpg', imageinfo: [{ mime: 'image/jpeg', thumburl: 'https://upload.wikimedia.org/tower.jpg', thumbwidth: 1600, thumbheight: 1000, extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, Artist: { value: 'D. R.' } }, descriptionurl: 'https://commons.wikimedia.org/tower' }] };
+    vi.stubGlobal('fetch', async (url: string) => (String(url).includes('commons') ? Response.json({ query: { pages: { 1: page } } }) : Response.json({ results: [] })));
+    const ctx = { workspace: new LocalWorkspace(root), signal: new AbortController().signal };
+    const prepared = await findImageTool.prepare({ query: 'privacy surveillance camera', save_as: 'images/privacy.jpg' }, ctx as never);
+    const result = await (prepared as { run: () => Promise<{ content: string }> }).run();
+    expect(result.content).toContain('No freely licensed image of "privacy surveillance camera" was found');
+  });
+
   it('takes the stock photo first and never asks the archives when it has one', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'fac-img-'));
     const asked: string[] = [];

@@ -92,8 +92,35 @@ export function portOf(address: string): number | undefined {
 }
 
 const SCRIPT = /(?:^|&&|;)\s*(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(dev|start|serve|preview)\b/;
-const CD_FIRST = /^\s*cd\s+("([^"]+)"|'([^']+)'|(\S+))\s*(?:&&|;)/;
+const CD_FIRST = /^\s*cd\s+(?:"([^"]+)"|'([^']+)'|((?:\\ |\S)+))\s*(?:&&|;)/;
+/** npm's --prefix, pnpm's -C / --dir and yarn's --cwd: the folder a package script runs in. */
+const FOLDER_FLAG = /\s(?:--prefix|-C|--dir|--cwd)(?:=|\s+)(?:"([^"]+)"|'([^']+)'|((?:\\ |\S)+))/;
 const PORT_FLAG = /(?:--port[=\s]+|\s-p\s+|\bPORT=)(\d{2,5})\b/;
+
+/** A path as a shell wrote it, for Node: "release\ check" unescaped, and Git Bash's /c/Users as C:/Users on Windows. */
+function shellPath(written: string): string {
+  const plain = written.replace(/\\ /g, ' ');
+  return process.platform === 'win32' ? plain.replace(/^\/([a-zA-Z])(?=\/|$)/, '$1:') : plain;
+}
+
+/**
+ * The folder a command's program runs in: after a leading `cd`, then in the folder a package manager is pointed at.
+ * `npm --prefix packlight/client run dev` and `cd …/packlight/client && npm run dev` start the same app; neither was
+ * seen as such, so the earlier one kept its port and the new one moved to 5174.
+ */
+export function commandFolder(command: string, cwd: string): string {
+  const cd = CD_FIRST.exec(command);
+  let dir = cd ? path.resolve(cwd, shellPath(cd[1] ?? cd[2] ?? cd[3] ?? '.')) : cwd;
+  const last = command.split(/&&|\|\||;/).pop() ?? command;
+  const flag = FOLDER_FLAG.exec(` ${last}`);
+  if (flag) dir = path.resolve(dir, shellPath(flag[1] ?? flag[2] ?? flag[3] ?? '.'));
+  return dir;
+}
+
+/** The command without its folder flag, so `npm --prefix x run dev` reads as `npm run dev`. */
+export function withoutFolderFlag(command: string): string {
+  return command.replace(new RegExp(FOLDER_FLAG.source, 'g'), '');
+}
 
 /**
  * The port a dev-server command will try first: the one it names, else its
@@ -103,8 +130,8 @@ const PORT_FLAG = /(?:--port[=\s]+|\s-p\s+|\bPORT=)(\d{2,5})\b/;
 export function expectedPort(command: string, cwd: string): number | undefined {
   const named = PORT_FLAG.exec(command);
   if (named) return Number(named[1]);
-  const cd = CD_FIRST.exec(command);
-  const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+  const dir = commandFolder(command, cwd);
+  command = withoutFolderFlag(command);
   let line = command;
   const script = SCRIPT.exec(command);
   if (script) {

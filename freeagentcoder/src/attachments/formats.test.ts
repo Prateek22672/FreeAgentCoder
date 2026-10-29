@@ -6,7 +6,9 @@ import { PICKER_ACCEPT } from '../shared/formats';
 
 const read = async (name: string) => {
     const result = await extractDocument(new Uint8Array(readFileSync(path.join(__dirname, 'fixtures', name))), name);
-    if (result.kind !== 'text') throw new Error(`${name}: ${result.kind} ${'reason' in result ? result.reason : ''}`);
+    if (result.kind !== 'text') {
+        throw new Error(`${name}: ${result.kind} ${'reason' in result ? result.reason : ''}`);
+    }
     return result;
 };
 

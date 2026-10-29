@@ -16,7 +16,8 @@ FreeAgentCoder works inside VS Code like a developer at your side: it reads your
 - 📊 **Makes real presentations and documents.** PowerPoint decks laid out from tested designs, with matching stock photos and their credits, checked slide by slide and exported to PDF; Word and PDF reports too.
 - ▶️ **Runs what it builds.** It starts your app or site and gives you a link only once it really answers.
 
-<p align="center"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder-Codeloft/main/media/gallery/hero.png" alt="FreeAgentCoder in VS Code: a four-step plan, a real file edit shown as a diff, and live status" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder-Codeloft/main/media/gallery/intro.gif" alt="FreeAgentCoder doing one task in VS Code in 20 seconds: the request typed in plain words, a four-step plan, a real file edit shown as a diff, the tests run and passing, then done with a quality report and the files changed" width="100%"></p>
+<p align="center"><a href="https://github.com/Prateek22672/FreeAgentCoder-Codeloft/blob/main/media/gallery/intro.mp4">▶ Watch it in HD (21-second video)</a></p>
 
 ## Get started in a minute
 
@@ -24,7 +25,7 @@ FreeAgentCoder works inside VS Code like a developer at your side: it reads your
 2. **Open** it from the FreeAgentCoder icon in the left bar (or the button at the top right of any editor).
 3. **Ask:** *"Build a pricing page"*, *"Fix this error"*, *"Explain how this project is structured"*.
 
-Your first tasks run on the **free trial**. For more, add free keys in Settings → API Keys, one from each provider (none asks for a card):
+Your first tasks run on the **free trial**: 80 requests and 1.4 million tokens a day, up to three times that on a quiet day, plus a welcome bonus. Add your own free keys in Settings → API Keys and nothing stops you, no daily cap at all; Settings even suggests which keys would help you most. None asks for a card:
 [Google Gemini](https://aistudio.google.com/apikey) · [Groq](https://console.groq.com/keys) · [NVIDIA NIM](https://build.nvidia.com) · [OpenRouter](https://openrouter.ai/keys)
 
 ## See it work
@@ -104,6 +105,8 @@ Every error in the Problems panel gets a **Fix with FreeAgentCoder** quick fix, 
 - **Correct:** show it what's wrong, with a screenshot or a note, and it fixes each point and verifies it.
 - **Make:** PowerPoint presentations, Word documents and PDF reports from a short request or an attached document.
 - **Run:** start your app or site and get a link that opens it, given only once it really answers.
+- **Read the web:** ask about any site ("read this page: example.com", "what are its pricing plans?", "who founded it?") and it reads the site, its other pages too, and answers from them, saying which page each fact came from. Sites drawn by JavaScript are read in a browser on your computer.
+- **Spreadsheets and chores:** Excel workbooks with a summary sheet, real formulas, tables and charts, checked for broken formulas before it says done; and Python scripts for everyday chores (rename photos, turn a CSV into a workbook) that do a dry run first and never overwrite your files.
 
 ## Sign-in, servers and the tools you already use
 
@@ -234,7 +237,7 @@ If you're looking at **GitHub Copilot**, **Cursor**, **Windsurf**, **Cline**, **
 | Google Gemini | Free tier | 1M-token context; daily request quota |
 | Groq | Free tier | Very fast; small per-minute token limit |
 | NVIDIA | Free developer key | Nemotron models for complex work; about 40 requests a minute; key starts nvapi- |
-| Mistral | Optional | Not a free tier for most: its "Experiment" plan works only after a phone check, allows about 1 request a second and may use your requests for training; otherwise paid |
+| Mistral | Needs billing | Not free for the API: its free plan only works inside Mistral's own web console, so using a key here is paid per token (pay-as-you-go) |
 | OpenRouter | Free models | 50 requests a day, or 1,000 after a one-time $10 top-up |
 | Cohere | Optional | 1,000 calls a month; personal, non-commercial use only |
 | OpenAI | Paid | Bring your own key |

@@ -75,6 +75,14 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .app-header { display: flex; align-items: center; justify-content: space-between; padding: 7px 8px 7px 12px; border-bottom: 1px solid var(--border-soft); }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .brand-mark { color: var(--accent); }
+/* The chat's name beside the mark: the brand's own line, cut short to leave room for the buttons. */
+.app-header .brand { flex: 1; min-width: 0; gap: 6px; }
+.brand-logo { display: inline-flex; flex: none; }
+.chat-name { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; margin-right: 8px; padding: 2px 6px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg); font: inherit; font-weight: 600; cursor: pointer; }
+.chat-name:hover { background: var(--surface-2); }
+.chat-name:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.chat-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-name .caret { flex: none; color: var(--muted); }
 .header-actions { display: flex; gap: 2px; }
 .icon-btn {
     display: inline-flex;
@@ -109,13 +117,37 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .banner-more { color: var(--muted); white-space: nowrap; }
 
 /* Transcript */
+.chat-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* Your messages, one mark each on the right edge: hover to read, click to go there. */
+.prompt-rail { position: absolute; top: 52px; right: 12px; bottom: 12px; z-index: 4; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; gap: 10px; width: 22px; pointer-events: none; }
+.prompt-marks { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; max-height: 100%; overflow-y: auto; padding: 4px 4px 4px 0; scrollbar-width: none; pointer-events: auto; }
+.prompt-mark { position: relative; display: block; width: 10px; height: 3px; padding: 0; border: 0; border-radius: 2px; background: var(--muted); opacity: 0.45; cursor: pointer; transition: width 0.15s ease, opacity 0.15s ease, background 0.15s ease; }
+.prompt-mark::before { content: ""; position: absolute; inset: -5px -4px; }
+.prompt-mark:hover, .prompt-mark:focus-visible { width: 16px; opacity: 1; background: var(--fg); outline: none; }
+.prompt-mark.current { width: 14px; opacity: 1; background: var(--accent); }
+.prompt-tip { position: absolute; right: 26px; top: 50%; transform: translateY(-50%); width: max-content; max-width: 240px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--vscode-editorWidget-background, var(--bg)); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); color: var(--fg); font-size: 12px; line-height: 1.35; text-align: left; white-space: normal; opacity: 0; visibility: hidden; transition: opacity 0.12s ease; pointer-events: none; }
+.prompt-tip.shown { opacity: 1; visibility: visible; }
+.prompt-latest { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--vscode-editorWidget-background, var(--bg)); color: var(--fg); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); cursor: pointer; pointer-events: auto; }
+.prompt-latest .icon { width: 14px; height: 14px; }
+/* Room for the rail, so a mark never sits on the text. */
+.chat-body:has(.prompt-rail:not([hidden])) .transcript { padding-right: 24px; }
+.user-msg.flash { animation: prompt-flash 1.2s ease-out; }
+@keyframes prompt-flash { 0% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+@media (prefers-reduced-motion: reduce) { .prompt-mark, .prompt-tip { transition: none; } .user-msg.flash { animation: none; } }
 .scroller { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 12px 6px; }
 .transcript { display: flex; flex-direction: column; gap: 20px; }
 
-.welcome { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 4px 12px; text-align: center; }
-.welcome-mark .icon { width: 36px; height: 36px; color: var(--accent); }
+.welcome { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 4px 12px; text-align: center; }
 .welcome h1 { margin: 8px 0 0; font-size: 17px; font-weight: 600; }
-.welcome-sub { max-width: 300px; margin: 0 0 12px; color: var(--muted); }
+.welcome h1.welcome-brand { display: inline-flex; align-items: center; gap: 9px; margin: 4px 0 2px; font-size: 21px; letter-spacing: -0.01em; }
+.welcome-brand .icon { flex: none; width: 21px; height: 21px; color: var(--accent); }
+.welcome-brand .working-mark { width: 21px; height: 21px; }
+/* On the home screen the mark moves once, a little after the panel opens, then rests. */
+.welcome-mark svg, .welcome-mark path { animation-iteration-count: 1; animation-delay: 0.25s; animation-duration: 1.4s; }
+.welcome-mark.still svg, .welcome-mark.still path { animation: none; }
+.welcome-sub { max-width: 440px; margin: 0 0 6px; color: var(--muted); }
+.welcome-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 18px; margin: 0 0 14px; }
+.welcome-meta .project-line, .welcome-meta .crocs-line { margin: 0; }
 .welcome .card.setup { width: 100%; margin-bottom: 4px; text-align: left; }
 .welcome .card.setup p { margin: 0; }
 .suggestions { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 6px; }
@@ -131,9 +163,55 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
     text-align: left;
     cursor: pointer;
 }
-.suggestion:hover { border-color: var(--focus); background: var(--surface-3); }
+.suggestion:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border-soft)); background: var(--surface-3); }
+/*
+ * The signature: the mark's two brackets as a frame. What is in hand, the box being typed in or the suggestion under
+ * the pointer, gets the mark's top-left and bottom-right corners in the accent, easing in from inside.
+ */
+.suggestion, .composer { position: relative; }
+.suggestion::before, .suggestion::after, .composer::before, .composer::after {
+    content: '';
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border: 0 solid var(--accent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.suggestion::before, .composer::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: inherit; transform: translate(3px, 3px); }
+.suggestion::after, .composer::after { right: -1px; bottom: -1px; border-right-width: 2px; border-bottom-width: 2px; border-bottom-right-radius: inherit; transform: translate(-3px, -3px); }
+.suggestion:hover::before, .suggestion:hover::after, .suggestion:focus-visible::before, .suggestion:focus-visible::after,
+.composer:focus-within::before, .composer:focus-within::after { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .suggestion::before, .suggestion::after, .composer::before, .composer::after { transition: none; } }
+/* The mark's centre square leads each heading of the home screen. */
+.recent-head > span:first-child::before, .suggestions-head::before, .subhead::before {
+    content: '';
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-right: 8px;
+    border-radius: 1px;
+    background: var(--accent);
+    vertical-align: 1px;
+}
 .suggestion .icon { color: var(--accent); }
 .welcome-status { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+/* The last few chats: quiet rows, one click to reopen. */
+.recent-chats { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 6px 0 10px; text-align: left; }
+.recent-head { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 2px; color: var(--muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.recent-head .link-button { text-transform: none; letter-spacing: 0; }
+.recent-chat { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.recent-chat:hover { background: var(--surface-2); }
+.recent-chat:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.recent-chat > .icon { flex: none; color: var(--muted); }
+.recent-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-meta { flex: none; color: var(--muted); font-size: 11.5px; }
+/* The task left paused: the one chat to go back to, so it stands out from the rest without being loud. */
+.recent-chat.paused { background: color-mix(in srgb, var(--info, #4aa3ff) 9%, transparent); }
+.recent-chat.paused:hover { background: color-mix(in srgb, var(--info, #4aa3ff) 15%, transparent); }
+.recent-chat.paused > .icon { color: var(--info, #4aa3ff); }
+.recent-pick { flex: none; padding: 1px 8px; border: 1px solid color-mix(in srgb, var(--info, #4aa3ff) 45%, transparent); border-radius: 999px; color: var(--info, #4aa3ff); font-size: 11px; white-space: nowrap; }
 
 .turn { display: flex; flex-direction: column; gap: 10px; }
 .user-msg { align-self: flex-end; max-width: 92%; }
@@ -145,6 +223,13 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
     white-space: pre-wrap;
     word-break: break-word;
 }
+.user-msg.long { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+/* Copy and Edit under your message: there on hover or keyboard focus, and in their place always, so nothing moves. */
+.user-actions { display: flex; justify-content: flex-end; gap: 2px; height: 22px; margin: 2px 0 -8px; opacity: 0; transition: opacity 0.12s; }
+.user-actions .icon-btn { width: 22px; height: 22px; color: var(--muted); }
+.user-msg:hover .user-actions, .user-msg:focus-within .user-actions { opacity: 1; }
+@media (hover: none) { .user-actions { opacity: 1; } }
+.user-msg.folded .user-text { max-height: 9.5em; overflow: hidden; mask-image: linear-gradient(to bottom, #000 65%, transparent); }
 .agent { display: flex; flex-direction: column; gap: 8px; }
 .agent-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
 .agent-name { font-weight: 600; }
@@ -184,6 +269,48 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .md li.task-item { margin-left: -18px; list-style: none; }
 .task { display: inline-block; width: 18px; color: var(--muted); }
 .task.done { color: var(--ok); }
+.file-row.folded { display: none; }
+.files-title { display: flex; align-items: center; gap: 8px; }
+.files-title .stat { margin-left: auto; }
+/* The open project, in one line on the home screen. */
+.project-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 0 auto; max-width: 100%; color: var(--muted); font-size: 12px; }
+.project-line .icon { width: 13px; height: 13px; }
+.project-name { color: var(--fg); font-weight: 600; }
+.project-branch { display: inline-flex; align-items: center; gap: 3px; }
+.project-tech { padding: 1px 7px; border: 1px solid var(--border-soft); border-radius: 999px; }
+.project-tech.more { border-style: dashed; }
+/* Settings, MCP servers. */
+.mcp { display: grid; gap: 14px; }
+.mcp-head { display: flex; align-items: center; justify-content: space-between; }
+.mcp-add { display: grid; gap: 8px; }
+.mcp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mcp-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border-soft); border-radius: 8px; }
+.mcp-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.mcp-dot.ok { background: var(--ok); }
+.mcp-dot.error { background: var(--vscode-errorForeground, #f14c4c); }
+.mcp-dot.checking { background: var(--vscode-editorWarning-foreground, #cca700); }
+.mcp-main { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.mcp-name { font-weight: 600; }
+.mcp-meta { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.mcp-row.open { align-items: flex-start; border-color: var(--focus); }
+.mcp-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mcp-suits { padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 10.5px; font-weight: 600; }
+.mcp-better { font-size: 12px; color: var(--fg); opacity: 0.85; overflow-wrap: anywhere; }
+.mcp-needs { font-size: 11.5px; color: var(--muted); }
+.mcp-result { margin: 2px 0 0; font-size: 12px; }
+.mcp-result.ok { color: var(--ok); }
+.mcp-result.error { color: var(--bad); }
+.mcp-result.busy { color: var(--muted); }
+.mcp-form { display: grid; gap: 10px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border-soft); }
+.mcp-field { display: grid; gap: 5px; }
+.mcp-field label { font-size: 12px; font-weight: 600; }
+.mcp-field p { margin: 0; }
+.mcp-secret { display: flex; align-items: center; gap: 6px; }
+.mcp-secret .input { flex: 1; min-width: 0; }
+.mcp-link { justify-self: start; font-size: 12px; color: var(--accent); text-decoration: none; }
+.mcp-link:hover { text-decoration: underline; }
+.mcp-safe { margin: 0; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--ok) 10%, transparent); font-size: 11.5px; color: var(--fg); }
+.mcp-actions { display: flex; justify-content: flex-end; gap: 6px; }
 /* A newer version is out, or this one was just installed. */
 .update-card { margin: 8px 10px 0; padding: 9px 10px 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, var(--vscode-sideBar-background, var(--bg))); }
 .update-head { display: flex; align-items: center; gap: 8px; color: var(--accent); }
@@ -293,6 +420,16 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .add { color: var(--ok); }
 .del { color: var(--bad); }
 .error-text { margin: 0; padding: 6px 10px; color: var(--bad); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; word-break: break-word; }
+/* A step the agent puts right in the next one: calm, in plain words, the details one click away. */
+.retry .row-state, .card.retry .card-head > .row-state { color: var(--muted); }
+.card.retry { border-color: var(--border-soft); }
+.tool-row.retry .row-detail { color: var(--muted); }
+.retry-note { display: flex; flex-direction: column; gap: 4px; }
+.card .retry-note { padding: 0 10px 8px; }
+.retry-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--muted); font-size: 12px; font-style: normal; white-space: normal; }
+.retry-more { padding: 0; font-size: 11px; }
+.retry-raw { padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--muted); }
+.copying .retry-raw[hidden] { display: block !important; }
 
 .diff { overflow-x: auto; border-top: 1px solid var(--border-soft); font-family: var(--mono); font-size: var(--mono-size); line-height: 1.45; }
 .diff-line { display: flex; min-width: max-content; white-space: pre; }
@@ -313,6 +450,17 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .collapsible > .btn.link { margin: 2px 10px 4px; }
 
 .card.command .card-head { font-family: var(--mono); font-size: var(--mono-size); }
+/* Folded to its line: the arrow opens the output (only when there is some), turning down as it does. */
+.card.command .card-head > .caret { flex: none; color: var(--muted); visibility: hidden; }
+.card.command.has-output .card-head { cursor: pointer; }
+.card.command.has-output .card-head > .caret { visibility: visible; }
+.card.command:not(.folded) .card-head > .caret { transform: rotate(90deg); }
+.card.command.has-output .card-head:hover .command-text { color: var(--fg); }
+.card.command .card-head:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.command-summary { overflow: hidden; padding: 0 10px 7px 50px; margin-top: -3px; color: var(--muted); font-family: var(--mono); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+/* Copying the chat takes every output, folded or not (main.ts adds .copying for the moment of the copy). */
+.copying .card.command .terminal-wrap[hidden] { display: block !important; }
+.copying .card.command .command-summary { display: none !important; }
 .prompt { color: var(--muted); }
 .command-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal {
@@ -370,6 +518,21 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .step-end.completed .todo-text { color: var(--ok); font-weight: 600; text-decoration: none; }
 @keyframes step-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 7px transparent; } }
 @media (prefers-reduced-motion: reduce) { .todo.in_progress .step-node { animation: none; } }
+/* The plan in sight while the chat grows: a bar over the top of the chat once the plan card scrolls out of view. */
+.plan-bar { position: absolute; top: 6px; left: 10px; right: 10px; z-index: 5; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--vscode-editorWidget-background, var(--bg)); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28); }
+.plan-bar-head { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; padding: 6px 10px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.plan-bar-head:hover { background: var(--surface-2); }
+.plan-bar-head:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+.plan-bar-head > .icon:first-child { flex: none; color: var(--accent); }
+.plan-bar.finished .plan-bar-head > .icon:first-child { color: var(--ok); }
+.plan-bar-label { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan-bar-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.plan-bar-head .caret { flex: none; color: var(--muted); }
+.plan-bar.open .plan-bar-head .caret { transform: rotate(180deg); }
+.plan-bar .progress { height: 2px; margin: 0; border-radius: 0; }
+.plan-bar-list { max-height: 50vh; overflow-y: auto; }
+.plan-bar-list .plan-items { padding: 10px 10px 0; }
+.plan-bar-foot { display: flex; justify-content: flex-end; padding: 0 10px 6px; }
 .todo.completed .todo-text { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
 .todo.in_progress .todo-text { font-weight: 600; }
 .plan.ended .spinner { border-top-color: var(--border); animation: none; }
@@ -389,10 +552,26 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .approval-done { display: flex; align-items: center; gap: 6px; padding: 5px 10px; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .approval-done.allowed .icon { color: var(--ok); }
 .approval-done.denied .icon { color: var(--bad); }
+/* Carrying on by itself: the question at the start of a long task, its chip, and the Continue it will send itself. */
+.card.offer, .card.resume { padding: 9px 11px 10px; border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 6%, var(--surface-2)); }
+.card.offer.settled, .card.resume.settled { padding: 0; border-color: var(--border-soft); background: transparent; }
+.offer-text { margin: 0 0 8px; font-size: 12.5px; line-height: 1.5; }
+.offer-actions, .resume-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.resume-line { display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px; line-height: 1.5; }
+.resume-line > .icon { flex: none; margin-top: 2px; color: var(--accent); }
+.card.resume .resume-actions { margin-top: 8px; padding-left: 21px; }
+.card.resume.settled .resume-line { padding: 5px 10px; color: var(--muted); font-size: 12px; }
+.card.resume.settled .resume-line > .icon { color: var(--muted); }
+.card.offer.settled .approval-done { white-space: normal; }
+.card.resume.settled .btn.link { min-height: 0; padding: 0; font-size: 12px; line-height: inherit; }
+.chip.own { gap: 4px; font-family: inherit; line-height: inherit; border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--fg); cursor: pointer; }
+.chip.own .icon { width: 11px; height: 11px; color: var(--accent); }
+.chip.own:hover { background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); }
 
 .notice { display: flex; align-items: flex-start; gap: 6px; color: var(--muted); font-size: 12px; }
 .notice .icon { width: 14px; height: 14px; margin-top: 2px; }
 .notice.warn .icon { color: var(--warn); }
+.notice-times { flex: none; padding: 0 6px; border-radius: 8px; background: var(--surface-3); font-size: 11px; }
 .card.error-card { border-color: color-mix(in srgb, var(--bad) 55%, transparent); background: color-mix(in srgb, var(--bad) 7%, var(--surface-2)); }
 .card.error-card .card-head > .icon { color: var(--bad); }
 .card.error-card .card-title { white-space: normal; }
@@ -406,6 +585,53 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .status-line.attention { color: var(--warn); }
 .status-line.attention .spinner { border-top-color: var(--warn); }
 
+/* The mark at work: its two brackets ease apart and fit back round the centre square, which turns a quarter each time. */
+.working-mark { display: inline-flex; flex: none; width: 14px; height: 14px; color: var(--accent); }
+.working-mark svg { width: 100%; height: 100%; overflow: visible; }
+.working-mark svg, .working-mark path { transform-box: fill-box; transform-origin: center; animation: 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+/* Six ways the mark moves, a new one with each word (working.ts: MOTIONS). Fit: the brackets ease apart and fit back. */
+.working-mark[data-motion='fit'] .top { animation-name: mark-top; }
+.working-mark[data-motion='fit'] .bottom { animation-name: mark-bottom; }
+.working-mark[data-motion='fit'] .core { animation-name: mark-core; }
+/* Turn: the whole mark turns half way and settles (it looks the same upside down), the square pulsing as it goes. */
+.working-mark[data-motion='turn'] svg { animation-name: mark-turn; animation-duration: 2s; }
+.working-mark[data-motion='turn'] .core { animation-name: mark-pulse; animation-duration: 2s; }
+/* Hop: the square hops into one bracket's corner, then the other's. */
+.working-mark[data-motion='hop'] .core { animation-name: mark-hop; animation-duration: 1.6s; }
+/* Slide: the brackets slide past each other along their arms. */
+.working-mark[data-motion='slide'] .top { animation-name: mark-slide-top; animation-duration: 2.2s; }
+.working-mark[data-motion='slide'] .bottom { animation-name: mark-slide-bottom; animation-duration: 2.2s; }
+/* Breathe: the mark draws in and out, slowly. */
+.working-mark[data-motion='breathe'] svg { animation-name: mark-breathe; animation-duration: 2.4s; animation-timing-function: ease-in-out; }
+.working-mark[data-motion='breathe'] .core { animation-name: mark-fade; animation-duration: 2.4s; animation-timing-function: ease-in-out; }
+/* Orbit: the square circles inside the frame. */
+.working-mark[data-motion='orbit'] .core { animation-name: mark-orbit; animation-duration: 1.6s; animation-timing-function: linear; }
+@keyframes mark-core { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(45deg) scale(1.45); opacity: 0.75; } 100% { transform: rotate(90deg) scale(1); } }
+@keyframes mark-turn { 0%, 15% { transform: rotate(0deg); } 70%, 100% { transform: rotate(180deg); } }
+@keyframes mark-pulse { 0%, 15%, 100% { transform: scale(1); } 45% { transform: scale(0.4); } }
+@keyframes mark-hop { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-1.6px, -1.6px); } 50% { transform: translate(0, 0); } 75% { transform: translate(1.6px, 1.6px); } }
+@keyframes mark-slide-top { 0%, 100% { transform: translate(0, 0); } 30%, 42% { transform: translate(1.8px, 0); } 62%, 74% { transform: translate(0, 1.8px); } }
+@keyframes mark-slide-bottom { 0%, 100% { transform: translate(0, 0); } 30%, 42% { transform: translate(-1.8px, 0); } 62%, 74% { transform: translate(0, -1.8px); } }
+@keyframes mark-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.8); } }
+@keyframes mark-fade { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes mark-orbit { 0% { transform: translate(0, -1.4px); } 25% { transform: translate(1.4px, 0); } 50% { transform: translate(0, 1.4px); } 75% { transform: translate(-1.4px, 0); } 100% { transform: translate(0, -1.4px); } }
+/* Waiting on you: the mark holds still, in the colour that asks for attention. */
+.status-line.attention .working-mark { color: var(--warn); }
+.status-line.attention .working-mark path, .status-line.attention .working-mark svg { animation: none; }
+/* A working word, with a light passing over it. */
+.status-line.musing .status-text {
+    background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 38%, var(--fg) 50%, var(--muted) 62%, var(--muted) 100%) 0 0 / 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: word-sweep 2.4s linear infinite;
+}
+@keyframes word-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+    .working-mark path, .working-mark svg, .status-line.musing .status-text { animation: none; }
+    .status-line.musing .status-text { color: var(--muted); background: none; }
+}
+
 .turn-end { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--border-soft); font-size: 12px; }
 .turn-end-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .turn-end.ok .turn-end-line > .icon { color: var(--ok); }
@@ -418,6 +644,11 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .file-row > .icon { width: 14px; height: 14px; color: var(--muted); }
 .file-row .file-ref { flex: 1; min-width: 0; overflow: hidden; color: var(--accent); font-family: var(--mono); font-size: var(--mono-size); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .file-row .file-ref:hover { text-decoration: underline; }
+.file-row.deleted .file-ref { color: var(--muted); text-decoration: line-through; }
+.file-row.deleted .stat { color: var(--muted); font-size: 11.5px; }
+.file-row .file-ref:has(.file-name) { display: flex; align-items: baseline; gap: 6px; }
+.file-row .file-name { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.file-row .file-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 0.92em; }
 .file-row.reverted .file-ref { color: var(--muted); text-decoration: line-through; }
 .turn-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
@@ -468,7 +699,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .composer-wrap { padding: 8px 10px; border-top: 1px solid var(--border-soft); }
 .composer-shell { position: relative; }
 .composer { z-index: 1; position: relative; border: 1px solid var(--vscode-input-border, var(--border)); border-radius: 10px; background: var(--vscode-input-background); }
-.composer:focus-within { border-color: var(--focus); }
+.composer:focus-within { border-color: color-mix(in srgb, var(--accent) 45%, var(--vscode-input-border, var(--border))); }
 .composer-input {
     display: block;
     width: 100%;
@@ -718,7 +949,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .route-steps li { margin: 1px 0; overflow-wrap: anywhere; }
 
 .fallback > summary { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--muted); font-size: 12px; }
-.fallback > summary > .icon:not(.caret) { width: 13px; height: 13px; color: var(--warn); }
+.fallback > summary > .icon:not(.caret) { width: 13px; height: 13px; color: var(--muted); }
 .fallback-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fallback-list { display: flex; flex-direction: column; gap: 3px; margin: 4px 0 0 6px; padding-left: 12px; border-left: 1px solid var(--border-soft); color: var(--muted); font-size: 11.5px; }
 .chip.tier.pinned .icon { color: var(--accent); }
@@ -741,6 +972,12 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .checklist ul { margin: 0; padding: 0 12px 8px 32px; color: var(--muted); font-size: 12px; }
 .checklist li { margin: 2px 0; }
 .checks-note { margin: 0; padding: 6px 10px 8px; color: var(--muted); font-size: 11px; }
+/* A part the task carries on from: its checks so far are one quiet line, opened on a click. */
+.card.checks.interim { border-color: var(--border-soft); }
+.card.checks.interim .card-head { cursor: pointer; }
+.card.checks.interim .card-title { color: var(--muted); font-weight: 500; }
+.card.checks.interim .badge { opacity: 0.75; }
+.card.checks.interim:not(.open) > :not(.card-head) { display: none; }
 
 /* Settings tabs */
 .nav-chip .icon { flex: none; width: 16px; height: 16px; }
@@ -905,7 +1142,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .suggestion.fyx { border-color: color-mix(in srgb, var(--accent, #d97757) 45%, transparent); }
 .suggestion.fyx .icon { color: var(--accent, #d97757); }
 /* The welcome's own suggestions: a heading, a tag that says what is special about each, and a paused task first. */
-.suggestions-head { margin: 4px 2px 2px; color: var(--muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.suggestions-head { margin: 4px 2px 2px; color: var(--muted); font-size: 11px; letter-spacing: .06em; text-align: left; text-transform: uppercase; }
 .suggestion-label { flex: 1; min-width: 0; }
 .suggestion-note { flex: none; padding: 1px 7px; border: 1px solid var(--border-soft); border-radius: 999px; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
 .suggestion.fyx .suggestion-note { border-color: color-mix(in srgb, var(--accent, #d97757) 45%, transparent); color: var(--accent, #d97757); }
@@ -938,11 +1175,28 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .health-entry-main { flex: 1; min-width: 0; }
 .health-entry-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 12px; }
 .health-model { overflow-wrap: anywhere; }
-.health-error { overflow: hidden; margin-top: 2px; color: var(--bad); font-family: var(--mono); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.health-error { overflow: hidden; margin-top: 2px; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.health-entry.failing .health-error, .health-entry.invalid .health-error { color: var(--bad); }
 .health-pill { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: 10.5px; white-space: nowrap; }
 .health-pill.healthy { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
 .health-pill.cooldown, .health-pill.exhausted { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 .health-pill.failing, .health-pill.invalid { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+/* One line per provider in a job; its keys and models fold out under it. */
+.health-summary { margin: 0; padding: 9px 11px; border-radius: var(--radius); background: var(--surface-2); font-size: 12.5px; line-height: 1.5; }
+.health-providers { display: flex; flex-direction: column; gap: 4px; }
+.health-provider { border-radius: var(--radius-sm); background: var(--surface); }
+.health-provider > summary { display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px; border-radius: var(--radius-sm); cursor: pointer; list-style: none; }
+.health-provider > summary::-webkit-details-marker { display: none; }
+.health-provider > summary:hover { background: var(--vscode-list-hoverBackground, var(--surface-3)); }
+.health-provider > summary > .status-dot { margin-top: 5px; }
+.health-provider .health-entry-main { display: block; }
+.health-provider-detail { display: block; margin-top: 1px; color: var(--muted); font-size: 11px; }
+.health-provider.waiting .health-provider-detail { color: var(--warn); }
+.health-provider.failing .health-provider-detail, .health-provider.rejected .health-provider-detail { color: var(--bad); }
+.health-caret { flex: none; margin-top: 1px; color: var(--muted); transition: transform 0.15s; }
+.health-provider[open] .health-caret { transform: rotate(90deg); }
+.health-provider > .health-entries { padding: 0 6px 6px 20px; }
+.health-provider .health-entry { background: var(--surface-2); }
 .health-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 
 @media (max-width: 300px) {
@@ -995,6 +1249,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .crocs-sub { font-size: 11px; color: var(--muted); }
 .crocs-badge { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .crocs-badge .icon { width: 18px; height: 18px; }
+.crocs-badge.welcome-mark .icon { width: 20px; height: 20px; }
 .crocs-close { margin-left: auto; }
 .crocs-intro { margin: 0 0 12px; }
 .crocs-dialog h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
@@ -1052,7 +1307,6 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .welcome-share .small .icon { width: 11px; height: 11px; vertical-align: -1px; }
 .welcome-foot { margin-top: 6px !important; font-size: 11px; }
 .welcome-close { font-size: 12px; }
-.welcome-mark .icon { width: 20px; height: 20px; }
 .welcome-shared { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 10px !important; }
 .welcome-shared .icon { flex: none; width: 14px; height: 14px; margin-top: 2px; color: var(--ok, #3fb950); }
 .bonus-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 auto 12px; padding: 6px 12px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }

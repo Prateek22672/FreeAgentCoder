@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 /**
@@ -45,6 +45,17 @@ const HAND_SCAFFOLD =
 
 const USE_CREATE_PROJECT =
   'Not run: use create_project to start a new project instead. It sets one up in a single step from a tested configuration and checks that it builds: kind react (Vite, React, TypeScript, Tailwind CSS 4, React Router and the design kit), kind next (Next.js), kind fullstack (that client plus an Express API and MongoDB), or kind static (plain HTML and CSS with the kit, nothing to install). Call create_project with the kind and a folder name.';
+
+/**
+ * create_project run as if it were an npm package. A real full-stack task that was not given the tool read "Start with
+ * create_project kind fullstack" in its playbook and ran `npm create @freeagentcoder/create-project@latest packlight --
+ * --kind fullstack`; it failed, and the agent wrote all 24 files by hand and paused at 1M tokens.
+ */
+const MADE_UP_STARTER =
+  /(?:^|[\s;&|(])(?:npm\s+(?:create|init|exec|i|install)|npx|bunx|bun\s+create|pnpm\s+(?:create|dlx)|yarn\s+(?:create|dlx))\s+(?:-\S+\s+)*(?:@freeagentcoder\/\S*|@?create[-_]project\b)/i;
+const STARTER_IS_A_TOOL = 'Not run: create_project is a FreeAgentCoder tool, not an npm package, so there is nothing to install or run. Call the create_project tool itself, with the kind and a folder name.';
+const STARTER_NOT_HERE =
+  'Not run: create_project is a FreeAgentCoder tool, not an npm package, and this task does not have it. Set the project up by hand as the playbook describes (npm create vite@latest for the client, then the server).';
 
 /**
  * A login answered with something made up. A real task tried `vercel --token=test` and piped "test@test.com" into
@@ -131,10 +142,49 @@ export function loginMistake(command: string): string | undefined {
 }
 
 export function scaffoldMistake(command: string, offered?: ReadonlySet<string>): string | undefined {
+  if (MADE_UP_STARTER.test(command)) return offered?.has('create_project') ? STARTER_IS_A_TOOL : STARTER_NOT_HERE;
   return offered?.has('create_project') && HAND_SCAFFOLD.test(command) ? USE_CREATE_PROJECT : undefined;
 }
 
+/** `npx tsc` (not `npx -p typescript tsc`): with no TypeScript installed, npx fetches an unrelated old package called tsc. */
+const NPX_TSC = /(?:^|&&|;|\|\|)\s*npx\s+(?:(?:--yes|-y)\s+)?tsc\b/;
+const NAMES_TYPESCRIPT = /\s(?:-p|--package)[=\s]+typescript\b|\s--prefix[=\s]/;
+
+/** Folders up to two levels down whose node_modules has TypeScript, for the note to point at. */
+function typescriptFolders(root: string): string[] {
+  const found: string[] = [];
+  const look = (dir: string, depth: number) => {
+    let entries: string[] = [];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== 'node_modules' && !e.name.startsWith('.')).map((e) => e.name);
+    } catch {
+      return;
+    }
+    for (const name of entries) {
+      const sub = path.join(dir, name);
+      if (existsSync(path.join(sub, 'node_modules', 'typescript', 'package.json'))) found.push(path.relative(root, sub).replace(/\\/g, '/'));
+      else if (depth < 2) look(sub, depth + 1);
+      if (found.length >= 4) return;
+    }
+  };
+  look(root, 1);
+  return found;
+}
+
 export function toolchainMistake(command: string, cwd: string): string | undefined {
+  if (NPX_TSC.test(command) && !NAMES_TYPESCRIPT.test(command)) {
+    const cd = CD_FIRST.exec(command);
+    const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+    if (installedMajor(dir, 'typescript') === undefined) {
+      const folders = typescriptFolders(dir);
+      return (
+        'Not run: TypeScript is not installed in this folder, so `npx tsc` would download an unrelated old package also called tsc and fail ("This is not the tsc command you are looking for"). ' +
+        (folders.length
+          ? `Type-check in the folder that has it: ${folders.map((f) => `\`cd ${f} && npx tsc --noEmit\``).join(' or ')}, or run its own build script (\`npm run build --prefix ${folders[0]}\`).`
+          : 'Type-check in the folder whose package.json has typescript (`cd <folder> && npx tsc --noEmit`), or run its build script.')
+      );
+    }
+  }
   const init = TAILWIND_INIT.exec(command);
   if (init) {
     const pinned = init[1] ? Number(init[1].replace(/^@[\^~]?/, '').split('.')[0]) : undefined;

@@ -1,5 +1,6 @@
 import { asksForSomethingNew, CHAT_SYSTEM, isGeneralQuestion, isSmallTalk, QUESTION_SYSTEM } from './agent/intent';
-import { exchangesFrom, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding } from './agent/understand';
+import { quickReply, unclearReply, type QuickContext } from './agent/quickReply';
+import { exchangesFrom, madeUp, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding } from './agent/understand';
 import { toolsFor } from './agent/toolsets';
 import { isAboutFreeAgentCoder, productNotes, selfReport, selfSystem } from './agent/selfHelp';
 import { chorePattern, isShareableRule, type Outcome } from './learning/fleet';
@@ -13,18 +14,21 @@ import { CONTINUE_PROMPT, PAUSED, takeJob, type ReleaseResult } from './lab/rele
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { bestMatches, hideSecrets, ModelRouter, PRESETS, tokenize, type SearchHit } from '@agentic/core';
-import { configPath, detectShell, devServers, expectedPort, isGitRepo, keyFiles, knownServers, loadConfig, loadProjectInstructions, repoMap, stopPid, useImageSearch, type AgenticConfig } from '@agentic/core/node';
+import { configPath, detectShell, devServers, expectedPort, isGitRepo, keyFiles, knownServers, loadConfig, loadProjectInstructions, readPage, repoMap, stopPid, useImageSearch, type AgenticConfig } from '@agentic/core/node';
+import { pagesBlock, WEB_SYSTEM, webRequest } from './agent/webRequest';
+import { readInBrowser } from './preview/checkPage';
 import { serverViews } from './servers/view';
 import { siteImageSearch } from './attachments/stockImages';
-import { asksWhatIsRunning, planFyx, wantsChatExport, type FyxContext, type FyxPlan } from './fyx/plan';
+import { asksForTheLink, asksWhatIsRunning, planFyx, wantsChatExport, type FyxContext, type FyxPlan } from './fyx/plan';
 import { chatText, chatTurns } from './history/chatText';
 import { estimate, estimateKind, estimateNote, rememberTask, type PastTask } from './agent/estimate';
 import { notifySystem } from './notify/attention';
 import { platformBlock } from './agent/platforms';
 import { McpService } from './mcp/service';
+import { suitsProject } from './mcp/suits';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
-import { Habits, projectFacts } from './welcome/facts';
+import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
 import { LearnedCommands, sharedChore } from './fyx/learned';
 import { classifyTask, FYX_CHOICE, isFollowUp, isValidModelChoice, KEY_PROVIDERS, parseModelChoice, planRoute, providerLabel, providerViews } from './agent/catalog';
@@ -37,11 +41,13 @@ import { detectChecks, structureMap, type ProjectCheck } from './agent/projectCh
 import { detectStack } from './agent/projectSnapshot';
 import { structureBlock, TEST_PROMPT, testBrief, testPlaybook } from './agent/testing';
 import { AgentSession, type SessionLogEntry, type TurnPlan } from './agent/session';
+import { projectNames } from './agent/gates';
+import { afterTokenLimit, isLimitFailure } from './agent/recovery';
 import { PDF_READER_MODEL, PDF_READER_MODELS, planVisionRoute } from './agent/visionRoute';
 import { attachmentViews, prepareAttachments, type AttachmentReaders } from './attachments/prepare';
 import { readImagesLocally } from './attachments/ocr';
 import { SITE_URL, TRIAL_PROVIDER } from './shared/site';
-import { availableCard, DISMISSED, EXTENSION_ID, installedCard, PENDING, showWhatsNew, tellIfOutdated } from './updates';
+import { availableCard, DISMISSED, EXTENSION_ID, installedCard, PENDING, RATE, rateCard, REVIEW_URL, showWhatsNew, tellIfOutdated, type RateState } from './updates';
 import { Telemetry } from './telemetry/telemetry';
 import { enabledSpecialists, RemoteConfig } from './agent/remoteConfig';
 import { chooseSpecialist, specialistById, specialistSection } from './agent/specialists';
@@ -62,6 +68,17 @@ import { besideChat } from './webview/columns';
 import { BUILT_AT } from './build';
 
 const MODE_KEY = 'freeagentcoder.mode';
+const ALLOW_REST = 'Allow all for this task';
+/** "Always": every long task carries on by itself without asking first. */
+const KEEP_GOING = 'freeagentcoder.keepGoing';
+/** Continues a task may send itself after its keys' limits reset, before it waits for the user. */
+const MAX_LIMIT_RESUMES = 6;
+/** How long after a key's reset the task picks up again (the reset is often a few seconds late). */
+const AFTER_RESET_MS = 15_000;
+/** A thumbs up counts as enough good tasks for the rating card at once (updates.ts: rateCard asks after three). */
+const RATE_AFTER_THUMBS = 3;
+/** How soon a task that paused at its token limit while making progress goes on: long enough to press Don't. */
+const CONTINUE_SOON_MS = 5_000;
 /** The person's finished tasks: kind and how long each took, for the estimate a new task starts with. On this computer only. */
 const TASK_TIMES = 'freeagentcoder.taskTimes';
 const MODEL_KEY = 'freeagentcoder.model';
@@ -113,6 +130,17 @@ export interface ViewSink {
     post(message: ToWebview): void;
 }
 
+/** The parts of a package.json Fyx reads: its scripts and the names of its packages. */
+interface PackageNames {
+    scripts?: Record<string, string>;
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+}
+
+function dependencyNames(pkg: PackageNames): string[] {
+    return [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+}
+
 function titleOf(prompt: string): string {
     const text = prompt.replace(/\s+/g, ' ').trim();
     return text.length > 80 ? `${text.slice(0, 79)}…` : text;
@@ -153,6 +181,22 @@ function dailyLimitFrom(message: string): number | undefined {
     return match ? Number(match[1]) : undefined;
 }
 
+type TaskCounts = { corrected: boolean; changedCode: boolean; verified: boolean; requests: number; tokens: number };
+
+/** A task told in parts (each pause at the token limit, then its Continue) as one. */
+function joinParts(before: TaskCounts | undefined, part: TaskCounts): TaskCounts {
+    if (!before) {
+        return part;
+    }
+    return {
+        corrected: before.corrected || part.corrected,
+        changedCode: before.changedCode || part.changedCode,
+        verified: part.changedCode ? part.verified : before.verified,
+        requests: before.requests + part.requests,
+        tokens: before.tokens + part.tokens,
+    };
+}
+
 /** The extension-side brain: keys, usage, routing, attachments, memory, history, logs, and the chat session. */
 export class Controller implements vscode.Disposable {
     private readonly keys: KeyStore;
@@ -191,6 +235,20 @@ export class Controller implements vscode.Disposable {
     private taskClock?: { kind: string; ms: number; budgetMs?: number };
     /** While a release check runs in this window: the questions the agent stopped to ask, each answered no. */
     private release?: { approvals: string[] };
+    /** The user let the current task carry on by itself; it stays so over its Continues. */
+    private carryOn = false;
+    /** Continues the task started by itself since the user last wrote: after limits reset, and after a pause. */
+    private selfResumes = { limits: 0, budget: 0 };
+    /** The parts so far of a task that paused at its token limit, reported once it ends. */
+    private pausedPart?: { specialist?: string; shape: TaskCounts };
+    /** A Continue the task will send by itself, at a time shown in the chat. */
+    private resume?: { turnId: string; at: number; timer: ReturnType<typeof setTimeout> };
+    /** Set while the task sends its own Continue, so that is not taken for the user writing. */
+    private resuming = false;
+    /** The last error a task ended with, to tell limits (which end by themselves) from the rest. */
+    private lastError?: { turnId: string; details: string };
+    /** Short messages answered here, for their turns' ids. */
+    private quickTurns = 0;
     /** Set while Fyx is doing a task, so it is counted as Fyx's and not as a model's. */
     private fyxTurn?: { kind: string; saved: number; prompt: string; learned: boolean };
     /** The request and the commands the agent ran this turn, so Fyx can learn one-command chores. */
@@ -296,6 +354,7 @@ export class Controller implements vscode.Disposable {
 
     async init(): Promise<void> {
         await this.keys.migrateLegacy(KEY_PROVIDERS);
+        await this.keys.renameAutomatic();
     }
 
     attach(sink: ViewSink): void {
@@ -390,10 +449,26 @@ export class Controller implements vscode.Disposable {
             case 'stop':
                 this.session.stop();
                 return;
+            case 'setAutonomy':
+                this.carryOn = message.on;
+                this.session.setOnItsOwn(message.on);
+                if (message.always !== undefined) {
+                    await this.context.globalState.update(KEEP_GOING, message.always ? 'always' : undefined);
+                }
+                return;
+            case 'resume':
+                if (message.now && this.resume && !this.session.running) {
+                    this.fireResume();
+                } else {
+                    this.cancelResume(true);
+                }
+                return;
             case 'newChat':
                 if (this.session.running) {
                     this.session.stop();
                 }
+                this.cancelResume(false);
+                this.carryOn = false;
                 await this.saveChat();
                 await this.session.newChat();
                 this.transcript = [];
@@ -484,6 +559,10 @@ export class Controller implements vscode.Disposable {
             }
             case 'rate': {
                 const task = this.rated.get(String(message.turnId));
+                // A thumbs up is the moment to ask for a rating others can see.
+                if (message.good === true) {
+                    this.noteGoodTask(RATE_AFTER_THUMBS);
+                }
                 if (task && typeof message.good === 'boolean') {
                     const reasons = (Array.isArray(message.reasons) ? message.reasons : []).filter((r): r is string => typeof r === 'string').slice(0, 6);
                     this.fleet.add('feedback', [{ ...task, good: message.good, reasons }]);
@@ -534,9 +613,39 @@ export class Controller implements vscode.Disposable {
             case 'copy':
                 await vscode.env.clipboard.writeText(message.text);
                 return;
+            case 'openMcp':
+                await this.postMcp();
+                return;
+            case 'mcpConnect': {
+                const result = await this.mcp.connect(message.id, message.inPanel ? { secret: message.secret, value: message.value } : undefined);
+                if (message.inPanel && message.id && result) {
+                    this.sink?.post({ type: 'mcpResult', id: message.id, ok: result.ok, message: result.message });
+                }
+                await this.postMcp();
+                return;
+            }
+            case 'mcpRemove':
+                if (await this.mcp.remove(String(message.name ?? ''))) {
+                    this.toast(`Removed the MCP server ${message.name}.`, 'info');
+                }
+                await this.postMcp();
+                return;
             case 'updateAction': {
                 const card = this.updateCard();
                 if (!card) {
+                    return;
+                }
+                if (card.kind === 'rate') {
+                    const state = this.rateState();
+                    await this.context.globalState.update(RATE, {
+                        ...state,
+                        asks: state.asks + 1,
+                        ...(message.action === 'rate' ? { done: true } : { putOffAt: state.good }),
+                    } satisfies RateState);
+                    if (message.action === 'rate') {
+                        await vscode.env.openExternal(vscode.Uri.parse(REVIEW_URL));
+                    }
+                    this.postUpdate();
                     return;
                 }
                 if (message.action === 'update') {
@@ -616,7 +725,9 @@ export class Controller implements vscode.Disposable {
 
     private async send(text: string, attachments: AttachmentInput[], explicitCorrection: boolean, options: { test?: boolean } = {}): Promise<void> {
         const test = options.test === true;
-        const prompt = text.trim() || (attachments.length ? `Take a look at the attached file${attachments.length === 1 ? '' : 's'}.` : '');
+        // What the user typed, as the chat shows it; `prompt` is what it asks for (a "yes" to an offer is the offer).
+        const typed = text.trim() || (attachments.length ? `Take a look at the attached file${attachments.length === 1 ? '' : 's'}.` : '');
+        let prompt = typed;
         if (!prompt) {
             return;
         }
@@ -646,14 +757,41 @@ export class Controller implements vscode.Disposable {
             return;
         }
 
+        // A greeting or thanks is answered here at once (a model took 18 to 25 seconds to say hello back); a yes or no to
+        // what the agent just asked becomes the request it stands for.
+        if (!test && !explicitCorrection && !attachments.length) {
+            const quick = quickReply(typed, this.quickContext(cwd));
+            if (quick && 'reply' in quick) {
+                await this.replyAtOnce(typed, quick.reply);
+                return;
+            }
+            prompt = quick?.request ?? typed;
+        }
+        // The user asking for something takes over from a Continue the task meant to send itself (the chat drops its
+        // card); a greeting does not.
+        if (!this.resuming) {
+            this.cancelResume(false);
+            this.selfResumes = { limits: 0, budget: 0 };
+        }
+        // A task left paused at its token limit and not carried on stopped there.
+        if (this.pausedPart && !this.resuming && typed !== CONTINUE_PROMPT) {
+            this.telemetry.taskFinished('failed', 'token-limit', this.pausedPart.specialist, this.pausedPart.shape);
+            this.pausedPart = undefined;
+        }
+
         this.turnWatch = { prompt, runs: [], edits: 0 };
-        startTrialTask(crypto.randomUUID());
+        // A task carried on after its token limit (the automatic resume, or Continue) is the same task: the free trial
+        // keeps it on the model it was on and lets it finish past the allowance, which a new id lost.
+        if (!this.resuming && typed !== CONTINUE_PROMPT) {
+            startTrialTask(crypto.randomUUID());
+            this.router.newTask();
+        }
         const fyxPicked = this.model === FYX_CHOICE;
         let fyxHandover = false;
         if (!test && !explicitCorrection && (fyxPicked || this.fyxEnabled())) {
             const plan = attachments.length ? undefined : await this.fyxPlan(cwd, prompt);
             if (plan) {
-                await this.runFyx(cwd, prompt, plan);
+                await this.runFyx(cwd, prompt, plan, typed);
                 return;
             }
             // Fyx was picked, but this needs an AI model: say so at the top, and carry on with Auto.
@@ -673,6 +811,11 @@ export class Controller implements vscode.Disposable {
 
         // Understand the request before deciding anything: misreading it is worse than a useless task.
         const understood = test ? undefined : await this.understand(prompt, attachments, keys, cwd);
+        // A short first message read as something it never mentions ("ji" became "Open the folder" and ran `code .`): ask.
+        if (understood && !this.session.hasHistory && madeUp(prompt, understood)) {
+            await this.replyAtOnce(typed, unclearReply(typed, path.basename(cwd)));
+            return;
+        }
         this.lastPrompt = understood?.request ?? prompt;
         const correction = !test && (explicitCorrection || (understood ? understood.kind === 'correction' : isCorrection(prompt, this.session.hasHistory, attachments.length > 0)));
         this.turnWatch.correction = correction;
@@ -684,16 +827,19 @@ export class Controller implements vscode.Disposable {
         this.turnModel = { provider: '', model: '' };
         // A question about the world, not this project: answered from knowledge, with no tools and no project context.
         const asking = !!understood && shouldAsk(understood);
+        // About a web page or site ("Read this page: …", then "who founded it?"): the page is read first and answered from.
+        const webPages = test || correction || asking ? [] : webRequest(prompt, understood);
         // About FreeAgentCoder itself or this user's setup: answered from their live numbers, not from general knowledge.
-        const product = !test && !correction && !attachments.length && !asking && (understood ? understood.kind === 'product' : isAboutFreeAgentCoder(prompt));
+        const product = !webPages.length && !test && !correction && !attachments.length && !asking && (understood ? understood.kind === 'product' : isAboutFreeAgentCoder(prompt));
         const general =
-            product || (!test && !correction && !attachments.length && (asking || (understood ? understood.kind === 'question' : isSmallTalk(prompt) || isGeneralQuestion(prompt))));
+            !webPages.length &&
+            (product || (!test && !correction && !attachments.length && (asking || (understood ? understood.kind === 'question' : isSmallTalk(prompt) || isGeneralQuestion(prompt)))));
         const selected = parseModelChoice(this.model);
         // The kind of work sets the method. Follow-ups and corrections keep the method they already have.
         const enabled = enabledSpecialists(this.remoteConfig.current);
         const fromUnderstanding = understood ? specialistFor(understood.kind) : undefined;
         const specialist =
-            !general && !test && !correction && !isFollowUp(prompt) && this.features.seniorMode
+            !general && !webPages.length && !test && !correction && !isFollowUp(prompt) && this.features.seniorMode
                 ? understood
                     ? fromUnderstanding && enabled.has(fromUnderstanding)
                         ? specialistById(fromUnderstanding)
@@ -722,7 +868,14 @@ export class Controller implements vscode.Disposable {
         // On Auto, the admin can point a kind of work at a model; it is tried first, and the rest still follow.
         const preferred = !selected && specialist ? this.remoteConfig.current[specialist.id]?.model : undefined;
         const preferredProvider = preferred ? parseModelChoice(preferred)?.provider : undefined;
-        const route = planRoute(keys, preferred && keys.some((k) => k.provider === preferredProvider) ? preferred : this.model, tier, load, this.remoteConfig.fleet.order);
+        const route = planRoute(
+            keys,
+            preferred && keys.some((k) => k.provider === preferredProvider) ? preferred : this.model,
+            tier,
+            load,
+            this.remoteConfig.fleet.order,
+            this.usage.slowProviders(),
+        );
         if (selected && route.steps[0]?.provider !== selected.provider) {
             this.post({
                 type: 'error',
@@ -764,13 +917,13 @@ export class Controller implements vscode.Disposable {
                   : understood?.kind === 'run' || understood?.kind === 'setup'
                     ? [
                           playbookById('run')!,
-                          ...runChecks(choosePlaybooks(`${prompt}\n${understood.request}`, tier, new Set(await readdir(cwd).catch(() => [] as string[])))),
+                          ...runChecks(choosePlaybooks(`${prompt}\n${understood.request}`, tier, await projectNames(cwd))),
                       ]
-                    : choosePlaybooks(understood ? `${prompt}\n${understood.request}` : prompt, tier, new Set(await readdir(cwd).catch(() => [] as string[])));
+                    : choosePlaybooks(understood ? `${prompt}\n${understood.request}` : prompt, tier, await projectNames(cwd));
         const release = !test && senior && (carryChecks ? this.session.lastRelease : releaseIntent(prompt));
         const notes = route.note ? [route.note] : [];
         if (fyxHandover) {
-            notes.unshift('Fyx is for basic tasks: zip, git, installing packages, running your project and file chores. This request needs an AI model, so it is going to Auto. Fyx stays selected for your next basic task.');
+            notes.unshift('This one needs an AI model, so it went to Auto. Fyx stays selected for zips, git, installs and runs.');
         }
         if (understood && !asking) {
             notes.unshift(`Understood: ${understood.request}${understood.deliverable ? ` You will get: ${understood.deliverable}` : ''}`);
@@ -801,14 +954,29 @@ export class Controller implements vscode.Disposable {
             tier,
         };
         // How long it will take, from this person's own tasks of the kind once there are three, so they can plan around it.
+        let long = false;
         if (!isFollowUp(prompt) && !general && !test) {
             const kind = estimateKind(this.turnShape.kind, prompt);
             const past = this.context.globalState.get<PastTask[]>(TASK_TIMES, []);
             const expected = estimate(kind, past, Date.now());
-            this.taskClock = { kind, ms: 0, budgetMs: expected ? expected.high * 60_000 : undefined };
+            // The agent is told to wrap up when the task runs past what such tasks really take, not the capped figure it shows.
+            this.taskClock = { kind, ms: 0, budgetMs: expected ? (expected.real ?? expected.high) * 60_000 : undefined };
             const note = estimateNote(kind, past, Date.now(), this.notifyWhenAway());
             if (note) {
                 notes.push(note);
+            }
+            long = !!expected && expected.high >= 5;
+        }
+        // Carrying on by itself: offered at the start of a long task, kept over its Continues, and given at once to
+        // someone who chose it for every long task. In Auto mode routine steps need no OK anyway.
+        let onItsOwn: 'ask' | 'on' | undefined;
+        if (isFollowUp(prompt) && this.carryOn) {
+            onItsOwn = 'on';
+        } else if (!isFollowUp(prompt)) {
+            this.carryOn = false;
+            if (long && !test && this.mode !== 'auto') {
+                this.carryOn = this.context.globalState.get<string>(KEEP_GOING) === 'always';
+                onItsOwn = this.carryOn ? 'on' : 'ask';
             }
         }
         if (!test && firstDeep && structure) {
@@ -840,7 +1008,7 @@ export class Controller implements vscode.Disposable {
         }
 
         // Quick tasks get the likely files too: naming them up front saves exploring for them, step by resent step.
-        if (this.features.codeSearch && !general && !followUp && !test && this.session.indexedFiles !== 0 && (!understood || wantsFileSearch(understood.kind))) {
+        if (this.features.codeSearch && !general && !webPages.length && !followUp && !test && this.session.indexedFiles !== 0 && (!understood || wantsFileSearch(understood.kind))) {
             const hits = (await this.relevantFiles(cwd, prompt)).slice(0, tier === 'fast' ? 4 : 8);
             if (hits.length) {
                 agentPrompt += `\n\n## Likely relevant files\nFound by a local search of this project for the words in the request. Read one only if it is clearly part of what the request is about.\n${hits
@@ -877,6 +1045,22 @@ export class Controller implements vscode.Disposable {
             notes.push(`Included the file${mentioned.names.length === 1 ? '' : 's'} you mentioned: ${mentioned.names.join(', ')}`);
         }
 
+        // The page goes with the request, so even a small model answers from it in one step; others are a fetch away.
+        if (webPages.length) {
+            const signal = AbortSignal.timeout(45_000);
+            const pages = await Promise.all(
+                webPages.map(async (url) => {
+                    const page = await readPage(url, { signal, render: readInBrowser, maxChars: 12_000 });
+                    return page.ok ? { url: page.url, text: hideSecrets(page.text), rendered: page.rendered } : { url, text: '', error: page.error };
+                }),
+            );
+            agentPrompt += `\n\n${pagesBlock(pages)}`;
+            for (const page of pages) {
+                const site = page.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+                notes.push(page.error ? `Could not read ${site}: ${page.error}` : `Read ${site}${page.rendered ? ' in a browser (its scripts draw the page)' : ''}`);
+            }
+        }
+
         this.learning = correction && this.features.learning ? { prompt, evidence: '' } : undefined;
 
         // Complex work gets the know-how that fits it: the spec method for a requirements document, and the blueprints for its kind of project.
@@ -903,10 +1087,15 @@ export class Controller implements vscode.Disposable {
                 agentPrompt += `\n\n${skills}`;
                 notes.push(`Skills you wrote: ${this.skills.map((s) => s.name).join(', ')}`);
             }
-            const platforms = platformBlock(understood ? `${prompt}\n${understood.request}` : prompt, new Set(await readdir(cwd).catch(() => [] as string[])));
+            // One level down too: a project made in its own folder is deployed from there.
+            const platforms = platformBlock(understood ? `${prompt}\n${understood.request}` : prompt, await projectNames(cwd));
             if (platforms) {
                 agentPrompt += `\n\n${platforms.block}`;
                 notes.push(`Platform notes: ${platforms.names.join(', ')}`);
+                const hint = this.mcp.hintFor(platforms.names);
+                if (hint) {
+                    notes.push(hint);
+                }
             }
         }
 
@@ -952,11 +1141,14 @@ export class Controller implements vscode.Disposable {
             };
         }
 
-        await this.session.run(cwd, prompt, {
+        // Either reading is enough: the model's ("build" = make something new) catches a brief the keywords misread.
+        const newBuild = asksForSomethingNew(prompt) || understood?.kind === 'build';
+        await this.session.run(cwd, typed, {
             tier,
             tierReason: reason,
             pinned: !!selected,
             notes,
+            onItsOwn,
             agentPrompt,
             playbooks,
             release,
@@ -972,22 +1164,25 @@ export class Controller implements vscode.Disposable {
             knownFiles: [...mentioned.included, ...(overview?.included ?? []), ...(mainFiles?.included ?? [])],
             // Past the estimate's upper end (over every Continue so far), the agent is told once to wrap up.
             timeCheckAt: this.taskClock?.budgetMs ? Date.now() + Math.max(60_000, this.taskClock.budgetMs - this.taskClock.ms) : undefined,
-            tools: this.withMcp(toolsFor({
+            // A web question needs only the web: the site's other pages, a fetch away.
+            tools: webPages.length ? ['fetch_url'] : this.withMcp(toolsFor({
                 tier,
                 general,
                 explain: explaining,
-                newBuild: asksForSomethingNew(prompt),
+                newBuild,
                 test,
                 documents: playbooks.some((p) => p.id === 'documents'),
                 deck: playbooks.some((p) => p.id === 'documents') && onlyADeck(`${prompt}\n${understood?.request ?? ''}`),
-                visual: asksForSomethingNew(prompt) && wantsDesign(prompt),
+                visual: newBuild && wantsDesign(prompt),
             })),
             // A greeting or a general question: a tiny prompt and only the last couple of exchanges, not the coding agent's whole setup.
-            chat: general
+            chat: webPages.length
+                ? { system: WEB_SYSTEM, history: 4 }
+                : general
                 ? { system: product ? await this.selfHelpSystem(prompt) : asking ? askSystem(understood!.question) : isSmallTalk(prompt) ? CHAT_SYSTEM : QUESTION_SYSTEM, history: 2 }
                 : undefined,
             rate: this.fleet.sharing && !test && !general,
-            expectsBuild: asksForSomethingNew(prompt) || understood?.kind === 'build',
+            expectsBuild: newBuild,
             // Something to build, change, fix, design, make or run: finishing with nothing done is refused (a real task said "Done" with nothing built).
             expectsWork:
                 !test &&
@@ -1010,7 +1205,7 @@ export class Controller implements vscode.Disposable {
         if (isSmallTalk(prompt) || isFollowUp(prompt) || (!this.session.hasHistory && !attachments.length && isGeneralQuestion(prompt))) {
             return undefined;
         }
-        const route = planRoute(keys, AUTO_MODEL, 'fast', (id) => this.usage.today(id).requests, { fast: ['groq', 'nvidia'] });
+        const route = planRoute(keys, AUTO_MODEL, 'fast', (id) => this.usage.today(id).requests, { fast: ['groq', 'nvidia'] }, this.usage.slowProviders());
         const entries = this.chain.build(route.steps);
         if (!entries.length) {
             return undefined;
@@ -1030,6 +1225,38 @@ export class Controller implements vscode.Disposable {
         } catch {
             return undefined;
         }
+    }
+
+    /** What a short message is answered from: the project, the agent's last question, and a task left paused. */
+    private quickContext(cwd: string): QuickContext {
+        const starts = this.transcript.filter((m): m is Extract<ToWebview, { type: 'turnStart' }> => m.type === 'turnStart');
+        const work = starts.filter((m) => !m.quiet);
+        const lastWork = work.at(-1);
+        const end = lastWork && this.transcript.find((m): m is Extract<ToWebview, { type: 'turnEnd' }> => m.type === 'turnEnd' && m.turnId === lastWork.turnId);
+        const paused = !!end && (end.reason === 'budget' || end.reason === 'max_steps' || end.reason === 'error');
+        // A greeting answered since then has moved the conversation on: the agent's question is no longer pending.
+        const reply = starts.at(-1) === lastWork ? exchangesFrom(this.transcript as never).at(-1)?.agent : undefined;
+        return {
+            project: path.basename(cwd),
+            lastReply: reply || undefined,
+            // The task's own request, not the Continue that resumed it.
+            paused: paused ? [...work].reverse().find((m) => !isFollowUp(m.prompt))?.prompt : undefined,
+            resumeAt: this.resume ? new Date(this.resume.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : undefined,
+            hasHistory: starts.length > 0,
+        };
+    }
+
+    /**
+     * A short message answered here at once: no model, no tokens, and not part of what the agent remembers, the
+     * chat's title or its saving on its own (a chat of only "hi" is not kept).
+     */
+    private async replyAtOnce(prompt: string, reply: string): Promise<void> {
+        const turnId = `turn-${Date.now().toString(36)}-quick${++this.quickTurns}`;
+        const at = Date.now();
+        this.post({ type: 'turnStart', turnId, prompt, tier: 'fast', tierReason: 'Answered at once on this computer, with no AI model', pinned: false, playbooks: [], at, quiet: true });
+        this.post({ type: 'assistant', turnId, content: reply });
+        this.post({ type: 'turnEnd', turnId, reason: 'completed', steps: 0, durationMs: Date.now() - at, tokens: 0, files: [], canUndo: false, quiet: true });
+        await this.saveChat();
     }
 
     /** Whether a task is running, so a command can wait in the input instead of interrupting it. */
@@ -1223,14 +1450,43 @@ export class Controller implements vscode.Disposable {
         await vscode.commands.executeCommand('workbench.action.closeWindow');
     }
 
-    /** The card at the top of the panel: a newer version first, else the one just installed. */
+    /** Settings, MCP servers: the list at once, then each server checked (starting it if need be). */
+    private async postMcp(): Promise<void> {
+        const catalog = this.mcp.catalog(await suitsProject(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath));
+        const listed = await this.mcp.servers();
+        this.sink?.post({
+            type: 'mcp',
+            loading: listed.length > 0,
+            servers: listed.map((s) => ({ name: s.name, source: s.source, transport: s.transport, ok: false, removable: s.source === 'FreeAgentCoder settings' })),
+            catalog,
+        });
+        if (listed.length) {
+            this.sink?.post({ type: 'mcp', loading: false, servers: await this.mcp.views(), catalog });
+        }
+    }
+
+    /** The card at the top of the panel: a newer version first, else the one just installed, else a rating ask. */
     private updateCard(): UpdateView | undefined {
         const current = String(this.context.extension.packageJSON.version ?? '');
         const dismissed = this.context.globalState.get<string>(DISMISSED);
         return (
             availableCard(this.remoteConfig.latest, current, dismissed) ??
-            installedCard(this.context.globalState.get<{ version: string; at: number }>(PENDING), current, dismissed, Date.now())
+            installedCard(this.context.globalState.get<{ version: string; at: number }>(PENDING), current, dismissed, Date.now()) ??
+            rateCard(this.context.globalState.get<RateState>(RATE), current)
         );
+    }
+
+    private rateState(): RateState {
+        return this.context.globalState.get<RateState>(RATE) ?? { good: 0, asks: 0 };
+    }
+
+    /** A task that went well (or a thumbs up, which counts as enough at once), for the rating card. */
+    private noteGoodTask(atLeast = 0): void {
+        const state = this.rateState();
+        if (state.done) {
+            return;
+        }
+        void this.context.globalState.update(RATE, { ...state, good: Math.max(state.good + 1, atLeast) } satisfies RateState).then(() => this.postUpdate());
     }
 
     private postUpdate(): void {
@@ -1264,6 +1520,91 @@ export class Controller implements vscode.Disposable {
         return [...tools, ...(this.mcp.known.some((server) => !server.problem) ? ['use_mcp'] : []), ...(this.skills.length ? ['use_skill'] : [])];
     }
 
+    /**
+     * After a task ends: when every key was out (limits that end by themselves), it picks up again by itself 15 seconds
+     * after the first key is free, with the time shown in the chat; and a task the user let carry on by itself that
+     * paused at its token limit while making progress goes on once more. A person who stepped away came back to a
+     * task that had stopped an hour earlier for limits that had long since reset.
+     */
+    private pickUpLater(message: ToWebview): void {
+        if (message.type === 'error' && message.turnId) {
+            this.lastError = { turnId: message.turnId, details: message.details ?? message.message };
+            return;
+        }
+        if (message.type !== 'turnEnd' || !vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('autoResume', true)) {
+            return;
+        }
+        const turnId = message.turnId;
+        if (message.reason === 'error' && this.lastError?.turnId === turnId && isLimitFailure(this.lastError.details) && this.selfResumes.limits < MAX_LIMIT_RESUMES) {
+            void this.nextKeyReady().then((ready) => {
+                if (ready && !this.session.running && !this.resume) {
+                    this.selfResumes.limits++;
+                    this.scheduleResume(turnId, ready.at + AFTER_RESET_MS, ready.why);
+                }
+            });
+        } else if (message.reason === 'budget') {
+            // Asked once, it finishes by itself while it makes progress; a part that went round in circles stops and says so.
+            const next = afterTokenLimit({ worked: message.worked, files: message.files.length }, this.selfResumes.budget);
+            if (next.resume) {
+                this.selfResumes.budget++;
+                this.scheduleResume(turnId, Date.now() + CONTINUE_SOON_MS, next.why);
+            } else {
+                this.post({ type: 'notice', turnId, level: 'info', message: next.note });
+            }
+        }
+    }
+
+    /** When a key should answer again: the earliest end of a daily limit or a cooldown, and whose. */
+    private async nextKeyReady(now = Date.now()): Promise<{ at: number; why: string } | undefined> {
+        const keys = (await this.routableKeys()).filter((key) => key.provider !== TRIAL_PROVIDER);
+        const waits = keys.map((key) => ({ key, until: Math.max(this.usage.exhaustedUntil(key.id) ?? 0, this.usage.cooldownUntil(key.id) ?? 0) }));
+        if (!waits.length) {
+            return undefined;
+        }
+        const first = waits.reduce((a, b) => (b.until < a.until ? b : a));
+        if (first.until <= now) {
+            // None is held back: they were busy, not spent. Try again in a couple of minutes.
+            return { at: now + 2 * 60_000, why: 'your keys were busy; they should be free again by then' };
+        }
+        return { at: Math.min(first.until, now + 24 * 3_600_000), why: `${providerLabel(first.key.provider)} · ${first.key.label} is free again` };
+    }
+
+    private scheduleResume(turnId: string, at: number, why: string): void {
+        this.cancelResume(false);
+        const chat = this.chatId;
+        const timer = setTimeout(() => {
+            if (this.resume?.timer === timer && this.chatId === chat) {
+                this.fireResume();
+            }
+        }, Math.max(1_000, at - Date.now()));
+        this.resume = { turnId, at, timer };
+        this.post({ type: 'resumeAt', turnId, at, why });
+    }
+
+    /** The task sends its own Continue, as the user's button would. */
+    private fireResume(): void {
+        if (!this.resume || this.session.running) {
+            return;
+        }
+        clearTimeout(this.resume.timer);
+        this.resume = undefined;
+        this.resuming = true;
+        void this.send(CONTINUE_PROMPT, [], false).finally(() => {
+            this.resuming = false;
+        });
+    }
+
+    private cancelResume(tell: boolean): void {
+        if (!this.resume) {
+            return;
+        }
+        clearTimeout(this.resume.timer);
+        if (tell) {
+            this.post({ type: 'resumeCancelled', turnId: this.resume.turnId });
+        }
+        this.resume = undefined;
+    }
+
     private notifyWhenAway(): boolean {
         return vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('notifyWhenAway', true);
     }
@@ -1278,11 +1619,17 @@ export class Controller implements vscode.Disposable {
             return;
         }
         if (message.type === 'approval') {
-            const { id, label } = message.approval;
+            const { id, label, dangerous } = message.approval;
             notifySystem('FreeAgentCoder is waiting for your OK', label);
-            void vscode.window.showWarningMessage(`FreeAgentCoder is waiting for your OK: ${label}`, 'Allow', 'Deny').then((choice) => {
+            // From another window, one answer can cover the rest of the task's routine steps too (never a risky one).
+            const choices = dangerous ? ['Allow', 'Deny'] : ['Allow', ALLOW_REST, 'Deny'];
+            void vscode.window.showWarningMessage(`FreeAgentCoder is waiting for your OK: ${label}`, ...choices).then((choice) => {
+                if (choice === ALLOW_REST) {
+                    this.carryOn = true;
+                    this.session.setOnItsOwn(true);
+                }
                 if (choice) {
-                    this.session.resolveApproval(id, choice === 'Allow' ? { allow: true } : { allow: false, feedback: 'The user said no.' });
+                    this.session.resolveApproval(id, choice === 'Deny' ? { allow: false, feedback: 'The user said no.' } : { allow: true });
                 }
             });
             return;
@@ -1320,9 +1667,11 @@ export class Controller implements vscode.Disposable {
         const entries = await readdir(cwd, { withFileTypes: true }).catch(() => []);
         const names = new Set(entries.map((e) => e.name));
         let scripts: string[] = [];
+        let dependencies: string[] | undefined;
         try {
-            const pkg = JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
+            const pkg = JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf8')) as PackageNames;
             scripts = Object.keys(pkg.scripts ?? {});
+            dependencies = dependencyNames(pkg);
         } catch {
             // No package.json: no scripts.
         }
@@ -1341,12 +1690,13 @@ export class Controller implements vscode.Disposable {
         for (const entry of entries.filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules').slice(0, 30)) {
             try {
                 const dir = path.join(cwd, entry.name);
-                const pkg = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
+                const pkg = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8')) as PackageNames;
                 const inside = new Set(await readdir(dir).catch(() => [] as string[]));
                 subprojects.push({
                     dir: entry.name,
                     packageManager: inside.has('pnpm-lock.yaml') ? 'pnpm' : inside.has('yarn.lock') ? 'yarn' : inside.has('bun.lockb') || inside.has('bun.lock') ? 'bun' : 'npm',
                     scripts: Object.keys(pkg.scripts ?? {}),
+                    dependencies: dependencyNames(pkg),
                 });
             } catch {
                 // No package.json in this folder.
@@ -1354,6 +1704,7 @@ export class Controller implements vscode.Disposable {
         }
         return {
             subprojects,
+            dependencies,
             serving: this.session.servingAddress(),
             name: path.basename(cwd),
             devPort: scripts.includes('dev') ? expectedPort('npm run dev', cwd) : scripts.includes('start') ? expectedPort('npm run start', cwd) : undefined,
@@ -1374,7 +1725,8 @@ export class Controller implements vscode.Disposable {
             if (format && chatTurns(this.transcript)) {
                 context.chatExport = { file: await this.exportChat(cwd, format), turns: chatTurns(this.transcript) };
             }
-            if (asksWhatIsRunning(prompt)) {
+            // "link?" too: when this chat did not start the app (or its address came late), the computer knows it.
+            if (asksWhatIsRunning(prompt) || asksForTheLink(prompt)) {
                 context.running = await this.serverList();
                 void this.refreshServers(true);
             }
@@ -1397,7 +1749,7 @@ export class Controller implements vscode.Disposable {
     }
 
     private chatTitle(): string {
-        const first = this.transcript.find((m) => m.type === 'turnStart');
+        const first = this.transcript.find((m) => m.type === 'turnStart' && !m.quiet);
         return first?.type === 'turnStart' ? first.prompt.replace(/\s+/g, ' ').slice(0, 80) : 'FreeAgentCoder chat';
     }
 
@@ -1411,13 +1763,13 @@ export class Controller implements vscode.Disposable {
     }
 
     /** Runs a chore through the agent loop with Fyx as the "model": the same cards, permissions and Stop, and no tokens. */
-    private async runFyx(cwd: string, prompt: string, plan: FyxPlan): Promise<void> {
+    private async runFyx(cwd: string, prompt: string, plan: FyxPlan, shown = prompt): Promise<void> {
         const typical = this.typicalTaskTokens();
         const savedNote = `**Fyx** did this on your machine without an AI model: 0 tokens, about ${compactNumber(typical.tokens)} saved compared with ${typical.basis}.`;
         this.router.replaceChain([{ provider: new FyxProvider(plan, savedNote), model: FYX_MODEL, contextWindow: 1_000_000, label: 'Fyx' }]);
         this.fyxTurn = { kind: plan.kind, saved: typical.tokens, prompt, learned: plan.kind === 'learned' };
         this.introduceFyx();
-        await this.session.run(cwd, prompt, {
+        await this.session.run(cwd, shown, {
             tier: 'fast',
             tierReason: 'Fyx: an everyday task, done on your machine with no AI model',
             pinned: false,
@@ -1761,6 +2113,9 @@ export class Controller implements vscode.Disposable {
         const error = result.error;
         const detail = error ? `${error.kind.replace(/_/g, ' ')}: ${error.message.replace(/^\w+:\s*/, '').slice(0, 200)}` : undefined;
         this.usage.recordCall(key.id, result.model, { ok: result.ok, latencyMs: result.latencyMs, error: detail });
+        if (result.ok) {
+            this.usage.recordSpeed(key.provider, { ms: result.latencyMs, inputTokens: result.usage?.inputTokens ?? 0 });
+        }
         if (!error || !detail) {
             return;
         }
@@ -1802,18 +2157,23 @@ export class Controller implements vscode.Disposable {
         }
     }
 
-    /** Says so once per task when a key runs out of daily quota, so the user can add one before the rest do too. */
+    /**
+     * Says so once per task when a key runs out of daily quota, calmly and as it is: the other keys carry on, then the
+     * free trial as a backup, and the key comes back by itself when its limit resets. It used to say the task pauses,
+     * while the trial was right there behind the keys.
+     */
     private warnDailyLimit(key: RoutableKey): void {
         const turnId = this.session.turnId;
         if (!turnId || this.dailyWarned.has(key.id)) {
             return;
         }
         this.dailyWarned.add(key.id);
+        const backup = vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('freeTrial', true) && !this.usage.invalidReason(TRIAL_PROVIDER);
         this.post({
             type: 'notice',
             turnId,
-            level: 'warn',
-            message: `${providerLabel(key.provider)} · ${key.label} has used today's limit, so your other keys are taking over. If they run out too, the task pauses: adding a key from another provider now keeps it going.`,
+            level: 'info',
+            message: `${providerLabel(key.provider)} · ${key.label} is out of today's free requests, so your other keys carry on${backup ? ', then the free trial if they run out too' : ''}. It comes back by itself when its limit resets.`,
         });
     }
 
@@ -1915,19 +2275,32 @@ export class Controller implements vscode.Disposable {
         });
         this.turnRequests = 0;
         this.dailyWarned.clear();
-        this.telemetry.taskFinished(
-            end.reason === 'completed' ? 'done' : end.reason === 'aborted' ? 'stopped' : 'failed',
-            end.reason === 'max_steps' ? 'max-steps' : end.reason === 'budget' ? 'token-limit' : (this.lastFailure ?? 'unknown'),
-            this.lastSpecialist,
-            {
-                // A correction means the previous answer was not right: counted against accuracy.
-                corrected: !!watched.correction,
-                changedCode: watched.edits > 0,
-                verified: !!watched.okAfterEdit,
-                requests: turnRequests,
-                tokens: end.tokens,
-            },
-        );
+        const shape = {
+            // A correction means the previous answer was not right: counted against accuracy.
+            corrected: !!watched.correction,
+            changedCode: watched.edits > 0,
+            verified: !!watched.okAfterEdit,
+            requests: turnRequests,
+            tokens: end.tokens,
+        };
+        const whole = joinParts(this.pausedPart?.shape, shape);
+        if (end.reason === 'budget') {
+            // Paused at its token limit: counted with the part that carries it on. Each pause was a failed task, so one
+            // finished in three parts counted as two failures and one success, and token-limit led the reasons to stop.
+            this.pausedPart = { specialist: this.lastSpecialist, shape: whole };
+        } else {
+            this.pausedPart = undefined;
+            // A finished task that changed files is one that helped: counted for the rating card.
+            if (end.reason === 'completed' && whole.changedCode && !whole.corrected) {
+                this.noteGoodTask();
+            }
+            this.telemetry.taskFinished(
+                end.reason === 'completed' ? 'done' : end.reason === 'aborted' ? 'stopped' : 'failed',
+                end.reason === 'max_steps' ? 'max-steps' : (this.lastFailure ?? 'unknown'),
+                this.lastSpecialist,
+                whole,
+            );
+        }
         this.lastFailure = undefined;
         void vscode.commands.executeCommand('setContext', 'freeagentcoder.hasRunTask', true);
         const candidate = this.learning;
@@ -1946,7 +2319,8 @@ export class Controller implements vscode.Disposable {
     }
 
     private async saveChat(): Promise<void> {
-        const first = this.transcript.find((m) => m.type === 'turnStart');
+        // Kept, and named, from its first real request: a chat of only "hi" is not, and "hi" never names one.
+        const first = this.transcript.find((m) => m.type === 'turnStart' && !m.quiet);
         if (this.historyMode !== 'on' || !first || first.type !== 'turnStart') {
             return;
         }
@@ -1958,7 +2332,7 @@ export class Controller implements vscode.Disposable {
                 workspace: vscode.workspace.workspaceFolders?.[0]?.name,
                 createdAt: this.chatCreatedAt,
                 updatedAt: Date.now(),
-                turns: this.transcript.filter((m) => m.type === 'turnStart').length,
+                turns: this.transcript.filter((m) => m.type === 'turnStart' && !m.quiet).length,
                 messages,
                 todos,
                 transcript: this.transcript,
@@ -1978,6 +2352,9 @@ export class Controller implements vscode.Disposable {
             this.sink?.post({ type: 'focusInput' });
             return;
         }
+        // Another chat: what this one was going to do by itself stops here.
+        this.cancelResume(false);
+        this.carryOn = false;
         const record = await this.history.load(id);
         if (!record) {
             this.toast("That chat couldn't be found. It may have been deleted.", 'error');
@@ -2390,10 +2767,18 @@ export class Controller implements vscode.Disposable {
             !project.empty &&
             usable.length > 0 &&
             (project.tests || ['build', 'test', 'lint', 'typecheck'].some((s) => project.scripts.includes(s)) || ['python', 'flutter', 'dotnet'].includes(project.stack ?? ''));
+        const line = root && project && !project.empty ? await projectLine(root).catch(() => undefined) : undefined;
+        const items = welcomeSuggestions({ project, habits, now, fyx: this.fyxEnabled(), canTest, workspace: root });
+        // The last few chats, this project's first; the one offered as "Pick up" is not listed twice.
+        const pickUp = items.find((item) => item.action === 'openChat')?.chatId;
+        const here = root ? path.basename(root) : undefined;
+        const chats = (await this.history.list().catch(() => [])).filter((chat) => chat.id !== this.chatId && chat.id !== pickUp && chat.turns > 0);
         const settings: SettingsView = {
             welcome: {
                 heading: welcomeHeading(project, habits, root),
-                items: welcomeSuggestions({ project, habits, now, fyx: this.fyxEnabled(), canTest, workspace: root }),
+                items,
+                project: line,
+                recent: [...chats.filter((chat) => chat.workspace === here), ...chats.filter((chat) => chat.workspace !== here)].slice(0, 3),
             },
             mode: this.mode,
             model: this.model,
@@ -2654,6 +3039,9 @@ export class Controller implements vscode.Disposable {
         if (!this.release && (message.type === 'approval' || message.type === 'turnEnd')) {
             this.callWhenAway(message);
         }
+        if (!this.release && (message.type === 'error' || message.type === 'turnEnd')) {
+            this.pickUpLater(message);
+        }
         if (message.type === 'approval' && !this.release) {
             this.waiting.text = '$(bell-dot) FreeAgentCoder is waiting for your OK';
             this.waiting.tooltip = `${message.approval.label}\n${message.approval.reason ?? ''}\nClick to answer it in the chat.`;
@@ -2663,7 +3051,7 @@ export class Controller implements vscode.Disposable {
         } else if (message.type === 'approvalResolved' || message.type === 'turnEnd') {
             this.waiting.hide();
         }
-        if (message.type === 'turnEnd') {
+        if (message.type === 'turnEnd' && !message.quiet) {
             // A task may have started a server or stopped one.
             setTimeout(() => void this.refreshServers(), 1_500);
         }
@@ -2677,7 +3065,8 @@ export class Controller implements vscode.Disposable {
             this.remember(message);
         }
         this.sink?.post(message);
-        if (message.type === 'turnEnd') {
+        // A reply given here is no task: no habits, outcomes, timings or learning from it.
+        if (message.type === 'turnEnd' && !message.quiet) {
             if (message.preview?.auto && vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('openPreview', true)) {
                 void this.openPreview(message.preview.kind, message.preview.target, true);
             }

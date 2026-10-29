@@ -19,7 +19,7 @@ import {
     type SearchHit,
     type Todo,
 } from '@agentic/core';
-import { createLocalAgent, loadConfig, type AgenticConfig, type LocalAgent } from '@agentic/core/node';
+import { createLocalAgent, loadConfig, webFetchTool, type AgenticConfig, type LocalAgent } from '@agentic/core/node';
 import { compactNumber, errorMessage } from '../shared/format';
 import type { ApprovalView, AttachmentView, ChangedFile, PermissionMode, PreviewView, Tier, ToolDisplayView, ToWebview, TurnEndReason } from '../shared/protocol';
 import type { DiffDocuments } from './diffDocuments';
@@ -28,13 +28,14 @@ import { editorInstructions } from './instructions';
 import { completionReview, gateResults } from './gates';
 import type { GateResult, Playbook } from './playbooks';
 import type { ProjectCheck } from './projectChecks';
-import { checkPageTool, pageFeedback, pageProblem, type PagePreviews } from '../preview/pages';
+import { checkPageTool, pageCheckKey, pageFeedback, pageProblem, type PagePreviews } from '../preview/pages';
 import { factFeedback, inventedFacts, isPersonalSite, siteSources, usersWords } from './facts';
 import { projectSnapshot } from './projectSnapshot';
 import { explainError, isContextTooLarge, recoveryFor } from './recovery';
 import { codeChanged, verificationReview, type SequencedRun } from './testing';
 import { addressesIn, appAddress, appErrors, httpProbe, runProof, stillStarting, type Verdict } from './runProof';
 import { isBlank } from '../preview/pages';
+import { readInBrowser } from '../preview/checkPage';
 import { removeCookieJars } from './cookieJars';
 import type { McpHub } from '../mcp/hub';
 import { mcpTool } from '../mcp/tool';
@@ -58,6 +59,11 @@ export interface TurnPlan {
     /** The user pinned a specific model, so no tier was chosen. */
     pinned: boolean;
     notes: string[];
+    /**
+     * Carrying on by itself: 'ask' offers it (a long task), 'on' starts with it (the user said yes for this task, or
+     * for every long task).
+     */
+    onItsOwn?: 'ask' | 'on';
     /** What the agent receives: the request, plus the task brief, lessons and relevant files when they apply. */
     agentPrompt: string;
     playbooks: Playbook[];
@@ -109,6 +115,8 @@ interface TouchedFile {
     before: string;
     after: string;
     diffId: string;
+    /** Moved to the trash by a plain delete: Undo brings it back. */
+    deleted?: boolean;
 }
 
 interface ActiveTurn {
@@ -127,6 +135,8 @@ interface ActiveTurn {
     release: boolean;
     stopRequested: boolean;
     deep: boolean;
+    /** The user let the task carry on by itself: routine approvals are given without asking. */
+    onItsOwn?: boolean;
     checks: ProjectCheck[];
     /** Order of edits and command runs, so a check can be matched to the edit before it. */
     seq: number;
@@ -135,6 +145,8 @@ interface ActiveTurn {
     pageCheckSeq?: number;
     /** Whether that check found the page working (no errors, not blank). */
     pageCheckClean?: boolean;
+    /** Each page check the agent made (page and script), at the `seq` it ran at and whether it came back clean. */
+    pageChecks: Map<string, { seq: number; ok: boolean; times: number }>;
     /** Content that does not fit has been sent back once already. */
     layoutRaised?: boolean;
     /** What the user said and attached, without what the editor added: what a personal site's facts must come from. */
@@ -156,7 +168,7 @@ interface ActiveTurn {
 interface RunEvidence {
     url: string;
     opens: true | string;
-    drawn: 'yes' | 'errors' | 'unconfirmed' | 'no-browser';
+    drawn: 'yes' | 'errors' | 'unconfirmed' | 'unchecked';
     detail?: string;
     seq: number;
 }
@@ -179,8 +191,8 @@ function evidenceGates(evidence: RunEvidence | undefined): GateResult[] {
                 ? 'Page drawn in a hidden browser, no errors'
                 : evidence.drawn === 'errors'
                   ? `Page drawn: ${evidence.detail ?? 'the browser reported errors'}`
-                  : evidence.drawn === 'no-browser'
-                    ? 'Page drawn: not checked (no Chrome or Edge found)'
+                  : evidence.drawn === 'unchecked'
+                    ? 'Page drawn: not checked in a browser; open the link to look'
                     : 'Page drawn: not confirmed (a debug server can wait for a debugger); open the link to look',
         command: 'Checked by FreeAgentCoder',
         required: false,
@@ -244,6 +256,23 @@ export class AgentSession implements vscode.Disposable {
 
     get turnId(): string | undefined {
         return this.turn?.id;
+    }
+
+    /** Whether the running task carries on by itself, giving routine approvals without asking. */
+    get onItsOwn(): boolean {
+        return !!this.turn?.onItsOwn;
+    }
+
+    /**
+     * Lets the running task carry on by itself, or stops it doing so. It then allows the routine steps it would have
+     * asked about; anything risky (a dangerous command, a file outside the project) still waits for the user.
+     */
+    setOnItsOwn(on: boolean): void {
+        if (!this.turn) {
+            return;
+        }
+        this.turn.onItsOwn = on;
+        this.options.post({ type: 'autonomy', turnId: this.turn.id, on });
     }
 
     /** Whether this chat already has earlier work the user could be correcting. */
@@ -421,6 +450,7 @@ export class AgentSession implements vscode.Disposable {
             checks: plan.checks ?? [],
             seq: 0,
             lastEditSeq: 0,
+            pageChecks: new Map(),
         };
         this.turn = turn;
         this.lastTier = plan.tier;
@@ -445,6 +475,11 @@ export class AgentSession implements vscode.Disposable {
         }
         for (const note of plan.notes) {
             this.options.post({ type: 'notice', turnId: turn.id, message: note, level: 'info' });
+        }
+        if (plan.onItsOwn === 'on') {
+            this.setOnItsOwn(true);
+        } else if (plan.onItsOwn === 'ask') {
+            this.options.post({ type: 'autonomyOffer', turnId: turn.id });
         }
 
         let reason: TurnEndReason = 'error';
@@ -503,7 +538,7 @@ export class AgentSession implements vscode.Disposable {
                         type: 'notice',
                         turnId: turn.id,
                         level: 'warn',
-                        message: `Paused after ${compactNumber(agent.usage.inputTokens + agent.usage.outputTokens - turn.tokensAtStart)} tokens to check with you. Nothing is lost. Press Continue to carry on, or say what to do differently. (A task still making progress runs on to twice the limit before pausing; the limit is freeagentcoder.taskTokenLimit.)`,
+                        message: `Paused after ${compactNumber(agent.usage.inputTokens + agent.usage.outputTokens - turn.tokensAtStart)} tokens. Nothing is lost.`,
                     });
                 }
                 if (reason !== 'error' || outcome.error === undefined) {
@@ -619,6 +654,10 @@ export class AgentSession implements vscode.Disposable {
         }
         const files: ChangedFile[] = [];
         for (const [path, file] of turn.files) {
+            if (file.deleted) {
+                files.push({ path, created: false, deleted: true, added: 0, removed: 0, diffId: file.diffId });
+                continue;
+            }
             const diff = lineDiff(file.before, file.after, 0);
             const added = diff.filter((l) => l.kind === 'add').length;
             const removed = diff.filter((l) => l.kind === 'del').length;
@@ -637,10 +676,10 @@ export class AgentSession implements vscode.Disposable {
             const app = this.runningApps().find((a) => a.address);
             const starting = !!app?.starting && !app.errors.length;
             if (starting) {
-                turn.evidence = { url: app!.address!, opens: 'still starting', drawn: 'no-browser', seq: turn.lastEditSeq };
+                turn.evidence = { url: app!.address!, opens: 'still starting', drawn: 'unchecked', seq: turn.lastEditSeq };
             } else if (app?.address && (!turn.evidence || turn.evidence.url !== app.address || turn.evidence.opens !== true)) {
                 const opens = await httpProbe(app.address);
-                turn.evidence = { url: app.address, opens, drawn: app.errors.length ? 'errors' : 'no-browser', detail: app.errors[0], seq: turn.lastEditSeq };
+                turn.evidence = { url: app.address, opens, drawn: app.errors.length ? 'errors' : 'unchecked', detail: app.errors[0], seq: turn.lastEditSeq };
             }
             gates.push(...evidenceGates(turn.evidence));
             if (starting && reason !== 'aborted' && reason !== 'error') {
@@ -736,7 +775,7 @@ export class AgentSession implements vscode.Disposable {
             // Did it do the work, or only talk about it? Changed files, a check that passed, or a server it started.
             worked: files.length > 0 || !!gates?.some((g) => g.status === 'passed') || turn.runs.some((r) => r.background),
             // A task that should have built something and did nothing at all: the end card says so instead of "Done".
-            ...(reason === 'completed' && expectsWork(turn) && !didWork(turn) ? { idle: true } : {}),
+            ...(reason === 'completed' && expectsWork(turn) && !this.workDone(turn) ? { idle: true } : {}),
             ...(turn.rate && reason !== 'aborted' ? { rate: true } : {}),
         });
         this.options.post({ type: 'usage', ...this.usageInfo() });
@@ -930,6 +969,9 @@ export class AgentSession implements vscode.Disposable {
             // Only a clean load counts as checked: after a failed one, the review at the end loads the page again.
             if (ok) {turn.pageCheckSeq = turn.lastEditSeq;}
             turn.pageCheckClean = ok;
+            const key = pageCheckKey(event.call.args as { path?: string; url?: string; script?: string });
+            const seen = turn.pageChecks.get(key);
+            turn.pageChecks.set(key, { seq: turn.seq, ok, times: seen?.seq === turn.seq ? seen.times + 1 : 1 });
         }
         if (ok && event.call.name === 'create_project' && turn) {
             // The project was made and its build passed: that is work done, like a command that ran.
@@ -938,6 +980,13 @@ export class AgentSession implements vscode.Disposable {
         if (ok && event.call.name === 'make_deck' && turn) {
             // A deck built from its outline is the build: it counts like running a build script.
             turn.runs.push({ command: 'make_deck', exitCode: 0, background: false, seq: ++turn.seq });
+        }
+        // Files a delete moved to the trash are changes of this task: listed, and brought back by Undo.
+        for (const path of (ok && event.result.deleted) || []) {
+            if (turn) {
+                turn.files.set(path, { created: false, before: '', after: '', diffId: `${turn.id}-${turn.files.size + 1}`, deleted: true });
+                turn.lastEditSeq = ++turn.seq;
+            }
         }
         if (raw?.type === 'command' && event.call.name === 'run_command' && turn) {
             turn.runs.push({ command: raw.command, exitCode: raw.exitCode, background: !!raw.background, seq: ++turn.seq });
@@ -1012,7 +1061,7 @@ export class AgentSession implements vscode.Disposable {
             return undefined;
         }
         // Asked to build, change or run something, and nothing was done: not finished, whatever the reply says.
-        if (expectsWork(turn) && !didWork(turn) && !message.content.trim().endsWith('?')) {
+        if (expectsWork(turn) && !this.workDone(turn) && !message.content.trim().endsWith('?')) {
             return {
                 feedback:
                     'Nothing has been done yet: no file was written and no command ran in this task. The user asked you to do it, not to be told how. Start now with the tools (run_command to create or install, write_file for each file) and keep going until it is built and checked. Do not write the plan again and do not ask the user to do any step.',
@@ -1187,7 +1236,7 @@ export class AgentSession implements vscode.Disposable {
             return undefined;
         }
         const opens = await httpProbe(url);
-        const evidence: RunEvidence = { url, opens, drawn: 'no-browser', seq: turn.lastEditSeq };
+        const evidence: RunEvidence = { url, opens, drawn: 'unchecked', seq: turn.lastEditSeq };
         turn.evidence = evidence;
         if (opens !== true) {
             return undefined;
@@ -1271,6 +1320,24 @@ export class AgentSession implements vscode.Disposable {
         }, 3_000);
     }
 
+    /**
+     * The task did what it was asked: something was done, or, for running the project, the app is being served now.
+     * "link?" while Fyx's dev server ran was sent back twice as "Nothing was built" and ended "Not finished".
+     */
+    private workDone(turn: ActiveTurn): boolean {
+        return didWork(turn) || (turn.playbooks.some((p) => p.id === 'run') && !!this.servingAddress());
+    }
+
+    /**
+     * Whether a page check would only repeat one already made: the same page and script, with no file edited and no
+     * command run since, after a clean load (a failed one may be tried twice more: the app may still be starting).
+     */
+    private repeatedCheck(key: string): boolean {
+        const turn = this.turn;
+        const seen = turn?.pageChecks.get(key);
+        return !!turn && !!seen && seen.seq === turn.seq && (seen.ok || seen.times >= 3);
+    }
+
     private readonly approve = (request: ApprovalRequest): Promise<ApprovalDecision> => {
         const turnId = this.turn?.id;
         if (!turnId) {
@@ -1291,6 +1358,11 @@ export class AgentSession implements vscode.Disposable {
             dangerous: !!(request.command && dangerousReason(request.command)),
             preview: request.preview ? this.displayView(request.preview) : undefined,
         };
+        // Carrying on alone: a routine step is allowed at once, and shown, so the user sees everything it did.
+        if (this.turn?.onItsOwn && !approval.dangerous && !approval.outsideProject) {
+            this.options.post({ type: 'autoApproved', turnId, label: request.label });
+            return Promise.resolve({ allow: true });
+        }
         return new Promise((resolve) => {
             this.approvals.set(id, (decision) => {
                 this.approvals.delete(id);
@@ -1333,9 +1405,10 @@ export class AgentSession implements vscode.Disposable {
                 })(),
                 maxSteps: MAX_STEPS,
                 extraTools: [
-                    checkPageTool(this.options.previews),
+                    checkPageTool(this.options.previews, (key) => this.repeatedCheck(key)),
                     getProblemsTool(),
                     documentCheckTool(this.options.reviewDocument),
+                    webFetchTool(readInBrowser),
                     makeDeckTool(this.options.reviewDocument),
                     ...(this.options.mcp ? [mcpTool(this.options.mcp)] : []),
                     skillTool(() => this.options.skills?.() ?? []),

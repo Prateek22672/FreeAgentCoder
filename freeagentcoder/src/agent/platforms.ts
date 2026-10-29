@@ -17,6 +17,9 @@ interface Platform {
     notes: string[];
 }
 
+/** A request to put the project online. */
+const DEPLOYING = /\b(?:deploy\w*|host\w*|publish\w*|go\s+live|live\s+(?:link|url|site)|put\s+(?:it\s+)?online|(?:make|put|take|get)\s+(?:it|this|the\s+\w+)\s+(?:live|online)|production)\b/i;
+
 const LOGIN_RULE = 'Only the user can log in: when the check says you are not logged in, stop and ask them to run the login command once in the terminal (it opens the browser), then carry on. Never ask for a password or a token in the chat, and never invent one.';
 
 export const PLATFORMS: Platform[] = [
@@ -143,10 +146,21 @@ export const PLATFORMS: Platform[] = [
 export function platformsFor(prompt: string, rootFiles: ReadonlySet<string> = new Set()): Platform[] {
     const named = PLATFORMS.filter((p) => p.request.test(prompt));
     // A project already set up for a host gets that host's notes when it is deployed or changed for it.
-    const deploying = /\b(?:deploy\w*|host\w*|publish\w*|go\s+live|live\s+(?:link|url|site)|put\s+(?:it\s+)?online|production)\b/i.test(prompt);
+    const deploying = DEPLOYING.test(prompt);
     const present = deploying ? PLATFORMS.filter((p) => !named.includes(p) && p.files?.some((file) => rootFiles.has(file))) : [];
+    // "Put it online" with no host named, in a project set up for none: the host that suits it, so the agent does not
+    // try four in turn. A site, plain or built, goes to Vercel: one command after one sign-in. An app with its own
+    // server and database goes to Render from GitHub, its database to Atlas.
+    if (deploying && !named.length && !present.length) {
+        const names = [...rootFiles];
+        const server = names.some((n) => /(?:^|\/)server$/.test(n)) && names.some((n) => /(?:^|\/)client$/.test(n));
+        return (server ? ['render', 'github', 'atlas'] : ['vercel']).map((id) => PLATFORMS.find((p) => p.id === id)).filter((p): p is Platform => !!p);
+    }
     return [...named, ...present].slice(0, 3);
 }
+
+/** Once it is live: the address checked and handed over, not just printed by a command. */
+const LIVE_RULE = 'Once it is live: fetch_url the address to confirm it answers (a new deployment can take a minute), check_page it, then give the user the link as the first line of your reply, in plain words ("It is online: …").';
 
 /** The notes for the agent, or undefined when no platform is involved. */
 export function platformBlock(prompt: string, rootFiles?: ReadonlySet<string>): { block: string; names: string[] } | undefined {
@@ -154,7 +168,8 @@ export function platformBlock(prompt: string, rootFiles?: ReadonlySet<string>): 
     if (!platforms.length) {
         return undefined;
     }
-    const lines = ['<platform-notes source="FreeAgentCoder">', 'How to work with the platforms this task uses. Follow them; the user did not type them.', LOGIN_RULE];
+    const deploying = DEPLOYING.test(prompt);
+    const lines = ['<platform-notes source="FreeAgentCoder">', 'How to work with the platforms this task uses. Follow them; the user did not type them.', LOGIN_RULE, ...(deploying ? [LIVE_RULE] : [])];
     for (const platform of platforms) {
         lines.push('', `${platform.name}:`, ...platform.notes.map((note) => `- ${note}`));
     }

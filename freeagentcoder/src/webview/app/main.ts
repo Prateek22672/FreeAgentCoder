@@ -1,6 +1,6 @@
 import './styles.css';
 import { mentionAtCaret } from '../../agent/mentions';
-import { compactNumber } from '../../shared/format';
+import { compactNumber, formatAgo } from '../../shared/format';
 import { PICKER_ACCEPT } from '../../shared/formats';
 import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, SettingsView, ToWebview, UpdateView } from '../../shared/protocol';
 import type { WelcomeSuggestion } from '../../welcome/suggest';
@@ -8,13 +8,17 @@ import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
 import { bonusClaimed, openWelcome } from './welcome';
 import { button, fill, h, iconButton, send } from './dom';
 import { icon, type IconName } from './icons';
+import { PlanBar } from './plan';
+import { PromptRail } from './promptRail';
 import { freeKeysCard, SettingsPanel, setupGuide } from './settings';
+import { filterCommands, SLASH_COMMANDS, slashAt, type SlashCommand, type SlashId } from './slashCommands';
 import { Transcript } from './transcript';
+import { workingMark } from './working';
 
 const MODES: Record<PermissionMode, { label: string; icon: IconName; description: string }> = {
     ask: { label: 'Manual', icon: 'shield', description: 'Ask before edits, commands and web requests' },
     'auto-edit': { label: 'Auto-edit', icon: 'pencil', description: 'Edit files freely; ask before commands' },
-    auto: { label: 'Auto', icon: 'bolt', description: 'Edit and run commands; ask only for risky ones' },
+    auto: { label: 'Full auto', icon: 'bolt', description: 'Edit and run commands; ask only for risky ones' },
 };
 
 const SUGGESTIONS = [
@@ -41,14 +45,19 @@ const MAX_ATTACHMENTS = 10;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const LONG_PASTE_CHARS = 4_000;
 const LONG_PASTE_LINES = 80;
-const PLACEHOLDER = 'Ask FreeAgentCoder to build, fix or explain… (@ to mention a file)';
+const PLACEHOLDER = 'Ask FreeAgentCoder to build, fix or explain… (@ for a file, / for commands)';
 
 const app = document.getElementById('app') as HTMLElement;
 
+// The tab already says FreeAgentCoder, so the header names the chat instead: "New chat", then its first request.
+const chatName = h('span', { class: 'chat-name-text', text: 'New chat' });
+const chatButton = h('button', { class: 'chat-name', attrs: { type: 'button' }, title: 'All chats' }, chatName, icon('chevronDown', 'caret'));
+chatButton.addEventListener('click', () => openSettings('history'));
 const header = h(
     'header',
     { class: 'app-header' },
-    h('div', { class: 'brand' }, icon('mark', 'brand-mark'), h('span', { text: 'FreeAgentCoder' })),
+    // The chat's name alone: the editor tab (or the activity bar) already shows the mark just above it.
+    h('div', { class: 'brand' }, chatButton),
     h(
         'div',
         { class: 'header-actions' },
@@ -119,6 +128,27 @@ function renderUpdate(notice: UpdateView | null): void {
         fill(updateBox);
         return;
     }
+    if (notice.kind === 'rate') {
+        fill(
+            updateBox,
+            h(
+                'div',
+                { class: 'update-head' },
+                icon('mark'),
+                h('span', { class: 'update-title', text: 'Is FreeAgentCoder helping you?' }),
+                iconButton('close', 'Not now', () => send({ type: 'updateAction', action: 'dismiss' })),
+            ),
+            h('p', { class: 'update-text', text: notice.text }),
+            h(
+                'div',
+                { class: 'update-actions' },
+                button('Rate it', 'primary small', () => send({ type: 'updateAction', action: 'rate' })),
+                button('Not now', 'secondary small', () => send({ type: 'updateAction', action: 'dismiss' })),
+            ),
+        );
+        updateBox.hidden = false;
+        return;
+    }
     const available = notice.kind === 'available';
     fill(
         updateBox,
@@ -140,6 +170,21 @@ function renderUpdate(notice: UpdateView | null): void {
     updateBox.hidden = false;
 }
 
+/** The open project in one quiet line: its name, git branch and what it is built with (four, then "+2"). */
+function projectHeader(project: { name: string; branch?: string; tech: string[] }): HTMLElement {
+    const shown = project.tech.slice(0, 4);
+    const more = project.tech.length - shown.length;
+    return h(
+        'div',
+        { class: 'project-line', title: [project.name, project.branch && `branch ${project.branch}`, project.tech.join(', ')].filter(Boolean).join(' · ') },
+        icon('folder'),
+        h('span', { class: 'project-name', text: project.name }),
+        project.branch ? h('span', { class: 'project-branch' }, icon('branch'), h('span', { text: project.branch })) : null,
+        ...shown.map((name) => h('span', { class: 'project-tech', text: name })),
+        more > 0 ? h('span', { class: 'project-tech more', text: `+${more}` }) : null,
+    );
+}
+
 /** On the home screen: the servers still running, so a person sees them before starting something new. */
 function runningCard(): HTMLElement | null {
     return servers.length
@@ -158,7 +203,9 @@ banner.addEventListener('click', () => openSettings(settings?.usableKeys ? 'usag
 const welcome = h('div', { class: 'welcome' });
 const list = h('div', { class: 'transcript' });
 const scroller = h('main', { class: 'scroller' }, welcome, list);
-const transcript = new Transcript(scroller, list, () => updateEmpty());
+const planBar = new PlanBar(scroller);
+const promptRail = new PromptRail(scroller, list);
+const transcript = new Transcript(scroller, list, () => updateEmpty(), (plan) => planBar.show(plan));
 
 const input = h('textarea', { class: 'composer-input', attrs: { rows: '1', placeholder: PLACEHOLDER } });
 const modeButton = h('button', { class: 'pill', attrs: { type: 'button' } });
@@ -166,7 +213,8 @@ const modelButton = h('button', { class: 'pill', attrs: { type: 'button' } });
 const sendButton = h('button', { class: 'send-btn', attrs: { type: 'button' } });
 const menu = h('div', { class: 'menu', hidden: true });
 const fileInput = h('input', { hidden: true, attrs: { type: 'file', multiple: '', accept: ACCEPT } });
-const attachButton = iconButton('paperclip', 'Attach screenshots, PDFs, Word, PowerPoint, Excel or text files. You can also paste or drop them.', () => fileInput.click());
+// "+" holds what can go with a message (files, a project file, a web page) and the way to every command.
+const addButton = iconButton('plus', 'Add files, a project file or a web page. Type / for every command.', () => openAddMenu());
 const attachRow = h('div', { class: 'attach-row', hidden: true });
 const composer = h(
     'div',
@@ -174,7 +222,7 @@ const composer = h(
     menu,
     attachRow,
     input,
-    h('div', { class: 'composer-bar' }, attachButton, modeButton, modelButton, h('span', { class: 'spacer' }), sendButton),
+    h('div', { class: 'composer-bar' }, addButton, modeButton, modelButton, h('span', { class: 'spacer' }), sendButton),
     fileInput,
 );
 /** The ring of colour that sweeps once around the box when a prompt is sent. */
@@ -197,7 +245,7 @@ const foot = h('div', { class: 'composer-foot' });
 const toast = h('div', { class: 'toast', hidden: true, attrs: { role: 'status' } });
 
 const settingsPanel = new SettingsPanel({ close: closeSettings, toast: showToast });
-app.append(h('div', { class: 'chat' }, header, updateBox, runningPanel, banner, scroller, h('div', { class: 'composer-wrap' }, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
+app.append(h('div', { class: 'chat' }, header, updateBox, runningPanel, banner, h('div', { class: 'chat-body' }, scroller, planBar.el, promptRail.el), h('div', { class: 'composer-wrap' }, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
 
 function openSettings(section?: SettingsSection): void {
     closeMenu();
@@ -232,14 +280,40 @@ function bonusChip(): HTMLElement | null {
     return h('div', { class: 'bonus-row' }, chip);
 }
 
+/**
+ * The mark on the home screen, in its three pieces: its brackets ease apart and fit back once when the panel opens,
+ * the movement the status line makes while a task works. Only the first time: the home screen is drawn again as
+ * settings arrive, and a mark that moved each time would fidget.
+ */
+let markShown = false;
+function welcomeMark(): HTMLElement {
+    const mark = workingMark();
+    mark.classList.add('welcome-mark');
+    if (markShown) {
+        mark.classList.add('still');
+    }
+    markShown = true;
+    return mark;
+}
+
 function renderWelcome(): void {
     const needsKey = settings !== undefined && settings.usableKeys === 0;
+    // A task left paused is a chat to go back to: it leads the recent chats, above what to start next.
+    const items = settings?.welcome?.items ?? [];
+    const paused = items.filter((item) => item.action === 'openChat' && item.chatId);
+    const ideas = items.filter((item) => !paused.includes(item));
     fill(
         welcome,
-        h('div', { class: 'welcome-mark' }, icon('mark')),
-        h('h1', { text: 'FreeAgentCoder' }),
-        h('p', { class: 'welcome-sub', text: 'Plans, writes, runs and verifies code in your project using free AI models.' }),
-        crocsLine(),
+        // The mark beside the name, one line: the way the brand is written, not a logo above a heading.
+        h('h1', { class: 'welcome-brand' }, welcomeMark(), h('span', { text: 'FreeAgentCoder' })),
+        h('p', { class: 'welcome-sub', text: 'Plans, writes, runs and checks your code, on free AI models.' }),
+        // The project and the promise about its chats, on one quiet line under the name.
+        h(
+            'div',
+            { class: 'welcome-meta' },
+            hasWorkspace && settings?.welcome?.project ? projectHeader(settings.welcome.project) : null,
+            crocsLine('CROCS Security keeps your chats on this computer.'),
+        ),
         bonusChip(),
         hasWorkspace ? runningCard() : null,
         !hasWorkspace
@@ -258,8 +332,9 @@ function renderWelcome(): void {
             : null,
         needsKey ? h('p', { class: 'welcome-note' }, icon('lock'), 'Keys stay on this device, encrypted in VS Code Secret Storage. ', crocsLink()) : null,
         needsKey ? freeKeysCard() : null,
-        hasWorkspace && settings?.welcome?.items.length
-            ? personalSuggestions(settings.welcome.heading, settings.welcome.items, needsKey)
+        hasWorkspace ? recentChats(paused, settings?.welcome?.recent ?? []) : null,
+        hasWorkspace && settings?.welcome && ideas.length
+            ? personalSuggestions(settings.welcome.heading, ideas, needsKey)
             : h(
                   'div',
                   { class: 'suggestions' },
@@ -276,14 +351,7 @@ function renderWelcome(): void {
                       return suggestion;
                   }),
               ),
-        settings && settings.usableKeys > 0
-            ? h(
-                  'div',
-                  { class: 'welcome-status' },
-                  h('span', { class: 'status-dot active' }),
-                  `${settings.usableKeys} key${settings.usableKeys === 1 ? '' : 's'} ready · ${settings.model === 'auto' ? 'Auto routing' : modelName(settings.model)}`,
-              )
-            : null,
+        // The keys and the model are said once, in the footer and on the model button, not again here.
     );
 }
 
@@ -326,6 +394,45 @@ function personalSuggestions(heading: string, items: WelcomeSuggestion[], needsK
     );
 }
 
+/**
+ * At the top of the home screen: a task left paused first, to pick up in one click, then the last few chats and the
+ * way to all of them. They sat below every suggestion, out of sight in a short panel.
+ */
+function recentChats(paused: WelcomeSuggestion[], chats: NonNullable<NonNullable<SettingsView['welcome']>['recent']>): HTMLElement | null {
+    if (!paused.length && !chats.length) {
+        return null;
+    }
+    const all = button('All chats', 'link-button', () => openSettings('history'));
+    return h(
+        'div',
+        { class: 'recent-chats' },
+        h('div', { class: 'recent-head' }, h('span', { text: 'Recent chats' }), all),
+        ...paused.map((item) => {
+            const title = item.label.replace(/^Pick up:\s*/i, '');
+            const row = h(
+                'button',
+                { class: 'recent-chat paused', attrs: { type: 'button' }, title: item.why || title },
+                icon('history'),
+                h('span', { class: 'recent-title', text: title }),
+                h('span', { class: 'recent-pick', text: 'Pick up' }),
+            );
+            row.addEventListener('click', () => send({ type: 'openChat', id: item.chatId! }));
+            return row;
+        }),
+        ...chats.map((chat) => {
+            const row = h(
+                'button',
+                { class: 'recent-chat', attrs: { type: 'button' }, title: chat.title },
+                icon('history'),
+                h('span', { class: 'recent-title', text: chat.title }),
+                h('span', { class: 'recent-meta', text: [chat.workspace, formatAgo(chat.updatedAt)].filter(Boolean).join(' · ') }),
+            );
+            row.addEventListener('click', () => send({ type: 'openChat', id: chat.id }));
+            return row;
+        }),
+    );
+}
+
 /** Shows Fyx with a chore it does straight away: no model, no tokens. */
 function fyxSuggestion(): HTMLElement {
     const text = 'Run the website locally';
@@ -358,6 +465,9 @@ function testSuggestion(): HTMLElement {
 
 function updateEmpty(): void {
     const empty = transcript.isEmpty;
+    const title = transcript.title;
+    chatName.textContent = title ?? 'New chat';
+    chatButton.title = title ? `${title}\n\nClick for all chats` : 'All chats';
     welcome.hidden = !empty;
     if (empty) {
         renderWelcome();
@@ -369,7 +479,7 @@ function renderComposer(): void {
     modeButton.replaceChildren(icon(mode.icon), h('span', { text: mode.label }), icon('chevronDown', 'caret'));
     modeButton.title = `Permissions — ${mode.description}`;
     const model = settings?.model ?? 'auto';
-    modelButton.replaceChildren(icon(model === 'auto' ? 'spark' : model === 'fyx' ? 'bolt' : 'layers'), h('span', { text: model === 'auto' ? 'Auto' : modelName(model) }), icon('chevronDown', 'caret'));
+    modelButton.replaceChildren(icon(model === 'auto' ? 'spark' : model === 'fyx' ? 'bolt' : 'layers'), h('span', { text: model === 'auto' ? 'Best model' : modelName(model) }), icon('chevronDown', 'caret'));
     modelButton.title = model === 'auto' ? 'Smart routing: fast models for quick tasks, strong models for builds' : `Model: ${model}`;
     sendButton.replaceChildren(icon(running ? 'stop' : 'send'));
     sendButton.title = running ? 'Stop (Esc)' : 'Send (Enter)';
@@ -450,7 +560,9 @@ function openMenu(anchor: HTMLElement, items: MenuItem[]): void {
                 h('span', { class: 'menu-text' }, h('span', { class: 'menu-label', text: item.label }), item.description ? h('span', { class: 'menu-desc', text: item.description }) : null),
                 item.selected ? icon('check', 'menu-check') : null,
             );
-            row.addEventListener('click', () => {
+            row.addEventListener('click', (event) => {
+                // An item may open the next list (All commands, Choose the model), which this click must not close.
+                event.stopPropagation();
                 closeMenu();
                 item.run();
             });
@@ -464,6 +576,25 @@ function closeMenu(): void {
     menu.hidden = true;
     menuAnchor = undefined;
     mention = undefined;
+    slash = undefined;
+}
+
+function openAddMenu(): void {
+    const commands = SLASH_COMMANDS.filter((command) => command.group === 'Add to the message');
+    openMenu(addButton, [
+        ...commands.map((command): MenuItem => ({ kind: 'item', label: command.label, description: command.description, icon: command.icon, run: () => runSlash(command.id) })),
+        { kind: 'header', label: '' },
+        {
+            kind: 'item',
+            label: 'All commands',
+            description: 'Or type / at the start of a message',
+            icon: 'list',
+            run: () => {
+                writeAtStart('/');
+                checkSlash();
+            },
+        },
+    ]);
 }
 
 // @-mentions: typing @ suggests project files; the chosen one is written in as @path.
@@ -563,6 +694,180 @@ function mentionKey(event: KeyboardEvent): boolean {
     return true;
 }
 
+// "/" at the start of the box lists the panel's commands, narrowing as you type (slashCommands.ts).
+let slash: { commands: SlashCommand[]; index: number; query: string } | undefined;
+
+function checkSlash(): void {
+    const query = slashAt(input.value, input.selectionStart ?? input.value.length);
+    const commands = query === undefined ? [] : filterCommands(query);
+    if (query === undefined || !commands.length) {
+        if (slash) {
+            closeMenu();
+        }
+        return;
+    }
+    slash = { commands, index: 0, query };
+    renderSlash();
+    menuAnchor = input;
+    menu.hidden = false;
+}
+
+function renderSlash(): void {
+    if (!slash) {
+        return;
+    }
+    const current = slash;
+    const rows: HTMLElement[] = [];
+    let group = '';
+    current.commands.forEach((command, index) => {
+        // In their groups for "/" alone; once narrowed, best first, so the groups would only repeat.
+        if (!current.query.trim() && command.group !== group) {
+            group = command.group;
+            rows.push(h('div', { class: 'menu-header', text: group }));
+        }
+        const row = h(
+            'button',
+            { class: `menu-item${index === current.index ? ' active' : ''}`, attrs: { type: 'button' } },
+            icon(command.icon),
+            h('span', { class: 'menu-text' }, h('span', { class: 'menu-label', text: command.label }), h('span', { class: 'menu-desc', text: command.description })),
+        );
+        // The box keeps its focus and caret; the click itself must not close a list the command opens.
+        row.addEventListener('mousedown', (event) => event.preventDefault());
+        row.addEventListener('click', (event) => {
+            event.stopPropagation();
+            pickSlash(index);
+        });
+        rows.push(row);
+    });
+    menu.replaceChildren(...rows);
+    menu.querySelector('.menu-item.active')?.scrollIntoView({ block: 'nearest' });
+}
+
+function pickSlash(index: number): void {
+    const command = slash?.commands[index];
+    if (!command) {
+        return;
+    }
+    // The command's own text goes; anything written after it stays for the request.
+    input.value = input.value.slice(input.selectionStart ?? input.value.length).replace(/^\s+/, '');
+    closeMenu();
+    input.focus();
+    input.setSelectionRange(0, 0);
+    autosize();
+    renderComposer();
+    runSlash(command.id);
+}
+
+function slashKey(event: KeyboardEvent): boolean {
+    if (!slash || menu.hidden) {
+        return false;
+    }
+    const count = slash.commands.length;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        slash.index = (slash.index + (event.key === 'ArrowDown' ? 1 : count - 1)) % count;
+        renderSlash();
+    } else if ((event.key === 'Enter' && !event.shiftKey && !event.isComposing) || event.key === 'Tab') {
+        pickSlash(slash.index);
+    } else if (event.key === 'Escape') {
+        closeMenu();
+    } else {
+        return false;
+    }
+    event.preventDefault();
+    return true;
+}
+
+/** Writes text at the start of the box, with the caret after it. */
+function writeAtStart(text: string): void {
+    input.value = text + input.value;
+    input.focus();
+    input.setSelectionRange(text.length, text.length);
+    autosize();
+    renderComposer();
+}
+
+/** Sends a request as if typed; while a task runs it waits in the box instead, since sending then stops the task. */
+function ask(text: string): void {
+    input.value = input.value.trim() ? `${text} ${input.value.trim()}` : text;
+    autosize();
+    renderComposer();
+    if (running) {
+        input.focus();
+        showToast('Your request is in the box: send it when this task is done.', 'info');
+    } else {
+        submit();
+    }
+}
+
+function copyConversation(): void {
+    document.body.classList.add('copying');
+    try {
+        const text = list.innerText.trim();
+        if (text) {
+            send({ type: 'copy', text });
+        }
+        showToast(text ? 'Copied the whole conversation.' : 'Nothing in this chat to copy yet.', 'info');
+    } finally {
+        document.body.classList.remove('copying');
+    }
+}
+
+function runSlash(id: SlashId): void {
+    switch (id) {
+        case 'attach':
+            fileInput.click();
+            break;
+        case 'mention':
+            writeAtStart('@');
+            checkMention();
+            break;
+        case 'web':
+            writeAtStart('Read this page: ');
+            break;
+        case 'explain':
+            ask('Explain how this project is structured');
+            break;
+        case 'fix':
+            ask('Find and fix bugs in the current code');
+            break;
+        case 'run':
+            ask('Run this project and show it to me.');
+            break;
+        case 'test':
+            send({ type: 'testProject' });
+            break;
+        case 'online':
+            ask('Put this project online and give me the live link.');
+            break;
+        case 'new':
+            send({ type: 'newChat' });
+            break;
+        case 'chats':
+            openSettings('history');
+            break;
+        case 'copy':
+            copyConversation();
+            break;
+        case 'undo':
+            if (!transcript.undoLast()) {
+                showToast('No task in this chat has changes left to undo.', 'info');
+            }
+            break;
+        case 'model':
+            modelButton.click();
+            break;
+        case 'mode':
+            modeButton.click();
+            break;
+        case 'keys':
+        case 'mcp':
+        case 'usage':
+        case 'health':
+            openSettings(id);
+            break;
+    }
+}
+
 modeButton.addEventListener('click', () => {
     const current = settings?.mode ?? 'auto-edit';
     openMenu(
@@ -594,7 +899,7 @@ modelButton.addEventListener('click', () => {
         send({ type: 'setModel', model });
     };
     const items: MenuItem[] = [
-        { kind: 'item', label: 'Auto', description: 'Fast models for quick tasks, strongest for builds', icon: 'spark', selected: current === 'auto', run: () => setModel('auto') },
+        { kind: 'item', label: 'Best model', description: 'Fast models for quick tasks, strongest for builds', icon: 'spark', selected: current === 'auto', run: () => setModel('auto') },
         {
             kind: 'item',
             label: 'Fyx · 0 tokens',
@@ -786,6 +1091,15 @@ window.addEventListener('fac:correct', () => {
     closeSettings();
 });
 
+// A message's Edit: it goes back in the box, to change and send again.
+window.addEventListener('fac:edit', (event) => {
+    input.value = String((event as CustomEvent<string>).detail ?? '');
+    autosize();
+    renderComposer();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+});
+
 function submit(): void {
     if (running) {
         send({ type: 'stop' });
@@ -809,6 +1123,7 @@ function submit(): void {
 input.addEventListener('input', () => {
     autosize();
     checkMention();
+    checkSlash();
     sendButton.disabled = !running && !input.value.trim() && !attachments.length;
 });
 
@@ -825,7 +1140,14 @@ function selectedText(): string {
         const end = active.selectionEnd ?? 0;
         return active.type === 'password' || end <= start ? '' : active.value.slice(start, end);
     }
-    return window.getSelection()?.toString() ?? '';
+    // A command's output is folded to one line, but a copy of the chat takes all of it: for the moment of reading the
+    // selection the outputs are drawn (styles.css: .copying), which the selection only counts when they are.
+    document.body.classList.add('copying');
+    try {
+        return window.getSelection()?.toString() ?? '';
+    } finally {
+        document.body.classList.remove('copying');
+    }
 }
 
 function copySelection(): void {
@@ -866,7 +1188,7 @@ document.addEventListener(
 );
 
 input.addEventListener('keydown', (event) => {
-    if (mentionKey(event)) {
+    if (mentionKey(event) || slashKey(event)) {
         return;
     }
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -969,6 +1291,12 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
             break;
         case 'update':
             renderUpdate(message.notice);
+            break;
+        case 'mcp':
+            settingsPanel.mcp(message);
+            break;
+        case 'mcpResult':
+            settingsPanel.mcpResult(message);
             break;
         case 'servers':
             servers = message.servers;

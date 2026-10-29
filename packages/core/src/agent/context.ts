@@ -16,6 +16,17 @@ import { estimateTokens, truncateMiddle } from '../util/text';
  */
 
 const BULKY_ARGS = ['content', 'new_string', 'old_string'];
+/**
+ * Sizes above which old output and old file bodies give way to a note. The note is about 90 characters, so smaller
+ * pieces stay. At 400, a full-stack task kept about 16,000 characters of small edits and files on every step.
+ */
+const OLD_OUTPUT_OVER = 240;
+const OLD_BODY_OVER = 160;
+/**
+ * Every plan but the newest is history: the newest and the "[Plan: …]" reminders say where it stands. A full-stack
+ * task resent seven plans of about 1,100 characters each on every step.
+ */
+const OLD_PLAN = '[an earlier version of the plan, replaced by a later todo_write]';
 
 export const IMAGES_REMOVED_NOTE = 'attached earlier — removed to save context';
 
@@ -28,6 +39,7 @@ export function microCompact(messages: Message[], keepRecentTools = 6): number {
   let saved = 0;
   let toolSeen = 0;
   let assistantSeen = 0;
+  let plansSeen = 0;
   let requestSeen = false;
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
@@ -41,7 +53,7 @@ export function microCompact(messages: Message[], keepRecentTools = 6): number {
       if (!m.synthetic) requestSeen = true;
     } else if (m.role === 'tool') {
       toolSeen++;
-      if (toolSeen > keepRecentTools && m.content.length > 400 && !m.content.startsWith('[Earlier ')) {
+      if (toolSeen > keepRecentTools && m.content.length > OLD_OUTPUT_OVER && !m.content.startsWith('[Earlier ')) {
         // An error is kept as one line: it stops the same mistake being made again.
         const note = m.isError
           ? `[Earlier ${m.name} error: ${m.content.split('\n')[0]!.slice(0, 160)}]`
@@ -51,11 +63,23 @@ export function microCompact(messages: Message[], keepRecentTools = 6): number {
       }
     } else if (m.role === 'assistant' && m.toolCalls?.length) {
       assistantSeen++;
-      if (assistantSeen <= 2) continue;
+      const recent = assistantSeen <= 2;
+      // Newest first, so a plan is history only once a newer one exists, even within one message.
+      for (let c = m.toolCalls.length - 1; c >= 0; c--) {
+        const call = m.toolCalls[c]!;
+        if (call.name !== 'todo_write' || plansSeen++ === 0 || recent || typeof call.args.todos === 'string') continue;
+        const before = JSON.stringify(call.args.todos ?? null);
+        if (before.length > 200) {
+          saved += estimateTokens(before) - estimateTokens(OLD_PLAN);
+          call.args.todos = OLD_PLAN;
+          delete m.echo;
+        }
+      }
+      if (recent) continue;
       for (const call of m.toolCalls) {
         for (const key of BULKY_ARGS) {
           const value = call.args[key];
-          if (typeof value === 'string' && value.length > 400) {
+          if (typeof value === 'string' && value.length > OLD_BODY_OVER) {
             const note = `[${value.length} characters omitted]`;
             saved += estimateTokens(value) - estimateTokens(note);
             call.args[key] = note;

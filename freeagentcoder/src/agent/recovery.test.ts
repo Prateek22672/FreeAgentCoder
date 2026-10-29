@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { explainError, isContextTooLarge, recoveryFor } from './recovery';
+import { afterTokenLimit, explainError, isContextTooLarge, isLimitFailure, recoveryFor } from './recovery';
 
 const everyFailed = (...lines: string[]) => `Every model failed:\n${lines.map((line) => `  • ${line}`).join('\n')}`;
 
@@ -74,5 +74,33 @@ describe('explainError', () => {
         const message = 'The models available right now are too small for this task: they take about 5.5K tokens per request, and the work does not fit in that even after summarizing it. Stopped rather than going round in circles.';
         expect(recoveryFor(message, 0)).toBeUndefined();
         expect(explainError(message)).toMatchObject({ title: 'Sorry, the models free right now are too small for this task', action: 'openKeys' });
+    });
+});
+
+describe('isLimitFailure', () => {
+    it('is true when every model stopped only for limits, which end by themselves', () => {
+        expect(isLimitFailure(everyFailed('groq:m (College): groq: rate limit on tokens per day (TPD)', 'gemini:m (Personal): gemini: 503 overloaded'))).toBe(true);
+        expect(isLimitFailure(everyFailed("gemini:m (Personal): gemini: rate limit GenerateRequestsPerDayPerProjectPerModel"))).toBe(true);
+    });
+
+    it('is false when a key was rejected or the task no longer fits, which waiting cannot fix', () => {
+        expect(isLimitFailure(everyFailed('groq:m (College): groq: rate limit on tokens per day (TPD)', 'gemini:m (Personal): gemini: invalid API key (401)'))).toBe(false);
+        expect(isLimitFailure('The conversation (~900000 tokens) is larger than any configured model accepts (128000).')).toBe(false);
+        expect(isLimitFailure('Stopped: the same error came back 3 times (missing module).')).toBe(false);
+    });
+});
+
+describe('afterTokenLimit', () => {
+    it('goes on by itself while a task makes progress, the way the PackLight pauses would have gone', () => {
+        // The real chat's five pauses: 3 files changed, then none, 1 file, then none twice (the page-check loop).
+        expect(afterTokenLimit({ worked: true, files: 3 }, 0)).toEqual({ resume: true, why: 'it changed 3 files in that part, so it is making progress' });
+        expect(afterTokenLimit({ worked: false, files: 0 }, 1)).toMatchObject({ resume: false, note: expect.stringContaining('changed no files and passed no check') });
+        expect(afterTokenLimit({ worked: true, files: 1 }, 1)).toEqual({ resume: true, why: 'it changed 1 file in that part, so it is making progress' });
+        // A check that passed is progress too.
+        expect(afterTokenLimit({ worked: true, files: 0 }, 0)).toEqual({ resume: true, why: 'it is making progress' });
+    });
+
+    it('waits for the user after three continues of its own', () => {
+        expect(afterTokenLimit({ worked: true, files: 2 }, 3)).toMatchObject({ resume: false, note: expect.stringContaining('already went on 3 times') });
     });
 });

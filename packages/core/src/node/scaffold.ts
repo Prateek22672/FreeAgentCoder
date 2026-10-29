@@ -1,9 +1,11 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { DIRECTIONS, KIT_STATIC, KIT_TSX, kitApi, LOOKS, portfolioStarter, PORTFOLIO_NEXT, staticKitApi, TSX_KIT } from '../design';
-import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES } from './auth-starter';
+import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, type Look, type Picture, type Signature } from '../design';
+import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES, AUTH_SITE_ROUTER_TSX } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { truncateMiddle } from '../util/text';
+import { chatCommands, chatFiles, chatNextSteps, type ChatStack } from './chatStarter';
+import { creditLine, stockPhotos } from './find-image';
 import { execShell, type ShellInfo } from './shell';
 
 /**
@@ -19,7 +21,7 @@ import { execShell, type ShellInfo } from './shell';
  * every reveal and nav from scratch.
  */
 
-export type ProjectKind = 'react' | 'fullstack' | 'next' | 'static';
+export type ProjectKind = 'react' | 'fullstack' | 'next' | 'static' | 'chat';
 
 interface Args {
   kind: ProjectKind;
@@ -30,9 +32,13 @@ interface Args {
   starter?: 'portfolio';
   /** The design direction's id, for the starter's look. */
   direction?: string;
+  /** chat only: the server's language. */
+  stack?: ChatStack;
 }
 
-const KINDS: ProjectKind[] = ['react', 'fullstack', 'next', 'static'];
+const KINDS: ProjectKind[] = ['react', 'fullstack', 'next', 'static', 'chat'];
+/** The shell a step list is written for when none is given (the previews of a command). */
+const DEFAULT_SHELL: ShellInfo = { kind: process.platform === 'win32' ? 'powershell' : 'bash', path: '', label: '' };
 /** Files that may already be in a folder that is "empty" for a new project. */
 const IGNORABLE = /^(?:\.git|\.gitignore|\.vscode|\.idea|\.DS_Store|Thumbs\.db|\.freeagentcoder|README\.md|LICENSE)$/i;
 const INSTALL_MS = 600_000;
@@ -86,6 +92,8 @@ const INDEX_CSS = `@import "tailwindcss";
   --color-ink: #111114;
   --color-paper: #fafaf7;
   --color-accent: #c2562b;
+  /* The accent for words: a darker twin when the accent is pale. */
+  --color-accent-text: var(--color-accent);
 }
 
 /* The tokens the kit (src/kit) reads: set them from the design direction's palette. */
@@ -168,7 +176,7 @@ export function Layout() {
           <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
             {site.nav.map((item) => (
               <li key={item.to}>
-                <NavLink to={item.to} end className={({ isActive }) => (isActive ? 'text-accent' : 'text-ink/70 hover:text-ink')}>
+                <NavLink to={item.to} end className={({ isActive }) => (isActive ? 'text-accent-text' : 'text-ink/70 hover:text-ink')}>
                   {item.label}
                 </NavLink>
               </li>
@@ -200,12 +208,13 @@ const HOME_TSX = (withApi: boolean) =>
     ? `import { useEffect, useState } from 'react';
 import { site } from '../data/site';
 import { api } from '../lib/api';
+import type { HealthAnswer } from '../shared/api';
 
 /** The first page. It also shows whether the API and its database answer, the proof that the two halves are wired. */
 export function Home() {
   const [status, setStatus] = useState('Checking the API…');
   useEffect(() => {
-    api<{ ok: boolean; database: string }>('/health')
+    api<HealthAnswer>('/health')
       .then((health) => setStatus(\`API: \${health.ok ? 'running' : 'not ready'}, database \${health.database}\`))
       .catch((error: Error) => setStatus(\`API not reachable: \${error.message}\`));
   }, []);
@@ -239,12 +248,20 @@ export function NotFound() {
     <section className="mx-auto max-w-6xl px-5 py-24">
       <h1 className="text-4xl font-bold tracking-tight">Page not found</h1>
       <p className="mt-4 text-ink/70">The page you were looking for does not exist.</p>
-      <Link to="/" className="mt-8 inline-block font-medium text-accent hover:underline">
+      <Link to="/" className="mt-8 inline-block font-medium text-accent-text hover:underline">
         Back to the home page
       </Link>
     </section>
   );
 }
+`;
+
+/** The server's answer types, for the client: one place both sides read, so they cannot drift apart. */
+const ANSWERS_TS = `/**
+ * What every API route answers: the server's own types (server/src/shared/api.ts), passed on, so a call that reads one
+ * wrong does not build. Add new types there, never here: a copy here drifts from what the server really sends.
+ */
+export type * from '../../../server/src/shared/api';
 `;
 
 const API_TS = `const BASE = import.meta.env.VITE_API_URL ?? '';
@@ -254,7 +271,9 @@ const API_TS = `const BASE = import.meta.env.VITE_API_URL ?? '';
  * out, and an Error carrying the server's own message when it fails.
  */
 export async function api<T>(path: string, options: { method?: string; json?: unknown; signal?: AbortSignal } = {}): Promise<T> {
-  const response = await fetch(\`\${BASE}/api\${path}\`, {
+  // "/api/recipes" is the same address as "/recipes": written with its /api, it went to /api/api/recipes and a 404.
+  const route = path.startsWith('/api/') ? path.slice(4) : path;
+  const response = await fetch(\`\${BASE}/api\${route}\`, {
     method: options.method ?? (options.json === undefined ? 'GET' : 'POST'),
     headers: options.json === undefined ? undefined : { 'content-type': 'application/json' },
     body: options.json === undefined ? undefined : JSON.stringify(options.json),
@@ -276,6 +295,15 @@ export async function api<T>(path: string, options: { method?: string; json?: un
   }
   return data as T;
 }
+
+type Options = { signal?: AbortSignal };
+
+/** The same calls by their method, as other libraries name them: api.get<ListAnswer<Task>>('/tasks'), api.post('/tasks', body). */
+api.get = <T>(path: string, options: Options = {}) => api<T>(path, { ...options, method: 'GET' });
+api.post = <T>(path: string, json?: unknown, options: Options = {}) => api<T>(path, { ...options, method: 'POST', json });
+api.put = <T>(path: string, json?: unknown, options: Options = {}) => api<T>(path, { ...options, method: 'PUT', json });
+api.patch = <T>(path: string, json?: unknown, options: Options = {}) => api<T>(path, { ...options, method: 'PATCH', json });
+api.delete = <T = void>(path: string, options: Options = {}) => api<T>(path, { ...options, method: 'DELETE' });
 `;
 
 // ------------------------------------------------------------------- plain page
@@ -402,17 +430,20 @@ if (!parsed.success) {
 
 export const config = parsed.data;
 `,
-  'src/db.ts': `import mongoose from 'mongoose';
+  'src/db.ts': `import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import mongoose from 'mongoose';
 import { config } from './config.js';
 
 /**
  * Connects to MONGODB_URI. In development with none set, starts a MongoDB of
  * its own (downloaded once for the computer on the first start) so the app runs with
- * nothing installed; its data is reset when the server restarts, and
- * seedIfEmpty fills it again. Set MONGODB_URI (MongoDB Atlas or a local
- * MongoDB) to keep data.
+ * nothing installed. It keeps its data in server/.data/db, so accounts and
+ * records outlive the restart tsx watch makes after every edit; delete that
+ * folder to start empty. Set MONGODB_URI (MongoDB Atlas or a local MongoDB)
+ * for data that is shared or deployed. Says whether the database is that local one.
  */
-export async function connectDatabase(): Promise<void> {
+export async function connectDatabase(): Promise<{ local: boolean }> {
   let uri = config.MONGODB_URI;
   if (!uri) {
     if (config.NODE_ENV === 'production') {
@@ -420,11 +451,23 @@ export async function connectDatabase(): Promise<void> {
     }
     console.log('No MONGODB_URI set: starting a development MongoDB (the first start downloads it once for this computer, a few minutes)…');
     const { MongoMemoryServer } = await import('mongodb-memory-server-core');
-    const memory = await MongoMemoryServer.create();
-    uri = memory.getUri('app');
+    const dbPath = path.resolve(import.meta.dirname, '../.data/db');
+    mkdirSync(dbPath, { recursive: true });
+    // Right after a restart the last server's MongoDB can hold the folder for a moment: wait for it.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const memory = await MongoMemoryServer.create({ instance: { dbPath, storageEngine: 'wiredTiger' } });
+        uri = memory.getUri('app');
+        break;
+      } catch (error) {
+        if (attempt >= 10 || !/lock|in use/i.test(String((error as Error)?.message ?? error))) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
   }
   await mongoose.connect(uri);
   console.log(\`Database connected (\${mongoose.connection.name}).\`);
+  return { local: !config.MONGODB_URI };
 }
 `,
   'src/seed.ts': `/**
@@ -476,7 +519,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
 };
 `,
   'src/middleware/validate.ts': `import type { RequestHandler } from 'express';
-import type { ZodType } from 'zod';
+import { z, type ZodType } from 'zod';
 
 /** Checks the request body against a schema and replaces it with the parsed value; a bad body becomes a 400. */
 export const validateBody =
@@ -485,14 +528,76 @@ export const validateBody =
     req.body = schema.parse(req.body);
     next();
   };
+
+/**
+ * Fields as forms send them: use these in every resource's schema. A date input sends "2026-06-15" and a number
+ * input sends text, which z.string().datetime() and z.number() refuse, so every save fails.
+ */
+export const fields = {
+  /** "2026-06-15" or a full ISO date-time, stored as a Date. */
+  date: z
+    .string()
+    .refine((value) => !Number.isNaN(Date.parse(value)), 'Pick a date')
+    .transform((value) => new Date(value)),
+  /** 12 or "12". */
+  number: z.coerce.number(),
+  /** Text someone typed: trimmed, and not empty. */
+  text: z.string().trim().min(1, 'This field is required'),
+};
+`,
+  'src/shared/api.ts': `/**
+ * What every route answers, one type each, shared by the server and the client: a route ends with
+ * res.json({ ... } satisfies SomeAnswer), and the client calls api<SomeAnswer>(...) (client/src/shared/api.ts
+ * passes these on). Then an answer and its caller that disagree fail npm run build, instead of a page crashing after
+ * sign-in with "habits.map is not a function". Put each record's type here too, and an answer type for each route.
+ */
+
+/** A user as the client sees them: never the password hash. */
+export interface PublicUser {
+  id: string;
+  name: string;
+  email: string;
+}
+
+/** POST /api/auth/signup, /login and /google. */
+export interface UserAnswer {
+  user: PublicUser;
+}
+
+/** GET /api/auth/me: null when signed out. */
+export interface MeAnswer {
+  user: PublicUser | null;
+}
+
+/** GET /api/auth/providers: the Google client ID when Google sign-in is on. */
+export interface ProvidersAnswer {
+  google: string | null;
+}
+
+/** GET /api/health. */
+export interface HealthAnswer {
+  ok: boolean;
+  database: 'connected' | 'not connected';
+}
+
+/** A list of records, e.g. GET /api/tasks answers ListAnswer<Task>: res.json({ data: tasks } satisfies ListAnswer<Task>). */
+export interface ListAnswer<T> {
+  data: T[];
+}
+
+/** One record, e.g. POST /api/tasks answers ItemAnswer<Task>. */
+export interface ItemAnswer<T> {
+  data: T;
+}
 `,
   'src/routes/health.ts': `import { Router } from 'express';
 import mongoose from 'mongoose';
+import type { HealthAnswer } from '../shared/api.js';
 
 export const health = Router();
 
 health.get('/', (_req, res) => {
-  res.json({ ok: true, database: mongoose.connection.readyState === 1 ? 'connected' : 'not connected' });
+  res.json({ ok: true, database: mongoose.connection.readyState === 1 ? 'connected' : 'not connected' } satisfies HealthAnswer);
 });
 `,
   'src/app.ts': `import cors from 'cors';
@@ -530,9 +635,11 @@ export function createApp() {
   'src/index.ts': `import { createApp } from './app.js';
 import { config } from './config.js';
 import { connectDatabase } from './db.js';
+import { ensureDemoAccount } from './lib/demo.js';
 import { seedIfEmpty } from './seed.js';
 
-await connectDatabase();
+const { local } = await connectDatabase();
+if (local) await ensureDemoAccount();
 await seedIfEmpty();
 const server = createApp().listen(config.PORT, () => {
   console.log(\`API listening on http://localhost:\${config.PORT}\`);
@@ -571,6 +678,7 @@ dist
 .env
 .env.local
 *.log
+.data
 `;
 
 // ------------------------------------------------------------------- helpers
@@ -624,7 +732,7 @@ export const STAGING = 'fac-new-project';
  * are in place in `dir`, so npm never finds a missing package.json and walks
  * up into another project.
  */
-export function stepsFor(kind: ProjectKind, dir: string, cwd: string, made: string): { create: Step[]; install: Step[] } {
+export function stepsFor(kind: ProjectKind, dir: string, cwd: string, made: string, chat?: { stack: ChatStack; shell: ShellInfo }): { create: Step[]; install: Step[] } {
   // npx with the scaffolder's own flags: no "--" for the shell to swallow, and no question that waits for an answer.
   const vite = (folder: string, at: string): Step => ({
     label: 'Create the Vite + React + TypeScript app',
@@ -639,6 +747,8 @@ export function stepsFor(kind: ProjectKind, dir: string, cwd: string, made: stri
   switch (kind) {
     case 'static':
       return { create: [], install: [] };
+    case 'chat':
+      return { create: [], install: chatCommands(chat?.stack ?? 'node', chat?.shell ?? DEFAULT_SHELL).setup.map((step) => ({ ...step, cwd: dir })) };
     case 'react':
       return { create: [vite(made, cwd)], install: clientInstalls(dir) };
     case 'fullstack': {
@@ -704,11 +814,13 @@ async function mergeLines(file: string, wanted: string): Promise<void> {
 }
 
 /** The checks that prove the setup builds, run before the model writes anything. */
-export function checksFor(kind: ProjectKind, dir: string): Step[] {
+export function checksFor(kind: ProjectKind, dir: string, chat?: { stack: ChatStack; shell: ShellInfo }): Step[] {
   switch (kind) {
     case 'static':
       // Nothing to build: check_page loads the page once it is written.
       return [];
+    case 'chat':
+      return [{ label: 'Tests', command: chatCommands(chat?.stack ?? 'node', chat?.shell ?? DEFAULT_SHELL).test, cwd: dir }];
     case 'react':
       return [{ label: 'Production build', command: 'npm run build', cwd: dir }];
     case 'fullstack':
@@ -722,7 +834,63 @@ export function checksFor(kind: ProjectKind, dir: string): Step[] {
 }
 
 /** Writes the editor's own files over the scaffolder's, and removes the template leftovers. */
-export async function writeFiles(kind: ProjectKind, dir: string, name: string, description: string, starter?: Args['starter'], direction?: string): Promise<string[]> {
+/**
+ * The designed page a plain site starts as: its kind from the request, a direction that suits it, and sections chosen
+ * by its name and description from the library, with a signature of its own. Every site came out as the same starter
+ * hero before, whatever it was for; then the same bakery asked for twice came out as one page in two colours, so the
+ * description is part of the choice too. A personal site has none: the portfolio starter is for that.
+ */
+export function landingPlan(name: string, description: string, starter?: string, direction?: string): LandingPlan | undefined {
+  const kind = starter === 'portfolio' ? undefined : landingKind(`${name}. ${description}`);
+  if (!kind) return undefined;
+  const seed = `${name}|${description}`;
+  const chosen = landingDirection(kind, seed, direction, LOOKS);
+  return { kind, direction: chosen, sections: planLanding(kind, seed), signature: signatureFor(seed, lookFor(chosen), kind) };
+}
+
+/**
+ * The page's starting photos: a stock photo for each of its frames, found with the editor's image search for what
+ * the frame's note asks at this kind of business, and saved in the project (images/ on a plain site, public/images/
+ * in React) with where each is from. Without the search or a connection there are none, and the frames stay marked
+ * for the owner's photos. Pages started as panels that said "Photo: the signature dish": the owner saw no photos.
+ */
+async function startingPhotos(dir: string, landing: LandingPlan, look: Look, name: string, description: string, react: boolean): Promise<{ pictures: (Picture | undefined)[]; files: string[] }> {
+  const notes = landingPhotoNotes(landing.kind, look, name, description, landing.sections);
+  const folder = react ? 'public/images' : 'images';
+  const request = `${name}. ${description}`;
+  const wanted = notes.map((note, i) => ({
+    query: photoQuery(landing.kind, request, note),
+    target: path.join(dir, folder, `${String(i + 1).padStart(2, '0')}-${packageName(note).slice(0, 40) || 'photo'}.jpg`),
+  }));
+  // At most 25 seconds: what has arrived by then is used, and the other frames stay marked for the owner's photos.
+  const saved = await stockPhotos(wanted, AbortSignal.timeout(25_000));
+  if (!saved.size) return { pictures: [], files: [] };
+  const pictures = wanted.map(({ target }, i) => {
+    const found = saved.get(target);
+    return found ? { src: `${react ? '/images/' : 'images/'}${path.basename(target)}`, alt: found.title || notes[i]! } : undefined;
+  });
+  const kept = wanted.filter(({ target }) => saved.has(target));
+  await fs.writeFile(
+    path.join(dir, folder, 'credits.txt'),
+    [
+      "Where each starting photo is from. They are free to use; swap them for the business's own photos when there are some.",
+      '',
+      ...kept.map(({ target }) => `${path.basename(target)}: ${creditLine(saved.get(target)!)}`),
+      '',
+    ].join('\n'),
+    'utf8',
+  );
+  return { pictures, files: [...kept.map(({ target }) => `${folder}/${path.basename(target)}`), `${folder}/credits.txt`] };
+}
+
+export interface LandingPlan {
+  kind: string;
+  direction: string;
+  sections: string[];
+  signature: Signature;
+}
+
+export async function writeFiles(kind: ProjectKind, dir: string, name: string, description: string, starter?: Args['starter'], direction?: string, stack: ChatStack = 'node'): Promise<string[]> {
   const written: string[] = [];
   const put = async (relative: string, content: string) => {
     const file = path.join(dir, relative);
@@ -731,10 +899,24 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     written.push(relative.replace(/\\/g, '/'));
   };
   if (kind === 'next') return written;
+  if (kind === 'chat') {
+    for (const [relative, content] of Object.entries(chatFiles(stack, name, description, packageName(name)))) await put(relative, content);
+    return written;
+  }
   if (kind === 'static') {
-    await put('index.html', STATIC_HTML(name, description));
+    const landing = landingPlan(name, description, starter, direction);
+    if (landing) {
+      const look = lookFor(landing.direction);
+      const photos = await startingPhotos(dir, landing, look, name, description, false);
+      written.push(...photos.files);
+      await put('index.html', landingHtml(landing.kind, look, name, description, landing.sections, landing.signature, photos.pictures));
+      await put('css/sections.css', SECTIONS_CSS);
+      await put('css/style.css', tokensCss(look, landing.signature));
+    } else {
+      await put('index.html', STATIC_HTML(name, description));
+      await put('css/style.css', STATIC_CSS);
+    }
     await put('favicon.svg', FAVICON(name));
-    await put('css/style.css', STATIC_CSS);
     for (const [relative, content] of Object.entries(KIT_STATIC)) await put(relative, content);
     return written;
   }
@@ -762,8 +944,22 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
       await put(relative, content);
     }
   }
+  // A business site in React starts as the same designed page as a plain one, in components; with accounts (full
+  // stack) that is its home page, in a frame of its own, and the account pages keep the app's.
+  const landing = kind === 'react' || fullstack ? landingPlan(name, description, starter, direction) : undefined;
+  if (landing) {
+    const look = lookFor(landing.direction);
+    const photos = await startingPhotos(path.join(dir, client), landing, look, name, description, true);
+    written.push(...photos.files.map((file) => `${client}${file}`));
+    for (const [relative, content] of Object.entries(landingReact(landing.kind, look, name, description, landing.sections, landing.signature, photos.pictures, { accounts: fullstack }))) {
+      await put(`${client}${relative}`, content);
+    }
+    await put(`${client}src/styles/sections.css`, SECTIONS_CSS);
+    if (fullstack) await put('client/src/router.tsx', AUTH_SITE_ROUTER_TSX);
+  }
   if (fullstack) {
     await put('client/src/lib/api.ts', API_TS);
+    await put('client/src/shared/api.ts', ANSWERS_TS);
     for (const [relative, content] of Object.entries(AUTH_CLIENT_FILES)) await put(`client/${relative}`, content);
     await put('package.json', ROOT_PACKAGE(packageName(name)));
     await mergeLines(path.join(dir, '.gitignore'), ROOT_GITIGNORE);
@@ -780,10 +976,34 @@ const DESIGN_STEP =
   "Make it look like the design direction in the task, not like this starter: its fonts in one Google Fonts <link> in index.html, its palette as the colours under @theme in src/index.css and as the kit tokens on :root there (--bg, --ink, --accent, --on-accent, --line, --muted), and its motion and surfaces through the kit below. Replace the starter's Layout and pages completely.";
 
 /** What the model is told once the project is set up: where things are and how to carry on. */
-export function nextSteps(kind: ProjectKind, folder: string): string {
+/**
+ * How a designed page becomes the business's own. Rewritten whole, real pages lost their design: a bakery's hero came
+ * back as div.hero-copy with its headline as a poster-sized .display (eleven lines, "Sourdo|ugh"), a clinic's figures
+ * as .num and .lbl, which no stylesheet has ("15+Years Serving Families").
+ */
+const LANDING_WORDS = [
+  "Make it this business's own by changing the words, not the markup: keep every section's tags and class names as they are (the section stylesheet styles exactly those; a class it does not have shows unstyled), and change the text inside them to the user's (their name, what they offer, how they speak). The hero headline is 3 to 8 words with one of them in <em>, and keeps its class; .display is for one short line.",
+  'Every element marked data-fill holds a fact only the owner knows (a price, hours, an address, a quote, a figure, a client\'s name): put in what the user gave, or remove the element; never invent one, and never leave a placeholder showing. Most photo frames already hold a stock photo found for their note (credits in images/credits.txt; swap in the owner’s own when they send some); a frame still marked data-photo wants one: find it with find_image for its note and put <img src="…" alt="…"> inside that div.ph, in place of its panel and note (the div gives the photo its shape and size). check_page reports any starter word or empty frame left.',
+  'Set no font sizes for headings: each section sizes its own, and the kit makes a long headline smaller so its words never break.',
+].join(' ');
+
+export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPlan, chat?: { stack: ChatStack; shell: ShellInfo }): string {
   const cd = folder === '.' ? '' : `${folder}/`;
   switch (kind) {
+    case 'chat':
+      return chatNextSteps(chat?.stack ?? 'node', folder, chat?.shell ?? DEFAULT_SHELL);
     case 'static':
+      if (landing) {
+        return [
+          `Ready in ${folder}: a designed ${KIND_NAMES[landing.kind] ?? 'business'} page from the section library, nothing to install and no build: ${cd}index.html holds ${landing.sections.length} sections in order (${landing.sections.join(', ')}), styled by css/sections.css from the tokens in css/style.css (the ${landing.direction} direction; its fonts are linked in index.html). css/kit.css and js/kit.js run the motion, the nav, the phone menu and the form.`,
+          LANDING_WORDS,
+          `Its signature, from the attributes on <body>: ${describeSignature(landing.signature)}. Keep those attributes; a section you add gets the signature by using the same pieces (div.ph frames, p.eyebrow labels, one <em> word in a heading, a.btn.btn-primary with <i>→</i>).`,
+          `Keep the sections that fit the request, drop those that do not, and add one the brief needs by writing it in the same style. Restyle through the tokens in css/style.css (colours, fonts, radius), never by editing css/sections.css; put new rules below the tokens. Other section designs in the library: ${sectionCatalog()}.`,
+          `Then check it with check_page on ${cd}index.html, once plain and once with a script that uses the main controls, and look at what it says about the layout at both widths.`,
+          '',
+          staticKitApi(),
+        ].join('\n');
+      }
       return [
         `Ready in ${folder}: a plain HTML, CSS and JavaScript site with the design kit, nothing to install and no build: ${cd}index.html (a starter nav and hero to replace), css/style.css (the site's tokens and styles), css/kit.css and js/kit.js (the kit).`,
         'Write the real sections into index.html in one write_file, and their styles into css/style.css in another. The kit already handles reveals, headline lines, the nav, the phone menu, image frames, the timeline and the form: write no script for them.',
@@ -793,6 +1013,16 @@ export function nextSteps(kind: ProjectKind, folder: string): string {
         staticKitApi(),
       ].join('\n');
     case 'react':
+      if (landing) {
+        const components = landing.sections.map(componentName);
+        return [
+          `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 and React Router, with a designed ${KIND_NAMES[landing.kind] ?? 'business'} site from the section library. Its ${components.length} sections are components, one file each in ${cd}src/sections/ (${components.join(', ')}): the nav and footer in src/components/Layout.tsx, the rest in order in src/pages/Home.tsx. They are styled by src/styles/sections.css from the tokens in src/index.css (the ${landing.direction} direction; its fonts are linked in index.html), and the Layout calls startKit() from src/kit/attrs.js on every route, which runs the motion, the nav's phone menu, the form and headlines that fit from the data-k-* attributes.`,
+          LANDING_WORDS,
+          `Its signature, from the attributes on <body> in ${cd}index.html: ${describeSignature(landing.signature)}. Keep those attributes; a section you add gets the signature by using the same pieces (div.ph frames, p.eyebrow labels, one <em> word in a heading, a.btn.btn-primary with <i>→</i>).`,
+          `Keep the sections that fit the request, drop those that do not (the file and its line in Home.tsx), and add one the brief needs as a new file in src/sections/, written in the same style. Restyle through the tokens in src/index.css (colours, fonts, radius), never by editing src/styles/sections.css. Other section designs in the library: ${sectionCatalog()}. Another page: its component in src/pages/ and a route in src/router.tsx.`,
+          `Then: npm run build in ${folder}, start npm run dev with background=true, and check the running app with check_page and its address, once plain and once with a script that uses the main controls.`,
+        ].join('\n');
+      }
       return [
         `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 (configured: theme colours and fonts go under @theme in ${cd}src/index.css; there is no tailwind.config.js), and React Router.`,
         `Structure: ${cd}src/router.tsx (every route), src/components/Layout.tsx (header, navigation, footer), src/pages/ (one component per page; Home and NotFound are starters to replace), src/data/site.ts (name, description, navigation), and add src/hooks/ and src/lib/ as needed.`,
@@ -805,10 +1035,18 @@ export function nextSteps(kind: ProjectKind, folder: string): string {
     case 'fullstack':
       return [
         `Ready in ${folder}: client/ (Vite + React + TypeScript, Tailwind CSS 4, React Router; /api is proxied to the server) and server/ (Express + TypeScript + zod + Mongoose). The root "npm run dev" starts both.`,
-        `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has validateBody(schema), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading.`,
-        `Client: ${cd}client/src/lib/api.ts calls the API (api('/tasks'), api('/tasks', { json: body })), pages in client/src/pages/ with routes in client/src/router.tsx; Home shows whether the API and database answer.`,
+        `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has validateBody(schema) and fields (fields.date takes what a date input sends, fields.number what a number input sends: build every schema from them), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading. That database keeps its data in server/.data across restarts and has a demo account, demo@example.com / Demo-pass-123: sign in with it in check_page scripts, and give it to the user when they ask how to try the app. Never add a route that creates users or a password written in the code.`,
+        `Client: ${cd}client/src/lib/api.ts calls the API with paths after /api (api.get('/tasks'), api.post('/tasks', body), api.patch, api.delete), pages in client/src/pages/ with routes in client/src/router.tsx; ${landing ? 'GET /api/health says whether the API and database answer.' : 'Home shows whether the API and database answer.'}`,
+        ...(landing
+          ? [
+              `Its home page is a designed ${KIND_NAMES[landing.kind] ?? 'business'} page from the section library: ${landing.sections.length} sections, one component each in ${cd}client/src/sections/, in order in client/src/pages/Home.tsx, with the site's nav (Sign in added) and footer in client/src/components/SiteLayout.tsx; the account pages (/login, /signup, /dashboard) keep client/src/components/Layout.tsx. Styled by client/src/styles/sections.css from the tokens in client/src/index.css (the ${landing.direction} direction).`,
+              LANDING_WORDS,
+              `Its signature, from the attributes on <body> in ${cd}client/index.html: ${describeSignature(landing.signature)}. The app's own screens use the same tokens through Tailwind (bg-accent with text-on-accent for buttons, text-accent-text for words in the accent, text-ink, font-heading).`,
+            ]
+          : []),
+        "Each caller reads exactly what its route sends, and the build checks it: every record and every answer has a type in server/src/shared/api.ts (the client imports them from client/src/shared/api.ts, which passes them on: add types on the server, never copy them into the client). A route ends res.json({ data: habits } satisfies ListAnswer<Habit>) and its caller reads (await api<ListAnswer<Habit>>('/habits')).data; never api<Habit[]> for an answer that is { data }, which compiled and then crashed a page after sign-in with \"habits.map is not a function\".",
         AUTH_NEXT,
-        `Then: npm run typecheck in server/, npm run build in client/, start the root npm run dev with background=true, fetch_url http://localhost:4000/api/health, create a record through the API with curl -X POST (fetch_url only sends GET) and read it back, and check the client with check_page.`,
+        `Then: npm run typecheck in server/, npm run build in client/, start the root npm run dev with background=true, fetch_url http://localhost:4000/api/health, create the main record through the API with curl -X POST (fetch_url only sends GET), its body exactly as the form sends it (dates as a date input gives them), and read it back. Last, check_page the client with a script that signs up or in and does the app's main action through the screens, finishing only when the new item shows.`,
         '',
         DESIGN_STEP.replace(/src\//g, 'client/src/').replace('index.html', 'client/index.html'),
         kitApi(TSX_KIT).replace(/src\/kit/g, 'client/src/kit').replace(/src\/(main|index)/g, 'client/src/$1'),
@@ -822,57 +1060,134 @@ export function nextSteps(kind: ProjectKind, folder: string): string {
   }
 }
 
-async function runSteps(shell: ShellInfo, steps: Step[], ctx: ToolContext, log: string[]): Promise<Step | undefined> {
+/** A failure that is the connection's, not the project's: npm's own codes when the registry cannot be reached. */
+const NETWORK = /\b(?:EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH)\b|\bnetwork (?:request|connectivity)\b/i;
+
+/**
+ * Whether npm goes to its public registry by itself: no proxy and no other registry set (in the environment or an
+ * .npmrc), so asking registry.npmjs.org whether it answers says whether an install can go on.
+ */
+async function directRegistry(cwd: string): Promise<boolean> {
+  const env = process.env;
+  if (env.HTTPS_PROXY || env.HTTP_PROXY || env.https_proxy || env.http_proxy || env.npm_config_proxy || env.npm_config_https_proxy || env.npm_config_registry) return false;
+  for (const rc of [path.join(cwd, '.npmrc'), path.join(path.dirname(cwd), '.npmrc'), path.join(env.USERPROFILE ?? env.HOME ?? '', '.npmrc')]) {
+    const text = await fs.readFile(rc, 'utf8').catch(() => '');
+    if (/^\s*(?:registry|proxy|https-proxy|@[\w-]+:registry)\s*=/im.test(text)) return false;
+  }
+  return true;
+}
+
+async function registryAnswers(): Promise<boolean> {
+  try {
+    await fetch('https://registry.npmjs.org/', { method: 'HEAD', signal: AbortSignal.timeout(5_000) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Stops an install when the registry has not answered for about a minute. npm waits up to five minutes on each
+ * request with no connection, so a real setup sat at "Install the server packages" for ten minutes, saying nothing,
+ * after the internet dropped. Asked only once the step has run a minute; a slow install that still reaches the
+ * registry goes on.
+ */
+function watchRegistry(stop: AbortController, offline: () => void): () => void {
+  let misses = 0;
+  let timer: NodeJS.Timeout;
+  const probe = async () => {
+    misses = (await registryAnswers()) ? 0 : misses + 1;
+    if (misses >= 4) {
+      offline();
+      stop.abort();
+      return;
+    }
+    timer = setTimeout(probe, 15_000);
+  };
+  timer = setTimeout(probe, 60_000);
+  return () => clearTimeout(timer);
+}
+
+/** A step that did not finish; `offline` when the connection dropped, not the step. */
+type Stopped = Step & { offline?: boolean };
+
+export async function runSteps(shell: ShellInfo, steps: Step[], ctx: Pick<ToolContext, 'signal' | 'onOutput'>, log: string[]): Promise<Stopped | undefined> {
   for (const step of steps) {
     ctx.onOutput?.(`\n▸ ${step.label}: ${step.command}\n`);
-    const run = await execShell(shell, step.command, step.cwd, INSTALL_MS, ctx);
+    const watch = /^\s*(?:npm\s+(?:install|i|ci|add)\b|npx\s)/.test(step.command) && (await directRegistry(step.cwd)) ? new AbortController() : undefined;
+    let dropped = false;
+    const unwatch = watch ? watchRegistry(watch, () => (dropped = true)) : undefined;
+    const signal = watch ? AbortSignal.any([ctx.signal, watch.signal]) : ctx.signal;
+    const run = await execShell(shell, step.command, step.cwd, INSTALL_MS, { signal, onOutput: ctx.onOutput });
+    unwatch?.();
     const ok = run.startError === undefined && run.exit === 0;
-    log.push(`${ok ? '✓' : '✗'} ${step.label} (${step.command})${ok ? '' : `: ${run.startError ?? (run.timedOut ? 'timed out' : run.interrupted ? 'stopped' : `exit ${run.exit}`)}\n${truncateMiddle(run.output, 3_000, 0.3)}`}`);
+    const offline = dropped || (!ok && !run.interrupted && NETWORK.test(run.output));
+    const why = offline ? 'the internet connection dropped' : run.startError ?? (run.timedOut ? 'timed out' : run.interrupted ? 'stopped' : `exit ${run.exit}`);
+    log.push(`${ok ? '✓' : '✗'} ${step.label} (${step.command})${ok ? '' : `: ${why}\n${truncateMiddle(run.output, 3_000, 0.3)}`}`);
+    if (offline) return { ...step, offline: true };
     if (run.interrupted) return step;
     if (!ok && !step.optional) return step;
   }
   return undefined;
 }
 
+/** What to tell the agent when the connection dropped mid-setup: nothing is wrong, and the steps left, to run when it is back. */
+export function offlineReport(failed: Step, steps: Step[], root: string, folder: string): string {
+  const from = Math.max(0, steps.findIndex((step) => step.command === failed.command && step.cwd === failed.cwd));
+  const rest = steps.slice(from).map((step) => {
+    const where = path.relative(root, step.cwd).replace(/\\/g, '/');
+    return `- ${where ? `cd ${where} && ` : ''}${step.command}`;
+  });
+  return [
+    `The setup of ${folder} stopped at "${failed.label}": the internet connection dropped (npm could not reach its registry), so it stopped instead of waiting. Nothing is wrong with the project, and what is set up so far stays.`,
+    'Tell the user the connection dropped and that the setup goes on when it is back. Then run what is left, in order, with run_command (do not run create_project again, and do not set it up by hand):',
+    ...rest,
+  ].join('\n');
+}
+
 export function createProjectTool(shell: ShellInfo): Tool<Args> {
   return {
     name: 'create_project',
     description:
-      'Set up a new project from a known-good starting point, in one step: static (a plain HTML, CSS and JavaScript site with the design kit: reveals, nav, phone menu, image frames, timeline and form included; instant, no build), react (Vite, React, TypeScript, Tailwind CSS 4, React Router, the design kit; checked to build), fullstack (that client plus an Express, zod and MongoDB API, proxied, one command to run both), next (Next.js App Router, Tailwind). Use it instead of scaffolding by hand; then write the real pages. The npm kinds take one to four minutes.',
+      'Set up a new project in one step instead of by hand: static (HTML, CSS, JS and the design kit; instant), react (Vite, React, TypeScript, Tailwind 4, React Router, the kit), fullstack (that client plus an Express, zod and MongoDB API with sign-in), next (Next.js, Tailwind), chat (an AI chatbot app with a server-side key, streaming and tests). A business site starts as a finished page for what it is. npm kinds take one to four minutes.',
     parameters: {
       type: 'object',
       properties: {
-        kind: { type: 'string', enum: KINDS, description: 'static, react, fullstack or next' },
-        folder: { type: 'string', description: 'New folder for the project, relative to the workspace, e.g. "gym-tracker"; "." for the workspace itself when it is empty' },
-        name: { type: 'string', description: 'The name people see (page title, header), e.g. "Gym Tracker"' },
-        description: { type: 'string', description: 'One sentence about it, for the page description' },
+        kind: { type: 'string', enum: KINDS, description: 'static, react, fullstack, next or chat' },
+        folder: { type: 'string', description: 'New folder, e.g. "gym-tracker"; "." for the empty workspace itself' },
+        name: { type: 'string', description: 'The name people see, e.g. "Gym Tracker"' },
+        description: { type: 'string', description: 'What it is and for whom, one sentence ("A neighbourhood bakery with sourdough and coffee"); it picks the page a business site starts as' },
         starter: {
           type: 'string',
           enum: ['portfolio'],
-          description: 'react only: "portfolio" starts from a finished, designed portfolio (nav with phone menu, hero, work, about, experience, contact) built from the kit; then you only fill src/data/site.ts',
+          description: 'react only: a finished personal portfolio; then you fill only src/data/site.ts',
         },
-        direction: { type: 'string', description: `The design direction's id for the starter's look: ${Object.keys(LOOKS).join(', ')}` },
+        direction: { type: 'string', description: `The design direction id: ${Object.keys(LOOKS).join(', ')}` },
+        stack: { type: 'string', enum: ['python', 'node'], description: 'chat only: python (FastAPI) if they ask for Python, else node' },
       },
       required: ['kind', 'folder'],
     },
     kind: 'exec',
     normalize(args) {
       const kind = String(args.kind ?? '').toLowerCase().replace(/[^a-z]/g, '');
-      const aliases: Record<string, ProjectKind> = { vite: 'react', reactvite: 'react', mern: 'fullstack', fullstackapp: 'fullstack', nextjs: 'next', html: 'static', plain: 'static', plainhtml: 'static', statichtml: 'static', website: 'static' };
+      const aliases: Record<string, ProjectKind> = { vite: 'react', reactvite: 'react', mern: 'fullstack', fullstackapp: 'fullstack', nextjs: 'next', html: 'static', plain: 'static', plainhtml: 'static', statichtml: 'static', website: 'static', chatbot: 'chat', chatapp: 'chat', aichat: 'chat', aichatbot: 'chat', bot: 'chat' };
       const starter = /portfolio|resume|cv|personal/i.test(String(args.starter ?? '')) ? 'portfolio' : undefined;
       const wanted = String(args.direction ?? '').toLowerCase().trim();
       // The id, or the name the brief gives it ("Editorial index, light").
       const direction = DIRECTIONS.find((d) => d.id === wanted || d.name.toLowerCase() === wanted)?.id ?? (wanted || undefined);
-      return { ...args, kind: aliases[kind] ?? kind, starter, direction };
+      const stack: ChatStack = /py|flask|fastapi|django/i.test(String(args.stack ?? '')) ? 'python' : 'node';
+      return { ...args, kind: aliases[kind] ?? kind, starter, direction, stack };
     },
     label: (args) =>
       args.starter === 'portfolio' && args.kind === 'react'
         ? `Set up a designed portfolio in ${args.folder}`
-        : `Set up a ${args.kind === 'fullstack' ? 'full-stack' : args.kind === 'next' ? 'Next.js' : args.kind === 'static' ? 'plain HTML' : 'React'} project in ${args.folder}`,
+        : args.kind === 'chat'
+          ? `Set up an AI chat app (${args.stack === 'python' ? 'Python' : 'Node'}) in ${args.folder}`
+          : `Set up a ${args.kind === 'fullstack' ? 'full-stack' : args.kind === 'next' ? 'Next.js' : args.kind === 'static' ? 'plain HTML' : 'React'} project in ${args.folder}`,
     paths: (args, workspace) => [workspace.resolve(args.folder)],
     command: (args) => {
       if (!KINDS.includes(args.kind)) return 'create_project';
-      const { create, install } = stepsFor(args.kind, args.folder, '.', args.folder);
+      const { create, install } = stepsFor(args.kind, args.folder, '.', args.folder, { stack: args.stack ?? 'node', shell });
       return [...create, ...install].map((step) => step.command).join(' && ') || `create_project ${args.kind}`;
     },
     async prepare(args, ctx) {
@@ -890,19 +1205,28 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
       const name = args.name?.trim() || path.basename(dir).replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
       const description = args.description?.trim() || `${name}.`;
       // The scaffolders refuse a folder with any file in it, so in the workspace itself they work in a new folder, moved up after.
-      const staged = inRoot && args.kind !== 'fullstack' && args.kind !== 'static';
-      const steps = stepsFor(args.kind, dir, staged ? dir : path.dirname(dir), staged ? STAGING : path.basename(dir));
+      const staged = inRoot && args.kind !== 'fullstack' && args.kind !== 'static' && args.kind !== 'chat';
+      const chat = { stack: args.stack ?? 'node', shell };
+      const steps = stepsFor(args.kind, dir, staged ? dir : path.dirname(dir), staged ? STAGING : path.basename(dir), chat);
       return {
         preview: { type: 'command', command: [...steps.create, ...steps.install].map((step) => step.command).join('\n'), output: '', exitCode: null },
         run: async (): Promise<ToolResult> => {
           const log: string[] = [];
           const written: string[] = [];
-          await fs.mkdir(args.kind === 'fullstack' || args.kind === 'static' ? dir : path.dirname(dir), { recursive: true });
+          await fs.mkdir(args.kind === 'fullstack' || args.kind === 'static' || args.kind === 'chat' ? dir : path.dirname(dir), { recursive: true });
           let failed = await runSteps(shell, steps.create, ctx, log);
           if (!failed) {
             if (staged) await unstage(dir, name);
-            await writeFiles(args.kind, dir, name, description, args.starter, args.direction).then((files) => written.push(...files));
+            await writeFiles(args.kind, dir, name, description, args.starter, args.direction, chat.stack).then((files) => written.push(...files));
             failed = await runSteps(shell, steps.install, ctx, log);
+          }
+          if (failed?.offline) {
+            return {
+              content: `${offlineReport(failed, [...steps.create, ...steps.install], workspace.root, folder)}\n\nSteps:\n${log.join('\n')}`,
+              isError: true,
+              summary: 'stopped: the connection dropped',
+              display: { type: 'command', command: failed.command, output: log.join('\n').slice(-4000), exitCode: 1 },
+            };
           }
           if (failed) {
             return {
@@ -912,7 +1236,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
               display: { type: 'command', command: failed.command, output: log.join('\n').slice(-4000), exitCode: 1 },
             };
           }
-          const broken = await runSteps(shell, checksFor(args.kind, dir), ctx, log);
+          const broken = await runSteps(shell, checksFor(args.kind, dir, chat), ctx, log);
           // The starter is the editor's, written a moment ago and meant to be replaced: the model may write over it
           // without reading each file first. A real task sent five such writes in its first reply and was refused all five.
           for (const file of written) {
@@ -925,7 +1249,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
               ? `The project is set up in ${folder}, but "${broken.label}" fails; fix it first.`
               : args.starter === 'portfolio' && args.kind === 'react'
                 ? `${PORTFOLIO_NEXT}\n\n${kitApi(TSX_KIT)}`
-                : nextSteps(args.kind, folder),
+                : nextSteps(args.kind, folder, args.kind === 'static' || args.kind === 'react' || args.kind === 'fullstack' ? landingPlan(name, description, args.starter, args.direction) : undefined, chat),
             '',
             'Steps:',
             ...log,
@@ -936,7 +1260,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
           return {
             content: report,
             isError: !!broken,
-            summary: broken ? `set up, ${broken.label} fails` : args.kind === 'static' ? 'set up' : 'set up, builds',
+            summary: broken ? `set up, ${broken.label} fails` : args.kind === 'static' ? 'set up' : args.kind === 'chat' ? 'set up, tests pass' : 'set up, builds',
             display: { type: 'command', command: `create_project ${args.kind} ${folder}`, output: log.join('\n').slice(-4000), exitCode: broken ? 1 : 0 },
           };
         },

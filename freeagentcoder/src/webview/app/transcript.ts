@@ -1,9 +1,13 @@
 import { compactNumber, formatDuration } from '../../shared/format';
-import { patienceNote, type Progress } from './patience';
+import { MOST_MINUTES, patienceNote, type Progress } from './patience';
 import { RATING_REASONS, type ApprovalView, type AttachmentView, type DiffLineView, type LessonView, type TodoView, type ToWebview, type TurnEndReason } from '../../shared/protocol';
-import { button, fileLink, h, handleContentClick, openSettingsEvent, send } from './dom';
+import { button, fileLink, h, handleContentClick, iconButton, openSettingsEvent, send } from './dom';
 import { icon, type IconName } from './icons';
 import { renderMarkdown } from './markdown';
+import { PlanCard } from './plan';
+import { outputSummary } from './commandSummary';
+import { plainStep } from './plainStep';
+import { nextMotion, nextWord, WORD_EVERY_MS, workingMark } from './working';
 
 type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
 
@@ -59,6 +63,9 @@ function preparingText(tool: string): string {
     return READ_TOOLS.has(tool) ? 'Exploring the project…' : 'Working…';
 }
 
+/** The status while the model works out its next step: shown as one of our working words. */
+const THINKING = 'Thinking…';
+
 const VERBS: Record<string, string> = {
     Read: 'Reading',
     Edit: 'Editing',
@@ -80,8 +87,101 @@ function activeText(label: string): string {
     return VERBS[first] ? `${VERBS[first]} ${rest.join(' ')}…` : `${label}…`;
 }
 
+const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+/** "in 4 min", "in 1 h 20 min", "in a moment". */
+function inTime(ms: number): string {
+    const minutes = Math.round(ms / 60_000);
+    if (minutes < 1) {
+        return 'in a moment';
+    }
+    return minutes < 60 ? `in ${minutes} min` : `in ${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+}
+
+/** How a Continue the task meant to send itself ended: sent, called off with Don't, or overtaken by the user writing. */
+type ResumeEnd = 'resumed' | 'cancelled' | 'overtaken';
+
+/** The request a Continue sends, whether the user pressed it or the task sent it itself. */
+const CONTINUE = /^continue(?: where you left off)?[.!]?$/i;
+
+/**
+ * The Continue the task will send by itself: when, and why then, counting down, with Continue now and Don't. It turns
+ * into one quiet line when the task picks up again or the user calls it off, and goes away when the user writes
+ * something else instead.
+ */
+function resumeCard(at: number, why: string): { el: HTMLElement; settle: (how: ResumeEnd) => void } {
+    const text = h('span', { class: 'resume-text' });
+    const show = () => {
+        text.textContent = `I'll pick this up again on my own at ${clock(at)} (${inTime(at - Date.now())}): ${why}.`;
+    };
+    show();
+    const ticker = window.setInterval(show, 30_000);
+    const actions = h(
+        'div',
+        { class: 'resume-actions' },
+        button('Continue now', 'primary small', () => send({ type: 'resume', now: true }), 'refresh'),
+        button("Don't", 'secondary small', () => send({ type: 'resume', now: false })),
+    );
+    const el = h('div', { class: 'card resume' }, h('div', { class: 'resume-line' }, icon('history'), text), actions);
+    return {
+        el,
+        settle: (how) => {
+            window.clearInterval(ticker);
+            if (how === 'overtaken') {
+                el.remove();
+                return;
+            }
+            actions.remove();
+            el.classList.add('settled');
+            text.textContent = how === 'resumed' ? `Picked up again at ${clock(Date.now())}.` : 'Not picking it up on my own.';
+            if (how === 'cancelled') {
+                text.after(button('Continue', 'link small', () => send({ type: 'continue' })));
+            }
+        },
+    };
+}
+
+/** Notices about how a task is run rather than what it found: folded into one line (the request as understood stays out). */
+const SETUP_NOTICE = /^(?:Method: |Estimate: |Following the proven structure for: |Working from the requirements: )/;
+
+const PROVIDERS: Record<string, string> = { gemini: 'Gemini', groq: 'Groq', nvidia: 'NVIDIA', openrouter: 'OpenRouter', mistral: 'Mistral', openai: 'OpenAI', anthropic: 'Claude', cerebras: 'Cerebras', trial: 'Free trial' };
+
+/** "nvidia:nvidia/nemotron-3-ultra-550b-a55b (Agentic CLI)" as "NVIDIA · nemotron-3-ultra-550b-a55b". */
+function modelName(target: string): string {
+    const match = /^([\w-]+):(?:[\w.-]+\/)?(\S+)/.exec(target);
+    return match ? `${PROVIDERS[match[1]!] ?? match[1]} · ${match[2]}` : target;
+}
+
+/**
+ * A changed file as its name, then its folder in a quieter colour that gives way first. In a narrow panel, 24 rows
+ * of "packlight/server/s…" all looked the same.
+ */
+function changedFile(path: string): HTMLAnchorElement {
+    const slash = path.lastIndexOf('/');
+    const link = fileLink(path);
+    link.replaceChildren(h('span', { class: 'file-name', text: path.slice(slash + 1) }), slash > 0 ? h('span', { class: 'file-dir', text: path.slice(0, slash) }) : '');
+    return link;
+}
+
+/** A file the task deleted: its name and folder like a changed one, but not a link (there is nothing to open). */
+function deletedFile(path: string): HTMLElement {
+    const slash = path.lastIndexOf('/');
+    return h('span', { class: 'file-ref' }, h('span', { class: 'file-name', text: path.slice(slash + 1) }), slash > 0 ? h('span', { class: 'file-dir', text: path.slice(0, slash) }) : '');
+}
+
 function plural(count: number, one: string, many = `${one}s`): string {
     return count ? `${count} ${count === 1 ? one : many}` : '';
+}
+
+/** Under each of your messages, shown on hover: copy it, or put it back in the box to change and send again. */
+function userActions(prompt: string): HTMLElement {
+    const copy = iconButton('copy', 'Copy', () => {
+        send({ type: 'copy', text: prompt });
+        copy.replaceChildren(icon('check'));
+        window.setTimeout(() => copy.replaceChildren(icon('copy')), 1_200);
+    });
+    const edit = iconButton('pencil', 'Edit and send again', () => window.dispatchEvent(new CustomEvent('fac:edit', { detail: prompt })));
+    return h('div', { class: 'user-actions' }, copy, edit);
 }
 
 function attachmentList(items: AttachmentView[]): HTMLElement {
@@ -99,11 +199,21 @@ function attachmentList(items: AttachmentView[]): HTMLElement {
 export class Transcript {
     private readonly turns = new Map<string, TurnView>();
     private pinned = true;
+    /** A Continue the task will send by itself, shown with its time until it happens or is called off. */
+    private resume?: { el: HTMLElement; settle: (how: ResumeEnd) => void };
+    private firstRequest?: string;
+
+    private settleResume(how: ResumeEnd): void {
+        this.resume?.settle(how);
+        this.resume = undefined;
+    }
 
     constructor(
         private readonly scroller: HTMLElement,
         readonly list: HTMLElement,
         private readonly onChange: () => void,
+        /** The current task's plan, for the bar that keeps it in sight; none when a task starts or the chat is cleared. */
+        private readonly onPlan: (plan: { todos: TodoView[]; head: HTMLElement } | undefined) => void = () => {},
     ) {
         scroller.addEventListener('scroll', () => {
             this.pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
@@ -115,13 +225,25 @@ export class Transcript {
         return this.list.childElementCount === 0;
     }
 
+    /** Undoes the latest task here that changed files and can still be undone; false when there is none. */
+    undoLast(): boolean {
+        return [...this.turns.values()].reverse().some((turn) => turn.undo());
+    }
+
+    /** The chat's name, as the chat list gives it: its first real request (a greeting answered here never names it). */
+    get title(): string | undefined {
+        return this.firstRequest;
+    }
+
     clear(): void {
         for (const turn of this.turns.values()) {
             turn.dispose();
         }
+        this.firstRequest = undefined;
         this.turns.clear();
         this.list.replaceChildren();
         this.pinned = true;
+        this.onPlan(undefined);
         this.onChange();
     }
 
@@ -139,9 +261,37 @@ export class Transcript {
                 return;
             }
             case 'turnStart':
+                // A greeting answered here leaves a Continue the task will send itself as it is.
+                if (!message.quiet) {
+                    this.settleResume(CONTINUE.test(message.prompt.trim()) ? 'resumed' : 'overtaken');
+                    this.firstRequest ??= message.prompt.replace(/\s+/g, ' ').trim();
+                }
                 this.turn(message.turnId).start(message);
+                this.onPlan(undefined);
                 this.onChange();
                 this.scroll(true);
+                return;
+            case 'autonomyOffer':
+                this.turn(message.turnId).offerOnItsOwn();
+                break;
+            case 'autonomy':
+                this.turn(message.turnId).onItsOwn(message.on);
+                return;
+            case 'autoApproved':
+                // The step itself shows in the chat right after, so the chip only counts them: no second row for each.
+                this.turn(message.turnId).allowedAlone(message.label);
+                return;
+            case 'resumeAt': {
+                this.settleResume('overtaken');
+                this.resume = resumeCard(message.at, message.why);
+                const turn = this.turn(message.turnId);
+                turn.waitingToResume();
+                turn.append(this.resume.el);
+                this.scroll(true);
+                return;
+            }
+            case 'resumeCancelled':
+                this.settleResume('cancelled');
                 return;
             case 'model':
                 this.turn(message.turnId).model(message);
@@ -178,7 +328,7 @@ export class Transcript {
                 this.turn(message.turnId).approvalResolved(message.id, message.allowed);
                 break;
             case 'todos':
-                this.turn(message.turnId).todos(message.todos);
+                this.onPlan({ todos: message.todos, head: this.turn(message.turnId).todos(message.todos).head });
                 break;
             case 'notice':
                 this.turn(message.turnId).notice(message.message, message.level);
@@ -248,34 +398,159 @@ class TurnView {
     private readonly header = h('div', { class: 'agent-header' });
     private readonly body = h('div', { class: 'agent-body' });
     private readonly modelChip = h('span', { class: 'chip', hidden: true });
+    private readonly ownText = h('span', { text: 'On my own' });
+    private readonly ownChip = h('button', { class: 'chip own', hidden: true, attrs: { type: 'button' } }, icon('bolt'), this.ownText);
+    /** The routine steps this task allowed by itself, for the chip. */
+    private readonly allowed: string[] = [];
+    private offer?: HTMLElement;
     private startedAt = Date.now();
     private plan?: PlanCard;
     private text?: { el: HTMLElement; raw: string; timer?: number };
     private thinking?: { label: HTMLElement; pre: HTMLElement; raw: string; startedAt: number };
     private group?: ExploreGroup;
     private fallback?: { label: HTMLElement; list: HTMLElement; count: number };
+    private setup?: { label: HTMLElement; list: HTMLElement; method: string; estimate: string };
     private readonly tools = new Map<string, ToolView>();
     private readonly approvals = new Map<string, HTMLElement>();
     private status?: StatusLine;
     private readonly progress: Progress = { done: 0, total: 0 };
     private footer?: HTMLElement;
     private undoButton?: HTMLButtonElement;
+    private checksCard?: HTMLElement;
+    /** The last notice shown, so the same one again right after it is counted, not repeated. */
+    private lastNotice?: { text: string; el: HTMLElement; times: HTMLElement; count: number };
+    /** It will send its own Continue: this part's end is a pause on the way, not the end of the task. */
+    private resuming = false;
 
     constructor(readonly id: string) {
-        this.header.append(icon('mark', 'brand-mark'), h('span', { class: 'agent-name', text: 'FreeAgentCoder' }), this.modelChip);
+        // Asking again means for later long tasks too, so it also clears "Always for long tasks".
+        this.ownChip.addEventListener('click', () => send({ type: 'setAutonomy', on: false, always: false }));
+        // The name only: the mark is in the panel's header and on the line that shows the task at work, and a mark on
+        // every reply put four or five of them on one screen.
+        this.header.append(h('span', { class: 'agent-name', text: 'FreeAgentCoder' }), this.modelChip, this.ownChip);
         this.root.append(h('div', { class: 'agent' }, this.header, this.body));
+    }
+
+    /** Asks once, at the start of a long task, whether it may carry on by itself while the user is away. */
+    offerOnItsOwn(): void {
+        const answer = (on: boolean, always?: boolean) => {
+            send({ type: 'setAutonomy', on, always });
+            this.settleOffer(on);
+        };
+        this.offer = h(
+            'div',
+            { class: 'card offer' },
+            h('p', { class: 'offer-text', text: "Want me to keep going on my own if you step away? I'll give the routine OKs myself, and anything risky still waits for you." }),
+            h(
+                'div',
+                { class: 'offer-actions' },
+                button('Yes, keep going', 'primary small', () => answer(true), 'check'),
+                button('No, ask me', 'secondary small', () => answer(false)),
+                button('Always for long tasks', 'link small', () => answer(true, true)),
+            ),
+        );
+        this.append(this.offer);
+    }
+
+    private settleOffer(on: boolean): void {
+        if (!this.offer) {
+            return;
+        }
+        this.offer.classList.add('settled');
+        this.offer.replaceChildren(
+            h(
+                'div',
+                { class: `approval-done${on ? ' allowed' : ''}` },
+                icon(on ? 'check' : 'info'),
+                on ? 'Carrying on by myself. Anything risky still waits for you.' : "I'll ask before each step that needs an OK.",
+            ),
+        );
+        this.offer = undefined;
+    }
+
+    /** Whether this task carries on by itself: a chip in its header, which asks again when clicked. */
+    onItsOwn(on: boolean): void {
+        this.ownChip.hidden = !on;
+        if (on) {
+            this.settleOffer(true);
+        }
+        this.showAllowed();
+    }
+
+    /** A routine step the task allowed by itself: counted on the chip, and named in its tooltip. */
+    allowedAlone(label: string): void {
+        this.allowed.push(label);
+        this.ownChip.hidden = false;
+        this.showAllowed();
+    }
+
+    private showAllowed(): void {
+        const count = this.allowed.length;
+        this.ownText.textContent = count ? `On my own · ${count} allowed` : 'On my own';
+        const recent = this.allowed.slice(-8).map((label) => `• ${label}`);
+        this.ownChip.title = [
+            'Carrying on by itself: routine steps are allowed without asking, and anything risky still waits for you.',
+            ...(count ? [`\nAllowed by itself${count > recent.length ? ` (last ${recent.length} of ${count})` : ''}:`, ...recent] : []),
+            '\nClick to have it ask again.',
+        ].join('\n');
+    }
+
+    /**
+     * It will pick itself up again: a stop for limits that end by themselves reads as a pause, not a failure, and a
+     * part it carries on from is a step on the way. Each of three automatic token-limit pauses in a real task ended in
+     * a full quality report, Continue, "Point out a fix" and "How did this go?", for a task still running. The word
+     * that it will go on comes before the part's end is drawn, so the end is drawn knowing it.
+     */
+    waitingToResume(): void {
+        this.resuming = true;
+        if (this.checksCard) {
+            this.foldChecks(this.checksCard);
+        }
+        if (this.footer) {
+            this.pauseOnTheWay(this.footer);
+        }
+    }
+
+    /** The card that says when owns Continue now (and keeps a Continue if called off): no second button, rating or fix. */
+    private pauseOnTheWay(footer: HTMLElement): void {
+        footer.querySelectorAll('.btn.continue, .rate, .btn.fix').forEach((el) => el.remove());
+        const line = footer.querySelector('.turn-end-line');
+        if (!footer.classList.contains('bad') || !line) {
+            return;
+        }
+        footer.classList.replace('bad', 'warn');
+        line.replaceChildren(icon('history'), h('strong', { text: 'Paused for key limits' }), ...line.querySelectorAll('.muted'));
+    }
+
+    /** The checks of a part the task carries on from: one line, opened on a click; the last part's report is the one that counts. */
+    private foldChecks(card: HTMLElement): void {
+        card.classList.add('interim');
+        const title = card.querySelector('.card-title');
+        if (title && !title.textContent?.startsWith('Quality so far')) {
+            title.textContent = title.textContent?.replace(/^Quality report/, 'Quality so far') ?? '';
+        }
+        card.querySelector('.card-head')?.addEventListener('click', () => card.classList.toggle('open'));
     }
 
     start(message: Msg<'turnStart'>): void {
         this.startedAt = message.at;
-        this.root.prepend(
-            h(
-                'div',
-                { class: 'user-msg' },
-                message.attachments?.length ? attachmentList(message.attachments) : null,
-                h('div', { class: 'user-text', text: message.prompt }),
-            ),
+        // A pasted brief (a real one ran to 30 lines) is folded to its opening, so the task's work is in view.
+        const long = message.prompt.length > 600 || message.prompt.split('\n').length > 10;
+        const bubble = h(
+            'div',
+            { class: `user-msg${long ? ' long folded' : ''}` },
+            message.attachments?.length ? attachmentList(message.attachments) : null,
+            h('div', { class: 'user-text', text: message.prompt }),
         );
+        if (long) {
+            const toggle = button('Show all', 'link small', () => {
+                const folded = bubble.classList.toggle('folded');
+                toggle.textContent = folded ? 'Show all' : 'Show less';
+            });
+            bubble.append(toggle);
+        }
+        bubble.append(userActions(message.prompt));
+        this.root.prepend(bubble);
         if (message.correction) {
             this.header.insertBefore(
                 h('span', { class: 'chip correction', title: 'Correction mode: each point you raised is fixed and verified separately' }, icon('target'), 'Correction'),
@@ -298,6 +573,11 @@ class TurnView {
                 ),
                 this.modelChip,
             );
+        }
+        // Answered at once on this computer: just the reply, no model or tier to speak of.
+        if (message.quiet) {
+            this.setStatus('Starting…');
+            return;
         }
         const fast = message.tier === 'fast';
         const chip = message.pinned
@@ -324,7 +604,7 @@ class TurnView {
         this.modelChip.textContent = `${message.providerLabel} · ${model} · ${message.keyLabel}`;
         this.modelChip.title = `${message.providerLabel} · ${message.model} · key "${message.keyLabel}"`;
         if (!this.text) {
-            this.setStatus('Thinking…');
+            this.setStatus(THINKING);
         }
     }
 
@@ -390,7 +670,7 @@ class TurnView {
         }
         this.thinking.raw += delta;
         this.thinking.pre.textContent = this.thinking.raw.length > 6_000 ? `…${this.thinking.raw.slice(-6_000)}` : this.thinking.raw;
-        this.setStatus('Thinking…');
+        this.setStatus(THINKING);
     }
 
     preparing(tool: string): void {
@@ -430,10 +710,10 @@ class TurnView {
     toolEnd(message: Msg<'toolEnd'>): void {
         this.tools.get(message.callId)?.end(message);
         this.group?.refresh();
-        this.setStatus('Thinking…');
+        this.setStatus(THINKING);
     }
 
-    todos(todos: TodoView[]): void {
+    todos(todos: TodoView[]): PlanCard {
         this.progress.done = todos.filter((t) => t.status === 'completed').length;
         this.progress.total = todos.length;
         if (!this.plan) {
@@ -441,6 +721,7 @@ class TurnView {
             this.body.prepend(this.plan.el);
         }
         this.plan.update(todos);
+        return this.plan;
     }
 
     approval(approval: ApprovalView): void {
@@ -471,24 +752,64 @@ class TurnView {
             this.fallbackNotice(message, switching[1]);
             return;
         }
-        this.append(h('div', { class: `notice ${level}` }, icon(level === 'warn' ? 'alert' : 'info'), h('span', { text: message })));
-        if (level === 'warn') {
-            this.setStatus(message.length > 90 ? `${message.slice(0, 87)}…` : message);
+        if (level === 'info' && SETUP_NOTICE.test(message)) {
+            this.setupNotice(message);
+            return;
         }
+        // The same word again, with nothing in between: one line that counts. "3 providers in a row could not be reached"
+        // stood four times in a row, the last copy on the line that shows the task at work.
+        const last = this.status ? this.status.el.previousElementSibling : this.body.lastElementChild;
+        if (this.lastNotice && this.lastNotice.text === message && this.lastNotice.el === last) {
+            this.lastNotice.count++;
+            this.lastNotice.times.textContent = `${this.lastNotice.count} times`;
+            this.lastNotice.times.hidden = false;
+            return;
+        }
+        const times = h('span', { class: 'notice-times', hidden: true });
+        const el = h('div', { class: `notice ${level}` }, icon(level === 'warn' ? 'alert' : 'info'), h('span', { text: message }), times);
+        this.lastNotice = { text: message, el, times, count: 1 };
+        this.append(el);
     }
 
-    /** Model hand-offs are routine: fold consecutive ones into one expandable line. */
+    /**
+     * Model hand-offs are routine: fold consecutive ones into one quiet, expandable line that names the model in words
+     * ("now NVIDIA · nemotron-3-ultra"), with the provider's exact reasons inside.
+     */
     private fallbackNotice(message: string, target: string): void {
         if (!this.fallback) {
             const label = h('span', { class: 'fallback-label' });
             const list = h('div', { class: 'fallback-list' });
-            this.append(h('details', { class: 'fallback' }, h('summary', {}, icon('chevron', 'caret'), icon('alert'), label), list));
+            this.append(h('details', { class: 'fallback' }, h('summary', {}, icon('chevron', 'caret'), icon('refresh'), label), list));
             this.fallback = { label, list, count: 0 };
         }
+        const name = modelName(target);
         this.fallback.count++;
-        this.fallback.label.textContent = `${this.fallback.count === 1 ? 'Switched model' : `Switched model ${this.fallback.count} times`} · now ${target}`;
+        this.fallback.label.textContent = `${this.fallback.count === 1 ? 'Switched model' : `Switched model ${this.fallback.count} times`} · now ${name}`;
         this.fallback.list.append(h('div', { text: message }));
-        this.setStatus(`Switching to ${target}…`);
+        this.setStatus(`Switching to ${name}…`);
+    }
+
+    /**
+     * How the task is being run (the method, the estimate, the references it follows) in one quiet line that says the
+     * two parts worth a glance, "Building · about 10 to 20 minutes", with the rest inside. Four notices opened every
+     * task, one of them "Following the proven structure for: ASP.NET Core Identity CRM Pattern…".
+     */
+    private setupNotice(message: string): void {
+        if (!this.setup) {
+            const label = h('span', { class: 'fallback-label' });
+            const list = h('div', { class: 'fallback-list' });
+            this.append(h('details', { class: 'fallback setup' }, h('summary', {}, icon('chevron', 'caret'), icon('info'), label), list));
+            this.setup = { label, list, method: '', estimate: '' };
+        }
+        this.setup.list.append(h('div', { text: message }));
+        this.setup.method = /^Method: ([^.]+)/.exec(message)?.[1] ?? this.setup.method;
+        this.setup.estimate = /^Estimate: (about [^(.]+?)\s*(?:\(|\.|$)/.exec(message)?.[1] ?? this.setup.estimate;
+        // A big build may say up to 25 minutes left as it goes; anything else up to 15 (patience.ts).
+        const high = Number(/^Estimate: about \d+ to (\d+) minutes/.exec(message)?.[1]);
+        if (high) {
+            this.progress.big = high > MOST_MINUTES;
+        }
+        this.setup.label.textContent = [this.setup.method, this.setup.estimate].filter(Boolean).join(' · ') || 'How this task is run';
     }
 
     /** The app this task started is ready now: its link answered, so it gets its buttons. */
@@ -514,8 +835,18 @@ class TurnView {
         this.status?.dispose();
         this.status = undefined;
         this.footer?.remove();
+        if (message.quiet) {
+            this.footer = undefined;
+            return;
+        }
         this.footer = this.buildFooter(message);
-        this.body.append(this.footer);
+        // The card that says when it goes on comes first (it is sent as the part ends) but reads after the part's end.
+        const resume = this.resuming ? this.body.querySelector(':scope > .card.resume') : null;
+        if (resume) {
+            resume.before(this.footer);
+        } else {
+            this.body.append(this.footer);
+        }
     }
 
     checks(message: Msg<'checks'>): void {
@@ -589,6 +920,10 @@ class TurnView {
                 text: 'Checks reflect the commands the agent actually ran. Review the checklists yourself; the agent reports what it covered above.',
             }),
         );
+        this.checksCard = card;
+        if (this.resuming) {
+            this.foldChecks(card);
+        }
         this.append(card);
     }
 
@@ -604,6 +939,15 @@ class TurnView {
     disableUndo(): void {
         this.undoButton?.remove();
         this.undoButton = undefined;
+    }
+
+    /** Undoes this task's changes, as its own button does; false when it has none left to undo. */
+    undo(): boolean {
+        if (!this.undoButton) {
+            return false;
+        }
+        this.undoButton.click();
+        return true;
     }
 
     dispose(): void {
@@ -634,16 +978,38 @@ class TurnView {
         );
 
         if (message.files.length) {
-            const files = h('div', { class: 'files' }, h('div', { class: 'files-title', text: `${plural(message.files.length, 'file')} changed` }));
-            for (const file of message.files) {
+            // The whole change at a glance, and a long list folded to its first five.
+            const added = message.files.reduce((n, f) => n + f.added, 0);
+            const removed = message.files.reduce((n, f) => n + f.removed, 0);
+            // "3 files changed, 1 deleted", or "1 file deleted" for a task that only deleted.
+            const deleted = message.files.filter((f) => f.deleted).length;
+            const edited = message.files.length - deleted;
+            const title = [edited ? `${plural(edited, 'file')} changed` : '', deleted ? (edited ? `${deleted} deleted` : `${plural(deleted, 'file')} deleted`) : ''].filter(Boolean).join(', ');
+            const files = h(
+                'div',
+                { class: 'files' },
+                h('div', { class: 'files-title' }, h('span', { text: title }), edited ? h('span', { class: 'stat' }, h('span', { class: 'add', text: `+${added}` }), h('span', { class: 'del', text: `−${removed}` })) : null),
+            );
+            const FOLD = 5;
+            for (const [index, file] of message.files.entries()) {
+                if (index === FOLD && message.files.length > FOLD + 1) {
+                    const more = button(`Show ${message.files.length - FOLD} more`, 'link-button', () => {
+                        files.querySelectorAll('.file-row.folded').forEach((row) => row.classList.remove('folded'));
+                        more.remove();
+                    });
+                    files.append(more);
+                }
                 files.append(
                     h(
                         'div',
-                        { class: 'file-row' },
-                        icon(file.created ? 'filePlus' : 'pencil'),
-                        fileLink(file.path),
-                        h('span', { class: 'stat' }, h('span', { class: 'add', text: `+${file.added}` }), h('span', { class: 'del', text: `−${file.removed}` })),
-                        button('Diff', 'ghost small', () => send({ type: 'openDiff', diffId: file.diffId, title: file.path }), undefined, 'Open in the diff editor'),
+                        { class: `file-row${index >= FOLD && message.files.length > FOLD + 1 ? ' folded' : ''}${file.deleted ? ' deleted' : ''}` },
+                        icon(file.deleted ? 'trash' : file.created ? 'filePlus' : 'pencil'),
+                        // A deleted file has nothing to open or compare: its name, and that Undo brings it back.
+                        file.deleted ? deletedFile(file.path) : changedFile(file.path),
+                        file.deleted
+                            ? h('span', { class: 'stat', title: 'Kept in the trash: Undo changes brings it back', text: 'deleted' })
+                            : h('span', { class: 'stat' }, h('span', { class: 'add', text: `+${file.added}` }), h('span', { class: 'del', text: `−${file.removed}` })),
+                        file.deleted ? null : button('Diff', 'ghost small', () => send({ type: 'openDiff', diffId: file.diffId, title: file.path }), undefined, 'Open in the diff editor'),
                     ),
                 );
             }
@@ -661,11 +1027,11 @@ class TurnView {
             actions.append(this.undoButton);
         }
         if (message.reason === 'max_steps' || message.reason === 'budget') {
-            actions.append(button('Continue', 'primary small', () => send({ type: 'continue' })));
+            actions.append(button('Continue', 'primary small continue', () => send({ type: 'continue' })));
         }
         if (message.reason === 'completed' || message.reason === 'max_steps' || message.reason === 'budget') {
             actions.append(
-                button('Point out a fix', 'ghost small', () => window.dispatchEvent(new CustomEvent('fac:correct')), 'target', 'Tell FreeAgentCoder exactly what is wrong. Attach a screenshot if it helps.'),
+                button('Point out a fix', 'ghost small fix', () => window.dispatchEvent(new CustomEvent('fac:correct')), 'target', 'Tell FreeAgentCoder exactly what is wrong. Attach a screenshot if it helps.'),
             );
         }
         if (actions.childElementCount) {
@@ -673,6 +1039,9 @@ class TurnView {
         }
         if (message.rate) {
             footer.append(this.ratingBar());
+        }
+        if (this.resuming) {
+            this.pauseOnTheWay(footer);
         }
         return footer;
     }
@@ -745,25 +1114,57 @@ class StatusLine {
     /** A friendly word on a long task: what's happening and roughly how long is left. */
     private readonly note = h('div', { class: 'status-note', attrs: { 'aria-live': 'polite' } });
     private readonly timer: number;
+    /** While the model works it out: the word shown, changed every few seconds, and the mark's movement with it. */
+    private word?: string;
+    private readonly mark = workingMark();
+    private wordTimer?: number;
 
     constructor(
         private readonly startedAt: number,
         private readonly progress: () => Progress = () => ({ done: 0, total: 0 }),
     ) {
-        this.line.append(h('span', { class: 'spinner' }), this.label, this.time);
+        this.line.append(this.mark, this.label, this.time);
         this.el.append(this.line, this.note);
         this.timer = window.setInterval(() => this.tick(), 1_000);
         this.tick();
     }
 
     set(text: string, attention: boolean): void {
-        this.label.textContent = text;
+        const musing = text === THINKING && !attention;
         this.line.classList.toggle('attention', attention);
+        this.line.classList.toggle('musing', musing);
+        if (!musing) {
+            this.stopWords();
+            this.label.textContent = text;
+            return;
+        }
+        // Still the same wait (several steps say so): its word stays.
+        if (this.wordTimer === undefined) {
+            this.showWord();
+            this.wordTimer = window.setInterval(() => this.showWord(), WORD_EVERY_MS);
+        }
     }
 
     dispose(): void {
         clearInterval(this.timer);
+        this.stopWords();
         this.el.remove();
+    }
+
+    private showWord(): void {
+        this.word = nextWord(this.word);
+        // A new word, a new movement: the first wait keeps the mark's own fitting-together.
+        if (this.wordTimer !== undefined) {
+            this.mark.dataset.motion = nextMotion(this.mark.dataset.motion);
+        }
+        this.label.textContent = `${this.word}…`;
+    }
+
+    private stopWords(): void {
+        if (this.wordTimer !== undefined) {
+            clearInterval(this.wordTimer);
+            this.wordTimer = undefined;
+        }
     }
 
     private tick(): void {
@@ -814,6 +1215,19 @@ class ExploreGroup {
     }
 }
 
+/**
+ * A step that did not work, as the agent goes on to put it right: one plain line of what happened and what comes next
+ * (plainStep), with the words the agent got behind Details. In red, in full, they read as the project failing.
+ */
+function retryNote(tool: string, error: string): HTMLElement {
+    const raw = h('pre', { class: 'error-text retry-raw', text: error, hidden: true });
+    const more = button('Details', 'link small retry-more', () => {
+        raw.hidden = !raw.hidden;
+        more.querySelector('.btn-label')!.textContent = raw.hidden ? 'Details' : 'Hide details';
+    });
+    return h('div', { class: 'retry-note' }, h('div', { class: 'retry-line' }, h('span', { text: plainStep(tool, error) }), more), raw);
+}
+
 class RowCard implements ToolView {
     readonly el: HTMLElement;
     readonly tool: string;
@@ -838,13 +1252,13 @@ class RowCard implements ToolView {
     end(message: Msg<'toolEnd'>): void {
         this.done = true;
         this.failed = !message.ok && !message.denied;
-        const tone = message.denied ? 'denied' : message.ok ? 'ok' : 'failed';
-        this.el.classList.add(tone);
-        this.state.replaceChildren(icon(message.denied ? 'close' : message.ok ? 'check' : 'alert'));
-        this.summary.textContent = message.denied ? 'Declined' : message.ok ? (message.summary ?? '') : 'Failed';
+        const tone = message.denied ? 'denied' : message.ok ? 'ok' : 'failed retry';
+        this.el.classList.add(...tone.split(' '));
+        this.state.replaceChildren(icon(message.denied ? 'close' : message.ok ? 'check' : 'refresh'));
+        this.summary.textContent = message.denied ? 'Declined' : message.ok ? (message.summary ?? '') : '';
         if (this.failed && message.error) {
             this.detail.hidden = false;
-            this.detail.textContent = message.error;
+            this.detail.replaceChildren(retryNote(this.tool, message.error));
         }
     }
 
@@ -885,10 +1299,10 @@ class EditCard implements ToolView {
             return;
         }
         if (!message.ok) {
-            this.el.classList.add('failed');
-            this.state.replaceChildren(icon('alert'));
+            this.el.classList.add('failed', 'retry');
+            this.state.replaceChildren(icon('refresh'));
             this.body.hidden = false;
-            this.body.append(h('pre', { class: 'error-text', text: message.error ?? 'The change could not be made.' }));
+            this.body.append(retryNote(message.tool, message.error ?? 'The change could not be made.'));
             return;
         }
         this.el.classList.add('ok');
@@ -919,20 +1333,54 @@ class EditCard implements ToolView {
     }
 }
 
+/**
+ * A command, folded to what it is and what came of it: the command and its exit on one line, and below it, muted,
+ * the line of output that matters ({"habits":[]}, "✓ built in 2.30s", the error). The arrow opens the whole output.
+ * A real chat's cards were mostly curl's progress meter. Copying the chat still takes every output (main.ts: copying).
+ */
 class CommandCard implements ToolView {
-    readonly el = h('div', { class: 'card command' });
+    readonly el = h('div', { class: 'card command folded' });
     private readonly badge = h('span', { class: 'badge info' }, h('span', { class: 'spinner small' }), h('span', { text: 'Running' }));
     private readonly command: HTMLElement;
+    private readonly caret = icon('chevron', 'caret');
+    private readonly head: HTMLElement;
+    private readonly summary = h('div', { class: 'command-summary', hidden: true });
     private readonly screen = h('pre', { class: 'terminal' });
     private readonly wrap = h('div', { class: 'terminal-wrap', hidden: true }, this.screen);
     private raw = '';
+    private exitCode?: number | null;
     private frame = 0;
     private done = false;
+    private open = false;
 
     constructor(message: Msg<'toolStart'>) {
         const text = message.label.replace(/^\$\s*/, '');
         this.command = h('code', { class: 'command-text', text, title: text });
-        this.el.append(h('div', { class: 'card-head' }, icon('terminal'), h('span', { class: 'prompt', text: '$' }), this.command, this.badge), this.wrap);
+        this.head = h('div', { class: 'card-head', attrs: { role: 'button', tabindex: '0', 'aria-expanded': 'false', title: 'Show the output' } }, this.caret, icon('terminal'), h('span', { class: 'prompt', text: '$' }), this.command, this.badge);
+        const toggle = () => {
+            if (!this.raw.trim()) {
+                return;
+            }
+            this.open = !this.open;
+            this.el.classList.toggle('folded', !this.open);
+            this.head.setAttribute('aria-expanded', String(this.open));
+            this.head.title = this.open ? 'Hide the output' : 'Show the output';
+            this.paint();
+        };
+        this.head.addEventListener('click', (event) => {
+            // Selecting the command to copy it is not a click to open.
+            if (!window.getSelection()?.toString()) {
+                toggle();
+            }
+            event.stopPropagation();
+        });
+        this.head.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                toggle();
+            }
+        });
+        this.el.append(this.head, this.summary, this.wrap);
     }
 
     output(chunk: string): void {
@@ -947,8 +1395,10 @@ class CommandCard implements ToolView {
             this.command.textContent = display.command;
             this.command.title = display.command;
             this.raw = display.output.replace(ANSI, '');
+            this.exitCode = display.exitCode;
         } else if (!message.ok && message.error) {
             this.raw = message.error;
+            this.exitCode = 1;
         }
         this.paint();
 
@@ -961,7 +1411,8 @@ class CommandCard implements ToolView {
         } else if (display?.timedOut) {
             [text, tone] = ['Timed out', 'bad'];
         } else if (display && display.exitCode !== null) {
-            [text, tone] = [`exit ${display.exitCode}`, display.exitCode === 0 ? 'ok' : 'bad'];
+            // A command that stopped with a problem is something the agent reads and works on, not the task failing.
+            [text, tone] = [`exit ${display.exitCode}`, display.exitCode === 0 ? 'ok' : 'warn'];
         } else {
             [text, tone] = message.ok ? ['Done', 'ok'] : ['Failed', 'bad'];
         }
@@ -977,7 +1428,7 @@ class CommandCard implements ToolView {
 
     private setBadge(text: string, tone: string): void {
         this.badge.className = `badge ${tone}`;
-        this.badge.replaceChildren(icon(tone === 'ok' ? 'check' : tone === 'bad' ? 'alert' : tone === 'muted' ? 'close' : 'info'), h('span', { text }));
+        this.badge.replaceChildren(icon(tone === 'ok' ? 'check' : tone === 'bad' ? 'alert' : tone === 'warn' ? 'refresh' : tone === 'muted' ? 'close' : 'info'), h('span', { text }));
     }
 
     private paint(): void {
@@ -986,44 +1437,17 @@ class CommandCard implements ToolView {
         }
         this.frame = requestAnimationFrame(() => {
             this.frame = 0;
-            this.wrap.hidden = !this.raw.trim();
+            const any = !!this.raw.trim();
+            this.el.classList.toggle('has-output', any);
+            this.wrap.hidden = !any || !this.open;
             this.screen.textContent = this.raw;
             this.screen.scrollTop = this.screen.scrollHeight;
+            // While it runs, its latest line; once done, what came of it.
+            const line = outputSummary(this.raw, this.done ? this.exitCode : undefined);
+            this.summary.textContent = line;
+            this.summary.title = line;
+            this.summary.hidden = !line || this.open;
         });
-    }
-}
-
-class PlanCard {
-    readonly el = h('div', { class: 'card plan' });
-    private readonly count = h('span', { class: 'plan-count' });
-    private readonly fill = h('div', { class: 'progress-fill' });
-    private readonly items = h('ol', { class: 'plan-items' });
-
-    constructor() {
-        this.el.append(
-            h('div', { class: 'card-head' }, icon('list'), h('span', { class: 'card-title', text: 'Plan' }), this.count),
-            h('div', { class: 'progress' }, this.fill),
-            this.items,
-        );
-    }
-
-    /** The plan as a live workflow: numbered steps joined by a line, the current one pulsing, and Done at the end. */
-    update(todos: TodoView[]): void {
-        const done = todos.filter((t) => t.status === 'completed').length;
-        this.count.textContent = `${done} of ${todos.length} done`;
-        this.fill.style.width = `${todos.length ? (done / todos.length) * 100 : 0}%`;
-        const finished = todos.length > 0 && done === todos.length;
-        this.items.replaceChildren(
-            ...todos.map((todo, i) =>
-                h(
-                    'li',
-                    { class: `todo ${todo.status}`, attrs: { 'aria-label': `Step ${i + 1}, ${todo.status.replace('_', ' ')}: ${todo.content}` } },
-                    h('span', { class: 'step-node' }, todo.status === 'completed' ? icon('check') : h('span', { text: String(i + 1) })),
-                    h('span', { class: 'todo-text', text: todo.content }),
-                ),
-            ),
-            h('li', { class: `todo step-end${finished ? ' completed' : ''}` }, h('span', { class: 'step-node' }, icon('check')), h('span', { class: 'todo-text', text: finished ? 'Done' : 'Done when every step is checked' })),
-        );
     }
 }
 

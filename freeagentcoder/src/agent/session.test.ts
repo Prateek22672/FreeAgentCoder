@@ -1,14 +1,14 @@
 import { unlinkSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { ModelRouter } from '@agentic/core';
+import { ModelRouter, type PermissionMode } from '@agentic/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { call, calls, say, ScriptedProvider, type Step } from '../../../packages/core/test/helpers';
 import { findBrowser } from '../preview/checkPage';
 import { PagePreviews } from '../preview/pages';
 import type { ToWebview } from '../shared/protocol';
-import { choosePlaybooks } from './playbooks';
+import { choosePlaybooks, playbookById } from './playbooks';
 import { AgentSession, type TurnPlan } from './session';
 
 /**
@@ -30,14 +30,28 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true });
 });
 
-function start(script: Step[], options: { tokenLimit?: number; request?: string } = {}) {
+function start(
+    script: Step[],
+    options: {
+        tokenLimit?: number;
+        request?: string;
+        mode?: PermissionMode;
+        onItsOwn?: TurnPlan['onItsOwn'];
+        onPost?: (message: ToWebview, session: AgentSession) => void;
+        playbooks?: TurnPlan['playbooks'];
+        expectsWork?: boolean;
+    } = {},
+) {
     const posted: ToWebview[] = [];
     const provider = new ScriptedProvider(script);
-    const session = new AgentSession({
+    const session: AgentSession = new AgentSession({
         router: new ModelRouter([{ provider, model: 'fake', contextWindow: 200_000 }]),
         diffs: { set: () => undefined, clear: () => undefined } as never,
-        post: (message) => posted.push(message),
-        mode: () => 'auto',
+        post: (message) => {
+            posted.push(message);
+            options.onPost?.(message, session);
+        },
+        mode: () => options.mode ?? 'auto',
         log: () => undefined,
         features: () => ({ autoRecovery: false }),
         taskTokenLimit: () => options.tokenLimit ?? 0,
@@ -51,11 +65,13 @@ function start(script: Step[], options: { tokenLimit?: number; request?: string 
         pinned: false,
         notes: [],
         agentPrompt: request,
-        playbooks: choosePlaybooks(request, 'deep', new Set()),
+        playbooks: options.playbooks ?? choosePlaybooks(request, 'deep', new Set()),
         release: false,
         correction: false,
         attachments: [],
         lessons: 0,
+        onItsOwn: options.onItsOwn,
+        expectsWork: options.expectsWork,
     };
     const notices = () => posted.filter((m): m is Extract<ToWebview, { type: 'notice' }> => m.type === 'notice').map((m) => m.message);
     const end = () => posted.find((m): m is Extract<ToWebview, { type: 'turnEnd' }> => m.type === 'turnEnd');
@@ -93,6 +109,111 @@ describe('a real person\'s site', () => {
     }, 120_000);
 });
 
+describe('a link asked for while the app runs', () => {
+    it('is done once the app is served, not sent back as "nothing was built"', async () => {
+        const port = 41_000 + Math.floor(Math.random() * 2_000);
+        const server = `node -e "require('http').createServer((q, s) => s.end('ok')).listen(${port}, () => console.log('  Local:   http://localhost:${port}/'))"`;
+        // As in the real chat: one task starts the app (Fyx did), the next only asks for its link.
+        const task = start([call('run_command', { command: server, background: true }), say('Started.'), say(`It is running at http://localhost:${port}/`)], { request: 'run the app' });
+        await task.run();
+        await task.session.run(root, 'link?', {
+            tier: 'deep',
+            tierReason: 'test',
+            pinned: false,
+            notes: [],
+            agentPrompt: 'link?',
+            playbooks: [playbookById('run')!],
+            release: false,
+            correction: false,
+            attachments: [],
+            lessons: 0,
+            expectsWork: true,
+        });
+        const last = task.posted.filter((m): m is Extract<ToWebview, { type: 'turnEnd' }> => m.type === 'turnEnd').at(-1)!;
+        expect(last.reason).toBe('completed');
+        expect(last.idle).toBeUndefined();
+        expect(task.notices().some((n) => n.includes('Nothing was built'))).toBe(false);
+        expect(task.provider.remaining).toBe(0);
+        task.session.dispose();
+    }, 60_000);
+});
+
+describe('deleting what the user asked to delete', () => {
+    it('needs no OK, lists the file as deleted, and Undo brings it back exactly', async () => {
+        const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xde, 0xad, 0xbe, 0xef]);
+        await writeFile(path.join(root, 'packlight.zip'), zip);
+        const task = start([call('run_command', { command: 'rm -f packlight.zip' }), say('Done! packlight.zip is deleted.')], { mode: 'auto', request: 'delete that zip folder' });
+        await task.run();
+
+        expect(task.posted.some((m) => m.type === 'approval')).toBe(false);
+        const end = task.end()!;
+        expect(end.files).toMatchObject([{ path: 'packlight.zip', deleted: true }]);
+        expect(end.canUndo).toBe(true);
+        await expect(readFile(path.join(root, 'packlight.zip'))).rejects.toThrow();
+
+        await task.session.undo(end.turnId);
+        expect((await readFile(path.join(root, 'packlight.zip'))).equals(zip)).toBe(true);
+        const undone = task.posted.find((m): m is Extract<ToWebview, { type: 'undone' }> => m.type === 'undone');
+        expect(undone?.restored).toEqual(['packlight.zip']);
+    });
+});
+
+describe('carrying on by itself', () => {
+    const of = <T extends ToWebview['type']>(posted: ToWebview[], type: T) => posted.filter((m): m is Extract<ToWebview, { type: T }> => m.type === type);
+
+    it('gives the routine OKs itself and still asks before anything risky', async () => {
+        const task = start(
+            [
+                calls([
+                    ['write_file', { path: 'notes.md', content: '# Notes\n' }],
+                    ['run_command', { command: 'git push --force origin main' }],
+                ]),
+                say('Notes written; I left the push to you.'),
+            ],
+            {
+                mode: 'ask',
+                onItsOwn: 'on',
+                request: 'write some notes',
+                onPost: (message, session) => {
+                    if (message.type === 'approval') {
+                        session.resolveApproval(message.approval.id, { allow: false, feedback: 'not now' });
+                    }
+                },
+            },
+        );
+        await task.run();
+
+        expect(of(task.posted, 'autonomy')).toMatchObject([{ on: true }]);
+        expect(of(task.posted, 'autoApproved').map((m) => m.label).join(' ')).toContain('notes.md');
+        // The push still waited for the user, who said no.
+        const asked = of(task.posted, 'approval');
+        expect(asked).toHaveLength(1);
+        expect(asked[0]!.approval).toMatchObject({ dangerous: true, command: 'git push --force origin main' });
+        expect(await readFile(path.join(root, 'notes.md'), 'utf8')).toBe('# Notes\n');
+    });
+
+    it('only offers when the user has not said, and asks as usual until they agree', async () => {
+        const task = start([call('write_file', { path: 'a.md', content: 'a' }), call('write_file', { path: 'b.md', content: 'b' }), say('Both written.')], {
+            mode: 'ask',
+            onItsOwn: 'ask',
+            request: 'write two notes',
+            onPost: (message, session) => {
+                if (message.type === 'approval') {
+                    // The first OK comes from the user, who then says yes to carrying on alone.
+                    session.resolveApproval(message.approval.id, { allow: true });
+                    session.setOnItsOwn(true);
+                }
+            },
+        });
+        await task.run();
+
+        expect(of(task.posted, 'autonomyOffer')).toHaveLength(1);
+        expect(of(task.posted, 'approval')).toHaveLength(1);
+        expect(of(task.posted, 'autoApproved')).toHaveLength(1);
+        expect(task.session.onItsOwn).toBe(false);
+    });
+});
+
 describe('a task through the session', async () => {
     const browser = await findBrowser();
 
@@ -127,6 +248,33 @@ describe('a task through the session', async () => {
             expect(await readFile(path.join(root, 'snake-and-ladder', 'js', 'game.js'), 'utf8')).toBe(FIXED);
             expect(task.provider.remaining).toBe(0);
             expect(task.session.running).toBe(false);
+        },
+        120_000,
+    );
+
+    it.skipIf(!browser)(
+        'does not load the same page again with nothing done since, and says how to go further',
+        async () => {
+            const page = (heading: string) => `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trips</title><h1>${heading}</h1>`;
+            await writeFile(path.join(root, 'page.html'), page('Trips'));
+            const task = start(
+                [
+                    call('check_page', { path: 'page.html' }),
+                    // The loop from a real task: the same page again, with only reading in between.
+                    call('read_file', { path: 'page.html' }),
+                    call('check_page', { path: 'page.html/' }),
+                    call('write_file', { path: 'page.html', content: page('Your trips') }),
+                    call('check_page', { path: 'page.html' }),
+                    say('The page shows your trips.'),
+                ],
+                { request: 'make the page say your trips' },
+            );
+            await task.run();
+            const checks = task.posted.filter((m): m is Extract<ToWebview, { type: 'toolEnd' }> => m.type === 'toolEnd' && m.tool === 'check_page');
+            expect(checks.map((c) => c.ok)).toEqual([true, false, true]);
+            const refused = task.provider.requests[3]!.messages.at(-1)!.content;
+            expect(refused).toContain('Not loaded again: page.html/ was already checked and nothing has changed since');
+            expect(refused).toContain("await page.fill('Email'");
         },
         120_000,
     );

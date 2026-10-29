@@ -2,7 +2,7 @@
   "name": "freeagentcoder",
   "displayName": "Free Agent Coder: Free AI Coding Agent, Claude Code, Copilot & Cursor Alternative",
   "description": "Free AI coding agent for VS Code: a free, open-source GitHub Copilot, Cursor, Claude Code and Gemini Code Assist alternative. Plans, edits, runs and tests code, builds apps and websites, and makes PowerPoint presentations, Word and PDF documents, on your free Gemini, Groq, NVIDIA or OpenRouter keys. Private: keys and chats stay on your device. Fixes editor errors. No subscription.",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "publisher": "PrateekKoratala",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -21,7 +21,7 @@
   "pricing": "Free",
   "keywords": [
     "free ai coding agent",
-    "ai coding agent",
+    "augment alternative",
     "free ai agent",
     "free coding agent",
     "free ai agent vscode",
@@ -204,6 +204,12 @@
           "default": true,
           "scope": "application",
           "markdownDescription": "When VS Code is not the window in front, a notification from your system says when a task needs your OK (with **Allow** and **Deny** in VS Code too), and when a task of a minute or more finishes, pauses for **Continue** or stops."
+        },
+        "freeagentcoder.autoResume": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "When every key has hit its limit, the task picks up again by itself about 15 seconds after the first key is free (the time is shown in the chat, with **Continue now** and **Don't**). A task that pauses at its token limit goes on by itself a few seconds later while it is making progress (it changed files or passed a check), up to three times per request; one that made no progress stops and says why."
         },
         "freeagentcoder.openPreview": {
           "type": "boolean",

@@ -8,12 +8,28 @@ import type { UpdateView } from './shared/protocol';
  * Each is a card at the top of the panel until it is dismissed (the one after an
  * update for a week at most), and a notification once, for when the panel is
  * closed. Neither appears on a fresh install, which has its own Get started guide.
+ *  - once it has helped (three tasks that changed files and finished, or a
+ *    thumbs up), a rating on the Marketplace, asked twice at most.
  */
 
 const SEEN = 'freeagentcoder.lastVersion';
 const INSTALLED = 'freeagentcoder.installedAt';
 const TOLD_LATEST = 'freeagentcoder.toldLatest';
 export const EXTENSION_ID = 'PrateekKoratala.freeagentcoder';
+/** Where a rating is written: the reviews on the extension's Marketplace page. */
+export const REVIEW_URL = `https://marketplace.visualstudio.com/items?itemName=${EXTENSION_ID}&ssr=false#review-details`;
+/** What the rating card knows: tasks that went well, when it was last put off, how often it was asked, and whether it is done with. */
+export const RATE = 'freeagentcoder.rateAsk';
+export interface RateState {
+    good: number;
+    /** The good-task count when it was last put off ("Not now"). */
+    putOffAt?: number;
+    asks: number;
+    done?: boolean;
+}
+/** Good tasks before the first ask, and between the first and the second. */
+const RATE_AFTER = 3;
+const RATE_AGAIN = 12;
 /** The version just installed, kept so its card stays on the panel until dismissed. */
 export const PENDING = 'freeagentcoder.updateNotice';
 /** The card dismissed last: "available:0.6.6" or "installed:0.6.5". */
@@ -28,6 +44,8 @@ const WHATS_NEW: Record<string, string> = {
         'FreeAgentCoder 0.4.2: small builds stay small (a browser game is plain HTML, not a framework set-up), web pages are run in a hidden browser before they are called done, a preview opens when a task ends, and a task pauses at 500K tokens before it can use up your day.',
     '0.5.0':
         'FreeAgentCoder 0.5.0: edits come back with the errors your editor finds, so they are fixed at once; Fix with FreeAgentCoder on any error; @-mention files in the chat; and small builds stay small, with web pages run in a hidden browser before they are called done.',
+    '0.6.7':
+        'FreeAgentCoder 0.6.7: a bigger free trial (80 requests and 1.4 million tokens a day, up to three times that on a quiet day, and a 600,000-token welcome bonus), and with your own free keys added in Settings → API Keys nothing stops you: no daily cap, faster, private. It also reads the websites you ask about, keeps a task on one model, and makes Excel workbooks and chore scripts. Your keys, chats and settings are kept.',
     '0.6.5':
         'FreeAgentCoder 0.6.5: full-stack apps start with working sign-in, and FreeAgentCoder signs in as a test account to check the pages behind it; a green "running" button shows your dev servers with Open and Stop; a notification when a task needs you while you work elsewhere, and a time estimate for each task; copying from the chat that works, and the whole chat saved as text; MCP servers, skills and platform know-how; and commands that would stop every program on your computer are refused. Your keys, chats and settings are kept.',
     '0.6.4':
@@ -102,6 +120,25 @@ export function availableCard(latest: string | undefined, current: string, dismi
         return undefined;
     }
     return { kind: 'available', version: latest, current, text: `It fixes issues and makes tasks faster and steadier. You have ${current}.` };
+}
+
+/**
+ * The card asking for a rating: after three tasks that changed files and finished (or a thumbs up), never while an
+ * update card is showing, and twice at most. "Rate it" ends it; "Not now" waits twelve more good tasks.
+ */
+export function rateCard(state: RateState | undefined, current: string): UpdateView | undefined {
+    if (!state || state.done || state.asks >= 2 || state.good < RATE_AFTER) {
+        return undefined;
+    }
+    if (state.putOffAt !== undefined && state.good < state.putOffAt + RATE_AGAIN) {
+        return undefined;
+    }
+    return {
+        kind: 'rate',
+        version: current,
+        current,
+        text: 'Glad it’s been useful. A rating on the Marketplace takes a few seconds and helps other developers find FreeAgentCoder.',
+    };
 }
 
 export function showWhatsNew(context: vscode.ExtensionContext): void {
