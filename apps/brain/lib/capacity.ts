@@ -68,6 +68,9 @@ const PER_KEY: Record<string, { requests: number; tokens?: number; source: Provi
     custom: { requests: 300, source: 'cautious' },
 };
 
+/** Its provider's own figures say it may make no requests at all ("0 of 0 req a minute left": a Mistral workspace with no plan). */
+export const noAllowance = (limits?: string[]) => !!limits?.some((line) => /^0 of 0 [a-z]|^0 of 0$/.test(line.trim()));
+
 const credited = (limits?: string[]) => !!limits?.some((line) => /1,000 requests a day \(credits bought\)/.test(line));
 
 /** A measured figure under this is a key shared with other work that day, not its allowance. */
@@ -77,7 +80,7 @@ export function planCapacity(keys: CapacityKey[], tokensPerRequest = TOKENS_PER_
     const size = Math.max(1, tokensPerRequest);
     const groups = new Map<string, CapacityKey[]>();
     for (const k of keys) {
-        if (!k.enabled || k.unusable || !PER_KEY[k.provider]) continue;
+        if (!k.enabled || k.unusable || noAllowance(k.limits) || !PER_KEY[k.provider]) continue;
         groups.set(k.provider, [...(groups.get(k.provider) ?? []), k]);
     }
     const providers: ProviderCapacity[] = [];
