@@ -791,6 +791,45 @@ export async function checkPage(browser: string, url: string, signal?: AbortSign
     return { ...desktop, errors, phoneLayout: phone?.layout ?? [] };
 }
 
+/**
+ * A web page as the browser ends up drawing it, for fetch_url: a React or Vue site sends an empty shell that only its
+ * scripts fill in. A fresh profile each time, so nothing of the user's own browsing (cookies, sign-ins) goes along.
+ */
+export async function renderPage(browser: string, url: string, signal?: AbortSignal): Promise<string | undefined> {
+    const profile = await fs.mkdtemp(path.join(tmpdir(), 'fac-read-'));
+    try {
+        return await new Promise<string | undefined>((resolve) => {
+            const child = spawn(
+                browser,
+                ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio', `--user-data-dir=${profile}`, `--window-size=${DESKTOP.width},${DESKTOP.height}`, '--virtual-time-budget=6000', '--dump-dom', url],
+                { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true },
+            );
+            let out = '';
+            child.stdout.on('data', (chunk: Buffer) => (out = (out + chunk.toString('utf8')).slice(0, 3_000_000)));
+            const stop = () => child.kill();
+            const timer = setTimeout(stop, 25_000);
+            signal?.addEventListener('abort', stop, { once: true });
+            child.on('error', () => {
+                clearTimeout(timer);
+                resolve(undefined);
+            });
+            child.on('close', () => {
+                clearTimeout(timer);
+                signal?.removeEventListener('abort', stop);
+                resolve(out.trim() ? out : undefined);
+            });
+        });
+    } finally {
+        void fs.rm(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 }).catch(() => undefined);
+    }
+}
+
+/** fetch_url's browser: the one on this computer, or none (it then reads what the server sends). */
+export async function readInBrowser(url: string, signal: AbortSignal): Promise<string | undefined> {
+    const browser = await findBrowser();
+    return browser ? renderPage(browser, url, signal) : undefined;
+}
+
 /** Page time a plain load gets; a script that signs in and uses the app needs more (its waits run in this time). */
 const LOAD_BUDGET_MS = 8_000;
 export const SCRIPT_BUDGET_MS = 20_000;

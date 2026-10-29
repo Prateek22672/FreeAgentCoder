@@ -19,7 +19,7 @@ import {
     type SearchHit,
     type Todo,
 } from '@agentic/core';
-import { createLocalAgent, loadConfig, type AgenticConfig, type LocalAgent } from '@agentic/core/node';
+import { createLocalAgent, loadConfig, webFetchTool, type AgenticConfig, type LocalAgent } from '@agentic/core/node';
 import { compactNumber, errorMessage } from '../shared/format';
 import type { ApprovalView, AttachmentView, ChangedFile, PermissionMode, PreviewView, Tier, ToolDisplayView, ToWebview, TurnEndReason } from '../shared/protocol';
 import type { DiffDocuments } from './diffDocuments';
@@ -35,6 +35,7 @@ import { explainError, isContextTooLarge, recoveryFor } from './recovery';
 import { codeChanged, verificationReview, type SequencedRun } from './testing';
 import { addressesIn, appAddress, appErrors, httpProbe, runProof, stillStarting, type Verdict } from './runProof';
 import { isBlank } from '../preview/pages';
+import { readInBrowser } from '../preview/checkPage';
 import { removeCookieJars } from './cookieJars';
 import type { McpHub } from '../mcp/hub';
 import { mcpTool } from '../mcp/tool';
@@ -1407,6 +1408,7 @@ export class AgentSession implements vscode.Disposable {
                     checkPageTool(this.options.previews, (key) => this.repeatedCheck(key)),
                     getProblemsTool(),
                     documentCheckTool(this.options.reviewDocument),
+                    webFetchTool(readInBrowser),
                     makeDeckTool(this.options.reviewDocument),
                     ...(this.options.mcp ? [mcpTool(this.options.mcp)] : []),
                     skillTool(() => this.options.skills?.() ?? []),

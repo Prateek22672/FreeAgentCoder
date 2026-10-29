@@ -14,7 +14,9 @@ import { CONTINUE_PROMPT, PAUSED, takeJob, type ReleaseResult } from './lab/rele
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { bestMatches, hideSecrets, ModelRouter, PRESETS, tokenize, type SearchHit } from '@agentic/core';
-import { configPath, detectShell, devServers, expectedPort, isGitRepo, keyFiles, knownServers, loadConfig, loadProjectInstructions, repoMap, stopPid, useImageSearch, type AgenticConfig } from '@agentic/core/node';
+import { configPath, detectShell, devServers, expectedPort, isGitRepo, keyFiles, knownServers, loadConfig, loadProjectInstructions, readPage, repoMap, stopPid, useImageSearch, type AgenticConfig } from '@agentic/core/node';
+import { pagesBlock, WEB_SYSTEM, webRequest } from './agent/webRequest';
+import { readInBrowser } from './preview/checkPage';
 import { serverViews } from './servers/view';
 import { siteImageSearch } from './attachments/stockImages';
 import { asksForTheLink, asksWhatIsRunning, planFyx, wantsChatExport, type FyxContext, type FyxPlan } from './fyx/plan';
@@ -778,16 +780,19 @@ export class Controller implements vscode.Disposable {
         this.turnModel = { provider: '', model: '' };
         // A question about the world, not this project: answered from knowledge, with no tools and no project context.
         const asking = !!understood && shouldAsk(understood);
+        // About a web page or site ("Read this page: …", then "who founded it?"): the page is read first and answered from.
+        const webPages = test || correction || asking ? [] : webRequest(prompt, understood);
         // About FreeAgentCoder itself or this user's setup: answered from their live numbers, not from general knowledge.
-        const product = !test && !correction && !attachments.length && !asking && (understood ? understood.kind === 'product' : isAboutFreeAgentCoder(prompt));
+        const product = !webPages.length && !test && !correction && !attachments.length && !asking && (understood ? understood.kind === 'product' : isAboutFreeAgentCoder(prompt));
         const general =
-            product || (!test && !correction && !attachments.length && (asking || (understood ? understood.kind === 'question' : isSmallTalk(prompt) || isGeneralQuestion(prompt))));
+            !webPages.length &&
+            (product || (!test && !correction && !attachments.length && (asking || (understood ? understood.kind === 'question' : isSmallTalk(prompt) || isGeneralQuestion(prompt)))));
         const selected = parseModelChoice(this.model);
         // The kind of work sets the method. Follow-ups and corrections keep the method they already have.
         const enabled = enabledSpecialists(this.remoteConfig.current);
         const fromUnderstanding = understood ? specialistFor(understood.kind) : undefined;
         const specialist =
-            !general && !test && !correction && !isFollowUp(prompt) && this.features.seniorMode
+            !general && !webPages.length && !test && !correction && !isFollowUp(prompt) && this.features.seniorMode
                 ? understood
                     ? fromUnderstanding && enabled.has(fromUnderstanding)
                         ? specialistById(fromUnderstanding)
@@ -956,7 +961,7 @@ export class Controller implements vscode.Disposable {
         }
 
         // Quick tasks get the likely files too: naming them up front saves exploring for them, step by resent step.
-        if (this.features.codeSearch && !general && !followUp && !test && this.session.indexedFiles !== 0 && (!understood || wantsFileSearch(understood.kind))) {
+        if (this.features.codeSearch && !general && !webPages.length && !followUp && !test && this.session.indexedFiles !== 0 && (!understood || wantsFileSearch(understood.kind))) {
             const hits = (await this.relevantFiles(cwd, prompt)).slice(0, tier === 'fast' ? 4 : 8);
             if (hits.length) {
                 agentPrompt += `\n\n## Likely relevant files\nFound by a local search of this project for the words in the request. Read one only if it is clearly part of what the request is about.\n${hits
@@ -991,6 +996,22 @@ export class Controller implements vscode.Disposable {
         if (mentioned.text) {
             agentPrompt += hideSecrets(mentioned.text);
             notes.push(`Included the file${mentioned.names.length === 1 ? '' : 's'} you mentioned: ${mentioned.names.join(', ')}`);
+        }
+
+        // The page goes with the request, so even a small model answers from it in one step; others are a fetch away.
+        if (webPages.length) {
+            const signal = AbortSignal.timeout(45_000);
+            const pages = await Promise.all(
+                webPages.map(async (url) => {
+                    const page = await readPage(url, { signal, render: readInBrowser, maxChars: 12_000 });
+                    return page.ok ? { url: page.url, text: hideSecrets(page.text), rendered: page.rendered } : { url, text: '', error: page.error };
+                }),
+            );
+            agentPrompt += `\n\n${pagesBlock(pages)}`;
+            for (const page of pages) {
+                const site = page.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+                notes.push(page.error ? `Could not read ${site}: ${page.error}` : `Read ${site}${page.rendered ? ' in a browser (its scripts draw the page)' : ''}`);
+            }
         }
 
         this.learning = correction && this.features.learning ? { prompt, evidence: '' } : undefined;
@@ -1096,7 +1117,8 @@ export class Controller implements vscode.Disposable {
             knownFiles: [...mentioned.included, ...(overview?.included ?? []), ...(mainFiles?.included ?? [])],
             // Past the estimate's upper end (over every Continue so far), the agent is told once to wrap up.
             timeCheckAt: this.taskClock?.budgetMs ? Date.now() + Math.max(60_000, this.taskClock.budgetMs - this.taskClock.ms) : undefined,
-            tools: this.withMcp(toolsFor({
+            // A web question needs only the web: the site's other pages, a fetch away.
+            tools: webPages.length ? ['fetch_url'] : this.withMcp(toolsFor({
                 tier,
                 general,
                 explain: explaining,
@@ -1107,7 +1129,9 @@ export class Controller implements vscode.Disposable {
                 visual: newBuild && wantsDesign(prompt),
             })),
             // A greeting or a general question: a tiny prompt and only the last couple of exchanges, not the coding agent's whole setup.
-            chat: general
+            chat: webPages.length
+                ? { system: WEB_SYSTEM, history: 4 }
+                : general
                 ? { system: product ? await this.selfHelpSystem(prompt) : asking ? askSystem(understood!.question) : isSmallTalk(prompt) ? CHAT_SYSTEM : QUESTION_SYSTEM, history: 2 }
                 : undefined,
             rate: this.fleet.sharing && !test && !general,

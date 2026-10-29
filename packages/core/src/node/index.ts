@@ -20,7 +20,7 @@ export { LocalWorkspace } from './local-workspace';
 export { detectShell, execShell, killTree, ProcessRegistry, runCommandTool, processTool, type ExecResult, type ShellInfo } from './shell';
 export { createProjectTool, type ProjectKind } from './scaffold';
 export { devServers, expectedPort, knownServers, listeners, stopPid, type Listener, type ServerRecord } from './servers';
-export { fetchUrlTool, htmlToText } from './fetch-url';
+export { fetchUrlTool, htmlToText, pageFacts, readPage, webFetchTool, type PageRead, type PageRenderer } from './fetch-url';
 export { libraryDocsTool } from './library-docs';
 export { creditLine, findImageTool, stockPhotos, useImageSearch, type ImageCandidate, type ImageSearch } from './find-image';
 export { formatRepoMap, importedNames, keyFiles, repoMap } from './repo-map';
@@ -97,20 +97,24 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
     extraInstructions: opts.extraInstructions,
   });
 
+  // A tool the host passes replaces the built-in one of the same name (fetch_url that can use the host's browser).
+  const extra = opts.extraTools ?? [];
   const agent = new Agent({
     router,
     workspace,
     tools: [
-      ...fileTools(),
-      searchCodeTool(codeIndex),
-      runCommandTool(shell, processes),
-      createProjectTool(shell),
-      processTool(processes),
-      fetchUrlTool,
-      libraryDocsTool,
-      findImageTool,
-      environmentTool,
-      ...(opts.extraTools ?? []),
+      ...[
+        ...fileTools(),
+        searchCodeTool(codeIndex),
+        runCommandTool(shell, processes),
+        createProjectTool(shell),
+        processTool(processes),
+        fetchUrlTool,
+        libraryDocsTool,
+        findImageTool,
+        environmentTool,
+      ].filter((tool) => !extra.some((own) => own.name === tool.name)),
+      ...extra,
     ],
     systemPrompt,
     permissions: new PermissionPolicy(opts.mode ?? opts.config.mode ?? 'ask'),
