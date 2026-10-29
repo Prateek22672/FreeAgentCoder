@@ -17,6 +17,7 @@ FreeAgentCoder works inside VS Code like a developer at your side: it reads your
 - ▶️ **Runs what it builds.** It starts your app or site and gives you a link only once it really answers.
 
 <p align="center"><img src="https://raw.githubusercontent.com/Prateek22672/FreeAgentCoder-Codeloft/main/media/gallery/intro.gif" alt="FreeAgentCoder doing one task in VS Code in 20 seconds: the request typed in plain words, a four-step plan, a real file edit shown as a diff, the tests run and passing, then done with a quality report and the files changed" width="100%"></p>
+<p align="center"><a href="https://github.com/Prateek22672/FreeAgentCoder-Codeloft/blob/main/media/gallery/intro.mp4">▶ Watch it in HD (21-second video)</a></p>
 
 ## Get started in a minute
 
