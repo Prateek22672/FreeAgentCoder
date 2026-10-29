@@ -137,7 +137,7 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .scroller { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 12px 6px; }
 .transcript { display: flex; flex-direction: column; gap: 20px; }
 
-.welcome { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 4px 12px; text-align: center; }
+.welcome { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 4px 12px; text-align: center; }
 .welcome h1 { margin: 8px 0 0; font-size: 17px; font-weight: 600; }
 .welcome h1.welcome-brand { display: inline-flex; align-items: center; gap: 9px; margin: 4px 0 2px; font-size: 21px; letter-spacing: -0.01em; }
 .welcome-brand .icon { flex: none; width: 21px; height: 21px; color: var(--accent); }
@@ -145,7 +145,9 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 /* On the home screen the mark moves once, a little after the panel opens, then rests. */
 .welcome-mark svg, .welcome-mark path { animation-iteration-count: 1; animation-delay: 0.25s; animation-duration: 1.4s; }
 .welcome-mark.still svg, .welcome-mark.still path { animation: none; }
-.welcome-sub { max-width: 300px; margin: 0 0 12px; color: var(--muted); }
+.welcome-sub { max-width: 440px; margin: 0 0 6px; color: var(--muted); }
+.welcome-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 18px; margin: 0 0 14px; }
+.welcome-meta .project-line, .welcome-meta .crocs-line { margin: 0; }
 .welcome .card.setup { width: 100%; margin-bottom: 4px; text-align: left; }
 .welcome .card.setup p { margin: 0; }
 .suggestions { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 6px; }
@@ -183,7 +185,7 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .composer:focus-within::before, .composer:focus-within::after { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .suggestion::before, .suggestion::after, .composer::before, .composer::after { transition: none; } }
 /* The mark's centre square leads each heading of the home screen. */
-.recent-head > span:first-child::before, .suggestions-head::before {
+.recent-head > span:first-child::before, .suggestions-head::before, .subhead::before {
     content: '';
     display: inline-block;
     width: 5px;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('vscode', () => ({}));
-import { availableCard, installedCard, installKind, isNewer } from './updates';
+import { availableCard, installedCard, installKind, isNewer, rateCard } from './updates';
 
 describe('installKind', () => {
     it('is new on the first install and on a reinstall of the same version', () => {
@@ -55,5 +55,28 @@ describe('the update card', () => {
         expect(installedCard({ version: '0.6.5', at: NOW }, '0.6.5', 'installed:0.6.5', NOW)).toBeUndefined();
         expect(installedCard({ version: '0.6.4', at: NOW }, '0.6.5', undefined, NOW)).toBeUndefined();
         expect(installedCard(undefined, '0.6.5', undefined, NOW)).toBeUndefined();
+    });
+});
+
+describe('the rating card', () => {
+    it('asks only after three tasks that helped', () => {
+        expect(rateCard(undefined, '0.6.7')).toBeUndefined();
+        expect(rateCard({ good: 2, asks: 0 }, '0.6.7')).toBeUndefined();
+        expect(rateCard({ good: 3, asks: 0 }, '0.6.7')).toMatchObject({ kind: 'rate', version: '0.6.7' });
+    });
+
+    it('waits twelve more good tasks after "Not now", asks twice at most, and never again once rated', () => {
+        expect(rateCard({ good: 10, asks: 1, putOffAt: 3 }, '0.6.7')).toBeUndefined();
+        expect(rateCard({ good: 15, asks: 1, putOffAt: 3 }, '0.6.7')?.kind).toBe('rate');
+        expect(rateCard({ good: 40, asks: 2, putOffAt: 15 }, '0.6.7')).toBeUndefined();
+        expect(rateCard({ good: 40, asks: 1, done: true }, '0.6.7')).toBeUndefined();
+    });
+});
+
+describe('what is new in 0.6.7', () => {
+    it('tells people the free trial is bigger and to add their own keys', () => {
+        const card = installedCard({ version: '0.6.7', at: 1_000 }, '0.6.7', undefined, 2_000);
+        expect(card?.text).toMatch(/^A bigger free trial/);
+        expect(card?.text).toContain('Settings → API Keys');
     });
 });

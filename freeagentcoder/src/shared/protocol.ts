@@ -137,7 +137,8 @@ export interface UsageView {
 
 /** A card at the top of the panel: a newer version is out, or this one was just installed. */
 export interface UpdateView {
-    kind: 'available' | 'installed';
+    /** A newer version is out, this one was just installed, or (once it has helped) a rating would help others find it. */
+    kind: 'available' | 'installed' | 'rate';
     /** The version the card is about: the one that is out, or the one just installed. */
     version: string;
     /** The version running now. */
@@ -577,7 +578,7 @@ export type FromWebview =
     | { type: 'stop' }
     | { type: 'continue' }
     | { type: 'newChat' }
-    | { type: 'updateAction'; action: 'update' | 'notes' | 'dismiss' }
+    | { type: 'updateAction'; action: 'update' | 'notes' | 'dismiss' | 'rate' }
     | { type: 'openMcp' }
     /** `inPanel`: what it needs (`secret`, `value`) was asked in the panel, so nothing pops up. */
     | { type: 'mcpConnect'; id?: string; inPanel?: boolean; secret?: string; value?: string }

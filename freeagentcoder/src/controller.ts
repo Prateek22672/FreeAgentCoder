@@ -47,7 +47,7 @@ import { PDF_READER_MODEL, PDF_READER_MODELS, planVisionRoute } from './agent/vi
 import { attachmentViews, prepareAttachments, type AttachmentReaders } from './attachments/prepare';
 import { readImagesLocally } from './attachments/ocr';
 import { SITE_URL, TRIAL_PROVIDER } from './shared/site';
-import { availableCard, DISMISSED, EXTENSION_ID, installedCard, PENDING, showWhatsNew, tellIfOutdated } from './updates';
+import { availableCard, DISMISSED, EXTENSION_ID, installedCard, PENDING, RATE, rateCard, REVIEW_URL, showWhatsNew, tellIfOutdated, type RateState } from './updates';
 import { Telemetry } from './telemetry/telemetry';
 import { enabledSpecialists, RemoteConfig } from './agent/remoteConfig';
 import { chooseSpecialist, specialistById, specialistSection } from './agent/specialists';
@@ -75,6 +75,8 @@ const KEEP_GOING = 'freeagentcoder.keepGoing';
 const MAX_LIMIT_RESUMES = 6;
 /** How long after a key's reset the task picks up again (the reset is often a few seconds late). */
 const AFTER_RESET_MS = 15_000;
+/** A thumbs up counts as enough good tasks for the rating card at once (updates.ts: rateCard asks after three). */
+const RATE_AFTER_THUMBS = 3;
 /** How soon a task that paused at its token limit while making progress goes on: long enough to press Don't. */
 const CONTINUE_SOON_MS = 5_000;
 /** The person's finished tasks: kind and how long each took, for the estimate a new task starts with. On this computer only. */
@@ -557,6 +559,10 @@ export class Controller implements vscode.Disposable {
             }
             case 'rate': {
                 const task = this.rated.get(String(message.turnId));
+                // A thumbs up is the moment to ask for a rating others can see.
+                if (message.good === true) {
+                    this.noteGoodTask(RATE_AFTER_THUMBS);
+                }
                 if (task && typeof message.good === 'boolean') {
                     const reasons = (Array.isArray(message.reasons) ? message.reasons : []).filter((r): r is string => typeof r === 'string').slice(0, 6);
                     this.fleet.add('feedback', [{ ...task, good: message.good, reasons }]);
@@ -627,6 +633,19 @@ export class Controller implements vscode.Disposable {
             case 'updateAction': {
                 const card = this.updateCard();
                 if (!card) {
+                    return;
+                }
+                if (card.kind === 'rate') {
+                    const state = this.rateState();
+                    await this.context.globalState.update(RATE, {
+                        ...state,
+                        asks: state.asks + 1,
+                        ...(message.action === 'rate' ? { done: true } : { putOffAt: state.good }),
+                    } satisfies RateState);
+                    if (message.action === 'rate') {
+                        await vscode.env.openExternal(vscode.Uri.parse(REVIEW_URL));
+                    }
+                    this.postUpdate();
                     return;
                 }
                 if (message.action === 'update') {
@@ -1446,14 +1465,28 @@ export class Controller implements vscode.Disposable {
         }
     }
 
-    /** The card at the top of the panel: a newer version first, else the one just installed. */
+    /** The card at the top of the panel: a newer version first, else the one just installed, else a rating ask. */
     private updateCard(): UpdateView | undefined {
         const current = String(this.context.extension.packageJSON.version ?? '');
         const dismissed = this.context.globalState.get<string>(DISMISSED);
         return (
             availableCard(this.remoteConfig.latest, current, dismissed) ??
-            installedCard(this.context.globalState.get<{ version: string; at: number }>(PENDING), current, dismissed, Date.now())
+            installedCard(this.context.globalState.get<{ version: string; at: number }>(PENDING), current, dismissed, Date.now()) ??
+            rateCard(this.context.globalState.get<RateState>(RATE), current)
         );
+    }
+
+    private rateState(): RateState {
+        return this.context.globalState.get<RateState>(RATE) ?? { good: 0, asks: 0 };
+    }
+
+    /** A task that went well (or a thumbs up, which counts as enough at once), for the rating card. */
+    private noteGoodTask(atLeast = 0): void {
+        const state = this.rateState();
+        if (state.done) {
+            return;
+        }
+        void this.context.globalState.update(RATE, { ...state, good: Math.max(state.good + 1, atLeast) } satisfies RateState).then(() => this.postUpdate());
     }
 
     private postUpdate(): void {
@@ -2257,6 +2290,10 @@ export class Controller implements vscode.Disposable {
             this.pausedPart = { specialist: this.lastSpecialist, shape: whole };
         } else {
             this.pausedPart = undefined;
+            // A finished task that changed files is one that helped: counted for the rating card.
+            if (end.reason === 'completed' && whole.changedCode && !whole.corrected) {
+                this.noteGoodTask();
+            }
             this.telemetry.taskFinished(
                 end.reason === 'completed' ? 'done' : end.reason === 'aborted' ? 'stopped' : 'failed',
                 end.reason === 'max_steps' ? 'max-steps' : (this.lastFailure ?? 'unknown'),

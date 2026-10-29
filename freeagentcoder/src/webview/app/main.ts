@@ -128,6 +128,27 @@ function renderUpdate(notice: UpdateView | null): void {
         fill(updateBox);
         return;
     }
+    if (notice.kind === 'rate') {
+        fill(
+            updateBox,
+            h(
+                'div',
+                { class: 'update-head' },
+                icon('mark'),
+                h('span', { class: 'update-title', text: 'Is FreeAgentCoder helping you?' }),
+                iconButton('close', 'Not now', () => send({ type: 'updateAction', action: 'dismiss' })),
+            ),
+            h('p', { class: 'update-text', text: notice.text }),
+            h(
+                'div',
+                { class: 'update-actions' },
+                button('Rate it', 'primary small', () => send({ type: 'updateAction', action: 'rate' })),
+                button('Not now', 'secondary small', () => send({ type: 'updateAction', action: 'dismiss' })),
+            ),
+        );
+        updateBox.hidden = false;
+        return;
+    }
     const available = notice.kind === 'available';
     fill(
         updateBox,
@@ -285,10 +306,15 @@ function renderWelcome(): void {
         welcome,
         // The mark beside the name, one line: the way the brand is written, not a logo above a heading.
         h('h1', { class: 'welcome-brand' }, welcomeMark(), h('span', { text: 'FreeAgentCoder' })),
-        h('p', { class: 'welcome-sub', text: 'Plans, writes, runs and verifies code in your project using free AI models.' }),
-        crocsLine(),
+        h('p', { class: 'welcome-sub', text: 'Plans, writes, runs and checks your code, on free AI models.' }),
+        // The project and the promise about its chats, on one quiet line under the name.
+        h(
+            'div',
+            { class: 'welcome-meta' },
+            hasWorkspace && settings?.welcome?.project ? projectHeader(settings.welcome.project) : null,
+            crocsLine('CROCS Security keeps your chats on this computer.'),
+        ),
         bonusChip(),
-        hasWorkspace && settings?.welcome?.project ? projectHeader(settings.welcome.project) : null,
         hasWorkspace ? runningCard() : null,
         !hasWorkspace
             ? h(
@@ -325,14 +351,7 @@ function renderWelcome(): void {
                       return suggestion;
                   }),
               ),
-        settings && settings.usableKeys > 0
-            ? h(
-                  'div',
-                  { class: 'welcome-status' },
-                  h('span', { class: 'status-dot active' }),
-                  `${settings.usableKeys} key${settings.usableKeys === 1 ? '' : 's'} ready · ${settings.model === 'auto' ? 'Auto routing' : modelName(settings.model)}`,
-              )
-            : null,
+        // The keys and the model are said once, in the footer and on the model button, not again here.
     );
 }
 
