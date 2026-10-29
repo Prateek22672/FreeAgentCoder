@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import { isSignedIn } from '@/lib/admin';
 import { providerLabel } from '@/lib/ai';
 import { PROVIDER_NAMES } from '@/lib/insights';
-import { CAP_SHARE, type ProviderCapacity, type TrialCapacity } from '@/lib/capacity';
+import { CAP_SHARE, dayPlan, type ProviderCapacity, type TrialCapacity } from '@/lib/capacity';
+import type { ExtTrialDay } from '@/lib/extTrial';
 import { POOL_PROVIDERS } from '@/lib/keypool';
 import { settingsNeedStore, storeName } from '@/lib/kv';
 import { Card, colorFor } from '../charts';
@@ -26,9 +27,16 @@ const SOURCE: Record<ProviderCapacity['source'], string> = {
 };
 
 /** The day's requests and tokens the free keys can answer, by provider, and how many people that serves. */
-function Capacity({ capacity, cap, follows, perInstall }: { capacity: TrialCapacity; cap: number; follows: boolean; perInstall: number }) {
+function Capacity({ capacity, cap, follows, perInstall, today }: { capacity: TrialCapacity; cap: number; follows: boolean; perInstall: number; today?: ExtTrialDay }) {
     if (!capacity.requests) return <p className="text-[13px] text-faint">No free model key to plan with yet. The cap typed below stands.</p>;
     const people = capacity.requestsPerPerson ? Math.floor(cap / capacity.requestsPerPerson) : 0;
+    const plan = dayPlan(capacity, cap, today?.providers ?? {});
+    const tokens = (requests: number) => millions(requests * capacity.tokensPerRequest);
+    const cell = (requests: number) => (
+        <>
+            {n(requests)} <span className="text-faint">· {tokens(requests)}</span>
+        </>
+    );
     return (
         <div className="grid gap-3">
             <p className="text-[13.5px] text-fg">
@@ -52,28 +60,54 @@ function Capacity({ capacity, cap, follows, perInstall }: { capacity: TrialCapac
                     <thead className="text-left text-[11px] uppercase tracking-wide text-muted">
                         <tr>
                             <th className="pb-2 font-medium">Provider</th>
-                            <th className="pb-2 text-right font-medium">Free keys</th>
+                            <th className="pb-2 text-right font-medium">Keys</th>
                             <th className="pb-2 text-right font-medium">A key, a day</th>
-                            <th className="pb-2 text-right font-medium">All, a day</th>
+                            <th className="pb-2 text-right font-medium">Can answer, a day</th>
+                            <th className="pb-2 text-right font-medium">Kept for the trial</th>
+                            <th className="pb-2 text-right font-medium">Used today</th>
+                            <th className="pb-2 text-right font-medium">Left today</th>
+                            <th className="pb-2 text-right font-medium">Held back</th>
                             <th className="pb-2 pl-4 font-medium">Figure from</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {capacity.providers.map((p) => (
-                            <tr key={p.provider} className="border-t border-line/60">
-                                <td className="py-1.5 pr-2 text-fg">{name(p.provider)}</td>
-                                <td className="text-right text-muted">{n(p.keys)}</td>
-                                <td className="text-right text-muted">{n(p.perKey)}</td>
-                                <td className="text-right text-fg">{n(p.requests)}</td>
-                                <td className="pl-4 text-muted">{SOURCE[p.source]}</td>
-                            </tr>
-                        ))}
+                        {plan.rows.map((r) => {
+                            const p = capacity.providers.find((x) => x.provider === r.provider)!;
+                            return (
+                                <tr key={r.provider} className="border-t border-line/60">
+                                    <td className="py-1.5 pr-2 text-fg">{name(r.provider)}</td>
+                                    <td className="text-right text-muted">{n(r.keys)}</td>
+                                    <td className="text-right text-muted">{n(p.perKey)}</td>
+                                    <td className="text-right text-fg">{cell(r.requests)}</td>
+                                    <td className="text-right text-muted">{cell(r.kept)}</td>
+                                    <td className="text-right text-muted">{cell(r.used)}</td>
+                                    <td className="text-right text-ok">{cell(r.left)}</td>
+                                    <td className="text-right text-muted">{cell(r.heldBack)}</td>
+                                    <td className="pl-4 text-muted">{SOURCE[p.source]}</td>
+                                </tr>
+                            );
+                        })}
+                        <tr className="border-t border-line-strong font-semibold">
+                            <td className="py-2 pr-2 text-fg">All together</td>
+                            <td className="text-right text-fg">{n(plan.total.keys)}</td>
+                            <td />
+                            <td className="text-right text-fg">{cell(plan.total.requests)}</td>
+                            <td className="text-right text-fg">{cell(plan.total.kept)}</td>
+                            <td className="text-right text-fg">{cell(plan.total.used)}</td>
+                            <td className="text-right text-ok">{cell(plan.total.left)}</td>
+                            <td className="text-right text-fg">{cell(plan.total.heldBack)}</td>
+                            <td />
+                        </tr>
                     </tbody>
                 </table>
             </div>
+            <p className="text-[12px] text-muted">
+                Each cell is requests, then the tokens they are at this week&rsquo;s {n(capacity.tokensPerRequest)} a request. <b className="text-fg">Kept for the trial</b> is the cap&rsquo;s share of what the keys can answer;{' '}
+                <b className="text-fg">held back</b> is the rest, which no visitor is given, so the site&rsquo;s own use and figures that are off have room. Everything here is daily: it all resets at 00:00 UTC.
+            </p>
             <p className="text-[11.5px] text-faint">
                 Paid keys (OpenAI, Anthropic) and photo keys are not counted. Groq&rsquo;s figure is its 200,000 tokens a day over the request size; OpenRouter&rsquo;s is 50 a day, or 1,000 once
-                the account has bought $10 of credits.
+                the account has bought $10 of credits. As far as the providers publish, their limits are per day or per minute, not per month; the exceptions are the xKiro key (its free allowance is a month&rsquo;s bonus that ends) and the photo keys (Pexels counts 20,000 a month).
             </p>
         </div>
     );
@@ -171,7 +205,7 @@ export default async function KeysPage() {
 
             <div className="mt-4">
                 <Card title="What the keys can answer in a day" subtitle="Each key is its own account, so their allowances add up. The trial’s cap and the people it can serve follow from this.">
-                    <Capacity capacity={capacity} cap={trialSettings.dailyCap} follows={trialStored.autoCap && capacity.requests > 0} perInstall={trialSettings.requestsPerInstall} />
+                    <Capacity capacity={capacity} cap={trialSettings.dailyCap} follows={trialStored.autoCap && capacity.requests > 0} perInstall={trialSettings.requestsPerInstall} today={trialDays[0]} />
                 </Card>
             </div>
             <div className="mt-4">

@@ -119,3 +119,44 @@ export function trialAverages(days: { requests: number; tokens: number; installs
         requestsPerPerson: people >= 5 ? Math.round(requests / people) : 0,
     };
 }
+
+export interface DayRow {
+    provider: string;
+    keys: number;
+    /** Requests, and the tokens they are, in a day. */
+    requests: number;
+    tokens: number;
+    /** The share of it the trial may use (the cap's share), and what is left of that today. */
+    kept: number;
+    used: number;
+    left: number;
+    /** What the trial's cap leaves alone: capacity nobody is allotted. */
+    heldBack: number;
+}
+
+export interface DayPlan {
+    rows: DayRow[];
+    total: DayRow;
+}
+
+/**
+ * The day's table: what each provider's keys can answer, how much of it the trial's cap keeps for visitors, how
+ * much of that is used so far today and what is left, and what the cap holds back. Every provider gets the same
+ * share (the cap over the total), since the trial draws on keys by provider as each answers.
+ */
+export function dayPlan(capacity: Capacity, cap: number, usedToday: Record<string, number>): DayPlan {
+    const share = capacity.requests > 0 ? Math.min(1, Math.max(0, cap) / capacity.requests) : 0;
+    const row = (provider: string, keys: number, requests: number, used: number): DayRow => {
+        const kept = Math.round(requests * share);
+        return { provider, keys, requests, tokens: requests * capacity.tokensPerRequest, kept, used, left: Math.max(0, kept - used), heldBack: requests - kept };
+    };
+    const rows = capacity.providers.map((p) => row(p.provider, p.keys, p.requests, usedToday[p.provider] ?? 0));
+    const keys = rows.reduce((s, r) => s + r.keys, 0);
+    const used = Object.values(usedToday).reduce((s, v) => s + v, 0);
+    const total = row('total', keys, capacity.requests, used);
+    // Summed from the rows, so the total reads exactly as its parts do.
+    total.kept = rows.reduce((s, r) => s + r.kept, 0);
+    total.left = Math.max(0, total.kept - used);
+    total.heldBack = rows.reduce((s, r) => s + r.heldBack, 0);
+    return { rows, total };
+}

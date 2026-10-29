@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { planCapacity, trialAverages, type CapacityKey } from '../lib/capacity';
+import { dayPlan, planCapacity, trialAverages, type CapacityKey } from '../lib/capacity';
 
 vi.mock('server-only', () => ({}));
 
@@ -90,5 +90,19 @@ describe('a quiet day shares what others are not using', () => {
         // The same four requests on a busy day (half of a cap of 8 used): the allowance of 2 is long spent.
         const busy = await allowance('44444444-4444-4444-8444-444444444444', 'addr-b', { ...settings, dailyCap: 8 });
         expect(busy).toMatchObject({ ok: true, limit: 2 });
+    });
+});
+
+describe('the day’s table', () => {
+    it('splits what the keys can answer into what the trial keeps, what is used and left, and what is held back', () => {
+        const capacity = planCapacity([key('nvidia'), key('nvidia'), key('gemini'), key('openrouter')], 20_000);
+        // nvidia 1,000, gemini 250, openrouter 50: 1,300 requests, of which a cap of 650 keeps half.
+        const plan = dayPlan(capacity, 650, { nvidia: 300, gemini: 20 });
+        const by = Object.fromEntries(plan.rows.map((r) => [r.provider, r]));
+        expect(by.nvidia).toMatchObject({ requests: 1_000, tokens: 20_000_000, kept: 500, used: 300, left: 200, heldBack: 500 });
+        expect(by.gemini).toMatchObject({ kept: 125, used: 20, left: 105, heldBack: 125 });
+        expect(plan.total).toMatchObject({ keys: 4, requests: 1_300, kept: 650, used: 320, left: 330, heldBack: 650 });
+        // A cap above what the keys can answer keeps all of it and holds nothing back.
+        expect(dayPlan(capacity, 99_999, {}).total).toMatchObject({ kept: 1_300, heldBack: 0, left: 1_300 });
     });
 });
