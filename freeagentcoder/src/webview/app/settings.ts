@@ -23,6 +23,7 @@ import { crocsLine, crocsLink } from './crocs';
 import { button, fill, h, handleContentClick, iconButton, send } from './dom';
 import { byProvider, healthSummary, keepTogether, lastTryFailed, plainError, type ProviderHealth, type ProviderState } from './healthView';
 import { icon, type IconName } from './icons';
+import { keyAdvice } from './keyAdvice';
 
 type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
 
@@ -244,6 +245,51 @@ export function freeKeysCard(): HTMLElement {
             h('p', { class: 'keys-label no', text: 'Not free: these keys fail without billing' }),
             list(NOT_FREE_KEYS, 'no'),
             h('p', { class: 'keys-warning' }, icon('alert'), h('span', { text: SHARED_KEY_WARNING })),
+        ),
+    );
+}
+
+/** The keys that would help this person most, and why, in their own numbers; none when theirs cover how they work. */
+function adviceCard(data: SettingsView, onAdd: (provider: string) => void): HTMLElement | undefined {
+    const advice = keyAdvice(data);
+    if (!advice.tips.length && !advice.doubled.length) {
+        return undefined;
+    }
+    const rows = advice.tips.flatMap(({ provider: id, why }) => {
+        const provider = data.providers.find((p) => p.id === id);
+        if (!provider) {
+            return [];
+        }
+        const host = provider.signupUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+        return [
+            h(
+                'div',
+                { class: 'setup-row' },
+                h('span', { class: 'setup-check' }, icon('key')),
+                h(
+                    'div',
+                    { class: 'setup-text' },
+                    h('strong', { text: provider.label }),
+                    h('span', { class: 'muted', text: why }),
+                    h('a', { class: 'setup-link', text: `${host} ↗`, title: `Opens ${provider.signupUrl} in your browser`, attrs: { href: provider.signupUrl, 'data-external': '1' } }),
+                ),
+                button('Add', 'secondary small', () => onAdd(id), 'plus'),
+            ),
+        ];
+    });
+    const names = (ids: string[]) => ids.map((id) => data.providers.find((p) => p.id === id)?.label ?? id).join(' and ');
+    return h(
+        'div',
+        { class: 'card setup-guide' },
+        h('div', { class: 'card-head' }, icon('bulb'), h('span', { class: 'card-title', text: rows.length ? 'Keys that would help you most' : 'Your keys' })),
+        h(
+            'div',
+            { class: 'card-body' },
+            h('p', { class: 'muted small', text: `${advice.usage}${rows.length ? '' : ' Your keys cover how you work.'}` }),
+            rows.length ? h('div', { class: 'setup-rows' }, ...rows) : null,
+            advice.doubled.length
+                ? h('p', { class: 'muted small', text: `You have more than one ${names(advice.doubled)} key. Keys from one account share its limit, so a key from a provider you don’t have yet adds more.` })
+                : null,
         ),
     );
 }
@@ -1086,8 +1132,9 @@ export class SettingsPanel {
             );
         }
 
-        // With no key yet the setup guide leads; once there are keys they come first, and the guide follows.
-        const guide = setupGuide(data, (provider) => this.form.open(provider));
+        // With no key yet the setup guide leads; once there are keys they come first, then the keys that would help
+        // this person most, from how they work.
+        const guide = keys.length ? adviceCard(data, (provider) => this.form.open(provider)) : setupGuide(data, (provider) => this.form.open(provider));
         if (guide) {
             if (keys.length) {
                 groups.push(guide);
