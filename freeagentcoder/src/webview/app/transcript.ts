@@ -582,7 +582,9 @@ class TurnView {
         const fast = message.tier === 'fast';
         const chip = message.pinned
             ? h('span', { class: 'chip tier pinned', title: message.tierReason }, icon('layers'), 'Pinned model')
-            : h('span', { class: `chip tier ${message.tier}`, title: message.tierReason }, icon(fast ? 'bolt' : 'layers'), fast ? 'Fast' : 'Deep');
+            : message.grade === 'hard'
+              ? h('span', { class: 'chip tier deep hard', title: message.tierReason }, icon('layers'), 'Hard')
+              : h('span', { class: `chip tier ${message.tier}`, title: message.tierReason }, icon(fast ? 'bolt' : 'layers'), fast ? 'Fast' : 'Deep');
         this.header.insertBefore(chip, this.modelChip);
         if (message.playbooks.length) {
             this.header.insertBefore(

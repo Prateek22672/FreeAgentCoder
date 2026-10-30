@@ -12,8 +12,8 @@ describe('planRoute', () => {
         expect(deep.at(-1)).toBe('openrouter:openrouter/free');
     });
 
-    it('starts quick tasks on Groq with a backup model on the same key', () => {
-        expect(route('fast').slice(0, 2)).toEqual(['groq:openai/gpt-oss-120b', 'groq:qwen/qwen3.8-27b']);
+    it('starts quick tasks on Gemini Flash-Lite with a backup model on the same key', () => {
+        expect(route('fast').slice(0, 2)).toEqual(['gemini:gemini-3.5-flash-lite', 'gemini:gemini-3.1-flash-lite']);
     });
 
     it('sends quick work past a provider that has been slow here, but keeps deep work on the strongest', () => {

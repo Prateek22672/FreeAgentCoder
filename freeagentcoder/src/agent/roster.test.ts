@@ -12,7 +12,7 @@ describe('the roster behind the admin Models page', () => {
         const ids = roster.map((r) => r.id);
         expect(ids).toEqual(expect.arrayContaining(['chat', 'fyx', 'quick', 'explain', 'build', 'change', 'fix', 'design', 'refactor', 'data', 'documents', 'correction', 'reader', 'pdf', 'lessons']));
         const quick = roster.find((r) => r.id === 'quick')!;
-        expect(quick.chain[0]!.provider).toBe('groq');
+        expect(quick.chain[0]!.provider).toBe('gemini');
         expect(quick.tools.names).toContain('edit_file');
         expect(quick.tools.names).not.toContain('find_image');
         const build = roster.find((r) => r.id === 'build')!;

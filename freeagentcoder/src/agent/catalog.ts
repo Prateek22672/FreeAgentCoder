@@ -8,8 +8,13 @@ import { quickFirst } from '../usage/speed';
 // extra, and Mistral needs billing (its free plan works only in its own console). Cerebras is gone: its free keys stopped working.
 export const KEY_PROVIDERS = ['gemini', 'groq', 'nvidia', 'openrouter', 'mistral', 'cohere', 'openai', 'anthropic'];
 
-/** Fast first: Groq answers in a second or two, and small requests fit its free tier. Cohere last: 1,000 calls a month. */
-export const FAST_ORDER = ['groq', 'gemini', 'nvidia', 'mistral', 'openrouter', 'cohere', 'trial'];
+/**
+ * Quick work on Gemini Flash-Lite first: 500 requests a day and 250,000 tokens a minute per free key, and it finished
+ * 94% of quick tasks across every user. Groq next: it answers in a second or two but takes 8,000 tokens a minute, so a
+ * quick step with the project in it often does not fit. A provider slow here lately still goes behind the quick ones
+ * (quickFirst). Cohere last: 1,000 calls a month.
+ */
+export const FAST_ORDER = ['gemini', 'groq', 'nvidia', 'mistral', 'openrouter', 'cohere', 'trial'];
 /**
  * Strongest first: Gemini's 1M-token context carries long, multi-file work. OpenRouter's free router comes last:
  * it hands each request to whichever free model is idle, and those repeat the same mistakes on real builds.

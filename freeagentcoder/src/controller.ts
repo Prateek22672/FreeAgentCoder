@@ -33,6 +33,7 @@ import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
 import { LearnedCommands, sharedChore } from './fyx/learned';
 import { classifyTask, FYX_CHOICE, isFollowUp, isValidModelChoice, KEY_PROVIDERS, parseModelChoice, planRoute, providerLabel, providerViews } from './agent/catalog';
 import { ChainBuilder, isAuthFailure, verifyKey, type CallResult, type RoutableKey, startTrialTask } from './agent/chain';
+import { gradeTask, type Grade } from './agent/difficulty';
 import { correctionBrief, isCorrection, learnPrompt, LEARN_SYSTEM, parseLessons, rememberCommand } from './agent/correction';
 import { DIFF_SCHEME, DiffDocuments } from './agent/diffDocuments';
 import { mentionBlock, mentionedPaths, rankFiles } from './agent/mentions';
@@ -256,7 +257,11 @@ export class Controller implements vscode.Disposable {
     private learnedCommands?: LearnedCommands;
     private fleet: FleetSender;
     /** The kind of the running task and the model that answered last, for its outcome. */
-    private turnShape: { kind: string; tier: Tier } = { kind: 'other', tier: 'fast' };
+    /** "strong" for a hard task: the grade its outcome is filed under, so the admin learns which models do best on them. */
+    private turnShape: { kind: string; tier: Tier | 'strong' } = { kind: 'other', tier: 'fast' };
+    /** The last task's grade, kept through its follow-ups and corrections, and how many corrections came in a row. */
+    private lastGrade?: Grade;
+    private correctionsInRow = 0;
     private turnModel: { provider: string; model: string } = { provider: '', model: '' };
     /** Each finished task's kind and model, so a rating given later is filed against the right one. */
     private rated = new Map<string, { kind: string; provider: string; model: string }>();
@@ -864,6 +869,24 @@ export class Controller implements vscode.Disposable {
             specialist && specialist.minTier === 'deep' && base.tier === 'fast' && !selected
                 ? { tier: 'deep' as Tier, reason: `${specialist.name}: planned and checked` }
                 : base;
+        // Beyond quick or deep: a hard task (sign-in, payments, a migration, several demanding parts, a specification)
+        // starts on the strongest models with deeper thinking, instead of reaching them only after an error repeats.
+        const graded = gradeTask({
+            tier,
+            kind: understood?.kind,
+            prompt,
+            request: understood?.request,
+            attachments: attachments.map((a) => a.name),
+            correction,
+            correctionsBefore: this.correctionsInRow,
+            followUp: isFollowUp(prompt),
+            previous: this.lastGrade,
+            test,
+        });
+        this.lastGrade = graded.grade;
+        this.correctionsInRow = correction ? this.correctionsInRow + 1 : 0;
+        const hard = graded.grade === 'hard';
+        const learnedOrder = this.remoteConfig.fleet.order;
         const load = (id: string) => this.usage.today(id).requests;
         // On Auto, the admin can point a kind of work at a model; it is tried first, and the rest still follow.
         const preferred = !selected && specialist ? this.remoteConfig.current[specialist.id]?.model : undefined;
@@ -873,7 +896,8 @@ export class Controller implements vscode.Disposable {
             preferred && keys.some((k) => k.provider === preferredProvider) ? preferred : this.model,
             tier,
             load,
-            this.remoteConfig.fleet.order,
+            // A hard task goes in the order the outcomes of hard tasks support, when there is one.
+            hard ? { ...learnedOrder, deep: learnedOrder.strong ?? learnedOrder.deep } : learnedOrder,
             this.usage.slowProviders(),
         );
         if (selected && route.steps[0]?.provider !== selected.provider) {
@@ -883,9 +907,10 @@ export class Controller implements vscode.Disposable {
                 hint: 'Add a key for it in Settings → API Keys, or switch the model to Auto.',
                 action: 'openKeys',
             });
+        // The free trial picks its models on the server: a hard task asks it for its strongest order.
             return;
         }
-        const entries = this.chain.build(route.steps);
+        const entries = this.chain.build(hard ? route.steps.map((s) => (s.provider === TRIAL_PROVIDER ? { ...s, model: 'strong' } : s)) : route.steps);
         if (!entries.length) {
             this.post({
                 type: 'error',
@@ -951,7 +976,7 @@ export class Controller implements vscode.Disposable {
         this.lastSpecialist = specialist?.id ?? (isFollowUp(prompt) ? this.lastSpecialist : undefined);
         this.turnShape = {
             kind: general ? 'question' : (specialist?.id ?? understood?.kind ?? (asksForSomethingNew(prompt) ? 'build' : tier === 'fast' ? 'quick' : 'change')),
-            tier,
+            tier: hard ? 'strong' : tier,
         };
         // How long it will take, from this person's own tasks of the kind once there are three, so they can plan around it.
         let long = false;
@@ -1145,7 +1170,8 @@ export class Controller implements vscode.Disposable {
         const newBuild = asksForSomethingNew(prompt) || understood?.kind === 'build';
         await this.session.run(cwd, typed, {
             tier,
-            tierReason: reason,
+            grade: graded.grade,
+            tierReason: hard ? graded.reason : reason,
             pinned: !!selected,
             notes,
             onItsOwn,

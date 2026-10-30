@@ -55,6 +55,8 @@ const COMPACTED_PROMPT =
     'Continue the task from where you stopped. (The editor summarized the earlier conversation because it had grown too large for the models; re-read any file you need rather than relying on memory of its contents.)';
 export interface TurnPlan {
     tier: Tier;
+    /** How hard the task is (agent/difficulty.ts): a hard one thinks more on every step. */
+    grade?: 'quick' | 'standard' | 'hard';
     tierReason: string;
     /** The user pinned a specific model, so no tier was chosen. */
     pinned: boolean;
@@ -461,6 +463,7 @@ export class AgentSession implements vscode.Disposable {
             turnId: turn.id,
             prompt,
             tier: plan.tier,
+            grade: plan.grade,
             tierReason: plan.tierReason,
             pinned: plan.pinned,
             playbooks: plan.playbooks.map((p) => p.name),
@@ -525,8 +528,8 @@ export class AgentSession implements vscode.Disposable {
                     fresh: first && plan.fresh,
                     knownFiles: first ? plan.knownFiles : undefined,
                     tools: plan.tools,
-                    // Quick tasks need little thinking; deep tasks keep each provider's own default.
-                    effort: plan.tier === 'fast' ? 'low' : undefined,
+                    // Quick tasks need little thinking; hard ones as much as the model gives; the rest each provider's default.
+                    effort: plan.tier === 'fast' ? 'low' : plan.grade === 'hard' ? 'high' : undefined,
                     system: plan.chat?.system,
                     history: plan.chat?.history,
                     timeCheckAt: plan.timeCheckAt,

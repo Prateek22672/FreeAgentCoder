@@ -92,7 +92,8 @@ export function parseReferences(raw: unknown): RemoteReference[] {
 export interface FleetLearned {
     lessons: { text: string; stack: string }[];
     fyx: { pattern: string; command: string }[];
-    order: { fast?: string[]; deep?: string[] };
+    /** The provider order the outcomes support, per tier; strong is the order for hard tasks. */
+    order: { fast?: string[]; deep?: string[]; strong?: string[] };
 }
 
 export function parseFleetLearned(raw: unknown): FleetLearned {
@@ -108,7 +109,7 @@ export function parseFleetLearned(raw: unknown): FleetLearned {
     const providers = (value: unknown) =>
         Array.isArray(value) ? value.filter((p): p is string => typeof p === 'string' && KEY_PROVIDERS.includes(p)).slice(0, KEY_PROVIDERS.length) : undefined;
     const rawOrder = (r.order ?? {}) as Record<string, unknown>;
-    return { lessons, fyx, order: { fast: providers(rawOrder.fast), deep: providers(rawOrder.deep) } };
+    return { lessons, fyx, order: { fast: providers(rawOrder.fast), deep: providers(rawOrder.deep), strong: providers(rawOrder.strong) } };
 }
 
 /** The ids the admin has left on; every specialist when nothing is configured. */

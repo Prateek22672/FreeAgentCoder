@@ -461,6 +461,8 @@ export type ToWebview =
           turnId: string;
           prompt: string;
           tier: Tier;
+          /** How hard the task is: a hard one shows as Hard and runs the strongest models with deeper thinking. */
+          grade?: 'quick' | 'standard' | 'hard';
           tierReason: string;
           pinned: boolean;
           playbooks: string[];

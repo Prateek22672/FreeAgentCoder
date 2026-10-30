@@ -252,6 +252,9 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .chip .icon { width: 12px; height: 12px; }
 .chip.tier.fast .icon { color: var(--warn); }
 .chip.tier.deep .icon { color: var(--info); }
+/* A hard task: the strongest models with deeper thinking, said in the accent. */
+.chip.tier.hard { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.chip.tier.hard .icon { color: var(--accent); }
 
 /* Markdown */
 .md { overflow-wrap: anywhere; }

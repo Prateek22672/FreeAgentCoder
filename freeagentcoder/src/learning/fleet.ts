@@ -13,7 +13,8 @@ import { normalise } from '../fyx/learned';
 
 export interface Outcome {
     kind: string;
-    tier: 'fast' | 'deep';
+    /** "strong" for a hard task (agent/difficulty.ts). */
+    tier: 'fast' | 'deep' | 'strong';
     provider: string;
     model: string;
     completed: boolean;
