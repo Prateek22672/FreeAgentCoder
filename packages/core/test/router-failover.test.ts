@@ -102,6 +102,28 @@ describe('ModelRouter failover speed', () => {
     expect((await drive(router)).message.content).toBe('a ok');
   });
 
+  it('waits a short cooldown out for a strong model when the step needs one, instead of going to a fallback', async () => {
+    let now = 0;
+    const slept: number[] = [];
+    const strong = entry('strong', [fail('rate_limit', 4_000), say('strong ok')]);
+    const weak = { ...entry('weak', [say('weak')]), fallback: true };
+    const router = new ModelRouter([strong, weak], { now: () => now, sleep: async (ms) => { slept.push(ms); now += ms; } });
+    const gen = router.stream({ system: 's', messages: [{ role: 'user', content: 'hi' }], tools: [], strong: true });
+    let next = await gen.next();
+    const notices: string[] = [];
+    while (!next.done) {
+      if (next.value.type === 'notice') notices.push(next.value.message);
+      next = await gen.next();
+    }
+    expect(next.value.content).toBe('strong ok');
+    expect(weak.provider.requests).toHaveLength(0);
+    expect(slept.some((ms) => ms > 0 && ms <= 90_000)).toBe(true);
+    expect(notices.some((m) => /needs a strong model, so it waits/.test(m))).toBe(true);
+    // An ordinary step takes the fallback rather than waiting.
+    const plain = new ModelRouter([entry('s2', [fail('rate_limit', 4_000)]), { ...entry('w2', [say('weak answered')]), fallback: true }], { now: () => 0, sleep: async () => {} });
+    expect((await drive(plain)).message.content).toBe('weak answered');
+  });
+
   it('keeps a task on the model that answered its last step, and starts the next task on the best one', async () => {
     let now = 0;
     const a = entry('a', [fail('server'), say('a next task')]);

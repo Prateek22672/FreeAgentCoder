@@ -102,6 +102,12 @@ export interface RunOptions {
   tools?: string[];
   /** How hard reasoning models think this turn. */
   effort?: 'low' | 'medium' | 'high';
+  /**
+   * Every step of this turn needs a strong model (a hard task): weak fallbacks go last, and a strong model that is
+   * cooling down for a short while is waited for before one of them takes over. Steps after a repeated error get
+   * this anyway.
+   */
+  strong?: boolean;
   /** A system prompt for this turn only, e.g. a short one for small talk. The conversation keeps the turn. */
   system?: string;
   /** Resend only this many earlier exchanges (user requests and what followed) this turn. Default: all. */
@@ -281,6 +287,7 @@ export class Agent {
   /** The tools and reasoning effort of the turn being run. */
   private turnSchemas: ToolSchema[];
   private turnEffort?: RunOptions['effort'];
+  private turnStrong = false;
   private turnSystem?: string;
   private turnHistory?: number;
 
@@ -332,6 +339,7 @@ export class Agent {
     const only = options.tools ? new Set(options.tools) : undefined;
     this.turnSchemas = only ? this.schemas.filter((t) => only.has(t.name)) : this.schemas;
     this.turnEffort = options.effort;
+    this.turnStrong = !!options.strong;
     this.turnSystem = options.system;
     this.turnHistory = options.history;
     try {
@@ -361,6 +369,7 @@ export class Agent {
       this.running = false;
       this.turnSchemas = this.schemas;
       this.turnEffort = undefined;
+      this.turnStrong = false;
       this.turnSystem = undefined;
       this.turnHistory = undefined;
     }
@@ -433,8 +442,8 @@ export class Agent {
       let partial = '';
       let reported = false;
       try {
-        const strong = strongSteps > 0;
-        if (strong) strongSteps--;
+        const strong = strongSteps > 0 || this.turnStrong;
+        if (strongSteps > 0) strongSteps--;
         const stream = this.router.stream({
           system: this.turnSystem ?? this.systemPrompt,
           messages: requestView(this.turnHistory === undefined ? this.messages : recentExchanges(this.messages, this.turnHistory)),

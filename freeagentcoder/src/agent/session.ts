@@ -530,6 +530,9 @@ export class AgentSession implements vscode.Disposable {
                     tools: plan.tools,
                     // Quick tasks need little thinking; hard ones as much as the model gives; the rest each provider's default.
                     effort: plan.tier === 'fast' ? 'low' : plan.grade === 'hard' ? 'high' : undefined,
+                    // A hard task stays on strong models: it waits a little for one that is cooling down rather than
+                    // going on with a weak fallback, which in the release check ignored the page check twice.
+                    strong: plan.grade === 'hard',
                     system: plan.chat?.system,
                     history: plan.chat?.history,
                     timeCheckAt: plan.timeCheckAt,
@@ -616,7 +619,7 @@ export class AgentSession implements vscode.Disposable {
         input: string,
         turnId: string,
         images?: ImagePart[],
-        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; system?: string; history?: number; timeCheckAt?: number } = {},
+        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; strong?: boolean; system?: string; history?: number; timeCheckAt?: number } = {},
     ): Promise<{ reason: TurnEndReason; steps: number; error?: string }> {
         let reason: TurnEndReason = 'error';
         let steps = 0;

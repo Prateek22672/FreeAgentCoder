@@ -281,6 +281,28 @@ describe('loading a real page', async () => {
     );
 
     it.skipIf(!browser)(
+        'names the stylesheet rule that keeps the text invisible, so one edit fixes it',
+        async () => {
+            // The 0.6.8 release check's landing page: its own style.css set [data-k-reveal].animate to opacity 0, no script
+            // ever took it off, and the agent, told only "starting at div.wrap", edited the wrong rules until its time ran out.
+            const sections = Array.from({ length: 4 }, (_, i) => `<section data-k-reveal class="animate"><h2>Bakes ${i}</h2><p>${'Sourdough, baked every morning in Pune. '.repeat(8)}</p></section>`).join('');
+            await mkdir(path.join(base, 'hidden-site', 'css'), { recursive: true });
+            await writeFile(path.join(base, 'hidden-site', 'css', 'style.css'), '@media (min-width: 1px) { [data-k-reveal].animate { opacity: 0; transform: translateY(20px); } }');
+            await writeFile(
+                path.join(base, 'hidden-site', 'index.html'),
+                '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Crumb</title><meta name="description" content="x"><link rel="stylesheet" href="css/style.css"></head><body><div class="wrap">' +
+                    sections +
+                    '</div></body></html>',
+            );
+            const previews = new PagePreviews();
+            const page = await previews.check(base, 'hidden-site/index.html');
+            previews.dispose();
+            expect(page!.errors[0]).toMatch(/stays invisible .* hidden by css\/style\.css: \[data-k-reveal\]\.animate \{ opacity: 0 \}\. .*\(change or remove that rule\)\.$/);
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
         'finds spacing classes a reset outside every layer cancels, as Tailwind 4 builds them',
         async () => {
             // The 0.6.5 portfolio: Tailwind's utilities live in a layer, and "* { margin: 0; padding: 0 }" outside it beat them all.

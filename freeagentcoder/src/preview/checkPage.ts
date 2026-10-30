@@ -568,9 +568,50 @@ export function probeScript(script?: string, appOrigin = ''): string {
     root.style.scrollBehavior = before;
     await new Promise((resolve) => setTimeout(resolve, 700));
   };
+  // The stylesheet rule that hides an element, so the fix is one edit: "css/style.css: [data-k-reveal].animate
+  // { opacity: 0 }". A weak model told only "starting at div.wrap" edited the wrong rule twice and ran out of time.
+  const hiding = (style) => (style.opacity !== '' && Number(style.opacity) < 0.05) || style.visibility === 'hidden';
+  const ruleFor = (rules, node, file) => {
+    for (const rule of rules) {
+      if (!rule.selectorText && rule.cssRules) {
+        const inner = ruleFor(rule.cssRules, node, file);
+        if (inner) return inner;
+        continue;
+      }
+      if (!rule.selectorText || !rule.style || !hiding(rule.style)) continue;
+      try {
+        if (!node.matches(rule.selectorText)) continue;
+      } catch {
+        continue;
+      }
+      return file + ': ' + rule.selectorText + ' { ' + (rule.style.visibility === 'hidden' ? 'visibility: hidden' : 'opacity: ' + rule.style.opacity) + ' }';
+    }
+    return '';
+  };
+  const hider = (el) => {
+    let node = el;
+    while (node && node !== document.documentElement) {
+      const style = getComputedStyle(node);
+      if (Number(style.opacity) < 0.05 || style.visibility === 'hidden') break;
+      node = node.parentElement;
+    }
+    if (!node || node === document.documentElement) return '';
+    if (node.style && hiding(node.style)) return 'the style attribute on ' + name(node);
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try {
+        rules = sheet.cssRules;
+      } catch {
+        continue;
+      }
+      const found = ruleFor(rules, node, sheet.href ? sheet.href.split('/').slice(-2).join('/') : 'a style block in the page');
+      if (found) return found;
+    }
+    return '';
+  };
   // Text that is laid out but never becomes visible: usually a reveal animation that never runs.
   const invisible = () => {
-    let shown = 0, hidden = 0, first = '';
+    let shown = 0, hidden = 0, first = '', cause = '';
     for (const el of document.querySelectorAll('h1, h2, h3, h4, p, li, a, button, td, label, figcaption, blockquote')) {
       const text = (el.textContent || '').trim();
       if (text.length < 3 || el.closest('[aria-hidden="true"], details:not([open]), [hidden]')) continue;
@@ -589,13 +630,16 @@ export function probeScript(script?: string, appOrigin = ''): string {
       if (overlay) continue;
       if (gone || opacity < 0.05) {
         hidden += text.length;
-        if (!first) first = name(el.closest('section, header, main, footer, article, div') || el);
+        if (!first) {
+          first = name(el.closest('section, header, main, footer, article, div') || el);
+          cause = hider(el);
+        }
       } else {
         shown += text.length;
       }
     }
     return hidden > 200 && hidden > (shown + hidden) * 0.3
-      ? Math.round((hidden / (shown + hidden)) * 100) + '% of the page text stays invisible (opacity 0 or visibility hidden) even after scrolling through the page, starting at ' + first + '. A reveal animation probably never runs: make content visible by default and let the script only add the animation.'
+      ? Math.round((hidden / (shown + hidden)) * 100) + '% of the page text stays invisible (opacity 0 or visibility hidden) even after scrolling through the page, starting at ' + first + (cause ? ', hidden by ' + cause : '') + '. A reveal animation probably never runs: make content visible by default and let the script only add the animation' + (cause ? ' (change or remove that rule)' : '') + '.'
       : '';
   };
   const start = async () => {

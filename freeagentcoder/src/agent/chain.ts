@@ -130,8 +130,9 @@ export class ChainBuilder {
             maxRequestTokens: preset.maxRequestTokens,
             prefer: preset.prefer,
             label: key.label,
-            // Any free model at all: kept for when nothing better can answer.
-            fallback: model === 'openrouter/free',
+            // Kept for when nothing better can answer: OpenRouter's free router (any free model at all), and Cohere,
+            // whose model looped on builds and ignored the page check while the strong ones were out.
+            fallback: model === 'openrouter/free' || key.provider === 'cohere',
         };
         this.cache.set(cacheKey, entry);
         return entry;

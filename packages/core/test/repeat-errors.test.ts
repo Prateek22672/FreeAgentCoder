@@ -99,6 +99,28 @@ describe('a repeated error', () => {
   });
 });
 
+describe('a hard task', () => {
+  it('runs every step on a strong model, the fallback only when nothing else can answer', async () => {
+    const strong = new ScriptedProvider([call('read_file', { path: 'src/app.ts' }), say('Done.')], 'strong');
+    const weak = new ScriptedProvider([say('weak model answered')], 'weak');
+    const entries: RouterEntry[] = [
+      // Listed first, as an ordinary step would try it first when it is the one free.
+      { provider: weak, model: 'cohere', contextWindow: 200_000, fallback: true },
+      { provider: strong, model: 'good', contextWindow: 200_000 },
+    ];
+    const agent = new Agent({
+      router: new ModelRouter(entries),
+      workspace: new MemoryWorkspace({ '/src/app.ts': 'const a = 1;\n' }),
+      tools: fileTools(),
+      systemPrompt: 'test',
+      permissions: new PermissionPolicy('auto'),
+    });
+    await collect(agent.run('add sign-in', { strong: true }));
+    expect(weak.requests).toHaveLength(0);
+    expect(strong.requests.map((r) => r.strong)).toEqual([true, true]);
+  });
+});
+
 describe('the task token limit', () => {
   function agentWith(script: ReturnType<typeof call>[]) {
     const agent = new Agent({

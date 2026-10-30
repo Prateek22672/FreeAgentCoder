@@ -111,6 +111,9 @@ const TRANSIENT_COOLDOWN_MS: Partial<Record<ProviderErrorKind, number>> = { serv
 /** Different providers unreachable in a row that mean the connection here is down, and the waits for it to come back. */
 const OFFLINE_PROVIDERS = 3;
 const OFFLINE_WAITS_MS = [3_000, 8_000, 15_000, 30_000];
+/** How long, and how often per request, a step that needs a strong model waits for one rather than taking a fallback. */
+const STRONG_WAIT_MS = 90_000;
+const STRONG_WAITS = 2;
 
 /** The request never reached the provider: no connection, no DNS, a reset socket. Not a slow or busy model. */
 export function isUnreachable(error: ProviderError): boolean {
@@ -322,8 +325,28 @@ export class ModelRouter {
     // walked twelve models in seconds and built a portfolio on the free router). Wait for it, then start again.
     let unreachable: RouterEntry[] = [];
     let offlineWaits = 0;
+    let strongWaits = 0;
     for (let i = 0; i < order.length; i++) {
       const entry = order[i]!;
+      // A step that needs a strong model (a hard task, or a repeated error) waits for the soonest strong one that is
+      // only cooling down for a short while, rather than going on with a fallback: in the 0.6.8 release check a page
+      // went to a fallback that ignored the page check twice, while the strong models were seconds from answering.
+      if (req.strong && entry.fallback && strongWaits < STRONG_WAITS) {
+        const soon = order
+          .slice(0, i)
+          .filter((e) => !e.fallback && !this.disabled.has(e) && this.cooling(e) && !this.busy(e))
+          .map((e) => ({ e, wait: (this.cooldownUntil.get(e) ?? 0) - this.now() }))
+          .filter((x) => x.wait > 0 && x.wait <= STRONG_WAIT_MS)
+          .sort((a, b) => a.wait - b.wait)[0];
+        if (soon) {
+          strongWaits++;
+          yield { type: 'notice', message: `This step needs a strong model, so it waits ${Math.ceil(soon.wait / 1000)}s for ${nameOf(soon.e)} instead of going to a fallback…` };
+          await this.sleep(soon.wait, req.signal);
+          order.splice(i, 0, soon.e);
+          i--;
+          continue;
+        }
+      }
       // A model found busy during this request (through another key) goes after the ready ones.
       if (this.busy(entry) && !deferred.has(entry) && order.slice(i + 1).some((e) => !this.resting(e))) {
         deferred.add(entry);
