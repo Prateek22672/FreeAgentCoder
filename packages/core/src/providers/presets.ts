@@ -157,7 +157,9 @@ export const PRESETS: Record<string, ProviderPreset> = {
     contextWindow: 131_072,
     signupUrl: 'https://openrouter.ai/keys',
     note: '"openrouter/free" routes to whichever free model is available. 50 requests/day (1,000/day after a one-time $10 top-up).',
-    headers: { 'HTTP-Referer': 'https://github.com/agentic-dev/agentic', 'X-Title': 'Agentic' },
+    // OpenRouter credits its traffic to the app these name, on its public app rankings and model pages: FreeAgentCoder
+    // and its Marketplace page, where people can install it (it was a placeholder repository named "Agentic").
+    headers: { 'HTTP-Referer': 'https://marketplace.visualstudio.com/items?itemName=PrateekKoratala.freeagentcoder', 'X-Title': 'FreeAgentCoder' },
   },
   ollama: {
     id: 'ollama',
