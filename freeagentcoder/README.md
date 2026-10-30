@@ -105,6 +105,7 @@ Every error in the Problems panel gets a **Fix with FreeAgentCoder** quick fix, 
 - **Correct:** show it what's wrong, with a screenshot or a note, and it fixes each point and verifies it.
 - **Make:** PowerPoint presentations, Word documents and PDF reports from a short request or an attached document.
 - **Run:** start your app or site and get a link that opens it, given only once it really answers.
+- **Browser extensions:** a Chrome or Edge extension in Manifest V3 that loads the first time, with a popup, options and a check that catches what stops extensions loading or passing review.
 - **Read the web:** ask about any site ("read this page: example.com", "what are its pricing plans?", "who founded it?") and it reads the site, its other pages too, and answers from them, saying which page each fact came from. Sites drawn by JavaScript are read in a browser on your computer.
 - **Spreadsheets and chores:** Excel workbooks with a summary sheet, real formulas, tables and charts, checked for broken formulas before it says done; and Python scripts for everyday chores (rename photos, turn a CSV into a workbook) that do a dry run first and never overwrite your files.
 
