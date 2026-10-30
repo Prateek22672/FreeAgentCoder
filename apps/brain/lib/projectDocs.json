@@ -82,7 +82,7 @@
  {
   "source": "freeagentcoder/README.md",
   "heading": "Smart routing across all your keys",
-  "text": "- **Auto mode** sends quick questions and small edits to the fastest models (Groq), and building, debugging and multi-file work to the strongest (Gemini). Choosing costs no extra request.\n- **Several keys per provider.** Give each key a name, such as \"Personal\" or \"College\". When one is rate-limited, the next one continues the same task, starting with the key you've used least today.\n- **Fast failover.** A failing model hands over immediately and cools down for a while. A model that is overloaded at its provider (it sends nothing for minutes) is skipped within a minute and set aside for every key, so a busy Gemini model never stalls your task. Invalid keys are detected and flagged.\n- **Pin a model** at any time from the model menu. Your other free keys stay available as fallbacks.\n- **No surprise bills.** Paid providers (OpenAI, Anthropic) are only used automatically when you have no free key."
+  "text": "- **Auto mode grades every task quick, standard or hard.** Quick questions, explanations and small edits go to fast models (Gemini Flash-Lite, then Groq); building, debugging and multi-file work to the strongest (Gemini, NVIDIA). **Hard tasks** (sign-in, payments, a database, a migration, a full app, a specification) start on the strongest models with deeper thinking from the first step. Choosing costs no extra request.\n- **Several keys per provider.** Give each key a name, such as \"Personal\" or \"College\". When one is rate-limited, the next one continues the same task, starting with the key you've used least today.\n- **Fast failover.** A failing model hands over immediately and cools down for a while. A model that is overloaded at its provider (it sends nothing for minutes) is skipped within a minute and set aside for every key, so a busy Gemini model never stalls your task. Invalid keys are detected and flagged.\n- **Pin a model** at any time from the model menu. Your other free keys stay available as fallbacks.\n- **No surprise bills.** Paid providers (OpenAI, Anthropic) are only used automatically when you have no free key."
  },
  {
   "source": "freeagentcoder/README.md",
@@ -138,6 +138,21 @@
   "source": "freeagentcoder/README.md",
   "heading": "License",
   "text": "MIT"
+ },
+ {
+  "source": "freeagentcoder/CHANGELOG.md",
+  "heading": "Added",
+  "text": "- **Hard tasks get the strongest models from the first step.** Every task is now graded quick, standard or hard. Hard is sign-in, payments, real-time updates or a data migration, several demanding parts at once (a full-stack app, a database, security, performance, architecture, deployment), a long request or a list of four or more things, a build from a specification you attached, a second correction in a row, or asking it to think carefully. A hard task thinks harder on every step and starts on the strongest models, instead of reaching them only after an error comes back; it shows as **Hard**, with the reason, on the task. A short look-and-feel edit (\"make the login button blue\") stays standard, and a quick task is never made heavier.\n- **It learns which models do best on hard work.** A hard task's result is kept apart from the rest, so the order of models for hard tasks is learned from how they actually went."
+ },
+ {
+  "source": "freeagentcoder/CHANGELOG.md",
+  "heading": "Changed",
+  "text": "- **Quick steps on Gemini Flash-Lite first.** Questions, explanations, chores and small edits go to Gemini Flash-Lite, which allows 500 requests a day per free key and finished 94% of quick tasks, then Groq, whose free tier takes only about 8,000 tokens a minute. A provider that has been slow for you lately still goes behind the quick ones.\n- **The free trial goes further.** A key that runs out on one model keeps its others (Gemini counts each model's day apart), the same key's next Flash model takes over when the first runs out, and hard tasks get the trial's strongest models."
+ },
+ {
+  "source": "freeagentcoder/CHANGELOG.md",
+  "heading": "Fixed",
+  "text": "- **No extra request just to tick the plan.** When the work shows the plan is done (files changed and every check after the last change passed), the plan is ticked by itself. Before, the model was asked to update it, which cost a whole request and ended in \"My apologies! I have updated the plan\".\n- **OpenRouter credits FreeAgentCoder.** Requests through OpenRouter named a placeholder app; they now name FreeAgentCoder, with a link to install it."
  },
  {
   "source": "freeagentcoder/CHANGELOG.md",

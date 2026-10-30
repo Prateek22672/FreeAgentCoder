@@ -73,6 +73,12 @@ describe('the rating card', () => {
     });
 });
 
+describe('what is new in 0.6.8', () => {
+    it('says hard tasks get the strongest models', () => {
+        expect(installedCard({ version: '0.6.8', at: 1_000 }, '0.6.8', undefined, 2_000)?.text).toMatch(/^Hard tasks/);
+    });
+});
+
 describe('what is new in 0.6.7', () => {
     it('tells people the free trial is bigger and to add their own keys', () => {
         const card = installedCard({ version: '0.6.7', at: 1_000 }, '0.6.7', undefined, 2_000);

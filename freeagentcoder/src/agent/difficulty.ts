@@ -57,26 +57,26 @@ export interface GradeInput {
 
 /** The grade and, in plain words, why: shown with the task and kept with its outcome. */
 export function gradeTask(input: GradeInput): { grade: Grade; reason: string } {
-    if (input.tier === 'fast') return { grade: 'quick', reason: 'Quick: answered on a fast model' };
-    if (input.followUp && input.previous) return { grade: input.previous, reason: 'Continuing the same task' };
-    if (input.test) return { grade: 'standard', reason: 'Standard: your project’s own checks' };
+    if (input.tier === 'fast') {return { grade: 'quick', reason: 'Quick: answered on a fast model' };}
+    if (input.followUp && input.previous) {return { grade: input.previous, reason: 'Continuing the same task' };}
+    if (input.test) {return { grade: 'standard', reason: 'Standard: your project’s own checks' };}
     const text = `${input.prompt}\n${input.request ?? ''}`;
     const hard = (why: string) => ({ grade: 'hard' as const, reason: `Hard: ${why}. The strongest models, with deeper thinking, from the first step` });
     const words = input.prompt.split(/\s+/).filter(Boolean).length;
-    if (COSMETIC.test(input.prompt) && !ADDING.test(input.prompt) && words <= 20 && !input.correction) return { grade: 'standard', reason: '' };
+    if (COSMETIC.test(input.prompt) && !ADDING.test(input.prompt) && words <= 20 && !input.correction) {return { grade: 'standard', reason: '' };}
 
     const risky = RISKY.filter(([re]) => re.test(text)).map(([, name]) => name);
-    if (risky.length) return hard(risky.slice(0, 2).join(' and '));
+    if (risky.length) {return hard(risky.slice(0, 2).join(' and '));}
     const demanding = DEMANDING.filter(([re]) => re.test(text)).map(([, name]) => name);
-    if (demanding.length >= 2) return hard(demanding.slice(0, 2).join(' and '));
-    if (demanding.length === 1 && (input.kind === 'build' || input.kind === 'refactor')) return hard(demanding[0]!);
+    if (demanding.length >= 2) {return hard(demanding.slice(0, 2).join(' and '));}
+    if (demanding.length === 1 && (input.kind === 'build' || input.kind === 'refactor')) {return hard(demanding[0]!);}
 
     const listed = input.prompt.split('\n').filter((line) => /^\s*(?:[-*•]|\d+[.)])\s+\S/.test(line)).length;
-    if (listed >= 4) return hard(`${listed} things asked for at once`);
-    if (words > 120) return hard('a long, detailed request');
-    if (input.attachments?.some((name) => SPEC_FILE.test(name)) && (!input.kind || BUILDING.has(input.kind))) return hard('built from the document you attached');
-    if (input.correction && (input.correctionsBefore ?? 0) >= 1) return hard('a second correction in a row');
-    if (input.correction && input.previous === 'hard') return hard('correcting a hard task');
-    if (ASKED_HARD.test(input.prompt)) return hard('you asked for careful work');
+    if (listed >= 4) {return hard(`${listed} things asked for at once`);}
+    if (words > 120) {return hard('a long, detailed request');}
+    if (input.attachments?.some((name) => SPEC_FILE.test(name)) && (!input.kind || BUILDING.has(input.kind))) {return hard('built from the document you attached');}
+    if (input.correction && (input.correctionsBefore ?? 0) >= 1) {return hard('a second correction in a row');}
+    if (input.correction && input.previous === 'hard') {return hard('correcting a hard task');}
+    if (ASKED_HARD.test(input.prompt)) {return hard('you asked for careful work');}
     return { grade: 'standard', reason: '' };
 }

@@ -44,6 +44,8 @@ const WHATS_NEW: Record<string, string> = {
         'FreeAgentCoder 0.4.2: small builds stay small (a browser game is plain HTML, not a framework set-up), web pages are run in a hidden browser before they are called done, a preview opens when a task ends, and a task pauses at 500K tokens before it can use up your day.',
     '0.5.0':
         'FreeAgentCoder 0.5.0: edits come back with the errors your editor finds, so they are fixed at once; Fix with FreeAgentCoder on any error; @-mention files in the chat; and small builds stay small, with web pages run in a hidden browser before they are called done.',
+    '0.6.8':
+        'FreeAgentCoder 0.6.8: hard tasks (sign-in, payments, a database, a migration, a full app) get the strongest models and deeper thinking from the first step and show as Hard; quick steps run on Gemini Flash-Lite, with far more requests a day; and no request is spent just ticking the plan. Your keys, chats and settings are kept.',
     '0.6.7':
         'FreeAgentCoder 0.6.7: a bigger free trial (80 requests and 1.4 million tokens a day, up to three times that on a quiet day, and a 600,000-token welcome bonus), and with your own free keys added in Settings → API Keys nothing stops you: no daily cap, faster, private. It also reads the websites you ask about, keeps a task on one model, and makes Excel workbooks and chore scripts. Your keys, chats and settings are kept.',
     '0.6.5':

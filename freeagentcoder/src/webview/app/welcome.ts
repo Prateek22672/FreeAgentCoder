@@ -14,10 +14,10 @@ import { icon } from './icons';
 type Welcome = Extract<ToWebview, { type: 'welcome' }>;
 
 const NEWS = [
-    'A bigger free trial: 80 requests and 1.4M tokens a day, up to 3× on a quiet day',
+    'Hard tasks get the strongest models and deeper thinking from the first step',
+    'Quick steps on Gemini Flash-Lite: far more requests a day on free keys',
+    'No request spent just ticking the plan',
     'Add your own free keys and nothing stops you: no daily cap, faster, private',
-    'A task stays on its model unless that model stops answering',
-    'It reads the websites you ask about',
 ];
 
 let open: HTMLElement | undefined;

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.8 — in progress
+
+### Added
+
+- **Hard tasks get the strongest models from the first step.** Every task is now graded quick, standard or hard. Hard is sign-in, payments, real-time updates or a data migration, several demanding parts at once (a full-stack app, a database, security, performance, architecture, deployment), a long request or a list of four or more things, a build from a specification you attached, a second correction in a row, or asking it to think carefully. A hard task thinks harder on every step and starts on the strongest models, instead of reaching them only after an error comes back; it shows as **Hard**, with the reason, on the task. A short look-and-feel edit ("make the login button blue") stays standard, and a quick task is never made heavier.
+- **It learns which models do best on hard work.** A hard task's result is kept apart from the rest, so the order of models for hard tasks is learned from how they actually went.
+
+### Changed
+
+- **Quick steps on Gemini Flash-Lite first.** Questions, explanations, chores and small edits go to Gemini Flash-Lite, which allows 500 requests a day per free key and finished 94% of quick tasks, then Groq, whose free tier takes only about 8,000 tokens a minute. A provider that has been slow for you lately still goes behind the quick ones.
+- **The free trial goes further.** A key that runs out on one model keeps its others (Gemini counts each model's day apart), the same key's next Flash model takes over when the first runs out, and hard tasks get the trial's strongest models.
+
+### Fixed
+
+- **No extra request just to tick the plan.** When the work shows the plan is done (files changed and every check after the last change passed), the plan is ticked by itself. Before, the model was asked to update it, which cost a whole request and ended in "My apologies! I have updated the plan".
+- **OpenRouter credits FreeAgentCoder.** Requests through OpenRouter named a placeholder app; they now name FreeAgentCoder, with a link to install it.
+
 ## 0.6.7 — 2026-10-29
 
 ### Added
