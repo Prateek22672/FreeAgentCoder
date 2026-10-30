@@ -24,7 +24,7 @@ const TTL = 3 * 60 * 60;
 const DAY_TTL = 40 * 24 * 60 * 60;
 const stayKey = (install: string, task: string, tier: string) => `pb:exttrial:stay:${hashOf(install).slice(0, 16)}:${hashOf(task).slice(0, 16)}:${tier}`;
 
-export async function readStay(install: string, task: string | undefined, tier: 'fast' | 'deep'): Promise<TaskStay | undefined> {
+export async function readStay(install: string, task: string | undefined, tier: 'fast' | 'deep' | 'strong'): Promise<TaskStay | undefined> {
     if (!task) return undefined;
     try {
         const [raw] = await store.getMany([stayKey(install, task, tier)]);
@@ -35,7 +35,7 @@ export async function readStay(install: string, task: string | undefined, tier: 
 }
 
 /** Remembers the key that answered, and counts a new task or a change of provider. */
-export async function noteStay(install: string, task: string | undefined, tier: 'fast' | 'deep', before: TaskStay | undefined, now: TaskStay): Promise<void> {
+export async function noteStay(install: string, task: string | undefined, tier: 'fast' | 'deep' | 'strong', before: TaskStay | undefined, now: TaskStay): Promise<void> {
     if (!task) return;
     const day = `pb:exttrial:day:${today()}`;
     const who = `${hashOf(install).slice(0, 16)}:${hashOf(task).slice(0, 16)}`;

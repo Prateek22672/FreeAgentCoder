@@ -248,7 +248,7 @@ export async function allowance(install: string, address: string, settings: ExtT
 }
 
 /** Counts one answered request against the install, the address and the day. */
-export async function charge(install: string, address: string, tokens: number, provider: string, from: 'allowance' | 'bonus' | 'finish' = 'allowance'): Promise<void> {
+export async function charge(install: string, address: string, tokens: number, provider: string, from: 'allowance' | 'bonus' | 'finish' = 'allowance', tier: 'fast' | 'deep' | 'strong' = 'deep'): Promise<void> {
     const day = today();
     const who = hashOf(install);
     await Promise.all([
@@ -258,7 +258,7 @@ export async function charge(install: string, address: string, tokens: number, p
               ? store.addCounts(`pb:exttrial:i:${day}:${who}`, { f: 1, t: tokens }, ONE_DAY).then(() => store.addCounts(`pb:exttrial:day:${day}`, { finish: 1 }, DAY_TTL))
               : store.addCounts(`pb:exttrial:i:${day}:${who}`, { r: 1, t: tokens }, ONE_DAY),
         store.addCounts(`pb:exttrial:a:${day}:${address}`, { r: 1 }, ONE_DAY),
-        store.addCounts(`pb:exttrial:day:${day}`, { requests: 1, tokens, [`p:${provider}`]: 1 }, DAY_TTL),
+        store.addCounts(`pb:exttrial:day:${day}`, { requests: 1, tokens, [`p:${provider}`]: 1, [`t:${tier}`]: 1 }, DAY_TTL),
         store.addMember(`pb:exttrial:users:${day}`, who, DAY_TTL),
         store.firstIn(`pb:exttrial:seen:${who}`, TEN_YEARS).then((first) => (first ? store.addCounts(`pb:exttrial:day:${day}`, { newInstalls: 1 }, DAY_TTL) : undefined)),
     ]);
@@ -292,6 +292,8 @@ export interface ExtTrialDay {
     switchedTasks: number;
     switches: number;
     attemptsFailed: number;
+    /** Requests by the extension's grade: quick steps, deep ones, and strong ones (hard tasks). Counted from 0.6.8's site on. */
+    tiers: { fast: number; deep: number; strong: number };
     providers: Record<string, number>;
 }
 
@@ -325,6 +327,7 @@ export async function extTrialStats(days = 7): Promise<ExtTrialDay[]> {
             switchedTasks: counts.switchedTasks ?? 0,
             switches: counts.switches ?? 0,
             attemptsFailed: counts.attemptsFailed ?? 0,
+            tiers: { fast: counts['t:fast'] ?? 0, deep: counts['t:deep'] ?? 0, strong: counts['t:strong'] ?? 0 },
             providers,
         });
     }

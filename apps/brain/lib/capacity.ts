@@ -37,6 +37,12 @@ export interface ProviderCapacity {
 
 export interface Capacity {
     providers: ProviderCapacity[];
+    /**
+     * Quick steps (questions, explanations, chores) on Gemini Flash-Lite, which counts its own day apart from the
+     * big-task models: 500 a key, as reported for free keys. Not in the figures above, nor in the cap, which follows
+     * the big-task capacity, the scarce part.
+     */
+    quick: { keys: number; perKey: number; requests: number };
     /** Requests all the free keys answer in a day. */
     requests: number;
     tokensPerRequest: number;
@@ -64,8 +70,10 @@ export const TOKENS_PER_REQUEST = 18_000;
  * have none: only what their keys did counts. Paid providers are left out:
  * they never run out, but every request costs money.
  */
-const PER_KEY: Record<string, { requests?: number; tokens?: number; source: ProviderCapacity['source'] }> = {
-    gemini: { requests: 20, source: 'reported' },
+const PER_KEY: Record<string, { requests?: number; tokens?: number; models?: number; source: ProviderCapacity['source'] }> = {
+    // Twenty a day for each of the two Flash models a key runs for big tasks (3.8, and 3.6 once 3.8 is out): Gemini
+    // counts each model's day apart.
+    gemini: { requests: 20, models: 2, source: 'reported' },
     groq: { requests: 1_000, tokens: 200_000, source: 'published' },
     openrouter: { requests: 50, source: 'published' },
     nvidia: { source: 'measured' },
@@ -76,6 +84,9 @@ const PER_KEY: Record<string, { requests?: number; tokens?: number; source: Prov
 export const noAllowance = (limits?: string[]) => !!limits?.some((line) => /^0 of 0 [a-z]|^0 of 0$/.test(line.trim()));
 
 const credited = (limits?: string[]) => !!limits?.some((line) => /1,000 requests a day \(credits bought\)/.test(line));
+
+/** Gemini Flash-Lite's day per free key, as reported (Google publishes none now): the quick steps' own allowance. */
+const QUICK_PER_KEY = 500;
 
 /** A measured day under this is a key shared with other work that day, not its allowance. */
 const MEASURED_FLOOR = 5;
@@ -91,7 +102,7 @@ export function planCapacity(keys: CapacityKey[], tokensPerRequest = TOKENS_PER_
     for (const [provider, group] of groups) {
         const figure = PER_KEY[provider]!;
         const daily = (k: CapacityKey) => {
-            const base = provider === 'openrouter' && credited(k.limits) ? 1_000 : (figure.requests ?? 0);
+            const base = provider === 'openrouter' && credited(k.limits) ? 1_000 : (figure.requests ?? 0) * (figure.models ?? 1);
             return figure.tokens ? Math.min(base, Math.floor(figure.tokens / size)) : base;
         };
         const did = (k: CapacityKey) => Math.max(k.full ?? 0, k.best ?? 0);
@@ -117,7 +128,9 @@ export function planCapacity(keys: CapacityKey[], tokensPerRequest = TOKENS_PER_
     }
     providers.sort((a, b) => b.requests - a.requests);
     const requests = providers.reduce((s, p) => s + p.requests, 0);
-    return { providers, requests, tokensPerRequest: Math.round(size), tokens: requests * Math.round(size), cap: Math.floor(requests * CAP_SHARE) };
+    const quickKeys = groups.get('gemini')?.length ?? 0;
+    const quick = { keys: quickKeys, perKey: QUICK_PER_KEY, requests: quickKeys * QUICK_PER_KEY };
+    return { providers, quick, requests, tokensPerRequest: Math.round(size), tokens: requests * Math.round(size), cap: Math.floor(requests * CAP_SHARE) };
 }
 
 /** The trial's average request size and requests per person over the days given, with defaults for a quiet pool. */

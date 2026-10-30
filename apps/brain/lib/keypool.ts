@@ -515,11 +515,27 @@ export async function noteKeyFull(id: string): Promise<void> {
     }
 }
 
-/** Sets a rate-limited key aside so the next requests go straight to keys that can answer. */
-export async function restPoolKey(id: string, seconds: number): Promise<void> {
+/**
+ * Sets a rate-limited key aside so the next requests go straight to keys that can answer. With a model, only that
+ * model on the key: providers count each model's requests apart (Gemini's 3.8 Flash running out leaves the key's
+ * Flash-Lite and 3.6 Flash), and setting the whole key aside wasted them until the next day.
+ */
+export async function restPoolKey(id: string, seconds: number, model?: string): Promise<void> {
     try {
-        await store.put(`pb:keyrest:${id}`, '1', Math.max(10, Math.min(86_400, Math.round(seconds))));
+        await store.put(model ? `pb:keyrest:${id}:${model}` : `pb:keyrest:${id}`, '1', Math.max(10, Math.min(86_400, Math.round(seconds))));
     } catch {
         // Never worth failing an answer over.
+    }
+}
+
+/** Which of these key-and-model pairs ("keyId:model") are set aside now. */
+export async function restedModels(refs: string[]): Promise<Set<string>> {
+    const unique = [...new Set(refs)];
+    if (!unique.length) return new Set();
+    try {
+        const marks = await store.getMany(unique.map((ref) => `pb:keyrest:${ref}`));
+        return new Set(unique.filter((_, i) => marks[i]));
+    } catch {
+        return new Set();
     }
 }

@@ -17,7 +17,7 @@ export const learningAvailable = supabaseAvailable;
 
 export interface Outcome {
     kind: string;
-    tier: 'fast' | 'deep';
+    tier: 'fast' | 'deep' | 'strong';
     provider: string;
     model: string;
     completed: boolean;
@@ -99,7 +99,7 @@ export function parseLearning(body: unknown): LearningReport | undefined {
     if (!install || Number(raw.v) !== 1) return undefined;
     const list = (value: unknown, max: number) => (Array.isArray(value) ? value.slice(0, max) : []) as Record<string, unknown>[];
     const outcomes: Outcome[] = list(raw.outcomes, 50).flatMap((o) => {
-        const tier = o.tier === 'fast' ? 'fast' : o.tier === 'deep' ? 'deep' : undefined;
+        const tier = o.tier === 'fast' || o.tier === 'deep' || o.tier === 'strong' ? o.tier : undefined;
         if (!tier) return [];
         return [
             {
@@ -248,7 +248,7 @@ export interface FyxRow {
     status: 'pending' | 'approved' | 'rejected';
 }
 export interface ModelScore {
-    tier: 'fast' | 'deep';
+    tier: 'fast' | 'deep' | 'strong';
     provider: string;
     model: string;
     tasks: number;
@@ -370,7 +370,7 @@ export const MIN_TASKS = 20;
 const UNRANKED = new Set(['openrouter', 'trial', 'cohere', 'mistral']);
 
 /** The default first choice per tier; a learned order may only displace it on clear evidence. */
-export const DEFAULT_FIRST = { fast: 'groq', deep: 'gemini' } as const;
+export const DEFAULT_FIRST = { fast: 'gemini', deep: 'gemini', strong: 'gemini' } as const;
 /** How much better (share of useful tasks) a challenger must be to go ahead of the default first choice. */
 const MARGIN = 0.1;
 
@@ -404,9 +404,9 @@ function usefulShare(list: ModelScore[]): { tasks: number; share: number } {
  * challenger goes ahead of it only when it is clearly more useful on twice the
  * minimum evidence. Otherwise the extension keeps its own order.
  */
-export function learnedOrder(scores: ModelScore[]): { fast?: string[]; deep?: string[] } {
-    const order: { fast?: string[]; deep?: string[] } = {};
-    for (const tier of ['fast', 'deep'] as const) {
+export function learnedOrder(scores: ModelScore[]): { fast?: string[]; deep?: string[]; strong?: string[] } {
+    const order: { fast?: string[]; deep?: string[]; strong?: string[] } = {};
+    for (const tier of ['fast', 'deep', 'strong'] as const) {
         const byProvider = new Map<string, ModelScore[]>();
         for (const s of scores.filter((x) => x.tier === tier)) byProvider.set(s.provider, [...(byProvider.get(s.provider) ?? []), s]);
         const ranked = [...byProvider]
@@ -427,7 +427,7 @@ export function learnedOrder(scores: ModelScore[]): { fast?: string[]; deep?: st
 }
 
 /** What every install downloads with its daily config. */
-export async function publicLearning(): Promise<{ lessons: { text: string; stack: string }[]; fyx: { pattern: string; command: string }[]; order: { fast?: string[]; deep?: string[] } }> {
+export async function publicLearning(): Promise<{ lessons: { text: string; stack: string }[]; fyx: { pattern: string; command: string }[]; order: { fast?: string[]; deep?: string[]; strong?: string[] } }> {
     if (!learningAvailable) return { lessons: [], fyx: [], order: {} };
     const [lessons, errors, fyx, scores] = await Promise.all([
         select<{ text: string; stack: string }>('fac_lessons?select=text,stack&status=eq.approved&order=installs.desc&limit=60').catch(() => []),

@@ -31,13 +31,16 @@ describe('what installs may share', () => {
             outcomes: [
                 { kind: 'build', tier: 'deep', provider: 'gemini', model: 'gemini-3.8-flash', completed: true, steps: 7, tokens: 41000, durationMs: 90000 },
                 { kind: 'build', tier: 'huge' },
+                // A hard task (0.6.8 on): kept, so the admin learns which models do best on them.
+                { kind: 'build', tier: 'strong', provider: 'custom', model: 'qwen-max', completed: true, steps: 21, tokens: 300000, durationMs: 600000 },
             ],
             feedback: [{ kind: 'build', provider: 'gemini', model: 'gemini-3.8-flash', good: false, reasons: ['did-not-run', 'made-up-reason'] }],
             lessons: [{ text: 'Write the PDF in the same script; LibreOffice is rarely installed.', stack: 'python' }, { text: 'Look in D:\\work\\acme\\api first' }],
             errors: [{ signature: 'run_command: ValueError: RGBA values should be within #-# range', tool: 'run_command', count: 3, repeats: 2 }],
             fyx: [{ pattern: 'zip the {folder} folder', command: 'tar -a -c -f {folder}.zip {folder}' }],
         })!;
-        expect(report.outcomes).toHaveLength(1);
+        expect(report.outcomes).toHaveLength(2);
+        expect(report.outcomes[1]).toMatchObject({ tier: 'strong', provider: 'custom' });
         expect(report.outcomes[0]).toMatchObject({ completed: true, steps: 7, corrected: false });
         expect(report.feedback[0]!.reasons).toEqual(['did-not-run']);
         expect(report.lessons.map((l) => l.stack)).toEqual(['python']);

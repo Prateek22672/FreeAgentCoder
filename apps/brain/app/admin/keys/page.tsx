@@ -101,6 +101,12 @@ function Capacity({ capacity, cap, follows, perInstall, today }: { capacity: Tri
                     </tbody>
                 </table>
             </div>
+            {capacity.quick.keys ? (
+                <p className="text-[12.5px] text-fg">
+                    Quick steps (questions, explanations, chores) have their own: about <b>{n(capacity.quick.requests)}</b> a day on Gemini Flash-Lite ({n(capacity.quick.perKey)} a key on{' '}
+                    {n(capacity.quick.keys)} keys, as reported for free keys), counted apart from the big-task figures above, so they never use them up. The cap follows the big tasks.
+                </p>
+            ) : null}
             <p className="text-[12px] text-muted">
                 Each cell is requests, then the tokens they are at this week&rsquo;s {n(capacity.tokensPerRequest)} a request. <b className="text-fg">Kept for the trial</b> is the cap&rsquo;s share of what the keys can answer;{' '}
                 <b className="text-fg">held back</b> is the rest, which no visitor is given, so the site&rsquo;s own use and figures that are off have room. Everything here is daily: it all resets at 00:00 UTC.
