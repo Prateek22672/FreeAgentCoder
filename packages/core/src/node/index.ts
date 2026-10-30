@@ -58,6 +58,8 @@ export interface LocalAgentOptions {
   extraInstructions?: string;
   /** Checked before the agent ends a turn; see AgentOptions.reviewCompletion. */
   reviewCompletion?: AgentOptions['reviewCompletion'];
+  /** Ticks the plan's last items when the work shows them done; see AgentOptions.settlePlan. */
+  settlePlan?: AgentOptions['settlePlan'];
   /** Tools the host app adds to the built-in ones. */
   extraTools?: Tool[];
   /** See AgentOptions.afterEdit. */
@@ -124,6 +126,7 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
     messages: opts.messages,
     todos: opts.todos,
     reviewCompletion: opts.reviewCompletion,
+    settlePlan: opts.settlePlan,
     afterEdit: opts.afterEdit,
     guardWrite: opts.guardWrite,
   });

@@ -8,7 +8,7 @@ import type { Message } from '../src/types';
 import { MemoryWorkspace } from '../src/workspace/memory';
 import { call, calls, collect, say, ScriptedProvider, type Step } from './helpers';
 
-function setup(script: Step[], files: Record<string, string> = { '/src/app.ts': 'const a = 1;\n' }) {
+function setup(script: Step[], files: Record<string, string> = { '/src/app.ts': 'const a = 1;\n' }, extra: { settlePlan?: (open: unknown[]) => boolean } = {}) {
   const provider = new ScriptedProvider(script);
   const agent = new Agent({
     router: new ModelRouter([{ provider, model: 'fake', contextWindow: 200_000 }]),
@@ -16,6 +16,7 @@ function setup(script: Step[], files: Record<string, string> = { '/src/app.ts': 
     tools: fileTools(),
     systemPrompt: 'test',
     permissions: new PermissionPolicy('auto'),
+    ...extra,
   });
   return { agent, provider };
 }
@@ -144,6 +145,37 @@ describe('finishing the plan', () => {
     expect(plan).toContain('Your plan still has 1 open item: "Check on mobile"');
     expect(events.at(-1)).toMatchObject({ reason: 'completed' });
     expect(provider.remaining).toBe(0);
+  });
+});
+
+describe('a plan the work shows is done', () => {
+  it('is ticked without another model call when the editor says the work shows it done', async () => {
+    const { agent, provider } = setup(
+      [
+        call('todo_write', { todos: [{ content: 'Fix the bug', status: 'in_progress' }, { content: 'Run the tests', status: 'pending' }] }),
+        say('Fixed, and the tests pass.'),
+      ],
+      undefined,
+      { settlePlan: () => true },
+    );
+    const events = await collect(agent.run('fix it'));
+    expect(provider.requests).toHaveLength(2);
+    expect(events.filter((e) => e.type === 'todos').at(-1)).toMatchObject({ todos: [{ status: 'completed' }, { status: 'completed' }] });
+    expect(events.at(-1)).toMatchObject({ reason: 'completed' });
+  });
+
+  it('still asks the model when the work does not show it', async () => {
+    const { agent, provider } = setup(
+      [
+        call('todo_write', { todos: [{ content: 'Write the page', status: 'completed' }, { content: 'Check on mobile', status: 'pending' }] }),
+        say('All done.'),
+        say('Checked on mobile too. Done.'),
+      ],
+      undefined,
+      { settlePlan: () => false },
+    );
+    await collect(agent.run('build it'));
+    expect(provider.requests[2]!.messages.at(-1)!.content).toContain('Your plan still has 1 open item');
   });
 });
 

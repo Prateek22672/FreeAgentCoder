@@ -63,6 +63,13 @@ export interface AgentOptions {
    */
   reviewCompletion?: (message: AssistantMessage) => CompletionReview | Promise<CompletionReview>;
   /**
+   * Asked when a final answer leaves plan items open. True when the work itself shows they are done (files were
+   * changed and a check passed after the last change): the items are then ticked here, with no further model call.
+   * Without it, or when false, the model is asked to finish them or update the plan, which costs a whole request and
+   * was mostly spent on ticking boxes ("My apologies! I have updated the plan…").
+   */
+  settlePlan?: (open: Todo[]) => boolean;
+  /**
    * Asked after a tool changes files, with their absolute paths. What it returns
    * is added to the tool's result: an editor uses it to report the errors the
    * change introduced, so the model fixes them now rather than at the end.
@@ -536,12 +543,17 @@ export class Agent {
         const open = this.todos.filter((t) => t.status !== 'completed');
         if (!planChecked && open.length && message.stop !== 'max_tokens' && !message.content.trim().endsWith('?')) {
           planChecked = true;
-          this.messages.push({
+          if (this.opts.settlePlan?.(open)) {
+            this.todos = this.todos.map((t) => (t.status === 'completed' ? t : { ...t, status: 'completed' as const }));
+            yield { type: 'todos', todos: this.todos };
+          } else {
+            this.messages.push({
             role: 'user',
             synthetic: true,
             content: `Your plan still has ${open.length} open item${open.length === 1 ? '' : 's'}: ${open.map((t) => `"${t.content}"`).join(', ')}. Finish them, or update the plan with todo_write (mark them completed, or remove them) and say why.`,
-          });
-          continue;
+            });
+            continue;
+          }
         }
         if (reviews < 2 && this.opts.reviewCompletion && message.stop !== 'max_tokens') {
           const review = await this.opts.reviewCompletion(message);

@@ -1058,6 +1058,19 @@ export class AgentSession implements vscode.Disposable {
      * passed, and any other complex task that changed code must have passed
      * one of the project's own checks since its last edit.
      */
+    /**
+     * The plan's last items are done when the work shows it: files changed, and every command run after the last
+     * change passed (a test, a build, a check), so the agent ticks them itself rather than spending a request on it.
+     */
+    private readonly settlePlan = (): boolean => {
+        const turn = this.turn;
+        if (!turn || !turn.files.size) {
+            return false;
+        }
+        const after = turn.runs.filter((r) => !r.background && (r.seq ?? 0) > turn.lastEditSeq && r.command !== 'create_project' && r.command !== 'make_deck');
+        return after.length > 0 && after.every((r) => r.exitCode === 0);
+    };
+
     private readonly reviewCompletion = async (message: AssistantMessage): Promise<string | Verdict | undefined> => {
         const turn = this.turn;
         if (!turn) {
@@ -1399,6 +1412,7 @@ export class AgentSession implements vscode.Disposable {
                 mode: this.options.mode(),
                 approve: this.approve,
                 reviewCompletion: this.reviewCompletion,
+                settlePlan: this.settlePlan,
                 messages: restore?.messages,
                 todos: restore?.todos,
                 agentName: 'FreeAgentCoder',
