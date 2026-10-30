@@ -154,6 +154,16 @@ describe('built-in domain know-how', () => {
         expect(referenceBlock('build a react native expo app for habits')).toMatch(/Mobile app \(React Native with Expo\)[\s\S]*(Native-feeling|mobile)/);
     });
 
+    it('fits the new domains: a browser extension, a command-line tool, a chat bot, an API', () => {
+        expect(referenceBlock('make a chrome extension that hides YouTube shorts')).toContain('Browser extension');
+        expect(referenceBlock('make a chrome extension that hides YouTube shorts')).toContain('create_project kind extension');
+        expect(referenceBlock('build a command-line tool to rename photos by date')).toContain('Command-line tool');
+        expect(referenceBlock('create a discord bot that welcomes new members')).toContain('Discord, Telegram or Slack bot');
+        expect(referenceBlock('build a REST API for a todo app with users')).toContain('REST API service');
+        // Words in passing are not the domain.
+        expect(referenceBlock('build a landing page for my bakery')).not.toMatch(/Browser extension|Command-line tool|REST API service/);
+    });
+
     it('stays out of small fixes', () => {
         expect(referenceBlock('fix the typo in the footer')).toBe('');
     });

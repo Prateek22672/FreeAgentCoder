@@ -22,6 +22,11 @@ export interface KeyAdvice {
 /** Over this much a day, one provider's free limit runs out before the day does. */
 const HEAVY_TOKENS = 1_500_000;
 const HEAVY_TASKS = 6;
+/**
+ * Tasks this big are builds: one uses about the 20 big requests a free Gemini key has per model a day (the 0.6.8
+ * release check ran a key dry in one full-stack build), so a second big-task provider helps even on a light week.
+ */
+const BUILD_TOKENS = 150_000;
 
 export function keyAdvice(data: Pick<SettingsView, 'keys' | 'health' | 'overview'>): KeyAdvice {
     const usable = data.keys.filter((k) => k.enabled && k.status !== 'invalid');
@@ -43,6 +48,7 @@ export function keyAdvice(data: Pick<SettingsView, 'keys' | 'health' | 'overview
     const today = usable.reduce((sum, k) => sum + k.today.inputTokens + k.today.outputTokens, 0);
     const tokensPerDay = Math.max(today, perDay * avgTokens);
     const heavy = tokensPerDay >= HEAVY_TOKENS || perDay >= HEAVY_TASKS || resting.size > 0;
+    const builds = tasks > 0 && avgTokens >= BUILD_TOKENS;
 
     const tips: KeyTip[] = [];
     if (!have.has('gemini')) {
@@ -51,9 +57,12 @@ export function keyAdvice(data: Pick<SettingsView, 'keys' | 'health' | 'overview
     if (!have.has('groq')) {
         tips.push({ provider: 'groq', why: 'Questions and small edits answered in a second or two, which keeps your other keys’ daily limits for big work.' });
     }
-    if (heavy && !have.has('nvidia')) {
+    if ((heavy || builds) && !have.has('nvidia')) {
         const now = resting.has('gemini') ? ' Gemini’s is used up right now, so this is the key that keeps you going today.' : '';
-        tips.push({ provider: 'nvidia', why: `Big builds with no published daily limit, so they carry on when another key’s limit is used up.${now}` });
+        const why = !heavy && builds
+            ? `Your tasks are builds (about ${compactNumber(avgTokens)} tokens each), and one uses about the 20 big requests a free Gemini key has a day: NVIDIA, with no published daily limit, carries on when it runs out.`
+            : `Big builds with no published daily limit, so they carry on when another key’s limit is used up.${now}`;
+        tips.push({ provider: 'nvidia', why });
     }
     if (heavy && !have.has('openrouter')) {
         tips.push({ provider: 'openrouter', why: 'Free models from several makers on one key: 50 requests a day, or 1,000 a day once you add $10 of credit (kept, not spent on free models).' });

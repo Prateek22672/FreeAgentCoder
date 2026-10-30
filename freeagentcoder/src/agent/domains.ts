@@ -171,7 +171,57 @@ const BOOKING: Blueprint = {
     ],
 };
 
-export const DOMAIN_BLUEPRINTS: Blueprint[] = [LANDING, DASHBOARD, ECOMMERCE, PORTFOLIO, CONTENT, AUTH, REALTIME, MOBILE, GAME, ML_APP, BOOKING];
+const BROWSER_EXTENSION: Blueprint = {
+    id: 'browser-extension',
+    name: 'Browser extension',
+    match: /\b(?:chrome|browser|edge|firefox|brave)\s+(?:extension|add-?on|plugin)s?\b|\bmanifest\s*v?3\b|\bweb\s*extension\b/i,
+    points: [
+        'Start with create_project kind extension: Manifest V3 with a popup, options, a service worker and npm run check. Never background.scripts, a persistent page or browser_action (Manifest V2, which Chrome no longer loads).',
+        'Least privilege: activeTab with scripting to act on the page clicked; content_scripts with the narrowest matches only when it must run by itself; host_permissions only for the sites it fetches.',
+        'Every script in its own file (extension pages block inline scripts and onclick=), no code from a CDN, no eval. State in chrome.storage: the service worker stops when idle.',
+        'Popup, content script and worker talk through chrome.runtime.sendMessage; a listener that answers after an await returns true. Changes to a page use class names of their own, so the page is not broken.',
+        'Before publishing: 16, 32, 48 and 128 px icons, a short privacy note when it reads page content, and only the permissions it uses.',
+    ],
+};
+
+const CLI_TOOL: Blueprint = {
+    id: 'cli-tool',
+    name: 'Command-line tool',
+    match: /\b(?:cli(?:\s+(?:tool|app))?|command[\s-]line(?:\s+(?:tool|app|utility))?|terminal\s+(?:tool|app|utility))\b/i,
+    points: [
+        'One entry point with a real argument parser (argparse or click for Python, commander or node:util parseArgs for Node), --help with an example of each command, and --version.',
+        'Exit code 0 on success and non-zero on failure; errors in one plain line on stderr, the stack trace only with --verbose.',
+        'Safe by default: --dry-run for anything that changes files, never overwrite without --force, paths taken from the current folder.',
+        'Output that pipes: plain lines on stdout, --json for scripts, progress and colour only when it runs in a terminal.',
+        'The core logic in functions with tests of their own, apart from the argument parsing; a README with install and usage lines.',
+    ],
+};
+
+const CHAT_BOT: Blueprint = {
+    id: 'chat-bot',
+    name: 'Discord, Telegram or Slack bot',
+    match: /\b(?:discord|telegram|slack|whatsapp)\s+bot\b|\bbot\s+(?:for|on|in)\s+(?:discord|telegram|slack|whatsapp)\b/i,
+    points: [
+        'The token from an environment variable (.env, listed in .gitignore, with a .env.example), and a plain message at start when it is missing.',
+        'The official library (discord.js, grammY or python-telegram-bot, Slack Bolt); commands registered once at start; a reply inside the platform’s time limit (defer, then follow up, for slow work).',
+        'Every handler catches its own errors and answers in plain words; rate limits respected; one log line per event.',
+        'Only the intents and permissions it needs, a help command listing what it does, and how to invite or start it in the README.',
+    ],
+};
+
+const API_SERVICE: Blueprint = {
+    id: 'api-service',
+    name: 'REST API service',
+    match: /\b(?:rest(?:ful)?\s+api|api\s+(?:server|service|backend)|backend\s+api|crud\s+api|graphql\s+(?:api|server))\b/i,
+    points: [
+        'Resources as nouns with the standard verbs (GET /items, POST /items, GET, PATCH and DELETE /items/:id), JSON in and out, and one error shape ({ error: message }) with the right status codes.',
+        'Validate every body, query and path id where it comes in (zod or pydantic), and answer 400 for what is malformed, 404 for what is not there.',
+        'Settings from environment variables, CORS only for the origins that use it, security headers, and rate limits on sign-in and other costly routes.',
+        'A test for each route (it works, it refuses bad input, it answers not found), a health route, and every endpoint listed with an example request.',
+    ],
+};
+
+export const DOMAIN_BLUEPRINTS: Blueprint[] = [LANDING, DASHBOARD, ECOMMERCE, PORTFOLIO, CONTENT, AUTH, REALTIME, MOBILE, GAME, ML_APP, BOOKING, BROWSER_EXTENSION, CLI_TOOL, CHAT_BOT, API_SERVICE];
 
 /**
  * The styles for what the design library's directions do not cover: data-dense

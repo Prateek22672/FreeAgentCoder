@@ -32,6 +32,12 @@ describe('keys for how someone works', () => {
         expect(advice.tips.map((t) => t.provider)).toEqual(['openrouter', 'cohere']);
     });
 
+    it('suggests NVIDIA to someone whose tasks are builds, even on a light week', () => {
+        const advice = keyAdvice(view([key('gemini'), key('groq')], 3, 220_000));
+        expect(advice.tips.map((t) => t.provider)).toEqual(['nvidia']);
+        expect(advice.tips[0]!.why).toMatch(/^Your tasks are builds \(about 220K tokens each\)/);
+    });
+
     it('suggests nothing more to a light user who has the basics, and notes keys that share one account', () => {
         const advice = keyAdvice(view([key('gemini'), key('groq', 'g1'), key('groq', 'g2')], 7, 80_000));
         expect(advice.tips).toEqual([]);

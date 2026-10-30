@@ -46,7 +46,7 @@ describe('create_project', () => {
     expect(await refusal({ kind: 'react', folder: 'taken' })).toMatch(/^taken already has files/);
     expect(await refusal({ kind: 'react', folder: 'My Site' })).toBe('Use a folder name in lowercase letters, numbers and hyphens (npm requires it), e.g. "my-site".');
     expect(await refusal({ kind: 'react', folder: '../elsewhere' })).toBe('../elsewhere is outside the project folder.');
-    expect(await refusal({ kind: 'django', folder: 'x' })).toBe('kind must be one of react, fullstack, next, static, chat.');
+    expect(await refusal({ kind: 'django', folder: 'x' })).toBe('kind must be one of react, fullstack, next, static, chat, extension.');
     // Ways models name the kinds.
     expect(await refusal({ kind: 'MERN', folder: 'taken' })).toMatch(/^taken already has files/);
   });
