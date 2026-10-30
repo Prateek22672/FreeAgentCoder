@@ -57,6 +57,11 @@ describe('the welcome screen', () => {
         const habits = [habit('documents', 'make a 10 slide ppt on climate change', 3), habit('documents', 'create a pdf report on sales', 4)];
         expect(welcomeSuggestions({ project: EMPTY, habits, now: NOW, fyx: true, canTest: false })[0]!.id).toBe('deck');
         expect(welcomeHeading(EMPTY, habits)).toBe('Start something new');
+        // The chat and extension kits wait below the six until the person builds those.
+        const extensions = [habit('build', 'build a chrome extension that hides spoilers', 3), habit('build', 'make an edge add-on for my notes', 4)];
+        expect(welcomeSuggestions({ project: EMPTY, habits: extensions, now: NOW, fyx: true, canTest: false })[0]).toMatchObject({ id: 'extension', note: 'loads first time' });
+        const chats = [habit('build', 'build an ai chat app for my bakery', 3)];
+        expect(welcomeSuggestions({ project: EMPTY, habits: chats, now: NOW, fyx: true, canTest: false })[0]!.id).toBe('chat');
     });
 });
 

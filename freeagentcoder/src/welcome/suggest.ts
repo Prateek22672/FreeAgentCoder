@@ -74,6 +74,8 @@ function interests(habits: Habit[], now: number): Map<string, number> {
         if (/landing|business|shop|store|restaurant|website|site\b/.test(p)) {bump('website');}
         if (/\b(?:ppt|slides?|deck|presentation|pdf|docx?|report)\b/.test(p)) {bump('documents');}
         if (/\bgame\b/.test(p)) {bump('game');}
+        if (/chat\s?bots?|\bai\s+(?:chat|assistant|tutor)|\bchat\s+app/.test(p)) {bump('chat');}
+        if (/\b(?:chrome|browser|edge|firefox)\s+(?:extension|add-?on|plugin)|manifest\s*v?3/.test(p)) {bump('extension');}
         if (/\btests?\b|\btesting\b/.test(p)) {bump('test');}
         if (/\bdeploy|host|vercel|netlify|live link\b/.test(p)) {bump('deploy');}
         if (/\bgit\b|\bcommit\b|\bpush\b/.test(p)) {bump('git');}
@@ -146,6 +148,23 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
             why: 'Attach a screenshot of a page you like, and it is rebuilt as real, responsive code.',
         });
         add(20 + 40 * like('game'), { id: 'game', label: 'Build a small browser game', prompt: 'Build a small browser game: ', icon: 'spark', why: 'A game that runs in the browser, checked by playing it.' });
+        // For people who build these: below the six above until their own tasks lift them.
+        add(18 + 50 * like('chat'), {
+            id: 'chat',
+            label: 'Build an AI chat app',
+            prompt: 'Build an AI chat app for ',
+            icon: 'spark',
+            note: 'set up in one step',
+            why: 'A server that keeps the API key and streams the answers, a chat page, tests, and a demo mode until there is a key.',
+        });
+        add(16 + 50 * like('extension'), {
+            id: 'extension',
+            label: 'Build a Chrome or Edge extension',
+            prompt: 'Build a Chrome extension that ',
+            icon: 'spark',
+            note: 'loads first time',
+            why: 'A finished Manifest V3 extension with a popup and options, and a check that catches what stops extensions loading.',
+        });
     } else {
         const runnable = ['dev', 'start', 'serve', 'preview'].some((s) => project.scripts.includes(s));
         if (runnable && fyx) {

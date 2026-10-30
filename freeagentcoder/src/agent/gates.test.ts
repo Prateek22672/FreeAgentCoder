@@ -88,6 +88,22 @@ describe('the chat playbook', () => {
     });
 });
 
+describe('the extension playbook', () => {
+    it('is chosen for a browser extension, even one that works on websites, and checks it without a build', () => {
+        const ids = (prompt: string) => choosePlaybooks(prompt, 'deep', new Set()).map((p) => p.id);
+        expect(ids('build a chrome extension that summarises any website I open')).toEqual(['extension']);
+        expect(ids('make an Edge add-on with an AI chat assistant in the popup')).toEqual(['extension']);
+        expect(ids('create a manifest v3 extension that blocks distracting sites')).toEqual(['extension']);
+        expect(ids('write a browser plugin that saves my open tabs')).toEqual(['extension']);
+        expect(ids('build a VS Code extension that formats SQL')).not.toContain('extension');
+        expect(ids('build a website for my shop')).not.toContain('extension');
+        const brief = buildBrief(choosePlaybooks('build a chrome extension that counts words', 'deep', new Set()), false, 'x');
+        expect(brief).toContain('create_project kind extension');
+        expect(brief).toContain('npm run check');
+        expect(brief).not.toContain('npm run build');
+    });
+});
+
 describe('the documents playbook', () => {
     it('is chosen for a request to make slides or a PDF', () => {
         const nepal = 'i need a small ppt for presenting this so min 10 slides, 12 slides total on Nepal floods 2026, keep images and flow charts and causes, a pdf';

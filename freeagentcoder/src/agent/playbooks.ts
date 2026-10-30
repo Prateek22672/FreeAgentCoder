@@ -281,6 +281,28 @@ const CHAT: Playbook = {
     release: ['.env.example lists every variable.', 'A health endpoint (GET /api/health).'],
 };
 
+/**
+ * A Chrome or Edge extension. Without its own guide, "a chrome extension that summarises any website" got the web
+ * playbook (for "website"): its site starters, and a production build gate an extension, which has no build, never passes.
+ */
+const EXTENSION: Playbook = {
+    id: 'extension',
+    name: 'Browser extension',
+    request: /\b(?:chrome|browser|edge|firefox|brave)\s+(?:extension|add-?on|plugin)s?\b|\bmanifest\s*v?3\b|\bweb\s*extensions?\b/i,
+    projectFiles: [],
+    toolchains: ['node'],
+    manifests: ['manifest.json'],
+    guide: [
+        'Start with create_project kind extension: Manifest V3 with a popup that runs content.js on the clicked tab and shows what it returns, options kept in chrome.storage.sync, a service worker that sets defaults, and npm run check. Never write the extension by hand or from a site starter (static, react).',
+        'Make it do what was asked: the work on the page goes in content.js (its last value is what the popup receives), the popup shows it (popup/popup.html, popup.js), settings go in options/. Add a permission only for what it uses: host_permissions for the sites it fetches, content_scripts only when it must run without a click.',
+        'Every script is a file in the folder: no inline <script> or onclick=, nothing loaded from a CDN (put a library it needs in the folder), no eval or new Function.',
+        'Run npm run check after every change and fix what it names. The popup runs only inside the browser, so check_page cannot open it: finish by telling the user how to load it (chrome://extensions, Developer mode, Load unpacked, the folder).',
+    ],
+    gates: [{ id: 'check', label: 'Extension check', command: 'npm run check', matches: new RegExp(String.raw`\b${PM}\s+(?:run\s+)?check\b|\bnode\s+scripts[\\/]check\.mjs\b`), required: 'always' }],
+    security: ['The fewest permissions: activeTab with scripting, never <all_urls> unless the user wants every site.', 'No remote code: every script ships in the folder.'],
+    release: ['README says how to load it unpacked and why it needs each permission.', 'Icons at 16, 32, 48 and 128 pixels in manifest.json before the Chrome Web Store.'],
+};
+
 const PYTHON_API: Playbook = {
     id: 'python-api',
     name: 'Python backend',
@@ -564,13 +586,13 @@ const GENERAL: Playbook = {
     release: ['README with setup, run and test instructions.', 'A license file.', 'Build and tests pass on a clean checkout.'],
 };
 
-export const PLAYBOOKS: Playbook[] = [FLUTTER, ML, DOTNET, CHAT, FULLSTACK, PYTHON_API, NODE_API, WEB, AUTOMATION];
+export const PLAYBOOKS: Playbook[] = [FLUTTER, ML, DOTNET, EXTENSION, CHAT, FULLSTACK, PYTHON_API, NODE_API, WEB, AUTOMATION];
 
 /** Asking for a document to be made, in any wording: "i need a ppt…", "generate a pdf…". */
 const DOCUMENT_INTENT = /\b(?:need|want|make|create|generate|build|prepare|produce|write|design|give\s+me)\b/i;
 
 const BUILD_INTENT =
-    /\b(?:build|create|make|develop|scaffold|generate|set\s*up|write|design|clone|train|fine-?tune)\b[\s\S]{0,80}?\b(?:app|application|website|site|web\s*app|project|api|backend|server|service|game|extension|bot|dashboard|platform|pipeline|tracker|planner|organi[sz]er|journal|crm|portal|marketplace|booking\s+system|(?:ml|ai|machine[\s-]learning|deep[\s-]learning|neural|prediction|predictive|classification|regression|language|llm|trained|train(?:ing)?\s+(?:a|the))\s+models?|tool|cli)\b/i;
+    /\b(?:build|create|make|develop|scaffold|generate|set\s*up|write|design|clone|train|fine-?tune)\b[\s\S]{0,80}?\b(?:app|application|website|site|web\s*app|project|api|backend|server|service|game|extension|add-?on|plugin|bot|dashboard|platform|pipeline|tracker|planner|organi[sz]er|journal|crm|portal|marketplace|booking\s+system|(?:ml|ai|machine[\s-]learning|deep[\s-]learning|neural|prediction|predictive|classification|regression|language|llm|trained|train(?:ing)?\s+(?:a|the))\s+models?|tool|cli)\b/i;
 /** "create a presentation on …", "make a 10-slide deck about …": the thing asked for is the document. */
 const DOCUMENT_OBJECT =
     /\b(?:create|make|build|generate|prepare|design|write|need|want|give\s+me)\b(?:\s+(?!(?:that|which|who|to|with|for|and|app|apps|application|web|website|site|tool|bot|dashboard|platform|extension|game|system|api|service|page)\b)[\w-]+){0,4}?\s+(?:presentation|deck|slides?|slide\s*deck|pptx?|power\s*point|report|pdf|word\s+(?:doc|document|file)|docx|spreadsheets?|workbooks?|excel|xlsx)\b/i;
@@ -616,6 +638,10 @@ export function choosePlaybooks(prompt: string, tier: Tier, rootFiles: ReadonlyS
     // An app that automates something is an app: its own stack's guide, not the script one.
     if (matched.length > 1) {
         matched = matched.filter((playbook) => playbook !== AUTOMATION);
+    }
+    // An extension starts from the extension starter, whatever it works on (a website, a chat, a dashboard).
+    if (matched.includes(EXTENSION)) {
+        return [EXTENSION];
     }
     // A chatbot starts from the chat starter, whatever else the words name (FastAPI, Express, a web page).
     if (matched.includes(CHAT)) {
