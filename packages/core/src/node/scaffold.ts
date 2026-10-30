@@ -518,8 +518,10 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   res.status(500).json({ error: config.NODE_ENV === 'production' ? 'Something went wrong' : String(err?.message ?? err) });
 };
 `,
-  'src/middleware/validate.ts': `import type { RequestHandler } from 'express';
+  'src/middleware/validate.ts': `import type { Request, RequestHandler } from 'express';
+import { Types } from 'mongoose';
 import { z, type ZodType } from 'zod';
+import { HttpError } from './errors.js';
 
 /** Checks the request body against a schema and replaces it with the parsed value; a bad body becomes a 400. */
 export const validateBody =
@@ -544,6 +546,24 @@ export const fields = {
   /** Text someone typed: trimmed, and not empty. */
   text: z.string().trim().min(1, 'This field is required'),
 };
+
+/**
+ * A path parameter as one string: Express 5 types each one string | string[] (a wildcard matches a list), so
+ * "const { id } = req.params" does not compile where one string is needed. Use idParam(req) for a record's id.
+ */
+export function param(req: Request, name: string): string {
+  const value = req.params[name];
+  const one = Array.isArray(value) ? value[0] : value;
+  if (!one) throw new HttpError(400, \`Missing \${name} in the address.\`);
+  return one;
+}
+
+/** The record id in the path (/notes/:id), checked: a malformed id answers 400 instead of failing in the database. */
+export function idParam(req: Request, name = 'id'): string {
+  const id = param(req, name);
+  if (!Types.ObjectId.isValid(id)) throw new HttpError(400, 'That is not a valid id.');
+  return id;
+}
 `,
   'src/shared/api.ts': `/**
  * What every route answers, one type each, shared by the server and the client: a route ends with
@@ -1035,7 +1055,7 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
     case 'fullstack':
       return [
         `Ready in ${folder}: client/ (Vite + React + TypeScript, Tailwind CSS 4, React Router; /api is proxied to the server) and server/ (Express + TypeScript + zod + Mongoose). The root "npm run dev" starts both.`,
-        `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has validateBody(schema) and fields (fields.date takes what a date input sends, fields.number what a number input sends: build every schema from them), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading. That database keeps its data in server/.data across restarts and has a demo account, demo@example.com / Demo-pass-123: sign in with it in check_page scripts, and give it to the user when they ask how to try the app. Never add a route that creates users or a password written in the code.`,
+        `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has idParam(req) for a record's :id in the path (Express 5 types path parameters string | string[], so never destructure req.params), and a record goes out through a plain function like publicUser in src/models/user.ts (id: String(doc._id)), never a toJSON transform (Mongoose's types refuse ret.id = … and delete ret._id), validateBody(schema) and fields (fields.date takes what a date input sends, fields.number what a number input sends: build every schema from them), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading. That database keeps its data in server/.data across restarts and has a demo account, demo@example.com / Demo-pass-123: sign in with it in check_page scripts, and give it to the user when they ask how to try the app. Never add a route that creates users or a password written in the code.`,
         `Client: ${cd}client/src/lib/api.ts calls the API with paths after /api (api.get('/tasks'), api.post('/tasks', body), api.patch, api.delete), pages in client/src/pages/ with routes in client/src/router.tsx; ${landing ? 'GET /api/health says whether the API and database answer.' : 'Home shows whether the API and database answer.'}`,
         ...(landing
           ? [
