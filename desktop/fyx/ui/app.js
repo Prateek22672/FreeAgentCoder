@@ -51,7 +51,7 @@ const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="eveno
 
 function header() {
     return `<div class="top">
-        <span class="logo">${MARK}</span><span class="wordmark"><b>Fy<em>x</em></b></span>
+        <span class="logo" title="Fyx">${MARK}</span>
         <span class="spacer"></span>
         <button class="icon" data-act="settings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
         <button class="icon" data-act="close" title="Close (Esc)" aria-label="Close">${ICONS.close}</button>
