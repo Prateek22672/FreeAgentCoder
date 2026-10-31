@@ -171,3 +171,40 @@ h1 { font: 650 21px/1.2 "Segoe UI Variable Display", "Segoe UI", -apple-system, 
 .level .bar { flex: 1; height: 8px; border-radius: 8px; background: var(--row-hover); overflow: hidden; }
 .level .bar i { display: block; height: 100%; width: 0; border-radius: 8px; background: linear-gradient(90deg, var(--ok), var(--accent-2)); transition: width .15s ease-out; }
 .right.left { justify-content: flex-start; margin-top: 6px; }
+
+/* Where it goes: Desktop or VS Code. */
+.target { display: inline-flex; gap: 2px; padding: 3px; margin-top: 12px; border-radius: 999px; background: var(--row); border: 1px solid var(--edge); }
+.target button { -webkit-app-region: no-drag; border: 0; background: transparent; color: var(--soft); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.target button.on { color: #1b1206; background: linear-gradient(180deg, #ffb057, var(--accent)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
+.target + .ask { margin-top: 8px; }
+.mini.send { margin-left: 4px; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* Settings: keys and "Hey Fyx". */
+h1 .ver { font: 500 12px "Segoe UI Variable Text", "Segoe UI", system-ui; color: var(--faint); margin-left: 6px; letter-spacing: 0; }
+.keyrow { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 9px 11px; border-radius: 12px; background: var(--panel); border: 1px solid var(--edge); }
+.keyrow.ok { justify-content: flex-start; }
+.keyrow .tick { color: var(--ok); }
+.keyrow .btn { flex: none; }
+.ownkey summary { cursor: pointer; color: var(--soft); font-size: 12px; padding: 2px; }
+.ownkey input { margin-top: 6px; width: 100%; border: 1px solid var(--edge); background: var(--panel); border-radius: 10px; padding: 8px 10px; outline: 0; user-select: text; }
+.toggle.wake { cursor: default; }
+.toggle .pair { display: flex; gap: 4px; flex: none; }
+.btn.small { padding: 5px 12px; font-size: 12px; }
+.btn:disabled { opacity: .45; cursor: default; }
+
+/* The "Hey Fyx" setup. */
+.setup { text-align: center; padding: 6px 4px 2px; }
+.setup .summary, .setup .said { margin-left: auto; margin-right: auto; max-width: 300px; }
+.setup .right { justify-content: center; }
+.orb { width: 78px; height: 78px; margin: 10px auto 4px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #ffd08a, #ff7a1a 45%, #7c5cff 85%); box-shadow: 0 0 30px rgba(255, 122, 26, .45), inset 0 2px 6px rgba(255, 255, 255, .5); }
+.orb span { width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, .85); display: grid; place-items: center; color: #1b1206; }
+.orb span svg { width: 18px; height: 18px; }
+.orb.live { animation: breathe 1.6s ease-in-out infinite; }
+.orb.done { background: radial-gradient(circle at 35% 30%, #b9ffd9, #2fbf7f 55%, #157a52); box-shadow: 0 0 30px rgba(47, 191, 127, .45), inset 0 2px 6px rgba(255, 255, 255, .5); }
+@keyframes breathe { 50% { transform: scale(1.07); box-shadow: 0 0 44px rgba(255, 122, 26, .6), inset 0 2px 6px rgba(255, 255, 255, .5); } }
+.steps { display: flex; justify-content: center; gap: 6px; margin: 10px 0 2px; }
+.steps i { width: 26px; height: 5px; border-radius: 5px; background: var(--row-hover); }
+.steps i.now { background: color-mix(in srgb, var(--accent) 45%, var(--row-hover)); }
+.steps i.done { background: var(--accent); }
+.setup .level { text-align: left; }
+body.snap .orb { animation: none !important; }

@@ -9,15 +9,18 @@
 
 const { interpret } = require('./commands');
 
-const ACTIONS = new Set(['open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project']);
+const ACTIONS = new Set(['open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project', 'suggest_vscode']);
+/** Work that goes to FreeAgentCoder in VS Code: offered, not done, while the person has chosen Desktop. */
+const VSCODE_WORK = new Set(['vscode_task', 'run_project']);
 const PLACES = new Set(['downloads', 'documents', 'desktop', 'pictures', 'music', 'videos', 'home']);
-const MAX_ACTIONS = 3;
+/** A request may hold several jobs ("two to-dos and open Spotify"); more than this is not one request. */
+const MAX_ACTIONS = 6;
 
 const SYSTEM = `You are Fyx, the desktop assistant of FreeAgentCoder, for a developer on Windows. You turn what the person typed or said into a short reply and a few actions. Speech-to-text makes mistakes: read the request for what was meant.
 
 Answer with JSON only, exactly: {"reply": "...", "actions": [ ... ]}
 
-Actions you may use (at most 3, in order):
+Actions you may use (one for each thing asked, at most 6, in order):
 - {"type":"open_app","name":"<app>"}: open an installed app by its usual name (File Explorer, Chrome, Spotify, Settings, Calculator, VS Code...).
 - {"type":"open_folder","place":"<place>"}: a folder; place is downloads, documents, desktop, pictures, music, videos or home. Or {"type":"open_folder","project":"<project>"} to see a project's files.
 - {"type":"open_url","url":"https://..."}: a website the person named.
@@ -28,14 +31,21 @@ Actions you may use (at most 3, in order):
 - {"type":"vscode_task","text":"...","project":"<project or empty>"}: coding work for FreeAgentCoder in VS Code (build, fix, add a feature, explain or test code, git, zip). Write the request clearly for the coding agent.
 - {"type":"run_project","project":"<project>"}: start a project's app.
 - {"type":"open_project","project":"<project>"}: open a project in VS Code.
+- {"type":"suggest_vscode","text":"..."}: coding work, when the person has chosen Desktop (see below): offered to them as a button, not sent.
 
 Rules:
 - Take only the actions the request asks for. Never add one it did not ask for.
+- One request often holds several jobs: split it. "Learn unit 3 of software testing and disaster" is two to-dos; "open spotify and remind me at 6 to stretch" is two actions.
+- Write each to-do as a clear, complete task in the person's words, spelled right: expand shorthand ("u3" is Unit 3) and complete a name from their other to-dos or projects ("disaster" next to a "Disaster Management" to-do is Disaster Management). Keep "tomorrow" or a day when they said one.
 - "I have to", "I need to", "I should", "don't let me forget", or a plan for later: add a to-do (a reminder instead when a time is given).
 - A greeting, thanks, small talk, or a question you can answer yourself (the time, the date, a quick fact, what you can do) gets a reply and no actions.
 - Never make a to-do out of a greeting, a question or a command.
 - Use only the projects listed; if the person names another, ask in the reply.
 - If the request is unclear, ask one short question in the reply and take no action.
+- When "Send coding work to" says Desktop, never use vscode_task or run_project: use suggest_vscode for coding work and say in the reply that it is for FreeAgentCoder in VS Code.
+
+Example. Open to-dos: "Study Disaster Management Unit 2". The person said: "add a to do i have to learn unit3 from software testing and disaster"
+{"reply":"Added two to-dos: Software Testing and Disaster Management, Unit 3.","actions":[{"type":"add_todo","text":"Learn Unit 3 of Software Testing"},{"type":"add_todo","text":"Learn Unit 3 of Disaster Management"}]}
 - The reply is one short, friendly sentence: what you did, or the answer. Use the person's language.`;
 
 /** The request with what Fyx knows about this moment: the time, the projects and the open to-dos. */
@@ -44,7 +54,8 @@ function messages(text, ctx) {
     const lines = [
         `Now: ${now.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' })}`,
         `Projects: ${ctx.projects.length ? ctx.projects.map((p) => p.name).join(', ') : 'none yet'}`,
-        `Open to-dos: ${ctx.todos.length ? ctx.todos.slice(0, 8).map((t) => `"${t.text}"`).join(', ') : 'none'}`,
+        `Open to-dos: ${ctx.todos.length ? ctx.todos.slice(0, 12).map((t) => `"${t.text}"`).join(', ') : 'none'}`,
+        `Send coding work to: ${ctx.target === 'vscode' ? 'VS Code' : 'Desktop'}`,
         `The person ${ctx.spoken ? 'said' : 'typed'}: ${JSON.stringify(text)}`,
     ];
     return [
@@ -71,7 +82,7 @@ function projectOf(name, projects) {
  * The model's answer, checked: only known actions, each with what it needs, projects that exist, web addresses only.
  * Undefined when the answer is not a plan at all.
  */
-function parsePlan(raw, projects = []) {
+function parsePlan(raw, projects = [], target = 'desktop') {
     const text = String(raw || '');
     const start = text.indexOf('{');
     const end = text.lastIndexOf('}');
@@ -87,6 +98,14 @@ function parsePlan(raw, projects = []) {
     const actions = [];
     for (const a of Array.isArray(plan.actions) ? plan.actions : []) {
         if (!a || !ACTIONS.has(a.type) || actions.length >= MAX_ACTIONS) {
+            continue;
+        }
+        // Chosen Desktop: coding work is offered as a button, never sent by itself.
+        if (target === 'desktop' && VSCODE_WORK.has(a.type)) {
+            const text = a.type === 'run_project' ? `Run ${str(a.project) || 'it'}` : str(a.text, 2000);
+            if (text) {
+                actions.push({ type: 'suggest_vscode', text, ...(projectOf(a.project, projects) ? { project: projectOf(a.project, projects) } : {}) });
+            }
             continue;
         }
         const project = projectOf(a.project, projects);
@@ -140,6 +159,11 @@ function parsePlan(raw, projects = []) {
                     actions.push({ type: a.type, project });
                 }
                 break;
+            case 'suggest_vscode':
+                if (str(a.text, 2000)) {
+                    actions.push({ type: 'suggest_vscode', text: str(a.text, 2000), ...(project ? { project } : {}) });
+                }
+                break;
         }
     }
     return { reply: str(plan.reply, 400), actions };
@@ -182,8 +206,12 @@ function offlinePlan(text, ctx) {
     if (app) {
         return { reply: `Opening ${app[1]}.`, actions: [{ type: 'open_app', name: app[1] }] };
     }
+    // Chosen Desktop, an unclear line is offered to FreeAgentCoder rather than sent there.
+    if (ctx.target !== 'vscode' && ctx.fallback !== 'todo') {
+        return { reply: 'I could not tell what to do on the desktop. Is it work for FreeAgentCoder?', actions: [{ type: 'suggest_vscode', text: line }] };
+    }
     return ctx.fallback === 'todo'
-        ? { reply: 'Added to your to-dos. With a Groq key in Settings, I understand much more.', actions: [{ type: 'add_todo', text: line }] }
+        ? { reply: 'Added to your to-dos. With a key in Settings, I understand much more.', actions: [{ type: 'add_todo', text: line }] }
         : { reply: 'Sent to FreeAgentCoder.', actions: [{ type: 'vscode_task', text: line }] };
 }
 

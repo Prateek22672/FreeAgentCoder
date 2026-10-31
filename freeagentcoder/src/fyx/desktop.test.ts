@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Habit } from '../welcome/suggest';
 import { barEntries } from './bar';
-import { linkKey, pendingFor, readAsk, sameFolder, todaySnapshot, writeToday } from './desktop';
+import { linkKey, pendingFor, readAsk, readShareKeys, readSharedKeys, sameFolder, todaySnapshot, writeSharedKeys, writeToday } from './desktop';
 
 const HOUR = 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 9, 31, 9);
@@ -75,5 +75,24 @@ describe('the Fyx bar', () => {
         expect(entries.filter((e) => e.text === 'Run it')).toHaveLength(1);
         expect(entries.find((e) => e.text === 'add a footer')).toMatchObject({ icon: 'history' });
         expect(barEntries('', [])[0]).toMatchObject({ label: 'Run this project', icon: 'zap' });
+    });
+});
+
+describe('keys shared with Fyx', () => {
+    const secret = 'a'.repeat(64);
+    it("are asked for only with the companion's secret", () => {
+        expect(readShareKeys('/share-keys', `k=${secret}`, secret)).toBe(true);
+        expect(readShareKeys('/share-keys', 'k=nope', secret)).toBe(false);
+        expect(readShareKeys('/ask', 'q=x', secret)).toBeUndefined();
+    });
+
+    it('are written encrypted, and open only with that secret', async () => {
+        dir = mkdtempSync(path.join(tmpdir(), 'fac-fyx-'));
+        const keys = [{ provider: 'groq', label: 'Groq 1', last4: 'ab12', secret: 'gsk_live_secret_value' }];
+        await writeSharedKeys(keys, secret, NOW, dir);
+        const raw = readFileSync(path.join(dir, 'keys.enc'), 'utf8');
+        expect(raw).not.toContain('gsk_live_secret_value');
+        expect(await readSharedKeys(secret, dir)).toEqual(keys);
+        expect(await readSharedKeys('b'.repeat(64), dir)).toBeUndefined();
     });
 });

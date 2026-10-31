@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -103,6 +103,55 @@ export function readAsk(linkPath: string, query: string, key?: string): AskLink 
     const folder = params.get('folder')?.trim() || undefined;
     const given = params.get('k') ?? '';
     return { ok: true, text: text.slice(0, 4000), ...(folder ? { folder } : {}), trusted: !!key && !!given && sameSecret(given, key) };
+}
+
+/** vscode://…/share-keys?k=…: the companion asks to use the person's keys; only a link with its secret is heard. */
+export function readShareKeys(linkPath: string, query: string, key?: string): boolean | undefined {
+    if (linkPath !== '/share-keys') {
+        return undefined;
+    }
+    const given = new URLSearchParams(query).get('k') ?? '';
+    return !!key && !!given && sameSecret(given, key);
+}
+
+/** A key the person lets Fyx use for voice and understanding on this computer. */
+export interface SharedKey {
+    provider: string;
+    label: string;
+    last4: string;
+    secret: string;
+}
+
+const KEYS_FILE = 'keys.enc';
+
+/** Encrypted with a key made from the companion's secret: only this extension and the companion can read it. */
+function cipherKey(linkSecret: string): Buffer {
+    return createHash('sha256').update(`fyx-keys:${linkSecret}`).digest();
+}
+
+/** Writes the keys Fyx may use, encrypted (AES-256-GCM), replacing the file in one step. */
+export async function writeSharedKeys(keys: SharedKey[], linkSecret: string, now: number, dir = COMPANION_DIR): Promise<void> {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', cipherKey(linkSecret), iv);
+    const data = Buffer.concat([cipher.update(JSON.stringify({ keys, at: now })), cipher.final()]);
+    const body = { v: 1, iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), data: data.toString('base64') };
+    const file = path.join(dir, KEYS_FILE);
+    const temp = `${file}.${process.pid}.tmp`;
+    await writeFile(temp, JSON.stringify(body));
+    await rename(temp, file);
+}
+
+/** Reads them back, as the companion does; undefined when there is no file or the secret does not open it. */
+export async function readSharedKeys(linkSecret: string, dir = COMPANION_DIR): Promise<SharedKey[] | undefined> {
+    try {
+        const body = JSON.parse(await readFile(path.join(dir, KEYS_FILE), 'utf8')) as { iv: string; tag: string; data: string };
+        const decipher = createDecipheriv('aes-256-gcm', cipherKey(linkSecret), Buffer.from(body.iv, 'base64'));
+        decipher.setAuthTag(Buffer.from(body.tag, 'base64'));
+        const plain = Buffer.concat([decipher.update(Buffer.from(body.data, 'base64')), decipher.final()]).toString('utf8');
+        return (JSON.parse(plain) as { keys: SharedKey[] }).keys;
+    } catch {
+        return undefined;
+    }
 }
 
 /** Two spellings of one folder: Windows paths ignore case and slash direction. */

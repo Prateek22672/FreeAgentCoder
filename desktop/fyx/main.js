@@ -17,6 +17,8 @@ const path = require('node:path');
 const { buildToday } = require('./lib/today');
 const { dueAt, messages, offlinePlan, parsePlan } = require('./lib/brain');
 const { findApp } = require('./lib/apps');
+const { readSharedKeys } = require('./lib/keys');
+const { version: VERSION } = require('./package.json');
 
 const DIR = path.join(os.homedir(), '.freeagentcoder');
 const FILES = { today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key') };
@@ -67,7 +69,7 @@ function writeJson(file, value) {
 }
 
 function settings() {
-    return { showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, lastShownAt: 0, ...readJson(FILES.settings, {}) };
+    return { showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', lastShownAt: 0, ...readJson(FILES.settings, {}) };
 }
 
 function saveSettings(patch) {
@@ -79,6 +81,10 @@ function saveSettings(patch) {
 /** The folder the extension writes to, and the secret only this app and the extension read. */
 function prepare() {
     fs.mkdirSync(DIR, { recursive: true });
+    // 0.2: "Hey Fyx" is on only after its setup has heard the person's voice, so one switched on before starts off.
+    if ((settings().settingsVersion || 1) < 2) {
+        saveSettings({ settingsVersion: 2, wakeWord: false });
+    }
     if (!fs.existsSync(FILES.key)) {
         fs.writeFileSync(FILES.key, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
     }
@@ -133,14 +139,14 @@ const DEMO_DATA = (now) => {
 async function today() {
     const now = Date.now();
     if (DEMO || SNAPSHOT) {
-        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: true };
+        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: true, target: settings().target };
     }
     const snapshot = readJson(FILES.today, undefined);
     const todos = readJson(FILES.todos, []);
     const folders = (snapshot?.projects || []).slice(0, 3).map((p) => p.folder);
     const git = (await Promise.all(folders.map(gitState))).filter(Boolean);
     const user = (await run('git', ['config', '--global', 'user.name'])).trim() || os.userInfo().username;
-    return { ...buildToday({ snapshot, todos, git, user, now }), voice: !!groqKey(), linked: !!snapshot };
+    return { ...buildToday({ snapshot, todos, git, user, now }), voice: groqKeys().length > 0, linked: !!snapshot, target: settings().target };
 }
 
 function todos() {
@@ -162,6 +168,36 @@ function canEncrypt() {
     }
 }
 
+function linkSecret() {
+    return fs.existsSync(FILES.key) ? fs.readFileSync(FILES.key, 'utf8').trim() : '';
+}
+
+/** Keys shared from FreeAgentCoder (after the person allowed it in VS Code), decrypted with the shared secret. */
+function sharedKeys() {
+    const secret = linkSecret();
+    return secret ? readSharedKeys(DIR, secret) : [];
+}
+
+/** Every Groq key Fyx may use: the one pasted here first, then FreeAgentCoder's. */
+function groqKeys() {
+    return [...new Set([groqKey(), ...sharedKeys().filter((k) => k.provider === 'groq').map((k) => k.secret)].filter(Boolean))];
+}
+
+function geminiKeys() {
+    return [...new Set(sharedKeys().filter((k) => k.provider === 'gemini').map((k) => k.secret))];
+}
+
+/** Where the voice-and-smarts keys come from, for Settings: never the keys themselves. */
+function keySource() {
+    const own = groqKey();
+    const shared = sharedKeys();
+    return {
+        own: own ? own.slice(-4) : '',
+        groq: shared.filter((k) => k.provider === 'groq').length,
+        gemini: shared.filter((k) => k.provider === 'gemini').length,
+    };
+}
+
 function groqKey() {
     const stored = settings().groqKey;
     if (stored && canEncrypt()) {
@@ -176,10 +212,22 @@ function groqKey() {
 
 /** Speech to text with the person's own free Groq key (Whisper): about 2,000 recordings a day on the free tier. */
 async function transcribe(bytes, type = 'audio/webm', name = 'speech.webm') {
-    const key = groqKey();
-    if (!key) {
+    const keys = groqKeys();
+    if (!keys.length) {
         return { error: 'no-key' };
     }
+    let last = { error: "Couldn't reach Groq. Check the connection." };
+    for (const key of keys) {
+        last = await transcribeWith(key, bytes, type, name);
+        // A refused or spent key: the next one may still work.
+        if (!last.error || !/refused|limit/.test(last.error)) {
+            return last;
+        }
+    }
+    return last;
+}
+
+async function transcribeWith(key, bytes, type, name) {
     try {
         const form = new FormData();
         form.append('file', new Blob([Buffer.from(bytes)], { type }), name);
@@ -318,12 +366,16 @@ function bestTodo(text) {
 const RECONNECT = 'VS Code is not connected yet: in VS Code press Ctrl+Shift+P, run "Developer: Reload Window" once, then try again.';
 
 /** Does a checked plan, one action after another, and says how each went. */
-async function execute(plan) {
+async function execute(plan, target = 'desktop') {
     const results = [];
     let refresh = false;
-    for (const a of plan.actions) {
+    for (const original of plan.actions) {
+        const a = target === 'desktop' && (original.type === 'vscode_task' || original.type === 'run_project') ? { type: 'suggest_vscode', text: original.type === 'run_project' ? 'Run it' : original.text, project: original.project } : original;
         try {
             switch (a.type) {
+                case 'suggest_vscode':
+                    results.push({ ok: true, text: `For FreeAgentCoder${a.project ? ` in ${a.project.name}` : ''}: ${a.text}`, suggest: { text: a.text, folder: a.project?.folder } });
+                    break;
                 case 'open_app':
                     results.push(await launch(a.name));
                     break;
@@ -388,23 +440,24 @@ async function execute(plan) {
 
 /** A plan from the model, with the person's own free Groq key; undefined without a key or an answer. */
 async function smartPlan(text, ctx) {
-    const key = groqKey();
-    if (!key) {
-        return undefined;
-    }
-    for (const model of ['openai/gpt-oss-20b', 'openai/gpt-oss-120b']) {
+    // The larger open model splits and completes requests better; the smaller one and Gemini take over when it is busy.
+    const tries = [
+        ...groqKeys().flatMap((key) => ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'].map((model) => ({ url: 'https://api.groq.com/openai/v1/chat/completions', key, model, extra: { reasoning_effort: 'low', max_completion_tokens: 900 } }))),
+        ...geminiKeys().map((key) => ({ url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key, model: 'gemini-2.5-flash', extra: { max_tokens: 900 } })),
+    ];
+    for (const t of tries) {
         try {
-            const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            const res = await fetch(t.url, {
                 method: 'POST',
-                headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ model, messages: messages(text, ctx), temperature: 0.2, max_completion_tokens: 700, reasoning_effort: 'low', response_format: { type: 'json_object' } }),
-                signal: AbortSignal.timeout(15000),
+                headers: { Authorization: `Bearer ${t.key}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model: t.model, messages: messages(text, ctx), temperature: 0.2, response_format: { type: 'json_object' }, ...t.extra }),
+                signal: AbortSignal.timeout(20000),
             });
             if (!res.ok) {
                 continue;
             }
             const body = await res.json();
-            const plan = parsePlan(body.choices?.[0]?.message?.content, ctx.projects);
+            const plan = parsePlan(body.choices?.[0]?.message?.content, ctx.projects, ctx.target);
             if (plan) {
                 return plan;
             }
@@ -416,7 +469,8 @@ async function smartPlan(text, ctx) {
 }
 
 function context(opts = {}) {
-    return { now: Date.now(), projects: projectsList(), todos: todos().filter((t) => !t.done), spoken: !!opts.spoken, fallback: opts.fallback === 'todo' ? 'todo' : 'vscode' };
+    const target = opts.target === 'vscode' ? 'vscode' : 'desktop';
+    return { now: Date.now(), projects: projectsList(), todos: todos().filter((t) => !t.done), spoken: !!opts.spoken, fallback: opts.fallback === 'todo' ? 'todo' : 'vscode', target };
 }
 
 /** Reminders that are due: a notification, and the card with the reminder on it. */
@@ -586,16 +640,35 @@ function wireIpc() {
         const ctx = context(opts);
         const smart = await smartPlan(line, ctx);
         const plan = smart || offlinePlan(line, ctx);
-        const done = await execute(plan);
+        const done = await execute(plan, ctx.target);
         return { reply: plan.reply, results: done.results, refresh: done.refresh, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external), smart: !!smart };
     });
     ipcMain.handle('fyx:wakeTest', (_e, on) => {
         wakeTesting = !!on;
         if (on) {
             startWake();
+        } else if (!settings().wakeWord) {
+            // Setup left before it finished: nothing keeps listening.
+            stopWake();
         }
         return { wakeState };
     });
+    ipcMain.handle('fyx:wakeOff', () => {
+        saveSettings({ wakeWord: false });
+        wakeTesting = false;
+        stopWake();
+        return true;
+    });
+    ipcMain.handle('fyx:saveTarget', (_e, target) => (saveSettings({ target: target === 'vscode' ? 'vscode' : 'desktop' }), true));
+    // Asks FreeAgentCoder in VS Code for the person's keys; VS Code asks them before sharing anything.
+    ipcMain.handle('fyx:shareKeys', async () => {
+        if (!connected()) {
+            return { ok: false, text: RECONNECT };
+        }
+        await shell.openExternal(`vscode://${EXTENSION}/share-keys?${new URLSearchParams({ k: linkSecret() }).toString()}`);
+        return { ok: true };
+    });
+    ipcMain.handle('fyx:removeOwnKey', () => (saveSettings({ groqKey: undefined }), true));
     // The person's own "Hey Fyx" confidences from the check: the bar it must clear is set just under them.
     ipcMain.handle('fyx:wakeCalibrate', (_e, confidences) => {
         const heard = (Array.isArray(confidences) ? confidences : []).map(Number).filter((c) => c > 0 && c <= 1);
@@ -617,7 +690,7 @@ function wireIpc() {
         return { ok: true };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: !!groqKey(), canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -685,7 +758,9 @@ if (BRAIN_TEST) {
                 const demos = {
                     answer: { mode: 'bar', demo: { answer: { said: 'remind me at 5 to call the client and open spotify', reply: "Done. I'll remind you at 5 and Spotify is opening.", results: [{ ok: true, text: 'Reminder at 5:00 PM: call the client' }, { ok: true, text: 'Opened Spotify' }], smart: true } } },
                     listening: { mode: 'bar', demo: { voice: { step: 'listening', heard: true } } },
-                    waketest: { mode: 'waketest', demo: { wake: { ready: true, level: 34, tries: [{ ok: true, confidence: 0.91, text: 'hey fix' }, { ok: false, confidence: 0.42, text: 'hey fyx' }], done: false, since: Date.now() } } },
+                    waketest: { mode: 'waketest', demo: { wake: { step: 'listen', ready: true, level: 34, tries: [{ ok: true, confidence: 0.91, text: 'hey fix' }], since: Date.now() } } },
+                    setup: { mode: 'waketest', demo: { wake: { step: 'intro', ready: true, level: 22, tries: [], since: 0 } } },
+                    split: { mode: 'today', demo: { answer: { said: 'add a to do i have to learn unit3 from software testing and disaster', reply: 'Added two to-dos: Software Testing and Disaster Management, Unit 3.', results: [{ ok: true, text: 'Added to-do: Learn Unit 3 of Software Testing' }, { ok: true, text: 'Added to-do: Learn Unit 3 of Disaster Management' }, { ok: true, text: 'For FreeAgentCoder in packlight: add a login page', suggest: { text: 'add a login page' } }], smart: true } } },
                 };
                 const snap = demos[SNAP_MODE] || { mode: SNAP_MODE };
                 win.webContents.send('fyx:open', { mode: snap.mode, demo: snap.demo, auto: false, data: await today(), shortcut: 'Ctrl+Alt+Space' });

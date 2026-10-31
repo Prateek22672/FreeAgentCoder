@@ -2,7 +2,10 @@ import * as vscode from 'vscode';
 import { Controller } from './controller';
 import { ASK_COMMAND, FIX_COMMAND, FixProvider, fixRequest, selectionReference } from './editorActions';
 import { openFyxBar, FYX_BAR_COMMAND } from './fyx/bar';
-import { linkKey, PENDING_ASK, pendingFor, readAsk, sameFolder, type PendingAsk } from './fyx/desktop';
+import { linkKey, PENDING_ASK, pendingFor, readAsk, readShareKeys, sameFolder, writeSharedKeys, type PendingAsk } from './fyx/desktop';
+
+/** The person let Fyx on the desktop use their keys: kept up to date each time VS Code starts. */
+const FYX_KEYS = 'freeagentcoder.fyxKeys';
 import { readHandoff } from './handoff/task';
 import { noteInstall } from './updates';
 import { ChatViewProvider } from './webview/chatView';
@@ -54,7 +57,33 @@ export function activate(context: vscode.ExtensionContext): void {
         // vscode://PrateekKoratala.freeagentcoder/task?p=… from Project Brain, /ask?q=… from Fyx on the desktop.
         vscode.window.registerUriHandler({
             handleUri: async (uri) => {
-                const ask = readAsk(uri.path, uri.query, await linkKey());
+                const secret = await linkKey();
+                const share = readShareKeys(uri.path, uri.query, secret);
+                if (share !== undefined) {
+                    if (!share || !secret) {
+                        void vscode.window.showErrorMessage('FreeAgentCoder: that request for your keys did not come from Fyx on this computer, so it was ignored.');
+                        return;
+                    }
+                    // The person's keys leave VS Code's secret storage only with their OK, asked here, where the keys live.
+                    const keys = await controller.keysForFyx();
+                    if (!keys.length) {
+                        void vscode.window.showInformationMessage('FreeAgentCoder: there is no Groq or Gemini key to share with Fyx yet. Add one in Settings → API Keys.');
+                        return;
+                    }
+                    const count = (provider: string) => keys.filter((k) => k.provider === provider).length;
+                    const allow = await vscode.window.showInformationMessage(
+                        `Let Fyx on this computer use your ${[count('groq') && `${count('groq')} Groq`, count('gemini') && `${count('gemini')} Gemini`].filter(Boolean).join(' and ')} key${keys.length === 1 ? '' : 's'}?`,
+                        { modal: true, detail: 'Fyx uses them for voice and to understand what you ask. They are kept encrypted in your user folder, readable only by FreeAgentCoder and Fyx, and stay up to date when you change keys here.' },
+                        'Allow',
+                    );
+                    if (allow === 'Allow') {
+                        await writeSharedKeys(keys, secret, Date.now());
+                        await context.globalState.update(FYX_KEYS, true);
+                        void vscode.window.showInformationMessage(`FreeAgentCoder: Fyx can use your keys now (${keys.length}).`);
+                    }
+                    return;
+                }
+                const ask = readAsk(uri.path, uri.query, secret);
                 if (ask) {
                     if (!ask.ok) {
                         void vscode.window.showErrorMessage(`FreeAgentCoder: ${ask.error}`);
@@ -115,6 +144,11 @@ export function activate(context: vscode.ExtensionContext): void {
         .catch((error) => console.error('FreeAgentCoder: could not migrate saved keys', error))
         // This window was opened by Fyx for one of its requests: take it.
         .then(async () => {
+            const secret = context.globalState.get<boolean>(FYX_KEYS) ? await linkKey() : undefined;
+            if (secret) {
+                const keys = await controller.keysForFyx();
+                await writeSharedKeys(keys, secret, Date.now()).catch(() => undefined);
+            }
             const pending = pendingFor(context.globalState.get<PendingAsk>(PENDING_ASK), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, Date.now());
             if (pending) {
                 await context.globalState.update(PENDING_ASK, undefined);

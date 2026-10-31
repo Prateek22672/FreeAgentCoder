@@ -28,7 +28,7 @@ import { McpService } from './mcp/service';
 import { suitsProject } from './mcp/suits';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
-import { writeToday } from './fyx/desktop';
+import { writeToday, type SharedKey } from './fyx/desktop';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
 import { LearnedCommands, sharedChore } from './fyx/learned';
@@ -362,6 +362,18 @@ export class Controller implements vscode.Disposable {
         await this.keys.migrateLegacy(KEY_PROVIDERS);
         await this.keys.renameAutomatic();
         void writeToday(this.habits.list(), Date.now()).catch(() => undefined);
+    }
+
+    /** The Groq and Gemini keys that work, for Fyx on the desktop (voice and understanding there), with their secrets. */
+    async keysForFyx(): Promise<SharedKey[]> {
+        const shared: SharedKey[] = [];
+        for (const key of this.keys.list().filter((k) => k.enabled && !k.invalidReason && (k.provider === 'groq' || k.provider === 'gemini'))) {
+            const secret = await this.keys.secret(key.id);
+            if (secret) {
+                shared.push({ provider: key.provider, label: key.label, last4: key.last4, secret });
+            }
+        }
+        return shared;
     }
 
     /** The person's recent requests, newest first and each once, for the Fyx bar. */

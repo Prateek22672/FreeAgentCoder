@@ -23,4 +23,8 @@ contextBridge.exposeInMainWorld('fyx', {
     transcribe: (bytes) => ipcRenderer.invoke('fyx:transcribe', bytes),
     wakeTest: (on) => ipcRenderer.invoke('fyx:wakeTest', on),
     wakeCalibrate: (confidences) => ipcRenderer.invoke('fyx:wakeCalibrate', confidences),
+    wakeOff: () => ipcRenderer.invoke('fyx:wakeOff'),
+    saveTarget: (target) => ipcRenderer.invoke('fyx:saveTarget', target),
+    shareKeys: () => ipcRenderer.invoke('fyx:shareKeys'),
+    removeOwnKey: () => ipcRenderer.invoke('fyx:removeOwnKey'),
 });

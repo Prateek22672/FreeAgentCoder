@@ -33,9 +33,20 @@ function header() {
     </div>`;
 }
 
+/** Desktop: Fyx does it on this computer and offers coding work as a button. VS Code: straight to FreeAgentCoder. */
+function targetSwitch() {
+    const t = state.data?.target === 'vscode' ? 'vscode' : 'desktop';
+    return `<div class="target" role="radiogroup" aria-label="Where it goes">
+        <button role="radio" aria-checked="${t === 'desktop'}" class="${t === 'desktop' ? 'on' : ''}" data-act="target" data-v="desktop" title="Fyx does it on this computer">Desktop</button>
+        <button role="radio" aria-checked="${t === 'vscode'}" class="${t === 'vscode' ? 'on' : ''}" data-act="target" data-v="vscode" title="Goes straight to FreeAgentCoder in VS Code">VS Code</button></div>`;
+}
+
 function askBox(placeholder) {
     const on = live();
-    return `<div class="ask"><input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
+    if (state.data?.target === 'vscode') {
+        placeholder = 'What should FreeAgentCoder build or fix?';
+    }
+    return `${targetSwitch()}<div class="ask"><input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
         <button class="mic ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button></div>`;
 }
 
@@ -60,7 +71,9 @@ function answerBlock() {
     const said = a.said ? `<div class="said">You said “${esc(a.said)}”</div>` : '';
     const reply = a.reply ? `<p class="reply">${esc(a.reply)}</p>` : '';
     const did = a.results?.length
-        ? `<ul class="did">${a.results.map((r) => `<li class="${r.ok ? 'ok' : 'no'}"><span class="tick">${r.ok ? ICONS.check : ICONS.alert}</span>${esc(r.text)}</li>`).join('')}</ul>`
+        ? `<ul class="did">${a.results
+              .map((r, i) => `<li class="${r.ok ? 'ok' : 'no'}"><span class="tick">${r.ok ? ICONS.check : ICONS.alert}</span><span>${esc(r.text)}${r.suggest ? ` <button class="mini send" data-act="suggest" data-i="${i}">Send to VS Code</button>` : ''}</span></li>`)
+              .join('')}</ul>`
         : '';
     return `<div class="answer rise">${said}${reply}${did}${a.smart === false ? '<div class="said">Add a free Groq key in Settings and I understand much more.</div>' : ''}</div>`;
 }
@@ -125,53 +138,69 @@ function barView(d) {
         <div class="hint"><span><kbd>Enter</kbd> to do it · <kbd>Esc</kbd> to close</span><button class="mini" data-act="today">Today's card</button></div>${toast()}`;
 }
 
-function wakeLine(s) {
-    if (s.wakeState === 'listening') {
-        return `Listening now, on this computer only.${s.wakeThreshold ? ` Set to your voice (${Math.round(s.wakeThreshold * 100)}%).` : ''}`;
+function keysBlock(s) {
+    const k = s.keys || {};
+    const shared = [k.groq && `${k.groq} Groq`, k.gemini && `${k.gemini} Gemini`].filter(Boolean).join(' · ');
+    const from = shared
+        ? `<div class="keyrow ok"><span class="tick">${ICONS.check}</span><span>Using your FreeAgentCoder keys: <b>${esc(shared)}</b>. Kept encrypted; they follow your keys in VS Code.</span></div>`
+        : `<div class="keyrow"><span>Use the keys you already added to FreeAgentCoder: VS Code asks you once, then Fyx keeps them encrypted.</span><button class="btn ghost" data-act="sharekeys">Use my keys</button></div>`;
+    const own = k.own
+        ? `<div class="keyrow"><span>Your own Groq key here: ····${esc(k.own)}</span><button class="mini" data-act="removekey">Remove</button></div>`
+        : `<details class="ownkey"><summary>Or paste a Groq key just for Fyx</summary><input type="password" id="groq" placeholder="gsk_…" autocomplete="off"></details>`;
+    return `<div class="field"><span>Voice and smarts</span>${from}${own}
+        <small>Speech becomes text with Whisper and requests are understood by an open model (gpt-oss), on Groq's free tier; Gemini helps when Groq is busy.</small></div>`;
+}
+
+function wakeRow(s) {
+    if (!s.windows) {
+        return '';
     }
-    if (s.wakeState === 'starting') {
-        return 'Starting…';
-    }
-    if (s.wakeState === 'off' || s.wakeState === 'stopped') {
-        return "Uses Windows' own speech recognizer: nothing leaves this computer until you say it.";
-    }
-    return `Can't listen: ${s.wakeState}`;
+    const on = s.wakeWord && s.wakeState === 'listening';
+    const status = s.wakeWord ? (on ? `On · listening on this computer only${s.wakeThreshold ? ` · set to your voice` : ''}` : s.wakeState === 'starting' ? 'Starting…' : s.wakeState === 'off' || s.wakeState === 'stopped' ? 'On, but the listener stopped: set it up again' : `On, but it can't listen: ${s.wakeState}`) : 'Off · say it, and Fyx opens listening, from anywhere';
+    return `<div class="toggle wake"><span>“Hey Fyx”<small class="state">${esc(status)}</small></span>
+        ${s.wakeWord ? '<span class="pair"><button class="mini" data-act="waketest">Set up again</button><button class="mini" data-act="wakeoff">Turn off</button></span>' : '<button class="btn primary small" data-act="waketest">Set up</button>'}</div>`;
 }
 
 function settingsView(s) {
-    return `${header()}<h1>Settings</h1>
+    return `${header()}<h1>Settings <span class="ver">Fyx ${esc(s.version)}</span></h1>
         <label class="toggle"><span>Show when I open the laptop</span><input type="checkbox" id="t-open" ${s.showOnOpen ? 'checked' : ''}></label>
         <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>
-        ${
-            s.windows
-                ? `<label class="toggle"><span>Listen for “Hey Fyx”<small class="state">${esc(wakeLine(s))}</small></span><input type="checkbox" id="t-wake" ${s.wakeWord ? 'checked' : ''}></label>
-                   ${s.wakeWord ? '<div class="right left"><button class="mini" data-act="waketest">Check it with my voice</button></div>' : ''}`
-                : ''
-        }
-        <div class="field"><span>Voice and smarts: a free Groq key ${s.voice ? '<span class="count">· set</span>' : ''}</span>
-          <input type="password" id="groq" placeholder="${s.voice ? 'Saved. Paste a new one to replace it' : 'gsk_…'}" autocomplete="off">
-          <small>Turns speech into text (Whisper) and understands what you ask (an open gpt-oss model), on Groq's free tier. Kept encrypted on this computer. Get one at console.groq.com/keys.</small></div>
+        ${wakeRow(s)}${keysBlock(s)}
         <div class="right"><button class="btn ghost" data-act="back">Back</button><button class="btn primary" data-act="save">Save</button></div>${toast()}`;
 }
 
-/** The "Hey Fyx" check: the microphone's sound, each try and how sure it was, then the bar set to this voice. */
+/** "Hey Fyx" set up the way Siri does it: what it is, the person's voice three times, then a real try. */
 function wakeView() {
     const w = state.wake;
     const level = Math.min(100, Math.round((w.level / 60) * 100));
-    const tries = w.tries
-        .map((t) => `<li class="${t.ok ? 'ok' : 'near'}"><span class="tick">${t.ok ? ICONS.check : ICONS.alert}</span>${t.ok ? 'Heard it' : 'Almost'} · “${esc(t.text)}” · ${Math.round(t.confidence * 100)}%</li>`)
-        .join('');
-    const step = w.done
-        ? `<p class="reply">Done. Fyx knows your voice now: say “Hey Fyx” any time, then what you need.</p>`
-        : w.error
-          ? `<p class="reply warn-text">${esc(w.error)}</p>`
-          : !w.ready
-            ? '<p class="summary">Starting the listener…</p>'
-            : `<p class="summary">Say <b>“Hey Fyx”</b> ${3 - w.tries.length} more time${3 - w.tries.length === 1 ? '' : 's'}, like you'd say “Hey Siri”, with a short pause after each.</p>`;
-    const sound = w.ready && !w.done ? `<div class="level"><span>Microphone</span><span class="bar"><i data-width="${level}"></i></span><span class="sub">${w.level > 6 ? 'I can hear you' : 'Waiting for sound…'}</span></div>` : '';
-    const stuck = w.ready && !w.done && w.since && Date.now() - w.since > 20000 && !w.tries.length ? `<p class="said">${w.everHeard ? 'I hear sound but not the phrase. Try “Hey Fix”, a little slower and closer.' : "No sound reaches me. Check Windows Settings → Privacy & security → Microphone, and which microphone is the default."}</p>` : '';
-    return `${header()}<h1>Let's check “Hey Fyx”</h1>${step}${sound}${tries ? `<ul class="did">${tries}</ul>` : ''}${stuck}
-        <div class="right">${w.done ? '<button class="btn primary" data-act="wakedone">Finish</button>' : '<button class="btn ghost" data-act="wakeskip">Skip</button>'}</div>`;
+    const sound = `<div class="level"><span>Microphone</span><span class="bar"><i data-width="${level}"></i></span><span class="sub">${w.level > 6 ? 'I can hear you' : 'Waiting for sound…'}</span></div>`;
+    if (w.step === 'intro') {
+        return `${header()}<div class="setup"><div class="orb" aria-hidden="true"><span></span></div>
+            <h1>Set up “Hey Fyx”</h1>
+            <p class="summary">Say “Hey Fyx” from anywhere and Fyx opens, already listening, so you can ask without touching anything. Like Siri, it learns your voice first: you'll say it three times.</p>
+            <p class="said">It listens on this computer only, for that phrase only. Nothing is recorded or sent until you say it.</p>
+            ${w.ready ? sound : '<p class="said">Starting the listener…</p>'}
+            ${w.error ? `<p class="reply warn-text">${esc(w.error)}</p>` : ''}
+            <div class="right"><button class="btn ghost" data-act="wakeskip">Not now</button><button class="btn primary" data-act="wakebegin" ${w.ready ? '' : 'disabled'}>Continue</button></div></div>`;
+    }
+    if (w.step === 'done') {
+        return `${header()}<div class="setup"><div class="orb done" aria-hidden="true"><span>${ICONS.check}</span></div>
+            <h1>“Hey Fyx” is ready</h1>
+            <p class="summary">Try it now: say <b>“Hey Fyx”</b>, wait for the card, then <b>“open file explorer”</b>.</p>
+            <div class="right"><button class="btn primary" data-act="wakedone">Done</button></div></div>`;
+    }
+    const n = w.tries.length;
+    const last = w.tries[n - 1];
+    const prompts = ['Say “Hey Fyx”', 'Again: “Hey Fyx”', 'Once more: “Hey Fyx”'];
+    const stuck = w.since && Date.now() - w.since > 15000 && !n
+        ? `<p class="said">${w.everHeard ? 'I hear you, but not the phrase yet. Try “Hey Fix”, a little slower and closer to the microphone.' : 'No sound reaches me. Check Windows Settings → Privacy & security → Microphone, and which microphone is the default.'}</p>`
+        : '';
+    return `${header()}<div class="setup"><div class="orb live" aria-hidden="true"><span></span></div>
+        <div class="steps">${[0, 1, 2].map((i) => `<i class="${i < n ? 'done' : i === n ? 'now' : ''}"></i>`).join('')}</div>
+        <h1>${prompts[Math.min(n, 2)]}</h1>
+        <p class="summary">${last ? (last.ok ? `Got it (${Math.round(last.confidence * 100)}% sure).` : `Close (${Math.round(last.confidence * 100)}%): I'll learn from that.`) : 'Speak normally, as you would to a person across the desk.'}</p>
+        ${sound}${stuck}
+        <div class="right"><button class="btn ghost" data-act="wakeskip">Cancel</button></div></div>`;
 }
 
 async function render() {
@@ -199,6 +228,8 @@ async function render() {
         // room for its shadow and border; the window grows to it, up to the screen's height.
         window.fyx.resize(content.scrollHeight + 30);
         window.scrollTo(0, 0);
+        // On a long card, a new answer is scrolled into view rather than left below the fold.
+        content.querySelector('.answer, .voice')?.scrollIntoView({ block: 'nearest' });
         window.fyx.painted();
     });
 }
@@ -219,7 +250,14 @@ async function ask(text, spoken) {
     state.answer = null;
     state.toast = null;
     await render();
-    const out = await window.fyx.ask(text, { spoken, fallback: state.mode === 'today' ? 'todo' : 'vscode' });
+    if (state.data?.target === 'vscode') {
+        const sent = await window.fyx.toVsCode(text);
+        state.voice = null;
+        state.answer = { said: spoken ? text : '', results: [{ ok: sent.ok, text: sent.ok ? 'Sent to FreeAgentCoder in VS Code' : sent.text }] };
+        await render();
+        return sent.ok && setTimeout(() => window.fyx.hide(), 2200);
+    }
+    const out = await window.fyx.ask(text, { spoken, fallback: state.mode === 'today' ? 'todo' : 'vscode', target: 'desktop' });
     state.voice = null;
     state.answer = { said: spoken ? text : '', reply: out.reply, results: out.results, smart: out.smart };
     if (out.refresh) {
@@ -360,19 +398,18 @@ async function listen() {
 
 async function startWakeCheck() {
     state.mode = 'waketest';
-    state.wake = { ready: false, level: 0, tries: [], done: false, since: Date.now(), everHeard: false };
+    state.wake = { step: 'intro', ready: false, level: 0, tries: [], since: 0, everHeard: false };
+    await render();
     const status = await window.fyx.wakeTest(true);
     if (status.wakeState === 'listening') {
         state.wake.ready = true;
+        await render();
     }
-    await render();
-    // Says when nothing seems to arrive.
-    setTimeout(() => state.mode === 'waketest' && render(), 21000);
 }
 
 window.fyx.onWake((event) => {
     const w = state.wake;
-    if (state.mode !== 'waketest' || !w || w.done) {
+    if (state.mode !== 'waketest' || !w || w.step === 'done') {
         return;
     }
     if (event.type === 'ready') {
@@ -390,10 +427,10 @@ window.fyx.onWake((event) => {
             sub.textContent = event.level > 6 ? 'I can hear you' : 'Waiting for sound…';
             return;
         }
-    } else if ((event.type === 'heard' || event.type === 'miss') && event.confidence >= 0.25) {
+    } else if ((event.type === 'heard' || event.type === 'miss') && event.confidence >= 0.25 && w.step === 'listen') {
         w.tries.push({ ok: event.type === 'heard', confidence: event.confidence, text: event.text });
         if (w.tries.length >= 3) {
-            w.done = true;
+            w.step = 'done';
             void window.fyx.wakeCalibrate(w.tries.map((t) => t.confidence));
         }
     } else {
@@ -428,9 +465,8 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'save': {
             const before = await window.fyx.settings();
-            const key = document.getElementById('groq').value.trim();
-            const wakeOn = !!document.getElementById('t-wake')?.checked;
-            await window.fyx.saveToggles({ showOnOpen: document.getElementById('t-open').checked, startAtLogin: document.getElementById('t-login').checked, wakeWord: wakeOn });
+            const key = document.getElementById('groq')?.value.trim();
+            await window.fyx.saveToggles({ showOnOpen: document.getElementById('t-open').checked, startAtLogin: document.getElementById('t-login').checked, wakeWord: before.wakeWord });
             if (key) {
                 const saved = await window.fyx.saveVoiceKey(key);
                 if (!saved.ok) {
@@ -438,21 +474,46 @@ content.addEventListener('click', async (e) => {
                 }
             }
             state.data = await window.fyx.today();
-            // Just switched on: check it with the person's own voice straight away.
-            if (wakeOn && !before.wakeWord) {
-                return startWakeCheck();
-            }
-            say('Saved');
-            return setTimeout(() => state.mode === 'settings' && render(), 4000);
+            return say('Saved');
         }
         case 'waketest':
             return startWakeCheck();
+        case 'wakebegin':
+            state.wake.step = 'listen';
+            state.wake.since = Date.now();
+            await render();
+            // Says what to check when nothing seems to arrive.
+            return setTimeout(() => state.mode === 'waketest' && state.wake.step === 'listen' && render(), 15500);
         case 'wakeskip':
             await window.fyx.wakeTest(false);
             state.mode = 'settings';
             return render();
+        case 'wakeoff':
+            await window.fyx.wakeOff();
+            return render();
         case 'wakedone':
             state.mode = 'today';
+            return render();
+        case 'target':
+            state.data.target = el.dataset.v === 'vscode' ? 'vscode' : 'desktop';
+            await window.fyx.saveTarget(state.data.target);
+            state.answer = null;
+            return render();
+        case 'suggest': {
+            const s = state.answer.results[Number(el.dataset.i)].suggest;
+            const sent = await window.fyx.toVsCode(s.text, s.folder);
+            state.answer = { results: [{ ok: sent.ok, text: sent.ok ? 'Sent to FreeAgentCoder in VS Code' : sent.text }] };
+            return render();
+        }
+        case 'sharekeys': {
+            const asked = await window.fyx.shareKeys();
+            say(asked.ok ? 'VS Code is asking you now: click Allow there, then come back.' : asked.text, !asked.ok);
+            // The keys arrive when the person allows it in VS Code; show them as soon as they do.
+            return setTimeout(() => state.mode === 'settings' && render(), 8000);
+        }
+        case 'removekey':
+            await window.fyx.removeOwnKey();
+            state.data = await window.fyx.today();
             return render();
         case 'continue': {
             const sent = await window.fyx.toVsCode(`Pick up where we left off: ${d.pickUp.prompt}`, d.pickUp.folder);
