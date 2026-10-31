@@ -68,6 +68,8 @@ function buildToday({ snapshot, todos = [], git = [], user, now }) {
 
     const open = todos.filter((t) => !t.done);
     const doneToday = todos.filter((t) => t.done && (t.doneAt || 0) >= startOfDay(now));
+    // What to do now: the one the person chose, else the first that is not already with FreeAgentCoder.
+    const focus = open.find((t) => t.pinned) || open.find((t) => t.agent !== 'working') || null;
     const name = firstName(user);
     return {
         greeting: name ? `${greeting(now)}, ${name}` : greeting(now),
@@ -86,8 +88,34 @@ function buildToday({ snapshot, todos = [], git = [], user, now }) {
             };
         }),
         todos: [...open, ...doneToday],
+        focus,
         counts: { open: open.length, doneToday: doneToday.length },
     };
 }
 
-module.exports = { buildToday, firstName, names };
+/**
+ * To-dos handed to FreeAgentCoder with "Do it": settled from the extension's own record of finished work
+ * (today.json), so the card ticks one off by itself the moment the agent finishes it, or says it stopped.
+ * Returns the to-dos and the ones that changed.
+ */
+function settleAgentTodos(todos, tasks) {
+    const key = (s) => String(s || '').trim().toLowerCase().slice(0, 200);
+    const changed = [];
+    const next = todos.map((t) => {
+        if (t.agent !== 'working' || !t.sentAt) {
+            return t;
+        }
+        const run = (Array.isArray(tasks) ? tasks : [])
+            .filter((k) => k && typeof k.at === 'number' && k.at >= t.sentAt - 5000 && key(k.prompt) === key(t.text))
+            .sort((a, b) => b.at - a.at)[0];
+        if (!run) {
+            return t;
+        }
+        const settled = run.outcome === 'completed' ? { ...t, agent: 'done', done: true, doneAt: run.at } : { ...t, agent: 'stopped', stoppedAt: run.at };
+        changed.push(settled);
+        return settled;
+    });
+    return { todos: next, changed };
+}
+
+module.exports = { buildToday, firstName, names, settleAgentTodos };

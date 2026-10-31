@@ -20,6 +20,8 @@ const ICONS = {
     stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+    paused: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.2"/></svg>',
 };
 const live = () => recorder && recorder.state === 'recording';
 const THEMES = [
@@ -49,11 +51,103 @@ const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="eveno
 
 function header() {
     return `<div class="top">
-        <span class="logo">${MARK}</span><span class="wordmark"><b>Fy<em>x</em></b><small>by FreeAgentCoder</small></span>
+        <span class="logo">${MARK}</span><span class="wordmark"><b>Fy<em>x</em></b></span>
         <span class="spacer"></span>
         <button class="icon" data-act="settings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
         <button class="icon" data-act="close" title="Close (Esc)" aria-label="Close">${ICONS.close}</button>
     </div>`;
+}
+
+function footer() {
+    return `<div class="foot">by FreeAgentCoder${state.shortcut ? ` · ${esc(state.shortcut)} from anywhere` : ''}</div>`;
+}
+
+const FOCUS_MS = 25 * 60 * 1000;
+const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+const clockText = (d) => `${d.date} · ${time(Date.now())}`;
+
+/** When a to-do is due, said the way a person would, and kept current while the card is open. */
+function dueLabel(at) {
+    const left = at - Date.now();
+    if (left < -60000) {
+        return 'overdue';
+    }
+    if (left < 60 * 60 * 1000) {
+        return `in ${Math.max(1, Math.round(left / 60000))} min`;
+    }
+    return time(at);
+}
+
+/** Today's progress as a ring: it fills from where it was, so a tick is seen to count. */
+function ring(done, total) {
+    const c = 2 * Math.PI * 17;
+    const to = c * (1 - (total ? done / total : 0));
+    const from = state.ringAt ?? c;
+    state.ringAt = to;
+    return `<div class="progress ${total && done === total ? 'all' : ''}" title="${done} of ${total} done today">
+        <svg viewBox="0 0 44 44" aria-hidden="true"><circle class="track" cx="22" cy="22" r="17"/><circle class="value" cx="22" cy="22" r="17" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${from.toFixed(1)}" data-to="${to.toFixed(1)}"/></svg>
+        <span><b>${done}</b>/${total}</span></div>`;
+}
+
+/** The one thing to do now, with a focus timer: start it and the card counts down with you. */
+function nowCard(d) {
+    const f = d.focus;
+    if (!f) {
+        return `<div class="now empty rise"><div class="now-label">Now</div><div class="now-text">Nothing planned yet</div>
+            <p class="said">Add the first thing below, or say it. Fyx turns it into a plan.</p></div>`;
+    }
+    const run = state.focus && state.focus.id === f.id ? state.focus : null;
+    const left = run ? (run.paused ? run.left : Math.max(0, run.endsAt - Date.now())) : 0;
+    const timer = run
+        ? `<span class="ftime" id="ftime">${mmss(left)}</span>
+           <button class="mini" data-act="${run.paused ? 'resume' : 'pause'}">${run.paused ? 'Resume' : 'Pause'}</button><button class="mini" data-act="stopfocus">Stop</button>`
+        : `<button class="btn primary small" data-act="focus" data-id="${esc(f.id)}">${ICONS.play}Focus 25 min</button>`;
+    return `<div class="now rise ${run ? (run.paused ? 'running paused' : 'running') : ''}">
+        <div class="now-label"><span class="live-dot"></span>Now${f.pinned ? ' · your pick' : ''}</div>
+        <div class="now-text">${esc(f.text)}</div>
+        ${f.dueAt ? `<div class="due" data-due="${f.dueAt}">${esc(dueLabel(f.dueAt))}</div>` : ''}
+        <div class="now-row">${timer}<span class="spacer"></span>
+          ${f.agent === 'working' ? '' : `<button class="mini" data-act="doit" data-id="${esc(f.id)}" title="Hand it to FreeAgentCoder">Do it</button>`}
+          <button class="btn ghost small" data-act="toggle" data-id="${esc(f.id)}">${ICONS.check}Done</button></div>
+        ${run ? `<div class="fbar"><i id="fbar" data-width="${(100 * (1 - left / run.total)).toFixed(1)}"></i></div>` : ''}
+    </div>`;
+}
+
+function taskRow(t, i) {
+    const agent =
+        t.agent === 'working'
+            ? '<span class="agent working"><span class="spin"></span>FreeAgentCoder is on it</span>'
+            : t.agent === 'done'
+              ? '<span class="agent done">done by FreeAgentCoder</span>'
+              : t.agent === 'stopped'
+                ? '<span class="agent stopped">stopped · see VS Code</span>'
+                : '';
+    const due = t.dueAt && !t.done ? `<span class="due" data-due="${t.dueAt}">${esc(dueLabel(t.dueAt))}</span>` : '';
+    const acts = t.done ? '' : `<button class="mini" data-act="pin" data-id="${esc(t.id)}" title="Make it the one to do now">Now</button>${t.agent === 'working' ? '' : `<button class="mini" data-act="doit" data-id="${esc(t.id)}" title="Hand it to FreeAgentCoder">Do it</button>`}`;
+    return `<div class="item todo rise ${t.done ? 'done' : ''} ${t.agent === 'working' ? 'busy' : ''}" data-delay="${140 + i * 35}" data-row="${esc(t.id)}">
+        <button class="check" data-act="toggle" data-id="${esc(t.id)}" aria-label="${t.done ? 'Mark not done' : 'Mark done'}"></button>
+        <span class="stack"><span class="text" title="${esc(t.text)}">${esc(t.text)}</span>${agent || due ? `<span class="meta">${agent}${due}</span>` : ''}</span>
+        <span class="acts">${acts}<button class="mini" data-act="remove" data-id="${esc(t.id)}" aria-label="Remove">×</button></span></div>`;
+}
+
+/** The coding side of the day, kept small: a paused task, what was finished, the projects as chips. */
+function codingBlock(d) {
+    if (!d.pickUp && !d.finished.length && !d.projects.length) {
+        return '';
+    }
+    const pick = d.pickUp
+        ? `<div class="pickup rise"><span class="stack"><span class="text" title="${esc(d.pickUp.prompt)}">${esc(d.pickUp.prompt)}</span><span class="meta">Paused in ${esc(d.pickUp.project)} · ${esc(d.pickUp.when)}</span></span>
+           <button class="btn primary small" data-act="continue">Continue</button></div>`
+        : '';
+    const yday = d.finished.length
+        ? `<div class="yday"><span class="tick">${ICONS.check}</span><span class="text" title="${esc(d.finished[0].prompt)}">${esc(d.finished[0].prompt)}</span><span class="sub">${d.finished.length > 1 ? `+${d.finished.length - 1} more` : esc(d.finished[0].project)}</span></div>`
+        : '';
+    const chips = d.projects.length
+        ? `<div class="pchips">${d.projects
+              .map((p, i) => `<button class="pchip" data-act="open" data-i="${i}" title="${esc([p.branch, p.note].filter(Boolean).join(' · ') || 'Open in VS Code')}"><span class="dot ${p.changes ? 'dirty' : ''}"></span>${esc(p.name)}${p.changes ? `<span class="badge">${p.changes}</span>` : ''}</button>`)
+              .join('')}</div>`
+        : '';
+    return `<div class="label">Coding</div>${pick}${yday}${chips}`;
 }
 
 /** Desktop: Fyx does it on this computer and offers coding work as a button. VS Code: straight to FreeAgentCoder. */
@@ -112,38 +206,18 @@ function reconnectNote(d) {
 }
 
 function todayView(d) {
-    const pick = d.pickUp
-        ? `<div class="label">Pick up where you left off</div>
-           <div class="pick rise"><div class="what">${esc(d.pickUp.prompt)}</div><div class="row-end">
-             <span class="meta">${esc(d.pickUp.project)} · ${esc(d.pickUp.when)}</span>
-             <button class="btn primary" data-act="continue">Continue</button></div></div>`
-        : '';
-    const finished = d.finished.length
-        ? `<div class="label">Done since yesterday</div><div class="list">${d.finished
-              .map((t, i) => `<div class="item rise" data-delay="${60 + i * 35}"><span class="tick">${ICONS.check}</span><span class="text" title="${esc(t.prompt)}">${esc(t.prompt)}</span><span class="sub">${esc(t.project)}</span></div>`)
-              .join('')}</div>`
-        : '';
-    const projects = d.projects.length
-        ? `<div class="label">Projects</div><div class="list">${d.projects
-              .map((p, i) => `<div class="item proj rise" data-delay="${120 + i * 35}"><span class="dot ${p.changes ? 'dirty' : ''}"></span>
-                 <span class="stack"><span class="name">${esc(p.name)}</span> <span class="sub">${esc([p.branch, p.note].filter(Boolean).join(' · '))}</span></span>
-                 <button class="mini" data-act="open" data-i="${i}">Open</button></div>`)
-              .join('')}</div>`
-        : '';
-    const todos = `<div class="label">To do ${d.counts.open ? `<span class="count">${d.counts.open} open</span>` : ''}</div>
-        <div class="list">${
-            d.todos.length
-                ? d.todos
-                      .map((t, i) => `<div class="item todo rise ${t.done ? 'done' : ''}" data-delay="${180 + i * 35}">
-                   <button class="check" data-act="toggle" data-id="${esc(t.id)}" aria-label="${t.done ? 'Mark not done' : 'Mark done'}"></button>
-                   <span class="text" title="${esc(t.text)}">${esc(t.text)}</span>${t.dueAt && !t.done ? `<span class="sub due">${esc(time(t.dueAt))}</span>` : ''}
-                   <span class="acts">${t.done ? '' : `<button class="mini" data-act="doit" data-id="${esc(t.id)}" title="Ask FreeAgentCoder to do it">Do it</button>`}<button class="mini" data-act="remove" data-id="${esc(t.id)}" aria-label="Remove">×</button></span></div>`)
-                      .join('')
-                : '<div class="empty">Nothing yet. Tell me what you want to get done today.</div>'
-        }</div>`;
-    return `${header()}<div class="eyebrow">${esc(d.date)}</div><h1 class="hello">${esc(d.greeting)}</h1><p class="summary">${esc(d.summary)}</p>${reconnectNote(d)}${pick}${finished}${projects}${todos}
-        ${askBox('Anything to add, open or ask?')}${voiceStrip()}${answerBlock()}
-        <div class="hint"><span><kbd>Enter</kbd> Fyx does it · <kbd>Ctrl+Enter</kbd> straight to VS Code</span>${state.shortcut ? `<span><kbd>${esc(state.shortcut)}</kbd></span>` : ''}</div>${toast()}`;
+    const done = d.counts.doneToday;
+    const total = d.counts.open + done;
+    const rest = d.todos.filter((t) => !d.focus || t.id !== d.focus.id);
+    const line = total ? (d.counts.open ? `${done} of ${total} done today` : `All ${total} done today. Nice work.`) : d.summary;
+    return `${header()}
+        <div class="hero"><div class="hero-text"><div class="eyebrow"><span class="live-dot"></span><span id="clock">${esc(clockText(d))}</span></div>
+          <h1 class="hello">${esc(d.greeting)}</h1><p class="summary">${esc(line)}</p></div>${total ? ring(done, total) : ''}</div>
+        ${reconnectNote(d)}${nowCard(d)}
+        ${rest.length ? `<div class="label">Today ${d.counts.open > (d.focus ? 1 : 0) ? `<span class="count">${d.counts.open - (d.focus ? 1 : 0)} more</span>` : ''}</div><div class="list">${rest.map(taskRow).join('')}</div>` : ''}
+        ${codingBlock(d)}
+        ${askBox('Add a to-do, or ask Fyx anything…')}${voiceStrip()}${answerBlock()}
+        <div class="hint"><span><kbd>Enter</kbd> Fyx does it · <kbd>Ctrl+Enter</kbd> VS Code</span></div>${toast()}${footer()}`;
 }
 
 function barView(d) {
@@ -158,7 +232,7 @@ function barView(d) {
     return `${header()}<h1>What should Fyx do?</h1><p class="summary">Open apps and folders, look things up, remember things, or send work to FreeAgentCoder. Type or speak.</p>
         ${reconnectNote(d)}${askBox('Open Spotify, remind me at 5 to call…, run packlight')}${voiceStrip()}${answerBlock()}
         <div class="chips">${chips.map((c, i) => `<button class="chip rise" data-delay="${40 + i * 30}" data-act="chip" data-i="${i}">${esc(c.label)}</button>`).join('')}</div>
-        <div class="hint"><span><kbd>Enter</kbd> to do it · <kbd>Esc</kbd> to close</span><button class="mini" data-act="today">Today's card</button></div>${toast()}`;
+        <div class="hint"><span><kbd>Enter</kbd> to do it · <kbd>Esc</kbd> to close</span><button class="mini" data-act="today">Today's card</button></div>${toast()}${footer()}`;
 }
 
 function keysBlock(s) {
@@ -231,6 +305,8 @@ async function render() {
     if (!d) {
         return;
     }
+    const box = document.getElementById('ask');
+    const typing = box ? { value: box.value, focused: document.activeElement === box } : null;
     if (state.mode === 'settings') {
         content.innerHTML = settingsView(await window.fyx.settings());
     } else if (state.mode === 'waketest') {
@@ -242,14 +318,18 @@ async function render() {
     content.querySelectorAll('[data-delay]').forEach((el) => (el.style.animationDelay = `${el.dataset.delay}ms`));
     content.querySelectorAll('[data-width]').forEach((el) => (el.style.width = `${el.dataset.width}%`));
     const ask = document.getElementById('ask');
-    if (ask && (state.mode === 'bar' || !state.auto)) {
+    if (ask && typing) {
+        ask.value = typing.value;
+    }
+    if (ask && (state.mode === 'bar' || !state.auto || typing?.focused)) {
         // Without preventScroll, focusing the box scrolls the card before the window has grown to fit it.
         ask.focus({ preventScroll: true });
     }
     requestAnimationFrame(() => {
         // The card's whole height (its content may be scrolling inside a window still too short), plus the
         // room for its shadow and border; the window grows to it, up to the screen's height.
-        window.fyx.resize(content.scrollHeight + 30);
+        window.fyx.resize(content.scrollHeight + 10);
+        content.querySelectorAll('circle.value[data-to]').forEach((c) => c.setAttribute('stroke-dashoffset', c.dataset.to));
         window.scrollTo(0, 0);
         // On a long card, a new answer is scrolled into view rather than left below the fold.
         content.querySelector('.answer, .voice')?.scrollIntoView({ block: 'nearest' });
@@ -463,6 +543,42 @@ window.fyx.onWake((event) => {
 });
 
 window.fyx.onToast((t) => say(t.text));
+// FreeAgentCoder finished something it was on: the card updates by itself.
+window.fyx.onRefresh(async () => {
+    state.data = await window.fyx.today();
+    await render();
+});
+
+// The live parts, without redrawing the card: the clock, due times, and the focus countdown.
+setInterval(() => {
+    if (!state.data) {
+        return;
+    }
+    const clock = document.getElementById('clock');
+    if (clock) {
+        clock.textContent = clockText(state.data);
+    }
+    document.querySelectorAll('[data-due]').forEach((el) => (el.textContent = dueLabel(Number(el.dataset.due))));
+    const f = state.focus;
+    if (f && !f.paused) {
+        const left = f.endsAt - Date.now();
+        if (left <= 0) {
+            const todo = state.data.todos.find((t) => t.id === f.id);
+            state.focus = null;
+            window.fyx.notify('Focus time is up', `${todo ? todo.text : 'Nice focus'}. Take five minutes, then tick it off or start another round.`);
+            void render();
+            return;
+        }
+        const clockEl = document.getElementById('ftime');
+        if (clockEl) {
+            clockEl.textContent = mmss(left);
+        }
+        const bar = document.getElementById('fbar');
+        if (bar) {
+            bar.style.width = `${(100 * (1 - left / f.total)).toFixed(1)}%`;
+        }
+    }
+}, 1000);
 
 content.addEventListener('click', async (e) => {
     const el = e.target.closest('[data-act]');
@@ -552,17 +668,49 @@ content.addEventListener('click', async (e) => {
         case 'open':
             await window.fyx.openFolder(d.projects[Number(el.dataset.i)].folder);
             return window.fyx.hide();
-        case 'toggle':
+        case 'toggle': {
+            const row = content.querySelector(`[data-row="${CSS.escape(el.dataset.id)}"]`) || el.closest('.now');
+            const wasOpen = d.counts.open;
+            row?.classList.add('ticking');
+            await new Promise((r) => setTimeout(r, 340));
+            if (state.focus?.id === el.dataset.id) {
+                state.focus = null;
+            }
             await window.fyx.toggleTodo(el.dataset.id);
+            state.data = await window.fyx.today();
+            if (wasOpen > 0 && state.data.counts.open === 0 && state.data.counts.doneToday > 0) {
+                state.toast = { text: 'Everything on today’s list is done. Nice work.' };
+            }
+            return render();
+        }
+        case 'focus':
+            state.focus = { id: el.dataset.id, endsAt: Date.now() + FOCUS_MS, total: FOCUS_MS, paused: false };
+            return render();
+        case 'pause':
+            state.focus.left = Math.max(0, state.focus.endsAt - Date.now());
+            state.focus.paused = true;
+            return render();
+        case 'resume':
+            state.focus.endsAt = Date.now() + state.focus.left;
+            state.focus.paused = false;
+            return render();
+        case 'stopfocus':
+            state.focus = null;
+            return render();
+        case 'pin':
+            await window.fyx.pinTodo(el.dataset.id);
             return refresh();
         case 'remove':
             await window.fyx.removeTodo(el.dataset.id);
             return refresh();
         case 'doit': {
-            const todo = d.todos.find((t) => t.id === el.dataset.id);
-            const sent = await window.fyx.toVsCode(todo.text);
-            state.answer = { results: [{ ok: sent.ok, text: sent.ok ? 'Sent to FreeAgentCoder in VS Code' : sent.text }] };
-            return render();
+            // The to-do stays on the card, marked as with FreeAgentCoder, and ticks itself off when the agent finishes.
+            const sent = await window.fyx.doTodo(el.dataset.id);
+            if (!sent.ok) {
+                state.answer = { results: [{ ok: false, text: sent.text }] };
+                return render();
+            }
+            return refresh();
         }
         case 'chip': {
             const chip = state.chips[Number(el.dataset.i)];

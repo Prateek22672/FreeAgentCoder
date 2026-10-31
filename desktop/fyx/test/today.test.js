@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildToday, firstName, names } = require('../lib/today');
+const { buildToday, firstName, names, settleAgentTodos } = require('../lib/today');
 const { interpret } = require('../lib/commands');
 
 const HOUR = 60 * 60 * 1000;
@@ -56,4 +56,28 @@ test('what a typed or spoken line means', () => {
     assert.deepEqual(interpret('add dark mode to the dashboard', projects), { type: 'vscode', text: 'add dark mode to the dashboard' });
     assert.deepEqual(interpret('open the settings page and fix the save button', projects), { type: 'vscode', text: 'open the settings page and fix the save button' });
     assert.deepEqual(interpret('   ', projects), { type: 'empty' });
+});
+
+test('now is the to-do the person chose, else the first one not already with FreeAgentCoder', () => {
+    const todos = [{ id: 'a', text: 'fix login', done: false, agent: 'working' }, { id: 'b', text: 'study', done: false }, { id: 'c', text: 'call', done: false }];
+    assert.equal(buildToday({ todos, now: NOW }).focus.id, 'b');
+    assert.equal(buildToday({ todos: todos.map((t) => (t.id === 'c' ? { ...t, pinned: true } : t)), now: NOW }).focus.id, 'c');
+    assert.equal(buildToday({ todos: [], now: NOW }).focus, null);
+});
+
+test("a to-do handed to FreeAgentCoder ticks itself off when the agent finishes it, or says it stopped", () => {
+    const sentAt = NOW - 10 * 60 * 1000;
+    const todos = [
+        { id: 'a', text: 'Fix the login error in packlight', done: false, agent: 'working', sentAt },
+        { id: 'b', text: 'Add dark mode', done: false, agent: 'working', sentAt },
+        { id: 'c', text: 'Write tests', done: false, agent: 'working', sentAt },
+    ];
+    const tasks = [
+        { prompt: 'fix the login error in packlight', outcome: 'completed', at: NOW - 60 * 1000 },
+        { prompt: 'Add dark mode', outcome: 'budget', at: NOW - 30 * 1000 },
+        { prompt: 'Write tests', outcome: 'completed', at: sentAt - 60 * 60 * 1000 },
+    ];
+    const { todos: next, changed } = settleAgentTodos(todos, tasks);
+    assert.deepEqual(next.map((t) => [t.id, t.done, t.agent]), [['a', true, 'done'], ['b', false, 'stopped'], ['c', false, 'working']]);
+    assert.deepEqual(changed.map((t) => t.id), ['a', 'b']);
 });

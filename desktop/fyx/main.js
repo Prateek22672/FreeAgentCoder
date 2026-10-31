@@ -14,7 +14,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { buildToday } = require('./lib/today');
+const { buildToday, settleAgentTodos } = require('./lib/today');
 const { dueAt, messages, offlinePlan, parsePlan } = require('./lib/brain');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
@@ -24,7 +24,8 @@ const DIR = path.join(os.homedir(), '.freeagentcoder');
 const FILES = { today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key') };
 const EXTENSION = 'PrateekKoratala.freeagentcoder';
 const SHORTCUT = 'Control+Alt+Space';
-const WIDTH = 404;
+/** The card is 376 wide; the window adds 4 on each side for its edge, and no room for a shadow (it showed as a frame). */
+const WIDTH = 384;
 const MARGIN = 14;
 /** Shown by itself at most this often; asked for, any time. */
 const QUIET = 30 * 60 * 1000;
@@ -128,7 +129,8 @@ const DEMO_DATA = (now) => {
         },
         todos: [
             { id: 'd1', text: 'Reply to the Marketplace reviews', done: false, at: now - 20 * h },
-            { id: 'd2', text: 'Record the 15-second Fyx demo', done: false, at: now - 3 * h },
+            { id: 'd2', text: 'Record the 15-second Fyx demo', done: false, at: now - 3 * h, dueAt: now + 25 * 60 * 1000 },
+            { id: 'd4', text: 'Fix the login error in packlight', done: false, at: now - 1 * h, agent: 'working', sentAt: now - 4 * 60 * 1000 },
             { id: 'd3', text: 'Send the invoice to the bakery', done: true, at: now - 30 * h, doneAt: now - 1 * h },
         ],
         git: [
@@ -144,6 +146,7 @@ async function today() {
     if (DEMO || SNAPSHOT) {
         return { ...buildToday({ ...DEMO_DATA(now), now }), voice: true, target: settings().target, theme: SNAP_THEME || settings().theme };
     }
+    syncAgentTodos();
     const snapshot = readJson(FILES.today, undefined);
     const todos = readJson(FILES.todos, []);
     const folders = (snapshot?.projects || []).slice(0, 3).map((p) => p.folder);
@@ -154,6 +157,45 @@ async function today() {
 
 function todos() {
     return readJson(FILES.todos, []);
+}
+
+/** To-dos FreeAgentCoder was working on, ticked off (or marked stopped) from what it says it finished. */
+function syncAgentTodos() {
+    if (DEMO || SNAPSHOT) {
+        return [];
+    }
+    const { todos: next, changed } = settleAgentTodos(todos(), readJson(FILES.today, {})?.tasks);
+    if (changed.length) {
+        saveTodos(next);
+    }
+    return changed;
+}
+
+/** FreeAgentCoder wrote what it did: settle the to-dos it was on, say so, and refresh the card if it is open. */
+let watchTimer;
+function watchExtension() {
+    try {
+        fs.watch(DIR, (_event, file) => {
+            if (file !== 'today.json') {
+                return;
+            }
+            clearTimeout(watchTimer);
+            watchTimer = setTimeout(() => {
+                for (const t of syncAgentTodos()) {
+                    if (Notification.isSupported()) {
+                        const note = new Notification({ title: t.done ? 'FreeAgentCoder finished it' : 'FreeAgentCoder stopped', body: t.text });
+                        note.on('click', () => void show('today'));
+                        note.show();
+                    }
+                }
+                if (win && win.isVisible()) {
+                    win.webContents.send('fyx:refresh');
+                }
+            }, 400);
+        });
+    } catch {
+        // Without watching, the card still catches up each time it opens.
+    }
 }
 
 function saveTodos(list) {
@@ -561,7 +603,7 @@ function markIcon() {
 
 function place(height) {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    win.setBounds({ x: area.x + area.width - WIDTH - MARGIN + 14, y: area.y + MARGIN - 14, width: WIDTH, height: Math.min(Math.max(height, 120), area.height - MARGIN) });
+    win.setBounds({ x: area.x + area.width - WIDTH - MARGIN + 4, y: area.y + MARGIN - 4, width: WIDTH, height: Math.min(Math.max(height, 120), area.height - MARGIN) });
 }
 
 function createWindow() {
@@ -658,6 +700,27 @@ function wireIpc() {
         const list = todos().map((t) => (t.id === id ? { ...t, done: !t.done, doneAt: t.done ? undefined : Date.now() } : t));
         saveTodos(list);
         return true;
+    });
+    // "Do it": the to-do goes to FreeAgentCoder and shows it is with it until the agent finishes.
+    ipcMain.handle('fyx:doTodo', async (_e, id) => {
+        if (!connected()) {
+            return { ok: false, text: RECONNECT };
+        }
+        const todo = todos().find((t) => t.id === id);
+        if (!todo) {
+            return { ok: false, text: 'That to-do is gone.' };
+        }
+        saveTodos(todos().map((t) => (t.id === id ? { ...t, agent: 'working', sentAt: Date.now() } : t)));
+        await toVsCode(todo.text);
+        return { ok: true };
+    });
+    ipcMain.handle('fyx:pinTodo', (_e, id) => (saveTodos(todos().map((t) => ({ ...t, pinned: t.id === id && !t.pinned }))), true));
+    ipcMain.on('fyx:notify', (_e, { title, body }) => {
+        if (Notification.isSupported()) {
+            const note = new Notification({ title: String(title).slice(0, 80), body: String(body).slice(0, 200) });
+            note.on('click', () => void show('today'));
+            note.show();
+        }
     });
     ipcMain.handle('fyx:removeTodo', (_e, id) => (saveTodos(todos().filter((t) => t.id !== id)), true));
     // What the person typed or said: understood by the model when there is a key, by plain rules otherwise, then done.
@@ -793,6 +856,7 @@ if (args.includes('--icon')) {
                 const demos = {
                     answer: { mode: 'bar', demo: { answer: { said: 'remind me at 5 to call the client and open spotify', reply: "Done. I'll remind you at 5 and Spotify is opening.", results: [{ ok: true, text: 'Reminder at 5:00 PM: call the client' }, { ok: true, text: 'Opened Spotify' }], smart: true } } },
                     listening: { mode: 'bar', demo: { voice: { step: 'listening', heard: true } } },
+                    focus: { mode: 'today', demo: { focus: { id: 'd1', endsAt: Date.now() + 18 * 60 * 1000 + 24000, total: 25 * 60 * 1000 } } },
                     waketest: { mode: 'waketest', demo: { wake: { step: 'listen', ready: true, level: 34, tries: [{ ok: true, confidence: 0.91, text: 'hey fix' }], since: Date.now() } } },
                     setup: { mode: 'waketest', demo: { wake: { step: 'intro', ready: true, level: 22, tries: [], since: 0 } } },
                     split: { mode: 'today', demo: { answer: { said: 'add a to do i have to learn unit3 from software testing and disaster', reply: 'Added two to-dos: Software Testing and Disaster Management, Unit 3.', results: [{ ok: true, text: 'Added to-do: Learn Unit 3 of Software Testing' }, { ok: true, text: 'Added to-do: Learn Unit 3 of Disaster Management' }, { ok: true, text: 'For FreeAgentCoder in packlight: add a login page', suggest: { text: 'add a login page' } }], smart: true } } },
@@ -822,6 +886,7 @@ if (args.includes('--icon')) {
             startWake();
         }
         loadStartApps();
+        watchExtension();
         setInterval(checkReminders, 20000);
         checkReminders();
         // Started at sign-in it counts as opening the laptop; started by hand it shows at once.
