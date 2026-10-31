@@ -28,6 +28,7 @@ import { McpService } from './mcp/service';
 import { suitsProject } from './mcp/suits';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
+import { writeToday } from './fyx/desktop';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
 import { LearnedCommands, sharedChore } from './fyx/learned';
@@ -360,6 +361,17 @@ export class Controller implements vscode.Disposable {
     async init(): Promise<void> {
         await this.keys.migrateLegacy(KEY_PROVIDERS);
         await this.keys.renameAutomatic();
+        void writeToday(this.habits.list(), Date.now()).catch(() => undefined);
+    }
+
+    /** The person's recent requests, newest first and each once, for the Fyx bar. */
+    recentPrompts(limit = 5): string[] {
+        const seen = new Set<string>();
+        return [...this.habits.list()]
+            .sort((a, b) => b.at - a.at)
+            .map((h) => h.prompt.trim())
+            .filter((p) => p && !seen.has(p.toLowerCase()) && seen.add(p.toLowerCase()))
+            .slice(0, limit);
     }
 
     attach(sink: ViewSink): void {
@@ -2235,6 +2247,7 @@ export class Controller implements vscode.Disposable {
                 chatId: this.chatId,
             });
             this.scheduleSettings();
+            void writeToday(this.habits.list(), Date.now()).catch(() => undefined);
         }
         if (fyx) {
             if (end.reason === 'completed') {

@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import { Controller } from './controller';
 import { ASK_COMMAND, FIX_COMMAND, FixProvider, fixRequest, selectionReference } from './editorActions';
+import { openFyxBar, FYX_BAR_COMMAND } from './fyx/bar';
+import { linkKey, PENDING_ASK, pendingFor, readAsk, sameFolder, type PendingAsk } from './fyx/desktop';
 import { readHandoff } from './handoff/task';
 import { noteInstall } from './updates';
 import { ChatViewProvider } from './webview/chatView';
@@ -10,6 +12,17 @@ export function activate(context: vscode.ExtensionContext): void {
     const install = noteInstall(context);
     const controller = new Controller(context);
     const view = new ChatViewProvider(context.extensionUri, controller);
+
+    // A request from Fyx on the desktop: sent like a typed one when its link carried the companion's secret,
+    // otherwise (or while a task runs) put in the box for the person to send.
+    const askFromDesktop = async (text: string, trusted: boolean): Promise<void> => {
+        if (!trusted || controller.busy) {
+            await view.show({ type: 'focusInput', prefill: text, note: trusted ? 'From Fyx. Send it when the current task finishes.' : 'From Fyx on your desktop. Check it, then send.' });
+            return;
+        }
+        await view.show({ type: 'focusInput' });
+        await controller.handle({ type: 'send', text });
+    };
 
     context.subscriptions.push(
         controller,
@@ -38,9 +51,26 @@ export function activate(context: vscode.ExtensionContext): void {
             await view.show({ type: 'focusInput' });
             await controller.handle({ type: 'testProject' });
         }),
-        // vscode://PrateekKoratala.freeagentcoder/task?p=… from Project Brain.
+        // vscode://PrateekKoratala.freeagentcoder/task?p=… from Project Brain, /ask?q=… from Fyx on the desktop.
         vscode.window.registerUriHandler({
             handleUri: async (uri) => {
+                const ask = readAsk(uri.path, uri.query, await linkKey());
+                if (ask) {
+                    if (!ask.ok) {
+                        void vscode.window.showErrorMessage(`FreeAgentCoder: ${ask.error}`);
+                        return;
+                    }
+                    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+                    // For another project: open it in its own window, which takes the request when it starts.
+                    if (ask.folder && !(root && sameFolder(ask.folder, root))) {
+                        const pending: PendingAsk = { text: ask.text, folder: ask.folder, trusted: ask.trusted, at: Date.now() };
+                        await context.globalState.update(PENDING_ASK, pending);
+                        await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(ask.folder), { forceNewWindow: true });
+                        return;
+                    }
+                    await askFromDesktop(ask.text, ask.trusted);
+                    return;
+                }
                 const result = readHandoff(uri.path, uri.query, vscode.workspace.workspaceFolders?.[0]?.name);
                 if (!result.ok) {
                     void vscode.window.showErrorMessage(`FreeAgentCoder: ${result.error}`);
@@ -65,6 +95,16 @@ export function activate(context: vscode.ExtensionContext): void {
             await controller.handle({ type: 'send', text });
         }),
         vscode.commands.registerCommand(ASK_COMMAND, () => view.show({ type: 'focusInput', prefill: selectionReference() })),
+        vscode.commands.registerCommand(FYX_BAR_COMMAND, () =>
+            openFyxBar(async (text) => {
+                if (controller.busy) {
+                    await view.show({ type: 'focusInput', prefill: text, note: 'Send it when the current task finishes.' });
+                    return;
+                }
+                await view.show({ type: 'focusInput' });
+                await controller.handle({ type: 'send', text });
+            }, controller.recentPrompts()),
+        ),
         vscode.commands.registerCommand('freeagentcoder.getStarted', () =>
             vscode.commands.executeCommand('workbench.action.openWalkthrough', `${context.extension.id}#getStarted`, false),
         ),
@@ -73,6 +113,14 @@ export function activate(context: vscode.ExtensionContext): void {
     controller
         .init()
         .catch((error) => console.error('FreeAgentCoder: could not migrate saved keys', error))
+        // This window was opened by Fyx for one of its requests: take it.
+        .then(async () => {
+            const pending = pendingFor(context.globalState.get<PendingAsk>(PENDING_ASK), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, Date.now());
+            if (pending) {
+                await context.globalState.update(PENDING_ASK, undefined);
+                await askFromDesktop(pending.text, pending.trusted);
+            }
+        })
         // Only when the release check opened this window for one of its scenarios.
         .finally(() => void controller.runReleaseCheck().catch((error) => console.error('FreeAgentCoder: the release check failed', error)));
 

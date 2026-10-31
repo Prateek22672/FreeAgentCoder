@@ -1,0 +1,127 @@
+import { timingSafeEqual } from 'node:crypto';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import type { Habit } from '../welcome/suggest';
+
+/**
+ * Fyx on the desktop: the companion app (desktop/fyx) shows what FreeAgentCoder worked on when the laptop opens,
+ * read from a small file in the person's home folder, and hands requests back through a vscode:// link. The file is
+ * written only once the companion has made its secret there, so without the app nothing is written anywhere.
+ */
+export const COMPANION_DIR = path.join(os.homedir(), '.freeagentcoder');
+const TODAY_FILE = 'today.json';
+const TASKS = 20;
+const PROJECTS = 5;
+
+export interface TodayTask {
+    prompt: string;
+    kind: string;
+    outcome: Habit['outcome'];
+    at: number;
+    project: string;
+    folder: string;
+    chatId?: string;
+}
+
+export interface TodaySnapshot {
+    version: 1;
+    updatedAt: number;
+    /** Newest first. */
+    tasks: TodayTask[];
+    /** Folders worked in, most recent first. */
+    projects: { name: string; folder: string; lastAt: number }[];
+}
+
+export function todaySnapshot(habits: Habit[], now: number): TodaySnapshot {
+    const withFolder = habits.filter((h) => typeof h.workspace === 'string' && h.workspace).sort((a, b) => b.at - a.at);
+    const tasks = withFolder.slice(0, TASKS).map((h) => ({
+        prompt: h.prompt,
+        kind: h.kind,
+        outcome: h.outcome,
+        at: h.at,
+        project: path.basename(h.workspace!),
+        folder: h.workspace!,
+        ...(h.chatId ? { chatId: h.chatId } : {}),
+    }));
+    const projects = new Map<string, { name: string; folder: string; lastAt: number }>();
+    for (const h of withFolder) {
+        if (!projects.has(h.workspace!)) {
+            projects.set(h.workspace!, { name: path.basename(h.workspace!), folder: h.workspace!, lastAt: h.at });
+        }
+    }
+    return { version: 1, updatedAt: now, tasks, projects: [...projects.values()].slice(0, PROJECTS) };
+}
+
+/**
+ * Writes the snapshot for the companion; false when it is not installed. Its secret is the sign, not the folder:
+ * other FreeAgentCoder tools (the release check) use ~/.freeagentcoder too.
+ */
+export async function writeToday(habits: Habit[], now: number, dir = COMPANION_DIR): Promise<boolean> {
+    const there = await stat(path.join(dir, 'link.key')).then((s) => s.isFile(), () => false);
+    if (!there) {
+        return false;
+    }
+    const file = path.join(dir, TODAY_FILE);
+    const temp = `${file}.${process.pid}.tmp`;
+    await mkdir(dir, { recursive: true });
+    await writeFile(temp, JSON.stringify(todaySnapshot(habits, now), null, 2));
+    // Replaced in one step, so the companion never reads half a file.
+    await rename(temp, file);
+    return true;
+}
+
+export type AskLink = { ok: true; text: string; folder?: string; trusted: boolean } | { ok: false; error: string };
+
+/** The secret the companion made on first run: only a link carrying it may send a request by itself. */
+export async function linkKey(dir = COMPANION_DIR): Promise<string | undefined> {
+    const key = (await readFile(path.join(dir, 'link.key'), 'utf8').catch(() => '')).trim();
+    return key.length >= 32 ? key : undefined;
+}
+
+function sameSecret(a: string, b: string): boolean {
+    const x = Buffer.from(a);
+    const y = Buffer.from(b);
+    return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/**
+ * vscode://PrateekKoratala.freeagentcoder/ask?q=…&folder=…&k=… from the companion. Any page on the web can open such
+ * a link, so without the companion's secret the request is only put in the chat's box for the person to send; with
+ * it, it is sent like a typed request (the permission mode still decides what needs an OK). Undefined when the link
+ * is not this one.
+ */
+export function readAsk(linkPath: string, query: string, key?: string): AskLink | undefined {
+    if (linkPath !== '/ask') {
+        return undefined;
+    }
+    const params = new URLSearchParams(query);
+    const text = (params.get('q') ?? '').trim();
+    if (!text) {
+        return { ok: false, error: 'The request from Fyx was empty.' };
+    }
+    const folder = params.get('folder')?.trim() || undefined;
+    const given = params.get('k') ?? '';
+    return { ok: true, text: text.slice(0, 4000), ...(folder ? { folder } : {}), trusted: !!key && !!given && sameSecret(given, key) };
+}
+
+/** Two spellings of one folder: Windows paths ignore case and slash direction. */
+export function sameFolder(a: string, b: string): boolean {
+    const norm = (p: string) => path.resolve(p).replace(/[\\/]+$/, '');
+    return process.platform === 'win32' ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b);
+}
+
+/** A request for another folder waits here while that folder opens in a new window, which then takes it. */
+export interface PendingAsk {
+    text: string;
+    folder: string;
+    trusted: boolean;
+    at: number;
+}
+
+export const PENDING_ASK = 'freeagentcoder.pendingAsk';
+
+/** The waiting request this window should take: for its folder, and from the last two minutes. */
+export function pendingFor(pending: PendingAsk | undefined, root: string | undefined, now: number): PendingAsk | undefined {
+    return pending && root && sameFolder(pending.folder, root) && now - pending.at < 2 * 60 * 1000 ? pending : undefined;
+}

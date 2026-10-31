@@ -68,7 +68,18 @@
   ],
   "main": "./dist/extension.js",
   "contributes": {
+    "keybindings": [
+      {
+        "command": "freeagentcoder.fyxBar",
+        "key": "ctrl+alt+space"
+      }
+    ],
     "commands": [
+      {
+        "command": "freeagentcoder.fyxBar",
+        "title": "Fyx: tell it what to do",
+        "category": "FreeAgentCoder"
+      },
       {
         "command": "freeagentcoder.connectMcp",
         "title": "Connect an MCP server",
