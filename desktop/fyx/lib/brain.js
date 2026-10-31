@@ -1,0 +1,201 @@
+'use strict';
+
+/**
+ * Understanding what the person said or typed, and turning it into a few safe actions. A model reads the request
+ * (with the person's own free Groq key) and answers with a plan in JSON; the plan is checked here against a fixed
+ * list of actions before anything happens, so the model can open an app or add a to-do, never run a command.
+ * Without a key, or when the model cannot be reached, the plain rules in commands.js do the same for the clear cases.
+ */
+
+const { interpret } = require('./commands');
+
+const ACTIONS = new Set(['open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project']);
+const PLACES = new Set(['downloads', 'documents', 'desktop', 'pictures', 'music', 'videos', 'home']);
+const MAX_ACTIONS = 3;
+
+const SYSTEM = `You are Fyx, the desktop assistant of FreeAgentCoder, for a developer on Windows. You turn what the person typed or said into a short reply and a few actions. Speech-to-text makes mistakes: read the request for what was meant.
+
+Answer with JSON only, exactly: {"reply": "...", "actions": [ ... ]}
+
+Actions you may use (at most 3, in order):
+- {"type":"open_app","name":"<app>"}: open an installed app by its usual name (File Explorer, Chrome, Spotify, Settings, Calculator, VS Code...).
+- {"type":"open_folder","place":"<place>"}: a folder; place is downloads, documents, desktop, pictures, music, videos or home. Or {"type":"open_folder","project":"<project>"} to see a project's files.
+- {"type":"open_url","url":"https://..."}: a website the person named.
+- {"type":"web_search","query":"..."}: look something up on the web.
+- {"type":"add_todo","text":"..."}: only when the person wants to remember or plan something to do.
+- {"type":"remind","text":"...","minutes":30} or {"type":"remind","text":"...","time":"17:00"}: a reminder at a time (24-hour time).
+- {"type":"complete_todo","text":"..."}: the person says they finished one of their to-dos.
+- {"type":"vscode_task","text":"...","project":"<project or empty>"}: coding work for FreeAgentCoder in VS Code (build, fix, add a feature, explain or test code, git, zip). Write the request clearly for the coding agent.
+- {"type":"run_project","project":"<project>"}: start a project's app.
+- {"type":"open_project","project":"<project>"}: open a project in VS Code.
+
+Rules:
+- Take only the actions the request asks for. Never add one it did not ask for.
+- "I have to", "I need to", "I should", "don't let me forget", or a plan for later: add a to-do (a reminder instead when a time is given).
+- A greeting, thanks, small talk, or a question you can answer yourself (the time, the date, a quick fact, what you can do) gets a reply and no actions.
+- Never make a to-do out of a greeting, a question or a command.
+- Use only the projects listed; if the person names another, ask in the reply.
+- If the request is unclear, ask one short question in the reply and take no action.
+- The reply is one short, friendly sentence: what you did, or the answer. Use the person's language.`;
+
+/** The request with what Fyx knows about this moment: the time, the projects and the open to-dos. */
+function messages(text, ctx) {
+    const now = new Date(ctx.now);
+    const lines = [
+        `Now: ${now.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' })}`,
+        `Projects: ${ctx.projects.length ? ctx.projects.map((p) => p.name).join(', ') : 'none yet'}`,
+        `Open to-dos: ${ctx.todos.length ? ctx.todos.slice(0, 8).map((t) => `"${t.text}"`).join(', ') : 'none'}`,
+        `The person ${ctx.spoken ? 'said' : 'typed'}: ${JSON.stringify(text)}`,
+    ];
+    return [
+        { role: 'system', content: SYSTEM },
+        { role: 'user', content: lines.join('\n') },
+    ];
+}
+
+function str(value, max = 300) {
+    return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+/** A project the plan names, held to the ones that exist. */
+function projectOf(name, projects) {
+    const wanted = str(name).toLowerCase().replace(/[\s_-]+/g, '');
+    if (!wanted) {
+        return undefined;
+    }
+    const key = (p) => p.name.toLowerCase().replace(/[\s_-]+/g, '');
+    return projects.find((p) => key(p) === wanted) || projects.find((p) => key(p).includes(wanted) || wanted.includes(key(p)));
+}
+
+/**
+ * The model's answer, checked: only known actions, each with what it needs, projects that exist, web addresses only.
+ * Undefined when the answer is not a plan at all.
+ */
+function parsePlan(raw, projects = []) {
+    const text = String(raw || '');
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start < 0 || end <= start) {
+        return undefined;
+    }
+    let plan;
+    try {
+        plan = JSON.parse(text.slice(start, end + 1));
+    } catch {
+        return undefined;
+    }
+    const actions = [];
+    for (const a of Array.isArray(plan.actions) ? plan.actions : []) {
+        if (!a || !ACTIONS.has(a.type) || actions.length >= MAX_ACTIONS) {
+            continue;
+        }
+        const project = projectOf(a.project, projects);
+        switch (a.type) {
+            case 'open_app':
+                if (str(a.name, 80)) {
+                    actions.push({ type: 'open_app', name: str(a.name, 80) });
+                }
+                break;
+            case 'open_folder':
+                if (project) {
+                    actions.push({ type: 'open_folder', project });
+                } else if (PLACES.has(str(a.place).toLowerCase())) {
+                    actions.push({ type: 'open_folder', place: str(a.place).toLowerCase() });
+                }
+                break;
+            case 'open_url': {
+                const url = str(a.url, 500);
+                if (/^https?:\/\/[^\s]+$/i.test(url)) {
+                    actions.push({ type: 'open_url', url });
+                }
+                break;
+            }
+            case 'web_search':
+                if (str(a.query)) {
+                    actions.push({ type: 'web_search', query: str(a.query) });
+                }
+                break;
+            case 'add_todo':
+            case 'complete_todo':
+                if (str(a.text)) {
+                    actions.push({ type: a.type, text: str(a.text) });
+                }
+                break;
+            case 'remind': {
+                const minutes = Number(a.minutes);
+                const time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(str(a.time, 5));
+                if (str(a.text) && ((minutes >= 1 && minutes <= 7 * 24 * 60) || time)) {
+                    actions.push({ type: 'remind', text: str(a.text), ...(time ? { time: time[0] } : { minutes: Math.round(minutes) }) });
+                }
+                break;
+            }
+            case 'vscode_task':
+                if (str(a.text, 2000)) {
+                    actions.push({ type: 'vscode_task', text: str(a.text, 2000), ...(project ? { project } : {}) });
+                }
+                break;
+            case 'run_project':
+            case 'open_project':
+                if (project) {
+                    actions.push({ type: a.type, project });
+                }
+                break;
+        }
+    }
+    return { reply: str(plan.reply, 400), actions };
+}
+
+const GREETING = /^(?:hi+|hey+|hello+|hiya|yo|good (?:morning|afternoon|evening)|namaste|thanks?|thank you|ok(?:ay)?|cool)\b[\s!.,]*(?:fyx|there)?[\s!.]*$/i;
+const OPEN_APP = /^(?:open|launch|start|show me)\s+(?:the\s+|my\s+)?(.+?)$/i;
+const PLACE = /^(?:open|show)\s+(?:my\s+|the\s+)?(downloads|documents|desktop|pictures|music|videos)(?:\s+folder)?$/i;
+
+/**
+ * The clear cases without a model: a greeting, opening an app or a place, the commands commands.js knows.
+ * fallback: what an unclear line becomes, a to-do on the card or work for FreeAgentCoder in the bar.
+ */
+function offlinePlan(text, ctx) {
+    const line = String(text || '').trim().replace(/[.!?]+$/, '').trim();
+    if (!line) {
+        return { reply: '', actions: [] };
+    }
+    if (GREETING.test(line)) {
+        return { reply: 'Hi! Tell me what to open, look up, remember or build.', actions: [] };
+    }
+    const place = PLACE.exec(line);
+    if (place) {
+        return { reply: `Opening your ${place[1].toLowerCase()}.`, actions: [{ type: 'open_folder', place: place[1].toLowerCase() }] };
+    }
+    const known = interpret(line, ctx.projects);
+    switch (known.type) {
+        case 'todo':
+            return { reply: 'Added to your to-dos.', actions: [{ type: 'add_todo', text: known.text }] };
+        case 'search':
+            return { reply: 'Searching the web.', actions: [{ type: 'web_search', query: known.query }] };
+        case 'open':
+            return { reply: `Opening ${known.project.name}.`, actions: [{ type: 'open_project', project: known.project }] };
+    }
+    if (known.type === 'vscode' && known.folder) {
+        const project = ctx.projects.find((p) => p.folder === known.folder);
+        return { reply: `Starting ${project?.name || 'it'}.`, actions: [{ type: 'run_project', project }] };
+    }
+    const app = OPEN_APP.exec(line);
+    if (app) {
+        return { reply: `Opening ${app[1]}.`, actions: [{ type: 'open_app', name: app[1] }] };
+    }
+    return ctx.fallback === 'todo'
+        ? { reply: 'Added to your to-dos. With a Groq key in Settings, I understand much more.', actions: [{ type: 'add_todo', text: line }] }
+        : { reply: 'Sent to FreeAgentCoder.', actions: [{ type: 'vscode_task', text: line }] };
+}
+
+/** When a reminder is due: in N minutes, or at the next time of day given. */
+function dueAt(action, now) {
+    if (action.minutes) {
+        return now + action.minutes * 60 * 1000;
+    }
+    const [h, m] = action.time.split(':').map(Number);
+    const at = new Date(now);
+    at.setHours(h, m, 0, 0);
+    return at.getTime() <= now ? at.getTime() + 24 * 60 * 60 * 1000 : at.getTime();
+}
+
+module.exports = { SYSTEM, messages, parsePlan, offlinePlan, dueAt, projectOf };

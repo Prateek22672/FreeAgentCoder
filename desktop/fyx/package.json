@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node scripts/run.js",
     "demo": "node scripts/run.js --demo",
-    "test": "node --test test/today.test.js"
+    "test": "node --test test/today.test.js test/brain.test.js"
   },
   "devDependencies": {
     "electron": "^45.2.1"

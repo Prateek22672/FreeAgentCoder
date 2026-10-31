@@ -8,14 +8,15 @@
  * extension know; everything else stays on this computer.
  */
 
-const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, shell } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { buildToday } = require('./lib/today');
-const { interpret } = require('./lib/commands');
+const { dueAt, messages, offlinePlan, parsePlan } = require('./lib/brain');
+const { findApp } = require('./lib/apps');
 
 const DIR = path.join(os.homedir(), '.freeagentcoder');
 const FILES = { today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key') };
@@ -34,6 +35,8 @@ const SNAPSHOT = args.includes('--snapshot') ? args[args.indexOf('--snapshot') +
 const SNAP_MODE = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : 'today';
 /** --voice-test <audio file>: transcribes it with the saved key and prints the text, to check voice end to end. */
 const VOICE_TEST = args.includes('--voice-test') ? args[args.indexOf('--voice-test') + 1] : '';
+/** --brain-test "<request>": prints the plan Fyx would make for it, and does nothing. */
+const BRAIN_TEST = args.includes('--brain-test') ? args[args.indexOf('--brain-test') + 1] : '';
 
 let win;
 let tray;
@@ -43,6 +46,10 @@ let shortcutOk = false;
 let wake;
 let wakeState = 'off';
 let lastWake = 0;
+/** While the person checks "Hey Fyx" in Settings, what it hears goes to the card instead of opening the bar. */
+let wakeTesting = false;
+/** The Start menu's apps, for opening one by name; read once in the background. */
+let startApps = [];
 
 function readJson(file, fallback) {
     try {
@@ -60,7 +67,7 @@ function writeJson(file, value) {
 }
 
 function settings() {
-    return { showOnOpen: true, startAtLogin: true, wakeWord: false, lastShownAt: 0, ...readJson(FILES.settings, {}) };
+    return { showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, lastShownAt: 0, ...readJson(FILES.settings, {}) };
 }
 
 function saveSettings(patch) {
@@ -178,6 +185,8 @@ async function transcribe(bytes, type = 'audio/webm', name = 'speech.webm') {
         form.append('file', new Blob([Buffer.from(bytes)], { type }), name);
         form.append('model', 'whisper-large-v3-turbo');
         form.append('response_format', 'json');
+        // Names it would otherwise spell its own way ("fix", "free agent coder", "pack light").
+        form.append('prompt', ['Fyx', 'FreeAgentCoder', 'VS Code', ...projectsList().map((p) => p.name)].join(', '));
         const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(20000) });
         if (!res.ok) {
             const detail = (await res.text().catch(() => '')).slice(0, 200);
@@ -190,26 +199,39 @@ async function transcribe(bytes, type = 'audio/webm', name = 'speech.webm') {
     }
 }
 
+const tell = (event) => win && !win.isDestroyed() && win.webContents.send('fyx:wake', event);
+
 function startWake() {
     if (wake || process.platform !== 'win32') {
         return;
     }
     wakeState = 'starting';
     const script = path.join(__dirname, 'scripts', 'wake.ps1');
-    wake = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], { windowsHide: true });
+    const threshold = String(settings().wakeThreshold || 0.6);
+    wake = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-MinConfidence', threshold], { windowsHide: true });
     let buffered = '';
     wake.stdout.on('data', (chunk) => {
         buffered += chunk.toString();
         const lines = buffered.split(/\r?\n/);
         buffered = lines.pop();
         for (const line of lines) {
-            if (line.startsWith('READY')) {
+            const [word, ...rest] = line.trim().split(' ');
+            if (word === 'READY') {
                 wakeState = 'listening';
-            } else if (line.startsWith('ERROR')) {
-                wakeState = line.slice(6).trim() || 'error';
-            } else if (line.startsWith('WAKE') && Date.now() - lastWake > 4000) {
-                lastWake = Date.now();
-                void show('bar', false, true);
+                tell({ type: 'ready' });
+            } else if (word === 'ERROR') {
+                wakeState = rest.join(' ') || 'error';
+                tell({ type: 'error', text: wakeState });
+            } else if (word === 'LEVEL') {
+                tell({ type: 'level', level: Number(rest[0]) || 0 });
+            } else if (word === 'WAKE' || word === 'MISS') {
+                const confidence = Number(rest[0]) || 0;
+                if (wakeTesting) {
+                    tell({ type: word === 'WAKE' ? 'heard' : 'miss', confidence, text: rest.slice(1).join(' ') });
+                } else if (word === 'WAKE' && Date.now() - lastWake > 4000) {
+                    lastWake = Date.now();
+                    void show('bar', false, true);
+                }
             }
         }
     });
@@ -227,6 +249,192 @@ function stopWake() {
         wake.kill();
         wake = undefined;
     }
+}
+
+function loadStartApps() {
+    if (process.platform !== 'win32') {
+        return;
+    }
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress'], { timeout: 30000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
+        if (error) {
+            return;
+        }
+        try {
+            const list = JSON.parse(stdout);
+            startApps = Array.isArray(list) ? list : [list];
+        } catch {
+            // Keep the apps Fyx knows by itself.
+        }
+    });
+}
+
+/** Projects FreeAgentCoder worked in (from the extension's snapshot), for the model and for "run packlight". */
+function projectsList() {
+    if (DEMO || SNAPSHOT) {
+        return DEMO_DATA(Date.now()).snapshot.projects;
+    }
+    return (readJson(FILES.today, {})?.projects || []).filter((p) => p && p.name && p.folder).map((p) => ({ name: p.name, folder: p.folder }));
+}
+
+/** The extension has started since this app made its secret: links to it will be understood. */
+function connected() {
+    return DEMO || SNAPSHOT || fs.existsSync(FILES.today);
+}
+
+async function launch(name) {
+    const target = findApp(name, startApps);
+    if (!target) {
+        return { ok: false, text: `I couldn't find an app called ${name} on this computer.` };
+    }
+    if (target.kind === 'uri') {
+        await shell.openExternal(target.value);
+    } else if (target.kind === 'appid') {
+        spawn('explorer.exe', [`shell:AppsFolder\\${target.value}`], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+        const child = spawn(target.value, [], { detached: true, stdio: 'ignore' });
+        child.on('error', () => target.fallback && spawn(target.fallback, [], { detached: true, stdio: 'ignore' }).unref());
+        child.unref();
+    }
+    return { ok: true, text: `Opened ${target.label}`, external: true };
+}
+
+/** The open to-do a sentence means: the one sharing most of its words. */
+function bestTodo(text) {
+    const words = (s) => new Set(String(s).toLowerCase().match(/[a-z0-9]{3,}/g) || []);
+    const said = words(text);
+    let best;
+    let score = 0;
+    for (const todo of todos().filter((t) => !t.done)) {
+        const own = words(todo.text);
+        const shared = [...own].filter((w) => said.has(w)).length / Math.max(own.size, 1);
+        if (shared > score) {
+            best = todo;
+            score = shared;
+        }
+    }
+    return score >= 0.4 ? best : undefined;
+}
+
+const RECONNECT = 'VS Code is not connected yet: in VS Code press Ctrl+Shift+P, run "Developer: Reload Window" once, then try again.';
+
+/** Does a checked plan, one action after another, and says how each went. */
+async function execute(plan) {
+    const results = [];
+    let refresh = false;
+    for (const a of plan.actions) {
+        try {
+            switch (a.type) {
+                case 'open_app':
+                    results.push(await launch(a.name));
+                    break;
+                case 'open_folder': {
+                    const where = a.project ? a.project.folder : app.getPath(a.place);
+                    const problem = await shell.openPath(where);
+                    results.push(problem ? { ok: false, text: `I couldn't open ${a.project ? a.project.name : `your ${a.place}`}: ${problem}` } : { ok: true, text: a.project ? `Opened ${a.project.name}'s files` : `Opened your ${a.place}`, external: true });
+                    break;
+                }
+                case 'open_url':
+                    await shell.openExternal(a.url);
+                    results.push({ ok: true, text: `Opened ${new URL(a.url).hostname}`, external: true });
+                    break;
+                case 'web_search':
+                    await shell.openExternal(`https://www.google.com/search?q=${encodeURIComponent(a.query)}`);
+                    results.push({ ok: true, text: `Searched the web for "${a.query}"`, external: true });
+                    break;
+                case 'add_todo':
+                    saveTodos([...todos(), { id: crypto.randomUUID(), text: a.text, done: false, at: Date.now() }]);
+                    results.push({ ok: true, text: `Added to-do: ${a.text}` });
+                    refresh = true;
+                    break;
+                case 'remind': {
+                    const at = dueAt(a, Date.now());
+                    saveTodos([...todos(), { id: crypto.randomUUID(), text: a.text, done: false, at: Date.now(), dueAt: at }]);
+                    const day = new Date(at).toDateString() === new Date().toDateString() ? '' : ' tomorrow';
+                    results.push({ ok: true, text: `Reminder at ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${day}: ${a.text}` });
+                    refresh = true;
+                    break;
+                }
+                case 'complete_todo': {
+                    const todo = bestTodo(a.text);
+                    if (todo) {
+                        saveTodos(todos().map((t) => (t.id === todo.id ? { ...t, done: true, doneAt: Date.now() } : t)));
+                        results.push({ ok: true, text: `Ticked off: ${todo.text}` });
+                        refresh = true;
+                    } else {
+                        results.push({ ok: false, text: "I couldn't find that one in your to-dos." });
+                    }
+                    break;
+                }
+                case 'open_project':
+                    await openFolder(a.project.folder);
+                    results.push({ ok: true, text: `Opened ${a.project.name} in VS Code`, external: true });
+                    break;
+                case 'run_project':
+                case 'vscode_task':
+                    if (!connected()) {
+                        results.push({ ok: false, text: RECONNECT });
+                        break;
+                    }
+                    await toVsCode(a.type === 'run_project' ? 'Run it' : a.text, a.project?.folder);
+                    results.push({ ok: true, text: a.type === 'run_project' ? `Starting ${a.project.name} in VS Code` : `Sent to FreeAgentCoder${a.project ? ` in ${a.project.name}` : ''}`, external: true });
+                    break;
+            }
+        } catch (error) {
+            results.push({ ok: false, text: `That didn't work: ${error.message}` });
+        }
+    }
+    return { results, refresh };
+}
+
+/** A plan from the model, with the person's own free Groq key; undefined without a key or an answer. */
+async function smartPlan(text, ctx) {
+    const key = groqKey();
+    if (!key) {
+        return undefined;
+    }
+    for (const model of ['openai/gpt-oss-20b', 'openai/gpt-oss-120b']) {
+        try {
+            const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model, messages: messages(text, ctx), temperature: 0.2, max_completion_tokens: 700, reasoning_effort: 'low', response_format: { type: 'json_object' } }),
+                signal: AbortSignal.timeout(15000),
+            });
+            if (!res.ok) {
+                continue;
+            }
+            const body = await res.json();
+            const plan = parsePlan(body.choices?.[0]?.message?.content, ctx.projects);
+            if (plan) {
+                return plan;
+            }
+        } catch {
+            // The next model, then the plain rules.
+        }
+    }
+    return undefined;
+}
+
+function context(opts = {}) {
+    return { now: Date.now(), projects: projectsList(), todos: todos().filter((t) => !t.done), spoken: !!opts.spoken, fallback: opts.fallback === 'todo' ? 'todo' : 'vscode' };
+}
+
+/** Reminders that are due: a notification, and the card with the reminder on it. */
+function checkReminders() {
+    const now = Date.now();
+    const due = todos().filter((t) => t.dueAt && !t.done && !t.reminded && t.dueAt <= now);
+    if (!due.length) {
+        return;
+    }
+    saveTodos(todos().map((t) => (due.some((d) => d.id === t.id) ? { ...t, reminded: true } : t)));
+    for (const t of due) {
+        if (Notification.isSupported()) {
+            const note = new Notification({ title: 'Fyx reminder', body: t.text });
+            note.on('click', () => void show('today'));
+            note.show();
+        }
+    }
+    void show('today', false).then(() => win.webContents.send('fyx:toast', { text: `Reminder: ${due.map((t) => t.text).join(' · ')}` }));
 }
 
 /** Hands a request to FreeAgentCoder in VS Code; with a folder, VS Code opens that project for it. */
@@ -369,35 +577,47 @@ function wireIpc() {
         return true;
     });
     ipcMain.handle('fyx:removeTodo', (_e, id) => (saveTodos(todos().filter((t) => t.id !== id)), true));
-    // fallback 'todo': on the card, a line that is not a command is a to-do; in the bar, it is work for FreeAgentCoder.
-    ipcMain.handle('fyx:command', async (_e, text, fallback) => {
-        const data = await today();
-        let action = interpret(text, data.projects);
-        if (fallback === 'todo' && action.type === 'vscode' && !action.folder) {
-            action = { type: 'todo', text: String(text).trim().replace(/[.!?]+$/, '') };
+    // What the person typed or said: understood by the model when there is a key, by plain rules otherwise, then done.
+    ipcMain.handle('fyx:ask', async (_e, text, opts = {}) => {
+        const line = String(text || '').trim().slice(0, 1000);
+        if (!line) {
+            return { reply: '', results: [] };
         }
-        switch (action.type) {
-            case 'todo': {
-                const list = todos();
-                saveTodos([...list, { id: crypto.randomUUID(), text: action.text, done: false, at: Date.now() }]);
-                return { done: `Added to your to-dos: ${action.text}`, refresh: true };
-            }
-            case 'open':
-                await openFolder(action.project.folder);
-                return { done: `Opening ${action.project.name} in VS Code`, close: true };
-            case 'search':
-                await shell.openExternal(`https://www.google.com/search?q=${encodeURIComponent(action.query)}`);
-                return { done: `Searching the web for ${action.query}`, close: true };
-            case 'vscode':
-                await toVsCode(action.text, action.folder);
-                return { done: action.folder ? 'Sent to FreeAgentCoder in that project' : 'Sent to FreeAgentCoder in VS Code', close: true };
-            default:
-                return { done: '' };
-        }
+        const ctx = context(opts);
+        const smart = await smartPlan(line, ctx);
+        const plan = smart || offlinePlan(line, ctx);
+        const done = await execute(plan);
+        return { reply: plan.reply, results: done.results, refresh: done.refresh, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external), smart: !!smart };
     });
-    ipcMain.handle('fyx:toVsCode', async (_e, { text, folder }) => (await toVsCode(String(text), folder ? String(folder) : undefined), true));
+    ipcMain.handle('fyx:wakeTest', (_e, on) => {
+        wakeTesting = !!on;
+        if (on) {
+            startWake();
+        }
+        return { wakeState };
+    });
+    // The person's own "Hey Fyx" confidences from the check: the bar it must clear is set just under them.
+    ipcMain.handle('fyx:wakeCalibrate', (_e, confidences) => {
+        const heard = (Array.isArray(confidences) ? confidences : []).map(Number).filter((c) => c > 0 && c <= 1);
+        if (!heard.length) {
+            return { threshold: settings().wakeThreshold };
+        }
+        const threshold = Number(Math.max(0.3, Math.min(0.85, Math.min(...heard) * 0.85)).toFixed(2));
+        saveSettings({ wakeThreshold: threshold, wakeWord: true });
+        wakeTesting = false;
+        stopWake();
+        startWake();
+        return { threshold };
+    });
+    ipcMain.handle('fyx:toVsCode', async (_e, { text, folder }) => {
+        if (!connected()) {
+            return { ok: false, text: RECONNECT };
+        }
+        await toVsCode(String(text), folder ? String(folder) : undefined);
+        return { ok: true };
+    });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeState, windows: process.platform === 'win32', voice: !!groqKey(), canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: !!groqKey(), canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -432,8 +652,15 @@ function wireIpc() {
     });
 }
 
-// A snapshot or a voice test runs beside the real app without waking it.
-if (VOICE_TEST) {
+// A snapshot, a voice test or a brain test runs beside the real app without waking it.
+if (BRAIN_TEST) {
+    app.whenReady().then(async () => {
+        const ctx = context({ spoken: true, fallback: 'todo' });
+        const smart = await smartPlan(BRAIN_TEST, ctx);
+        console.log(JSON.stringify({ smart: !!smart, plan: smart || offlinePlan(BRAIN_TEST, ctx) }, (k, v) => (k === 'folder' ? undefined : v)));
+        app.quit();
+    });
+} else if (VOICE_TEST) {
     app.whenReady().then(async () => {
         const ext = path.extname(VOICE_TEST).slice(1).toLowerCase() || 'webm';
         const result = await transcribe(fs.readFileSync(VOICE_TEST), `audio/${ext === 'mp3' ? 'mpeg' : ext}`, `speech.${ext}`);
@@ -446,7 +673,8 @@ if (VOICE_TEST) {
     app.on('second-instance', () => show('today'));
     app.whenReady().then(async () => {
         if (process.platform === 'win32') {
-            app.setAppUserModelId('com.codeloft.fyx');
+            // Windows shows notifications only for a known app: the installed one's id, or Electron itself while unpackaged.
+            app.setAppUserModelId(app.isPackaged ? 'com.codeloft.fyx' : process.execPath);
         }
         session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'media'));
         createWindow();
@@ -454,7 +682,13 @@ if (VOICE_TEST) {
         if (SNAPSHOT) {
             win.webContents.once('did-finish-load', async () => {
                 place(560);
-                win.webContents.send('fyx:open', { mode: SNAP_MODE, auto: false, data: await today(), shortcut: 'Ctrl+Alt+Space' });
+                const demos = {
+                    answer: { mode: 'bar', demo: { answer: { said: 'remind me at 5 to call the client and open spotify', reply: "Done. I'll remind you at 5 and Spotify is opening.", results: [{ ok: true, text: 'Reminder at 5:00 PM: call the client' }, { ok: true, text: 'Opened Spotify' }], smart: true } } },
+                    listening: { mode: 'bar', demo: { voice: { step: 'listening', heard: true } } },
+                    waketest: { mode: 'waketest', demo: { wake: { ready: true, level: 34, tries: [{ ok: true, confidence: 0.91, text: 'hey fix' }, { ok: false, confidence: 0.42, text: 'hey fyx' }], done: false, since: Date.now() } } },
+                };
+                const snap = demos[SNAP_MODE] || { mode: SNAP_MODE };
+                win.webContents.send('fyx:open', { mode: snap.mode, demo: snap.demo, auto: false, data: await today(), shortcut: 'Ctrl+Alt+Space' });
             });
             return;
         }
@@ -477,6 +711,9 @@ if (VOICE_TEST) {
         if (settings().wakeWord) {
             startWake();
         }
+        loadStartApps();
+        setInterval(checkReminders, 20000);
+        checkReminders();
         // Started at sign-in it counts as opening the laptop; started by hand it shows at once.
         win.webContents.once('did-finish-load', () => void show('today', args.includes('--login')));
         // For a quick check that it starts cleanly: --exit-after 8000.
