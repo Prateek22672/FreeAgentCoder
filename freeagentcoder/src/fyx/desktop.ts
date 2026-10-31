@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Habit } from '../welcome/suggest';
@@ -71,7 +71,33 @@ export async function writeToday(habits: Habit[], now: number, dir = COMPANION_D
     return true;
 }
 
-export type AskLink = { ok: true; text: string; folder?: string; trusted: boolean } | { ok: false; error: string };
+export type AskLink = { ok: true; text: string; folder?: string; shot?: string; trusted: boolean } | { ok: false; error: string };
+
+/** A screen grab's name: letters, digits and dashes only, so a link can never point outside the shots folder. */
+const SHOT_ID = /^[a-z0-9-]{8,64}$/;
+const SHOT_MAX = 8 * 1024 * 1024;
+
+/**
+ * A screen grab Fyx saved for a request (~/.freeagentcoder/shots/<id>.png and its preview), as a chat attachment.
+ * Read once, then removed: the picture was for this request only.
+ */
+export async function takeShot(id: string, dir = COMPANION_DIR): Promise<{ name: string; kind: 'image'; mimeType: string; size: number; data: string; thumb?: string } | undefined> {
+    if (!SHOT_ID.test(id)) {
+        return undefined;
+    }
+    const file = path.join(dir, 'shots', `${id}.png`);
+    try {
+        const bytes = await readFile(file);
+        if (bytes.length > SHOT_MAX) {
+            return undefined;
+        }
+        const thumb = (await readFile(path.join(dir, 'shots', `${id}.thumb`), 'utf8').catch(() => '')).trim();
+        await Promise.all([file, path.join(dir, 'shots', `${id}.thumb`)].map((f) => rm(f, { force: true })));
+        return { name: 'screen.png', kind: 'image', mimeType: 'image/png', size: bytes.length, data: bytes.toString('base64'), ...(thumb.startsWith('data:image/') && thumb.length < 60_000 ? { thumb } : {}) };
+    } catch {
+        return undefined;
+    }
+}
 
 /** The secret the companion made on first run: only a link carrying it may send a request by itself. */
 export async function linkKey(dir = COMPANION_DIR): Promise<string | undefined> {
@@ -101,8 +127,11 @@ export function readAsk(linkPath: string, query: string, key?: string): AskLink 
         return { ok: false, error: 'The request from Fyx was empty.' };
     }
     const folder = params.get('folder')?.trim() || undefined;
+    const shot = params.get('shot')?.trim() || undefined;
     const given = params.get('k') ?? '';
-    return { ok: true, text: text.slice(0, 4000), ...(folder ? { folder } : {}), trusted: !!key && !!given && sameSecret(given, key) };
+    const trusted = !!key && !!given && sameSecret(given, key);
+    // Only the companion may attach a picture: a link from anywhere else gets the words alone.
+    return { ok: true, text: text.slice(0, 4000), ...(folder ? { folder } : {}), ...(shot && trusted && SHOT_ID.test(shot) ? { shot } : {}), trusted };
 }
 
 /** vscode://…/share-keys?k=…: the companion asks to use the person's keys; only a link with its secret is heard. */
@@ -165,6 +194,7 @@ export interface PendingAsk {
     text: string;
     folder: string;
     trusted: boolean;
+    shot?: string;
     at: number;
 }
 

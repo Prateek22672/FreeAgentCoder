@@ -351,3 +351,12 @@ body.snap .orb { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .now::after, .live-dot, .item:hover, .pchip:hover { animation: none !important; transform: none !important; } }
 body.snap .now::after, body.snap .live-dot { animation: none !important; }
 body.snap .progress .value { transition: none; }
+
+/* Show it: the button beside the mic, and the panel with the picked part of the screen. */
+.lens { -webkit-app-region: no-drag; width: 32px; height: 32px; flex: none; border-radius: 50%; border: 1px solid var(--edge); background: var(--row); color: var(--ink); display: grid; place-items: center; cursor: pointer; transition: background .15s, transform .15s; }
+.lens:hover { background: var(--row-hover); transform: scale(1.06); }
+.lens svg { width: 15px; height: 15px; }
+.shot { margin-top: 10px; border-radius: 14px; overflow: hidden; border: 1px solid var(--edge); background: #000; max-height: 220px; display: grid; place-items: center; }
+.shot img { display: block; max-width: 100%; max-height: 220px; object-fit: contain; }
+.said.from { margin-top: 6px; }
+.chip.on, .pchip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--row)); }

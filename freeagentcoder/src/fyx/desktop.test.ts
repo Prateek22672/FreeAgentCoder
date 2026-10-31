@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Habit } from '../welcome/suggest';
 import { barEntries } from './bar';
-import { linkKey, pendingFor, readAsk, readShareKeys, readSharedKeys, sameFolder, todaySnapshot, writeSharedKeys, writeToday } from './desktop';
+import { linkKey, pendingFor, readAsk, readShareKeys, readSharedKeys, sameFolder, takeShot, todaySnapshot, writeSharedKeys, writeToday } from './desktop';
 
 const HOUR = 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 9, 31, 9);
@@ -94,5 +94,24 @@ describe('keys shared with Fyx', () => {
         expect(raw).not.toContain('gsk_live_secret_value');
         expect(await readSharedKeys(secret, dir)).toEqual(keys);
         expect(await readSharedKeys('b'.repeat(64), dir)).toBeUndefined();
+    });
+});
+
+describe('a screen grab from Fyx', () => {
+    const key = 'k'.repeat(40);
+    it('is attached only from a link with the secret, and only by a plain name', () => {
+        expect(readAsk('/ask', `q=fix%20this&shot=ab12cd34ef&k=${key}`, key)).toMatchObject({ shot: 'ab12cd34ef', trusted: true });
+        expect(readAsk('/ask', 'q=fix%20this&shot=ab12cd34ef&k=nope', key)).not.toHaveProperty('shot');
+        expect(readAsk('/ask', `q=fix%20this&shot=..%2F..%2Fsecret&k=${key}`, key)).not.toHaveProperty('shot');
+    });
+
+    it('becomes an image attachment with its preview, read once and then removed', async () => {
+        dir = mkdtempSync(path.join(tmpdir(), 'fac-fyx-'));
+        mkdirSync(path.join(dir, 'shots'));
+        writeFileSync(path.join(dir, 'shots', 'ab12cd34ef.png'), Buffer.from([137, 80, 78, 71]));
+        writeFileSync(path.join(dir, 'shots', 'ab12cd34ef.thumb'), 'data:image/jpeg;base64,AAAA');
+        expect(await takeShot('ab12cd34ef', dir)).toEqual({ name: 'screen.png', kind: 'image', mimeType: 'image/png', size: 4, data: 'iVBORw==', thumb: 'data:image/jpeg;base64,AAAA' });
+        expect(await takeShot('ab12cd34ef', dir)).toBeUndefined();
+        expect(await takeShot('../secret', dir)).toBeUndefined();
     });
 });

@@ -81,3 +81,10 @@ test("a to-do handed to FreeAgentCoder ticks itself off when the agent finishes 
     assert.deepEqual(next.map((t) => [t.id, t.done, t.agent]), [['a', true, 'done'], ['b', false, 'stopped'], ['c', false, 'working']]);
     assert.deepEqual(changed.map((t) => t.id), ['a', 'b']);
 });
+
+test('a request sent with a screen grab is followed by the words that were sent, not its short label', () => {
+    const sentAt = NOW - 5 * 60 * 1000;
+    const todos = [{ id: 's', text: 'Fix this error (from your screen)', prompt: 'Fix this error\n\n(The attached picture is what I see on my screen.)', done: false, agent: 'working', sentAt }];
+    const tasks = [{ prompt: 'Fix this error\n\n(The attached picture is what I see on my screen.)', outcome: 'completed', at: NOW }];
+    assert.equal(settleAgentTodos(todos, tasks).todos[0].done, true);
+});

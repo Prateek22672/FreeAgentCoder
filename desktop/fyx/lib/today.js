@@ -106,7 +106,7 @@ function settleAgentTodos(todos, tasks) {
             return t;
         }
         const run = (Array.isArray(tasks) ? tasks : [])
-            .filter((k) => k && typeof k.at === 'number' && k.at >= t.sentAt - 5000 && key(k.prompt) === key(t.text))
+            .filter((k) => k && typeof k.at === 'number' && k.at >= t.sentAt - 5000 && key(k.prompt) === key(t.prompt || t.text))
             .sort((a, b) => b.at - a.at)[0];
         if (!run) {
             return t;

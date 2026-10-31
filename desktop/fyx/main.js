@@ -8,7 +8,7 @@
  * extension know; everything else stays on this computer.
  */
 
-const { app, BrowserWindow, Menu, Notification, Tray, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, desktopCapturer, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, shell } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -21,9 +21,11 @@ const { readSharedKeys } = require('./lib/keys');
 const { version: VERSION } = require('./package.json');
 
 const DIR = path.join(os.homedir(), '.freeagentcoder');
-const FILES = { today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key') };
+const FILES = { today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots') };
 const EXTENSION = 'PrateekKoratala.freeagentcoder';
 const SHORTCUT = 'Control+Alt+Space';
+/** Show it: grab part of the screen for FreeAgentCoder. */
+const SHOW_SHORTCUT = 'Control+Alt+S';
 /** The card is 376 wide; the window adds 4 on each side for its edge, and no room for a shadow (it showed as a frame). */
 const WIDTH = 384;
 const MARGIN = 14;
@@ -48,6 +50,10 @@ let win;
 let tray;
 let lockedAt = 0;
 let shortcutOk = false;
+let showShortcutOk = false;
+/** A screen grab in progress: the picture, the screen it came from, and the window that was in front. */
+let grab;
+let captureWin;
 /** The "Hey Fyx" listener: Windows' own offline recognizer, run only while the person has it on. */
 let wake;
 let wakeState = 'off';
@@ -537,11 +543,126 @@ function checkReminders() {
 }
 
 /** Hands a request to FreeAgentCoder in VS Code; with a folder, VS Code opens that project for it. */
-function toVsCode(text, folder) {
+/** The title of the window in front, to say where a screen grab came from; empty when it cannot be read. */
+function foregroundTitle() {
+    if (process.platform !== 'win32') {
+        return Promise.resolve('');
+    }
+    return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'scripts', 'foreground.ps1')]).then((t) => {
+        const title = t.trim();
+        return /^(fyx|)$/i.test(title) ? '' : title.slice(0, 140);
+    });
+}
+
+/** The full-screen layer to drag a box on, over a picture of the screen. */
+function openCapture(image, bounds, demo) {
+    captureWin = new BrowserWindow({
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+        show: false,
+        frame: false,
+        resizable: false,
+        movable: false,
+        alwaysOnTop: true,
+        skipTaskbar: true,
+        fullscreenable: false,
+        enableLargerThanScreen: true,
+        backgroundColor: '#000000',
+        paintWhenInitiallyHidden: true,
+        webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false },
+    });
+    captureWin.setAlwaysOnTop(true, 'screen-saver');
+    captureWin.loadFile(path.join(__dirname, 'ui', 'capture.html'));
+    captureWin.webContents.once('did-finish-load', () => {
+        captureWin.webContents.send('fyx:capture', { image, demo });
+        if (!SNAPSHOT) {
+            captureWin.show();
+            captureWin.focus();
+        }
+    });
+    captureWin.on('closed', () => {
+        captureWin = undefined;
+    });
+}
+
+/** Show it: a picture of the screen under the pointer, then a box dragged round what matters. Nothing leaves yet. */
+async function startCapture() {
+    if (captureWin || grab) {
+        return;
+    }
+    const from = foregroundTitle();
+    if (win.isVisible()) {
+        win.hide();
+        await new Promise((r) => setTimeout(r, 160));
+    }
+    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const thumbnailSize = { width: Math.round(display.size.width * display.scaleFactor), height: Math.round(display.size.height * display.scaleFactor) };
+    let sources = [];
+    try {
+        sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize });
+    } catch {
+        // Said on the card below.
+    }
+    const source = sources.find((s) => s.display_id === String(display.id)) || sources[0];
+    if (!source || source.thumbnail.isEmpty()) {
+        void show('bar', false, false, { toast: "Fyx couldn't take a picture of the screen. Try again, or check Windows privacy settings for screen capture." });
+        return;
+    }
+    grab = { image: source.thumbnail, bounds: display.bounds, from };
+    openCapture(source.thumbnail.toDataURL(), display.bounds);
+}
+
+/** The box was drawn: the picture is cut, kept for this one request, and shown on the card before anything is sent. */
+async function finishCapture(rect) {
+    const taken = grab;
+    grab = undefined;
+    captureWin?.close();
+    if (!rect || !taken) {
+        return;
+    }
+    const size = taken.image.getSize();
+    const scale = size.width / taken.bounds.width;
+    const x = Math.max(0, Math.round(rect.x * scale));
+    const y = Math.max(0, Math.round(rect.y * scale));
+    let shot = taken.image.crop({ x, y, width: Math.min(size.width - x, Math.round(rect.w * scale)), height: Math.min(size.height - y, Math.round(rect.h * scale)) });
+    const fit = (img, max) => {
+        const { width, height } = img.getSize();
+        return Math.max(width, height) > max ? img.resize(width >= height ? { width: max, quality: 'best' } : { height: max, quality: 'best' }) : img;
+    };
+    // Plenty to read text by, as when a screenshot is pasted into the chat.
+    shot = fit(shot, 2000);
+    const id = crypto.randomUUID().replace(/-/g, '').slice(0, 24);
+    fs.mkdirSync(FILES.shots, { recursive: true });
+    fs.writeFileSync(path.join(FILES.shots, `${id}.png`), shot.toPNG());
+    fs.writeFileSync(path.join(FILES.shots, `${id}.thumb`), `data:image/jpeg;base64,${fit(shot, 160).toJPEG(70).toString('base64')}`);
+    const preview = `data:image/jpeg;base64,${fit(shot, 720).toJPEG(82).toString('base64')}`;
+    void show('show', false, false, { shot: { id, preview, from: await taken.from } });
+}
+
+/** Screen grabs are for one request: any left from a day ago are removed. */
+function sweepShots() {
+    try {
+        for (const name of fs.readdirSync(FILES.shots)) {
+            const file = path.join(FILES.shots, name);
+            if (Date.now() - fs.statSync(file).mtimeMs > 24 * 60 * 60 * 1000) {
+                fs.rmSync(file, { force: true });
+            }
+        }
+    } catch {
+        // No grabs yet.
+    }
+}
+
+function toVsCode(text, folder, shot) {
     const key = fs.existsSync(FILES.key) ? fs.readFileSync(FILES.key, 'utf8').trim() : '';
     const params = new URLSearchParams({ q: text });
     if (folder) {
         params.set('folder', folder);
+    }
+    if (shot) {
+        params.set('shot', shot);
     }
     if (key) {
         params.set('k', key);
@@ -628,7 +749,7 @@ function createWindow() {
     win.on('blur', () => win.webContents.send('fyx:blur'));
 }
 
-async function show(mode, auto = false, listen = false) {
+async function show(mode, auto = false, listen = false, extra = {}) {
     const now = Date.now();
     const s = settings();
     if (auto && (!s.showOnOpen || now - (s.lastShownAt || 0) < QUIET)) {
@@ -636,7 +757,7 @@ async function show(mode, auto = false, listen = false) {
     }
     saveSettings({ lastShownAt: now });
     place(560);
-    win.webContents.send('fyx:open', { mode, auto, listen, data: await today(), shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
+    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, data: await today(), shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
     if (!win.isVisible()) {
         win.showInactive();
     }
@@ -670,6 +791,7 @@ function buildTray() {
     const menu = () =>
         Menu.buildFromTemplate([
             { label: "Today's card", click: () => show('today') },
+            { label: 'Show it to FreeAgentCoder', accelerator: showShortcutOk ? 'Ctrl+Alt+S' : undefined, click: () => void startCapture() },
             { label: 'Tell Fyx something', accelerator: shortcutOk ? 'Ctrl+Alt+Space' : undefined, click: () => show('bar') },
             { type: 'separator' },
             { label: 'Show when I open the laptop', type: 'checkbox', checked: settings().showOnOpen, click: (item) => saveSettings({ showOnOpen: item.checked }) },
@@ -807,6 +929,26 @@ function wireIpc() {
         return true;
     });
     ipcMain.handle('fyx:transcribe', (_e, bytes) => transcribe(bytes));
+    ipcMain.handle('fyx:capture', () => (void startCapture(), true));
+    ipcMain.on('fyx:captured', (_e, rect) => {
+        const ok = rect && [rect.x, rect.y, rect.w, rect.h].every((n) => Number.isFinite(n)) && rect.w >= 8 && rect.h >= 8;
+        void finishCapture(ok ? rect : null);
+    });
+    // The picture and the request go to FreeAgentCoder together; the card follows it like a to-do it is doing.
+    ipcMain.handle('fyx:sendShot', async (_e, { id, text, folder, from }) => {
+        if (!connected()) {
+            return { ok: false, text: RECONNECT };
+        }
+        if (!/^[a-z0-9]{8,64}$/.test(String(id)) || !fs.existsSync(path.join(FILES.shots, `${id}.png`))) {
+            return { ok: false, text: 'That picture is gone. Take it again with Ctrl+Alt+S.' };
+        }
+        const ask = String(text || '').trim().slice(0, 1500) || 'Fix what this shows';
+        const prompt = `${ask}\n\n(The attached picture is what I see on my screen${from ? ` in "${String(from).slice(0, 140)}"` : ''}.)`;
+        const project = projectsList().find((p) => p.folder === folder);
+        saveTodos([...todos(), { id: crypto.randomUUID(), text: `${ask} (from your screen)`, prompt, done: false, at: Date.now(), agent: 'working', sentAt: Date.now() }]);
+        await toVsCode(prompt, project?.folder, String(id));
+        return { ok: true, text: `Sent with the picture to FreeAgentCoder${project ? ` in ${project.name}` : ''}` };
+    });
     ipcMain.on('fyx:painted', async () => {
         if (!SNAPSHOT) {
             return;
@@ -859,15 +1001,29 @@ if (args.includes('--icon')) {
                     focus: { mode: 'today', demo: { focus: { id: 'd1', endsAt: Date.now() + 18 * 60 * 1000 + 24000, total: 25 * 60 * 1000 } } },
                     waketest: { mode: 'waketest', demo: { wake: { step: 'listen', ready: true, level: 34, tries: [{ ok: true, confidence: 0.91, text: 'hey fix' }], since: Date.now() } } },
                     setup: { mode: 'waketest', demo: { wake: { step: 'intro', ready: true, level: 22, tries: [], since: 0 } } },
+                    show: { mode: 'show', shot: { id: 'demo1234', preview: nativeImage.createFromPath(path.join(__dirname, '..', '..', 'freeagentcoder', 'media', 'gallery', 'away.png')).resize({ width: 720 }).toDataURL(), from: 'localhost:5173 - Google Chrome' } },
                     split: { mode: 'today', demo: { answer: { said: 'add a to do i have to learn unit3 from software testing and disaster', reply: 'Added two to-dos: Software Testing and Disaster Management, Unit 3.', results: [{ ok: true, text: 'Added to-do: Learn Unit 3 of Software Testing' }, { ok: true, text: 'Added to-do: Learn Unit 3 of Disaster Management' }, { ok: true, text: 'For FreeAgentCoder in packlight: add a login page', suggest: { text: 'add a login page' } }], smart: true } } },
                 };
+                if (SNAP_MODE === 'capture') {
+                    // The layer to drag on, over a picture, with a box drawn: written out instead of the card.
+                    const picture = nativeImage.createFromPath(path.join(__dirname, '..', '..', 'freeagentcoder', 'media', 'gallery', 'hero.png')).resize({ width: 1280, height: 800 });
+                    openCapture(picture.toDataURL(), { x: 0, y: 0, width: 1280, height: 800 }, { x: 330, y: 190, w: 560, h: 300 });
+                    captureWin.webContents.once('did-finish-load', async () => {
+                        await new Promise((r) => setTimeout(r, 1200));
+                        fs.writeFileSync(SNAPSHOT, (await captureWin.webContents.capturePage()).toPNG());
+                        app.quit();
+                    });
+                    return;
+                }
                 const snap = demos[SNAP_MODE] || { mode: SNAP_MODE };
-                win.webContents.send('fyx:open', { mode: snap.mode, demo: snap.demo, auto: false, data: await today(), shortcut: 'Ctrl+Alt+Space' });
+                win.webContents.send('fyx:open', { mode: snap.mode, demo: snap.demo, shot: snap.shot, auto: false, data: await today(), shortcut: 'Ctrl+Alt+Space' });
             });
             return;
         }
         prepare();
         shortcutOk = globalShortcut.register(SHORTCUT, () => (win.isVisible() && win.isFocused() ? hide() : show('bar')));
+        showShortcutOk = globalShortcut.register(SHOW_SHORTCUT, () => void startCapture());
+        sweepShots();
         buildTray();
         if (settings().startAtLogin && !DEMO) {
             setLogin(true);

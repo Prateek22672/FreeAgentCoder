@@ -21,6 +21,7 @@ const ICONS = {
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>',
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+    scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.5"/></svg>',
     paused: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.2"/></svg>',
 };
 const live = () => recorder && recorder.state === 'recording';
@@ -164,6 +165,7 @@ function askBox(placeholder) {
         placeholder = 'What should FreeAgentCoder build or fix?';
     }
     return `${targetSwitch()}<div class="ask"><input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
+        <button class="lens" data-act="capture" title="Show it: pick part of your screen for FreeAgentCoder (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
         <button class="mic ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button></div>`;
 }
 
@@ -248,6 +250,23 @@ function keysBlock(s) {
         <small>Speech becomes text with Whisper and requests are understood by an open model (gpt-oss), on Groq's free tier; Gemini helps when Groq is busy.</small></div>`;
 }
 
+const SHOT_ASKS = ['Fix this error', 'Build this', 'Make it look like this', 'Explain this'];
+
+/** What was picked on screen, shown before anything leaves: what to do with it, and in which project. */
+function showView(d) {
+    const s = state.shot;
+    const folder = state.shotFolder ?? d.projects[0]?.folder ?? '';
+    return `${header()}<h1>What should FreeAgentCoder do with this?</h1>
+        <div class="shot rise"><img src="${esc(s.preview)}" alt="The part of your screen you picked"></div>
+        ${s.from ? `<div class="said from">Seen in ${esc(s.from)}</div>` : ''}
+        <div class="chips">${SHOT_ASKS.map((q) => `<button class="chip ${state.shotAsk === q ? 'on' : ''}" data-act="shotask" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+        <div class="ask"><input id="ask" type="text" placeholder="Or say exactly what you want…" autocomplete="off" spellcheck="false" aria-label="What should FreeAgentCoder do?">
+          <button class="mic ${live() ? 'on' : ''}" id="mic" title="Speak" aria-label="Speak">${live() ? ICONS.stop : ICONS.mic}</button></div>${voiceStrip()}
+        ${d.projects.length ? `<div class="label">In which project</div><div class="pchips">${d.projects.map((p) => `<button class="pchip ${p.folder === folder ? 'on' : ''}" data-act="shotproject" data-f="${esc(p.folder)}">${esc(p.name)}</button>`).join('')}<button class="pchip ${folder === '' ? 'on' : ''}" data-act="shotproject" data-f="">The open window</button></div>` : ''}
+        ${answerBlock()}
+        <div class="right"><button class="btn ghost" data-act="retake">Take again</button><button class="btn primary" data-act="sendshot">Send to FreeAgentCoder</button></div>${toast()}${footer()}`;
+}
+
 function wakeRow(s) {
     if (!s.windows) {
         return '';
@@ -311,6 +330,8 @@ async function render() {
         content.innerHTML = settingsView(await window.fyx.settings());
     } else if (state.mode === 'waketest') {
         content.innerHTML = wakeView();
+    } else if (state.mode === 'show' && state.shot) {
+        content.innerHTML = showView(d);
     } else {
         content.innerHTML = state.mode === 'bar' ? barView(d) : todayView(d);
     }
@@ -483,6 +504,12 @@ async function listen() {
             state.voice = null;
             state.answer = { results: [{ ok: false, text: result.error === 'no-key' ? 'Voice needs a free Groq key in Settings.' : result.error || "I couldn't make out any words. Try again a little closer to the microphone." }] };
             return render();
+        }
+        if (state.mode === 'show') {
+            state.voice = null;
+            await render();
+            document.getElementById('ask').value = result.text;
+            return;
         }
         await ask(result.text, true);
     };
@@ -683,6 +710,30 @@ content.addEventListener('click', async (e) => {
             }
             return render();
         }
+        case 'capture':
+            return window.fyx.capture();
+        case 'retake':
+            return window.fyx.capture();
+        case 'shotask':
+            state.shotAsk = state.shotAsk === el.dataset.v ? null : el.dataset.v;
+            return render();
+        case 'shotproject':
+            state.shotFolder = el.dataset.f;
+            return render();
+        case 'sendshot': {
+            const typed = document.getElementById('ask')?.value.trim();
+            const folder = state.shotFolder ?? d.projects[0]?.folder ?? '';
+            const sent = await window.fyx.sendShot({ id: state.shot.id, text: typed || state.shotAsk || 'Fix what this shows', folder, from: state.shot.from });
+            state.answer = { results: [{ ok: sent.ok, text: sent.text }] };
+            if (!sent.ok) {
+                return render();
+            }
+            state.data = await window.fyx.today();
+            state.mode = 'today';
+            state.shot = null;
+            await render();
+            return setTimeout(() => window.fyx.hide(), 2200);
+        }
         case 'focus':
             state.focus = { id: el.dataset.id, endsAt: Date.now() + FOCUS_MS, total: FOCUS_MS, paused: false };
             return render();
@@ -743,9 +794,15 @@ window.fyx.onBlur(() => {
     }
 });
 
-window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo }) => {
+window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note }) => {
     // demo: a state to draw for a snapshot (an answer, the voice strip, the voice check).
-    state = { ...state, mode, auto, data, shortcut, toast: null, answer: null, ...(demo || {}) };
+    state = { ...state, mode, auto, data, shortcut, toast: note ? { text: note, warn: true } : null, answer: null, ...(demo || {}) };
+    if (shot) {
+        // A new picture: what to do with it and where start fresh.
+        state.shot = shot;
+        state.shotAsk = null;
+        state.shotFolder = undefined;
+    }
     applyTheme(data?.theme);
     clearTimeout(idleTimer);
     if (auto) {

@@ -2,13 +2,13 @@ import * as vscode from 'vscode';
 import { Controller } from './controller';
 import { ASK_COMMAND, FIX_COMMAND, FixProvider, fixRequest, selectionReference } from './editorActions';
 import { openFyxBar, FYX_BAR_COMMAND } from './fyx/bar';
-import { linkKey, PENDING_ASK, pendingFor, readAsk, readShareKeys, sameFolder, writeSharedKeys, type PendingAsk } from './fyx/desktop';
-
-/** The person let Fyx on the desktop use their keys: kept up to date each time VS Code starts. */
-const FYX_KEYS = 'freeagentcoder.fyxKeys';
+import { linkKey, PENDING_ASK, pendingFor, readAsk, readShareKeys, sameFolder, takeShot, writeSharedKeys, type PendingAsk } from './fyx/desktop';
 import { readHandoff } from './handoff/task';
 import { noteInstall } from './updates';
 import { ChatViewProvider } from './webview/chatView';
+
+/** The person let Fyx on the desktop use their keys: kept up to date each time VS Code starts. */
+const FYX_KEYS = 'freeagentcoder.fyxKeys';
 
 export function activate(context: vscode.ExtensionContext): void {
     // Read before the controller records this version as seen.
@@ -16,15 +16,24 @@ export function activate(context: vscode.ExtensionContext): void {
     const controller = new Controller(context);
     const view = new ChatViewProvider(context.extensionUri, controller);
 
-    // A request from Fyx on the desktop: sent like a typed one when its link carried the companion's secret,
-    // otherwise (or while a task runs) put in the box for the person to send.
-    const askFromDesktop = async (text: string, trusted: boolean): Promise<void> => {
-        if (!trusted || controller.busy) {
-            await view.show({ type: 'focusInput', prefill: text, note: trusted ? 'From Fyx. Send it when the current task finishes.' : 'From Fyx on your desktop. Check it, then send.' });
+    // A request from Fyx on the desktop: sent like a typed one when its link carried the companion's secret, with the
+    // screen grab it names attached; otherwise put in the box for the person to send. While a task runs, a trusted
+    // request waits for it to finish and then starts, so the picture is not lost.
+    const askFromDesktop = async (text: string, trusted: boolean, shot?: string): Promise<void> => {
+        if (!trusted) {
+            await view.show({ type: 'focusInput', prefill: text, note: 'From Fyx on your desktop. Check it, then send.' });
             return;
         }
+        if (controller.busy) {
+            void vscode.window.showInformationMessage('FreeAgentCoder: a request from Fyx will start as soon as the current task finishes.');
+            const started = Date.now();
+            while (controller.busy && Date.now() - started < 30 * 60 * 1000) {
+                await new Promise((resolve) => setTimeout(resolve, 2000));
+            }
+        }
+        const picture = shot ? await takeShot(shot) : undefined;
         await view.show({ type: 'focusInput' });
-        await controller.handle({ type: 'send', text });
+        await controller.handle({ type: 'send', text, attachments: picture ? [picture] : [] });
     };
 
     context.subscriptions.push(
@@ -92,12 +101,12 @@ export function activate(context: vscode.ExtensionContext): void {
                     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
                     // For another project: open it in its own window, which takes the request when it starts.
                     if (ask.folder && !(root && sameFolder(ask.folder, root))) {
-                        const pending: PendingAsk = { text: ask.text, folder: ask.folder, trusted: ask.trusted, at: Date.now() };
+                        const pending: PendingAsk = { text: ask.text, folder: ask.folder, trusted: ask.trusted, ...(ask.shot ? { shot: ask.shot } : {}), at: Date.now() };
                         await context.globalState.update(PENDING_ASK, pending);
                         await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(ask.folder), { forceNewWindow: true });
                         return;
                     }
-                    await askFromDesktop(ask.text, ask.trusted);
+                    await askFromDesktop(ask.text, ask.trusted, ask.shot);
                     return;
                 }
                 const result = readHandoff(uri.path, uri.query, vscode.workspace.workspaceFolders?.[0]?.name);
@@ -152,7 +161,7 @@ export function activate(context: vscode.ExtensionContext): void {
             const pending = pendingFor(context.globalState.get<PendingAsk>(PENDING_ASK), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, Date.now());
             if (pending) {
                 await context.globalState.update(PENDING_ASK, undefined);
-                await askFromDesktop(pending.text, pending.trusted);
+                await askFromDesktop(pending.text, pending.trusted, pending.shot);
             }
         })
         // Only when the release check opened this window for one of its scenarios.
