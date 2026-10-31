@@ -587,10 +587,17 @@ function hide() {
     }
 }
 
+/** The one name Fyx starts under at sign-in. Earlier builds used two others, which are cleared, so "off" means off. */
+const LOGIN_NAME = 'Fyx';
+const OLD_LOGIN_NAMES = ['com.codeloft.fyx', process.execPath];
+
 function setLogin(on) {
     // Run as "electron <app folder> --login" while not packaged, and as the app itself once it is.
     const options = app.isPackaged ? { openAtLogin: on, args: ['--login'] } : { openAtLogin: on, path: process.execPath, args: [path.resolve(__dirname), '--login'] };
-    app.setLoginItemSettings(options);
+    for (const name of OLD_LOGIN_NAMES) {
+        app.setLoginItemSettings({ ...options, openAtLogin: false, name });
+    }
+    app.setLoginItemSettings({ ...options, name: LOGIN_NAME });
 }
 
 function buildTray() {
