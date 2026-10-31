@@ -31,8 +31,23 @@ function header() {
 }
 
 function askBox(placeholder) {
+    // Drawn from the recorder itself: the card redraws for every message, recording or not.
+    const live = recorder && recorder.state === 'recording';
     return `<div class="ask"><input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
-        <button class="mic" id="mic" title="Speak" aria-label="Speak">${ICONS.mic}</button></div>`;
+        <button class="mic ${live ? 'on' : ''}" id="mic" title="${live ? 'Stop' : 'Speak'}" aria-label="${live ? 'Stop' : 'Speak'}">${live ? ICONS.stop : ICONS.mic}</button></div>`;
+}
+
+function wakeLine(s) {
+    if (s.wakeState === 'listening') {
+        return 'Listening now, on this computer only.';
+    }
+    if (s.wakeState === 'starting') {
+        return 'Starting…';
+    }
+    if (s.wakeState === 'off' || s.wakeState === 'stopped') {
+        return "Uses Windows' own speech recognizer: nothing leaves this computer until you say it.";
+    }
+    return `Can't listen: ${s.wakeState}`;
 }
 
 function toast() {
@@ -93,6 +108,7 @@ function settingsView(s) {
     return `${header()}<h1>Settings</h1>
         <label class="toggle"><span>Show when I open the laptop</span><input type="checkbox" id="t-open" ${s.showOnOpen ? 'checked' : ''}></label>
         <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>
+        ${s.windows ? `<label class="toggle"><span>Listen for “Hey Fyx”<small class="state">${esc(wakeLine(s))}</small></span><input type="checkbox" id="t-wake" ${s.wakeWord ? 'checked' : ''}></label>` : ''}
         <div class="field"><span>Voice: a free Groq key ${s.voice ? '<span class="count">· set</span>' : ''}</span>
           <input type="password" id="groq" placeholder="${s.voice ? 'Saved. Paste a new one to replace it' : 'gsk_…'}" autocomplete="off">
           <small>Speech becomes text with Groq's Whisper, about 2,000 recordings a day on the free tier. The key is kept encrypted on this computer. Without it, press Win+H to dictate.</small></div>
@@ -148,14 +164,118 @@ async function submit(ctrl) {
         await window.fyx.toVsCode(text);
         return say('Sent to FreeAgentCoder in VS Code');
     }
-    const result = await window.fyx.command(text);
+    return act(text, 'vscode');
+}
+
+/** Does what a line says; a line that is not a command becomes the fallback: a to-do, or work for FreeAgentCoder. */
+async function act(text, fallback) {
+    const result = await window.fyx.command(text, fallback);
     if (result.refresh) {
         state.data = await window.fyx.today();
     }
     say(result.done);
     if (result.close) {
-        setTimeout(() => window.fyx.hide(), 900);
+        setTimeout(() => window.fyx.hide(), 1100);
     }
+}
+
+/**
+ * Stops the recording once the person has spoken and then been quiet for a moment, so nothing needs a click: said
+ * after "Hey Fyx", the whole request is hands-free. Silence from the start ends it after six seconds.
+ */
+function stopOnSilence(stream, stop) {
+    const audio = new AudioContext();
+    const analyser = audio.createAnalyser();
+    analyser.fftSize = 1024;
+    audio.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    const started = performance.now();
+    let heard = false;
+    let quietSince = started;
+    const tick = () => {
+        if (!recorder || recorder.state !== 'recording') {
+            void audio.close();
+            return;
+        }
+        analyser.getFloatTimeDomainData(samples);
+        let sum = 0;
+        for (const v of samples) {
+            sum += v * v;
+        }
+        const now = performance.now();
+        if (Math.sqrt(sum / samples.length) > 0.02) {
+            heard = true;
+            quietSince = now;
+        }
+        if ((heard && now - quietSince > 1300) || (!heard && now - started > 6000)) {
+            void audio.close();
+            stop(heard);
+            return;
+        }
+        setTimeout(tick, 60);
+    };
+    tick();
+}
+
+async function listen() {
+    const mic = document.getElementById('mic');
+    if (recorder && recorder.state === 'recording') {
+        recorder.stop();
+        return;
+    }
+    if (!state.data?.voice) {
+        document.getElementById('ask')?.focus();
+        return say('Voice needs a free Groq key: add one in Settings. Or press Win+H to dictate now.', true);
+    }
+    let stream;
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+        return say("Fyx can't use the microphone. In Windows Settings → Privacy → Microphone, let desktop apps use it.", true);
+    }
+    const chunks = [];
+    let spoke = true;
+    recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
+    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const button = document.getElementById('mic');
+        button?.classList.remove('on');
+        if (button) {
+            button.innerHTML = ICONS.mic;
+        }
+        if (!spoke) {
+            return say("I didn't hear anything. Click the microphone and try again.", true);
+        }
+        say('Got it. Writing it down…');
+        const bytes = new Uint8Array(await new Blob(chunks, { type: 'audio/webm' }).arrayBuffer());
+        const result = await window.fyx.transcribe(bytes);
+        if (result.error) {
+            return say(result.error === 'no-key' ? 'Voice needs a free Groq key in Settings.' : result.error, true);
+        }
+        if (!result.text) {
+            return say("I couldn't make out any words. Try again a little closer to the microphone.", true);
+        }
+        const input = document.getElementById('ask');
+        if (input) {
+            input.value = result.text;
+        }
+        // Said to the card, a line that is not a command is a to-do; said to the bar, it is work for FreeAgentCoder.
+        await new Promise((r) => setTimeout(r, 450));
+        await act(result.text, state.mode === 'today' ? 'todo' : 'vscode');
+    };
+    recorder.start();
+    mic.classList.add('on');
+    mic.innerHTML = ICONS.stop;
+    say('Listening… just talk, it stops when you do.');
+    stopOnSilence(stream, (heard) => {
+        spoke = heard;
+        if (recorder.state === 'recording') {
+            recorder.stop();
+        }
+    });
+    // A spoken request is short; stop by itself after 15 seconds whatever happens.
+    setTimeout(() => recorder && recorder.state === 'recording' && recorder.stop(), 15000);
 }
 
 async function listen() {
@@ -228,7 +348,7 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'save': {
             const key = document.getElementById('groq').value.trim();
-            await window.fyx.saveToggles({ showOnOpen: document.getElementById('t-open').checked, startAtLogin: document.getElementById('t-login').checked });
+            await window.fyx.saveToggles({ showOnOpen: document.getElementById('t-open').checked, startAtLogin: document.getElementById('t-login').checked, wakeWord: !!document.getElementById('t-wake')?.checked });
             if (key) {
                 const saved = await window.fyx.saveVoiceKey(key);
                 if (!saved.ok) {
@@ -236,7 +356,9 @@ content.addEventListener('click', async (e) => {
                 }
             }
             state.data = await window.fyx.today();
-            return say('Saved');
+            say('Saved');
+            // The listener takes a few seconds to start: show where it got to.
+            return setTimeout(() => state.mode === 'settings' && render(), 4000);
         }
         case 'continue':
             await window.fyx.toVsCode(`Pick up where we left off: ${d.pickUp.prompt}`, d.pickUp.folder);
@@ -293,11 +415,12 @@ window.fyx.onBlur(() => {
     }
 });
 
-window.fyx.onOpen(({ mode, auto, data, shortcut }) => {
+window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut }) => {
     state = { ...state, mode, auto, data, shortcut, toast: null };
     clearTimeout(idleTimer);
     if (auto) {
         idleTimer = setTimeout(() => window.fyx.hide(), 60000);
     }
-    void render();
+    // Opened by "Hey Fyx": start listening for the request at once.
+    void render().then(() => hear && !(recorder && recorder.state === 'recording') && listen());
 });

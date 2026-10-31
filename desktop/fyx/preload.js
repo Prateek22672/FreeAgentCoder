@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('fyx', {
     addTodo: (text) => ipcRenderer.invoke('fyx:addTodo', text),
     toggleTodo: (id) => ipcRenderer.invoke('fyx:toggleTodo', id),
     removeTodo: (id) => ipcRenderer.invoke('fyx:removeTodo', id),
-    command: (text) => ipcRenderer.invoke('fyx:command', text),
+    command: (text, fallback) => ipcRenderer.invoke('fyx:command', text, fallback),
     toVsCode: (text, folder) => ipcRenderer.invoke('fyx:toVsCode', { text, folder }),
     openFolder: (folder) => ipcRenderer.invoke('fyx:openFolder', folder),
     settings: () => ipcRenderer.invoke('fyx:settings'),
