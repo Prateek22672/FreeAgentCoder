@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('fyx', {
     wakeCalibrate: (confidences) => ipcRenderer.invoke('fyx:wakeCalibrate', confidences),
     wakeOff: () => ipcRenderer.invoke('fyx:wakeOff'),
     saveTarget: (target) => ipcRenderer.invoke('fyx:saveTarget', target),
+    saveTheme: (theme) => ipcRenderer.invoke('fyx:saveTheme', theme),
     shareKeys: () => ipcRenderer.invoke('fyx:shareKeys'),
     removeOwnKey: () => ipcRenderer.invoke('fyx:removeOwnKey'),
 });

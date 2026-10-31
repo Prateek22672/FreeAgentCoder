@@ -22,12 +22,35 @@ const ICONS = {
     alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>',
 };
 const live = () => recorder && recorder.state === 'recording';
+const THEMES = [
+    { id: 'standard', label: 'Standard' },
+    { id: 'mono', label: 'Mono' },
+    { id: 'sunset', label: 'Sunset' },
+];
+
+/** The chosen look, on the whole page: standard needs no attribute. */
+function applyTheme(theme) {
+    if (theme && theme !== 'standard') {
+        document.documentElement.dataset.theme = theme;
+    } else {
+        delete document.documentElement.dataset.theme;
+    }
+}
+
+function themePicker(current) {
+    return `<div class="field"><span>Look</span><div class="themes" role="radiogroup" aria-label="Look">${THEMES.map(
+        (t) => `<button class="swatch ${t.id} ${t.id === (current || 'standard') ? 'on' : ''}" role="radio" aria-checked="${t.id === (current || 'standard')}" data-act="theme" data-v="${t.id}"><i aria-hidden="true"></i><span>${t.label}</span></button>`,
+    ).join('')}</div></div>`;
+}
 const time = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+/** FreeAgentCoder's mark, the same path as media/icon.svg: two brackets round a square. */
+const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M3 3h13v4H7v9H3zM21 21H8v-4h9V8h4zM10 10h4v4h-4z"/></svg>';
 
 function header() {
     return `<div class="top">
-        <span class="mark" aria-hidden="true"><b></b></span><span class="brand">Fyx</span>
-        <span class="date">${esc(state.data?.date)}</span><span class="spacer"></span>
+        <span class="logo">${MARK}</span><span class="wordmark"><b>Fy<em>x</em></b><small>by FreeAgentCoder</small></span>
+        <span class="spacer"></span>
         <button class="icon" data-act="settings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
         <button class="icon" data-act="close" title="Close (Esc)" aria-label="Close">${ICONS.close}</button>
     </div>`;
@@ -118,7 +141,7 @@ function todayView(d) {
                       .join('')
                 : '<div class="empty">Nothing yet. Tell me what you want to get done today.</div>'
         }</div>`;
-    return `${header()}<h1>${esc(d.greeting)}</h1><p class="summary">${esc(d.summary)}</p>${reconnectNote(d)}${pick}${finished}${projects}${todos}
+    return `${header()}<div class="eyebrow">${esc(d.date)}</div><h1 class="hello">${esc(d.greeting)}</h1><p class="summary">${esc(d.summary)}</p>${reconnectNote(d)}${pick}${finished}${projects}${todos}
         ${askBox('Anything to add, open or ask?')}${voiceStrip()}${answerBlock()}
         <div class="hint"><span><kbd>Enter</kbd> Fyx does it · <kbd>Ctrl+Enter</kbd> straight to VS Code</span>${state.shortcut ? `<span><kbd>${esc(state.shortcut)}</kbd></span>` : ''}</div>${toast()}`;
 }
@@ -165,7 +188,7 @@ function settingsView(s) {
     return `${header()}<h1>Settings <span class="ver">Fyx ${esc(s.version)}</span></h1>
         <label class="toggle"><span>Show when I open the laptop</span><input type="checkbox" id="t-open" ${s.showOnOpen ? 'checked' : ''}></label>
         <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>
-        ${wakeRow(s)}${keysBlock(s)}
+        ${themePicker(s.theme)}${wakeRow(s)}${keysBlock(s)}
         <div class="right"><button class="btn ghost" data-act="back">Back</button><button class="btn primary" data-act="save">Save</button></div>${toast()}`;
 }
 
@@ -494,6 +517,11 @@ content.addEventListener('click', async (e) => {
         case 'wakedone':
             state.mode = 'today';
             return render();
+        case 'theme':
+            applyTheme(el.dataset.v);
+            state.data.theme = el.dataset.v;
+            await window.fyx.saveTheme(el.dataset.v);
+            return render();
         case 'target':
             state.data.target = el.dataset.v === 'vscode' ? 'vscode' : 'desktop';
             await window.fyx.saveTarget(state.data.target);
@@ -570,6 +598,7 @@ window.fyx.onBlur(() => {
 window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo }) => {
     // demo: a state to draw for a snapshot (an answer, the voice strip, the voice check).
     state = { ...state, mode, auto, data, shortcut, toast: null, answer: null, ...(demo || {}) };
+    applyTheme(data?.theme);
     clearTimeout(idleTimer);
     if (auto) {
         idleTimer = setTimeout(() => window.fyx.hide(), 60000);

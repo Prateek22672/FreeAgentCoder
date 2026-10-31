@@ -12,6 +12,20 @@
   --accent-2: #ffb547;
   --ok: #4fd9a0;
   --shadow: 0 22px 60px rgba(0, 0, 0, .50), 0 2px 10px rgba(0, 0, 0, .30);
+  /* What a theme changes: the light behind the glass, the filled buttons, the listening colour, the orb. */
+  --g1: #ff7a1a;
+  --g2: #7c5cff;
+  --g3: #22c4b0;
+  --glow-alpha: .55;
+  --fill: linear-gradient(180deg, #ffb057, var(--accent));
+  --on-fill: #1b1206;
+  --fill-glow: rgba(255, 122, 26, .35);
+  --live: #ff5a3c;
+  --on-live: #fff;
+  --orb: radial-gradient(circle at 35% 30%, #ffd08a, #ff7a1a 45%, #7c5cff 85%);
+  /* FreeAgentCoder's own terracotta (media/icon.png) behind the mark. */
+  --tile: linear-gradient(155deg, #e9967a, #d97757 55%, #c25f3e);
+  --on-tile: #fff;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -28,6 +42,7 @@
     --accent: #e8620c;
     --ok: #13915c;
     --shadow: 0 22px 60px rgba(40, 30, 60, .22), 0 2px 10px rgba(40, 30, 60, .12);
+    --glow-alpha: .32;
     color-scheme: light;
   }
 }
@@ -41,12 +56,11 @@ button, input { font: inherit; color: inherit; }
 
 .card { position: relative; border-radius: 22px; background: var(--glass); border: 1px solid var(--edge); box-shadow: var(--shadow), inset 0 1px 0 var(--sheen); overflow: hidden; animation: enter .42s cubic-bezier(.2, .85, .25, 1) both; }
 .card::before { content: ""; position: absolute; inset: 0 18% auto; height: 1px; background: linear-gradient(90deg, transparent, var(--sheen), transparent); z-index: 3; }
-.glow { position: absolute; inset: -40px; z-index: 0; opacity: .55; }
+.glow { position: absolute; inset: -40px; z-index: 0; opacity: var(--glow-alpha); }
 .glow i { position: absolute; width: 220px; height: 220px; border-radius: 50%; filter: blur(46px); }
-.glow .g1 { background: #ff7a1a; top: -70px; right: -40px; animation: drift 14s ease-in-out infinite alternate; }
-.glow .g2 { background: #7c5cff; top: 120px; left: -90px; opacity: .8; animation: drift 18s ease-in-out infinite alternate-reverse; }
-.glow .g3 { background: #22c4b0; bottom: -110px; right: 40px; opacity: .6; animation: drift 16s ease-in-out infinite alternate; }
-@media (prefers-color-scheme: light) { .glow { opacity: .32; } }
+.glow .g1 { background: var(--g1); top: -70px; right: -40px; animation: drift 14s ease-in-out infinite alternate; }
+.glow .g2 { background: var(--g2); top: 120px; left: -90px; opacity: .8; animation: drift 18s ease-in-out infinite alternate-reverse; }
+.glow .g3 { background: var(--g3); bottom: -110px; right: 40px; opacity: .6; animation: drift 16s ease-in-out infinite alternate; }
 .frost { position: absolute; inset: 0; z-index: 1; backdrop-filter: blur(30px) saturate(150%); }
 /* On a small screen the card scrolls inside itself rather than running off the bottom. */
 .content { position: relative; z-index: 2; padding: 16px 16px 14px; max-height: calc(100vh - 30px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--row-hover) transparent; }
@@ -54,19 +68,21 @@ button, input { font: inherit; color: inherit; }
 @keyframes enter { from { opacity: 0; transform: translateX(26px) scale(.985); } to { opacity: 1; transform: none; } }
 @keyframes drift { to { transform: translate(30px, 24px) scale(1.12); } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 90, 60, .55); } 100% { box-shadow: 0 0 0 12px rgba(255, 90, 60, 0); } }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--live) 55%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
 @media (prefers-reduced-motion: reduce) { .card, .rise, .glow i { animation: none !important; } }
 /* A snapshot is taken in a window never shown, where animations do not run: show the finished card. */
 body.snap .card, body.snap .rise, body.snap .glow i { animation: none !important; }
 
 .top { display: flex; align-items: center; gap: 9px; -webkit-app-region: drag; }
-.mark { width: 18px; height: 18px; position: relative; flex: none; }
-.mark::before, .mark::after { content: ""; position: absolute; width: 7px; height: 7px; border: 2px solid var(--accent); }
-.mark::before { left: 0; top: 0; border-right: 0; border-bottom: 0; }
-.mark::after { right: 0; bottom: 0; border-left: 0; border-top: 0; }
-.mark b { position: absolute; inset: 6px; background: var(--ink); border-radius: 1px; }
-.brand { font-weight: 650; letter-spacing: .01em; }
-.date { color: var(--faint); font-size: 12px; }
+/* The lockup: FreeAgentCoder's mark on its app-icon tile, then the wordmark. */
+.logo { width: 26px; height: 26px; flex: none; border-radius: 8px; display: grid; place-items: center; background: var(--tile); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 -1px 0 rgba(0, 0, 0, .12), 0 3px 10px var(--fill-glow); }
+.logo svg { width: 16px; height: 16px; fill: var(--on-tile); }
+.wordmark { display: grid; line-height: 1; gap: 2px; }
+.wordmark b { font: 700 16px/1 "Segoe UI Variable Display", "Segoe UI", -apple-system, system-ui, sans-serif; letter-spacing: -.035em; }
+.wordmark em { font-style: normal; color: var(--accent); }
+.wordmark small { font-size: 9.5px; letter-spacing: .05em; color: var(--faint); font-weight: 500; }
+.eyebrow { margin: 14px 0 0; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+h1.hello { margin-top: 4px; }
 .spacer { flex: 1; }
 .icon { -webkit-app-region: no-drag; width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: transparent; border-radius: 9px; color: var(--soft); cursor: pointer; }
 .icon:hover { background: var(--row-hover); color: var(--ink); }
@@ -85,7 +101,7 @@ h1 { font: 650 21px/1.2 "Segoe UI Variable Display", "Segoe UI", -apple-system, 
 .pick .row-end { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
 
 .btn { -webkit-app-region: no-drag; border: 0; cursor: pointer; border-radius: 999px; padding: 6px 13px; font-weight: 600; font-size: 12.5px; }
-.btn.primary { color: #1b1206; background: linear-gradient(180deg, #ffb057, var(--accent)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 4px 14px rgba(255, 122, 26, .35); }
+.btn.primary { color: var(--on-fill); background: var(--fill); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 4px 14px var(--fill-glow); }
 .btn.primary:hover { filter: brightness(1.07); }
 .btn.ghost { background: var(--row); color: var(--ink); border: 1px solid var(--edge); }
 .btn.ghost:hover { background: var(--row-hover); }
@@ -105,8 +121,8 @@ h1 { font: 650 21px/1.2 "Segoe UI Variable Display", "Segoe UI", -apple-system, 
 
 .todo .check { -webkit-app-region: no-drag; width: 17px; height: 17px; flex: none; border-radius: 50%; border: 1.5px solid var(--faint); background: transparent; cursor: pointer; display: grid; place-items: center; padding: 0; }
 .todo .check:hover { border-color: var(--accent); }
-.todo.done .check { background: linear-gradient(180deg, var(--accent-2), var(--accent)); border-color: transparent; }
-.todo.done .check::after { content: ""; width: 7px; height: 4px; border: 2px solid #1b1206; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+.todo.done .check { background: var(--fill); border-color: transparent; }
+.todo.done .check::after { content: ""; width: 7px; height: 4px; border: 2px solid var(--on-fill); border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
 .todo.done .text { color: var(--faint); text-decoration: line-through; }
 .todo .acts { display: flex; gap: 2px; opacity: 0; transition: opacity .15s; }
 .todo:hover .acts, .todo:focus-within .acts { opacity: 1; }
@@ -118,9 +134,9 @@ h1 { font: 650 21px/1.2 "Segoe UI Variable Display", "Segoe UI", -apple-system, 
 .ask:focus-within { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), inset 0 1px 0 var(--sheen); }
 .ask input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 7px 0; user-select: text; }
 .ask input::placeholder { color: var(--faint); }
-.mic { -webkit-app-region: no-drag; width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center; color: #1b1206; background: linear-gradient(180deg, #ffb057, var(--accent)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55); }
+.mic { -webkit-app-region: no-drag; width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center; color: var(--on-fill); background: var(--fill); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55); }
 .mic svg { width: 15px; height: 15px; }
-.mic.on { background: linear-gradient(180deg, #ff8a7a, #ff4d3d); color: #fff; animation: pulse 1.1s ease-out infinite; }
+.mic.on { background: linear-gradient(180deg, color-mix(in srgb, var(--live) 70%, #fff), var(--live)); color: var(--on-live); animation: pulse 1.1s ease-out infinite; }
 .hint { color: var(--faint); font-size: 11.5px; margin: 7px 4px 0; display: flex; justify-content: space-between; gap: 10px; }
 .hint kbd { font: 600 10.5px/1 "Segoe UI Variable Text", "Segoe UI", system-ui; padding: 2px 5px; border-radius: 5px; background: var(--row-hover); color: var(--soft); }
 
@@ -143,13 +159,13 @@ h1 { font: 650 21px/1.2 "Segoe UI Variable Display", "Segoe UI", -apple-system, 
 
 /* Voice: always says what it is doing. */
 .voice { display: flex; align-items: center; gap: 9px; margin-top: 9px; padding: 8px 12px; border-radius: 13px; background: var(--panel); border: 1px solid var(--edge); }
-.voice.live { border-color: color-mix(in srgb, #ff5a3c 55%, var(--edge)); background: color-mix(in srgb, #ff5a3c 10%, var(--panel)); }
+.voice.live { border-color: color-mix(in srgb, var(--live) 55%, var(--edge)); background: color-mix(in srgb, var(--live) 10%, var(--panel)); }
 .voice .vtext { flex: 1; min-width: 0; font-weight: 600; }
 .voice .vhint { font-weight: 400; color: var(--faint); }
 .voice .vtime { font-variant-numeric: tabular-nums; color: var(--soft); font-size: 12px; }
-.pulse { width: 9px; height: 9px; border-radius: 50%; background: #ff5a3c; flex: none; animation: pulse 1.1s ease-out infinite; }
+.pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--live); flex: none; animation: pulse 1.1s ease-out infinite; }
 .meter { display: flex; align-items: center; gap: 3px; height: 18px; }
-.meter i { width: 3px; height: 100%; border-radius: 3px; background: linear-gradient(var(--accent-2), #ff5a3c); transform: scaleY(.18); transition: transform .06s linear; }
+.meter i { width: 3px; height: 100%; border-radius: 3px; background: linear-gradient(var(--accent-2), var(--live)); transform: scaleY(.18); transition: transform .06s linear; }
 .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--row-hover); border-top-color: var(--accent); flex: none; animation: turn .8s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 
@@ -175,7 +191,7 @@ h1 { font: 650 21px/1.2 "Segoe UI Variable Display", "Segoe UI", -apple-system, 
 /* Where it goes: Desktop or VS Code. */
 .target { display: inline-flex; gap: 2px; padding: 3px; margin-top: 12px; border-radius: 999px; background: var(--row); border: 1px solid var(--edge); }
 .target button { -webkit-app-region: no-drag; border: 0; background: transparent; color: var(--soft); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
-.target button.on { color: #1b1206; background: linear-gradient(180deg, #ffb057, var(--accent)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
+.target button.on { color: var(--on-fill); background: var(--fill); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
 .target + .ask { margin-top: 8px; }
 .mini.send { margin-left: 4px; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
 
@@ -196,15 +212,77 @@ h1 .ver { font: 500 12px "Segoe UI Variable Text", "Segoe UI", system-ui; color:
 .setup { text-align: center; padding: 6px 4px 2px; }
 .setup .summary, .setup .said { margin-left: auto; margin-right: auto; max-width: 300px; }
 .setup .right { justify-content: center; }
-.orb { width: 78px; height: 78px; margin: 10px auto 4px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #ffd08a, #ff7a1a 45%, #7c5cff 85%); box-shadow: 0 0 30px rgba(255, 122, 26, .45), inset 0 2px 6px rgba(255, 255, 255, .5); }
+.orb { width: 78px; height: 78px; margin: 10px auto 4px; border-radius: 50%; display: grid; place-items: center; background: var(--orb); box-shadow: 0 0 30px var(--fill-glow), inset 0 2px 6px rgba(255, 255, 255, .5); }
 .orb span { width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, .85); display: grid; place-items: center; color: #1b1206; }
 .orb span svg { width: 18px; height: 18px; }
 .orb.live { animation: breathe 1.6s ease-in-out infinite; }
-.orb.done { background: radial-gradient(circle at 35% 30%, #b9ffd9, #2fbf7f 55%, #157a52); box-shadow: 0 0 30px rgba(47, 191, 127, .45), inset 0 2px 6px rgba(255, 255, 255, .5); }
-@keyframes breathe { 50% { transform: scale(1.07); box-shadow: 0 0 44px rgba(255, 122, 26, .6), inset 0 2px 6px rgba(255, 255, 255, .5); } }
+.orb.done { background: radial-gradient(circle at 35% 30%, #fff, var(--ok) 55%, color-mix(in srgb, var(--ok) 60%, #000)); box-shadow: 0 0 30px color-mix(in srgb, var(--ok) 45%, transparent), inset 0 2px 6px rgba(255, 255, 255, .5); }
+@keyframes breathe { 50% { transform: scale(1.07); box-shadow: 0 0 44px var(--fill-glow), inset 0 2px 6px rgba(255, 255, 255, .5); } }
 .steps { display: flex; justify-content: center; gap: 6px; margin: 10px 0 2px; }
 .steps i { width: 26px; height: 5px; border-radius: 5px; background: var(--row-hover); }
 .steps i.now { background: color-mix(in srgb, var(--accent) 45%, var(--row-hover)); }
 .steps i.done { background: var(--accent); }
 .setup .level { text-align: left; }
 body.snap .orb { animation: none !important; }
+
+/* ---- Themes, chosen in Settings → Look and remembered. Standard is the look above. ---- */
+
+/* Mono: the same glass in black, white and grey. */
+:root[data-theme="mono"] {
+  --ink: #f5f5f5; --soft: rgba(245, 245, 245, .68); --faint: rgba(245, 245, 245, .44);
+  --glass: linear-gradient(160deg, rgba(46, 46, 48, .84), rgba(14, 14, 15, .93));
+  --edge: rgba(255, 255, 255, .14); --sheen: rgba(255, 255, 255, .32);
+  --accent: #f2f2f2; --accent-2: #bdbdbd; --ok: #d9d9d9;
+  --g1: #ffffff; --g2: #8c8c8c; --g3: #474747; --glow-alpha: .30;
+  --fill: linear-gradient(180deg, #ffffff, #cfcfcf); --on-fill: #111; --fill-glow: rgba(255, 255, 255, .18);
+  --live: #f2f2f2; --on-live: #111;
+  --orb: radial-gradient(circle at 35% 30%, #ffffff, #bdbdbd 45%, #3c3c3c 92%);
+  --tile: linear-gradient(155deg, #ffffff, #cfcfcf); --on-tile: #111;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="mono"] {
+    --ink: #111; --soft: rgba(17, 17, 17, .64); --faint: rgba(17, 17, 17, .42);
+    --glass: linear-gradient(160deg, rgba(255, 255, 255, .92), rgba(236, 236, 236, .95));
+    --edge: rgba(255, 255, 255, .9); --sheen: rgba(255, 255, 255, .95);
+    --row: rgba(0, 0, 0, .04); --row-hover: rgba(0, 0, 0, .08); --panel: rgba(255, 255, 255, .6);
+    --accent: #111; --accent-2: #555; --ok: #2b2b2b;
+    --g1: #9a9a9a; --g2: #d4d4d4; --g3: #6a6a6a; --glow-alpha: .22;
+    --fill: linear-gradient(180deg, #3a3a3a, #0f0f0f); --on-fill: #fff; --fill-glow: rgba(0, 0, 0, .22);
+    --live: #111; --on-live: #fff;
+    --orb: radial-gradient(circle at 35% 30%, #fafafa, #9a9a9a 50%, #222 95%);
+    --tile: linear-gradient(155deg, #3a3a3a, #0f0f0f); --on-tile: #fff;
+  }
+}
+
+/* Sunset: orange into pink into violet, soft and bright, like the image the person chose. */
+:root[data-theme="sunset"] {
+  --ink: #fff7fb; --soft: rgba(255, 247, 251, .74); --faint: rgba(255, 247, 251, .50);
+  --glass: linear-gradient(160deg, rgba(96, 42, 100, .72), rgba(42, 20, 62, .88));
+  --edge: rgba(255, 255, 255, .20); --sheen: rgba(255, 255, 255, .40);
+  --row: rgba(255, 255, 255, .07); --row-hover: rgba(255, 255, 255, .13); --panel: rgba(255, 255, 255, .08);
+  --accent: #ff93bd; --accent-2: #ffb38a; --ok: #93f0cb;
+  --g1: #ff7a2f; --g2: #8b4ff0; --g3: #ff5fa2; --glow-alpha: .78;
+  --fill: linear-gradient(100deg, #ff8a3d, #f0609e 55%, #9b5cf6); --on-fill: #fff; --fill-glow: rgba(240, 96, 158, .45);
+  --live: #ff5f8f; --on-live: #fff;
+  --orb: radial-gradient(circle at 35% 30%, #ffd2b0, #ff7a2f 35%, #f0609e 62%, #7b46e6 94%);
+  --tile: linear-gradient(135deg, #ff8a3d, #f0609e 55%, #9b5cf6); --on-tile: #fff;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="sunset"] {
+    --ink: #2a1330; --soft: rgba(42, 19, 48, .68); --faint: rgba(42, 19, 48, .46);
+    --glass: linear-gradient(160deg, rgba(255, 241, 247, .86), rgba(245, 235, 255, .92));
+    --edge: rgba(255, 255, 255, .9); --sheen: rgba(255, 255, 255, .95);
+    --row: rgba(122, 40, 120, .05); --row-hover: rgba(122, 40, 120, .10); --panel: rgba(255, 255, 255, .55);
+    --accent: #d6337a; --accent-2: #ff8a3d; --ok: #0f8a5f;
+    --glow-alpha: .5; --fill-glow: rgba(214, 51, 122, .35);
+  }
+}
+
+/* The theme picker: a small preview of each. */
+.themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.swatch { -webkit-app-region: no-drag; border: 1px solid var(--edge); background: var(--panel); border-radius: 12px; padding: 6px 6px 7px; cursor: pointer; color: var(--ink); font-size: 12px; font-weight: 600; display: grid; gap: 5px; }
+.swatch i { display: block; height: 34px; border-radius: 8px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+.swatch.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.swatch.standard i { background: radial-gradient(circle at 80% 20%, #ff7a1a, transparent 55%), radial-gradient(circle at 15% 80%, #7c5cff, transparent 55%), radial-gradient(circle at 75% 95%, #22c4b0, transparent 50%), #1d1b26; }
+.swatch.mono i { background: radial-gradient(circle at 80% 20%, #ffffff, transparent 50%), radial-gradient(circle at 15% 80%, #8c8c8c, transparent 55%), #161616; }
+.swatch.sunset i { background: linear-gradient(110deg, #ff7a2f, #f0609e 50%, #8b4ff0 85%, #f6b2d6); }

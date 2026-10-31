@@ -37,6 +37,9 @@ const SNAPSHOT = args.includes('--snapshot') ? args[args.indexOf('--snapshot') +
 const SNAP_MODE = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : 'today';
 /** --voice-test <audio file>: transcribes it with the saved key and prints the text, to check voice end to end. */
 const VOICE_TEST = args.includes('--voice-test') ? args[args.indexOf('--voice-test') + 1] : '';
+/** --theme <name> with --snapshot: draw a look without changing the saved one. */
+const SNAP_THEME = args.includes('--theme') ? args[args.indexOf('--theme') + 1] : '';
+const THEMES = new Set(['standard', 'mono', 'sunset']);
 /** --brain-test "<request>": prints the plan Fyx would make for it, and does nothing. */
 const BRAIN_TEST = args.includes('--brain-test') ? args[args.indexOf('--brain-test') + 1] : '';
 
@@ -69,7 +72,7 @@ function writeJson(file, value) {
 }
 
 function settings() {
-    return { showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', lastShownAt: 0, ...readJson(FILES.settings, {}) };
+    return { showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard', lastShownAt: 0, ...readJson(FILES.settings, {}) };
 }
 
 function saveSettings(patch) {
@@ -139,14 +142,14 @@ const DEMO_DATA = (now) => {
 async function today() {
     const now = Date.now();
     if (DEMO || SNAPSHOT) {
-        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: true, target: settings().target };
+        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: true, target: settings().target, theme: SNAP_THEME || settings().theme };
     }
     const snapshot = readJson(FILES.today, undefined);
     const todos = readJson(FILES.todos, []);
     const folders = (snapshot?.projects || []).slice(0, 3).map((p) => p.folder);
     const git = (await Promise.all(folders.map(gitState))).filter(Boolean);
     const user = (await run('git', ['config', '--global', 'user.name'])).trim() || os.userInfo().username;
-    return { ...buildToday({ snapshot, todos, git, user, now }), voice: groqKeys().length > 0, linked: !!snapshot, target: settings().target };
+    return { ...buildToday({ snapshot, todos, git, user, now }), voice: groqKeys().length > 0, linked: !!snapshot, target: settings().target, theme: settings().theme };
 }
 
 function todos() {
@@ -508,30 +511,49 @@ function openFolder(folder) {
     return shell.openExternal(`vscode://file/${folder.replace(/\\/g, '/')}`);
 }
 
-/** The FreeAgentCoder mark (two corners round a square) for the tray, drawn here so the app ships no image files. */
+/**
+ * The tray icon: FreeAgentCoder's mark (media/icon.svg), white on its terracotta tile, drawn here with smoothed edges
+ * so the app ships no image files.
+ */
 function markIcon() {
     const size = 32;
     const px = Buffer.alloc(size * size * 4);
-    const put = (x, y, [r, g, b]) => {
-        const i = (y * size + x) * 4;
-        px[i] = b;
-        px[i + 1] = g;
-        px[i + 2] = r;
-        px[i + 3] = 255;
+    // The mark in its 24-unit box, as rectangles: two brackets and the centre square.
+    const mark = [[3, 3, 16, 7], [3, 3, 7, 16], [8, 17, 21, 21], [17, 8, 21, 21], [10, 10, 14, 14]];
+    const inMark = (u, v) => mark.some(([x1, y1, x2, y2]) => u >= x1 && u < x2 && v >= y1 && v < y2);
+    const radius = 7;
+    const inTile = (x, y) => {
+        const cx = Math.min(Math.max(x, radius), size - radius);
+        const cy = Math.min(Math.max(y, radius), size - radius);
+        return (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2;
     };
-    const orange = [255, 122, 26];
-    const light = [240, 240, 240];
-    for (let i = 2; i < 14; i++) {
-        for (let t = 0; t < 3; t++) {
-            put(i, 2 + t, orange);
-            put(2 + t, i, orange);
-            put(size - 1 - i, size - 3 - t, orange);
-            put(size - 3 - t, size - 1 - i, orange);
-        }
-    }
-    for (let y = 11; y < 21; y++) {
-        for (let x = 11; x < 21; x++) {
-            put(x, y, light);
+    const tile = [217, 119, 87];
+    const steps = 4;
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            let tileHits = 0;
+            let markHits = 0;
+            for (let sy = 0; sy < steps; sy++) {
+                for (let sx = 0; sx < steps; sx++) {
+                    const fx = x + (sx + 0.5) / steps;
+                    const fy = y + (sy + 0.5) / steps;
+                    if (!inTile(fx, fy)) {
+                        continue;
+                    }
+                    tileHits++;
+                    // The mark fills the middle of the tile, as in the app icon.
+                    if (inMark(3 + ((fx - 4) * 18) / 24, 3 + ((fy - 4) * 18) / 24)) {
+                        markHits++;
+                    }
+                }
+            }
+            const total = steps * steps;
+            const white = markHits / Math.max(tileHits, 1);
+            const i = (y * size + x) * 4;
+            px[i] = Math.round(tile[2] + (255 - tile[2]) * white);
+            px[i + 1] = Math.round(tile[1] + (255 - tile[1]) * white);
+            px[i + 2] = Math.round(tile[0] + (255 - tile[0]) * white);
+            px[i + 3] = Math.round((tileHits / total) * 255);
         }
     }
     return nativeImage.createFromBitmap(px, { width: size, height: size });
@@ -667,6 +689,7 @@ function wireIpc() {
         return true;
     });
     ipcMain.handle('fyx:saveTarget', (_e, target) => (saveSettings({ target: target === 'vscode' ? 'vscode' : 'desktop' }), true));
+    ipcMain.handle('fyx:saveTheme', (_e, theme) => (saveSettings({ theme: THEMES.has(theme) ? theme : 'standard' }), true));
     // Asks FreeAgentCoder in VS Code for the person's keys; VS Code asks them before sharing anything.
     ipcMain.handle('fyx:shareKeys', async () => {
         if (!connected()) {
@@ -697,7 +720,7 @@ function wireIpc() {
         return { ok: true };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -733,7 +756,12 @@ function wireIpc() {
 }
 
 // A snapshot, a voice test or a brain test runs beside the real app without waking it.
-if (BRAIN_TEST) {
+if (args.includes('--icon')) {
+    app.whenReady().then(() => {
+        fs.writeFileSync(args[args.indexOf('--icon') + 1], markIcon().resize({ width: 128, height: 128, quality: 'best' }).toPNG());
+        app.quit();
+    });
+} else if (BRAIN_TEST) {
     app.whenReady().then(async () => {
         const ctx = context({ spoken: true, fallback: 'todo' });
         const smart = await smartPlan(BRAIN_TEST, ctx);
