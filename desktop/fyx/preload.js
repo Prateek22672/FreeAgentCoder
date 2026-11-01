@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('fyx', {
     saveName: (says) => ipcRenderer.invoke('fyx:saveName', says),
     learnName: () => ipcRenderer.invoke('fyx:learnName'),
     openTerms: () => ipcRenderer.invoke('fyx:openTerms'),
+    quit: () => ipcRenderer.send('fyx:quit'),
     onCapture: (fn) => ipcRenderer.on('fyx:capture', (_e, payload) => fn(payload)),
     capture: () => ipcRenderer.invoke('fyx:capture'),
     captured: (rect) => ipcRenderer.send('fyx:captured', rect),

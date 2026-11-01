@@ -599,7 +599,7 @@ function settingsView(s) {
         <label class="toggle"><span>Show when I open the laptop</span><input type="checkbox" id="t-open" ${s.showOnOpen ? 'checked' : ''}></label>
         <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>
         ${themePicker(s.theme)}${talkBlock(s)}${widgetBlock(s)}${wakeRow(s)}${keysBlock(s)}
-        <div class="right"><button class="btn ghost" data-act="back">Back</button><button class="btn primary" data-act="save">Save</button></div>${toast()}`;
+        <div class="right"><button class="btn ghost quit" data-act="quit" title="Stops Fyx: the widget, the shortcuts and “Hey Fyx”">Quit Fyx</button><span class="spacer"></span><button class="btn ghost" data-act="back">Back</button><button class="btn primary" data-act="save">Save</button></div>${toast()}`;
 }
 
 /** "Hey Fyx" set up the way Siri does it: what it is, the person's voice three times, then a real try. */
@@ -1096,6 +1096,8 @@ content.addEventListener('click', async (e) => {
             await window.fyx.widgetAction({ wsize: 'size', wcorner: 'corner', wlook: 'look' }[el.dataset.act], el.dataset.v);
             state.wmenu = false;
             return render();
+        case 'quit':
+            return window.fyx.quit();
         case 'wontop':
             await window.fyx.widgetAction('ontop');
             state.wmenu = false;

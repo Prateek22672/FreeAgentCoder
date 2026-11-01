@@ -88,7 +88,7 @@ function settings() {
     return {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
         talk: true, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
-        widget: false, widgetSize: 'm', widgetCorner: 'top', widgetOnTop: true, widgetLook: 'glow', widgetMin: false, widgetHiddenUntil: 0,
+        widget: true, widgetSize: 'm', widgetCorner: 'top', widgetOnTop: true, widgetLook: 'glow', widgetMin: false, widgetHiddenUntil: 0,
         lastShownAt: 0, ...readJson(FILES.settings, {}),
     };
 }
@@ -109,6 +109,10 @@ function prepare() {
     // 0.6: the widget sits in a corner, above other windows, instead of anywhere it was dragged.
     if (settings().settingsVersion < 3) {
         saveSettings({ settingsVersion: 3, widgetOnTop: true, widgetBounds: undefined });
+    }
+    // 0.6.1: the widget is on unless the person turns it off (it started off, and looked missing).
+    if (settings().settingsVersion < 4) {
+        saveSettings({ settingsVersion: 4, widget: true, widgetMin: false, widgetHiddenUntil: 0 });
     }
     if (!fs.existsSync(FILES.key)) {
         fs.writeFileSync(FILES.key, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
@@ -1148,8 +1152,19 @@ function buildTray() {
             { label: 'Tell Fyx something', accelerator: shortcutOk ? 'Ctrl+Alt+Space' : undefined, click: () => show('bar') },
             { type: 'separator' },
             { label: 'Show when I open the laptop', type: 'checkbox', checked: settings().showOnOpen, click: (item) => saveSettings({ showOnOpen: item.checked }) },
-            { label: 'Desktop widget', type: 'checkbox', checked: settings().widget, click: (item) => (item.checked ? widgetAction('back') : widgetAction('close')) },
-            ...(settings().widget && settings().widgetHiddenUntil > Date.now() ? [{ label: 'Show the widget now', click: () => widgetAction('back') }] : []),
+            {
+                label: 'Desktop widget',
+                submenu: [
+                    { label: 'Show the widget', type: 'checkbox', checked: settings().widget, click: (item) => (item.checked ? widgetAction('back') : widgetAction('close')) },
+                    ...(settings().widget && settings().widgetHiddenUntil > Date.now() ? [{ label: 'Show it now (it was hidden for an hour)', click: () => widgetAction('back') }] : []),
+                    { type: 'separator' },
+                    ...[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']].map(([v, label]) => ({ label, type: 'radio', checked: settings().widgetSize === v, click: () => (widgetAction('back'), widgetAction('size', v)) })),
+                    { type: 'separator' },
+                    ...[['top', 'Top right'], ['bottom', 'Bottom right']].map(([v, label]) => ({ label, type: 'radio', checked: (settings().widgetCorner === 'bottom' ? 'bottom' : 'top') === v, click: () => (widgetAction('back'), widgetAction('corner', v)) })),
+                    { type: 'separator' },
+                    { label: 'Hide for 1 hour', enabled: settings().widget, click: () => widgetAction('hour') },
+                ],
+            },
             { label: 'Start with my computer', type: 'checkbox', checked: settings().startAtLogin, click: (item) => (saveSettings({ startAtLogin: item.checked }), setLogin(item.checked)) },
             ...(process.platform === 'win32' ? [{ label: 'Listen for "Hey Fyx"', type: 'checkbox', checked: settings().wakeWord, click: (item) => (saveSettings({ wakeWord: item.checked }), item.checked ? startWake() : stopWake()) }] : []),
             { type: 'separator' },
@@ -1272,10 +1287,15 @@ function wireIpc() {
     });
     ipcMain.handle('fyx:removeTodo', (_e, id) => (saveTodos(todos().filter((t) => t.id !== id)), true));
     // What the person typed or said: understood by the model when there is a key, by plain rules otherwise, then done.
+    ipcMain.on('fyx:quit', () => app.quit());
     ipcMain.handle('fyx:ask', async (_e, text, opts = {}) => {
         const line = String(text || '').trim().slice(0, 1000);
         if (!line) {
             return { reply: '', results: [] };
+        }
+        if (/^(quit|exit|close|stop)( the)? fyx[.!]?$/i.test(line)) {
+            setTimeout(() => app.quit(), 600);
+            return { reply: 'Closing Fyx. Start it again with npm start, or it starts with your computer.', results: [] };
         }
         const ctx = context(opts);
         const smart = await smartPlan(line, ctx);
