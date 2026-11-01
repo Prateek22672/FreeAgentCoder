@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { loadServers, parseServers, projectFingerprint, serverName, type McpServer } from './config';
+import { customServers, loadServers, parseServers, projectFingerprint, serverName, type McpServer } from './config';
 import { McpHub, resultText } from './hub';
 import { mcpTool } from './tool';
 
@@ -99,5 +99,34 @@ describe('a real MCP server', () => {
         expect(resultText({ content: [{ type: 'text', text: 'a' }, { type: 'image', mimeType: 'image/png', data: 'x' }] })).toBe('a\n\n(an image, image/png)');
         expect(resultText({ content: [], structuredContent: { ok: true } })).toBe('{\n  "ok": true\n}');
         expect(resultText({ toolResult: 'old' })).toBe('old');
+    });
+});
+
+describe('a server added by hand', () => {
+    it('from a command, keeping quoted arguments together', () => {
+        expect(customServers('Files', 'npx -y @modelcontextprotocol/server-filesystem "C:\My Projects"')).toEqual({ servers: { files: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', 'C:\My Projects'] } } });
+    });
+
+    it('from an address, with its token kept as a secret and sent as a Bearer header', () => {
+        expect(customServers('My API', 'https://mcp.example.com/mcp', true)).toEqual({
+            servers: { 'my-api': { url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer ${secret:custom-my-api}' } } },
+            secretName: 'custom-my-api',
+        });
+        expect(customServers('plain', 'https://mcp.example.com/mcp')).toEqual({ servers: { plain: { url: 'https://mcp.example.com/mcp' } } });
+    });
+
+    it("from the JSON in a server's README, one or many", () => {
+        expect(customServers('', '{ "mcpServers": { "Brave Search": { "command": "npx", "args": ["-y", "brave-search-mcp"], "env": { "BRAVE_API_KEY": "x" } } } }')).toEqual({
+            servers: { 'brave-search': { command: 'npx', args: ['-y', 'brave-search-mcp'], env: { BRAVE_API_KEY: 'x' } } },
+        });
+        expect(customServers('db', '{ "command": "uvx", "args": ["mcp-server-sqlite"] }')).toEqual({ servers: { db: { command: 'uvx', args: ['mcp-server-sqlite'] } } });
+    });
+
+    it('says plainly what is wrong instead of saving something that cannot start', () => {
+        expect(customServers('x', 'npm run a && rm -rf /')).toHaveProperty('error');
+        expect(customServers('x', '{ not json')).toHaveProperty('error');
+        expect(customServers('', 'npx thing')).toHaveProperty('error');
+        expect(customServers('x', '{ "mcpServers": { "a": { "foo": 1 } } }')).toHaveProperty('error');
+        expect(customServers('x', '')).toHaveProperty('error');
     });
 });

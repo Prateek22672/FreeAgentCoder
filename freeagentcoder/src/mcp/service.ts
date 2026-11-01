@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { McpCatalogView, McpServerView } from '../shared/protocol';
 import { CATALOG, secretsIn, type CatalogEntry } from './catalog';
-import { loadServers, projectFingerprint, serverName, type McpServer } from './config';
+import { customServers, loadServers, projectFingerprint, serverName, type McpServer } from './config';
 import { McpHub } from './hub';
 import { notifySystem } from '../notify/attention';
 
@@ -235,6 +235,36 @@ export class McpService implements vscode.Disposable {
             void vscode.window.showInformationMessage(`${entry.name}: ${message}`);
         }
         return { ok: check.ok, message };
+    }
+
+    /**
+     * A server the person adds by hand in Settings (a command, an address, or a README's JSON): saved in the setting,
+     * its token in VS Code's secret storage, then started once to show it works.
+     */
+    async addCustom(name: string, input: string, token?: string): Promise<{ ok: boolean; message: string }> {
+        const made = customServers(name, input, !!token?.trim());
+        if ('error' in made) {
+            return { ok: false, message: made.error };
+        }
+        const current = this.setting();
+        const taken = Object.keys(made.servers).find((key) => Object.keys(current).some((k) => serverName(k) === key));
+        if (taken) {
+            return { ok: false, message: `There is already a server called ${taken}: remove it first, or give this one another name.` };
+        }
+        if (made.secretName && token?.trim()) {
+            await this.context.secrets.store(secretKey(made.secretName), token.trim());
+        }
+        await vscode.workspace.getConfiguration('freeagentcoder').update(SETTING, { ...current, ...made.servers }, vscode.ConfigurationTarget.Global);
+        await this.servers();
+        const counts: string[] = [];
+        for (const key of Object.keys(made.servers)) {
+            try {
+                counts.push(`${key}, ${(await this.hub.tools(key)).length} tools`);
+            } catch (error) {
+                return { ok: false, message: `Saved, but ${key} did not start: ${(error as Error).message}. Check the command or address, then press Check again.` };
+            }
+        }
+        return { ok: true, message: `Connected: ${counts.join('; ')}. Tasks use it when it helps.` };
     }
 
     /** "FreeAgentCoder: MCP servers": each one's state, checked now. */
