@@ -27,6 +27,7 @@ import { notifySystem } from './notify/attention';
 import { platformBlock } from './agent/platforms';
 import { McpService } from './mcp/service';
 import { suitsProject } from './mcp/suits';
+import { mcpTip } from './mcp/tips';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
@@ -72,6 +73,8 @@ import { UsageStore } from './usage/usageStore';
 import { besideChat } from './webview/columns';
 import { BUILT_AT } from './build';
 
+/** When each MCP server was suggested in the chat (once each, never two in a day). */
+const MCP_TIPS = 'freeagentcoder.mcpTips';
 const MODE_KEY = 'freeagentcoder.mode';
 const ALLOW_REST = 'Allow all for this task';
 /** "Always": every long task carries on by itself without asking first. */
@@ -2308,6 +2311,18 @@ export class Controller implements vscode.Disposable {
         }
     }
 
+    /** At the end of a task: the MCP server that would have helped with it, suggested once, in the chat, with Connect. */
+    private async mcpTipAfter(end: Extract<ToWebview, { type: 'turnEnd' }>, text: string, root: string): Promise<void> {
+        const shown = this.context.globalState.get<Record<string, number>>(MCP_TIPS, {});
+        const connected = new Set((await this.mcp.servers().catch(() => [])).map((server) => server.name));
+        const tip = mcpTip({ text, web: !!end.preview || !!end.worked, suits: await suitsProject(root), connected, shown, now: Date.now() });
+        if (!tip) {
+            return;
+        }
+        await this.context.globalState.update(MCP_TIPS, { ...shown, [tip.id]: Date.now() });
+        this.post({ type: 'notice', turnId: end.turnId, level: 'info', message: tip.text, action: { label: 'Connect', mcp: tip.id } });
+    }
+
     /**
      * After the dev server was started with no model: once the site answers, the server its pages call must answer
      * too. It is given a minute and a half (a first run can download a database); still silent, the person is told
@@ -2377,6 +2392,9 @@ export class Controller implements vscode.Disposable {
                 void this.checkApiBehind(end.turnId, root);
             }
             return;
+        }
+        if (root && prompt && !this.release && !end.quiet && end.reason === 'completed') {
+            void this.mcpTipAfter(end, `${prompt}\n${this.lastPrompt ?? ''}`, root).catch(() => undefined);
         }
         // The agent settled a short request with one command and nothing else: Fyx can do it next time.
         if (end.reason === 'completed' && watched.edits === 0 && watched.runs.length === 1 && watched.runs[0]!.ok && this.fyxEnabled() && this.features.learning) {

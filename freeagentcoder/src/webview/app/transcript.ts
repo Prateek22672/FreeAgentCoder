@@ -331,7 +331,7 @@ export class Transcript {
                 this.onPlan({ todos: message.todos, head: this.turn(message.turnId).todos(message.todos).head });
                 break;
             case 'notice':
-                this.turn(message.turnId).notice(message.message, message.level);
+                this.turn(message.turnId).notice(message.message, message.level, message.action);
                 break;
             case 'previewReady':
                 this.turn(message.turnId).previewReady(message.preview);
@@ -748,7 +748,17 @@ class TurnView {
         this.setStatus(allowed ? 'Working…' : 'Adjusting after your answer…');
     }
 
-    notice(message: string, level: 'info' | 'warn'): void {
+    notice(message: string, level: 'info' | 'warn', action?: { label: string; mcp: string }): void {
+        // A tip with something to do: the server it suggests, one click away.
+        if (action) {
+            const go = button(action.label, 'secondary small', () => {
+                go.disabled = true;
+                go.textContent = 'Connecting…';
+                send({ type: 'mcpConnect', id: action.mcp });
+            }, 'plus');
+            this.append(h('div', { class: `notice ${level} notice-action` }, icon('bulb'), h('span', { text: message }), go));
+            return;
+        }
         const switching = /; switching to (.+)\.$/.exec(message);
         if (switching) {
             this.fallbackNotice(message, switching[1]);

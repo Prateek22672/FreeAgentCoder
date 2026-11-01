@@ -19,7 +19,7 @@ const DOES: { icon: IconName; title: string; text: string }[] = [
 
 let state: FyxState | undefined;
 let open: HTMLElement | undefined;
-const headerButton = h('button', { class: 'icon-btn fyx-btn', hidden: true, attrs: { type: 'button', title: 'Fyx: FreeAgentCoder on your desktop', 'aria-label': 'Fyx: FreeAgentCoder on your desktop' } }, icon('desktop'));
+const headerButton = h('button', { class: 'icon-btn fyx-btn', hidden: true, attrs: { type: 'button', title: 'Fyx: FreeAgentCoder on your desktop', 'aria-label': 'Fyx: FreeAgentCoder on your desktop' } }, icon('fyx'));
 headerButton.addEventListener('click', () => {
     openFyx();
     // What the card says is checked again now: Fyx may have been started or quit since the panel opened.
@@ -87,7 +87,7 @@ export function openFyx(): void {
     const dialog = h(
         'div',
         { class: 'crocs-dialog fyx-dialog', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'fyx-title' } },
-        h('div', { class: 'crocs-head' }, h('span', { class: 'crocs-badge' }, icon('desktop')), h('div', {}, h('h2', { attrs: { id: 'fyx-title' }, text: 'Fyx' }), h('div', { class: 'crocs-sub', text: 'FreeAgentCoder on your desktop' })), closeButton),
+        h('div', { class: 'crocs-head' }, h('span', { class: 'crocs-badge fyx-badge' }, icon('fyx')), h('div', {}, h('h2', { attrs: { id: 'fyx-title' }, text: 'Fyx' }), h('div', { class: 'crocs-sub', text: 'FreeAgentCoder on your desktop' })), closeButton),
         h('p', { class: 'crocs-intro', text: 'Not another chat assistant: Fyx is your coding agent’s companion outside VS Code, for when you are in the browser checking what it built, or anywhere else.' }),
         status,
         h('ul', { class: 'fyx-does' }, ...DOES.map((d) => h('li', {}, h('span', { class: 'fyx-ic' }, icon(d.icon)), h('div', {}, h('strong', { text: d.title }), h('p', { text: d.text }))))),

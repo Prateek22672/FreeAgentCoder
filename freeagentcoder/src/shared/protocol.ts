@@ -512,7 +512,7 @@ export type ToWebview =
     | { type: 'resumeAt'; turnId: string; at: number; why: string }
     | { type: 'resumeCancelled'; turnId: string }
     | { type: 'todos'; turnId: string; todos: TodoView[] }
-    | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn' }
+    | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn'; action?: { label: string; mcp: string } }
     /** Fyx on the desktop, for the header's button and its card. */
     | { type: 'fyx'; out: boolean; installed: boolean; running: boolean; keys: { bar: string; show: string } }
     | {

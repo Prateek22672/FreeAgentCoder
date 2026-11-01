@@ -1354,3 +1354,14 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
     .pill > span { display: none; }
     .composer-bar { gap: 2px; padding: 4px 4px 6px; }
 }
+
+/* The Fyx button: a small orb that glows softly, brighter while Fyx runs. */
+.fyx-btn .icon { color: var(--accent); filter: drop-shadow(0 0 2px color-mix(in srgb, var(--accent) 55%, transparent)); animation: fyx-glow 3.6s ease-in-out infinite; }
+.fyx-btn.on .icon { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 80%, transparent)); }
+.fyx-badge .icon { width: 20px; height: 20px; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent)); }
+@keyframes fyx-glow { 50% { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 85%, transparent)); } }
+@media (prefers-reduced-motion: reduce) { .fyx-btn .icon { animation: none; } }
+/* A tip with Connect beside it. */
+.notice-action { align-items: center; }
+.notice-action > span { flex: 1; min-width: 0; }
+.notice-action .btn { flex: none; }
