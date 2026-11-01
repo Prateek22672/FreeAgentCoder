@@ -29,7 +29,7 @@ import { suitsProject } from './mcp/suits';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
-import { afterTaskDone } from './fyx/offer';
+import { afterTaskDone, offerAt } from './fyx/offer';
 import { LiveFeed } from './fyx/live';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
@@ -216,6 +216,8 @@ export class Controller implements vscode.Disposable {
     private readonly disposables: vscode.Disposable[] = [];
     /** What the agent is doing, for Fyx on the desktop while the person is in another app. */
     private readonly liveFeed: LiveFeed;
+    /** The task now running was sent with a pasted screenshot (a moment to mention Fyx's Ctrl+Alt+S). */
+    private turnHadImage = false;
     private sink?: ViewSink;
     private transcript: ToWebview[] = [];
     /** What the current task is for, so a document review knows its audience and purpose. */
@@ -641,6 +643,10 @@ export class Controller implements vscode.Disposable {
             case 'openExternal':
                 if (/^https?:\/\//i.test(message.url)) {
                     await vscode.env.openExternal(vscode.Uri.parse(message.url));
+                    // Their own app, opened in the browser to check it: where Fyx's Ctrl+Alt+S would help.
+                    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(message.url)) {
+                        void offerAt(this.context, 'browser');
+                    }
                 }
                 return;
             case 'openPreview':
@@ -766,6 +772,7 @@ export class Controller implements vscode.Disposable {
         if (!prompt) {
             return;
         }
+        this.turnHadImage = attachments.some((a) => a.kind === 'image');
         if (this.session.running) {
             this.toast('FreeAgentCoder is still working. Stop the current task or wait for it to finish.', 'error');
             return;
@@ -2388,7 +2395,7 @@ export class Controller implements vscode.Disposable {
                 whole,
             );
             if (end.reason === 'completed' && !this.release) {
-                void afterTaskDone(this.context, this.liveFeed.awayDuringTask());
+                void afterTaskDone(this.context, this.liveFeed.awayDuringTask(), this.turnHadImage);
             }
         }
         this.lastFailure = undefined;

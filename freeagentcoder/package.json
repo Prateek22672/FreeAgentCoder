@@ -322,6 +322,18 @@
             ]
           },
           {
+            "id": "fyx",
+            "title": "Fyx on your desktop",
+            "description": "Fyx is FreeAgentCoder's helper. On your desktop it shows how a task is going while you are in another app, takes your OK from there, and fixes whatever you show it: press Ctrl+Alt+S, drag a box round an error in the browser, and it is sent.\n[Add Fyx to my desktop](command:freeagentcoder.getFyx)",
+            "media": {
+              "markdown": "media/walkthrough/fyx.md"
+            },
+            "when": "freeagentcoder.fyxOut",
+            "completionEvents": [
+              "onCommand:freeagentcoder.getFyx"
+            ]
+          },
+          {
             "id": "test",
             "title": "Test your project",
             "description": "One click runs your project's own build, type check, lint and tests, then explains every failure in plain words with a fix.\n[Test my project](command:freeagentcoder.testProject)",

@@ -2,30 +2,37 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('vscode', () => ({}));
 
-const { AWAY_MS, OFFER_AFTER, offerText, shouldOffer } = await import('./offer');
+const { mayOffer, offerText } = await import('./offer');
 
-describe('"Want me on your desktop?"', () => {
-    const ready = { url: 'ms-windows-store://pdp/?ProductId=9NFYX', platform: 'win32', tasksDone: 1, offered: false, installed: false, awayMs: AWAY_MS };
+const DAY = 24 * 60 * 60 * 1000;
+const ready = { url: 'ms-windows-store://pdp/?ProductId=9NFYX', platform: 'win32', installed: false, clicked: false, offers: {}, notNow: 0, now: 100 * DAY };
 
-    it('is offered once, when a task ran a minute or more while the person was in another app', () => {
-        expect(shouldOffer(ready)).toBe(true);
-        expect(shouldOffer({ ...ready, awayMs: AWAY_MS - 1 })).toBe(false);
-        expect(shouldOffer({ ...ready, offered: true })).toBe(false);
-        expect(shouldOffer({ ...ready, platform: 'darwin' })).toBe(false);
+describe('"Add Fyx to your desktop", offered at a moment it would have helped', () => {
+    it('each moment brings it once', () => {
+        expect(mayOffer('browser', ready)).toBe(true);
+        expect(mayOffer('browser', { ...ready, offers: { browser: 10 * DAY } })).toBe(false);
     });
 
-    it('someone who never leaves VS Code is asked after a few tasks instead', () => {
-        expect(shouldOffer({ ...ready, awayMs: 0, tasksDone: OFFER_AFTER })).toBe(true);
-        expect(shouldOffer({ ...ready, awayMs: 0, tasksDone: OFFER_AFTER - 1 })).toBe(false);
+    it('never twice within three days, whatever the moment', () => {
+        expect(mayOffer('away', { ...ready, offers: { browser: ready.now - DAY } })).toBe(false);
+        expect(mayOffer('away', { ...ready, offers: { browser: ready.now - 3 * DAY } })).toBe(true);
     });
 
-    it('speaks about the minutes just spent away', () => {
-        expect(offerText(4 * 60_000)).toMatch(/that took 4 minutes\. Next time I can show you how it's going/);
-        expect(offerText(0)).toMatch(/^Want me on your desktop\?/);
+    it('two "Not now"s, or one click, and it is never offered again', () => {
+        expect(mayOffer('away', { ...ready, notNow: 2 })).toBe(false);
+        expect(mayOffer('away', { ...ready, clicked: true })).toBe(false);
     });
 
-    it('is never offered before Fyx has a store page, or where it already runs', () => {
-        expect(shouldOffer({ ...ready, url: '' })).toBe(false);
-        expect(shouldOffer({ ...ready, installed: true })).toBe(false);
+    it('not before Fyx has a store page, not where it runs, not off Windows', () => {
+        expect(mayOffer('away', { ...ready, url: '' })).toBe(false);
+        expect(mayOffer('away', { ...ready, installed: true })).toBe(false);
+        expect(mayOffer('away', { ...ready, platform: 'darwin' })).toBe(false);
+    });
+
+    it('says what Fyx would have done just then', () => {
+        expect(offerText('away', 4 * 60_000)).toMatch(/that took 4 minutes\. Next time I can show you how it's going/);
+        expect(offerText('browser')).toMatch(/^Checking it in the browser\? If something looks wrong there, press Ctrl\+Alt\+S/);
+        expect(offerText('screenshot')).toMatch(/skip the screenshot/);
+        expect(offerText('tasks')).toMatch(/^Want me on your desktop too\?/);
     });
 });

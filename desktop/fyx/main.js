@@ -795,7 +795,10 @@ function markIcon() {
 
 function place(height) {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    win.setBounds({ x: area.x + area.width - WIDTH - MARGIN + 4, y: area.y + MARGIN - 4, width: WIDTH, height: Math.min(Math.max(height, 56), area.height - MARGIN) });
+    const h = Math.min(Math.max(height, 56), area.height - MARGIN);
+    // The agent's card shows over whatever app the person is in: bottom right, clear of its tabs and window buttons.
+    const y = winMode === 'agent' ? area.y + area.height - h - MARGIN + 4 : area.y + MARGIN - 4;
+    win.setBounds({ x: area.x + area.width - WIDTH - MARGIN + 4, y, width: WIDTH, height: h });
     tellGeometry(win);
 }
 

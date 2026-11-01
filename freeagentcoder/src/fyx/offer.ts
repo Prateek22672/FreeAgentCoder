@@ -4,26 +4,48 @@ import * as vscode from 'vscode';
 import { COMPANION_DIR } from './desktop';
 
 /**
- * "Want me on your desktop?": Fyx offers itself once, in its own words, at the moment it would have helped: a task that
- * ran a minute or more while the person was in another app (they came back to check on it). Someone who never leaves
- * VS Code is asked after five tasks instead. One click adds it. Nothing is offered until Fyx has a store page to add it
- * from, nor where it already runs, nor off Windows (its only desktop for now). Offered and taken are counted in the
- * anonymous report.
+ * "Add Fyx to your desktop": offered in Fyx's own words at a moment it would have helped, never as an advert.
+ *
+ * - away: a task ran a minute or more while the person was in another app (they came back to check on it);
+ * - browser: they opened their app in the browser to check it (if something is wrong there, Ctrl+Alt+S shows it);
+ * - screenshot: they pasted a screenshot (Fyx sends part of the screen in one step, from any app);
+ * - tasks: someone who does none of that, after five tasks.
+ *
+ * Each moment is used once at most, never twice within three days, and after two "Not now"s never again. Nothing is
+ * offered until Fyx has a store page to add it from, nor where it already runs, nor off Windows (its only desktop for
+ * now). Offered and taken are counted in the anonymous report.
  */
 
 /** The Microsoft Store page, once Fyx is listed (ms-windows-store://pdp/?ProductId=…). Empty: no offer anywhere. */
 export const FYX_STORE_URL = '';
 export const GET_FYX_COMMAND = 'freeagentcoder.getFyx';
 
-const OFFERED = 'freeagentcoder.fyx.offered';
+export type OfferMoment = 'away' | 'browser' | 'screenshot' | 'tasks';
+
+const OFFERS = 'freeagentcoder.fyx.offers';
+const NOT_NOW = 'freeagentcoder.fyx.notNow';
 const CLICKED = 'freeagentcoder.fyx.clicked';
 const TASKS_DONE = 'freeagentcoder.fyx.tasksDone';
-/** A minute away during a task is the moment; five tasks for someone who never leaves VS Code. */
+/** A minute away during a task is the moment; five tasks for someone who shows no other one. */
 export const AWAY_MS = 60_000;
 export const OFFER_AFTER = 5;
+const GAP_MS = 3 * 24 * 60 * 60 * 1000;
+const MAX_NOT_NOW = 2;
+
+export interface OfferState {
+    url: string;
+    platform: string;
+    installed: boolean;
+    clicked: boolean;
+    /** When each moment was used to offer it. */
+    offers: Partial<Record<OfferMoment, number>>;
+    notNow: number;
+    now: number;
+}
 
 export function offerState(context: vscode.ExtensionContext): { offered: boolean; clicked: boolean } {
-    return { offered: context.globalState.get<boolean>(OFFERED) === true, clicked: context.globalState.get<boolean>(CLICKED) === true };
+    const offers = context.globalState.get<Partial<Record<OfferMoment, number>>>(OFFERS) ?? {};
+    return { offered: Object.keys(offers).length > 0, clicked: context.globalState.get<boolean>(CLICKED) === true };
 }
 
 /** Whether Fyx has run on this computer (it keeps its counts file beside today.json). */
@@ -31,8 +53,40 @@ export function fyxInstalled(dir = COMPANION_DIR): boolean {
     return fs.existsSync(path.join(dir, 'fyx-usage.json'));
 }
 
-export function shouldOffer(s: { url: string; platform: string; tasksDone: number; offered: boolean; installed: boolean; awayMs: number }): boolean {
-    return !!s.url && s.platform === 'win32' && !s.installed && !s.offered && (s.awayMs >= AWAY_MS || s.tasksDone >= OFFER_AFTER);
+/** Whether this moment may bring the offer. */
+export function mayOffer(moment: OfferMoment, s: OfferState): boolean {
+    if (!s.url || s.platform !== 'win32' || s.installed || s.clicked || s.notNow >= MAX_NOT_NOW || s.offers[moment]) {
+        return false;
+    }
+    const last = Math.max(0, ...Object.values(s.offers).map(Number));
+    return s.now - last >= GAP_MS;
+}
+
+/** The words for each moment: what Fyx would have done just then. */
+export function offerText(moment: OfferMoment, awayMs = 0): string {
+    const minutes = Math.round(awayMs / 60_000);
+    switch (moment) {
+        case 'away':
+            return `While you were in another app, that took ${minutes <= 1 ? 'a minute' : `${minutes} minutes`}. Next time I can show you how it's going and take your OK right there, so you don't have to come back to check. Add Fyx to your desktop? One click.`;
+        case 'browser':
+            return "Checking it in the browser? If something looks wrong there, press Ctrl+Alt+S with Fyx, drag a box round it, and I'll fix it: no screenshot to paste, nothing to describe. Add Fyx to your desktop? One click.";
+        case 'screenshot':
+            return 'Next time, skip the screenshot: with Fyx on your desktop, Ctrl+Alt+S picks that part of any screen and sends it to me in one step. Add Fyx? One click.';
+        default:
+            return "Want me on your desktop too? I'm Fyx: I show you how a task is going while you're in another app, take your OK from there, and fix whatever you show me with Ctrl+Alt+S. One click to add me.";
+    }
+}
+
+function state(context: vscode.ExtensionContext): OfferState {
+    return {
+        url: FYX_STORE_URL,
+        platform: process.platform,
+        installed: fyxInstalled(),
+        clicked: context.globalState.get<boolean>(CLICKED) === true,
+        offers: context.globalState.get<Partial<Record<OfferMoment, number>>>(OFFERS) ?? {},
+        notNow: context.globalState.get<number>(NOT_NOW) ?? 0,
+        now: Date.now(),
+    };
 }
 
 /** One click: the store page opens with its Get button. */
@@ -45,25 +99,27 @@ export async function getFyx(context: vscode.ExtensionContext): Promise<void> {
     await vscode.env.openExternal(vscode.Uri.parse(FYX_STORE_URL));
 }
 
-/** The words of the offer: about the minutes just spent away when there were some. */
-export function offerText(awayMs: number): string {
-    const minutes = Math.round(awayMs / 60_000);
-    return awayMs >= AWAY_MS
-        ? `While you were in another app, that took ${minutes <= 1 ? 'a minute' : `${minutes} minutes`}. Next time I can show you how it's going and take your OK right there, so you don't have to come back to check. Add Fyx to your desktop? One click.`
-        : "Want me on your desktop? I'm Fyx: I show you what I'm working on while you're in another app, take your OK from there, and fix whatever you show me with Ctrl+Alt+S. One click to add me.";
-}
-
-/** After a finished task: counts it, and makes the offer once when the time is right. */
-export async function afterTaskDone(context: vscode.ExtensionContext, awayMs = 0): Promise<void> {
-    const tasksDone = (context.globalState.get<number>(TASKS_DONE) ?? 0) + 1;
-    await context.globalState.update(TASKS_DONE, tasksDone);
-    const state = offerState(context);
-    if (!shouldOffer({ url: FYX_STORE_URL, platform: process.platform, tasksDone, offered: state.offered, installed: fyxInstalled(), awayMs })) {
+/** The offer, if this moment may bring it. */
+export async function offerAt(context: vscode.ExtensionContext, moment: OfferMoment, awayMs = 0): Promise<void> {
+    const s = state(context);
+    if (!mayOffer(moment, s)) {
         return;
     }
-    await context.globalState.update(OFFERED, true);
-    const pick = await vscode.window.showInformationMessage(offerText(awayMs), 'Add Fyx to my desktop', 'Not now');
+    await context.globalState.update(OFFERS, { ...s.offers, [moment]: s.now });
+    const pick = await vscode.window.showInformationMessage(offerText(moment, awayMs), 'Add Fyx to my desktop', 'Not now');
     if (pick === 'Add Fyx to my desktop') {
         await getFyx(context);
+    } else if (pick === 'Not now') {
+        await context.globalState.update(NOT_NOW, s.notNow + 1);
+    }
+}
+
+/** After a finished task: the moment it was, if any (away first, then a pasted screenshot, then five tasks). */
+export async function afterTaskDone(context: vscode.ExtensionContext, awayMs = 0, hadScreenshot = false): Promise<void> {
+    const tasksDone = (context.globalState.get<number>(TASKS_DONE) ?? 0) + 1;
+    await context.globalState.update(TASKS_DONE, tasksDone);
+    const moment: OfferMoment | undefined = awayMs >= AWAY_MS ? 'away' : hadScreenshot ? 'screenshot' : tasksDone >= OFFER_AFTER ? 'tasks' : undefined;
+    if (moment) {
+        await offerAt(context, moment, awayMs);
     }
 }
