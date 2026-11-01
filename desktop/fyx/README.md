@@ -20,6 +20,13 @@ With a free Groq key (gear → Settings), what you type or say is read by an ope
 
 Try: "open file explorer", "open my downloads and spotify", "remind me at 5 to call the client", "I have to study unit 3 tomorrow", "I finished the unit 3 study", "run packlight", "what time is it".
 
+## Alive
+
+- **The orb:** the mark at the top wakes when Fyx is called, its aura moves with your voice while it listens, turns while it thinks, and pulses with its own voice while it speaks; the card's edge glows the same way. Tap it to talk, or to stop it talking.
+- **Talk to me:** Settings → Talk to me → Get the voice. Kokoro (open weights, Apache-2.0) runs on this computer: natural, no key, nothing leaves the laptop. About 330 MB, once, into `~/.freeagentcoder/voices`. Fyx greets you when the laptop opens ("Hey Prateek, how was your day? …") and answers out loud, sentence by sentence (the first words in about two seconds on an i5 laptop). Four voices: Heart, Bella, Emma, Michael.
+- **Desktop widget:** Settings → Desktop widget. The time, today's progress, the Now card with its focus timer, what's next, Show it, and a line to ask. Small, Medium or Large, or drag its corner; always on top if you like. Tray → Desktop widget turns it on or off.
+- **Liquid glass:** Settings → Look. Your real wallpaper, blurred behind clear, bright surfaces; text turns dark on a light wallpaper.
+
 ## How it fits together
 
 - **What it shows** comes from `~/.freeagentcoder/today.json`, written by the FreeAgentCoder extension (0.6.8-fyx build) after every task, and only once this app has made `~/.freeagentcoder/link.key`. Your to-dos are in `todos.json` beside it. Nothing leaves your computer except voice, which goes to Groq with your own key.
@@ -34,4 +41,4 @@ Tray menu: **Show when I open the laptop**, **Start with my computer**, **Quit F
 
 ## Not yet
 
-An installer and signing, reading answers aloud, and macOS testing.
+An installer and signing, and macOS testing. The voice and its model make the experiment large on disk (Electron plus the model); a Tauri build would be small.

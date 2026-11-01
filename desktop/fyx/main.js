@@ -14,7 +14,9 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { buildToday, settleAgentTodos } = require('./lib/today');
+const { buildToday, firstName, settleAgentTodos } = require('./lib/today');
+const voice = require('./lib/voice');
+const { greetLine } = require('./lib/greet');
 const { dueAt, messages, offlinePlan, parsePlan } = require('./lib/brain');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
@@ -42,7 +44,7 @@ const SNAP_MODE = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : '
 const VOICE_TEST = args.includes('--voice-test') ? args[args.indexOf('--voice-test') + 1] : '';
 /** --theme <name> with --snapshot: draw a look without changing the saved one. */
 const SNAP_THEME = args.includes('--theme') ? args[args.indexOf('--theme') + 1] : '';
-const THEMES = new Set(['standard', 'mono', 'sunset']);
+const THEMES = new Set(['standard', 'mono', 'sunset', 'glass']);
 /** --brain-test "<request>": prints the plan Fyx would make for it, and does nothing. */
 const BRAIN_TEST = args.includes('--brain-test') ? args[args.indexOf('--brain-test') + 1] : '';
 
@@ -79,7 +81,7 @@ function writeJson(file, value) {
 }
 
 function settings() {
-    return { showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard', lastShownAt: 0, ...readJson(FILES.settings, {}) };
+    return { showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard', talk: true, voice: 'af_heart', widget: false, widgetSize: 'm', widgetOnTop: false, lastShownAt: 0, ...readJson(FILES.settings, {}) };
 }
 
 function saveSettings(patch) {
@@ -150,7 +152,7 @@ const DEMO_DATA = (now) => {
 async function today() {
     const now = Date.now();
     if (DEMO || SNAPSHOT) {
-        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: true, target: settings().target, theme: SNAP_THEME || settings().theme };
+        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: true, name: 'Prateek', talk: settings().talk && voice.downloaded(), target: settings().target, theme: SNAP_THEME || settings().theme };
     }
     syncAgentTodos();
     const snapshot = readJson(FILES.today, undefined);
@@ -158,7 +160,7 @@ async function today() {
     const folders = (snapshot?.projects || []).slice(0, 3).map((p) => p.folder);
     const git = (await Promise.all(folders.map(gitState))).filter(Boolean);
     const user = (await run('git', ['config', '--global', 'user.name'])).trim() || os.userInfo().username;
-    return { ...buildToday({ snapshot, todos, git, user, now }), voice: groqKeys().length > 0, linked: !!snapshot, target: settings().target, theme: settings().theme };
+    return { ...buildToday({ snapshot, todos, git, user, now }), voice: groqKeys().length > 0, name: firstName(user), talk: settings().talk && voice.downloaded(), linked: !!snapshot, target: settings().target, theme: settings().theme };
 }
 
 function todos() {
@@ -194,9 +196,7 @@ function watchExtension() {
                         note.show();
                     }
                 }
-                if (win && win.isVisible()) {
-                    win.webContents.send('fyx:refresh');
-                }
+                refreshSoon();
             }, 400);
         });
     } catch {
@@ -207,7 +207,21 @@ function watchExtension() {
 function saveTodos(list) {
     if (!DEMO && !SNAPSHOT) {
         writeJson(FILES.todos, list.slice(-200));
+        refreshSoon();
     }
+}
+
+/** The card and the widget redraw from the same to-dos: a change in one shows in the other. */
+let refreshTimer;
+function refreshSoon() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+        for (const w of [win, widget]) {
+            if (w && !w.isDestroyed() && w.isVisible()) {
+                w.webContents.send('fyx:refresh');
+            }
+        }
+    }, 150);
 }
 
 /** Whether keys can be kept encrypted (Windows: DPAPI; macOS: the keychain). */
@@ -725,6 +739,7 @@ function markIcon() {
 function place(height) {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     win.setBounds({ x: area.x + area.width - WIDTH - MARGIN + 4, y: area.y + MARGIN - 4, width: WIDTH, height: Math.min(Math.max(height, 120), area.height - MARGIN) });
+    tellGeometry(win);
 }
 
 function createWindow() {
@@ -745,7 +760,7 @@ function createWindow() {
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
     win.setAlwaysOnTop(true, 'floating');
-    win.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '' } });
+    win.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '', ...(SNAPSHOT && SNAP_MODE === 'widget' ? { widget: '1' } : {}) } });
     win.on('blur', () => win.webContents.send('fyx:blur'));
 }
 
@@ -757,7 +772,11 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     }
     saveSettings({ lastShownAt: now });
     place(560);
-    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, data: await today(), shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
+    const data = await today();
+    const greet = auto && mode === 'today' && data.talk
+        ? greetLine({ name: data.name, now, open: data.counts.open, done: data.counts.doneToday, first: data.focus?.text, paused: data.pickUp?.prompt })
+        : undefined;
+    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, greet, data, shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
     if (!win.isVisible()) {
         win.showInactive();
     }
@@ -770,6 +789,123 @@ function hide() {
     if (win && win.isVisible()) {
         win.hide();
     }
+}
+
+// ---- The desktop widget: Fyx always on the desktop, sized by the person ----
+let widget;
+const WIDGET_SIZES = { s: { width: 300, height: 250 }, m: { width: 340, height: 420 }, l: { width: 384, height: 600 } };
+
+function createWidget() {
+    if (widget && !widget.isDestroyed()) {
+        widget.show();
+        return;
+    }
+    const area = screen.getPrimaryDisplay().workArea;
+    const preset = WIDGET_SIZES[settings().widgetSize] || WIDGET_SIZES.m;
+    const saved = settings().widgetBounds;
+    const bounds = saved && saved.width ? saved : { x: area.x + area.width - preset.width - 24, y: area.y + 80, ...preset };
+    widget = new BrowserWindow({
+        ...bounds,
+        show: false,
+        frame: false,
+        transparent: true,
+        resizable: false,
+        skipTaskbar: true,
+        alwaysOnTop: !!settings().widgetOnTop,
+        hasShadow: false,
+        fullscreenable: false,
+        maximizable: false,
+        backgroundColor: '#00000000',
+        webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
+    });
+    widget.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { widget: '1' } });
+    widget.webContents.once('did-finish-load', async () => {
+        widget.webContents.send('fyx:open', { mode: 'widget', auto: false, data: await today(), shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
+        widget.showInactive();
+        tellGeometry(widget);
+    });
+    let saveTimer;
+    const remember = () => {
+        tellGeometry(widget);
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => widget && !widget.isDestroyed() && saveSettings({ widgetBounds: widget.getBounds() }), 400);
+    };
+    widget.on('moved', remember);
+    widget.on('resized', remember);
+    widget.on('closed', () => {
+        widget = undefined;
+    });
+}
+
+function destroyWidget() {
+    if (widget && !widget.isDestroyed()) {
+        widget.close();
+    }
+    widget = undefined;
+}
+
+// ---- Liquid glass: the wallpaper behind Fyx, blurred in the page ----
+let wallCache;
+
+/** The desktop wallpaper, sized to the screen, and whether it is light (so the text over it stays readable). */
+async function wallpaper() {
+    if (wallCache) {
+        return wallCache;
+    }
+    const display = screen.getPrimaryDisplay();
+    let image;
+    if (process.platform === 'win32') {
+        const reg = await run('reg', ['query', 'HKCU\\Control Panel\\Desktop', '/v', 'WallPaper']);
+        const file = /WallPaper\s+REG_SZ\s+(.+)/i.exec(reg)?.[1]?.trim();
+        const candidates = [file, path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper')].filter(Boolean);
+        for (const candidate of candidates) {
+            try {
+                const img = nativeImage.createFromBuffer(fs.readFileSync(candidate));
+                if (!img.isEmpty()) {
+                    image = img;
+                    break;
+                }
+            } catch {
+                // The next place a wallpaper may be.
+            }
+        }
+    }
+    if (!image) {
+        return undefined;
+    }
+    const { width, height } = display.size;
+    // Cover the screen the way Windows fills it, at a size that stays light to send.
+    const src = image.getSize();
+    const scale = Math.max(width / src.width, height / src.height);
+    const cover = image.resize({ width: Math.round(src.width * scale), height: Math.round(src.height * scale), quality: 'good' });
+    const c = cover.getSize();
+    const cropped = cover.crop({ x: Math.max(0, Math.round((c.width - width) / 2)), y: Math.max(0, Math.round((c.height - height) / 2)), width: Math.min(width, c.width), height: Math.min(height, c.height) });
+    const tiny = cropped.resize({ width: 16, height: 9 }).toBitmap();
+    let sum = 0;
+    for (let i = 0; i < tiny.length; i += 4) {
+        sum += 0.0722 * tiny[i] + 0.7152 * tiny[i + 1] + 0.2126 * tiny[i + 2];
+    }
+    const small = cropped.resize({ width: Math.min(1280, width) });
+    wallCache = { url: `data:image/jpeg;base64,${small.toJPEG(76).toString('base64')}`, light: sum / (tiny.length / 4) > 150, width, height };
+    return wallCache;
+}
+
+/** Where a window sits on its screen, so its page can line the wallpaper up behind it. */
+function tellGeometry(w) {
+    if (!w || w.isDestroyed()) {
+        return;
+    }
+    const b = w.getBounds();
+    const d = screen.getDisplayMatching(b).bounds;
+    w.webContents.send('fyx:geometry', { x: b.x - d.x, y: b.y - d.y });
+}
+
+// ---- Speaking: sentence by sentence, so the first words come in about two seconds ----
+let speechId = 0;
+let voiceProgress = -1;
+
+function sentences(text) {
+    return String(text).replace(/\s+/g, ' ').match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) || [];
 }
 
 /** The one name Fyx starts under at sign-in. Earlier builds used two others, which are cleared, so "off" means off. */
@@ -795,6 +931,7 @@ function buildTray() {
             { label: 'Tell Fyx something', accelerator: shortcutOk ? 'Ctrl+Alt+Space' : undefined, click: () => show('bar') },
             { type: 'separator' },
             { label: 'Show when I open the laptop', type: 'checkbox', checked: settings().showOnOpen, click: (item) => saveSettings({ showOnOpen: item.checked }) },
+            { label: 'Desktop widget', type: 'checkbox', checked: settings().widget, click: (item) => (saveSettings({ widget: item.checked }), item.checked ? createWidget() : destroyWidget()) },
             { label: 'Start with my computer', type: 'checkbox', checked: settings().startAtLogin, click: (item) => (saveSettings({ startAtLogin: item.checked }), setLogin(item.checked)) },
             ...(process.platform === 'win32' ? [{ label: 'Listen for "Hey Fyx"', type: 'checkbox', checked: settings().wakeWord, click: (item) => (saveSettings({ wakeWord: item.checked }), item.checked ? startWake() : stopWake()) }] : []),
             { type: 'separator' },
@@ -807,8 +944,75 @@ function buildTray() {
 
 function wireIpc() {
     ipcMain.handle('fyx:today', () => today());
-    ipcMain.on('fyx:hide', () => hide());
-    ipcMain.on('fyx:resize', (_e, height) => win && place(Math.ceil(height)));
+    ipcMain.on('fyx:hide', (e) => (widget && e.sender === widget.webContents ? widget.hide() : hide()));
+    // The widget's size is the person's: only the card sizes itself to what it shows.
+    ipcMain.on('fyx:resize', (e, height) => win && e.sender === win.webContents && place(Math.ceil(height)));
+    ipcMain.on('fyx:openCard', () => void show('today'));
+    ipcMain.on('fyx:widgetResize', (e, size) => {
+        if (!widget || e.sender !== widget.webContents) {
+            return;
+        }
+        const b = widget.getBounds();
+        widget.setBounds({ ...b, width: Math.round(Math.min(560, Math.max(260, size.width))), height: Math.round(Math.min(820, Math.max(200, size.height))) });
+    });
+    ipcMain.handle('fyx:widgetSize', (_e, key) => {
+        const preset = WIDGET_SIZES[key];
+        if (!preset) {
+            return false;
+        }
+        saveSettings({ widgetSize: key });
+        if (widget && !widget.isDestroyed()) {
+            widget.setBounds({ ...widget.getBounds(), ...preset });
+        }
+        return true;
+    });
+    ipcMain.handle('fyx:wallpaper', () => wallpaper());
+    ipcMain.handle('fyx:voiceState', () => ({ downloaded: voice.downloaded(), progress: voiceProgress, voices: voice.VOICES, voice: settings().voice, talk: settings().talk }));
+    // The natural voice, downloaded once when the person asks for it.
+    ipcMain.handle('fyx:getVoice', async (e) => {
+        try {
+            voiceProgress = 0;
+            await voice.load((p) => {
+                voiceProgress = p;
+                if (!e.sender.isDestroyed()) {
+                    e.sender.send('fyx:voiceProgress', p);
+                }
+            });
+            voiceProgress = -1;
+            return { ok: true };
+        } catch (error) {
+            voiceProgress = -1;
+            return { ok: false, text: `The voice could not be downloaded: ${error.message}` };
+        }
+    });
+    ipcMain.handle('fyx:saveVoice', (_e, { id, talk }) => (saveSettings({ ...(voice.VOICES.some((v) => v.id === id) ? { voice: id } : {}), ...(typeof talk === 'boolean' ? { talk } : {}) }), true));
+    // Each sentence goes to the page as soon as it is ready; a newer request stops an older one.
+    ipcMain.handle('fyx:speak', async (e, text) => {
+        if (!voice.downloaded()) {
+            return { ok: false, reason: 'no-voice' };
+        }
+        const id = ++speechId;
+        const parts = sentences(text).slice(0, 8);
+        void (async () => {
+            for (let i = 0; i < parts.length && id === speechId; i++) {
+                try {
+                    const wav = await voice.speak(parts[i], settings().voice);
+                    if (id === speechId && !e.sender.isDestroyed()) {
+                        e.sender.send('fyx:speech', { id, wav, last: i === parts.length - 1 });
+                    }
+                } catch {
+                    if (!e.sender.isDestroyed()) {
+                        e.sender.send('fyx:speech', { id, last: true });
+                    }
+                    return;
+                }
+            }
+        })();
+        return { ok: true, id };
+    });
+    ipcMain.on('fyx:stopSpeech', () => {
+        speechId++;
+    });
     ipcMain.handle('fyx:todos', () => todos());
     ipcMain.handle('fyx:addTodo', (_e, text) => {
         const list = todos();
@@ -905,7 +1109,7 @@ function wireIpc() {
         return { ok: true };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ widget: settings().widget, widgetSize: settings().widgetSize, widgetOnTop: settings().widgetOnTop, talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -919,7 +1123,13 @@ function wireIpc() {
         return { ok: true };
     });
     ipcMain.handle('fyx:saveToggles', (_e, patch) => {
-        const next = saveSettings({ showOnOpen: !!patch.showOnOpen, startAtLogin: !!patch.startAtLogin, wakeWord: !!patch.wakeWord });
+        const next = saveSettings({ showOnOpen: !!patch.showOnOpen, startAtLogin: !!patch.startAtLogin, wakeWord: !!patch.wakeWord, ...(typeof patch.widget === 'boolean' ? { widget: patch.widget } : {}), ...(typeof patch.widgetOnTop === 'boolean' ? { widgetOnTop: patch.widgetOnTop } : {}), ...(typeof patch.talk === 'boolean' ? { talk: patch.talk } : {}) });
+        if (next.widget) {
+            createWidget();
+            widget?.setAlwaysOnTop(!!next.widgetOnTop);
+        } else {
+            destroyWidget();
+        }
         setLogin(next.startAtLogin);
         if (next.wakeWord) {
             startWake();
@@ -994,8 +1204,16 @@ if (args.includes('--icon')) {
         wireIpc();
         if (SNAPSHOT) {
             win.webContents.once('did-finish-load', async () => {
-                place(560);
+                if (SNAP_MODE === 'widget') {
+                    win.setBounds({ x: 0, y: 0, width: 340, height: 430 });
+                    tellGeometry(win);
+                } else {
+                    place(560);
+                }
                 const demos = {
+                    widget: { mode: 'widget', demo: { focus: { id: 'd1', endsAt: Date.now() + 18 * 60 * 1000 + 24000, total: 25 * 60 * 1000 } } },
+                    alive: { mode: 'bar', demo: { mood: 'thinking', voice: { step: 'thinking', text: 'Understanding…' } } },
+                    speaking: { mode: 'today', demo: { mood: 'speaking', caption: 'Good evening, Prateek. How did today go? You have done one thing already. Two to go, starting with reply to the Marketplace reviews.' } },
                     answer: { mode: 'bar', demo: { answer: { said: 'remind me at 5 to call the client and open spotify', reply: "Done. I'll remind you at 5 and Spotify is opening.", results: [{ ok: true, text: 'Reminder at 5:00 PM: call the client' }, { ok: true, text: 'Opened Spotify' }], smart: true } } },
                     listening: { mode: 'bar', demo: { voice: { step: 'listening', heard: true } } },
                     focus: { mode: 'today', demo: { focus: { id: 'd1', endsAt: Date.now() + 18 * 60 * 1000 + 24000, total: 25 * 60 * 1000 } } },
@@ -1004,6 +1222,23 @@ if (args.includes('--icon')) {
                     show: { mode: 'show', shot: { id: 'demo1234', preview: nativeImage.createFromPath(path.join(__dirname, '..', '..', 'freeagentcoder', 'media', 'gallery', 'away.png')).resize({ width: 720 }).toDataURL(), from: 'localhost:5173 - Google Chrome' } },
                     split: { mode: 'today', demo: { answer: { said: 'add a to do i have to learn unit3 from software testing and disaster', reply: 'Added two to-dos: Software Testing and Disaster Management, Unit 3.', results: [{ ok: true, text: 'Added to-do: Learn Unit 3 of Software Testing' }, { ok: true, text: 'Added to-do: Learn Unit 3 of Disaster Management' }, { ok: true, text: 'For FreeAgentCoder in packlight: add a login page', suggest: { text: 'add a login page' } }], smart: true } } },
                 };
+                if (SNAP_MODE === 'selftest') {
+                    // The new pieces run for real once, nothing shown: the widget window, the wallpaper, a spoken sentence.
+                    const report = {};
+                    const wall = await wallpaper().catch((e) => ({ error: e.message }));
+                    report.wallpaper = wall ? { light: wall.light, width: wall.width, height: wall.height, bytes: wall.url?.length } : 'none found';
+                    createWidget();
+                    await new Promise((r) => widget.webContents.once('did-finish-load', r));
+                    report.widget = widget.getBounds();
+                    const t = Date.now();
+                    const wav = voice.downloaded() ? await voice.speak('Good evening.', settings().voice) : null;
+                    report.voice = wav ? { bytes: wav.length, ms: Date.now() - t } : 'not downloaded';
+                    report.sentences = sentences('Good evening, Prateek. How did today go? You ticked off two.');
+                    console.log('SELFTEST', JSON.stringify(report));
+                    widget.destroy();
+                    app.quit();
+                    return;
+                }
                 if (SNAP_MODE === 'capture') {
                     // The layer to drag on, over a picture, with a box drawn: written out instead of the card.
                     const picture = nativeImage.createFromPath(path.join(__dirname, '..', '..', 'freeagentcoder', 'media', 'gallery', 'hero.png')).resize({ width: 1280, height: 800 });
@@ -1043,6 +1278,9 @@ if (args.includes('--icon')) {
         }
         loadStartApps();
         watchExtension();
+        if (settings().widget) {
+            createWidget();
+        }
         setInterval(checkReminders, 20000);
         checkReminders();
         // Started at sign-in it counts as opening the laptop; started by hand it shows at once.

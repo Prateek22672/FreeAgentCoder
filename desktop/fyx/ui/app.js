@@ -7,6 +7,11 @@ const content = document.getElementById('content');
 if (new URLSearchParams(location.search).get('snapshot')) {
     document.body.classList.add('snap');
 }
+/** The desktop widget runs this same page, laid out small and always there. */
+const IS_WIDGET = new URLSearchParams(location.search).get('widget') === '1';
+if (IS_WIDGET) {
+    document.body.classList.add('widget');
+}
 
 let state = { mode: 'today', data: null, auto: false, shortcut: '', toast: null, answer: null, voice: null, wake: null };
 let idleTimer;
@@ -22,6 +27,7 @@ const ICONS = {
     alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>',
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
     scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.5"/></svg>',
+    expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
     paused: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.2"/></svg>',
 };
 const live = () => recorder && recorder.state === 'recording';
@@ -29,6 +35,7 @@ const THEMES = [
     { id: 'standard', label: 'Standard' },
     { id: 'mono', label: 'Mono' },
     { id: 'sunset', label: 'Sunset' },
+    { id: 'glass', label: 'Liquid glass' },
 ];
 
 /** The chosen look, on the whole page: standard needs no attribute. */
@@ -38,6 +45,143 @@ function applyTheme(theme) {
     } else {
         delete document.documentElement.dataset.theme;
     }
+    if (theme === 'glass') {
+        void loadWall();
+    }
+}
+
+// ---- Liquid glass: the real wallpaper behind the card, blurred, lined up with where the window sits ----
+const wallEl = document.getElementById('wall');
+let wall;
+let geometry = { x: 0, y: 0 };
+
+async function loadWall() {
+    if (!wall) {
+        wall = (await window.fyx.wallpaper()) || null;
+        if (wall) {
+            wallEl.style.backgroundImage = `url("${wall.url}")`;
+            wallEl.style.backgroundSize = `${wall.width}px ${wall.height}px`;
+            document.documentElement.dataset.wall = wall.light ? 'light' : 'dark';
+        }
+    }
+    placeWall();
+}
+
+function placeWall() {
+    // The card sits 5px into its window (the frame and its edge); the layer reaches 40px past the card for the blur.
+    wallEl.style.backgroundPosition = `${-(geometry.x + 5) + 40}px ${-(geometry.y + 5) + 40}px`;
+}
+
+window.fyx.onGeometry((g) => {
+    geometry = g;
+    placeWall();
+});
+
+// ---- Fyx's moods: awake when called, listening, thinking, speaking; the orb and the edge follow them ----
+let moodTimer;
+function mood(m) {
+    clearTimeout(moodTimer);
+    document.body.dataset.mood = m || '';
+    if (m === 'awake') {
+        moodTimer = setTimeout(() => document.body.dataset.mood === 'awake' && mood(''), 1500);
+    }
+}
+const setLevel = (v) => document.body.style.setProperty('--lvl', Math.max(0, Math.min(1, v)).toFixed(3));
+
+// ---- Speaking: sentences arrive one by one and play back to back; the orb moves with the voice ----
+let audio;
+let analyser;
+let speakId = -1;
+let queue = [];
+let lastArrived = true;
+let playing = null;
+
+async function speak(text) {
+    if (!text || !state.data?.talk) {
+        return;
+    }
+    stopSpeaking();
+    const res = await window.fyx.speak(text);
+    if (!res.ok) {
+        return;
+    }
+    speakId = res.id;
+    lastArrived = false;
+    state.caption = text;
+    mood('thinking');
+}
+
+function stopSpeaking() {
+    window.fyx.stopSpeech();
+    speakId = -1;
+    queue = [];
+    lastArrived = true;
+    try {
+        playing?.stop();
+    } catch {
+        // Already ended.
+    }
+    playing = null;
+    if (document.body.dataset.mood === 'speaking') {
+        mood('');
+    }
+}
+
+window.fyx.onSpeech(({ id, wav, last }) => {
+    if (id !== speakId) {
+        return;
+    }
+    if (wav) {
+        queue.push(wav);
+    }
+    lastArrived = !!last;
+    void playNext();
+});
+
+async function playNext() {
+    if (playing) {
+        return;
+    }
+    const next = queue.shift();
+    if (!next) {
+        if (lastArrived && document.body.dataset.mood === 'speaking') {
+            mood('');
+        }
+        return;
+    }
+    audio ??= new AudioContext();
+    if (!analyser) {
+        analyser = audio.createAnalyser();
+        analyser.fftSize = 512;
+        analyser.connect(audio.destination);
+    }
+    const bytes = new Uint8Array(next);
+    const buffer = await audio.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.connect(analyser);
+    playing = source;
+    mood('speaking');
+    source.onended = () => {
+        playing = null;
+        void playNext();
+    };
+    source.start();
+    const samples = new Float32Array(analyser.fftSize);
+    const follow = () => {
+        if (playing !== source) {
+            setLevel(0);
+            return;
+        }
+        analyser.getFloatTimeDomainData(samples);
+        let sum = 0;
+        for (const v of samples) {
+            sum += v * v;
+        }
+        setLevel(Math.sqrt(sum / samples.length) * 4);
+        requestAnimationFrame(follow);
+    };
+    follow();
 }
 
 function themePicker(current) {
@@ -48,11 +192,16 @@ function themePicker(current) {
 const time = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** FreeAgentCoder's mark, the same path as media/icon.svg: two brackets round a square. */
-const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M3 3h13v4H7v9H3zM21 21H8v-4h9V8h4zM10 10h4v4h-4z"/></svg>';
+const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="b1" d="M3 3h13v4H7v9H3z"/><path class="b2" d="M21 21H8v-4h9V8h4z"/><path class="c" d="M10 10h4v4h-4z"/></svg>';
+
+/** Fyx itself: the mark on its tile with a living aura. Tap to talk; tap again while it speaks to stop it. */
+function orb() {
+    return `<button class="orb" data-act="orb" title="Talk to Fyx" aria-label="Talk to Fyx"><span class="aura" aria-hidden="true"></span><span class="logo">${MARK}</span></button>`;
+}
 
 function header() {
     return `<div class="top">
-        <span class="logo" title="Fyx">${MARK}</span>
+        ${orb()}
         <span class="spacer"></span>
         <button class="icon" data-act="settings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
         <button class="icon" data-act="close" title="Close (Esc)" aria-label="Close">${ICONS.close}</button>
@@ -207,6 +356,25 @@ function reconnectNote(d) {
         : '';
 }
 
+/** The desktop widget: the time, today's progress, the one thing to do now, what is next, and a line to ask. */
+function widgetView(d) {
+    const done = d.counts.doneToday;
+    const total = d.counts.open + done;
+    const next = d.todos.filter((t) => !t.done && (!d.focus || t.id !== d.focus.id)).slice(0, 4);
+    const on = live();
+    return `<div class="wtop">${orb()}<div class="wclock"><b id="wclock">${esc(time(Date.now()))}</b><span>${esc(d.date)}</span></div>
+          <span class="spacer"></span>${total ? ring(done, total) : ''}</div>
+        ${state.caption ? `<p class="summary caption">${esc(state.caption)}</p>` : ''}
+        ${nowCard(d)}
+        ${next.length ? `<div class="list wlist">${next.map(taskRow).join('')}</div>` : '<div class="wlist"></div>'}
+        ${voiceStrip()}${answerBlock()}
+        <div class="wbar"><button class="lens" data-act="capture" title="Show it: pick part of your screen (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
+          <div class="ask"><input id="ask" type="text" placeholder="Ask or add…" autocomplete="off" spellcheck="false" aria-label="Ask Fyx or add a to-do">
+          <button class="mic ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button></div>
+          <button class="icon" data-act="expand" title="Open the full card" aria-label="Open the full card">${ICONS.expand}</button></div>
+        <div class="grip" id="grip" title="Drag to resize"></div>`;
+}
+
 function todayView(d) {
     const done = d.counts.doneToday;
     const total = d.counts.open + done;
@@ -214,7 +382,7 @@ function todayView(d) {
     const line = total ? (d.counts.open ? `${done} of ${total} done today` : `All ${total} done today. Nice work.`) : d.summary;
     return `${header()}
         <div class="hero"><div class="hero-text"><div class="eyebrow"><span class="live-dot"></span><span id="clock">${esc(clockText(d))}</span></div>
-          <h1 class="hello">${esc(d.greeting)}</h1><p class="summary">${esc(line)}</p></div>${total ? ring(done, total) : ''}</div>
+          <h1 class="hello">${esc(d.greeting)}</h1><p class="summary ${state.caption ? 'caption' : ''}">${esc(state.caption || line)}</p></div>${total ? ring(done, total) : ''}</div>
         ${reconnectNote(d)}${nowCard(d)}
         ${rest.length ? `<div class="label">Today ${d.counts.open > (d.focus ? 1 : 0) ? `<span class="count">${d.counts.open - (d.focus ? 1 : 0)} more</span>` : ''}</div><div class="list">${rest.map(taskRow).join('')}</div>` : ''}
         ${codingBlock(d)}
@@ -267,6 +435,36 @@ function showView(d) {
         <div class="right"><button class="btn ghost" data-act="retake">Take again</button><button class="btn primary" data-act="sendshot">Send to FreeAgentCoder</button></div>${toast()}${footer()}`;
 }
 
+function talkBlock(s) {
+    if (!s.voiceReady) {
+        const pct = state.voiceDl ?? (s.voiceProgress >= 0 ? s.voiceProgress : null);
+        return `<div class="field"><span>Talk to me</span><div class="keyrow"><span>Fyx greets you when the laptop opens and answers out loud, in a natural voice that runs on this computer (about 330 MB, once).</span>
+            <button class="btn primary small" data-act="getvoice" ${pct !== null ? 'disabled' : ''}>${pct !== null ? `Getting it… ${pct}%` : 'Get the voice'}</button></div></div>`;
+    }
+    return `<div class="field"><span>Talk to me</span>
+        <label class="toggle"><span>Greet me and answer out loud</span><input type="checkbox" id="t-talk" ${s.talk ? 'checked' : ''}></label>
+        <div class="pchips">${s.voices.map((v) => `<button class="pchip ${v.id === s.voiceName ? 'on' : ''}" data-act="voice" data-v="${esc(v.id)}" title="${esc(v.note)}">${esc(v.name)}</button>`).join('')}<button class="mini" data-act="voicetry">Hear it</button></div></div>`;
+}
+
+function widgetBlock(s) {
+    const sizes = { s: 'Small', m: 'Medium', l: 'Large' };
+    return `<div class="field"><span>Desktop widget</span>
+        <label class="toggle"><span>Keep Fyx on my desktop</span><input type="checkbox" id="t-widget" ${s.widget ? 'checked' : ''}></label>
+        ${s.widget ? `<div class="toggle"><span>Size <small class="state">or drag its corner</small></span><span class="target">${Object.entries(sizes).map(([k, label]) => `<button class="${s.widgetSize === k ? 'on' : ''}" data-act="wsize" data-v="${k}">${label}</button>`).join('')}</span></div>
+          <label class="toggle"><span>Always on top</span><input type="checkbox" id="t-wtop" ${s.widgetOnTop ? 'checked' : ''}></label>` : ''}</div>`;
+}
+
+/** The switches take effect as they are flipped: what they say is what Fyx does. */
+async function saveSwitches() {
+    const s = state.settings || {};
+    const on = (id, fallback) => document.getElementById(id)?.checked ?? fallback;
+    await window.fyx.saveToggles({ showOnOpen: on('t-open', s.showOnOpen), startAtLogin: on('t-login', s.startAtLogin), wakeWord: s.wakeWord, widget: on('t-widget', s.widget), widgetOnTop: on('t-wtop', s.widgetOnTop), talk: on('t-talk', s.talk) });
+    state.data = await window.fyx.today();
+    await render();
+}
+
+const greetWords = () => (state.data?.name ? `Hi ${state.data.name}, this is how I sound.` : 'Hi, this is how I sound.') + ' How was your day?';
+
 function wakeRow(s) {
     if (!s.windows) {
         return '';
@@ -281,7 +479,7 @@ function settingsView(s) {
     return `${header()}<h1>Settings <span class="ver">Fyx ${esc(s.version)}</span></h1>
         <label class="toggle"><span>Show when I open the laptop</span><input type="checkbox" id="t-open" ${s.showOnOpen ? 'checked' : ''}></label>
         <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>
-        ${themePicker(s.theme)}${wakeRow(s)}${keysBlock(s)}
+        ${themePicker(s.theme)}${talkBlock(s)}${widgetBlock(s)}${wakeRow(s)}${keysBlock(s)}
         <div class="right"><button class="btn ghost" data-act="back">Back</button><button class="btn primary" data-act="save">Save</button></div>${toast()}`;
 }
 
@@ -291,7 +489,7 @@ function wakeView() {
     const level = Math.min(100, Math.round((w.level / 60) * 100));
     const sound = `<div class="level"><span>Microphone</span><span class="bar"><i data-width="${level}"></i></span><span class="sub">${w.level > 6 ? 'I can hear you' : 'Waiting for sound…'}</span></div>`;
     if (w.step === 'intro') {
-        return `${header()}<div class="setup"><div class="orb" aria-hidden="true"><span></span></div>
+        return `${header()}<div class="setup"><div class="sorb" aria-hidden="true"><span></span></div>
             <h1>Set up “Hey Fyx”</h1>
             <p class="summary">Say “Hey Fyx” from anywhere and Fyx opens, already listening, so you can ask without touching anything. Like Siri, it learns your voice first: you'll say it three times.</p>
             <p class="said">It listens on this computer only, for that phrase only. Nothing is recorded or sent until you say it.</p>
@@ -300,7 +498,7 @@ function wakeView() {
             <div class="right"><button class="btn ghost" data-act="wakeskip">Not now</button><button class="btn primary" data-act="wakebegin" ${w.ready ? '' : 'disabled'}>Continue</button></div></div>`;
     }
     if (w.step === 'done') {
-        return `${header()}<div class="setup"><div class="orb done" aria-hidden="true"><span>${ICONS.check}</span></div>
+        return `${header()}<div class="setup"><div class="sorb done" aria-hidden="true"><span>${ICONS.check}</span></div>
             <h1>“Hey Fyx” is ready</h1>
             <p class="summary">Try it now: say <b>“Hey Fyx”</b>, wait for the card, then <b>“open file explorer”</b>.</p>
             <div class="right"><button class="btn primary" data-act="wakedone">Done</button></div></div>`;
@@ -311,7 +509,7 @@ function wakeView() {
     const stuck = w.since && Date.now() - w.since > 15000 && !n
         ? `<p class="said">${w.everHeard ? 'I hear you, but not the phrase yet. Try “Hey Fix”, a little slower and closer to the microphone.' : 'No sound reaches me. Check Windows Settings → Privacy & security → Microphone, and which microphone is the default.'}</p>`
         : '';
-    return `${header()}<div class="setup"><div class="orb live" aria-hidden="true"><span></span></div>
+    return `${header()}<div class="setup"><div class="sorb live" aria-hidden="true"><span></span></div>
         <div class="steps">${[0, 1, 2].map((i) => `<i class="${i < n ? 'done' : i === n ? 'now' : ''}"></i>`).join('')}</div>
         <h1>${prompts[Math.min(n, 2)]}</h1>
         <p class="summary">${last ? (last.ok ? `Got it (${Math.round(last.confidence * 100)}% sure).` : `Close (${Math.round(last.confidence * 100)}%): I'll learn from that.`) : 'Speak normally, as you would to a person across the desk.'}</p>
@@ -327,11 +525,14 @@ async function render() {
     const box = document.getElementById('ask');
     const typing = box ? { value: box.value, focused: document.activeElement === box } : null;
     if (state.mode === 'settings') {
-        content.innerHTML = settingsView(await window.fyx.settings());
+        state.settings = await window.fyx.settings();
+        content.innerHTML = settingsView(state.settings);
     } else if (state.mode === 'waketest') {
         content.innerHTML = wakeView();
     } else if (state.mode === 'show' && state.shot) {
         content.innerHTML = showView(d);
+    } else if (IS_WIDGET) {
+        content.innerHTML = widgetView(d);
     } else {
         content.innerHTML = state.mode === 'bar' ? barView(d) : todayView(d);
     }
@@ -342,14 +543,16 @@ async function render() {
     if (ask && typing) {
         ask.value = typing.value;
     }
-    if (ask && (state.mode === 'bar' || !state.auto || typing?.focused)) {
+    if (ask && !IS_WIDGET && (state.mode === 'bar' || !state.auto || typing?.focused)) {
         // Without preventScroll, focusing the box scrolls the card before the window has grown to fit it.
         ask.focus({ preventScroll: true });
     }
     requestAnimationFrame(() => {
         // The card's whole height (its content may be scrolling inside a window still too short), plus the
         // room for its shadow and border; the window grows to it, up to the screen's height.
-        window.fyx.resize(content.scrollHeight + 10);
+        if (!IS_WIDGET) {
+            window.fyx.resize(content.scrollHeight + 10);
+        }
         content.querySelectorAll('circle.value[data-to]').forEach((c) => c.setAttribute('stroke-dashoffset', c.dataset.to));
         window.scrollTo(0, 0);
         // On a long card, a new answer is scrolled into view rather than left below the fold.
@@ -373,6 +576,7 @@ async function ask(text, spoken) {
     state.voice = { step: 'thinking', text: spoken ? 'Stopped listening. Understanding…' : 'Understanding…' };
     state.answer = null;
     state.toast = null;
+    mood('thinking');
     await render();
     if (state.data?.target === 'vscode') {
         const sent = await window.fyx.toVsCode(text);
@@ -381,16 +585,19 @@ async function ask(text, spoken) {
         await render();
         return sent.ok && setTimeout(() => window.fyx.hide(), 2200);
     }
-    const out = await window.fyx.ask(text, { spoken, fallback: state.mode === 'today' ? 'todo' : 'vscode', target: 'desktop' });
+    const out = await window.fyx.ask(text, { spoken, fallback: state.mode === 'today' || IS_WIDGET ? 'todo' : 'vscode', target: 'desktop' });
     state.voice = null;
     state.answer = { said: spoken ? text : '', reply: out.reply, results: out.results, smart: out.smart };
     if (out.refresh) {
         state.data = await window.fyx.today();
     }
+    mood('');
     await render();
+    // Said out loud when the person lets Fyx talk.
+    void speak(out.reply);
     // Something opened elsewhere: leave the answer up long enough to read, then get out of the way.
-    if (out.close) {
-        setTimeout(() => window.fyx.hide(), 2600);
+    if (out.close && !IS_WIDGET) {
+        setTimeout(() => window.fyx.hide(), state.data?.talk ? 6000 : 2600);
     }
 }
 
@@ -455,6 +662,7 @@ function followVoice(stream, stop) {
         }
         const bars = document.querySelectorAll('.meter i');
         const loud = Math.min(1, rms / (threshold * 3));
+        setLevel(loud);
         bars.forEach((bar, i) => (bar.style.transform = `scaleY(${Math.max(0.18, Math.min(1, loud * (1.2 - Math.abs(2 - i) * 0.22)))})`));
         const clock = document.getElementById('vtime');
         if (clock) {
@@ -496,6 +704,7 @@ async function listen() {
             state.answer = { results: [{ ok: false, text: "Stopped listening: I didn't hear anything. Click the microphone and try again." }] };
             return render();
         }
+        mood('thinking');
         state.voice = { step: 'thinking', text: 'Stopped listening. Writing it down…' };
         await render();
         const bytes = new Uint8Array(await new Blob(chunks, { type: 'audio/webm' }).arrayBuffer());
@@ -514,6 +723,8 @@ async function listen() {
         await ask(result.text, true);
     };
     recorder.start();
+    stopSpeaking();
+    mood('listening');
     state.voice = { step: 'listening', heard: false };
     state.answer = null;
     state.toast = null;
@@ -584,6 +795,10 @@ setInterval(() => {
     const clock = document.getElementById('clock');
     if (clock) {
         clock.textContent = clockText(state.data);
+    }
+    const wclock = document.getElementById('wclock');
+    if (wclock) {
+        wclock.textContent = time(Date.now());
     }
     document.querySelectorAll('[data-due]').forEach((el) => (el.textContent = dueLabel(Number(el.dataset.due))));
     const f = state.focus;
@@ -710,6 +925,35 @@ content.addEventListener('click', async (e) => {
             }
             return render();
         }
+        case 'orb':
+            // Tap to talk; tap while Fyx speaks to stop it.
+            if (playing || speakId !== -1) {
+                return stopSpeaking();
+            }
+            return listen();
+        case 'expand':
+            return window.fyx.openCard();
+        case 'getvoice': {
+            state.voiceDl = 0;
+            await render();
+            const got = await window.fyx.getVoice();
+            state.voiceDl = null;
+            state.data = await window.fyx.today();
+            if (!got.ok) {
+                return say(got.text, true);
+            }
+            await render();
+            return speak(greetWords());
+        }
+        case 'voice':
+            await window.fyx.saveVoice({ id: el.dataset.v });
+            await render();
+            return speak(greetWords());
+        case 'voicetry':
+            return speak(greetWords());
+        case 'wsize':
+            await window.fyx.widgetSize(el.dataset.v);
+            return render();
         case 'capture':
             return window.fyx.capture();
         case 'retake':
@@ -781,7 +1025,54 @@ content.addEventListener('keydown', (e) => {
         void submit(e.ctrlKey || e.metaKey);
     }
 });
-document.addEventListener('keydown', (e) => e.key === 'Escape' && window.fyx.hide());
+document.addEventListener('keydown', (e) => e.key === 'Escape' && !IS_WIDGET && window.fyx.hide());
+
+// Typing glows: the box's edge runs faster while keys are pressed.
+let typingTimer;
+content.addEventListener('input', (e) => {
+    if (e.target.id !== 'ask') {
+        return;
+    }
+    const box = e.target.closest('.ask');
+    box?.classList.add('typing');
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => box?.classList.remove('typing'), 700);
+});
+
+// Settings switches act at once.
+content.addEventListener('change', (e) => {
+    if (['t-widget', 't-wtop', 't-talk'].includes(e.target.id)) {
+        void saveSwitches();
+    }
+});
+
+window.fyx.onVoiceProgress((p) => {
+    state.voiceDl = p;
+    const button = content.querySelector('[data-act="getvoice"]');
+    if (button) {
+        button.textContent = `Getting it… ${p}%`;
+    }
+});
+
+// The widget is resized from its corner: the window follows the pointer.
+content.addEventListener('pointerdown', (e) => {
+    if (!IS_WIDGET || e.target.id !== 'grip') {
+        return;
+    }
+    const start = { x: e.screenX, y: e.screenY, w: window.innerWidth, h: window.innerHeight };
+    let frame = 0;
+    e.target.setPointerCapture(e.pointerId);
+    const move = (m) => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => window.fyx.widgetResize({ width: start.w + m.screenX - start.x, height: start.h + m.screenY - start.y }));
+    };
+    const up = () => {
+        e.target.removeEventListener('pointermove', move);
+        e.target.removeEventListener('pointerup', up);
+    };
+    e.target.addEventListener('pointermove', move);
+    e.target.addEventListener('pointerup', up);
+});
 
 // Shown by itself, it leaves after a minute unless the person reaches for it.
 const stay = () => clearTimeout(idleTimer);
@@ -789,12 +1080,13 @@ document.addEventListener('pointerenter', stay, true);
 document.addEventListener('keydown', stay, true);
 
 window.fyx.onBlur(() => {
-    if (state.mode === 'bar' && !live() && !state.voice) {
+    if (!IS_WIDGET && state.mode === 'bar' && !live() && !state.voice) {
         window.fyx.hide();
     }
 });
 
-window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note }) => {
+window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet }) => {
+    state.caption = greet || null;
     // demo: a state to draw for a snapshot (an answer, the voice strip, the voice check).
     state = { ...state, mode, auto, data, shortcut, toast: note ? { text: note, warn: true } : null, answer: null, ...(demo || {}) };
     if (shot) {
@@ -804,6 +1096,10 @@ window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast
         state.shotFolder = undefined;
     }
     applyTheme(data?.theme);
+    mood(document.body.classList.contains('snap') ? state.mood || '' : 'awake');
+    if (greet) {
+        setTimeout(() => void speak(greet), 700);
+    }
     clearTimeout(idleTimer);
     if (auto) {
         idleTimer = setTimeout(() => window.fyx.hide(), 60000);
