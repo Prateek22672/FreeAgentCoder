@@ -3,6 +3,7 @@ import { Controller } from './controller';
 import { ASK_COMMAND, FIX_COMMAND, FixProvider, fixRequest, selectionReference } from './editorActions';
 import { openFyxBar, FYX_BAR_COMMAND } from './fyx/bar';
 import { FYX_STORE_URL, GET_FYX_COMMAND, getFyx } from './fyx/offer';
+import { watchInbox } from './fyx/inbox';
 import { linkKey, PENDING_ASK, pendingFor, readAsk, readShareKeys, sameFolder, takeShot, writeSharedKeys, type PendingAsk } from './fyx/desktop';
 import { readHandoff } from './handoff/task';
 import { noteInstall } from './updates';
@@ -41,6 +42,15 @@ export function activate(context: vscode.ExtensionContext): void {
 
     context.subscriptions.push(
         controller,
+        // Fyx on the desktop answering this window's agent, without bringing VS Code to the front.
+        watchInbox(controller.liveWindow, (command) => {
+            const { action } = command;
+            if (action === 'queue') {
+                void askFromDesktop(command.text, true);
+            } else {
+                controller.fromDesktop({ action, id: command.id });
+            }
+        }),
         vscode.window.registerWebviewViewProvider(ChatViewProvider.viewType, view, {
             webviewOptions: { retainContextWhenHidden: true },
         }),
@@ -69,6 +79,11 @@ export function activate(context: vscode.ExtensionContext): void {
         // vscode://PrateekKoratala.freeagentcoder/task?p=… from Project Brain, /ask?q=… from Fyx on the desktop.
         vscode.window.registerUriHandler({
             handleUri: async (uri) => {
+                // /open from Fyx's card: just the chat, in front (anyone may ask for that much).
+                if (uri.path === '/open') {
+                    await view.show({ type: 'focusInput' });
+                    return;
+                }
                 const secret = await linkKey();
                 const share = readShareKeys(uri.path, uri.query, secret);
                 if (share !== undefined) {

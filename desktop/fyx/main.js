@@ -23,10 +23,12 @@ const { dueAt, messages, offlinePlan, parsePlan } = require('./lib/brain');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
+const { readLive, pickAgent, lastWindow, taskKey } = require('./lib/live');
+const { sendCommand } = require('./lib/inbox');
 const { version: VERSION } = require('./package.json');
 
 const DIR = path.join(os.homedir(), '.freeagentcoder');
-const FILES = { usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots') };
+const FILES = { live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots') };
 const EXTENSION = 'PrateekKoratala.freeagentcoder';
 const SHORTCUT = 'Control+Alt+Space';
 /** Show it: grab part of the screen for FreeAgentCoder. */
@@ -88,7 +90,7 @@ function writeJson(file, value) {
 function settings() {
     return {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
-        talk: true, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
+        agentCard: 'always', talk: true, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
         widget: true, widgetSize: 'm', widgetCorner: 'top', widgetLook: 'glow', widgetMin: false, widgetHiddenUntil: 0,
         lastShownAt: 0, ...readJson(FILES.settings, {}),
     };
@@ -114,8 +116,9 @@ function noteUsage(counts = {}) {
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const next = { v: 1, since: u.since || Date.now(), version: VERSION, seen: Date.now(), widget: settings().widget === true };
     next.ran = [...new Set([...(Array.isArray(u.ran) ? u.ran : []), day])].slice(-30);
-    next.used = [...new Set([...(Array.isArray(u.used) ? u.used : []), ...(Object.keys(counts).length ? [day] : [])])].slice(-30);
-    for (const k of ['asks', 'voice', 'showIt', 'doIt']) {
+    const usedNow = ['asks', 'voice', 'showIt', 'doIt', 'agentUsed'].some((k) => counts[k]);
+    next.used = [...new Set([...(Array.isArray(u.used) ? u.used : []), ...(usedNow ? [day] : [])])].slice(-30);
+    for (const k of ['asks', 'voice', 'showIt', 'doIt', 'agentShown', 'agentUsed', 'agentClosed']) {
         next[k] = (Number(u[k]) || 0) + (counts[k] || 0);
     }
     try {
@@ -792,7 +795,7 @@ function markIcon() {
 
 function place(height) {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    win.setBounds({ x: area.x + area.width - WIDTH - MARGIN + 4, y: area.y + MARGIN - 4, width: WIDTH, height: Math.min(Math.max(height, 120), area.height - MARGIN) });
+    win.setBounds({ x: area.x + area.width - WIDTH - MARGIN + 4, y: area.y + MARGIN - 4, width: WIDTH, height: Math.min(Math.max(height, 56), area.height - MARGIN) });
     tellGeometry(win);
 }
 
@@ -826,6 +829,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
         return;
     }
     saveSettings({ lastShownAt: now });
+    winMode = mode;
     makeRoomForCard();
     place(560);
     const data = await today();
@@ -872,8 +876,172 @@ async function summon(mode, auto = false, listen = false) {
 }
 
 function hide() {
+    winMode = '';
     if (win && win.isVisible()) {
         win.hide();
+    }
+}
+
+// ---- FreeAgentCoder's agent, followed while the person is in another app (see lib/live.js for when it shows) ----
+let winMode = '';
+let lastAgent = '';
+let following = false;
+const agentDismissed = new Set();
+const agentUsed = new Set();
+const agentShown = new Set();
+const agentExpanded = new Set();
+const agentCollapsed = new Set();
+
+/** A full-screen window in front (a film, a game, a call, slides): nothing is put over it. */
+function fullscreenFront() {
+    const r = desk.frontRect();
+    if (!r || r.desktop || r.width <= 0) {
+        return false;
+    }
+    const dip = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r;
+    const b = screen.getDisplayMatching(dip).bounds;
+    return Math.abs(dip.x - b.x) <= 2 && Math.abs(dip.y - b.y) <= 2 && Math.abs(dip.width - b.width) <= 4 && Math.abs(dip.height - b.height) <= 4;
+}
+
+function agentPayload(pick) {
+    const view = agentExpanded.has(pick.key) ? 'card' : agentCollapsed.has(pick.key) ? 'pill' : pick.view;
+    return { status: pick.status, view, key: pick.key, todos: todos().filter((t) => !t.done && t.agent !== 'working').slice(0, 3).map((t) => ({ id: t.id, text: t.text })) };
+}
+
+async function followAgent() {
+    if (following || !win || win.isDestroyed()) {
+        return;
+    }
+    following = true;
+    try {
+        const pick = pickAgent(readLive(FILES.live), { mode: settings().agentCard || 'always', dismissed: agentDismissed, fullscreen: fullscreenFront() });
+        if (!pick) {
+            if (winMode === 'agent') {
+                hide();
+            }
+            return;
+        }
+        // The person is using Fyx's card for something else: it is not taken over.
+        if (win.isVisible() && winMode && winMode !== 'agent') {
+            return;
+        }
+        const agent = agentPayload(pick);
+        const sig = JSON.stringify(agent);
+        if (winMode === 'agent' && win.isVisible() && sig === lastAgent) {
+            return;
+        }
+        lastAgent = sig;
+        if (!agentShown.has(pick.key)) {
+            agentShown.add(pick.key);
+            noteUsage({ agentShown: 1 });
+        }
+        if (winMode === 'agent' && win.isVisible()) {
+            win.webContents.send('fyx:agent', agent);
+            return;
+        }
+        winMode = 'agent';
+        makeRoomForCard();
+        place(agent.view === 'pill' ? 90 : 380);
+        win.webContents.send('fyx:open', { mode: 'agent', auto: true, agent, data: await today(), shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
+        // Shown without taking the keyboard from whatever the person is typing into.
+        win.showInactive();
+    } finally {
+        following = false;
+    }
+}
+
+/** What the agent's card asks for: answers and Stop go to the window running the task, without opening it. */
+async function agentAct(action, key, value) {
+    const lives = readLive(FILES.live);
+    const status = lives.find((s) => taskKey(s) === key);
+    const secret = linkSecret();
+    const used = () => {
+        saveSettings({ agentCloses: 0 });
+        if (!agentUsed.has(key)) {
+            agentUsed.add(key);
+            noteUsage({ agentUsed: 1 });
+        }
+    };
+    const send = (what, to = status) => {
+        if (!secret || !to) {
+            return false;
+        }
+        sendCommand(FILES.inbox, secret, { window: to.window, ...what });
+        return true;
+    };
+    const again = () => {
+        lastAgent = '';
+        void followAgent();
+    };
+    switch (action) {
+        case 'allow':
+        case 'allow-rest':
+        case 'deny':
+            if (!status?.approval) {
+                return { ok: false, text: 'That was already answered.' };
+            }
+            used();
+            return { ok: send({ action, id: status.approval.id }), text: action === 'deny' ? 'Told it no.' : 'Allowed. It carries on.' };
+        case 'stop':
+            used();
+            return { ok: send({ action: 'stop' }), text: 'Stopping it.' };
+        case 'continue':
+            used();
+            return { ok: send({ action: 'queue', text: 'continue' }), text: 'Carrying on.' };
+        case 'queue':
+        case 'next': {
+            const todo = action === 'next' ? todos().find((t) => t.id === value) : null;
+            const text = (todo ? todo.text : String(value || '')).trim().slice(0, 1500);
+            const to = status || lastWindow(lives);
+            if (!text || !send({ action: 'queue', text }, to)) {
+                return { ok: false, text: RECONNECT };
+            }
+            used();
+            if (todo) {
+                saveTodos(todos().map((t) => (t.id === todo.id ? { ...t, agent: 'working', sentAt: Date.now() } : t)));
+            }
+            const busy = to.state === 'working' || to.state === 'waiting';
+            return { ok: true, text: busy ? 'Next up: it starts when this one is done.' : 'Sent to FreeAgentCoder.' };
+        }
+        case 'open':
+            used();
+            hide();
+            await shell.openExternal(`vscode://${EXTENSION}/open`);
+            return { ok: true };
+        case 'preview':
+            if (!status?.preview || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d{2,5})?(\/|$)/i.test(status.preview)) {
+                return { ok: false };
+            }
+            used();
+            await shell.openExternal(status.preview);
+            return { ok: true };
+        case 'expand':
+        case 'collapse':
+            (action === 'expand' ? agentExpanded : agentCollapsed).add(key);
+            (action === 'expand' ? agentCollapsed : agentExpanded).delete(key);
+            again();
+            return { ok: true };
+        case 'close': {
+            agentDismissed.add(key);
+            hide();
+            noteUsage({ agentClosed: 1 });
+            if (agentUsed.has(key)) {
+                return { ok: true };
+            }
+            // Closed three times without being of use: it shows up only when it is needed from now on.
+            const closes = (settings().agentCloses || 0) + 1;
+            if (closes >= 3 && (settings().agentCard || 'always') === 'always') {
+                saveSettings({ agentCard: 'needs', agentCloses: 0 });
+                if (Notification.isSupported()) {
+                    new Notification({ title: 'Fyx', body: "Got it. I'll only show up when FreeAgentCoder needs you or has finished. You can change that in Settings." }).show();
+                }
+            } else {
+                saveSettings({ agentCloses: closes });
+            }
+            return { ok: true };
+        }
+        default:
+            return { ok: false };
     }
 }
 
@@ -1393,7 +1561,13 @@ function wireIpc() {
         }
         saveTodos(todos().map((t) => (t.id === id ? { ...t, agent: 'working', sentAt: Date.now() } : t)));
         noteUsage({ doIt: 1 });
-        await toVsCode(todo.text);
+        const target = lastWindow(readLive(FILES.live));
+        const secret = linkSecret();
+        if (target && secret) {
+            sendCommand(FILES.inbox, secret, { window: target.window, action: 'queue', text: todo.text });
+        } else {
+            await toVsCode(todo.text);
+        }
         return { ok: true };
     });
     ipcMain.handle('fyx:pinTodo', (_e, id) => (saveTodos(todos().map((t) => ({ ...t, pinned: t.id === id && !t.pinned }))), true));
@@ -1407,6 +1581,8 @@ function wireIpc() {
     ipcMain.handle('fyx:removeTodo', (_e, id) => (saveTodos(todos().filter((t) => t.id !== id)), true));
     // What the person typed or said: understood by the model when there is a key, by plain rules otherwise, then done.
     ipcMain.on('fyx:quit', () => app.quit());
+    ipcMain.handle('fyx:agentAct', (_e, { action, key, value } = {}) => agentAct(String(action), String(key || ''), value));
+    ipcMain.handle('fyx:saveAgentMode', (_e, mode) => (saveSettings({ agentCard: ['always', 'needs', 'never'].includes(mode) ? mode : 'always', agentCloses: 0 }), true));
     ipcMain.handle('fyx:ask', async (_e, text, opts = {}) => {
         const line = String(text || '').trim().slice(0, 1000);
         if (!line) {
@@ -1474,7 +1650,7 @@ function wireIpc() {
         return { ok: true };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: settings().widgetLook, widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: settings().widgetLook, widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -1540,6 +1716,11 @@ function wireIpc() {
         fs.writeFileSync(SNAPSHOT, image.toPNG());
         app.quit();
     });
+}
+
+function agentDemo(view, over = {}) {
+    const status = { v: 1, window: 'demo', at: Date.now(), focused: false, focusedAt: Date.now() - 120_000, state: 'working', task: 'Add a dark mode toggle to the settings page', project: 'brightsmile-dental', startedAt: Date.now() - 134_000, estimate: { low: 3, high: 5 }, steps: 6, doing: 'Editing src/pages/Settings.tsx', ...over };
+    return { status, view, key: 'demo:1', todos: [{ id: 'd2', text: 'Record the 15-second Fyx demo' }, { id: 'd5', text: 'Reply to the Marketplace reviews' }] };
 }
 
 // A snapshot, a voice test or a brain test runs beside the real app without waking it.
@@ -1626,6 +1807,10 @@ if (args.includes('--icon')) {
                     'widget-breathe': { mode: 'widget', demo: { breathe: { start: Date.now() - 1000 } } },
                     'widget-break': { mode: 'widget', demo: { breakOffer: true, caption: 'Focus done. Nice work. Take a minute to breathe?' } },
                     'bar-today': { mode: 'bar', demo: { barToday: true } },
+                    agent: { mode: 'agent', agent: agentDemo('pill') },
+                    'agent-card': { mode: 'agent', agent: agentDemo('card') },
+                    'agent-ok': { mode: 'agent', agent: agentDemo('card', { state: 'waiting', approval: { id: 'a1', label: 'Run npm install react-router-dom', dangerous: false } }) },
+                    'agent-done': { mode: 'agent', agent: agentDemo('card', { state: 'done', endedAt: Date.now() - 40_000, steps: 14, files: 5, preview: 'http://localhost:5173/' }) },
                     'settings-end': { mode: 'settings', demo: { scrollEnd: true } },
                     alive: { mode: 'bar', demo: { mood: 'thinking', voice: { step: 'thinking', text: 'Understanding…' } } },
                     speaking: { mode: 'today', demo: { mood: 'speaking', caption: 'Good evening, Prateek. How did today go? You have done one thing already. Two to go, starting with reply to the Marketplace reviews.' } },
@@ -1693,7 +1878,7 @@ if (args.includes('--icon')) {
                     return;
                 }
                 const snap = demos[SNAP_MODE] || { mode: SNAP_MODE };
-                win.webContents.send('fyx:open', { mode: snap.mode, demo: snap.demo, shot: snap.shot, layout, auto: false, data: await today(), shortcut: 'Ctrl+Alt+Space' });
+                win.webContents.send('fyx:open', { mode: snap.mode, demo: snap.demo, shot: snap.shot, agent: snap.agent, layout, auto: false, data: await today(), shortcut: 'Ctrl+Alt+Space' });
             });
             return;
         }
@@ -1727,6 +1912,7 @@ if (args.includes('--icon')) {
         checkReminders();
         noteUsage();
         setInterval(() => noteUsage(), 60 * 60 * 1000);
+        setInterval(() => void followAgent(), 2000);
         // The laptop voice is loaded and run once in the background, so the first answer doesn't wait seconds for it.
         if (settings().talk && voice.downloaded()) {
             setTimeout(() => void voice.speak('Hi.', settings().voice, lexicon()).catch(() => {}), 5000);

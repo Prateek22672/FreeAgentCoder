@@ -63,6 +63,10 @@ export interface FyxReport {
     voice: number;
     showIt: number;
     doIt: number;
+    /** The agent's card while the person was in another app: shown, used (an answer, Stop, See it…), closed unused. */
+    cardShown: number;
+    cardUsed: number;
+    cardClosed: number;
 }
 
 export interface Report {
@@ -166,6 +170,9 @@ export function fyxReport(raw: unknown, offer: { offered: boolean; clicked: bool
         voice: whole(u?.voice, 100_000),
         showIt: whole(u?.showIt, 100_000),
         doIt: whole(u?.doIt, 100_000),
+        cardShown: whole(u?.agentShown, 100_000),
+        cardUsed: whole(u?.agentUsed, 100_000),
+        cardClosed: whole(u?.agentClosed, 100_000),
     };
 }
 

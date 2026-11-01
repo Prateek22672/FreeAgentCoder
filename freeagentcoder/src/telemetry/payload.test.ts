@@ -83,9 +83,12 @@ describe('Fyx on the desktop, in the report', () => {
             voice: 3,
             showIt: 2,
             doIt: 1,
+            agentShown: 6,
+            agentUsed: 4,
+            agentClosed: 1,
         };
         expect(fyxReport(usage, { offered: true, clicked: true }, now)).toEqual({
-            offered: true, clicked: true, installed: true, version: '0.7.0', days: 10, ranDays7: 3, usedDays7: 1, lastSeenDays: 0, widget: true, asks: 14, voice: 3, showIt: 2, doIt: 1,
+            offered: true, clicked: true, installed: true, version: '0.7.0', days: 10, ranDays7: 3, usedDays7: 1, lastSeenDays: 0, widget: true, asks: 14, voice: 3, showIt: 2, doIt: 1, cardShown: 6, cardUsed: 4, cardClosed: 1,
         });
     });
 

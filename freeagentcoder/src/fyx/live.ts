@@ -1,0 +1,182 @@
+import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import type { ToWebview } from '../shared/protocol';
+import { COMPANION_DIR, linkKey } from './desktop';
+
+/**
+ * What this window's agent is doing, for Fyx on the desktop: one small file per VS Code window in
+ * ~/.freeagentcoder/live, written only once Fyx is linked (link.key exists). Fyx shows it while the person is in
+ * another app, so they can follow a task, answer its questions and see it finish without coming back. It holds the
+ * task's first line and the project's name (Fyx shows them), and stays on this computer.
+ */
+
+export type LiveState = 'idle' | 'working' | 'waiting' | 'done' | 'paused' | 'stopped' | 'failed';
+
+export interface LiveStatus {
+    v: 1;
+    window: string;
+    at: number;
+    focused: boolean;
+    focusedAt: number;
+    state: LiveState;
+    task?: string;
+    project?: string;
+    startedAt?: number;
+    endedAt?: number;
+    /** Minutes, from the person's own tasks of the kind. */
+    estimate?: { low: number; high: number };
+    steps: number;
+    doing?: string;
+    approval?: { id: string; label: string; dangerous: boolean };
+    files?: number;
+    /** A local address the task left running (http://localhost…), to open in the browser. */
+    preview?: string;
+}
+
+const firstLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 140);
+
+/** Only a local address goes to Fyx: it opens it in the browser. */
+export function localAddress(target: string | undefined): string | undefined {
+    return target && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d{2,5})?(\/[^\s]*)?$/i.test(target) ? target : undefined;
+}
+
+export function idleStatus(window: string, focused: boolean, now: number): LiveStatus {
+    return { v: 1, window, at: now, focused, focusedAt: focused ? now : 0, state: 'idle', steps: 0 };
+}
+
+const ENDED: Record<string, LiveState> = { completed: 'done', aborted: 'stopped', error: 'failed', budget: 'paused', max_steps: 'paused' };
+
+/** The status after one of the agent's messages; the same object when nothing Fyx shows changed. */
+export function nextStatus(s: LiveStatus, m: ToWebview, now: number, project?: string): LiveStatus {
+    switch (m.type) {
+        case 'turnStart':
+            return { ...s, at: now, state: 'working', task: firstLine(m.prompt), project, startedAt: m.at || now, endedAt: undefined, estimate: undefined, steps: 0, doing: undefined, approval: undefined, files: undefined, preview: undefined };
+        case 'toolStart':
+            return s.state === 'working' || s.state === 'waiting' ? { ...s, at: now, doing: firstLine(m.label) } : s;
+        case 'toolEnd':
+            return s.state === 'working' ? { ...s, at: now, steps: s.steps + 1 } : s;
+        case 'approval':
+            return { ...s, at: now, state: 'waiting', approval: { id: m.approval.id, label: firstLine(m.approval.label), dangerous: m.approval.dangerous } };
+        case 'approvalResolved':
+            return { ...s, at: now, state: s.state === 'waiting' ? 'working' : s.state, approval: undefined };
+        case 'turnEnd':
+            // An answer given at once is no task to follow.
+            if (m.quiet) {
+                return { ...s, at: now, state: 'idle', task: undefined, doing: undefined, approval: undefined };
+            }
+            return {
+                ...s,
+                at: now,
+                state: m.reason === 'completed' && m.idle ? 'paused' : (ENDED[m.reason] ?? 'paused'),
+                endedAt: now,
+                steps: m.steps,
+                doing: undefined,
+                approval: undefined,
+                files: m.files.length,
+                preview: m.preview?.kind === 'url' ? localAddress(m.preview.target) : undefined,
+            };
+        default:
+            return s;
+    }
+}
+
+export class LiveFeed {
+    readonly window = randomUUID();
+    private status: LiveStatus;
+    private expected?: { low: number; high: number };
+    private writing?: NodeJS.Timeout;
+    private readonly beat: NodeJS.Timeout;
+    private awayFrom = 0;
+    private awayMs = 0;
+
+    constructor(
+        focused: boolean,
+        private readonly project: () => string | undefined,
+        private readonly dir = path.join(COMPANION_DIR, 'live'),
+    ) {
+        this.status = idleStatus(this.window, focused, Date.now());
+        // While a task runs, written every 20 seconds, so Fyx knows the window is still there.
+        this.beat = setInterval(() => {
+            if (this.status.state === 'working' || this.status.state === 'waiting') {
+                this.status = { ...this.status, at: Date.now() };
+                void this.flush();
+            }
+        }, 20_000);
+    }
+
+    get current(): LiveStatus {
+        return this.status;
+    }
+
+    /** How long the next task should take, from the person's own tasks; shown by Fyx as time left. */
+    expect(estimate: { low: number; high: number } | undefined): void {
+        this.expected = estimate;
+    }
+
+    message(m: ToWebview): void {
+        const now = Date.now();
+        const next = nextStatus(this.status, m, now, this.project());
+        if (m.type === 'turnStart') {
+            next.estimate = this.expected;
+            this.expected = undefined;
+            this.awayMs = 0;
+            this.awayFrom = this.status.focused ? 0 : now;
+        }
+        if (next !== this.status) {
+            this.status = next;
+            this.soon();
+        }
+    }
+
+    focus(focused: boolean): void {
+        const now = Date.now();
+        const running = this.status.state === 'working' || this.status.state === 'waiting';
+        if (!focused && this.status.focused && running) {
+            this.awayFrom = now;
+        } else if (focused && this.awayFrom) {
+            this.awayMs += now - this.awayFrom;
+            this.awayFrom = 0;
+        }
+        this.status = { ...this.status, at: now, focused, focusedAt: focused ? now : this.status.focusedAt };
+        this.soon();
+    }
+
+    /** How long the task that just ran went on while VS Code was not in front. */
+    awayDuringTask(): number {
+        return this.awayMs + (this.awayFrom ? Date.now() - this.awayFrom : 0);
+    }
+
+    private soon(): void {
+        clearTimeout(this.writing);
+        this.writing = setTimeout(() => void this.flush(), 200);
+    }
+
+    private file(): string {
+        return path.join(this.dir, `${this.window}.json`);
+    }
+
+    private async flush(): Promise<void> {
+        try {
+            if (!(await linkKey(path.dirname(this.dir)))) {
+                return;
+            }
+            await fs.promises.mkdir(this.dir, { recursive: true });
+            const temp = `${this.file()}.tmp`;
+            await fs.promises.writeFile(temp, JSON.stringify(this.status));
+            await fs.promises.rename(temp, this.file());
+        } catch {
+            // Fyx is a nicety: the agent never waits on it.
+        }
+    }
+
+    dispose(): void {
+        clearInterval(this.beat);
+        clearTimeout(this.writing);
+        try {
+            fs.unlinkSync(this.file());
+        } catch {
+            // Never written.
+        }
+    }
+}

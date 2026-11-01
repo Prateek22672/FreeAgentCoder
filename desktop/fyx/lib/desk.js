@@ -28,7 +28,9 @@ function user32() {
     try {
         const koffi = require('koffi');
         const lib = koffi.load('user32.dll');
+        koffi.struct('FYX_RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
         api = {
+            GetWindowRect: lib.func('bool __stdcall GetWindowRect(intptr_t hwnd, _Out_ FYX_RECT *rect)'),
             FindWindowExW: lib.func('intptr_t __stdcall FindWindowExW(intptr_t parent, intptr_t after, str16 cls, str16 title)'),
             SetWindowLongPtrW: lib.func('intptr_t __stdcall SetWindowLongPtrW(intptr_t hwnd, int index, intptr_t value)'),
             SetWindowPos: lib.func('bool __stdcall SetWindowPos(intptr_t hwnd, intptr_t after, int x, int y, int cx, int cy, uint32_t flags)'),
@@ -114,6 +116,21 @@ function foreground() {
     return { hwnd, cls, desktop: cls === 'Progman' || cls === 'WorkerW' };
 }
 
+/** The window in front, in screen pixels, and whether it is the desktop itself. */
+function frontRect() {
+    const a = user32();
+    if (!a) {
+        return null;
+    }
+    const hwnd = a.GetForegroundWindow();
+    const r = {};
+    if (!hwnd || !a.GetWindowRect(hwnd, r)) {
+        return null;
+    }
+    const cls = className(hwnd);
+    return { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top, desktop: cls === 'Progman' || cls === 'WorkerW' || cls === 'Shell_TrayWnd' };
+}
+
 /** Where a window is in the stacking order, 0 at the top (for the self-test). */
 function depth(hwnd) {
     const a = user32();
@@ -129,4 +146,4 @@ function depth(hwnd) {
     return -1;
 }
 
-module.exports = { available: () => !!user32(), handleOf, desktopWindow, pin, toBack, toFront, foreground, depth, className };
+module.exports = { available: () => !!user32(), handleOf, desktopWindow, pin, toBack, toFront, foreground, frontRect, depth, className };

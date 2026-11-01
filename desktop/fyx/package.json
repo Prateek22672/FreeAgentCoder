@@ -1,7 +1,7 @@
 {
   "name": "fyx-desktop",
   "productName": "Fyx",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "private": true,
   "description": "Fyx on the desktop: today's work and to-dos when the laptop opens, and a bar to tell FreeAgentCoder what to do, typed or spoken.",
   "main": "main.js",
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node scripts/run.js",
     "demo": "node scripts/run.js --demo",
-    "test": "node --test test/today.test.js test/brain.test.js test/greet.test.js test/say.test.js"
+    "test": "node --test test/today.test.js test/brain.test.js test/greet.test.js test/say.test.js test/live.test.js"
   },
   "devDependencies": {
     "electron": "^45.2.1"

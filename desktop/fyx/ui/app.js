@@ -34,6 +34,7 @@ const ICONS = {
     clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5l6 6 6-6"/></svg>',
     breath: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8" opacity=".45"/></svg>',
+    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14.5l6-6 6 6"/></svg>',
     restore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a1 1 0 0 0-1 1v4M15 4h4a1 1 0 0 1 1 1v4M9 20H5a1 1 0 0 1-1-1v-4M15 20h4a1 1 0 0 0 1-1v-4"/></svg>',
 };
 const live = () => recorder && recorder.state === 'recording';
@@ -597,6 +598,88 @@ function todayView(d) {
         <div class="hint"><span><kbd>Enter</kbd> Fyx does it · <kbd>Ctrl+Enter</kbd> VS Code</span></div>${toast()}${footer()}`;
 }
 
+// ---- FreeAgentCoder's agent, while the person is in another app: every card has something to do with it ----
+const sinceText = (at) => mmss(Math.max(0, Date.now() - at));
+function leftText(s) {
+    if (!s.estimate || !s.startedAt) {
+        return '';
+    }
+    const left = s.estimate.high * 60_000 - (Date.now() - s.startedAt);
+    return left > 0 ? `about ${Math.max(1, Math.ceil(left / 60_000))} min left` : 'taking longer than usual';
+}
+const durText = (s) => {
+    const m = Math.round(((s.endedAt || Date.now()) - (s.startedAt || Date.now())) / 60_000);
+    return m < 1 ? 'under a minute' : `${m} min`;
+};
+const AGENT_STATE = { working: 'Working', waiting: 'Needs your OK', done: 'Done', paused: 'Paused', stopped: 'Stopped', failed: 'Ran into a problem' };
+
+function agentPill(a) {
+    const s = a.status;
+    const line = s.state === 'working'
+        ? `Step ${s.steps + 1} · <span data-since="${s.startedAt}">${sinceText(s.startedAt)}</span>${s.estimate ? ` · <span data-left>${esc(leftText(s))}</span>` : ''}`
+        : esc(AGENT_STATE[s.state] || '');
+    return `<div class="apill">${sphere('small')}<div class="ainfo"><b title="${esc(s.task)}">${esc(s.task)}</b><span>${line}</span></div>
+        <button class="round" data-act="agent" data-a="expand" title="Show more" aria-label="Show more">${ICONS.up}</button>
+        <button class="round" data-act="agent" data-a="close" title="Close" aria-label="Close">${ICONS.close}</button></div>`;
+}
+
+function agentBody(s, a) {
+    const btn = (action, label, kind = 'ghost', value = '') => `<button class="btn ${kind} small" data-act="agent" data-a="${action}" ${value ? `data-v="${esc(value)}"` : ''}>${label}</button>`;
+    if (s.state === 'working') {
+        const pct = s.estimate ? Math.min(96, ((Date.now() - s.startedAt) / (s.estimate.high * 60_000)) * 100) : 0;
+        return `<div class="ameta">Step ${s.steps + 1} · <span data-since="${s.startedAt}">${sinceText(s.startedAt)}</span>${s.estimate ? ` · <span data-left>${esc(leftText(s))}</span>` : ''}</div>
+            ${s.estimate ? `<div class="abar"><i data-width="${pct.toFixed(1)}"></i></div>` : ''}
+            ${s.doing ? `<div class="adoing"><span class="spin"></span>${esc(s.doing)}</div>` : ''}
+            <div class="arow"><span class="spacer"></span>${btn('stop', 'Stop')}</div>`;
+    }
+    if (s.state === 'waiting') {
+        return `<div class="aask">${esc(s.approval?.label || 'It needs your OK to go on.')}</div>
+            <div class="arow">${btn('allow', 'Allow', 'primary')}${s.approval && !s.approval.dangerous ? btn('allow-rest', 'Allow the rest') : ''}<span class="spacer"></span>${btn('deny', 'Deny')}</div>`;
+    }
+    const next = a.todos?.[0];
+    if (s.state === 'done') {
+        return `<div class="ameta">Done in ${esc(durText(s))}${s.files ? ` · ${s.files} file${s.files === 1 ? '' : 's'} changed` : ''}</div>
+            <div class="arow">${s.preview ? btn('preview', 'See it', 'primary') : ''}${btn('open', 'Review in VS Code', s.preview ? 'ghost' : 'primary')}</div>
+            ${next ? `<button class="anext-todo" data-act="agent" data-a="next" data-v="${esc(next.id)}"><span>Next on your list</span><b>${esc(next.text)}</b>${ICONS.play}</button>` : ''}`;
+    }
+    if (s.state === 'paused') {
+        return `<div class="ameta">Paused after ${esc(durText(s))}: it can pick up where it stopped.</div>
+            <div class="arow">${btn('continue', 'Continue', 'primary')}${btn('open', 'Look in VS Code')}</div>`;
+    }
+    return `<div class="ameta">${s.state === 'failed' ? 'It hit something it could not fix by itself' : 'Stopped'} after ${esc(durText(s))}.</div>
+        <div class="arow">${btn('open', 'Look in VS Code', 'primary')}</div>`;
+}
+
+function agentView(d) {
+    const a = state.agent;
+    if (!a) {
+        return '';
+    }
+    if (a.view === 'pill') {
+        return agentPill(a);
+    }
+    const s = a.status;
+    const working = s.state === 'working' || s.state === 'waiting';
+    return `<div class="top ahead">${sphere('small')}<div class="whi"><small>${esc(greetingWord())}${d.name ? `, ${esc(d.name)}` : ''}</small><b>FreeAgentCoder${s.project ? ` · ${esc(s.project)}` : ''}</b></div><span class="spacer"></span>
+          ${s.state === 'working' ? `<button class="round" data-act="agent" data-a="collapse" title="Make it small" aria-label="Make it small">${ICONS.chevron}</button>` : ''}
+          <button class="round" data-act="agent" data-a="close" title="Close" aria-label="Close">${ICONS.close}</button></div>
+        <div class="acard ${esc(s.state)}"><div class="astate"><span class="dot"></span>${esc(AGENT_STATE[s.state] || '')}</div>
+          <div class="atitle">${esc(s.task)}</div>${agentBody(s, a)}</div>
+        <div class="ask anext"><input id="ask" type="text" placeholder="${working ? 'Next task for it…' : 'Ask it something else…'}" autocomplete="off" spellcheck="false" aria-label="Next task for FreeAgentCoder"></div>
+        ${toast()}`;
+}
+
+async function agentAct(action, value) {
+    const a = state.agent;
+    if (!a) {
+        return;
+    }
+    const out = await window.fyx.agentAct(action, a.key, value);
+    if (out?.text) {
+        say(out.text, !out.ok);
+    }
+}
+
 /** The shortcut bar: one line to ask or tell, and the day's list one click away. */
 function barView(d) {
     const done = d.counts.doneToday;
@@ -676,6 +759,14 @@ function talkBlock(s) {
         ${name}</div>`;
 }
 
+function agentBlock(s) {
+    const mode = s.agentCard || 'always';
+    const opts = [['always', 'Always'], ['needs', 'When it needs me'], ['never', 'Never']];
+    return `<div class="field"><span>FreeAgentCoder while you're in another app</span>
+        <div class="toggle"><span>Show its progress<small class="state">${mode === 'never' ? 'Never shown' : mode === 'needs' ? 'Only for an OK it waits on, or a result' : 'A slim pill for long tasks; a card for an OK or a result'}</small></span>
+        <span class="target">${opts.map(([v, label]) => `<button class="${mode === v ? 'on' : ''}" data-act="agentmode" data-v="${v}">${label}</button>`).join('')}</span></div></div>`;
+}
+
 function widgetBlock(s) {
     const seg = (act, cur, opts) => `<span class="target">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
     return `<div class="field"><span>Desktop widget</span>
@@ -713,7 +804,7 @@ function settingsView(s) {
     return `${header()}<h1>Settings <span class="ver">Fyx ${esc(s.version)}</span></h1>
         <label class="toggle"><span>Show when I open the laptop</span><input type="checkbox" id="t-open" ${s.showOnOpen ? 'checked' : ''}></label>
         <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>
-        ${themePicker(s.theme)}${talkBlock(s)}${widgetBlock(s)}${wakeRow(s)}${keysBlock(s)}
+        ${themePicker(s.theme)}${agentBlock(s)}${talkBlock(s)}${widgetBlock(s)}${wakeRow(s)}${keysBlock(s)}
         <div class="right"><button class="btn ghost quit" data-act="quit" title="Stops Fyx: the widget, the shortcuts and “Hey Fyx”">Quit Fyx</button><span class="spacer"></span><button class="btn ghost" data-act="back">Back</button><button class="btn primary" data-act="save">Save</button></div>${toast()}`;
 }
 
@@ -765,6 +856,8 @@ async function render() {
         content.innerHTML = wakeView();
     } else if (state.mode === 'show' && state.shot) {
         content.innerHTML = showView(d);
+    } else if (state.mode === 'agent' && !IS_WIDGET) {
+        content.innerHTML = agentView(d);
     } else if (IS_WIDGET) {
         content.innerHTML = widgetView(d);
     } else {
@@ -863,6 +956,9 @@ async function submit(ctrl) {
     }
     // Sent: the box is ready for the next thing.
     input.value = '';
+    if (state.mode === 'agent') {
+        return agentAct('queue', text);
+    }
     if (ctrl) {
         const sent = await window.fyx.toVsCode(text);
         state.answer = { results: [{ ok: sent.ok, text: sent.ok ? 'Sent to FreeAgentCoder in VS Code' : sent.text }] };
@@ -1067,6 +1163,10 @@ setInterval(() => {
         wclock.textContent = time(Date.now());
     }
     document.querySelectorAll('[data-due]').forEach((el) => (el.textContent = dueLabel(Number(el.dataset.due))));
+    document.querySelectorAll('[data-since]').forEach((el) => (el.textContent = sinceText(Number(el.dataset.since))));
+    if (state.mode === 'agent' && state.agent) {
+        document.querySelectorAll('[data-left]').forEach((el) => (el.textContent = leftText(state.agent.status)));
+    }
     if (state.breathe) {
         if (Date.now() - state.breathe.start >= BREATHER_MS) {
             endBreather(true);
@@ -1261,6 +1361,11 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'wsettings':
             return window.fyx.openCard('settings');
+        case 'agent':
+            return agentAct(el.dataset.a, el.dataset.v);
+        case 'agentmode':
+            await window.fyx.saveAgentMode(el.dataset.v);
+            return render();
         case 'breathe':
             state.wmenu = false;
             return startBreather();
@@ -1442,13 +1547,22 @@ window.fyx.onSummon(({ listen: hear, focus, greet }) => {
 // The popup is up in the same corner: the widget fades out of the way until it closes.
 window.fyx.onFade((on) => document.body.classList.toggle('faded', !!on));
 
+window.fyx.onAgent((agent) => {
+    if (state.mode !== 'agent') {
+        return;
+    }
+    state.agent = agent;
+    void render();
+});
+
 window.fyx.onWidgetLayout((layout) => {
     setLayout(layout);
     state.wmenu = false;
     void render();
 });
 
-window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout }) => {
+window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent }) => {
+    state.agent = agent || null;
     // A greeting is shown as it is said, not before.
     state.caption = null;
     // demo: a state to draw for a snapshot (an answer, the voice strip, the voice check).
@@ -1463,7 +1577,7 @@ window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast
         state.shotFolder = undefined;
     }
     applyTheme(IS_WIDGET ? data?.widgetTheme : data?.theme);
-    mood(document.body.classList.contains('snap') ? state.mood || '' : 'awake');
+    mood(document.body.classList.contains('snap') || mode === 'agent' ? state.mood || '' : 'awake');
     if (greet) {
         setTimeout(() => void speak(greet), 700);
     }

@@ -280,6 +280,8 @@ export default async function AdminPage() {
                             ['By voice', stats.fyx.voice, ''],
                             ['Show it', stats.fyx.showIt, 'screen sent to the agent'],
                             ['Do it', stats.fyx.doIt, 'to-do handed to the agent'],
+                            ['Agent card used', stats.fyx.cardUsed, `of ${n(stats.fyx.cardShown)} shown`],
+                            ['Closed unused', stats.fyx.cardClosed, stats.fyx.cardShown ? `${Math.round((stats.fyx.cardClosed / stats.fyx.cardShown) * 100)}% of shown: high means it annoys` : 'none shown yet'],
                         ].map(([label, value, hint]) => (
                             <div key={label as string} className="rounded-lg border border-line bg-bg/40 p-2.5">
                                 <div className="text-[11px] text-muted">{label}</div>

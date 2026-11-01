@@ -30,6 +30,7 @@ import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
 import { afterTaskDone } from './fyx/offer';
+import { LiveFeed } from './fyx/live';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
 import { LearnedCommands, sharedChore } from './fyx/learned';
@@ -213,6 +214,8 @@ export class Controller implements vscode.Disposable {
     private readonly chain: ChainBuilder;
     private readonly session: AgentSession;
     private readonly disposables: vscode.Disposable[] = [];
+    /** What the agent is doing, for Fyx on the desktop while the person is in another app. */
+    private readonly liveFeed: LiveFeed;
     private sink?: ViewSink;
     private transcript: ToWebview[] = [];
     /** What the current task is for, so a document review knows its audience and purpose. */
@@ -305,6 +308,8 @@ export class Controller implements vscode.Disposable {
             return { count: keys.length, providers: keys.map((key) => key.provider) };
         });
         this.fleet = new FleetSender(context, this.telemetry);
+        this.liveFeed = new LiveFeed(vscode.window.state.focused, () => vscode.workspace.workspaceFolders?.[0]?.name);
+        this.disposables.push(this.liveFeed, vscode.window.onDidChangeWindowState((state) => this.liveFeed.focus(state.focused)));
         // Pictures for decks and documents: the site's stock-photo search first, then the free archives.
         useImageSearch(siteImageSearch(() => this.trialId()));
 
@@ -1009,6 +1014,7 @@ export class Controller implements vscode.Disposable {
             const kind = estimateKind(this.turnShape.kind, prompt);
             const past = this.context.globalState.get<PastTask[]>(TASK_TIMES, []);
             const expected = estimate(kind, past, Date.now());
+            this.liveFeed.expect(expected ? { low: expected.low, high: expected.high } : undefined);
             // The agent is told to wrap up when the task runs past what such tasks really take, not the capped figure it shows.
             this.taskClock = { kind, ms: 0, budgetMs: expected ? (expected.real ?? expected.high) * 60_000 : undefined };
             const note = estimateNote(kind, past, Date.now(), this.notifyWhenAway());
@@ -1311,6 +1317,35 @@ export class Controller implements vscode.Disposable {
     }
 
     /** Whether a task is running, so a command can wait in the input instead of interrupting it. */
+    /** This window, as Fyx on the desktop names it in its commands. */
+    get liveWindow(): string {
+        return this.liveFeed.window;
+    }
+
+    /**
+     * A signed command from Fyx on the desktop (see fyx/inbox.ts): the answer to the OK this task is waiting on, the
+     * rest of its routine steps allowed (never a risky one), or Stop. False when it no longer applies.
+     */
+    fromDesktop(command: { action: 'allow' | 'allow-rest' | 'deny' | 'stop'; id: string }): boolean {
+        if (command.action === 'stop') {
+            if (!this.busy) {
+                return false;
+            }
+            this.session.stop();
+            return true;
+        }
+        const waiting = this.liveFeed.current.approval;
+        if (!waiting || waiting.id !== command.id || (command.action === 'allow-rest' && waiting.dangerous)) {
+            return false;
+        }
+        if (command.action === 'allow-rest') {
+            this.carryOn = true;
+            this.session.setOnItsOwn(true);
+        }
+        this.session.resolveApproval(command.id, command.action === 'deny' ? { allow: false, feedback: 'The user said no.' } : { allow: true });
+        return true;
+    }
+
     get busy(): boolean {
         return this.session.running;
     }
@@ -2353,7 +2388,7 @@ export class Controller implements vscode.Disposable {
                 whole,
             );
             if (end.reason === 'completed' && !this.release) {
-                void afterTaskDone(this.context);
+                void afterTaskDone(this.context, this.liveFeed.awayDuringTask());
             }
         }
         this.lastFailure = undefined;
@@ -3090,6 +3125,9 @@ export class Controller implements vscode.Disposable {
     }
 
     private post(message: ToWebview): void {
+        if (!this.release) {
+            this.liveFeed.message(message);
+        }
         this.lab?.capture(message, { requests: this.turnRequests, fyx: !!this.fyxTurn });
         if (!this.release && (message.type === 'approval' || message.type === 'turnEnd')) {
             this.callWhenAway(message);

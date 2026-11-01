@@ -39,6 +39,9 @@ export interface FyxState {
     voice: number;
     showIt: number;
     doIt: number;
+    cardShown: number;
+    cardUsed: number;
+    cardClosed: number;
 }
 
 export interface Report {
@@ -139,6 +142,9 @@ function fyxPart(raw: unknown): { fyx?: FyxState } {
             voice: count(f.voice),
             showIt: count(f.showIt),
             doIt: count(f.doIt),
+            cardShown: count(f.cardShown),
+            cardUsed: count(f.cardUsed),
+            cardClosed: count(f.cardClosed),
         },
     };
 }
@@ -158,6 +164,10 @@ export interface FyxSummary {
     voice: number;
     showIt: number;
     doIt: number;
+    /** The agent's card while away: shown, used, closed unused (the measure of whether it helps or annoys). */
+    cardShown: number;
+    cardUsed: number;
+    cardClosed: number;
 }
 
 /**
@@ -165,7 +175,7 @@ export interface FyxSummary {
  * is installed a week or more and still running in the last two days, counted from when the report was sent.
  */
 export function fyxSummary(snapshots: { fyx?: FyxState; seen?: number }[], now = Date.now()): FyxSummary {
-    const out: FyxSummary = { offered: 0, clicked: 0, installed: 0, running7: 0, used7: 0, kept7: 0, widget: 0, asks: 0, voice: 0, showIt: 0, doIt: 0 };
+    const out: FyxSummary = { offered: 0, clicked: 0, installed: 0, running7: 0, used7: 0, kept7: 0, widget: 0, asks: 0, voice: 0, showIt: 0, doIt: 0, cardShown: 0, cardUsed: 0, cardClosed: 0 };
     for (const { fyx: f, seen } of snapshots) {
         if (!f) continue;
         out.offered += f.offered ? 1 : 0;
@@ -182,6 +192,9 @@ export function fyxSummary(snapshots: { fyx?: FyxState; seen?: number }[], now =
         out.voice += f.voice;
         out.showIt += f.showIt;
         out.doIt += f.doIt;
+        out.cardShown += f.cardShown ?? 0;
+        out.cardUsed += f.cardUsed ?? 0;
+        out.cardClosed += f.cardClosed ?? 0;
     }
     return out;
 }
