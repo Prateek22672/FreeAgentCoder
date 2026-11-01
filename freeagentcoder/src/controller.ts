@@ -1,6 +1,7 @@
 import { asksForSomethingNew, CHAT_SYSTEM, isGeneralQuestion, isSmallTalk, QUESTION_SYSTEM } from './agent/intent';
 import { quickReply, unclearReply, type QuickContext } from './agent/quickReply';
-import { exchangesFrom, madeUp, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding } from './agent/understand';
+import { exchangesFrom, madeUp, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding, asksForLogin } from './agent/understand';
+import { answers, apiTargets } from './agent/apiTargets';
 import { toolsFor } from './agent/toolsets';
 import { isAboutFreeAgentCoder, productNotes, selfReport, selfSystem } from './agent/selfHelp';
 import { chorePattern, isShareableRule, type Outcome } from './learning/fleet';
@@ -993,6 +994,8 @@ export class Controller implements vscode.Disposable {
         if (keys[0]?.provider === TRIAL_PROVIDER) {
             notes.push("Running on FreeAgentCoder's free trial: a daily allowance on our keys, sent through FreeAgentCoder's server. Add your own free Gemini or Groq key in Settings → API Keys for faster, private requests with no daily cap of ours.");
         }
+        // Sign-in details the app already has: found, started if need be, and tried before they are given.
+        const loginAsk = !test && !correction && understood?.kind === 'chore' && asksForLogin(prompt);
         let agentPrompt = test
             ? testBrief(checks, structure)
             : correction
@@ -1002,6 +1005,19 @@ export class Controller implements vscode.Disposable {
                 : prompt;
         if (understood && !asking && !general) {
             agentPrompt = `${understandingBlock(understood)}\n\n${agentPrompt}`;
+        }
+        if (loginAsk) {
+            agentPrompt += [
+                '',
+                '',
+                '## Sign-in details',
+                'The person wants to sign in to their app now. Give details that work, in a few lines:',
+                "1. Find the account the app already has (a seed or demo account in the server code, or what the server prints when it creates one). Secrets in files may be hidden from you as [secret hidden by CROCS]: then read the server's output, or sign up a test account through the app's own sign-up API with curl.",
+                '2. Make sure the app is running, the site and the API its pages call (its dev proxy target), and start what is not, in the background.',
+                '3. Sign in with the details once yourself (curl the sign-in route) and give them only when that works. If it fails, say why and fix it first.',
+                'Do not change the app beyond starting it or adding the test account.',
+            ].join('\n');
+            notes.push('Sign-in details: looked up, then tried in the app before they are given.');
         }
         if (specialist) {
             const section = specialistSection(specialist, this.remoteConfig.current[specialist.id]?.extra);
@@ -1247,6 +1263,7 @@ export class Controller implements vscode.Disposable {
                 : undefined,
             rate: this.fleet.sharing && !test && !general,
             expectsBuild: newBuild,
+            verifyLogin: loginAsk,
             // Something to build, change, fix, design, make or run: finishing with nothing done is refused (a real task said "Done" with nothing built).
             expectsWork:
                 !test &&
@@ -2277,6 +2294,33 @@ export class Controller implements vscode.Disposable {
         }
     }
 
+    /**
+     * After the dev server was started with no model: once the site answers, the server its pages call must answer
+     * too. It is given a minute and a half (a first run can download a database); still silent, the person is told
+     * plainly what will fail and how to get it fixed, before they meet "Failed to fetch".
+     */
+    private async checkApiBehind(turnId: string, root: string): Promise<void> {
+        const targets = await apiTargets(root).catch(() => [] as string[]);
+        if (!targets.length) {
+            return;
+        }
+        const until = Date.now() + 90_000;
+        let silent = targets;
+        while (Date.now() < until) {
+            await new Promise((resolve) => setTimeout(resolve, 5_000));
+            silent = (await Promise.all(targets.map(async (t) => ((await answers(t)) ? undefined : t)))).filter((t): t is string => !!t);
+            if (!silent.length) {
+                return;
+            }
+        }
+        this.post({
+            type: 'notice',
+            turnId,
+            level: 'warn',
+            message: `The site is up, but the API its pages call (${silent.join(', ')}) is not answering, so signing in and loading data will fail. Its server may have stopped with an error. Say "fix the API" and FreeAgentCoder will read its output, fix it and check it answers.`,
+        });
+    }
+
     private async afterTurn(end: Extract<ToWebview, { type: 'turnEnd' }>): Promise<void> {
         void this.context.globalState.update(BUSY_MODELS, this.router.busyModels());
         const fyx = this.fyxTurn;
@@ -2314,6 +2358,10 @@ export class Controller implements vscode.Disposable {
             }
             this.turnRequests = 0;
             this.telemetry.taskFinished(end.reason === 'completed' ? 'done' : end.reason === 'aborted' ? 'stopped' : 'failed', `fyx:${fyx.kind}`, 'fyx');
+            // Started with no model: still looked at behind its pages, so a site whose API is down is not called running.
+            if (end.reason === 'completed' && /^run-(?:dev|start)$/.test(fyx.kind) && root) {
+                void this.checkApiBehind(end.turnId, root);
+            }
             return;
         }
         // The agent settled a short request with one command and nothing else: Fyx can do it next time.

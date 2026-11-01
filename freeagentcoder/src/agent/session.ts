@@ -40,7 +40,8 @@ import { removeCookieJars } from './cookieJars';
 import type { McpHub } from '../mcp/hub';
 import { mcpTool } from '../mcp/tool';
 import { skillTool, type Skill } from './skills';
-import { checkAccount, googleSignInState, hasSignIn, signedInProblem, signInScript, signUp, type Account } from './signInCheck';
+import { checkAccount, googleSignInState, hasSignIn, signedInProblem, signInScript, signUp, type Account, loginIn, signInStage } from './signInCheck';
+import { silentApis } from './apiTargets';
 
 type ToolEndEvent = Extract<AgentEvent, { type: 'tool_end' }>;
 type RawDisplay = NonNullable<ToolEndEvent['result']['display']>;
@@ -94,6 +95,8 @@ export interface TurnPlan {
     timeCheckAt?: number;
     /** The user asked for something to be built, changed, fixed or run (not explained or answered): finishing with nothing done is refused. */
     expectsWork?: boolean;
+    /** The user asked for sign-in details: the ones given are tried in the app's own form before they are handed over. */
+    verifyLogin?: boolean;
     /** Small talk or a general question: this system prompt and only the last few exchanges. */
     chat?: { system: string; history: number };
     /** Open the running app's preview when the task ends ("open the link"). */
@@ -125,6 +128,12 @@ interface ActiveTurn {
     id: string;
     /** See TurnPlan.expectsWork. */
     expectsWork: boolean;
+    /** See TurnPlan.verifyLogin; tried once. */
+    verifyLogin?: boolean;
+    /** Answers checked so far: a placeholder answer and then the real one are both tried. */
+    loginTries?: number;
+    /** The API behind the running site was found silent and the agent told, once. */
+    apiRaised?: boolean;
     /** The user asked for a script or for Python itself, so writing one is what they want. */
     askedForScript: boolean;
     /** Ask for a rating at the end. */
@@ -445,6 +454,7 @@ export class AgentSession implements vscode.Disposable {
             runs: [],
             playbooks: plan.playbooks,
             expectsWork: !!plan.expectsWork,
+            verifyLogin: !!plan.verifyLogin,
             release: plan.release,
             rate: plan.rate,
             stopRequested: false,
@@ -1087,6 +1097,14 @@ export class AgentSession implements vscode.Disposable {
                 notice: 'Nothing was built yet, so FreeAgentCoder sent the task back to do the work.',
             };
         }
+        // Sign-in details are tried in the app's own form before they are handed over.
+        if (turn.verifyLogin && (turn.loginTries ?? 0) < 2 && this.local) {
+            turn.loginTries = (turn.loginTries ?? 0) + 1;
+            const verdict = await this.tryGivenLogin(turn, message.content).catch(() => undefined);
+            if (verdict) {
+                return verdict;
+            }
+        }
         // A run task ends with a live address, not a link nothing serves or instructions for the user.
         if (turn.playbooks.some((p) => p.id === 'run') && this.local) {
             const apps = this.runningApps();
@@ -1160,6 +1178,55 @@ export class AgentSession implements vscode.Disposable {
         // Whatever the checks say, a web page must also load: a hidden browser opens it and reports its errors.
         return feedback ?? this.pageReview(turn, message.content).catch(() => undefined);
     };
+
+    /**
+     * The sign-in details a reply gives, tried as the person would use them: is the app running, does its API answer,
+     * and does the app's own form let them in. What fails goes back to the agent to fix before it answers.
+     */
+    private async tryGivenLogin(turn: ActiveTurn, reply: string): Promise<Verdict | undefined> {
+        const given = loginIn(reply);
+        if (!given) {
+            return undefined;
+        }
+        if (given.password.startsWith('[secret')) {
+            return {
+                feedback:
+                    'Not done yet: the password you gave is a placeholder. CROCS hides secrets in files from you, so the real one was never read. Find it another way (the server prints it when it creates the account) or sign up a fresh test account through the app\'s sign-up API with curl, check that signing in works, and give those details.',
+                notice: 'The password was hidden from the agent, so FreeAgentCoder sent it back to get a real one and check it.',
+            };
+        }
+        const served = this.servingAddress();
+        const named = addressesIn(reply)[0];
+        const address = served ?? (named && (await httpProbe(named)) === true ? named : undefined);
+        if (!address) {
+            return {
+                feedback: `Not done yet: the app is not running, so these details cannot be used. Start it (the site and its API) in the background, wait until it answers, sign in with ${given.email} to check (curl the sign-in route, or check_page), and only then give the details.`,
+                notice: 'The app is not running, so FreeAgentCoder sent it back to start it and check the sign-in.',
+            };
+        }
+        const silent = this.localRoot ? await silentApis(this.localRoot) : [];
+        if (silent.length) {
+            return {
+                feedback: `Not done yet: the site answers at ${address}, but the API it sends its requests to (${silent.join(', ')}) does not, so signing in fails with "Failed to fetch". Read the server's output (the process tool), find why it is not running and fix it, wait until ${silent[0]} answers, then sign in with ${given.email} to check before giving the details.`,
+                notice: `The site is up but its API (${silent[0]}) is not answering, so sign-in would fail. FreeAgentCoder sent it back to fix that first.`,
+            };
+        }
+        const report = await this.options.previews.checkUrl(address, this.abort?.signal, signInScript(given)).catch(() => undefined);
+        if (!report) {
+            return undefined;
+        }
+        const problem = signedInProblem(report);
+        if (problem) {
+            return {
+                feedback: `Not done yet: FreeAgentCoder signed in at ${address} with ${given.email} and the password you gave, through the app's own form, and ${problem}. A person using these details hits the same wall. Find why (is the account really there? does the API answer?), fix it, check again, then give the details.`,
+                notice: `Tried those details in the app and ${problem.slice(0, 140)}. Still working on it.`,
+            };
+        }
+        if (signInStage(report) === 'signed-in') {
+            this.options.post({ type: 'notice', turnId: turn.id, level: 'info', message: `Checked: FreeAgentCoder signed in as ${given.email} through the app's own form at ${address}, and the page after it loads with no errors.` });
+        }
+        return undefined;
+    }
 
     /**
      * Signs a test account up through the running app's API and in through its
@@ -1259,6 +1326,17 @@ export class AgentSession implements vscode.Disposable {
         turn.evidence = evidence;
         if (opens !== true) {
             return undefined;
+        }
+        // The pages open while the server they call is down: sign-in and data fail ("Failed to fetch", a 502).
+        if (!turn.apiRaised && this.localRoot) {
+            const silent = await silentApis(this.localRoot).catch(() => []);
+            if (silent.length) {
+                turn.apiRaised = true;
+                return {
+                    feedback: `The site opens at ${url}, but the API its pages call (${silent.join(', ')}) does not answer, so signing in and loading data fail. Read the server's output with the process tool, find why it is not running (a crash, a missing setting, a database still starting) and fix it, then check that ${silent[0]} answers before calling it running.`,
+                    notice: `The site opens but its API (${silent[0]}) is not answering. Still working on it.`,
+                };
+            }
         }
         const report = await this.options.previews.checkUrl(url, this.abort?.signal).catch(() => undefined);
         if (!report) {

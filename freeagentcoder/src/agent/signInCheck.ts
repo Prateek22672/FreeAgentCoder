@@ -166,3 +166,28 @@ export async function hasSignIn(root: string, limit = 400): Promise<boolean> {
     };
     return walk(root, 0);
 }
+
+/**
+ * The email and password a reply gives the person ("Email: demo@example.com", "**Password:** `Demo-pass-123`"), to
+ * sign in with them before they are handed over; undefined when it gives none.
+ */
+export function loginIn(reply: string): { email: string; password: string } | undefined {
+    const text = reply.replace(/\*\*/g, '');
+    const email = /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/.exec(text)?.[0];
+    const password = /\bpass(?:word)?\s*(?:is|[:=])\s*`?([^\s`]+?)`?(?=[\s.,;)]*(?:\n|$|\s))/im.exec(text)?.[1]?.replace(/[.,;)]+$/, '');
+    // CROCS hides secrets in files from the model: what it read in their place is no password.
+    const placeholder = /\[secret|hidden by crocs/i.test(text.slice(text.search(/\bpass(?:word)?\b/i)));
+    if (!email || (!password && !placeholder)) {
+        return undefined;
+    }
+    return { email, password: placeholder ? '[secret hidden by CROCS]' : password! };
+}
+
+/** How far the sign-in script got: no form at all, still on the form, or signed in. */
+export function signInStage(report: PageReport): SignInResult['stage'] | undefined {
+    try {
+        return report.scriptResult ? (JSON.parse(report.scriptResult) as SignInResult).stage : undefined;
+    } catch {
+        return undefined;
+    }
+}
