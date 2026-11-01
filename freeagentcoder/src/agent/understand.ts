@@ -169,10 +169,38 @@ export function settleUnderstanding(message: string, u: Understanding): Understa
     const invented = (text: string) => text.replace(/\b(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):\d+\S*/gi, (m) => (message.includes(m) ? m : 'a local address'));
     const settled = withInputsFrom(message, { ...u, request: invented(u.request), deliverable: invented(u.deliverable) });
     const made = `${u.deliverable} ${u.request}`;
+    // Sign-in details the app already has: a quick look-up, checked by signing in, not a build. "give login credientials"
+    // was called documents, graded hard for "login", given the documents guide and a 3 to 6 minute estimate, and its
+    // answer was sent back twice for building nothing: 3 minutes and 169K tokens for two lines.
+    if (asksForLogin(message)) {
+        return { ...settled, kind: 'chore' };
+    }
     if ((settled.kind === 'design' || settled.kind === 'build') && DOCUMENT_DELIVERABLE.test(made) && !WEB_SLIDES.test(`${message} ${made}`)) {
         return { ...settled, kind: 'documents' };
     }
+    // Documents only when a document is named: anything else the model called that is a question or a change.
+    if (settled.kind === 'documents' && !DOCUMENT_NAMED.test(`${message} ${made}`)) {
+        return { ...settled, kind: ASKING.test(message) ? 'explain' : 'change' };
+    }
     return settled;
+}
+
+/** Words that name a document of some kind. */
+const DOCUMENT_NAMED = /\b(?:pptx?|power\s*point|slides?|slide\s*deck|deck|presentation|pdf|docx?|word\s+(?:doc|document|file)|xlsx|csv|spreadsheets?|workbooks?|excel|report|infographic|poster|brochure|handout|resume|cv|invoice|certificate|letter)\b/i;
+const ASKING = /^\s*(?:what|where|which|who|how|why|when|is|are|does|do|can|show|tell|give|list|explain)\b|\?\s*$/i;
+
+/**
+ * Asking for a sign-in the app already has ("give login credientials", "what's the admin password", "test account
+ * details?"), not asking to build, change or fix one.
+ */
+export function asksForLogin(message: string): boolean {
+    const t = message.toLowerCase();
+    return (
+        /\b(?:log[\s-]?in|sign[\s-]?in|admin|demo|test|user)\b/.test(t) &&
+        /\b(?:cred\w*|passwords?|pass|accounts?|username|login details|details)\b/.test(t) &&
+        /\b(?:give|gimme|share|send|tell|show|what|where|which|need|want|get|provide|pls|plz|please)\b|\?\s*$/.test(t) &&
+        !/\b(?:add|build|implement|create|make|set ?up|integrate|change|reset|fix|remove|delete|hash|encrypt)\b/.test(t)
+    );
 }
 
 const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [];
