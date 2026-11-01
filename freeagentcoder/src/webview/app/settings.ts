@@ -806,8 +806,75 @@ export class SettingsPanel {
                       h('ul', { class: 'mcp-list' }, ...available.map((entry) => this.mcpRow(entry))),
                   )
                 : null,
+            this.customForm(),
             h('p', { class: 'muted small', text: "Your project's own .mcp.json or .vscode/mcp.json servers are listed too, and start only after you allow them." }),
         );
+    }
+
+    /** What the person typed into the own-server form, kept while it connects (the list is drawn again meanwhile). */
+    private customDraft = { name: '', input: '', open: false };
+
+    /**
+     * Any other MCP server, added by hand: a command, an address (with a token if it needs one) or the JSON from the
+     * server's own instructions. Saved like the ones above and started once to show it works.
+     */
+    private customForm(): HTMLElement {
+        const result = this.mcpResults.get('custom');
+        const draft = this.customDraft;
+        if (!draft.open) {
+            return h(
+                'div',
+                { class: 'mcp-add mcp-custom' },
+                h('strong', { text: 'Your own server' }),
+                h('p', { class: 'muted small', text: 'Any other MCP server: paste its command, its address, or the JSON from its instructions.' }),
+                result && !result.busy ? h('span', { class: `mcp-result ${result.ok ? 'ok' : 'error'}`, attrs: { role: 'status' }, text: result.message }) : null,
+                button('Add a server by hand', 'secondary small', () => {
+                    draft.open = true;
+                    this.redrawMcp();
+                    this.mcpBody.querySelector<HTMLInputElement>('#mcp-custom-name')?.focus();
+                }, 'plus'),
+            );
+        }
+        const name = h('input', { class: 'input', attrs: { id: 'mcp-custom-name', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'A short name, like my-database', value: draft.name } });
+        const input = h('textarea', { class: 'input mono', attrs: { id: 'mcp-custom-input', rows: '4', spellcheck: 'false', placeholder: 'npx -y @scope/some-mcp-server --flag\nor https://example.com/mcp\nor { "mcpServers": { … } }' } });
+        input.value = draft.input;
+        const token = h('input', { class: 'input mono', attrs: { id: 'mcp-custom-token', type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'Token, only if the address needs one' } });
+        const problem = h('p', { class: 'mcp-result error', attrs: { role: 'alert' }, hidden: true });
+        const form = h(
+            'form',
+            { class: 'mcp-form mcp-custom' },
+            h('strong', { text: 'Your own server' }),
+            h('div', { class: 'mcp-field' }, h('label', { attrs: { for: 'mcp-custom-name' }, text: 'Name' }), name),
+            h('div', { class: 'mcp-field' }, h('label', { attrs: { for: 'mcp-custom-input' }, text: 'Command, address or JSON' }), input),
+            h('div', { class: 'mcp-field' }, h('label', { attrs: { for: 'mcp-custom-token' }, text: 'Token (optional, for an address)' }), token),
+            h('p', { class: 'mcp-safe', text: "A token is kept in VS Code's secret storage on this computer and sent only to that server. A command runs on this computer, only when a task uses the server." }),
+            result ? h('span', { class: `mcp-result ${result.busy ? 'busy' : result.ok ? 'ok' : 'error'}`, attrs: { role: 'status' }, text: result.message }) : null,
+            problem,
+            h(
+                'div',
+                { class: 'mcp-actions' },
+                button('Cancel', 'secondary small', () => {
+                    this.customDraft = { name: '', input: '', open: false };
+                    this.mcpResults.delete('custom');
+                    this.redrawMcp();
+                }),
+                h('button', { class: 'btn primary small', attrs: { type: 'submit' }, text: result?.busy ? 'Connecting…' : 'Add & connect' }),
+            ),
+        );
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            if (!input.value.trim()) {
+                problem.textContent = 'Paste a command, an address or the JSON first.';
+                problem.hidden = false;
+                input.focus();
+                return;
+            }
+            this.customDraft = { name: name.value, input: input.value, open: true };
+            this.mcpResults.set('custom', { ok: true, message: 'Connecting… a server started by npx can take a minute the first time.', busy: true });
+            this.redrawMcp();
+            send({ type: 'mcpAdd', name: name.value.trim(), input: input.value, ...(token.value.trim() ? { token: token.value.trim() } : {}) });
+        });
+        return form;
     }
 
     /** The last list of servers, drawn again when a connect starts or ends. */
@@ -820,6 +887,9 @@ export class SettingsPanel {
     /** How a connect from the panel went: said beside the server, not in a pop-up. */
     mcpResult(message: Msg<'mcpResult'>): void {
         this.mcpResults.set(message.id, { ok: message.ok, message: message.message });
+        if (message.id === 'custom' && message.ok) {
+            this.customDraft = { name: '', input: '', open: false };
+        }
         if (this.lastMcp) {
             this.mcp(this.lastMcp);
         }

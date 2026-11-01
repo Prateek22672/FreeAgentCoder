@@ -149,3 +149,92 @@ export async function loadServers(root: string | undefined, setting: unknown, se
 export function projectFingerprint(servers: McpServer[]): string {
     return JSON.stringify(servers.filter((s) => s.fromProject).map((s) => [s.name, s.command, s.args, s.url]));
 }
+
+/** One program and its arguments, quotes kept together; undefined when it chains or redirects (that is a shell, not a server). */
+export function splitCommand(line: string): string[] | undefined {
+    const parts: string[] = [];
+    let current = '';
+    let quote: string | undefined;
+    let started = false;
+    for (const ch of line.trim()) {
+        if (quote) {
+            if (ch === quote) {
+                quote = undefined;
+            } else {
+                current += ch;
+            }
+        } else if (ch === '"' || ch === "'") {
+            quote = ch;
+            started = true;
+        } else if (/\s/.test(ch)) {
+            if (started) {
+                parts.push(current);
+                current = '';
+                started = false;
+            }
+        } else if (/[;&|<>`]/.test(ch)) {
+            return undefined;
+        } else {
+            current += ch;
+            started = true;
+        }
+    }
+    if (quote) {
+        return undefined;
+    }
+    if (started) {
+        parts.push(current);
+    }
+    return parts.length ? parts : undefined;
+}
+
+/**
+ * A server the person adds by hand, from what they have: a command ("npx -y @scope/server --flag"), an address
+ * ("https://…/mcp", with an optional token sent as a Bearer header and kept in VS Code's secret storage), or the JSON a
+ * server's README gives ({ "mcpServers": { … } }, { "servers": { … } }, or one server's own object).
+ */
+export function customServers(name: string, input: string, hasToken = false): { servers: Record<string, unknown>; secretName?: string } | { error: string } {
+    const text = input.trim();
+    const key = serverName(name || '');
+    if (!text) {
+        return { error: 'Paste a command, an address or the JSON from the server’s instructions.' };
+    }
+    if (text.startsWith('{')) {
+        let raw: unknown;
+        try {
+            raw = JSON.parse(text);
+        } catch {
+            return { error: 'That JSON does not read: check its brackets and commas.' };
+        }
+        const container = raw as Record<string, unknown>;
+        const one = typeof container.command === 'string' || typeof container.url === 'string' || typeof container.serverUrl === 'string';
+        const map = (one ? { [key]: container } : (container.mcpServers ?? container.servers ?? container)) as Record<string, unknown>;
+        const servers: Record<string, unknown> = {};
+        for (const [n, v] of Object.entries(map ?? {})) {
+            if (v && typeof v === 'object' && (typeof (v as Record<string, unknown>).command === 'string' || typeof (v as Record<string, unknown>).url === 'string' || typeof (v as Record<string, unknown>).serverUrl === 'string')) {
+                servers[serverName(n)] = v;
+            }
+        }
+        if (one && !name.trim()) {
+            return { error: 'Give it a name.' };
+        }
+        return Object.keys(servers).length ? { servers } : { error: 'No server in that JSON: each needs a "command" or a "url".' };
+    }
+    if (!name.trim()) {
+        return { error: 'Give it a name.' };
+    }
+    if (/^https?:\/\//i.test(text)) {
+        try {
+            new URL(text);
+        } catch {
+            return { error: 'That address does not read as a web address.' };
+        }
+        const secretName = `custom-${key}`;
+        return { servers: { [key]: { url: text, ...(hasToken ? { headers: { Authorization: `Bearer \${secret:${secretName}}` } } : {}) } }, ...(hasToken ? { secretName } : {}) };
+    }
+    const parts = splitCommand(text);
+    if (!parts) {
+        return { error: 'One program and its arguments, please: no &&, |, ; or redirections. For anything more, paste its JSON.' };
+    }
+    return { servers: { [key]: { command: parts[0], args: parts.slice(1) } } };
+}

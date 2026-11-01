@@ -631,6 +631,12 @@ export class Controller implements vscode.Disposable {
                 await this.postMcp();
                 return;
             }
+            case 'mcpAdd': {
+                const result = await this.mcp.addCustom(String(message.name ?? ''), String(message.input ?? ''), message.token ? String(message.token) : undefined);
+                this.sink?.post({ type: 'mcpResult', id: 'custom', ok: result.ok, message: result.message });
+                await this.postMcp();
+                return;
+            }
             case 'mcpRemove':
                 if (await this.mcp.remove(String(message.name ?? ''))) {
                     this.toast(`Removed the MCP server ${message.name}.`, 'info');

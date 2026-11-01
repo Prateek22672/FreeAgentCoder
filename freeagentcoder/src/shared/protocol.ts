@@ -587,6 +587,8 @@ export type FromWebview =
     /** `inPanel`: what it needs (`secret`, `value`) was asked in the panel, so nothing pops up. */
     | { type: 'mcpConnect'; id?: string; inPanel?: boolean; secret?: string; value?: string }
     | { type: 'mcpRemove'; name: string }
+    /** A server added by hand: a command, an address (with an optional token) or a README's JSON. */
+    | { type: 'mcpAdd'; name: string; input: string; token?: string }
     | { type: 'openServer'; url: string }
     | { type: 'stopServer'; pid: number }
     | { type: 'refreshServers' }
