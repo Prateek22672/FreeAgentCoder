@@ -5,6 +5,7 @@ import { PICKER_ACCEPT } from '../../shared/formats';
 import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, SettingsView, ToWebview, UpdateView } from '../../shared/protocol';
 import type { WelcomeSuggestion } from '../../welcome/suggest';
 import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
+import { fyxButton, setFyx } from './fyxCard';
 import { bonusClaimed, openWelcome } from './welcome';
 import { button, fill, h, iconButton, send } from './dom';
 import { icon, type IconName } from './icons';
@@ -61,6 +62,7 @@ const header = h(
     h(
         'div',
         { class: 'header-actions' },
+        fyxButton(),
         iconButton('plus', 'New chat', () => send({ type: 'newChat' })),
         iconButton('history', 'Chat history', () => openSettings('history')),
         iconButton('gear', 'Settings', () => openSettings()),
@@ -1279,6 +1281,9 @@ window.addEventListener('fac:open-settings', (event) => openSettings((event as C
 window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
     const message = event.data;
     switch (message.type) {
+        case 'fyx':
+            setFyx(message);
+            break;
         case 'state':
             settings = message.settings;
             running = message.running;

@@ -30,7 +30,7 @@ import { suitsProject } from './mcp/suits';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
-import { afterTaskDone, offerAt } from './fyx/offer';
+import { afterTaskDone, fyxState, getFyx, offerAt } from './fyx/offer';
 import { LiveFeed } from './fyx/live';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
@@ -470,10 +470,15 @@ export class Controller implements vscode.Disposable {
                     hasWorkspace: !!vscode.workspace.workspaceFolders?.length,
                 });
                 this.sink?.post({ type: 'usage', ...this.session.usageInfo() });
+                this.sink?.post({ type: 'fyx', ...fyxState() });
                 await this.postHistory();
                 this.postLogs();
                 return;
             }
+            case 'getFyx':
+                await getFyx(this.context);
+                this.sink?.post({ type: 'fyx', ...fyxState() });
+                return;
             case 'send':
                 return this.send(String(message.text ?? ''), sanitizeAttachments(message.attachments), message.correction === true);
             case 'continue':

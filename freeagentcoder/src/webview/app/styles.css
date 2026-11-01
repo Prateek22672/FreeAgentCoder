@@ -1319,3 +1319,23 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .open-link:hover { background: var(--vscode-button-hoverBackground); }
 .preview-ready { align-items: center; }
 .ready-note { font-size: 12px; color: var(--vscode-descriptionForeground); margin-right: 4px; }
+
+/* Fyx: the header's button and its card. */
+.fyx-btn.on { color: var(--accent); }
+.fyx-dialog .fyx-status { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.fyx-dialog .fyx-status.on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.fyx-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.fyx-status.on .fyx-dot { background: #3fb950; box-shadow: 0 0 6px #3fb950; }
+.fyx-does { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 10px; }
+.fyx-does li { display: flex; gap: 10px; align-items: flex-start; }
+.fyx-does strong { display: block; font-size: 12.5px; }
+.fyx-does p { margin: 1px 0 0; color: var(--muted); }
+.fyx-ic { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 7px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.fyx-ic .icon { width: 14px; height: 14px; }
+.fyx-local { padding: 10px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.fyx-local h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 12.5px; }
+.fyx-local h3 .icon { width: 13px; height: 13px; color: var(--accent); }
+.fyx-local p { margin: 0; color: var(--muted); }
+.fyx-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 12px 0 4px; font-size: 12px; }
+.fyx-kbd { padding: 2px 7px; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); background: color-mix(in srgb, var(--fg) 6%, transparent); font: 600 11px/1.4 var(--vscode-editor-font-family, monospace); margin-right: 6px; }
+.fyx-actions { display: flex; justify-content: flex-end; margin-top: 12px; }

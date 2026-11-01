@@ -513,6 +513,8 @@ export type ToWebview =
     | { type: 'resumeCancelled'; turnId: string }
     | { type: 'todos'; turnId: string; todos: TodoView[] }
     | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn' }
+    /** Fyx on the desktop, for the header's button and its card. */
+    | { type: 'fyx'; out: boolean; installed: boolean; running: boolean; keys: { bar: string; show: string } }
     | {
           type: 'error';
           turnId?: string;
@@ -585,6 +587,8 @@ export type FromWebview =
     /** `inPanel`: what it needs (`secret`, `value`) was asked in the panel, so nothing pops up. */
     | { type: 'mcpConnect'; id?: string; inPanel?: boolean; secret?: string; value?: string }
     | { type: 'mcpRemove'; name: string }
+    /** "Get Fyx for Windows" in the Fyx card. */
+    | { type: 'getFyx' }
     /** A server added by hand: a command, an address (with an optional token) or a README's JSON. */
     | { type: 'mcpAdd'; name: string; input: string; token?: string }
     | { type: 'openServer'; url: string }

@@ -60,6 +60,44 @@ let tray;
 let lockedAt = 0;
 let shortcutOk = false;
 let showShortcutOk = false;
+/** "Control+Alt+Space" as people write it: "Ctrl+Alt+Space". */
+const keyText = (accel) => String(accel || '').replace(/Control/g, 'Ctrl').replace(/CommandOrControl/g, 'Ctrl').replace(/Super|Meta/g, 'Win');
+const barKeys = () => (shortcutOk ? keyText(settings().keys?.bar || SHORTCUT) : '');
+const showKeys = () => (showShortcutOk ? keyText(settings().keys?.show || SHOW_SHORTCUT) : '');
+
+/** Registers both shortcuts from the settings; a pair another app holds falls back to the default for that one. */
+function registerKeys() {
+    globalShortcut.unregisterAll();
+    const keys = settings().keys || {};
+    const onBar = () => (win.isVisible() && win.isFocused() ? hide() : summon('bar'));
+    shortcutOk = globalShortcut.register(keys.bar || SHORTCUT, onBar) || (keys.bar !== SHORTCUT && globalShortcut.register(SHORTCUT, onBar) && (saveSettings({ keys: { ...keys, bar: SHORTCUT } }), true));
+    showShortcutOk = globalShortcut.register(keys.show || SHOW_SHORTCUT, () => void startCapture());
+}
+
+/** A new shortcut for one of the two: refused (the old one kept) when it is not a usable key or another app has it. */
+function setKey(which, accel) {
+    const keys = { bar: SHORTCUT, show: SHOW_SHORTCUT, ...(settings().keys || {}) };
+    const clean = String(accel || '');
+    if (!['bar', 'show'].includes(which) || !/^(?:(?:Control|Alt|Shift|Super)\+){1,3}(?:[A-Z0-9]|F\d{1,2}|Space|Up|Down|Left|Right|Enter|Tab|Home|End|PageUp|PageDown|Insert|Delete)$/.test(clean)) {
+        return { ok: false, text: 'Use Ctrl, Alt or Shift with a letter, a number, Space or an F key.' };
+    }
+    const other = which === 'bar' ? keys.show : keys.bar;
+    if (clean === other) {
+        return { ok: false, text: 'The other Fyx shortcut already uses those keys.' };
+    }
+    globalShortcut.unregisterAll();
+    const test = globalShortcut.register(clean, () => {});
+    globalShortcut.unregisterAll();
+    if (!test) {
+        registerKeys();
+        return { ok: false, text: `${keyText(clean)} is taken by another app. Try another.` };
+    }
+    saveSettings({ keys: { ...keys, [which]: clean } });
+    registerKeys();
+    buildTrayMenuSoon();
+    noteUsage();
+    return { ok: true, text: `${which === 'bar' ? 'Open Fyx' : 'Show it'}: ${keyText(clean)}.` };
+}
 /** A screen grab in progress: the picture, the screen it came from, and the window that was in front. */
 let grab;
 let captureWin;
@@ -90,7 +128,7 @@ function writeJson(file, value) {
 function settings() {
     return {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
-        agentCard: 'always', talk: true, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
+        agentCard: 'always', face: 'sphere', widgetOpacity: 100, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: true, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
         widget: true, widgetSize: 'm', widgetCorner: 'top', widgetLook: 'glow', widgetMin: false, widgetHiddenUntil: 0,
         lastShownAt: 0, ...readJson(FILES.settings, {}),
     };
@@ -114,7 +152,7 @@ function noteUsage(counts = {}) {
     const u = readJson(FILES.usage, {});
     const d = new Date();
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const next = { v: 1, since: u.since || Date.now(), version: VERSION, seen: Date.now(), widget: settings().widget === true };
+    const next = { v: 1, since: u.since || Date.now(), version: VERSION, seen: Date.now(), widget: settings().widget === true, keys: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) } };
     next.ran = [...new Set([...(Array.isArray(u.ran) ? u.ran : []), day])].slice(-30);
     const usedNow = ['asks', 'voice', 'showIt', 'doIt', 'agentUsed'].some((k) => counts[k]);
     next.used = [...new Set([...(Array.isArray(u.used) ? u.used : []), ...(usedNow ? [day] : [])])].slice(-30);
@@ -202,17 +240,23 @@ async function today() {
     const now = Date.now();
     if (DEMO || SNAPSHOT) {
         knownName = 'Prateek';
-        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: true, name: 'Prateek', talk: settings().talk && voice.downloaded(), target: settings().target, theme: SNAP_THEME || settings().theme, widgetTheme: SNAP_THEME || 'glow', wake: settings().wakeWord };
+        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: true, name: 'Prateek', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'sphere', widgetOpacity: 100, talk: settings().talk && voice.downloaded(), target: settings().target, theme: SNAP_THEME || settings().theme, widgetTheme: SNAP_THEME || 'glow', wake: settings().wakeWord };
     }
     syncAgentTodos();
     const snapshot = readJson(FILES.today, undefined);
     const todos = readJson(FILES.todos, []);
     const folders = (snapshot?.projects || []).slice(0, 3).map((p) => p.folder);
     const git = (await Promise.all(folders.map(gitState))).filter(Boolean);
-    const user = (await run('git', ['config', '--global', 'user.name'])).trim() || os.userInfo().username;
+    const s0 = settings();
+    let fromGit = s0.myName ? '' : (await run('git', ['config', '--global', 'user.name'])).trim();
+    if (fromGit && fromGit !== s0.gitName) {
+        saveSettings({ gitName: fromGit });
+    }
+    fromGit ||= s0.gitName || '';
+    const user = s0.myName || fromGit || os.userInfo().username;
     knownName = firstName(user);
     const s = settings();
-    return { ...buildToday({ snapshot, todos, git, user, now }), voice: groqKeys().length > 0, name: firstName(user), talk: s.talk && canSpeak(), linked: !!snapshot, target: s.target, theme: s.theme, widgetTheme: s.widgetLook === 'card' ? s.theme : s.widgetLook === 'dusk' ? 'dusk' : 'glow', wake: s.wakeWord };
+    return { ...buildToday({ snapshot, todos, git, user, now }), voice: groqKeys().length > 0, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: s.talk && canSpeak(), linked: !!snapshot, target: s.target, theme: s.theme, widgetTheme: s.widgetLook === 'card' ? s.theme : s.widgetLook === 'dusk' ? 'dusk' : 'glow', wake: s.wakeWord };
 }
 
 function todos() {
@@ -838,7 +882,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     const data = await today();
     void learnName(data.name);
     const greet = auto && mode === 'today' ? greeting(data, now) : undefined;
-    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, greet, data, shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
+    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, greet, data, shortcut: barKeys() });
     if (!win.isVisible()) {
         win.showInactive();
     }
@@ -945,7 +989,7 @@ async function followAgent() {
         winMode = 'agent';
         makeRoomForCard();
         place(agent.view === 'pill' ? 90 : 380);
-        win.webContents.send('fyx:open', { mode: 'agent', auto: true, agent, data: await today(), shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
+        win.webContents.send('fyx:open', { mode: 'agent', auto: true, agent, data: await today(), shortcut: barKeys() });
         // Shown without taking the keyboard from whatever the person is typing into.
         win.showInactive();
     } finally {
@@ -1165,7 +1209,7 @@ function createWidget() {
     });
     widget.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { widget: '1' } });
     widget.webContents.once('did-finish-load', async () => {
-        widget.webContents.send('fyx:open', { mode: 'widget', auto: false, data: await today(), layout: widgetLayout(), shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
+        widget.webContents.send('fyx:open', { mode: 'widget', auto: false, data: await today(), layout: widgetLayout(), shortcut: barKeys() });
         widgetReady = true;
         showWidget();
         tellGeometry(widget);
@@ -1431,14 +1475,16 @@ function setLogin(on) {
     app.setLoginItemSettings({ ...options, name: LOGIN_NAME });
 }
 
+let buildTrayMenuSoon = () => {};
+
 function buildTray() {
     tray = new Tray(markIcon());
-    tray.setToolTip(shortcutOk ? 'Fyx · Ctrl+Alt+Space' : 'Fyx');
+    tray.setToolTip(barKeys() ? `Fyx · ${barKeys()}` : 'Fyx');
     const menu = () =>
         Menu.buildFromTemplate([
             { label: "Today's card", click: () => show('today') },
-            { label: 'Show it to FreeAgentCoder', accelerator: showShortcutOk ? 'Ctrl+Alt+S' : undefined, click: () => void startCapture() },
-            { label: 'Tell Fyx something', accelerator: shortcutOk ? 'Ctrl+Alt+Space' : undefined, click: () => show('bar') },
+            { label: 'Show it to FreeAgentCoder', accelerator: showKeys() || undefined, click: () => void startCapture() },
+            { label: 'Tell Fyx something', accelerator: barKeys() || undefined, click: () => show('bar') },
             { type: 'separator' },
             { label: 'Show when I open the laptop', type: 'checkbox', checked: settings().showOnOpen, click: (item) => saveSettings({ showOnOpen: item.checked }) },
             {
@@ -1460,6 +1506,10 @@ function buildTray() {
             { label: 'Quit Fyx', click: () => app.quit() },
         ]);
     tray.setContextMenu(menu());
+    buildTrayMenuSoon = () => {
+        tray.setToolTip(barKeys() ? `Fyx · ${barKeys()}` : 'Fyx');
+        tray.setContextMenu(menu());
+    };
     tray.on('click', () => (win.isVisible() ? hide() : show('today')));
     tray.on('right-click', () => tray.setContextMenu(menu()));
 }
@@ -1584,6 +1634,26 @@ function wireIpc() {
     ipcMain.handle('fyx:removeTodo', (_e, id) => (saveTodos(todos().filter((t) => t.id !== id)), true));
     // What the person typed or said: understood by the model when there is a key, by plain rules otherwise, then done.
     ipcMain.on('fyx:quit', () => app.quit());
+    ipcMain.handle('fyx:setKey', (_e, which, accel) => setKey(String(which), String(accel)));
+    // While the person presses a new shortcut, Fyx's own are let go, so the keys reach the page.
+    ipcMain.handle('fyx:pauseKeys', (_e, paused) => (paused ? globalShortcut.unregisterAll() : registerKeys(), true));
+    ipcMain.handle('fyx:saveLook', (_e, patch = {}) => {
+        const next = {};
+        if (['sphere', 'logo', 'none'].includes(patch.face)) {
+            next.face = patch.face;
+        }
+        if ([70, 85, 100].includes(Number(patch.widgetOpacity))) {
+            next.widgetOpacity = Number(patch.widgetOpacity);
+        }
+        if (typeof patch.myName === 'string') {
+            const name = patch.myName.replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 40);
+            // A new name is said again from scratch: how it sounds is asked once more.
+            Object.assign(next, { myName: name || undefined, nameFor: undefined, nameSays: undefined, nameIpa: undefined });
+        }
+        saveSettings(next);
+        refreshSoon();
+        return true;
+    });
     ipcMain.handle('fyx:agentAct', (_e, { action, key, value } = {}) => agentAct(String(action), String(key || ''), value));
     ipcMain.handle('fyx:saveAgentMode', (_e, mode) => (saveSettings({ agentCard: ['always', 'needs', 'never'].includes(mode) ? mode : 'always', agentCloses: 0 }), true));
     ipcMain.handle('fyx:ask', async (_e, text, opts = {}) => {
@@ -1653,7 +1723,7 @@ function wireIpc() {
         return { ok: true };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: settings().widgetLook, widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: settings().widgetLook, widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -1886,8 +1956,7 @@ if (args.includes('--icon')) {
             return;
         }
         prepare();
-        shortcutOk = globalShortcut.register(SHORTCUT, () => (win.isVisible() && win.isFocused() ? hide() : summon('bar')));
-        showShortcutOk = globalShortcut.register(SHOW_SHORTCUT, () => void startCapture());
+        registerKeys();
         sweepShots();
         buildTray();
         if (settings().startAtLogin && !DEMO) {

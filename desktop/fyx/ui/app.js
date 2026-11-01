@@ -336,6 +336,15 @@ function endBreather(finished) {
     void render();
 }
 
+/** Fyx's face, the person's choice: the sphere, FreeAgentCoder's logo on its tile, or none. */
+function face(cls = '') {
+    const f = state.data?.face || 'sphere';
+    if (f === 'none') {
+        return '';
+    }
+    return f === 'logo' ? orb().replace('class="orb"', `class="orb ${cls}"`) : sphere(cls);
+}
+
 const greetingWord = () => {
     const h = new Date().getHours();
     return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
@@ -550,7 +559,7 @@ function widgetMenu() {
 function miniView(d) {
     const done = d.counts.doneToday;
     const total = d.counts.open + done;
-    return `<div class="wmini">${sphere('small')}
+    return `<div class="wmini">${face('small')}
         <button class="minfo" data-act="wrestore" title="Open the widget"><b>${total ? `${done} of ${total} done` : esc(greetingWord())}</b><span>${esc(d.focus ? d.focus.text : 'Tap to open')}</span></button>
         <button class="round" data-act="wrestore" title="Open the widget" aria-label="Open the widget">${ICONS.restore}</button></div>`;
 }
@@ -574,7 +583,7 @@ function widgetView(d) {
           <button class="round" data-act="wsettings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
           <button class="round" data-act="wmin" title="Minimise" aria-label="Minimise">${ICONS.minus}</button>
           <button class="round ${state.wmenu ? 'on' : ''}" data-act="wmenu" title="More" aria-label="More" aria-expanded="${!!state.wmenu}">${ICONS.dots}</button></div>
-        <div class="wstage">${state.breathe ? breatheStage() : `${sphere()}${stage}${state.breakOffer ? '<span class="trow"><button class="pill" data-act="breathe">Breathe for a minute</button><button class="pill ghost" data-act="breatheskip">Skip</button></span>' : ''}`}</div>
+        <div class="wstage">${state.breathe ? breatheStage() : `${face('big')}${stage}${state.breakOffer ? '<span class="trow"><button class="pill" data-act="breathe">Breathe for a minute</button><button class="pill ghost" data-act="breatheskip">Skip</button></span>' : ''}`}</div>
         ${did ? `<div class="wanswer">${answerBlock()}<button class="mini" data-act="clearanswer">OK</button></div>` : size === 's' ? nowLine(d) : tiles(d)}
         ${next.length ? `<div class="label">Up next</div><div class="list wlist">${next.map(taskRow).join('')}</div>` : ''}
         <div class="wbar"><div class="ask"><input id="ask" type="text" placeholder="Ask, or add a to-do…" autocomplete="off" spellcheck="false" aria-label="Ask Fyx or add a to-do">
@@ -618,7 +627,7 @@ function agentPill(a) {
     const line = s.state === 'working'
         ? `Step ${s.steps + 1} · <span data-since="${s.startedAt}">${sinceText(s.startedAt)}</span>${s.estimate ? ` · <span data-left>${esc(leftText(s))}</span>` : ''}`
         : esc(AGENT_STATE[s.state] || '');
-    return `<div class="apill">${sphere('small')}<div class="ainfo"><b title="${esc(s.task)}">${esc(s.task)}</b><span>${line}</span></div>
+    return `<div class="apill">${face('small')}<div class="ainfo"><b title="${esc(s.task)}">${esc(s.task)}</b><span>${line}</span></div>
         <button class="round" data-act="agent" data-a="expand" title="Show more" aria-label="Show more">${ICONS.up}</button>
         <button class="round" data-act="agent" data-a="close" title="Close" aria-label="Close">${ICONS.close}</button></div>`;
 }
@@ -660,7 +669,7 @@ function agentView(d) {
     }
     const s = a.status;
     const working = s.state === 'working' || s.state === 'waiting';
-    return `<div class="top ahead">${sphere('small')}<div class="whi"><small>${esc(greetingWord())}${d.name ? `, ${esc(d.name)}` : ''}</small><b>FreeAgentCoder${s.project ? ` · ${esc(s.project)}` : ''}</b></div><span class="spacer"></span>
+    return `<div class="top ahead">${face('small')}<div class="whi"><small>${esc(greetingWord())}${d.name ? `, ${esc(d.name)}` : ''}</small><b>FreeAgentCoder${s.project ? ` · ${esc(s.project)}` : ''}</b></div><span class="spacer"></span>
           ${s.state === 'working' ? `<button class="round" data-act="agent" data-a="collapse" title="Make it small" aria-label="Make it small">${ICONS.chevron}</button>` : ''}
           <button class="round" data-act="agent" data-a="close" title="Close" aria-label="Close">${ICONS.close}</button></div>
         <div class="acard ${esc(s.state)}"><div class="astate"><span class="dot"></span>${esc(AGENT_STATE[s.state] || '')}</div>
@@ -690,7 +699,7 @@ function barView(d) {
     const day = state.barToday
         ? `<div class="bday rise">${open.length ? `<div class="list">${open.map(taskRow).join('')}</div>` : '<p class="said">Nothing on today’s list yet: type it above.</p>'}<button class="mini more" data-act="today">Open the full day</button></div>`
         : '';
-    return `<div class="bline">${sphere('small')}<div class="ask"><input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
+    return `<div class="bline">${face('small')}<div class="ask"><input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
           <button class="lens" data-act="capture" title="Show it: pick part of your screen for FreeAgentCoder (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
           <button class="mic ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button></div></div>
         ${voiceStrip()}${answerBlock()}${reconnectNote(d)}
@@ -759,11 +768,20 @@ function talkBlock(s) {
         ${name}</div>`;
 }
 
+function shortcutBlock(s) {
+    const row = (which, label) => {
+        const capturing = state.keyCapture === which;
+        return `<div class="toggle"><span>${label}${capturing ? '<small class="state">Press the new keys now, with Ctrl, Alt or Shift. Esc to cancel.</small>' : ''}</span>
+            <span class="pair">${capturing ? '<kbd class="keycap live">…</kbd>' : `<kbd class="keycap">${esc(s.shortcuts?.[which] || '')}</kbd>`}<button class="mini" data-act="${capturing ? 'keycancel' : 'setkey'}" data-v="${which}">${capturing ? 'Cancel' : 'Change'}</button></span></div>`;
+    };
+    return `<div class="field"><span>Shortcuts</span>${row('bar', 'Open Fyx, from any app')}${row('show', 'Show it: pick part of the screen')}</div>`;
+}
+
 function agentBlock(s) {
     const mode = s.agentCard || 'always';
-    const opts = [['always', 'Always'], ['needs', 'When it needs me'], ['never', 'Never']];
+    const opts = [['always', 'Always'], ['needs', 'When needed'], ['never', 'Never']];
     return `<div class="field"><span>FreeAgentCoder while you're in another app</span>
-        <div class="toggle"><span>Show its progress<small class="state">${mode === 'never' ? 'Never shown' : mode === 'needs' ? 'Only for an OK it waits on, or a result' : 'A slim pill for long tasks; a card for an OK or a result'}</small></span>
+        <div class="toggle"><span>Its progress<small class="state">${mode === 'never' ? 'Never shown' : mode === 'needs' ? 'Only for an OK it waits on, or a result' : 'A slim pill for long tasks; a card for an OK or a result'}</small></span>
         <span class="target">${opts.map(([v, label]) => `<button class="${mode === v ? 'on' : ''}" data-act="agentmode" data-v="${v}">${label}</button>`).join('')}</span></div></div>`;
 }
 
@@ -775,6 +793,7 @@ function widgetBlock(s) {
             ? `<div class="toggle"><span>Place</span>${seg('wcorner', s.corner, [['top', 'Top right'], ['bottom', 'Bottom right']])}</div>
                <div class="toggle"><span>Size</span>${seg('wsize', s.widgetSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
                <div class="toggle"><span>Look</span>${seg('wlook', s.widgetLook, [['glow', 'Glow'], ['dusk', 'Dusk'], ['card', 'As the card']])}</div>
+               <div class="toggle"><span>See-through when idle<small class="state">Full again under the pointer, or when Fyx talks</small></span>${seg('wop', String(s.widgetOpacity ?? 100), [['100', 'Off'], ['85', 'A little'], ['70', 'More']])}</div>
                <small>It lives on your desktop, behind your apps, and stays when you press Win+D. Over an app, Ctrl+Alt+Space brings the popup instead.</small>`
             : ''}</div>`;
 }
@@ -804,7 +823,10 @@ function settingsView(s) {
     return `${header()}<h1>Settings <span class="ver">Fyx ${esc(s.version)}</span></h1>
         <label class="toggle"><span>Show when I open the laptop</span><input type="checkbox" id="t-open" ${s.showOnOpen ? 'checked' : ''}></label>
         <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>
-        ${themePicker(s.theme)}${agentBlock(s)}${talkBlock(s)}${widgetBlock(s)}${wakeRow(s)}${keysBlock(s)}
+        <div class="field"><span>Your name</span><input id="t-myname" class="namefield" type="text" value="${esc(s.myName || s.name || '')}" placeholder="What Fyx calls you" autocomplete="off" spellcheck="false"></div>
+        ${themePicker(s.theme)}
+        <div class="toggle"><span>Fyx's face</span><span class="target">${[['sphere', 'Sphere'], ['logo', 'Logo'], ['none', 'None']].map(([v, label]) => `<button class="${(s.face || 'sphere') === v ? 'on' : ''}" data-act="face" data-v="${v}">${label}</button>`).join('')}</span></div>
+        ${shortcutBlock(s)}${agentBlock(s)}${talkBlock(s)}${widgetBlock(s)}${wakeRow(s)}${keysBlock(s)}
         <div class="right"><button class="btn ghost quit" data-act="quit" title="Stops Fyx: the widget, the shortcuts and “Hey Fyx”">Quit Fyx</button><span class="spacer"></span><button class="btn ghost" data-act="back">Back</button><button class="btn primary" data-act="save">Save</button></div>${toast()}`;
 }
 
@@ -859,6 +881,7 @@ async function render() {
     } else if (state.mode === 'agent' && !IS_WIDGET) {
         content.innerHTML = agentView(d);
     } else if (IS_WIDGET) {
+        document.body.style.setProperty('--wop', String((d.widgetOpacity ?? 100) / 100));
         content.innerHTML = widgetView(d);
     } else {
         content.innerHTML = state.mode === 'bar' ? barView(d) : todayView(d);
@@ -1363,6 +1386,21 @@ content.addEventListener('click', async (e) => {
             return window.fyx.openCard('settings');
         case 'agent':
             return agentAct(el.dataset.a, el.dataset.v);
+        case 'face':
+            await window.fyx.saveLook({ face: el.dataset.v });
+            state.data = await window.fyx.today();
+            return render();
+        case 'wop':
+            await window.fyx.saveLook({ widgetOpacity: Number(el.dataset.v) });
+            return render();
+        case 'setkey':
+            state.keyCapture = el.dataset.v;
+            await window.fyx.pauseKeys(true);
+            return render();
+        case 'keycancel':
+            state.keyCapture = null;
+            await window.fyx.pauseKeys(false);
+            return render();
         case 'agentmode':
             await window.fyx.saveAgentMode(el.dataset.v);
             return render();
@@ -1466,6 +1504,38 @@ content.addEventListener('keydown', (e) => {
         void submit(e.ctrlKey || e.metaKey);
     }
 });
+const KEY_NAMES = { ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'Enter', Tab: 'Tab', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Insert: 'Insert', Delete: 'Delete' };
+document.addEventListener(
+    'keydown',
+    async (e) => {
+        if (!state.keyCapture) {
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        const mods = [e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super'].filter(Boolean);
+        if (e.key === 'Escape' && !mods.length) {
+            state.keyCapture = null;
+            await window.fyx.pauseKeys(false);
+            return render();
+        }
+        const key = /^[a-z0-9]$/i.test(e.key) ? e.key.toUpperCase() : /^F\d{1,2}$/.test(e.key) ? e.key : KEY_NAMES[e.key];
+        // A modifier alone: wait for the rest.
+        if (!key || !mods.length) {
+            return;
+        }
+        const which = state.keyCapture;
+        state.keyCapture = null;
+        const out = await window.fyx.setKey(which, `${mods.join('+')}+${key}`);
+        if (!out.ok) {
+            await window.fyx.pauseKeys(false);
+        }
+        state.settings = null;
+        say(out.text, !out.ok);
+    },
+    true,
+);
+
 document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') {
         return;
@@ -1496,6 +1566,11 @@ content.addEventListener('input', (e) => {
 content.addEventListener('change', async (e) => {
     if (['t-widget', 't-talk'].includes(e.target.id)) {
         void saveSwitches();
+    }
+    if (e.target.id === 't-myname') {
+        await window.fyx.saveLook({ myName: e.target.value });
+        state.data = await window.fyx.today();
+        return say('Saved. Fyx will learn how to say it.');
     }
     if (e.target.id === 't-name') {
         const saved = await window.fyx.saveName(e.target.value);

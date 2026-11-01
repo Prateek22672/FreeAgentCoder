@@ -53,6 +53,25 @@ export function fyxInstalled(dir = COMPANION_DIR): boolean {
     return fs.existsSync(path.join(dir, 'fyx-usage.json'));
 }
 
+/** Fyx for the panel's button and card: out (has a store page), on this computer, running now, and its shortcuts. */
+export function fyxState(dir = COMPANION_DIR, now = Date.now()): { out: boolean; installed: boolean; running: boolean; keys: { bar: string; show: string } } {
+    let usage: { seen?: unknown; keys?: { bar?: unknown; show?: unknown } } | undefined;
+    try {
+        usage = JSON.parse(fs.readFileSync(path.join(dir, 'fyx-usage.json'), 'utf8'));
+    } catch {
+        usage = undefined;
+    }
+    // Fyx writes its file every hour while it runs.
+    const seen = Number(usage?.seen);
+    const key = (value: unknown, fallback: string) => (typeof value === 'string' && /^[\w+ ]{3,40}$/.test(value) ? value : fallback);
+    return {
+        out: !!FYX_STORE_URL,
+        installed: !!usage,
+        running: Number.isFinite(seen) && now - seen < 2 * 60 * 60 * 1000,
+        keys: { bar: key(usage?.keys?.bar, 'Ctrl+Alt+Space'), show: key(usage?.keys?.show, 'Ctrl+Alt+S') },
+    };
+}
+
 /** Whether this moment may bring the offer. */
 export function mayOffer(moment: OfferMoment, s: OfferState): boolean {
     if (!s.url || s.platform !== 'win32' || s.installed || s.clicked || s.notNow >= MAX_NOT_NOW || s.offers[moment]) {
