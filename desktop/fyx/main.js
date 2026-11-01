@@ -47,7 +47,7 @@ const SNAP_MODE = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : '
 const VOICE_TEST = args.includes('--voice-test') ? args[args.indexOf('--voice-test') + 1] : '';
 /** --theme <name> with --snapshot: draw a look without changing the saved one. */
 const SNAP_THEME = args.includes('--theme') ? args[args.indexOf('--theme') + 1] : '';
-const THEMES = new Set(['standard', 'mono', 'sunset', 'glass', 'glow']);
+const THEMES = new Set(['standard', 'mono', 'sunset', 'glass', 'glow', 'dusk']);
 /** --say-test "<words>" <out.wav>: says them with the chosen voice (--engine kokoro|groq|gemini) and writes the sound. */
 const SAY_TEST = args.includes('--say-test') ? args[args.indexOf('--say-test') + 1] : '';
 /** --brain-test "<request>": prints the plan Fyx would make for it, and does nothing. */
@@ -209,7 +209,7 @@ async function today() {
     const user = (await run('git', ['config', '--global', 'user.name'])).trim() || os.userInfo().username;
     knownName = firstName(user);
     const s = settings();
-    return { ...buildToday({ snapshot, todos, git, user, now }), voice: groqKeys().length > 0, name: firstName(user), talk: s.talk && canSpeak(), linked: !!snapshot, target: s.target, theme: s.theme, widgetTheme: s.widgetLook === 'card' ? s.theme : 'glow', wake: s.wakeWord };
+    return { ...buildToday({ snapshot, todos, git, user, now }), voice: groqKeys().length > 0, name: firstName(user), talk: s.talk && canSpeak(), linked: !!snapshot, target: s.target, theme: s.theme, widgetTheme: s.widgetLook === 'card' ? s.theme : s.widgetLook === 'dusk' ? 'dusk' : 'glow', wake: s.wakeWord };
 }
 
 function todos() {
@@ -1031,7 +1031,7 @@ function widgetAction(action, value) {
     } else if (action === 'corner') {
         saveSettings({ widgetCorner: value === 'bottom' ? 'bottom' : 'top' });
     } else if (action === 'look') {
-        saveSettings({ widgetLook: value === 'card' ? 'card' : 'glow' });
+        saveSettings({ widgetLook: ['card', 'dusk'].includes(value) ? value : 'glow' });
         refreshSoon();
     } else if (action === 'hour') {
         saveSettings({ widgetHiddenUntil: Date.now() + 60 * 60 * 1000 });
@@ -1599,6 +1599,13 @@ if (args.includes('--icon')) {
         createWindow();
         wireIpc();
         if (SNAPSHOT) {
+            // A page error in a snapshot shows up here, not as a blank picture.
+            win.webContents.on('console-message', (e, level, message) => {
+                const kind = typeof e?.level === 'string' ? e.level : level;
+                if (kind === 'error' || kind === 3) {
+                    console.log('PAGE', e?.message ?? message);
+                }
+            });
             win.webContents.once('did-finish-load', async () => {
                 const layout = SNAP_MODE.startsWith('widget') ? { size: { s: 's', l: 'l', mini: 'mini' }[SNAP_MODE.split('-')[1]] || 'm', corner: 'top' } : undefined;
                 if (layout) {
@@ -1616,6 +1623,8 @@ if (args.includes('--icon')) {
                     'widget-menu': { mode: 'widget', demo: { wmenu: true } },
                     'widget-talk': { mode: 'widget', demo: { mood: 'speaking', caption: 'Good evening, Prateek. How was your day? Two to go, starting with the Marketplace reviews.' } },
                     'widget-listen': { mode: 'widget', demo: { mood: 'listening', voice: { step: 'listening', heard: true } } },
+                    'widget-breathe': { mode: 'widget', demo: { breathe: { start: Date.now() - 1000 } } },
+                    'widget-break': { mode: 'widget', demo: { breakOffer: true, caption: 'Focus done. Nice work. Take a minute to breathe?' } },
                     'bar-today': { mode: 'bar', demo: { barToday: true } },
                     'settings-end': { mode: 'settings', demo: { scrollEnd: true } },
                     alive: { mode: 'bar', demo: { mood: 'thinking', voice: { step: 'thinking', text: 'Understanding…' } } },

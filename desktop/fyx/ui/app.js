@@ -33,6 +33,7 @@ const ICONS = {
     dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>',
     clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5l6 6 6-6"/></svg>',
+    breath: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8" opacity=".45"/></svg>',
     restore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a1 1 0 0 0-1 1v4M15 4h4a1 1 0 0 1 1 1v4M9 20H5a1 1 0 0 1-1-1v-4M15 20h4a1 1 0 0 0 1-1v-4"/></svg>',
 };
 const live = () => recorder && recorder.state === 'recording';
@@ -42,6 +43,7 @@ const THEMES = [
     { id: 'sunset', label: 'Sunset' },
     { id: 'glass', label: 'Liquid glass' },
     { id: 'glow', label: 'Glow' },
+    { id: 'dusk', label: 'Dusk' },
 ];
 
 /** The chosen look, on the whole page: standard needs no attribute. */
@@ -304,6 +306,35 @@ function sphere(cls = '') {
         <circle class="rim" cx="60" cy="60" r="49.4"/><ellipse class="spec" cx="44" cy="33" rx="17" ry="8.5"/></svg></button>`;
 }
 
+// ---- A breather: one minute of slow breathing (in for four seconds, out for six), the sphere leading it ----
+const BREATH_MS = 10_000;
+const BREATHER_MS = 60_000;
+
+function breathePhase() {
+    const b = state.breathe;
+    const t = (Date.now() - b.start) % BREATH_MS;
+    return t < 4000 ? 'Breathe in…' : 'Breathe out…';
+}
+
+function breatheStage() {
+    return `<div class="breather">${sphere('breathing')}<p class="wcap breath" id="breath">${esc(breathePhase())}</p>
+        <button class="mini" data-act="breatheend">Done</button></div>`;
+}
+
+function startBreather() {
+    stopSpeaking();
+    state.breakOffer = false;
+    state.answer = null;
+    state.breathe = { start: Date.now() };
+    void render();
+}
+
+function endBreather(finished) {
+    state.breathe = null;
+    state.caption = finished ? 'Nice. Ready when you are.' : null;
+    void render();
+}
+
 const greetingWord = () => {
     const h = new Date().getHours();
     return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
@@ -351,6 +382,13 @@ function ring(done, total) {
 
 /** The one thing to do now, with a focus timer: start it and the card counts down with you. */
 function nowCard(d) {
+    if (state.breathe) {
+        return `<div class="now rise breathing-card">${breatheStage()}</div>`;
+    }
+    if (state.breakOffer) {
+        return `<div class="now rise"><div class="now-label">Focus done</div><div class="now-text">Nice work. Take a minute to breathe?</div>
+            <div class="now-row"><button class="btn primary small" data-act="breathe">Breathe for a minute</button><button class="mini" data-act="breatheskip">Skip</button></div></div>`;
+    }
     const f = d.focus;
     if (!f) {
         return `<div class="now empty rise"><div class="now-label">Now</div><div class="now-text">Nothing planned yet</div>
@@ -502,6 +540,7 @@ function widgetMenu() {
     return `<div class="wmenu rise" role="menu">
         <div class="mrow"><span>Size</span>${seg('wsize', l.size, [['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
         <div class="mrow"><span>Place</span>${seg('wcorner', l.corner === 'bottom' ? 'bottom' : 'top', [['top', 'Top'], ['bottom', 'Bottom']])}</div>
+        <button class="mitem" data-act="breathe" role="menuitem">${ICONS.breath}Take a 1-minute breather</button>
         <button class="mitem" data-act="whour" role="menuitem">${ICONS.clock}Hide for 1 hour</button>
         <button class="mitem danger" data-act="wclose" role="menuitem">${ICONS.close}Close the widget</button></div>`;
 }
@@ -534,7 +573,7 @@ function widgetView(d) {
           <button class="round" data-act="wsettings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
           <button class="round" data-act="wmin" title="Minimise" aria-label="Minimise">${ICONS.minus}</button>
           <button class="round ${state.wmenu ? 'on' : ''}" data-act="wmenu" title="More" aria-label="More" aria-expanded="${!!state.wmenu}">${ICONS.dots}</button></div>
-        <div class="wstage">${sphere()}${stage}</div>
+        <div class="wstage">${state.breathe ? breatheStage() : `${sphere()}${stage}${state.breakOffer ? '<span class="trow"><button class="pill" data-act="breathe">Breathe for a minute</button><button class="pill ghost" data-act="breatheskip">Skip</button></span>' : ''}`}</div>
         ${did ? `<div class="wanswer">${answerBlock()}<button class="mini" data-act="clearanswer">OK</button></div>` : size === 's' ? nowLine(d) : tiles(d)}
         ${next.length ? `<div class="label">Up next</div><div class="list wlist">${next.map(taskRow).join('')}</div>` : ''}
         <div class="wbar"><div class="ask"><input id="ask" type="text" placeholder="Ask, or add a to-do…" autocomplete="off" spellcheck="false" aria-label="Ask Fyx or add a to-do">
@@ -644,7 +683,7 @@ function widgetBlock(s) {
         ${s.widget
             ? `<div class="toggle"><span>Place</span>${seg('wcorner', s.corner, [['top', 'Top right'], ['bottom', 'Bottom right']])}</div>
                <div class="toggle"><span>Size</span>${seg('wsize', s.widgetSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
-               <div class="toggle"><span>Look</span>${seg('wlook', s.widgetLook, [['glow', 'Glow'], ['card', 'Same as the card']])}</div>
+               <div class="toggle"><span>Look</span>${seg('wlook', s.widgetLook, [['glow', 'Glow'], ['dusk', 'Dusk'], ['card', 'As the card']])}</div>
                <small>It lives on your desktop, behind your apps, and stays when you press Win+D. Over an app, Ctrl+Alt+Space brings the popup instead.</small>`
             : ''}</div>`;
 }
@@ -1028,13 +1067,25 @@ setInterval(() => {
         wclock.textContent = time(Date.now());
     }
     document.querySelectorAll('[data-due]').forEach((el) => (el.textContent = dueLabel(Number(el.dataset.due))));
+    if (state.breathe) {
+        if (Date.now() - state.breathe.start >= BREATHER_MS) {
+            endBreather(true);
+        } else {
+            const words = document.getElementById('breath');
+            if (words) {
+                words.textContent = breathePhase();
+            }
+        }
+    }
     const f = state.focus;
     if (f && !f.paused) {
         const left = f.endsAt - Date.now();
         if (left <= 0) {
             const todo = state.data.todos.find((t) => t.id === f.id);
             state.focus = null;
-            window.fyx.notify('Focus time is up', `${todo ? todo.text : 'Nice focus'}. Take five minutes, then tick it off or start another round.`);
+            state.breakOffer = true;
+            state.caption = 'Focus done. Nice work. Take a minute to breathe?';
+            window.fyx.notify('Focus time is up', `${todo ? todo.text : 'Nice focus'}. Take a minute to breathe, then tick it off or start another round.`);
             void render();
             return;
         }
@@ -1210,6 +1261,15 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'wsettings':
             return window.fyx.openCard('settings');
+        case 'breathe':
+            state.wmenu = false;
+            return startBreather();
+        case 'breatheend':
+            return endBreather(false);
+        case 'breatheskip':
+            state.breakOffer = false;
+            state.caption = null;
+            return render();
         case 'clearanswer':
             state.answer = null;
             return render();
