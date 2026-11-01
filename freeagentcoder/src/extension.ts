@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { Controller } from './controller';
 import { ASK_COMMAND, FIX_COMMAND, FixProvider, fixRequest, selectionReference } from './editorActions';
 import { openFyxBar, FYX_BAR_COMMAND } from './fyx/bar';
+import { FYX_STORE_URL, GET_FYX_COMMAND, getFyx } from './fyx/offer';
 import { linkKey, PENDING_ASK, pendingFor, readAsk, readShareKeys, sameFolder, takeShot, writeSharedKeys, type PendingAsk } from './fyx/desktop';
 import { readHandoff } from './handoff/task';
 import { noteInstall } from './updates';
@@ -11,6 +12,8 @@ import { ChatViewProvider } from './webview/chatView';
 const FYX_KEYS = 'freeagentcoder.fyxKeys';
 
 export function activate(context: vscode.ExtensionContext): void {
+    // "Add Fyx to my desktop" is in the command list only once Fyx has a store page.
+    void vscode.commands.executeCommand('setContext', 'freeagentcoder.fyxOut', !!FYX_STORE_URL);
     // Read before the controller records this version as seen.
     const install = noteInstall(context);
     const controller = new Controller(context);
@@ -143,6 +146,7 @@ export function activate(context: vscode.ExtensionContext): void {
                 await controller.handle({ type: 'send', text });
             }, controller.recentPrompts()),
         ),
+        vscode.commands.registerCommand(GET_FYX_COMMAND, () => getFyx(context)),
         vscode.commands.registerCommand('freeagentcoder.getStarted', () =>
             vscode.commands.executeCommand('workbench.action.openWalkthrough', `${context.extension.id}#getStarted`, false),
         ),

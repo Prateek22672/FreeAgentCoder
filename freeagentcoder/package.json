@@ -81,6 +81,11 @@
         "category": "FreeAgentCoder"
       },
       {
+        "command": "freeagentcoder.getFyx",
+        "title": "Add Fyx to my desktop",
+        "category": "FreeAgentCoder"
+      },
+      {
         "command": "freeagentcoder.connectMcp",
         "title": "Connect an MCP server",
         "category": "FreeAgentCoder"
@@ -335,6 +340,10 @@
         {
           "command": "freeagentcoder.runLabTask",
           "when": "config.freeagentcoder.labToken != ''"
+        },
+        {
+          "command": "freeagentcoder.getFyx",
+          "when": "freeagentcoder.fyxOut"
         }
       ],
       "editor/context": [

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addFailure, buildReport, emptyCounters, type ReportInput } from './payload';
+import { addFailure, buildReport, emptyCounters, fyxReport, localDay, type ReportInput } from './payload';
 
 const input = (over: Partial<ReportInput> = {}): ReportInput => ({
     install: '0f1b0c2e-0000-4000-8000-000000000000',
@@ -59,5 +59,46 @@ describe('recording why tasks failed', () => {
         expect(Object.keys(counters.failures)).toHaveLength(20);
         addFailure(counters, 'cause-0');
         expect(counters.failures['cause-0']).toBe(2);
+    });
+});
+
+describe('Fyx on the desktop, in the report', () => {
+    const now = Date.UTC(2026, 10, 20, 12);
+    const day = (ago: number) => localDay(now - ago * 86_400_000);
+
+    it('says nothing where Fyx was never offered and never ran', () => {
+        expect(fyxReport(undefined, { offered: false, clicked: false }, now)).toBeUndefined();
+        expect(Object.keys(buildReport(input()))).not.toContain('fyx');
+    });
+
+    it('counts the offer, then days running and used, from the usage file', () => {
+        const usage = {
+            version: '0.7.0',
+            since: now - 10 * 86_400_000,
+            seen: now - 3_600_000,
+            widget: true,
+            ran: [day(0), day(1), day(2), day(9)],
+            used: [day(1), day(12)],
+            asks: 14,
+            voice: 3,
+            showIt: 2,
+            doIt: 1,
+        };
+        expect(fyxReport(usage, { offered: true, clicked: true }, now)).toEqual({
+            offered: true, clicked: true, installed: true, version: '0.7.0', days: 10, ranDays7: 3, usedDays7: 1, lastSeenDays: 0, widget: true, asks: 14, voice: 3, showIt: 2, doIt: 1,
+        });
+    });
+
+    it('keeps only counts from the file: words, odd values and extra fields are dropped', () => {
+        const report = fyxReport({ version: 'my secret build', asks: -4, voice: 'lots', todos: ['call the bank'], title: 'Inbox - Gmail' }, { offered: false, clicked: false }, now)!;
+        expect(report.version).toBe('');
+        expect(report.asks).toBe(0);
+        expect(report.voice).toBe(0);
+        const text = JSON.stringify(buildReport(input({ fyx: report })));
+        expect(text).not.toMatch(/bank|Gmail|secret/);
+    });
+
+    it('offered but never installed is still worth knowing', () => {
+        expect(fyxReport(undefined, { offered: true, clicked: false }, now)).toMatchObject({ offered: true, clicked: false, installed: false, ranDays7: 0, lastSeenDays: 400 });
     });
 });

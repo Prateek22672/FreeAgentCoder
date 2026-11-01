@@ -26,7 +26,7 @@ const desk = require('./lib/desk');
 const { version: VERSION } = require('./package.json');
 
 const DIR = path.join(os.homedir(), '.freeagentcoder');
-const FILES = { today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots') };
+const FILES = { usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots') };
 const EXTENSION = 'PrateekKoratala.freeagentcoder';
 const SHORTCUT = 'Control+Alt+Space';
 /** Show it: grab part of the screen for FreeAgentCoder. */
@@ -98,6 +98,31 @@ function saveSettings(patch) {
     const next = { ...settings(), ...patch };
     writeJson(FILES.settings, next);
     return next;
+}
+
+/**
+ * Counts for FreeAgentCoder's anonymous report: the days Fyx ran and was used, whether the widget is kept, and how
+ * often each way in was used. Fyx sends nothing itself; the extension adds these numbers to its report only if the
+ * person said yes to anonymous counts (see freeagentcoder/src/telemetry). Never words, to-dos or window titles.
+ */
+function noteUsage(counts = {}) {
+    if (DEMO || SNAPSHOT) {
+        return;
+    }
+    const u = readJson(FILES.usage, {});
+    const d = new Date();
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const next = { v: 1, since: u.since || Date.now(), version: VERSION, seen: Date.now(), widget: settings().widget === true };
+    next.ran = [...new Set([...(Array.isArray(u.ran) ? u.ran : []), day])].slice(-30);
+    next.used = [...new Set([...(Array.isArray(u.used) ? u.used : []), ...(Object.keys(counts).length ? [day] : [])])].slice(-30);
+    for (const k of ['asks', 'voice', 'showIt', 'doIt']) {
+        next[k] = (Number(u[k]) || 0) + (counts[k] || 0);
+    }
+    try {
+        writeJson(FILES.usage, next);
+    } catch {
+        // Counting never stops Fyx.
+    }
 }
 
 /** The folder the extension writes to, and the secret only this app and the extension read. */
@@ -1019,6 +1044,7 @@ function widgetAction(action, value) {
     } else if (action === 'close') {
         saveSettings({ widget: false });
         destroyWidget();
+        noteUsage();
         return true;
     } else {
         return false;
@@ -1366,6 +1392,7 @@ function wireIpc() {
             return { ok: false, text: 'That to-do is gone.' };
         }
         saveTodos(todos().map((t) => (t.id === id ? { ...t, agent: 'working', sentAt: Date.now() } : t)));
+        noteUsage({ doIt: 1 });
         await toVsCode(todo.text);
         return { ok: true };
     });
@@ -1385,6 +1412,7 @@ function wireIpc() {
         if (!line) {
             return { reply: '', results: [] };
         }
+        noteUsage({ asks: 1, ...(opts.spoken ? { voice: 1 } : {}) });
         if (/^(quit|exit|close|stop)( the)? fyx[.!]?$/i.test(line)) {
             setTimeout(() => app.quit(), 600);
             return { reply: 'Closing Fyx. Start it again with npm start, or it starts with your computer.', results: [] };
@@ -1469,6 +1497,7 @@ function wireIpc() {
             }
             createWidget();
         } else {
+            noteUsage();
             destroyWidget();
         }
         setLogin(next.startAtLogin);
@@ -1496,6 +1525,7 @@ function wireIpc() {
         const ask = String(text || '').trim().slice(0, 1500) || 'Fix what this shows';
         const prompt = `${ask}\n\n(The attached picture is what I see on my screen${from ? ` in "${String(from).slice(0, 140)}"` : ''}.)`;
         const project = projectsList().find((p) => p.folder === folder);
+        noteUsage({ showIt: 1 });
         saveTodos([...todos(), { id: crypto.randomUUID(), text: `${ask} (from your screen)`, prompt, done: false, at: Date.now(), agent: 'working', sentAt: Date.now() }]);
         await toVsCode(prompt, project?.folder, String(id));
         return { ok: true, text: `Sent with the picture to FreeAgentCoder${project ? ` in ${project.name}` : ''}` };
@@ -1686,6 +1716,8 @@ if (args.includes('--icon')) {
         }
         setInterval(checkReminders, 20000);
         checkReminders();
+        noteUsage();
+        setInterval(() => noteUsage(), 60 * 60 * 1000);
         // The laptop voice is loaded and run once in the background, so the first answer doesn't wait seconds for it.
         if (settings().talk && voice.downloaded()) {
             setTimeout(() => void voice.speak('Hi.', settings().voice, lexicon()).catch(() => {}), 5000);

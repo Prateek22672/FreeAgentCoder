@@ -259,6 +259,38 @@ export default async function AdminPage() {
                 </Card>
             </section>
 
+            <section className="mt-4 grid gap-4 md:grid-cols-2">
+                <Card title="Fyx on the desktop" subtitle="Installs that share counts: offered in FreeAgentCoder, added, and kept.">
+                    <Funnel
+                        steps={[
+                            { label: 'Offered', value: stats.fyx.offered, hint: 'Saw “Want me on your desktop?” in FreeAgentCoder' },
+                            { label: 'Clicked Add Fyx', value: stats.fyx.clicked },
+                            { label: 'Installed', value: stats.fyx.installed, hint: 'Fyx has run on the computer' },
+                            { label: 'Running this week', value: stats.fyx.running7 },
+                            { label: 'Kept 7+ days', value: stats.fyx.kept7, hint: 'Installed a week or more and still running in the last two days' },
+                        ]}
+                    />
+                </Card>
+                <Card title="How Fyx is used" subtitle="Counts so far from the installs above.">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {[
+                            ['Widget kept on', stats.fyx.widget, `of ${n(stats.fyx.running7)} running`],
+                            ['Used this week', stats.fyx.used7, 'asked, shown or tapped'],
+                            ['Asked', stats.fyx.asks, ''],
+                            ['By voice', stats.fyx.voice, ''],
+                            ['Show it', stats.fyx.showIt, 'screen sent to the agent'],
+                            ['Do it', stats.fyx.doIt, 'to-do handed to the agent'],
+                        ].map(([label, value, hint]) => (
+                            <div key={label as string} className="rounded-lg border border-line bg-bg/40 p-2.5">
+                                <div className="text-[11px] text-muted">{label}</div>
+                                <div className="text-lg font-semibold tabular-nums">{n(value as number)}</div>
+                                {hint ? <div className="text-[11px] text-faint">{hint}</div> : null}
+                            </div>
+                        ))}
+                    </div>
+                </Card>
+            </section>
+
             {!kvConfigured && (
                 <p className="mt-6 rounded-lg border border-bad/40 bg-bad/10 p-4 text-sm text-bad">
                     Counts are held in this server&rsquo;s memory, so they reset on every deployment. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to keep them.

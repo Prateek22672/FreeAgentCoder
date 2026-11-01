@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { COMPANION_DIR } from '../fyx/desktop';
+import { offerState } from '../fyx/offer';
 import { SITE_URL } from '../shared/site';
-import { addFailure, addSpecialistOutcome, buildReport, describeReport, emptyCounters, emptyLearning, type Counters, type Report } from './payload';
+import { addFailure, addSpecialistOutcome, buildReport, describeReport, emptyCounters, emptyLearning, fyxReport, type Counters, type Report } from './payload';
 
 /**
  * Anonymous counts, sent only if the user says yes.
@@ -135,9 +139,21 @@ export class Telemetry {
         this.save();
     }
 
+    /** Fyx on the desktop: its own counts file, if it has run here, and whether it was offered and taken. */
+    private fyx(now: number) {
+        let usage: unknown;
+        try {
+            usage = JSON.parse(fs.readFileSync(path.join(COMPANION_DIR, 'fyx-usage.json'), 'utf8'));
+        } catch {
+            usage = undefined;
+        }
+        return fyxReport(usage, offerState(this.context), now);
+    }
+
     /** The exact report that would be sent right now. */
     report(): Report {
         const keys = this.keys();
+        const now = Date.now();
         return buildReport({
             install: this.installId(),
             extension: String(this.context.extension.packageJSON.version ?? '0.0.0'),
@@ -148,6 +164,7 @@ export class Telemetry {
             providers: keys.providers,
             keyCount: keys.count,
             counters: this.counters,
+            fyx: this.fyx(now),
         });
     }
 
@@ -162,8 +179,8 @@ export class Telemetry {
         const on = this.state === 'on';
         const choice = await vscode.window.showInformationMessage(
             on
-                ? 'FreeAgentCoder is sending anonymous counts: how many keys you have and which providers, how many tasks ran, and what stopped them. No code, prompts, file names or keys.'
-                : 'Send anonymous counts? Tasks and what stopped them, which providers your keys are from, and how much learning saved. It decides what gets fixed next. No code, prompts, file names or keys, ever.',
+                ? 'FreeAgentCoder is sending anonymous counts: how many keys you have and which providers, how many tasks ran, what stopped them, and whether Fyx on the desktop is used. No code, prompts, file names or keys.'
+                : 'Send anonymous counts? Tasks and what stopped them, which providers your keys are from, how much learning saved, and whether Fyx on the desktop is used. It decides what gets fixed next. No code, prompts, file names or keys, ever.',
             on ? 'Stop sending' : 'Send anonymous counts',
             'Show me what is sent',
         );

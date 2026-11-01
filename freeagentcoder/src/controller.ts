@@ -29,6 +29,7 @@ import { suitsProject } from './mcp/suits';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
+import { afterTaskDone } from './fyx/offer';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
 import { LearnedCommands, sharedChore } from './fyx/learned';
@@ -2351,6 +2352,9 @@ export class Controller implements vscode.Disposable {
                 this.lastSpecialist,
                 whole,
             );
+            if (end.reason === 'completed' && !this.release) {
+                void afterTaskDone(this.context);
+            }
         }
         this.lastFailure = undefined;
         void vscode.commands.executeCommand('setContext', 'freeagentcoder.hasRunTask', true);

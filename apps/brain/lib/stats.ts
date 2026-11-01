@@ -21,6 +21,26 @@ const ID = /^[a-f0-9-]{8,64}$/i;
 const SLUG = /^[a-z0-9]+(?:[-:.][a-z0-9]+)*$/;
 const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9a-z.-]+)?$/i;
 
+/**
+ * Fyx on the desktop, as the extension reports it (from 0.6.8): offered and taken in FreeAgentCoder, then whether it
+ * runs and is used. Days and counts only.
+ */
+export interface FyxState {
+    offered: boolean;
+    clicked: boolean;
+    installed: boolean;
+    version: string;
+    days: number;
+    ranDays7: number;
+    usedDays7: number;
+    lastSeenDays: number;
+    widget: boolean;
+    asks: number;
+    voice: number;
+    showIt: number;
+    doIt: number;
+}
+
 export interface Report {
     install: string;
     extension: string;
@@ -40,6 +60,7 @@ export interface Report {
         quality: { corrected: number; codeTasks: number; verified: number; requests: number; tokens: number };
         learning: { lessons: number; shortcuts: number; fyxTasks: number; shortcutRuns: number; tokensSaved: number };
     };
+    fyx?: FyxState;
 }
 
 function count(value: unknown, max = 100_000): number {
@@ -94,7 +115,75 @@ export function parseReport(body: unknown): Report | undefined {
             quality: qualityCounts(counters.quality),
             learning: learningCounts(counters.learning),
         },
+        ...fyxPart(raw.fyx),
     };
+}
+
+/** Sent from extension 0.6.8, only where Fyx was offered or has run; anything else in it is dropped. */
+function fyxPart(raw: unknown): { fyx?: FyxState } {
+    if (!raw || typeof raw !== 'object') return {};
+    const f = raw as Record<string, unknown>;
+    const seen = Math.round(Number(f.lastSeenDays));
+    return {
+        fyx: {
+            offered: f.offered === true,
+            clicked: f.clicked === true,
+            installed: f.installed === true,
+            version: text(f.version, VERSION, 20) ?? '',
+            days: count(f.days, 400),
+            ranDays7: count(f.ranDays7, 7),
+            usedDays7: count(f.usedDays7, 7),
+            lastSeenDays: Number.isFinite(seen) && seen >= 0 ? Math.min(seen, 400) : 400,
+            widget: f.widget === true,
+            asks: count(f.asks),
+            voice: count(f.voice),
+            showIt: count(f.showIt),
+            doIt: count(f.doIt),
+        },
+    };
+}
+
+export interface FyxSummary {
+    /** Installs where FreeAgentCoder offered Fyx, where it was clicked, and where Fyx has run. */
+    offered: number;
+    clicked: number;
+    installed: number;
+    /** Running on some day of the last week, used (asked, shown, tapped) on some day of it, and kept a week or more. */
+    running7: number;
+    used7: number;
+    kept7: number;
+    /** Of those running this week, how many keep the widget on the desktop. */
+    widget: number;
+    asks: number;
+    voice: number;
+    showIt: number;
+    doIt: number;
+}
+
+/**
+ * The Fyx path across installs, from each one's latest report: offered → clicked → installed → running → kept. "Kept"
+ * is installed a week or more and still running in the last two days, counted from when the report was sent.
+ */
+export function fyxSummary(snapshots: { fyx?: FyxState; seen?: number }[], now = Date.now()): FyxSummary {
+    const out: FyxSummary = { offered: 0, clicked: 0, installed: 0, running7: 0, used7: 0, kept7: 0, widget: 0, asks: 0, voice: 0, showIt: 0, doIt: 0 };
+    for (const { fyx: f, seen } of snapshots) {
+        if (!f) continue;
+        out.offered += f.offered ? 1 : 0;
+        out.clicked += f.clicked ? 1 : 0;
+        if (!f.installed) continue;
+        out.installed += 1;
+        const since = seen ? Math.max(0, Math.floor((now - seen) / 86_400_000)) : 0;
+        const running = f.ranDays7 > 0 && f.lastSeenDays + since <= 7;
+        out.running7 += running ? 1 : 0;
+        out.used7 += f.usedDays7 > 0 && f.lastSeenDays + since <= 7 ? 1 : 0;
+        out.kept7 += f.days >= 7 && f.lastSeenDays + since <= 2 ? 1 : 0;
+        out.widget += running && f.widget ? 1 : 0;
+        out.asks += f.asks;
+        out.voice += f.voice;
+        out.showIt += f.showIt;
+        out.doIt += f.doIt;
+    }
+    return out;
 }
 
 /** Sent from extension 0.5.2; older reports have none, which reads as zero. */
@@ -189,6 +278,7 @@ export async function recordReport(report: Report): Promise<void> {
                 providers: report.keys.providers,
                 days: report.days,
                 seen: Date.now(),
+                ...(report.fyx ? { fyx: report.fyx } : {}),
             }),
             INSTALL_TTL,
         ),
@@ -203,6 +293,7 @@ export interface Snapshot {
     providers: string[];
     days: number;
     seen: number;
+    fyx?: FyxState;
 }
 
 export interface Stats {
@@ -218,6 +309,8 @@ export interface Stats {
     reportingInstalls: number;
     /** Tasks and failures by specialist over the period. */
     bySpecialist: Record<string, { tasks: number; failed: number }>;
+    /** Fyx on the desktop: offered, taken, kept. */
+    fyx: FyxSummary;
     durable: boolean;
 }
 
@@ -296,6 +389,7 @@ export async function readStats(days = 30): Promise<Stats> {
             (acc[id] ??= { tasks: 0, failed: 0 })[kind] += value;
             return acc;
         }, {}),
+        fyx: fyxSummary(snapshots),
         durable: kvConfigured,
     };
 }
