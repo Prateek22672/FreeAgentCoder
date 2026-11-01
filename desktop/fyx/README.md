@@ -22,10 +22,16 @@ Try: "open file explorer", "open my downloads and spotify", "remind me at 5 to c
 
 ## Alive
 
-- **The orb:** the mark at the top wakes when Fyx is called, its aura moves with your voice while it listens, turns while it thinks, and pulses with its own voice while it speaks; the card's edge glows the same way. Tap it to talk, or to stop it talking.
-- **Talk to me:** Settings → Talk to me → Get the voice. Kokoro (open weights, Apache-2.0) runs on this computer: natural, no key, nothing leaves the laptop. About 330 MB, once, into `~/.freeagentcoder/voices`. Fyx greets you when the laptop opens ("Hey Prateek, how was your day? …") and answers out loud, sentence by sentence (the first words in about two seconds on an i5 laptop). Four voices: Heart, Bella, Emma, Michael.
-- **Desktop widget:** Settings → Desktop widget. The time, today's progress, the Now card with its focus timer, what's next, Show it, and a line to ask. Small, Medium or Large, or drag its corner; always on top if you like. Tray → Desktop widget turns it on or off.
-- **Liquid glass:** Settings → Look. Your real wallpaper, blurred behind clear, bright surfaces; text turns dark on a light wallpaper.
+- **The sphere:** Fyx itself in the widget and the bar, a glass sphere with light turning inside. It wakes when called, swells with your voice while it listens, turns fast while it thinks, and pulses with its own voice while it speaks. Tap it to talk, or to stop it talking.
+- **Talk to me:** Settings → Talk to me. Three voices to choose from:
+  - **This laptop** (default): Kokoro (open weights, Apache-2.0) runs on this computer: natural, no key, nothing leaves the laptop. About 330 MB, once, into `~/.freeagentcoder/voices`. Heart, Bella, Emma, Michael.
+  - **Groq** (online): Orpheus on Groq with your Groq key, about 100 lines a day free. Groq asks the account's owner to accept the voice's terms once; Settings shows the link when it does.
+  - **Gemini** (online): Gemini 3.8 Flash-Lite TTS with a Gemini key shared from FreeAgentCoder; the best with names and accents.
+  An online voice hears what Fyx says, your to-dos too. When it can't speak (no key, out of free lines, terms not accepted), the laptop voice speaks instead, and an answer never changes voice halfway.
+- **Your name, said right:** Kokoro's reader (eSpeak) says "Prateek" as PRAT-eek. Fyx asks the model once how your first name sounds ("pruh-TEEK") and the laptop voice says it that way. Settings → Talk to me shows it: change it (syllables with hyphens, the loud one in capitals) or press Guess.
+- **Desktop widget:** Settings → Desktop widget, or tray → Desktop widget. It sits in the top-right or bottom-right corner, above other windows: your greeting, the sphere, the Now tile with its focus timer, today's progress, Show it, and a line to ask (Large adds what's next). Its own buttons: settings, minimise (a small pill), and ⋯ for Small/Medium/Large, top or bottom, above other windows or not, hide for 1 hour, and close. When the card opens in the same corner, the widget steps aside until it closes.
+- **The bar (Ctrl+Alt+Space):** one line to ask or tell, Desktop or VS Code, and **Today** to open the day's list right there.
+- **Looks:** Settings → Look. Standard, Mono, Sunset, Liquid glass (your real wallpaper, blurred) and Glow (black with a violet beam, the widget's own look; the widget can follow the card's look instead).
 
 ## How it fits together
 

@@ -29,6 +29,11 @@ const ICONS = {
     scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.5"/></svg>',
     expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
     paused: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.2"/></svg>',
+    minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 12h12"/></svg>',
+    dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5l6 6 6-6"/></svg>',
+    restore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a1 1 0 0 0-1 1v4M15 4h4a1 1 0 0 1 1 1v4M9 20H5a1 1 0 0 1-1-1v-4M15 20h4a1 1 0 0 0 1-1v-4"/></svg>',
 };
 const live = () => recorder && recorder.state === 'recording';
 const THEMES = [
@@ -36,6 +41,7 @@ const THEMES = [
     { id: 'mono', label: 'Mono' },
     { id: 'sunset', label: 'Sunset' },
     { id: 'glass', label: 'Liquid glass' },
+    { id: 'glow', label: 'Glow' },
 ];
 
 /** The chosen look, on the whole page: standard needs no attribute. */
@@ -127,9 +133,19 @@ function stopSpeaking() {
     }
 }
 
-window.fyx.onSpeech(({ id, wav, last }) => {
+const FELL = {
+    terms: 'Groq’s voice needs its terms accepted once (Settings → Talk to me). Speaking with the laptop voice.',
+    resting: 'The online voice is out of free lines for now. Speaking with the laptop voice.',
+    failed: 'The online voice didn’t answer. Speaking with the laptop voice.',
+    'no-key': 'The online voice has no key. Speaking with the laptop voice.',
+};
+
+window.fyx.onSpeech(({ id, wav, last, fell }) => {
     if (id !== speakId) {
         return;
+    }
+    if (fell && FELL[fell] && !IS_WIDGET) {
+        state.toast = { text: FELL[fell], warn: true };
     }
     if (wav) {
         queue.push(wav);
@@ -186,7 +202,7 @@ async function playNext() {
 
 function themePicker(current) {
     return `<div class="field"><span>Look</span><div class="themes" role="radiogroup" aria-label="Look">${THEMES.map(
-        (t) => `<button class="swatch ${t.id} ${t.id === (current || 'standard') ? 'on' : ''}" role="radio" aria-checked="${t.id === (current || 'standard')}" data-act="theme" data-v="${t.id}"><i aria-hidden="true"></i><span>${t.label}</span></button>`,
+        (t) => `<button class="swatch sw-${t.id} ${t.id === (current || 'standard') ? 'on' : ''}" role="radio" aria-checked="${t.id === (current || 'standard')}" data-act="theme" data-v="${t.id}"><i aria-hidden="true"></i><span>${t.label}</span></button>`,
     ).join('')}</div></div>`;
 }
 const time = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -198,6 +214,30 @@ const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="b1" d="M3
 function orb() {
     return `<button class="orb" data-act="orb" title="Talk to Fyx" aria-label="Talk to Fyx"><span class="aura" aria-hidden="true"></span><span class="logo">${MARK}</span></button>`;
 }
+
+/**
+ * Fyx itself in the widget and the bar: a glass sphere with ribbons of light turning inside. It wakes when called,
+ * swells with the voice while it listens, turns fast while it thinks and pulses while it speaks. Tap to talk.
+ */
+function sphere(cls = '') {
+    return `<button class="sphere ${cls}" data-act="orb" title="Talk to Fyx" aria-label="Talk to Fyx"><span class="halo" aria-hidden="true"></span>
+        <svg viewBox="0 0 120 120" aria-hidden="true"><defs>
+          <radialGradient id="sph-body" cx="38%" cy="30%" r="78%"><stop offset="0" class="b-0"/><stop offset=".48" class="b-1"/><stop offset="1" class="b-2"/></radialGradient>
+          <linearGradient id="sph-rib" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="q-0"/><stop offset=".5" class="q-1"/><stop offset="1" class="q-2"/></linearGradient>
+          <linearGradient id="sph-line" x1="0" y1="0" x2="1" y2="0"><stop offset="0" class="l-0"/><stop offset=".5" class="l-1"/><stop offset="1" class="l-0"/></linearGradient>
+          <clipPath id="sph-clip"><circle cx="60" cy="60" r="50"/></clipPath>
+          <filter id="sph-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.4"/></filter>
+        </defs>
+        <circle class="body" cx="60" cy="60" r="50"/>
+        <g clip-path="url(#sph-clip)"><g class="rib k1"><path d="M-8 76 C 22 26, 60 108, 128 50"/></g><g class="rib k2"><path d="M-6 48 C 32 96, 74 14, 126 74"/></g>
+          <g class="rib line k3"><path d="M6 100 C 38 58, 84 76, 118 22"/></g><g class="rib line k4"><path d="M-4 62 C 30 40, 70 92, 124 58"/></g><g class="rib line k5"><path d="M14 20 C 44 62, 66 30, 112 98"/></g></g>
+        <circle class="rim" cx="60" cy="60" r="49.4"/><ellipse class="spec" cx="44" cy="33" rx="17" ry="8.5"/></svg></button>`;
+}
+
+const greetingWord = () => {
+    const h = new Date().getHours();
+    return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+};
 
 function header() {
     return `<div class="top">
@@ -356,23 +396,75 @@ function reconnectNote(d) {
         : '';
 }
 
-/** The desktop widget: the time, today's progress, the one thing to do now, what is next, and a line to ask. */
-function widgetView(d) {
+/** The tiles under the sphere: the one thing to do now (tall), today's progress, and Show it. */
+function tiles(d) {
     const done = d.counts.doneToday;
     const total = d.counts.open + done;
-    const next = d.todos.filter((t) => !t.done && (!d.focus || t.id !== d.focus.id)).slice(0, 4);
+    const f = d.focus;
+    const run = f && state.focus?.id === f.id ? state.focus : null;
+    const left = run ? (run.paused ? run.left : Math.max(0, run.endsAt - Date.now())) : 0;
+    const now = f
+        ? `<div class="tile tall now-tile ${run ? 'running' : ''}" data-row="${esc(f.id)}"><span class="tlabel"><span class="live-dot"></span>Now</span>
+            <span class="ttext" title="${esc(f.text)}">${esc(f.text)}</span>${f.dueAt ? `<span class="due" data-due="${f.dueAt}">${esc(dueLabel(f.dueAt))}</span>` : ''}<span class="spacer"></span>
+            ${run
+                ? `<span class="ftime" id="ftime">${mmss(left)}</span><span class="trow"><button class="pill ghost" data-act="${run.paused ? 'resume' : 'pause'}">${run.paused ? 'Resume' : 'Pause'}</button><button class="pill ghost" data-act="stopfocus">Stop</button></span><div class="fbar"><i id="fbar" data-width="${(100 * (1 - left / run.total)).toFixed(1)}"></i></div>`
+                : `<span class="trow"><button class="pill" data-act="focus" data-id="${esc(f.id)}">${ICONS.play}Focus</button><button class="pill ghost" data-act="toggle" data-id="${esc(f.id)}">${ICONS.check}Done</button></span>`}</div>`
+        : '<div class="tile tall now-tile empty"><span class="tlabel">Now</span><span class="ttext">Nothing planned</span><span class="tsub">Say or type the first thing below.</span></div>';
+    return `<div class="tiles">${now}
+        <button class="tile" data-act="expand" title="Open today's card"><span class="tlabel">Today</span><span class="tday">${total ? ring(done, total) : ''}<span class="tsub">${total ? (d.counts.open ? `${d.counts.open} to go` : 'all done') : 'nothing yet'}</span></span></button>
+        <button class="tile" data-act="capture" title="Show it: pick part of your screen for FreeAgentCoder (Ctrl+Alt+S)"><span class="tlabel">Show it</span><span class="tday"><span class="ticon">${ICONS.scan}</span><span class="tsub">to VS Code</span></span></button></div>`;
+}
+
+/** The small widget's one line: the thing to do now, with its tick. */
+function nowLine(d) {
+    const f = d.focus;
+    return f
+        ? `<div class="item todo nowline" data-row="${esc(f.id)}"><button class="check" data-act="toggle" data-id="${esc(f.id)}" aria-label="Mark done"></button><span class="stack"><span class="text" title="${esc(f.text)}">${esc(f.text)}</span></span>${f.dueAt ? `<span class="due" data-due="${f.dueAt}">${esc(dueLabel(f.dueAt))}</span>` : ''}</div>`
+        : '';
+}
+
+/** The widget's menu: its size and corner, above other windows or not, away for an hour, or closed. */
+function widgetMenu() {
+    const l = state.layout || {};
+    const seg = (act, cur, opts) => `<span class="seg">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
+    return `<div class="wmenu rise" role="menu">
+        <div class="mrow"><span>Size</span>${seg('wsize', l.size, [['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
+        <div class="mrow"><span>Place</span>${seg('wcorner', l.corner === 'bottom' ? 'bottom' : 'top', [['top', 'Top'], ['bottom', 'Bottom']])}</div>
+        <button class="mitem" data-act="wontop" role="menuitemcheckbox" aria-checked="${!!l.onTop}">${l.onTop ? ICONS.check : '<i></i>'}Keep above other windows</button>
+        <button class="mitem" data-act="whour" role="menuitem">${ICONS.clock}Hide for 1 hour</button>
+        <button class="mitem danger" data-act="wclose" role="menuitem">${ICONS.close}Close the widget</button></div>`;
+}
+
+/** Minimised: a pill with the sphere, the day in a line, and the way back. */
+function miniView(d) {
+    const done = d.counts.doneToday;
+    const total = d.counts.open + done;
+    return `<div class="wmini">${sphere('small')}
+        <button class="minfo" data-act="wrestore" title="Open the widget"><b>${total ? `${done} of ${total} done` : esc(greetingWord())}</b><span>${esc(d.focus ? d.focus.text : 'Tap to open')}</span></button>
+        <button class="round" data-act="wrestore" title="Open the widget" aria-label="Open the widget">${ICONS.restore}</button></div>`;
+}
+
+/** The desktop widget: the greeting, Fyx's sphere, the day as tiles, and a line to ask, in a corner of the screen. */
+function widgetView(d) {
+    const size = state.layout?.size || 'm';
+    if (size === 'mini') {
+        return miniView(d);
+    }
+    const next = size === 'l' ? d.todos.filter((t) => !t.done && (!d.focus || t.id !== d.focus.id)).slice(0, 5) : [];
     const on = live();
-    return `<div class="wtop">${orb()}<div class="wclock"><b id="wclock">${esc(time(Date.now()))}</b><span>${esc(d.date)}</span></div>
-          <span class="spacer"></span>${total ? ring(done, total) : ''}</div>
-        ${state.caption ? `<p class="summary caption">${esc(state.caption)}</p>` : ''}
-        ${nowCard(d)}
-        ${next.length ? `<div class="list wlist">${next.map(taskRow).join('')}</div>` : '<div class="wlist"></div>'}
-        ${voiceStrip()}${answerBlock()}
-        <div class="wbar"><button class="lens" data-act="capture" title="Show it: pick part of your screen (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
-          <div class="ask"><input id="ask" type="text" placeholder="Ask or add…" autocomplete="off" spellcheck="false" aria-label="Ask Fyx or add a to-do">
-          <button class="mic ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button></div>
-          <button class="icon" data-act="expand" title="Open the full card" aria-label="Open the full card">${ICONS.expand}</button></div>
-        <div class="grip" id="grip" title="Drag to resize"></div>`;
+    const stage = voiceStrip() || (state.caption ? `<p class="wcap caption">${esc(state.caption)}</p>` : `<p class="wcap">${d.wake ? 'Tap me or say “Hey Fyx”' : 'Tap me to talk'}${state.shortcut ? ` · ${esc(state.shortcut)}` : ''}</p>`);
+    return `<div class="whead"><span class="avatar" aria-hidden="true">${esc((d.name || 'Y').charAt(0).toUpperCase())}</span>
+          <div class="whi"><small>${esc(greetingWord())}</small><b>${esc(d.name || 'there')}</b></div><span class="spacer"></span>
+          <button class="round" data-act="wsettings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
+          <button class="round" data-act="wmin" title="Minimise" aria-label="Minimise">${ICONS.minus}</button>
+          <button class="round ${state.wmenu ? 'on' : ''}" data-act="wmenu" title="More" aria-label="More" aria-expanded="${!!state.wmenu}">${ICONS.dots}</button></div>
+        <div class="wstage">${sphere()}${stage}</div>
+        ${state.answer ? `<div class="wanswer">${answerBlock()}<button class="mini" data-act="clearanswer">OK</button></div>` : size === 's' ? nowLine(d) : tiles(d)}
+        ${next.length ? `<div class="label">Up next</div><div class="list wlist">${next.map(taskRow).join('')}</div>` : ''}
+        <div class="wbar"><div class="ask"><input id="ask" type="text" placeholder="Ask, or add a to-do…" autocomplete="off" spellcheck="false" aria-label="Ask Fyx or add a to-do">
+          <button class="lens" data-act="capture" title="Show it: pick part of your screen (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
+          <button class="mic ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button></div></div>
+        ${state.wmenu ? widgetMenu() : ''}`;
 }
 
 function todayView(d) {
@@ -390,19 +482,24 @@ function todayView(d) {
         <div class="hint"><span><kbd>Enter</kbd> Fyx does it · <kbd>Ctrl+Enter</kbd> VS Code</span></div>${toast()}${footer()}`;
 }
 
+/** The shortcut bar: one line to ask or tell, and the day's list one click away. */
 function barView(d) {
-    const first = d.projects[0];
-    const chips = [
-        first && { label: `Run ${first.name}`, text: `run ${first.name}` },
-        { label: 'Open File Explorer', text: 'open file explorer' },
-        { label: 'Remind me in 30 min…', fill: 'Remind me in 30 minutes to ' },
-        { label: 'Search the web…', fill: 'Search ' },
-    ].filter(Boolean);
-    state.chips = chips;
-    return `${header()}<h1>What should Fyx do?</h1><p class="summary">Open apps and folders, look things up, remember things, or send work to FreeAgentCoder. Type or speak.</p>
-        ${reconnectNote(d)}${askBox('Open Spotify, remind me at 5 to call…, run packlight')}${voiceStrip()}${answerBlock()}
-        <div class="chips">${chips.map((c, i) => `<button class="chip rise" data-delay="${40 + i * 30}" data-act="chip" data-i="${i}">${esc(c.label)}</button>`).join('')}</div>
-        <div class="hint"><span><kbd>Enter</kbd> to do it · <kbd>Esc</kbd> to close</span><button class="mini" data-act="today">Today's card</button></div>${toast()}${footer()}`;
+    const done = d.counts.doneToday;
+    const total = d.counts.open + done;
+    const on = live();
+    const placeholder = d.target === 'vscode' ? 'What should FreeAgentCoder build or fix?' : 'Ask Fyx, or tell it what to do…';
+    const open = d.todos.filter((t) => !t.done).slice(0, 6);
+    const day = state.barToday
+        ? `<div class="bday rise">${open.length ? `<div class="list">${open.map(taskRow).join('')}</div>` : '<p class="said">Nothing on today’s list yet: type it above.</p>'}<button class="mini more" data-act="today">Open the full day</button></div>`
+        : '';
+    return `<div class="bline">${sphere('small')}<div class="ask"><input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
+          <button class="lens" data-act="capture" title="Show it: pick part of your screen for FreeAgentCoder (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
+          <button class="mic ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button></div></div>
+        ${voiceStrip()}${answerBlock()}${reconnectNote(d)}
+        <div class="bfoot">${targetSwitch()}<span class="spacer"></span>
+          <button class="daybtn ${state.barToday ? 'on' : ''}" data-act="bartoday" aria-expanded="${!!state.barToday}" title="Today's list">Today <b>${done}/${total}</b>${ICONS.chevron}</button>
+          <button class="icon" data-act="settings" title="Settings" aria-label="Settings">${ICONS.gear}</button><button class="icon" data-act="close" title="Close (Esc)" aria-label="Close">${ICONS.close}</button></div>
+        ${day}${toast()}`;
 }
 
 function keysBlock(s) {
@@ -436,29 +533,51 @@ function showView(d) {
 }
 
 function talkBlock(s) {
-    if (!s.voiceReady) {
-        const pct = state.voiceDl ?? (s.voiceProgress >= 0 ? s.voiceProgress : null);
-        return `<div class="field"><span>Talk to me</span><div class="keyrow"><span>Fyx greets you when the laptop opens and answers out loud, in a natural voice that runs on this computer (about 330 MB, once).</span>
-            <button class="btn primary small" data-act="getvoice" ${pct !== null ? 'disabled' : ''}>${pct !== null ? `Getting it… ${pct}%` : 'Get the voice'}</button></div></div>`;
-    }
+    const speaker = s.speaker || 'kokoro';
+    const engines = [
+        { id: 'kokoro', label: 'This laptop', ok: true, note: s.voiceReady ? 'Kokoro, on this computer: private, works offline.' : 'Kokoro, on this computer: about 330 MB, downloaded once.' },
+        { id: 'groq', label: 'Groq', ok: s.online.groq, note: s.online.groq ? 'Orpheus on Groq, online: very natural, about 100 lines a day free with your key.' : 'Needs a Groq key (below).' },
+        { id: 'gemini', label: 'Gemini', ok: s.online.gemini, note: s.online.gemini ? 'Gemini 3.8 TTS, online: the best with names and accents, free tier with your key.' : 'Needs a Gemini key in FreeAgentCoder, shared with Fyx.' },
+    ];
+    const list = speaker === 'groq' ? s.groqVoices : speaker === 'gemini' ? s.geminiVoices : s.voices;
+    const current = speaker === 'groq' ? s.groqVoice : speaker === 'gemini' ? s.geminiVoice : s.voiceName;
+    const pct = state.voiceDl ?? (s.voiceProgress >= 0 ? s.voiceProgress : null);
+    const get = !s.voiceReady
+        ? `<div class="keyrow"><span>${speaker === 'kokoro' ? 'Get the voice that runs on this computer.' : 'Get the laptop voice too, for when the online one can’t speak.'}</span><button class="btn primary small" data-act="getvoice" ${pct !== null ? 'disabled' : ''}>${pct !== null ? `Getting it… ${pct}%` : 'Get it'}</button></div>`
+        : '';
+    const terms = speaker === 'groq' && s.groqTerms
+        ? `<div class="keyrow"><span>Groq asks you to accept the Orpheus voice’s terms once, signed in to Groq. Until then Fyx uses the laptop voice.</span><button class="btn ghost small" data-act="openterms">Open Groq</button></div>`
+        : '';
+    const name = s.name
+        ? `<div class="namerow"><span>“${esc(s.name)}” sounds like</span><input id="t-name" type="text" value="${esc(s.nameSays)}" placeholder="e.g. pruh-TEEK" spellcheck="false" autocomplete="off"><button class="mini" data-act="learnname" title="Let Fyx guess again">Guess</button></div>
+           <small>Syllables with hyphens, the loud one in capitals. Fyx guessed it; change it if it sounds wrong.</small>`
+        : '';
     return `<div class="field"><span>Talk to me</span>
         <label class="toggle"><span>Greet me and answer out loud</span><input type="checkbox" id="t-talk" ${s.talk ? 'checked' : ''}></label>
-        <div class="pchips">${s.voices.map((v) => `<button class="pchip ${v.id === s.voiceName ? 'on' : ''}" data-act="voice" data-v="${esc(v.id)}" title="${esc(v.note)}">${esc(v.name)}</button>`).join('')}<button class="mini" data-act="voicetry">Hear it</button></div></div>`;
+        <div class="target engines" role="radiogroup" aria-label="Voice">${engines.map((e) => `<button role="radio" aria-checked="${speaker === e.id}" class="${speaker === e.id ? 'on' : ''}" data-act="speaker" data-v="${e.id}" ${e.ok ? '' : 'disabled'} title="${esc(e.note)}">${e.label}</button>`).join('')}</div>
+        <small>${esc(engines.find((e) => e.id === speaker).note)}${speaker === 'kokoro' ? '' : ' It hears what Fyx says, your to-dos too; if it can’t speak, the laptop voice does.'}</small>
+        ${get}${terms}
+        <div class="pchips">${list.map((v) => `<button class="pchip ${v.id === current ? 'on' : ''}" data-act="voice" data-v="${esc(v.id)}" ${v.note ? `title="${esc(v.note)}"` : ''}>${esc(v.name)}</button>`).join('')}<button class="mini" data-act="voicetry">Hear it</button></div>
+        ${name}</div>`;
 }
 
 function widgetBlock(s) {
-    const sizes = { s: 'Small', m: 'Medium', l: 'Large' };
+    const seg = (act, cur, opts) => `<span class="target">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
     return `<div class="field"><span>Desktop widget</span>
-        <label class="toggle"><span>Keep Fyx on my desktop</span><input type="checkbox" id="t-widget" ${s.widget ? 'checked' : ''}></label>
-        ${s.widget ? `<div class="toggle"><span>Size <small class="state">or drag its corner</small></span><span class="target">${Object.entries(sizes).map(([k, label]) => `<button class="${s.widgetSize === k ? 'on' : ''}" data-act="wsize" data-v="${k}">${label}</button>`).join('')}</span></div>
-          <label class="toggle"><span>Always on top</span><input type="checkbox" id="t-wtop" ${s.widgetOnTop ? 'checked' : ''}></label>` : ''}</div>`;
+        <label class="toggle"><span>Keep Fyx on my screen${s.widgetAway ? '<small class="state">Hidden for the hour: it comes back by itself</small>' : ''}</span><input type="checkbox" id="t-widget" ${s.widget ? 'checked' : ''}></label>
+        ${s.widget
+            ? `<div class="toggle"><span>Place</span>${seg('wcorner', s.corner, [['top', 'Top right'], ['bottom', 'Bottom right']])}</div>
+               <div class="toggle"><span>Size</span>${seg('wsize', s.widgetSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
+               <div class="toggle"><span>Look</span>${seg('wlook', s.widgetLook, [['glow', 'Glow'], ['card', 'Same as the card']])}</div>
+               <label class="toggle"><span>Keep above other windows</span><input type="checkbox" id="t-wtop" ${s.onTop ? 'checked' : ''}></label>`
+            : ''}</div>`;
 }
 
 /** The switches take effect as they are flipped: what they say is what Fyx does. */
 async function saveSwitches() {
     const s = state.settings || {};
     const on = (id, fallback) => document.getElementById(id)?.checked ?? fallback;
-    await window.fyx.saveToggles({ showOnOpen: on('t-open', s.showOnOpen), startAtLogin: on('t-login', s.startAtLogin), wakeWord: s.wakeWord, widget: on('t-widget', s.widget), widgetOnTop: on('t-wtop', s.widgetOnTop), talk: on('t-talk', s.talk) });
+    await window.fyx.saveToggles({ showOnOpen: on('t-open', s.showOnOpen), startAtLogin: on('t-login', s.startAtLogin), wakeWord: s.wakeWord, widget: on('t-widget', s.widget), widgetOnTop: on('t-wtop', s.onTop), talk: on('t-talk', s.talk) });
     state.data = await window.fyx.today();
     await render();
 }
@@ -551,12 +670,17 @@ async function render() {
         // The card's whole height (its content may be scrolling inside a window still too short), plus the
         // room for its shadow and border; the window grows to it, up to the screen's height.
         if (!IS_WIDGET) {
-            window.fyx.resize(content.scrollHeight + 10);
+            // +2: at 150% scaling a rounded pixel otherwise shows a scrollbar on a card that fits.
+            window.fyx.resize(content.scrollHeight + 12);
         }
         content.querySelectorAll('circle.value[data-to]').forEach((c) => c.setAttribute('stroke-dashoffset', c.dataset.to));
         window.scrollTo(0, 0);
         // On a long card, a new answer is scrolled into view rather than left below the fold.
         content.querySelector('.answer, .voice')?.scrollIntoView({ block: 'nearest' });
+        // A snapshot of the end of a long card (Settings' lower half).
+        if (state.scrollEnd) {
+            content.scrollTop = content.scrollHeight;
+        }
         window.fyx.painted();
     });
 }
@@ -583,7 +707,7 @@ async function ask(text, spoken) {
         state.voice = null;
         state.answer = { said: spoken ? text : '', results: [{ ok: sent.ok, text: sent.ok ? 'Sent to FreeAgentCoder in VS Code' : sent.text }] };
         await render();
-        return sent.ok && setTimeout(() => window.fyx.hide(), 2200);
+        return sent.ok && !IS_WIDGET && setTimeout(() => window.fyx.hide(), 2200);
     }
     const out = await window.fyx.ask(text, { spoken, fallback: state.mode === 'today' || IS_WIDGET ? 'todo' : 'vscode', target: 'desktop' });
     state.voice = null;
@@ -595,6 +719,11 @@ async function ask(text, spoken) {
     await render();
     // Said out loud when the person lets Fyx talk.
     void speak(out.reply);
+    // In the widget the answer makes way for the tiles again after a while.
+    if (IS_WIDGET) {
+        const shown = state.answer;
+        setTimeout(() => state.answer === shown && ((state.answer = null), render()), 14000);
+    }
     // Something opened elsewhere: leave the answer up long enough to read, then get out of the way.
     if (out.close && !IS_WIDGET) {
         setTimeout(() => window.fyx.hide(), state.data?.talk ? 6000 : 2600);
@@ -784,6 +913,7 @@ window.fyx.onToast((t) => say(t.text));
 // FreeAgentCoder finished something it was on: the card updates by itself.
 window.fyx.onRefresh(async () => {
     state.data = await window.fyx.today();
+    applyTheme(IS_WIDGET ? state.data.widgetTheme : state.data.theme);
     await render();
 });
 
@@ -823,6 +953,13 @@ setInterval(() => {
 }, 1000);
 
 content.addEventListener('click', async (e) => {
+    if (state.wmenu && !e.target.closest('.wmenu, [data-act="wmenu"]')) {
+        state.wmenu = false;
+        void render();
+        if (!e.target.closest('[data-act]')) {
+            return;
+        }
+    }
     const el = e.target.closest('[data-act]');
     if (!el) {
         if (e.target.closest('#mic')) {
@@ -945,15 +1082,59 @@ content.addEventListener('click', async (e) => {
             await render();
             return speak(greetWords());
         }
-        case 'voice':
-            await window.fyx.saveVoice({ id: el.dataset.v });
+        case 'voice': {
+            const speaker = state.settings?.speaker || 'kokoro';
+            await window.fyx.saveVoice(speaker === 'groq' ? { groqVoice: el.dataset.v } : speaker === 'gemini' ? { geminiVoice: el.dataset.v } : { id: el.dataset.v });
             await render();
             return speak(greetWords());
+        }
         case 'voicetry':
             return speak(greetWords());
         case 'wsize':
-            await window.fyx.widgetSize(el.dataset.v);
+        case 'wcorner':
+        case 'wlook':
+            await window.fyx.widgetAction({ wsize: 'size', wcorner: 'corner', wlook: 'look' }[el.dataset.act], el.dataset.v);
+            state.wmenu = false;
             return render();
+        case 'wontop':
+            await window.fyx.widgetAction('ontop');
+            state.wmenu = false;
+            return render();
+        case 'wmin':
+            state.wmenu = false;
+            return window.fyx.widgetAction('min');
+        case 'wrestore':
+            return window.fyx.widgetAction('restore');
+        case 'whour':
+            state.wmenu = false;
+            return window.fyx.widgetAction('hour');
+        case 'wclose':
+            return window.fyx.widgetAction('close');
+        case 'wmenu':
+            state.wmenu = !state.wmenu;
+            return render();
+        case 'wsettings':
+            return window.fyx.openCard('settings');
+        case 'clearanswer':
+            state.answer = null;
+            return render();
+        case 'bartoday':
+            state.barToday = !state.barToday;
+            return render();
+        case 'speaker':
+            await window.fyx.saveVoice({ speaker: el.dataset.v });
+            state.data = await window.fyx.today();
+            await render();
+            return speak(greetWords());
+        case 'learnname': {
+            el.disabled = true;
+            const { says } = await window.fyx.learnName();
+            await render();
+            return says ? speak(greetWords()) : say('Fyx couldn’t guess it: type how it sounds, like pruh-TEEK.', true);
+        }
+        case 'openterms':
+            await window.fyx.openTerms();
+            return say('Accept the terms on Groq’s page, then press Hear it.');
         case 'capture':
             return window.fyx.capture();
         case 'retake':
@@ -1025,7 +1206,15 @@ content.addEventListener('keydown', (e) => {
         void submit(e.ctrlKey || e.metaKey);
     }
 });
-document.addEventListener('keydown', (e) => e.key === 'Escape' && !IS_WIDGET && window.fyx.hide());
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') {
+        return;
+    }
+    if (IS_WIDGET) {
+        return state.wmenu && ((state.wmenu = false), render());
+    }
+    window.fyx.hide();
+});
 
 // Typing glows: the box's edge runs faster while keys are pressed.
 let typingTimer;
@@ -1040,9 +1229,17 @@ content.addEventListener('input', (e) => {
 });
 
 // Settings switches act at once.
-content.addEventListener('change', (e) => {
+content.addEventListener('change', async (e) => {
     if (['t-widget', 't-wtop', 't-talk'].includes(e.target.id)) {
         void saveSwitches();
+    }
+    if (e.target.id === 't-name') {
+        const saved = await window.fyx.saveName(e.target.value);
+        if (saved.ok && saved.says !== e.target.value.trim()) {
+            say('Use letters and hyphens, like pruh-TEEK.', true);
+        } else if (saved.ok) {
+            void speak(greetWords());
+        }
     }
 });
 
@@ -1052,26 +1249,6 @@ window.fyx.onVoiceProgress((p) => {
     if (button) {
         button.textContent = `Getting it… ${p}%`;
     }
-});
-
-// The widget is resized from its corner: the window follows the pointer.
-content.addEventListener('pointerdown', (e) => {
-    if (!IS_WIDGET || e.target.id !== 'grip') {
-        return;
-    }
-    const start = { x: e.screenX, y: e.screenY, w: window.innerWidth, h: window.innerHeight };
-    let frame = 0;
-    e.target.setPointerCapture(e.pointerId);
-    const move = (m) => {
-        cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => window.fyx.widgetResize({ width: start.w + m.screenX - start.x, height: start.h + m.screenY - start.y }));
-    };
-    const up = () => {
-        e.target.removeEventListener('pointermove', move);
-        e.target.removeEventListener('pointerup', up);
-    };
-    e.target.addEventListener('pointermove', move);
-    e.target.addEventListener('pointerup', up);
 });
 
 // Shown by itself, it leaves after a minute unless the person reaches for it.
@@ -1085,17 +1262,31 @@ window.fyx.onBlur(() => {
     }
 });
 
-window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet }) => {
+function setLayout(layout) {
+    state.layout = layout || state.layout || { size: 'm', corner: 'top', onTop: true };
+    document.body.dataset.size = state.layout.size;
+}
+
+window.fyx.onWidgetLayout((layout) => {
+    setLayout(layout);
+    state.wmenu = false;
+    void render();
+});
+
+window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout }) => {
     state.caption = greet || null;
     // demo: a state to draw for a snapshot (an answer, the voice strip, the voice check).
-    state = { ...state, mode, auto, data, shortcut, toast: note ? { text: note, warn: true } : null, answer: null, ...(demo || {}) };
+    state = { ...state, mode, auto, data, shortcut, toast: note ? { text: note, warn: true } : null, answer: null, barToday: false, wmenu: false, ...(demo || {}) };
+    if (IS_WIDGET) {
+        setLayout(layout);
+    }
     if (shot) {
         // A new picture: what to do with it and where start fresh.
         state.shot = shot;
         state.shotAsk = null;
         state.shotFolder = undefined;
     }
-    applyTheme(data?.theme);
+    applyTheme(IS_WIDGET ? data?.widgetTheme : data?.theme);
     mood(document.body.classList.contains('snap') ? state.mood || '' : 'awake');
     if (greet) {
         setTimeout(() => void speak(greet), 700);

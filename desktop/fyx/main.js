@@ -16,6 +16,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { buildToday, firstName, settleAgentTodos } = require('./lib/today');
 const voice = require('./lib/voice');
+const say = require('./lib/say');
+const cloud = require('./lib/cloud-voice');
 const { greetLine } = require('./lib/greet');
 const { dueAt, messages, offlinePlan, parsePlan } = require('./lib/brain');
 const { findApp } = require('./lib/apps');
@@ -44,7 +46,9 @@ const SNAP_MODE = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : '
 const VOICE_TEST = args.includes('--voice-test') ? args[args.indexOf('--voice-test') + 1] : '';
 /** --theme <name> with --snapshot: draw a look without changing the saved one. */
 const SNAP_THEME = args.includes('--theme') ? args[args.indexOf('--theme') + 1] : '';
-const THEMES = new Set(['standard', 'mono', 'sunset', 'glass']);
+const THEMES = new Set(['standard', 'mono', 'sunset', 'glass', 'glow']);
+/** --say-test "<words>" <out.wav>: says them with the chosen voice (--engine kokoro|groq|gemini) and writes the sound. */
+const SAY_TEST = args.includes('--say-test') ? args[args.indexOf('--say-test') + 1] : '';
 /** --brain-test "<request>": prints the plan Fyx would make for it, and does nothing. */
 const BRAIN_TEST = args.includes('--brain-test') ? args[args.indexOf('--brain-test') + 1] : '';
 
@@ -81,7 +85,12 @@ function writeJson(file, value) {
 }
 
 function settings() {
-    return { showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard', talk: true, voice: 'af_heart', widget: false, widgetSize: 'm', widgetOnTop: false, lastShownAt: 0, ...readJson(FILES.settings, {}) };
+    return {
+        showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
+        talk: true, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
+        widget: false, widgetSize: 'm', widgetCorner: 'top', widgetOnTop: true, widgetLook: 'glow', widgetMin: false, widgetHiddenUntil: 0,
+        lastShownAt: 0, ...readJson(FILES.settings, {}),
+    };
 }
 
 function saveSettings(patch) {
@@ -96,6 +105,10 @@ function prepare() {
     // 0.2: "Hey Fyx" is on only after its setup has heard the person's voice, so one switched on before starts off.
     if ((settings().settingsVersion || 1) < 2) {
         saveSettings({ settingsVersion: 2, wakeWord: false });
+    }
+    // 0.6: the widget sits in a corner, above other windows, instead of anywhere it was dragged.
+    if (settings().settingsVersion < 3) {
+        saveSettings({ settingsVersion: 3, widgetOnTop: true, widgetBounds: undefined });
     }
     if (!fs.existsSync(FILES.key)) {
         fs.writeFileSync(FILES.key, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
@@ -149,10 +162,14 @@ const DEMO_DATA = (now) => {
     };
 };
 
+/** The person's first name, as the card last found it (for how the voice says it). */
+let knownName = '';
+
 async function today() {
     const now = Date.now();
     if (DEMO || SNAPSHOT) {
-        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: true, name: 'Prateek', talk: settings().talk && voice.downloaded(), target: settings().target, theme: SNAP_THEME || settings().theme };
+        knownName = 'Prateek';
+        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: true, name: 'Prateek', talk: settings().talk && voice.downloaded(), target: settings().target, theme: SNAP_THEME || settings().theme, widgetTheme: SNAP_THEME || 'glow', wake: settings().wakeWord };
     }
     syncAgentTodos();
     const snapshot = readJson(FILES.today, undefined);
@@ -160,7 +177,9 @@ async function today() {
     const folders = (snapshot?.projects || []).slice(0, 3).map((p) => p.folder);
     const git = (await Promise.all(folders.map(gitState))).filter(Boolean);
     const user = (await run('git', ['config', '--global', 'user.name'])).trim() || os.userInfo().username;
-    return { ...buildToday({ snapshot, todos, git, user, now }), voice: groqKeys().length > 0, name: firstName(user), talk: settings().talk && voice.downloaded(), linked: !!snapshot, target: settings().target, theme: settings().theme };
+    knownName = firstName(user);
+    const s = settings();
+    return { ...buildToday({ snapshot, todos, git, user, now }), voice: groqKeys().length > 0, name: firstName(user), talk: s.talk && canSpeak(), linked: !!snapshot, target: s.target, theme: s.theme, widgetTheme: s.widgetLook === 'card' ? s.theme : 'glow', wake: s.wakeWord };
 }
 
 function todos() {
@@ -760,8 +779,9 @@ function createWindow() {
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
     win.setAlwaysOnTop(true, 'floating');
-    win.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '', ...(SNAPSHOT && SNAP_MODE === 'widget' ? { widget: '1' } : {}) } });
+    win.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '', ...(SNAPSHOT && SNAP_MODE.startsWith('widget') ? { widget: '1' } : {}) } });
     win.on('blur', () => win.webContents.send('fyx:blur'));
+    win.on('hide', () => widgetBack());
 }
 
 async function show(mode, auto = false, listen = false, extra = {}) {
@@ -771,8 +791,10 @@ async function show(mode, auto = false, listen = false, extra = {}) {
         return;
     }
     saveSettings({ lastShownAt: now });
+    makeRoomForCard();
     place(560);
     const data = await today();
+    void learnName(data.name);
     const greet = auto && mode === 'today' && data.talk
         ? greetLine({ name: data.name, now, open: data.counts.open, done: data.counts.doneToday, first: data.focus?.text, paused: data.pickUp?.prompt })
         : undefined;
@@ -791,57 +813,144 @@ function hide() {
     }
 }
 
-// ---- The desktop widget: Fyx always on the desktop, sized by the person ----
+// ---- The desktop widget: Fyx in a corner of the screen, above the other windows, sized and put away by the person ----
 let widget;
-const WIDGET_SIZES = { s: { width: 300, height: 250 }, m: { width: 340, height: 420 }, l: { width: 384, height: 600 } };
+let widgetTimer;
+let widgetForCard = false;
+const WIDGET_SIZES = { s: { width: 300, height: 262 }, m: { width: 340, height: 462 }, l: { width: 384, height: 636 }, mini: { width: 256, height: 68 } };
 
-function createWidget() {
-    if (widget && !widget.isDestroyed()) {
-        widget.show();
+function widgetLayout(s = settings()) {
+    return { size: s.widgetMin ? 'mini' : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', corner: s.widgetCorner === 'bottom' ? 'bottom' : 'top', onTop: !!s.widgetOnTop };
+}
+
+/** Top right or bottom right of the main screen, clear of the taskbar. */
+function widgetBounds(s = settings()) {
+    const size = WIDGET_SIZES[widgetLayout(s).size];
+    const area = screen.getPrimaryDisplay().workArea;
+    return { x: area.x + area.width - size.width - 10, y: s.widgetCorner === 'bottom' ? area.y + area.height - size.height - 10 : area.y + 10, ...size };
+}
+
+/** Puts the widget where, and as big as, the settings say, and tells its page. */
+function placeWidget() {
+    if (!widget || widget.isDestroyed()) {
         return;
     }
-    const area = screen.getPrimaryDisplay().workArea;
-    const preset = WIDGET_SIZES[settings().widgetSize] || WIDGET_SIZES.m;
-    const saved = settings().widgetBounds;
-    const bounds = saved && saved.width ? saved : { x: area.x + area.width - preset.width - 24, y: area.y + 80, ...preset };
+    const s = settings();
+    widget.setBounds(widgetBounds(s));
+    widget.setAlwaysOnTop(!!s.widgetOnTop, 'floating');
+    widget.webContents.send('fyx:widgetLayout', widgetLayout(s));
+    tellGeometry(widget);
+}
+
+function createWidget() {
+    clearTimeout(widgetTimer);
+    const s = settings();
+    // Put away for an hour: it comes back by itself when the hour is up.
+    if (s.widgetHiddenUntil > Date.now()) {
+        widgetTimer = setTimeout(() => (saveSettings({ widgetHiddenUntil: 0 }), settings().widget && createWidget()), s.widgetHiddenUntil - Date.now());
+        widget?.isDestroyed() || widget?.hide();
+        return;
+    }
+    if (widget && !widget.isDestroyed()) {
+        placeWidget();
+        if (!widgetForCard) {
+            widget.webContents.send('fyx:refresh');
+            widget.showInactive();
+        }
+        return;
+    }
     widget = new BrowserWindow({
-        ...bounds,
+        ...widgetBounds(s),
         show: false,
         frame: false,
         transparent: true,
         resizable: false,
+        movable: false,
+        minimizable: false,
+        maximizable: false,
         skipTaskbar: true,
-        alwaysOnTop: !!settings().widgetOnTop,
+        alwaysOnTop: !!s.widgetOnTop,
         hasShadow: false,
         fullscreenable: false,
-        maximizable: false,
         backgroundColor: '#00000000',
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
+    if (s.widgetOnTop) {
+        widget.setAlwaysOnTop(true, 'floating');
+    }
     widget.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { widget: '1' } });
     widget.webContents.once('did-finish-load', async () => {
-        widget.webContents.send('fyx:open', { mode: 'widget', auto: false, data: await today(), shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
-        widget.showInactive();
+        widget.webContents.send('fyx:open', { mode: 'widget', auto: false, data: await today(), layout: widgetLayout(), shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
+        // The card is open in the same corner: the widget waits for it to close.
+        if (win?.isVisible() && settings().widgetCorner !== 'bottom') {
+            widgetForCard = true;
+        } else {
+            widget.showInactive();
+        }
         tellGeometry(widget);
     });
-    let saveTimer;
-    const remember = () => {
-        tellGeometry(widget);
-        clearTimeout(saveTimer);
-        saveTimer = setTimeout(() => widget && !widget.isDestroyed() && saveSettings({ widgetBounds: widget.getBounds() }), 400);
-    };
-    widget.on('moved', remember);
-    widget.on('resized', remember);
     widget.on('closed', () => {
         widget = undefined;
     });
 }
 
 function destroyWidget() {
+    clearTimeout(widgetTimer);
     if (widget && !widget.isDestroyed()) {
         widget.close();
     }
     widget = undefined;
+}
+
+/** The widget's own buttons: minimise, size, corner, on top, its look, away for an hour, close. */
+function widgetAction(action, value) {
+    const s = settings();
+    if (action === 'min' || action === 'restore') {
+        saveSettings({ widgetMin: action === 'min' });
+    } else if (action === 'size' && ['s', 'm', 'l'].includes(value)) {
+        saveSettings({ widgetSize: value, widgetMin: false });
+    } else if (action === 'corner') {
+        saveSettings({ widgetCorner: value === 'bottom' ? 'bottom' : 'top' });
+    } else if (action === 'ontop') {
+        saveSettings({ widgetOnTop: !s.widgetOnTop });
+    } else if (action === 'look') {
+        saveSettings({ widgetLook: value === 'card' ? 'card' : 'glow' });
+        refreshSoon();
+    } else if (action === 'hour') {
+        saveSettings({ widgetHiddenUntil: Date.now() + 60 * 60 * 1000 });
+        createWidget();
+        return true;
+    } else if (action === 'back') {
+        saveSettings({ widgetHiddenUntil: 0, widget: true });
+        createWidget();
+        return true;
+    } else if (action === 'close') {
+        saveSettings({ widget: false });
+        destroyWidget();
+        return true;
+    } else {
+        return false;
+    }
+    placeWidget();
+    return true;
+}
+
+/** The card and a widget in the same corner would overlap: the widget steps aside while the card is up. */
+function makeRoomForCard() {
+    if (widget && !widget.isDestroyed() && widget.isVisible() && settings().widgetCorner !== 'bottom') {
+        widget.hide();
+        widgetForCard = true;
+    }
+}
+
+function widgetBack() {
+    const s = settings();
+    if (widgetForCard && widget && !widget.isDestroyed() && s.widget && !(s.widgetHiddenUntil > Date.now())) {
+        // Hidden, it missed the changes made on the card.
+        widget.webContents.send('fyx:refresh');
+        widget.showInactive();
+    }
+    widgetForCard = false;
 }
 
 // ---- Liquid glass: the wallpaper behind Fyx, blurred in the page ----
@@ -908,6 +1017,114 @@ function sentences(text) {
     return String(text).replace(/\s+/g, ' ').match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) || [];
 }
 
+/** Whether Fyx has a voice: the one on the laptop, or the online one the person chose, with its key. */
+function canSpeak(s = settings()) {
+    return voice.downloaded() || (s.speaker === 'groq' && groqKeys().length > 0) || (s.speaker === 'gemini' && geminiKeys().length > 0);
+}
+
+/** The person's name said their way, for the voice on the laptop. */
+function lexicon(s = settings()) {
+    return s.nameFor && s.nameIpa ? [{ word: s.nameFor, ipa: s.nameIpa }] : [];
+}
+
+// An online voice out of free requests rests for ten minutes; a key it refused is not tried again until Fyx restarts.
+const resting = { groq: 0, gemini: 0 };
+const refusedKeys = new Set();
+/** What the online voice last said when it could not speak, for Settings. */
+let voiceProblem = '';
+
+/**
+ * One piece of what Fyx says, as sound: the chosen online voice when it can, otherwise the voice on the laptop.
+ * @returns {Promise<{ wav: Buffer, by: string, why?: string }>}
+ */
+async function soundOf(text, s, online) {
+    let why;
+    if (online && Date.now() < resting[online]) {
+        why = 'resting';
+    } else if (online) {
+        const keys = (online === 'groq' ? groqKeys() : geminiKeys()).filter((k) => !refusedKeys.has(k));
+        why = keys.length ? 'failed' : 'no-key';
+        for (const key of keys) {
+            try {
+                return { wav: online === 'groq' ? await cloud.orpheus(key, text, s.groqVoice) : await cloud.gemini(key, text, s.geminiVoice), by: online };
+            } catch (error) {
+                voiceProblem = error.message;
+                if (error.kind === 'limit') {
+                    resting[online] = Date.now() + 10 * 60 * 1000;
+                    why = 'resting';
+                    break;
+                }
+                if (error.kind === 'terms') {
+                    why = 'terms';
+                }
+                if (error.kind !== 'refused' && error.kind !== 'terms') {
+                    break;
+                }
+                refusedKeys.add(key);
+            }
+        }
+    }
+    if (!voice.downloaded()) {
+        throw new Error(why || 'no-voice');
+    }
+    return { wav: await voice.speak(text, s.voice, lexicon(s)), by: 'kokoro', why };
+}
+
+const NAME_PROMPT = [
+    "You help a speech voice say a person's first name the way that person says it.",
+    'Reply only with JSON {"say": "..."}: the name respelled for an English reader, syllables split by hyphens, the stressed syllable in CAPITALS, made of plain English sounds such as uh, ee, ah, oo, ay, oh, eye.',
+    'Examples: Siobhan -> shih-VAWN. Joaquin -> wah-KEEN. Ananya -> uh-NUN-yuh. Rahul -> RAH-hool.',
+    'If the usual English reading is already right, reply {"say": ""}.',
+].join(' ');
+
+/** Remembers how the name sounds: the respelling (shown in Settings) and its phonemes (what the voice reads). */
+async function saveNameSays(name, says) {
+    const clean = say.cleanRespelling(says);
+    saveSettings({ nameFor: name, nameSays: clean, nameIpa: clean ? await say.sounds(clean) : '' });
+    return clean;
+}
+
+let learning;
+
+/**
+ * How the person's first name sounds, asked once of the model with their key: "Prateek" comes back as "pruh-TEEK",
+ * and the voice on the laptop says it that way instead of PRAT-eek. They can change it in Settings.
+ */
+function learnName(name, again = false) {
+    const s = settings();
+    if (!name || (!again && s.nameFor === name)) {
+        return Promise.resolve(s.nameFor === name ? s.nameSays || '' : '');
+    }
+    const tries = [
+        ...groqKeys().map((key) => ({ url: 'https://api.groq.com/openai/v1/chat/completions', key, model: 'openai/gpt-oss-120b', extra: { reasoning_effort: 'low', max_completion_tokens: 300 } })),
+        ...geminiKeys().map((key) => ({ url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key, model: 'gemini-2.5-flash', extra: { max_tokens: 300 } })),
+    ];
+    learning ??= (async () => {
+        for (const t of tries) {
+            try {
+                const res = await fetch(t.url, {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${t.key}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model: t.model, messages: [{ role: 'system', content: NAME_PROMPT }, { role: 'user', content: name }], temperature: 0, response_format: { type: 'json_object' }, ...t.extra }),
+                    signal: AbortSignal.timeout(15000),
+                });
+                if (res.ok) {
+                    const said = JSON.parse((await res.json()).choices?.[0]?.message?.content || '{}').say;
+                    if (typeof said === 'string') {
+                        return saveNameSays(name, said);
+                    }
+                }
+            } catch {
+                // The next key or model.
+            }
+        }
+        return '';
+    })().finally(() => {
+        learning = undefined;
+    });
+    return learning;
+}
+
 /** The one name Fyx starts under at sign-in. Earlier builds used two others, which are cleared, so "off" means off. */
 const LOGIN_NAME = 'Fyx';
 const OLD_LOGIN_NAMES = ['com.codeloft.fyx', process.execPath];
@@ -931,7 +1148,8 @@ function buildTray() {
             { label: 'Tell Fyx something', accelerator: shortcutOk ? 'Ctrl+Alt+Space' : undefined, click: () => show('bar') },
             { type: 'separator' },
             { label: 'Show when I open the laptop', type: 'checkbox', checked: settings().showOnOpen, click: (item) => saveSettings({ showOnOpen: item.checked }) },
-            { label: 'Desktop widget', type: 'checkbox', checked: settings().widget, click: (item) => (saveSettings({ widget: item.checked }), item.checked ? createWidget() : destroyWidget()) },
+            { label: 'Desktop widget', type: 'checkbox', checked: settings().widget, click: (item) => (item.checked ? widgetAction('back') : widgetAction('close')) },
+            ...(settings().widget && settings().widgetHiddenUntil > Date.now() ? [{ label: 'Show the widget now', click: () => widgetAction('back') }] : []),
             { label: 'Start with my computer', type: 'checkbox', checked: settings().startAtLogin, click: (item) => (saveSettings({ startAtLogin: item.checked }), setLogin(item.checked)) },
             ...(process.platform === 'win32' ? [{ label: 'Listen for "Hey Fyx"', type: 'checkbox', checked: settings().wakeWord, click: (item) => (saveSettings({ wakeWord: item.checked }), item.checked ? startWake() : stopWake()) }] : []),
             { type: 'separator' },
@@ -944,30 +1162,14 @@ function buildTray() {
 
 function wireIpc() {
     ipcMain.handle('fyx:today', () => today());
-    ipcMain.on('fyx:hide', (e) => (widget && e.sender === widget.webContents ? widget.hide() : hide()));
+    // The widget goes away only by its own buttons (minimise, an hour, close), never as a side effect.
+    ipcMain.on('fyx:hide', (e) => !(widget && e.sender === widget.webContents) && hide());
     // The widget's size is the person's: only the card sizes itself to what it shows.
     ipcMain.on('fyx:resize', (e, height) => win && e.sender === win.webContents && place(Math.ceil(height)));
-    ipcMain.on('fyx:openCard', () => void show('today'));
-    ipcMain.on('fyx:widgetResize', (e, size) => {
-        if (!widget || e.sender !== widget.webContents) {
-            return;
-        }
-        const b = widget.getBounds();
-        widget.setBounds({ ...b, width: Math.round(Math.min(560, Math.max(260, size.width))), height: Math.round(Math.min(820, Math.max(200, size.height))) });
-    });
-    ipcMain.handle('fyx:widgetSize', (_e, key) => {
-        const preset = WIDGET_SIZES[key];
-        if (!preset) {
-            return false;
-        }
-        saveSettings({ widgetSize: key });
-        if (widget && !widget.isDestroyed()) {
-            widget.setBounds({ ...widget.getBounds(), ...preset });
-        }
-        return true;
-    });
+    ipcMain.on('fyx:openCard', (_e, mode) => void show(mode === 'settings' ? 'settings' : 'today'));
+    ipcMain.handle('fyx:widgetAction', (_e, action, value) => widgetAction(String(action), String(value ?? '')));
     ipcMain.handle('fyx:wallpaper', () => wallpaper());
-    ipcMain.handle('fyx:voiceState', () => ({ downloaded: voice.downloaded(), progress: voiceProgress, voices: voice.VOICES, voice: settings().voice, talk: settings().talk }));
+    ipcMain.handle('fyx:voiceState', () => ({ downloaded: voice.downloaded(), progress: voiceProgress, voices: voice.VOICES, voice: settings().voice, talk: settings().talk, speaker: settings().speaker }));
     // The natural voice, downloaded once when the person asks for it.
     ipcMain.handle('fyx:getVoice', async (e) => {
         try {
@@ -985,20 +1187,40 @@ function wireIpc() {
             return { ok: false, text: `The voice could not be downloaded: ${error.message}` };
         }
     });
-    ipcMain.handle('fyx:saveVoice', (_e, { id, talk }) => (saveSettings({ ...(voice.VOICES.some((v) => v.id === id) ? { voice: id } : {}), ...(typeof talk === 'boolean' ? { talk } : {}) }), true));
+    ipcMain.handle('fyx:saveVoice', (_e, { id, talk, speaker, groqVoice, geminiVoice }) => {
+        saveSettings({
+            ...(voice.VOICES.some((v) => v.id === id) ? { voice: id } : {}),
+            ...(typeof talk === 'boolean' ? { talk } : {}),
+            ...(['kokoro', 'groq', 'gemini'].includes(speaker) ? { speaker } : {}),
+            ...(cloud.GROQ_VOICES.some((v) => v.id === groqVoice) ? { groqVoice } : {}),
+            ...(cloud.GEMINI_VOICES.some((v) => v.id === geminiVoice) ? { geminiVoice } : {}),
+        });
+        return true;
+    });
+    // How the person's name sounds: typed in Settings, or asked of the model again.
+    ipcMain.handle('fyx:saveName', async (_e, says) => (knownName ? { ok: true, says: await saveNameSays(knownName, says) } : { ok: false }));
+    ipcMain.handle('fyx:learnName', async () => ({ says: await learnName(knownName, true) }));
+    // Groq's voice needs its terms accepted once by the person, signed in to Groq: Fyx opens that page, nothing else.
+    ipcMain.handle('fyx:openTerms', async () => (refusedKeys.clear(), await shell.openExternal(cloud.GROQ_TERMS), true));
     // Each sentence goes to the page as soon as it is ready; a newer request stops an older one.
     ipcMain.handle('fyx:speak', async (e, text) => {
-        if (!voice.downloaded()) {
+        const s = settings();
+        if (!canSpeak(s)) {
             return { ok: false, reason: 'no-voice' };
         }
         const id = ++speechId;
-        const parts = sentences(text).slice(0, 8);
+        const online = ['groq', 'gemini'].includes(s.speaker) ? s.speaker : '';
+        // An online voice takes sentences together (fewer requests); the laptop's goes a sentence at a time.
+        const parts = (online ? say.chunks(text, 190) : sentences(text)).slice(0, 8);
         void (async () => {
+            let use = online;
             for (let i = 0; i < parts.length && id === speechId; i++) {
                 try {
-                    const wav = await voice.speak(parts[i], settings().voice);
+                    const { wav, by, why } = await soundOf(parts[i], s, use);
+                    // Once it falls back it keeps the laptop's voice, so one answer never changes voice halfway.
+                    use = by === 'kokoro' ? '' : use;
                     if (id === speechId && !e.sender.isDestroyed()) {
-                        e.sender.send('fyx:speech', { id, wav, last: i === parts.length - 1 });
+                        e.sender.send('fyx:speech', { id, wav, last: i === parts.length - 1, fell: online && by === 'kokoro' && i === 0 ? why : undefined });
                     }
                 } catch {
                     if (!e.sender.isDestroyed()) {
@@ -1078,7 +1300,8 @@ function wireIpc() {
         return true;
     });
     ipcMain.handle('fyx:saveTarget', (_e, target) => (saveSettings({ target: target === 'vscode' ? 'vscode' : 'desktop' }), true));
-    ipcMain.handle('fyx:saveTheme', (_e, theme) => (saveSettings({ theme: THEMES.has(theme) ? theme : 'standard' }), true));
+    // The widget follows the card's look when the person chose that.
+    ipcMain.handle('fyx:saveTheme', (_e, theme) => (saveSettings({ theme: THEMES.has(theme) ? theme : 'standard' }), settings().widgetLook === 'card' && refreshSoon(), true));
     // Asks FreeAgentCoder in VS Code for the person's keys; VS Code asks them before sharing anything.
     ipcMain.handle('fyx:shareKeys', async () => {
         if (!connected()) {
@@ -1109,7 +1332,7 @@ function wireIpc() {
         return { ok: true };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ widget: settings().widget, widgetSize: settings().widgetSize, widgetOnTop: settings().widgetOnTop, talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: settings().widgetLook, widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -1123,10 +1346,14 @@ function wireIpc() {
         return { ok: true };
     });
     ipcMain.handle('fyx:saveToggles', (_e, patch) => {
+        const before = settings();
         const next = saveSettings({ showOnOpen: !!patch.showOnOpen, startAtLogin: !!patch.startAtLogin, wakeWord: !!patch.wakeWord, ...(typeof patch.widget === 'boolean' ? { widget: patch.widget } : {}), ...(typeof patch.widgetOnTop === 'boolean' ? { widgetOnTop: patch.widgetOnTop } : {}), ...(typeof patch.talk === 'boolean' ? { talk: patch.talk } : {}) });
         if (next.widget) {
+            // Switched on again: back from any hour away, at full size.
+            if (!before.widget) {
+                saveSettings({ widgetHiddenUntil: 0, widgetMin: false });
+            }
             createWidget();
-            widget?.setAlwaysOnTop(!!next.widgetOnTop);
         } else {
             destroyWidget();
         }
@@ -1159,8 +1386,9 @@ function wireIpc() {
         await toVsCode(prompt, project?.folder, String(id));
         return { ok: true, text: `Sent with the picture to FreeAgentCoder${project ? ` in ${project.name}` : ''}` };
     });
-    ipcMain.on('fyx:painted', async () => {
-        if (!SNAPSHOT) {
+    ipcMain.on('fyx:painted', async (e) => {
+        // Only the card's own page ends a snapshot (a widget opened by the self-test paints too).
+        if (!SNAPSHOT || e.sender !== win.webContents) {
             return;
         }
         await new Promise((r) => setTimeout(r, 900));
@@ -1174,6 +1402,30 @@ function wireIpc() {
 if (args.includes('--icon')) {
     app.whenReady().then(() => {
         fs.writeFileSync(args[args.indexOf('--icon') + 1], markIcon().resize({ width: 128, height: 128, quality: 'best' }).toPNG());
+        app.quit();
+    });
+} else if (SAY_TEST) {
+    app.whenReady().then(async () => {
+        const out = args[args.indexOf('--say-test') + 2];
+        const engine = args.includes('--engine') ? args[args.indexOf('--engine') + 1] : settings().speaker;
+        const picked = args.includes('--voice') ? args[args.indexOf('--voice') + 1] : '';
+        const s = { ...settings(), ...(picked ? { voice: picked, groqVoice: picked, geminiVoice: picked } : {}) };
+        const report = {};
+        if (args.includes('--learn')) {
+            await today();
+            report.name = knownName;
+            report.says = await learnName(knownName, true);
+            Object.assign(s, settings(), picked ? { voice: picked, groqVoice: picked, geminiVoice: picked } : {});
+        }
+        const t = Date.now();
+        try {
+            const { wav, by, why } = await soundOf(SAY_TEST, s, engine === 'kokoro' ? '' : engine);
+            fs.writeFileSync(out, wav);
+            Object.assign(report, { by, why, problem: why ? voiceProblem : undefined, ms: Date.now() - t, bytes: wav.length });
+        } catch (error) {
+            report.error = error.message;
+        }
+        console.log('SAY', JSON.stringify(report));
         app.quit();
     });
 } else if (BRAIN_TEST) {
@@ -1204,14 +1456,24 @@ if (args.includes('--icon')) {
         wireIpc();
         if (SNAPSHOT) {
             win.webContents.once('did-finish-load', async () => {
-                if (SNAP_MODE === 'widget') {
-                    win.setBounds({ x: 0, y: 0, width: 340, height: 430 });
+                const layout = SNAP_MODE.startsWith('widget') ? { size: { s: 's', l: 'l', mini: 'mini' }[SNAP_MODE.split('-')[1]] || 'm', corner: 'top', onTop: true } : undefined;
+                if (layout) {
+                    win.setBounds({ x: 0, y: 0, ...WIDGET_SIZES[layout.size] });
                     tellGeometry(win);
                 } else {
                     place(560);
                 }
+                const focusDemo = { focus: { id: 'd1', endsAt: Date.now() + 18 * 60 * 1000 + 24000, total: 25 * 60 * 1000 } };
                 const demos = {
-                    widget: { mode: 'widget', demo: { focus: { id: 'd1', endsAt: Date.now() + 18 * 60 * 1000 + 24000, total: 25 * 60 * 1000 } } },
+                    widget: { mode: 'widget', demo: focusDemo },
+                    'widget-s': { mode: 'widget' },
+                    'widget-l': { mode: 'widget', demo: focusDemo },
+                    'widget-mini': { mode: 'widget' },
+                    'widget-menu': { mode: 'widget', demo: { wmenu: true } },
+                    'widget-talk': { mode: 'widget', demo: { mood: 'speaking', caption: 'Good evening, Prateek. How was your day? Two to go, starting with the Marketplace reviews.' } },
+                    'widget-listen': { mode: 'widget', demo: { mood: 'listening', voice: { step: 'listening', heard: true } } },
+                    'bar-today': { mode: 'bar', demo: { barToday: true } },
+                    'settings-end': { mode: 'settings', demo: { scrollEnd: true } },
                     alive: { mode: 'bar', demo: { mood: 'thinking', voice: { step: 'thinking', text: 'Understanding…' } } },
                     speaking: { mode: 'today', demo: { mood: 'speaking', caption: 'Good evening, Prateek. How did today go? You have done one thing already. Two to go, starting with reply to the Marketplace reviews.' } },
                     answer: { mode: 'bar', demo: { answer: { said: 'remind me at 5 to call the client and open spotify', reply: "Done. I'll remind you at 5 and Spotify is opening.", results: [{ ok: true, text: 'Reminder at 5:00 PM: call the client' }, { ok: true, text: 'Opened Spotify' }], smart: true } } },
@@ -1227,15 +1489,35 @@ if (args.includes('--icon')) {
                     const report = {};
                     const wall = await wallpaper().catch((e) => ({ error: e.message }));
                     report.wallpaper = wall ? { light: wall.light, width: wall.width, height: wall.height, bytes: wall.url?.length } : 'none found';
-                    createWidget();
-                    await new Promise((r) => widget.webContents.once('did-finish-load', r));
-                    report.widget = widget.getBounds();
+                    // The widget's corners, its pill and its hour away, then the person's own settings put back.
+                    const saved = readJson(FILES.settings, {});
+                    try {
+                        saveSettings({ widget: true, widgetCorner: 'top', widgetSize: 'm', widgetMin: false, widgetHiddenUntil: 0 });
+                        createWidget();
+                        await new Promise((r) => widget.webContents.once('did-finish-load', r));
+                        await new Promise((r) => setTimeout(r, 300));
+                        const area = screen.getPrimaryDisplay().workArea;
+                        report.area = area;
+                        report.top = { ...widget.getBounds(), visible: widget.isVisible(), onTop: widget.isAlwaysOnTop() };
+                        widgetAction('corner', 'bottom');
+                        report.bottom = widget.getBounds();
+                        widgetAction('min');
+                        report.mini = widget.getBounds();
+                        widgetAction('restore');
+                        widgetAction('size', 'l');
+                        report.large = widget.getBounds();
+                        widgetAction('hour');
+                        report.hour = { visible: widget.isVisible(), until: Math.round((settings().widgetHiddenUntil - Date.now()) / 60000) };
+                        widgetAction('back');
+                        report.back = widget.isVisible();
+                    } finally {
+                        writeJson(FILES.settings, saved);
+                    }
                     const t = Date.now();
-                    const wav = voice.downloaded() ? await voice.speak('Good evening.', settings().voice) : null;
-                    report.voice = wav ? { bytes: wav.length, ms: Date.now() - t } : 'not downloaded';
-                    report.sentences = sentences('Good evening, Prateek. How did today go? You ticked off two.');
+                    const wav = voice.downloaded() ? await voice.speak('Good evening, Prateek.', settings().voice, lexicon()) : null;
+                    report.voice = wav ? { bytes: wav.length, ms: Date.now() - t, lexicon: lexicon() } : 'not downloaded';
                     console.log('SELFTEST', JSON.stringify(report));
-                    widget.destroy();
+                    widget?.destroy();
                     app.quit();
                     return;
                 }
@@ -1251,7 +1533,7 @@ if (args.includes('--icon')) {
                     return;
                 }
                 const snap = demos[SNAP_MODE] || { mode: SNAP_MODE };
-                win.webContents.send('fyx:open', { mode: snap.mode, demo: snap.demo, shot: snap.shot, auto: false, data: await today(), shortcut: 'Ctrl+Alt+Space' });
+                win.webContents.send('fyx:open', { mode: snap.mode, demo: snap.demo, shot: snap.shot, layout, auto: false, data: await today(), shortcut: 'Ctrl+Alt+Space' });
             });
             return;
         }

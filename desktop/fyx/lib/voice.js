@@ -11,6 +11,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { phonemes } = require('./say');
 
 const MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
 const DTYPE = 'fp32';
@@ -69,11 +70,15 @@ function load(onProgress = () => {}) {
     return loading;
 }
 
-/** A WAV file (24 kHz, 16-bit mono) of the words, in the chosen voice. */
-async function speak(text, voice = 'af_heart') {
+/**
+ * A WAV file (24 kHz, 16-bit mono) of the words, in the chosen voice. Names in the list are said the person's way
+ * (see lib/say.js); everything else exactly as Kokoro reads it.
+ */
+async function speak(text, voice = 'af_heart', lexicon = []) {
     const model = await load();
     const id = VOICES.some((v) => v.id === voice) ? voice : 'af_heart';
-    const audio = await model.generate(String(text).slice(0, 600), { voice: id });
+    const { input_ids: ids } = model.tokenizer(await phonemes(String(text).slice(0, 600), lexicon, id[0]), { truncation: true });
+    const audio = await model.generate_from_ids(ids, { voice: id });
     return Buffer.from(audio.toWav());
 }
 
