@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('fyx', {
     learnName: () => ipcRenderer.invoke('fyx:learnName'),
     openTerms: () => ipcRenderer.invoke('fyx:openTerms'),
     quit: () => ipcRenderer.send('fyx:quit'),
+    onSummon: (fn) => ipcRenderer.on('fyx:summon', (_e, how) => fn(how)),
+    onFade: (fn) => ipcRenderer.on('fyx:fade', (_e, on) => fn(on)),
     onCapture: (fn) => ipcRenderer.on('fyx:capture', (_e, payload) => fn(payload)),
     capture: () => ipcRenderer.invoke('fyx:capture'),
     captured: (rect) => ipcRenderer.send('fyx:captured', rect),

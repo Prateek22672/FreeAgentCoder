@@ -423,14 +423,13 @@ function nowLine(d) {
         : '';
 }
 
-/** The widget's menu: its size and corner, above other windows or not, away for an hour, or closed. */
+/** The widget's menu: its size and corner, away for an hour, or closed. */
 function widgetMenu() {
     const l = state.layout || {};
     const seg = (act, cur, opts) => `<span class="seg">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
     return `<div class="wmenu rise" role="menu">
         <div class="mrow"><span>Size</span>${seg('wsize', l.size, [['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
         <div class="mrow"><span>Place</span>${seg('wcorner', l.corner === 'bottom' ? 'bottom' : 'top', [['top', 'Top'], ['bottom', 'Bottom']])}</div>
-        <button class="mitem" data-act="wontop" role="menuitemcheckbox" aria-checked="${!!l.onTop}">${l.onTop ? ICONS.check : '<i></i>'}Keep above other windows</button>
         <button class="mitem" data-act="whour" role="menuitem">${ICONS.clock}Hide for 1 hour</button>
         <button class="mitem danger" data-act="wclose" role="menuitem">${ICONS.close}Close the widget</button></div>`;
 }
@@ -569,7 +568,7 @@ function widgetBlock(s) {
             ? `<div class="toggle"><span>Place</span>${seg('wcorner', s.corner, [['top', 'Top right'], ['bottom', 'Bottom right']])}</div>
                <div class="toggle"><span>Size</span>${seg('wsize', s.widgetSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
                <div class="toggle"><span>Look</span>${seg('wlook', s.widgetLook, [['glow', 'Glow'], ['card', 'Same as the card']])}</div>
-               <label class="toggle"><span>Keep above other windows</span><input type="checkbox" id="t-wtop" ${s.onTop ? 'checked' : ''}></label>`
+               <small>It lives on your desktop, behind your apps, and stays when you press Win+D. Over an app, Ctrl+Alt+Space brings the popup instead.</small>`
             : ''}</div>`;
 }
 
@@ -577,7 +576,7 @@ function widgetBlock(s) {
 async function saveSwitches() {
     const s = state.settings || {};
     const on = (id, fallback) => document.getElementById(id)?.checked ?? fallback;
-    await window.fyx.saveToggles({ showOnOpen: on('t-open', s.showOnOpen), startAtLogin: on('t-login', s.startAtLogin), wakeWord: s.wakeWord, widget: on('t-widget', s.widget), widgetOnTop: on('t-wtop', s.onTop), talk: on('t-talk', s.talk) });
+    await window.fyx.saveToggles({ showOnOpen: on('t-open', s.showOnOpen), startAtLogin: on('t-login', s.startAtLogin), wakeWord: s.wakeWord, widget: on('t-widget', s.widget), talk: on('t-talk', s.talk) });
     state.data = await window.fyx.today();
     await render();
 }
@@ -1098,10 +1097,6 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'quit':
             return window.fyx.quit();
-        case 'wontop':
-            await window.fyx.widgetAction('ontop');
-            state.wmenu = false;
-            return render();
         case 'wmin':
             state.wmenu = false;
             return window.fyx.widgetAction('min');
@@ -1232,7 +1227,7 @@ content.addEventListener('input', (e) => {
 
 // Settings switches act at once.
 content.addEventListener('change', async (e) => {
-    if (['t-widget', 't-wtop', 't-talk'].includes(e.target.id)) {
+    if (['t-widget', 't-talk'].includes(e.target.id)) {
         void saveSwitches();
     }
     if (e.target.id === 't-name') {
@@ -1265,9 +1260,27 @@ window.fyx.onBlur(() => {
 });
 
 function setLayout(layout) {
-    state.layout = layout || state.layout || { size: 'm', corner: 'top', onTop: true };
+    state.layout = layout || state.layout || { size: 'm', corner: 'top' };
     document.body.dataset.size = state.layout.size;
 }
+
+window.fyx.onSummon(({ listen: hear, focus, greet }) => {
+    mood('awake');
+    state.wmenu = false;
+    if (greet) {
+        state.caption = greet;
+        void render();
+        setTimeout(() => void speak(greet), 600);
+    }
+    if (hear && !live()) {
+        void listen();
+    } else if (focus) {
+        document.getElementById('ask')?.focus();
+    }
+});
+
+// The popup is up in the same corner: the widget fades out of the way until it closes.
+window.fyx.onFade((on) => document.body.classList.toggle('faded', !!on));
 
 window.fyx.onWidgetLayout((layout) => {
     setLayout(layout);

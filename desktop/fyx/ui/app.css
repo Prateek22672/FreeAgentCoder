@@ -605,3 +605,5 @@ body[data-size="mini"] .content { padding: 8px 10px 8px 12px; justify-content: c
 .namerow input { flex: 1; min-width: 0; border: 1px solid var(--edge); background: var(--panel); border-radius: 10px; padding: 6px 10px; outline: 0; user-select: text; color: var(--ink); font-weight: 600; letter-spacing: .02em; }
 .namerow input:focus { border-color: var(--accent); }
 .btn.quit { color: #ff8fa6; }
+body.widget .shell { transition: opacity .2s ease; }
+body.faded .shell { opacity: 0; }

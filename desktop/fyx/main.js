@@ -22,6 +22,7 @@ const { greetLine } = require('./lib/greet');
 const { dueAt, messages, offlinePlan, parsePlan } = require('./lib/brain');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
+const desk = require('./lib/desk');
 const { version: VERSION } = require('./package.json');
 
 const DIR = path.join(os.homedir(), '.freeagentcoder');
@@ -88,7 +89,7 @@ function settings() {
     return {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
         talk: true, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
-        widget: true, widgetSize: 'm', widgetCorner: 'top', widgetOnTop: true, widgetLook: 'glow', widgetMin: false, widgetHiddenUntil: 0,
+        widget: true, widgetSize: 'm', widgetCorner: 'top', widgetLook: 'glow', widgetMin: false, widgetHiddenUntil: 0,
         lastShownAt: 0, ...readJson(FILES.settings, {}),
     };
 }
@@ -108,7 +109,7 @@ function prepare() {
     }
     // 0.6: the widget sits in a corner, above other windows, instead of anywhere it was dragged.
     if (settings().settingsVersion < 3) {
-        saveSettings({ settingsVersion: 3, widgetOnTop: true, widgetBounds: undefined });
+        saveSettings({ settingsVersion: 3, widgetBounds: undefined });
     }
     // 0.6.1: the widget is on unless the person turns it off (it started off, and looked missing).
     if (settings().settingsVersion < 4) {
@@ -366,7 +367,7 @@ function startWake() {
                     tell({ type: word === 'WAKE' ? 'heard' : 'miss', confidence, text: rest.slice(1).join(' ') });
                 } else if (word === 'WAKE' && Date.now() - lastWake > 4000) {
                     lastWake = Date.now();
-                    void show('bar', false, true);
+                    void summon('bar', false, true);
                 }
             }
         }
@@ -799,9 +800,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     place(560);
     const data = await today();
     void learnName(data.name);
-    const greet = auto && mode === 'today' && data.talk
-        ? greetLine({ name: data.name, now, open: data.counts.open, done: data.counts.doneToday, first: data.focus?.text, paused: data.pickUp?.prompt })
-        : undefined;
+    const greet = auto && mode === 'today' ? greeting(data, now) : undefined;
     win.webContents.send('fyx:open', { mode, auto, listen, ...extra, greet, data, shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
     if (!win.isVisible()) {
         win.showInactive();
@@ -811,20 +810,55 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     }
 }
 
+function greeting(data, now = Date.now()) {
+    return data.talk ? greetLine({ name: data.name, now, open: data.counts.open, done: data.counts.doneToday, first: data.focus?.text, paused: data.pickUp?.prompt }) : undefined;
+}
+
+/**
+ * Fyx called (the shortcut, "Hey Fyx", the laptop opening): on the desktop the widget answers, so there are never two
+ * of it on screen; over an app, the popup comes.
+ */
+async function summon(mode, auto = false, listen = false) {
+    if (!onDesktop()) {
+        return show(mode, auto, listen);
+    }
+    const now = Date.now();
+    const s = settings();
+    if (auto && (!s.showOnOpen || now - (s.lastShownAt || 0) < QUIET)) {
+        return undefined;
+    }
+    saveSettings({ lastShownAt: now });
+    if (s.widgetMin) {
+        widgetAction('restore');
+    }
+    const data = await today();
+    void learnName(data.name);
+    // Typing goes to it: it comes in front while the person uses it, and back behind the apps after.
+    if (!auto) {
+        widget.focus();
+    }
+    widget.webContents.send('fyx:summon', { listen, focus: !auto && !listen, greet: auto ? greeting(data, now) : undefined });
+    return undefined;
+}
+
 function hide() {
     if (win && win.isVisible()) {
         win.hide();
     }
 }
 
-// ---- The desktop widget: Fyx in a corner of the screen, above the other windows, sized and put away by the person ----
+// ---- The desktop widget: Fyx on the desktop itself, in a corner, behind the apps, sized and put away by the person ----
 let widget;
+let widgetReady = false;
 let widgetTimer;
+let deskTimer;
+let deskState = '';
+let lastApp = 0;
 let widgetForCard = false;
 const WIDGET_SIZES = { s: { width: 300, height: 262 }, m: { width: 340, height: 462 }, l: { width: 384, height: 636 }, mini: { width: 256, height: 68 } };
 
 function widgetLayout(s = settings()) {
-    return { size: s.widgetMin ? 'mini' : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', corner: s.widgetCorner === 'bottom' ? 'bottom' : 'top', onTop: !!s.widgetOnTop };
+    return { size: s.widgetMin ? 'mini' : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', corner: s.widgetCorner === 'bottom' ? 'bottom' : 'top' };
 }
 
 /** Top right or bottom right of the main screen, clear of the taskbar. */
@@ -834,6 +868,50 @@ function widgetBounds(s = settings()) {
     return { x: area.x + area.width - size.width - 10, y: s.widgetCorner === 'bottom' ? area.y + area.height - size.height - 10 : area.y + 10, ...size };
 }
 
+const widgetUp = () => !!widget && !widget.isDestroyed() && widget.isVisible();
+
+/** Whether the person is looking at the desktop (where the widget is), rather than an app. */
+function onDesktop() {
+    if (!widgetReady || !widgetUp() || settings().widgetHiddenUntil > Date.now()) {
+        return false;
+    }
+    const front = desk.foreground();
+    return !!front && (front.desktop || front.hwnd === desk.handleOf(widget));
+}
+
+
+/**
+ * Keeps the widget on the desktop as the person moves between apps and the desktop: behind the apps while one is in
+ * front, and lifted while the desktop is really in view (Win+D raises the desktop over the apps). A click on the
+ * wallpaper between windows also puts the desktop in front, but leaves it under the apps: then the widget stays put.
+ */
+function followDesktop() {
+    if (!widgetUp() || widgetForCard) {
+        return;
+    }
+    const front = desk.foreground();
+    if (!front) {
+        return;
+    }
+    const own = [widget, win, captureWin].some((w) => w && !w.isDestroyed() && desk.handleOf(w) === front.hwnd);
+    let state = own ? 'self' : 'app';
+    if (!own && front.desktop) {
+        const app = lastApp ? desk.depth(lastApp) : -1;
+        state = app < 0 || desk.depth(front.hwnd) < app ? 'shown' : 'clicked';
+    } else if (!own) {
+        lastApp = front.hwnd;
+    }
+    if (state === deskState) {
+        return;
+    }
+    deskState = state;
+    if (state === 'shown') {
+        desk.toFront(desk.handleOf(widget));
+    } else if (state === 'app' || state === 'clicked') {
+        desk.toBack(desk.handleOf(widget));
+    }
+}
+
 /** Puts the widget where, and as big as, the settings say, and tells its page. */
 function placeWidget() {
     if (!widget || widget.isDestroyed()) {
@@ -841,9 +919,16 @@ function placeWidget() {
     }
     const s = settings();
     widget.setBounds(widgetBounds(s));
-    widget.setAlwaysOnTop(!!s.widgetOnTop, 'floating');
     widget.webContents.send('fyx:widgetLayout', widgetLayout(s));
     tellGeometry(widget);
+}
+
+function showWidget() {
+    widget.showInactive();
+    deskState = '';
+    // Owned by the desktop and behind the apps; followDesktop lifts it while the desktop is in front.
+    desk.pin(desk.handleOf(widget));
+    followDesktop();
 }
 
 function createWidget() {
@@ -857,12 +942,11 @@ function createWidget() {
     }
     if (widget && !widget.isDestroyed()) {
         placeWidget();
-        if (!widgetForCard) {
-            widget.webContents.send('fyx:refresh');
-            widget.showInactive();
-        }
+        widget.webContents.send('fyx:refresh');
+        showWidget();
         return;
     }
+    widgetReady = false;
     widget = new BrowserWindow({
         ...widgetBounds(s),
         show: false,
@@ -873,50 +957,49 @@ function createWidget() {
         minimizable: false,
         maximizable: false,
         skipTaskbar: true,
-        alwaysOnTop: !!s.widgetOnTop,
         hasShadow: false,
         fullscreenable: false,
         backgroundColor: '#00000000',
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
-    if (s.widgetOnTop) {
-        widget.setAlwaysOnTop(true, 'floating');
-    }
     widget.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { widget: '1' } });
     widget.webContents.once('did-finish-load', async () => {
         widget.webContents.send('fyx:open', { mode: 'widget', auto: false, data: await today(), layout: widgetLayout(), shortcut: shortcutOk ? 'Ctrl+Alt+Space' : '' });
-        // The card is open in the same corner: the widget waits for it to close.
-        if (win?.isVisible() && settings().widgetCorner !== 'bottom') {
-            widgetForCard = true;
-        } else {
-            widget.showInactive();
-        }
+        widgetReady = true;
+        showWidget();
         tellGeometry(widget);
+    });
+    // After the person used it, it goes back behind the apps.
+    widget.on('blur', () => {
+        deskState = '';
+        setTimeout(followDesktop, 120);
     });
     widget.on('closed', () => {
         widget = undefined;
+        widgetReady = false;
     });
+    clearInterval(deskTimer);
+    deskTimer = setInterval(followDesktop, 300);
 }
 
 function destroyWidget() {
     clearTimeout(widgetTimer);
+    clearInterval(deskTimer);
     if (widget && !widget.isDestroyed()) {
         widget.close();
     }
     widget = undefined;
+    widgetReady = false;
 }
 
-/** The widget's own buttons: minimise, size, corner, on top, its look, away for an hour, close. */
+/** The widget's own buttons: minimise, size, corner, its look, away for an hour, close. */
 function widgetAction(action, value) {
-    const s = settings();
     if (action === 'min' || action === 'restore') {
         saveSettings({ widgetMin: action === 'min' });
     } else if (action === 'size' && ['s', 'm', 'l'].includes(value)) {
         saveSettings({ widgetSize: value, widgetMin: false });
     } else if (action === 'corner') {
         saveSettings({ widgetCorner: value === 'bottom' ? 'bottom' : 'top' });
-    } else if (action === 'ontop') {
-        saveSettings({ widgetOnTop: !s.widgetOnTop });
     } else if (action === 'look') {
         saveSettings({ widgetLook: value === 'card' ? 'card' : 'glow' });
         refreshSoon();
@@ -939,20 +1022,24 @@ function widgetAction(action, value) {
     return true;
 }
 
-/** The card and a widget in the same corner would overlap: the widget steps aside while the card is up. */
+/**
+ * The popup over an app and the widget beside it would be two of Fyx: the widget fades out (and lets clicks through)
+ * while the popup is up in the same corner. Fading, not hiding, keeps it in its place on the desktop.
+ */
 function makeRoomForCard() {
-    if (widget && !widget.isDestroyed() && widget.isVisible() && settings().widgetCorner !== 'bottom') {
-        widget.hide();
+    if (widgetUp() && settings().widgetCorner !== 'bottom') {
+        widget.webContents.send('fyx:fade', true);
+        widget.setIgnoreMouseEvents(true);
         widgetForCard = true;
     }
 }
 
 function widgetBack() {
-    const s = settings();
-    if (widgetForCard && widget && !widget.isDestroyed() && s.widget && !(s.widgetHiddenUntil > Date.now())) {
-        // Hidden, it missed the changes made on the card.
+    if (widgetForCard && widget && !widget.isDestroyed()) {
+        widget.setIgnoreMouseEvents(false);
+        widget.webContents.send('fyx:fade', false);
+        // While faded it missed the changes made on the card.
         widget.webContents.send('fyx:refresh');
-        widget.showInactive();
     }
     widgetForCard = false;
 }
@@ -1367,7 +1454,7 @@ function wireIpc() {
     });
     ipcMain.handle('fyx:saveToggles', (_e, patch) => {
         const before = settings();
-        const next = saveSettings({ showOnOpen: !!patch.showOnOpen, startAtLogin: !!patch.startAtLogin, wakeWord: !!patch.wakeWord, ...(typeof patch.widget === 'boolean' ? { widget: patch.widget } : {}), ...(typeof patch.widgetOnTop === 'boolean' ? { widgetOnTop: patch.widgetOnTop } : {}), ...(typeof patch.talk === 'boolean' ? { talk: patch.talk } : {}) });
+        const next = saveSettings({ showOnOpen: !!patch.showOnOpen, startAtLogin: !!patch.startAtLogin, wakeWord: !!patch.wakeWord, ...(typeof patch.widget === 'boolean' ? { widget: patch.widget } : {}), ...(typeof patch.talk === 'boolean' ? { talk: patch.talk } : {}) });
         if (next.widget) {
             // Switched on again: back from any hour away, at full size.
             if (!before.widget) {
@@ -1476,7 +1563,7 @@ if (args.includes('--icon')) {
         wireIpc();
         if (SNAPSHOT) {
             win.webContents.once('did-finish-load', async () => {
-                const layout = SNAP_MODE.startsWith('widget') ? { size: { s: 's', l: 'l', mini: 'mini' }[SNAP_MODE.split('-')[1]] || 'm', corner: 'top', onTop: true } : undefined;
+                const layout = SNAP_MODE.startsWith('widget') ? { size: { s: 's', l: 'l', mini: 'mini' }[SNAP_MODE.split('-')[1]] || 'm', corner: 'top' } : undefined;
                 if (layout) {
                     win.setBounds({ x: 0, y: 0, ...WIDGET_SIZES[layout.size] });
                     tellGeometry(win);
@@ -1518,7 +1605,14 @@ if (args.includes('--icon')) {
                         await new Promise((r) => setTimeout(r, 300));
                         const area = screen.getPrimaryDisplay().workArea;
                         report.area = area;
-                        report.top = { ...widget.getBounds(), visible: widget.isVisible(), onTop: widget.isAlwaysOnTop() };
+                        report.top = { ...widget.getBounds(), visible: widget.isVisible() };
+                        const front = desk.foreground();
+                        const me = desk.handleOf(widget);
+                        report.desk = { front: front?.cls, state: deskState, depth: { app: desk.depth(front?.hwnd), widget: desk.depth(me), desktop: desk.depth(desk.desktopWindow()) } };
+                        desk.toFront(me);
+                        report.desk.lifted = desk.depth(me);
+                        desk.toBack(me);
+                        report.desk.back = desk.depth(me);
                         widgetAction('corner', 'bottom');
                         report.bottom = widget.getBounds();
                         widgetAction('min');
@@ -1558,7 +1652,7 @@ if (args.includes('--icon')) {
             return;
         }
         prepare();
-        shortcutOk = globalShortcut.register(SHORTCUT, () => (win.isVisible() && win.isFocused() ? hide() : show('bar')));
+        shortcutOk = globalShortcut.register(SHORTCUT, () => (win.isVisible() && win.isFocused() ? hide() : summon('bar')));
         showShortcutOk = globalShortcut.register(SHOW_SHORTCUT, () => void startCapture());
         sweepShots();
         buildTray();
@@ -1570,11 +1664,11 @@ if (args.includes('--icon')) {
         });
         powerMonitor.on('unlock-screen', () => {
             if (!lockedAt || Date.now() - lockedAt >= AWAY) {
-                void show('today', true);
+                void summon('today', true);
             }
             lockedAt = 0;
         });
-        powerMonitor.on('resume', () => void show('today', true));
+        powerMonitor.on('resume', () => void summon('today', true));
         if (settings().wakeWord) {
             startWake();
         }
@@ -1586,7 +1680,8 @@ if (args.includes('--icon')) {
         setInterval(checkReminders, 20000);
         checkReminders();
         // Started at sign-in it counts as opening the laptop; started by hand it shows at once.
-        win.webContents.once('did-finish-load', () => void show('today', args.includes('--login')));
+        // Started at sign-in it counts as opening the laptop (the widget greets, if it is up by then).
+        win.webContents.once('did-finish-load', () => setTimeout(() => void summon('today', args.includes('--login')), 1500));
         // For a quick check that it starts cleanly: --exit-after 8000.
         if (args.includes('--exit-after')) {
             setTimeout(() => app.quit(), Number(args[args.indexOf('--exit-after') + 1]) || 5000);
