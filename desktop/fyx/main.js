@@ -557,9 +557,14 @@ async function smartPlan(text, ctx) {
     return undefined;
 }
 
+/** The last few exchanges, kept in memory only, so a follow-up ("yes, do that") is understood. */
+const turns = [];
+
 function context(opts = {}) {
     const target = opts.target === 'vscode' ? 'vscode' : 'desktop';
-    return { now: Date.now(), projects: projectsList(), todos: todos().filter((t) => !t.done), spoken: !!opts.spoken, fallback: opts.fallback === 'todo' ? 'todo' : 'vscode', target };
+    // Ten minutes of quiet starts a new conversation.
+    const recent = turns.filter((t) => Date.now() - t.at < 10 * 60 * 1000).slice(-3);
+    return { now: Date.now(), projects: projectsList(), todos: todos().filter((t) => !t.done), spoken: !!opts.spoken, fallback: opts.fallback === 'todo' ? 'todo' : 'vscode', target, history: recent };
 }
 
 /** Reminders that are due: a notification, and the card with the reminder on it. */
@@ -1322,7 +1327,7 @@ function wireIpc() {
                     // Once it falls back it keeps the laptop's voice, so one answer never changes voice halfway.
                     use = by === 'kokoro' ? '' : use;
                     if (id === speechId && !e.sender.isDestroyed()) {
-                        e.sender.send('fyx:speech', { id, wav, last: i === parts.length - 1, fell: online && by === 'kokoro' && i === 0 ? why : undefined });
+                        e.sender.send('fyx:speech', { id, wav, text: parts[i], last: i === parts.length - 1, fell: online && by === 'kokoro' && i === 0 ? why : undefined });
                     }
                 } catch {
                     if (!e.sender.isDestroyed()) {
@@ -1388,6 +1393,8 @@ function wireIpc() {
         const smart = await smartPlan(line, ctx);
         const plan = smart || offlinePlan(line, ctx);
         const done = await execute(plan, ctx.target);
+        turns.push({ said: line, reply: plan.reply || done.results.map((r) => r.text).join('; '), at: Date.now() });
+        turns.splice(0, Math.max(0, turns.length - 6));
         return { reply: plan.reply, results: done.results, refresh: done.refresh, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external), smart: !!smart };
     });
     ipcMain.handle('fyx:wakeTest', (_e, on) => {
@@ -1679,6 +1686,10 @@ if (args.includes('--icon')) {
         }
         setInterval(checkReminders, 20000);
         checkReminders();
+        // The laptop voice is loaded and run once in the background, so the first answer doesn't wait seconds for it.
+        if (settings().talk && voice.downloaded()) {
+            setTimeout(() => void voice.speak('Hi.', settings().voice, lexicon()).catch(() => {}), 5000);
+        }
         // Started at sign-in it counts as opening the laptop; started by hand it shows at once.
         // Started at sign-in it counts as opening the laptop (the widget greets, if it is up by then).
         win.webContents.once('did-finish-load', () => setTimeout(() => void summon('today', args.includes('--login')), 1500));

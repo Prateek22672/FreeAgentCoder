@@ -94,30 +94,78 @@ function mood(m) {
 }
 const setLevel = (v) => document.body.style.setProperty('--lvl', Math.max(0, Math.min(1, v)).toFixed(3));
 
-// ---- Speaking: sentences arrive one by one and play back to back; the orb moves with the voice ----
+// ---- Speaking: sentences arrive one by one and play back to back; the words appear as they are said ----
 let audio;
 let analyser;
 let speakId = -1;
 let queue = [];
 let lastArrived = true;
 let playing = null;
+let revealTimer;
+let silentTimer;
+
+/**
+ * What Fyx is saying, shown in step with the voice: each sentence's words appear over the time it takes to say them,
+ * so the text never runs seconds ahead of the sound. state.live is the whole text, state.liveShown what is out so far.
+ */
+function setLive(text) {
+    state.liveShown = text;
+    content.querySelectorAll('[data-live]').forEach((el) => (el.textContent = text));
+}
+
+function reveal(text, seconds) {
+    clearInterval(revealTimer);
+    const before = state.liveDone ? `${state.liveDone} ` : '';
+    const words = String(text).split(/\s+/).filter(Boolean);
+    let i = 0;
+    const tick = () => {
+        i++;
+        setLive(before + words.slice(0, i).join(' '));
+        if (i >= words.length) {
+            clearInterval(revealTimer);
+        }
+    };
+    tick();
+    revealTimer = setInterval(tick, Math.max(55, (seconds * 1000 * 0.9) / Math.max(1, words.length)));
+    state.liveDone = before + text;
+}
+
+/** Speaking is over (or never started): the whole text stays up, as the caption. */
+function finishLive() {
+    clearInterval(revealTimer);
+    clearTimeout(silentTimer);
+    if (state.live) {
+        state.caption = state.live;
+        state.live = null;
+        state.liveDone = '';
+        void render();
+    }
+}
 
 async function speak(text) {
     if (!text || !state.data?.talk) {
-        return;
+        return false;
     }
-    stopSpeaking();
+    stopSpeaking(true);
+    state.live = text;
+    state.liveDone = '';
+    state.liveShown = '';
     const res = await window.fyx.speak(text);
     if (!res.ok) {
-        return;
+        finishLive();
+        return false;
     }
     speakId = res.id;
     lastArrived = false;
-    state.caption = text;
     mood('thinking');
+    // No sound after a while: the words are shown anyway.
+    silentTimer = setTimeout(() => !playing && !state.liveShown && finishLive(), 7000);
+    void render();
+    return true;
 }
 
-function stopSpeaking() {
+/** Stops the voice; the words said so far become the whole text again, unless new words replace them (quiet). */
+function stopSpeaking(quiet = false) {
     window.fyx.stopSpeech();
     speakId = -1;
     queue = [];
@@ -128,6 +176,12 @@ function stopSpeaking() {
         // Already ended.
     }
     playing = null;
+    if (quiet) {
+        clearInterval(revealTimer);
+        clearTimeout(silentTimer);
+    } else {
+        finishLive();
+    }
     if (document.body.dataset.mood === 'speaking') {
         mood('');
     }
@@ -140,7 +194,7 @@ const FELL = {
     'no-key': 'The online voice has no key. Speaking with the laptop voice.',
 };
 
-window.fyx.onSpeech(({ id, wav, last, fell }) => {
+window.fyx.onSpeech(({ id, wav, text, last, fell }) => {
     if (id !== speakId) {
         return;
     }
@@ -148,11 +202,23 @@ window.fyx.onSpeech(({ id, wav, last, fell }) => {
         state.toast = { text: FELL[fell], warn: true };
     }
     if (wav) {
-        queue.push(wav);
+        queue.push({ wav, text });
     }
     lastArrived = !!last;
     void playNext();
 });
+
+/** Done speaking: if Fyx asked something, it listens for the answer, the way a person would wait for one. */
+function spokeAll() {
+    if (document.body.dataset.mood === 'speaking') {
+        mood('');
+    }
+    finishLive();
+    if (state.followUp) {
+        state.followUp = false;
+        setTimeout(() => !live() && listen({ followUp: true }), 250);
+    }
+}
 
 async function playNext() {
     if (playing) {
@@ -160,8 +226,8 @@ async function playNext() {
     }
     const next = queue.shift();
     if (!next) {
-        if (lastArrived && document.body.dataset.mood === 'speaking') {
-            mood('');
+        if (lastArrived) {
+            spokeAll();
         }
         return;
     }
@@ -171,13 +237,17 @@ async function playNext() {
         analyser.fftSize = 512;
         analyser.connect(audio.destination);
     }
-    const bytes = new Uint8Array(next);
+    const bytes = new Uint8Array(next.wav);
     const buffer = await audio.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     const source = audio.createBufferSource();
     source.buffer = buffer;
     source.connect(analyser);
     playing = source;
     mood('speaking');
+    clearTimeout(silentTimer);
+    if (next.text) {
+        reveal(next.text, buffer.duration);
+    }
     source.onended = () => {
         playing = null;
         void playNext();
@@ -365,7 +435,7 @@ function voiceStrip() {
         return '';
     }
     if (v.step === 'listening') {
-        return `<div class="voice live" role="status"><span class="pulse"></span><span class="vtext">Listening… <span class="vhint">${v.heard ? 'stops when you pause' : 'say what you need'}</span></span>
+        return `<div class="voice live" role="status"><span class="pulse"></span><span class="vtext">${v.followUp ? 'Go ahead…' : 'Listening…'} <span class="vhint">${v.heard ? 'stops when you pause' : v.followUp ? 'I’m listening, or just type' : 'say what you need'}</span></span>
             <span class="meter" aria-hidden="true">${'<i></i>'.repeat(5)}</span><span class="vtime" id="vtime">0:00</span></div>`;
     }
     return `<div class="voice" role="status"><span class="spin"></span><span class="vtext">${esc(v.text)}</span></div>`;
@@ -377,7 +447,9 @@ function answerBlock() {
         return '';
     }
     const said = a.said ? `<div class="said">You said “${esc(a.said)}”</div>` : '';
-    const reply = a.reply ? `<p class="reply">${esc(a.reply)}</p>` : '';
+    // The widget says it under the sphere instead; spoken, it appears in step with the voice.
+    const speaking = a.reply && state.live === a.reply;
+    const reply = a.reply && !IS_WIDGET ? `<p class="reply" ${speaking ? 'data-live' : ''}>${esc(speaking ? state.liveShown || '…' : a.reply)}</p>` : '';
     const did = a.results?.length
         ? `<ul class="did">${a.results
               .map((r, i) => `<li class="${r.ok ? 'ok' : 'no'}"><span class="tick">${r.ok ? ICONS.check : ICONS.alert}</span><span>${esc(r.text)}${r.suggest ? ` <button class="mini send" data-act="suggest" data-i="${i}">Send to VS Code</button>` : ''}</span></li>`)
@@ -451,14 +523,19 @@ function widgetView(d) {
     }
     const next = size === 'l' ? d.todos.filter((t) => !t.done && (!d.focus || t.id !== d.focus.id)).slice(0, 5) : [];
     const on = live();
-    const stage = voiceStrip() || (state.caption ? `<p class="wcap caption">${esc(state.caption)}</p>` : `<p class="wcap">${d.wake ? 'Tap me or say “Hey Fyx”' : 'Tap me to talk'}${state.shortcut ? ` · ${esc(state.shortcut)}` : ''}</p>`);
+    const stage = voiceStrip()
+        || (state.live ? `<p class="wcap caption" data-live>${esc(state.liveShown || '…')}</p>`
+            : state.caption ? `<p class="wcap caption">${esc(state.caption)}</p>`
+                : `<p class="wcap">${d.wake ? 'Tap me or say “Hey Fyx”' : 'Tap me to talk'}${state.shortcut ? ` · ${esc(state.shortcut)}` : ''}</p>`);
+    // In the widget an answer block is only for what was done; a plain reply is the caption.
+    const did = state.answer && (state.answer.results?.length || state.answer.smart === false);
     return `<div class="whead"><span class="avatar" aria-hidden="true">${esc((d.name || 'Y').charAt(0).toUpperCase())}</span>
           <div class="whi"><small>${esc(greetingWord())}</small><b>${esc(d.name || 'there')}</b></div><span class="spacer"></span>
           <button class="round" data-act="wsettings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
           <button class="round" data-act="wmin" title="Minimise" aria-label="Minimise">${ICONS.minus}</button>
           <button class="round ${state.wmenu ? 'on' : ''}" data-act="wmenu" title="More" aria-label="More" aria-expanded="${!!state.wmenu}">${ICONS.dots}</button></div>
         <div class="wstage">${sphere()}${stage}</div>
-        ${state.answer ? `<div class="wanswer">${answerBlock()}<button class="mini" data-act="clearanswer">OK</button></div>` : size === 's' ? nowLine(d) : tiles(d)}
+        ${did ? `<div class="wanswer">${answerBlock()}<button class="mini" data-act="clearanswer">OK</button></div>` : size === 's' ? nowLine(d) : tiles(d)}
         ${next.length ? `<div class="label">Up next</div><div class="list wlist">${next.map(taskRow).join('')}</div>` : ''}
         <div class="wbar"><div class="ask"><input id="ask" type="text" placeholder="Ask, or add a to-do…" autocomplete="off" spellcheck="false" aria-label="Ask Fyx or add a to-do">
           <button class="lens" data-act="capture" title="Show it: pick part of your screen (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
@@ -473,7 +550,7 @@ function todayView(d) {
     const line = total ? (d.counts.open ? `${done} of ${total} done today` : `All ${total} done today. Nice work.`) : d.summary;
     return `${header()}
         <div class="hero"><div class="hero-text"><div class="eyebrow"><span class="live-dot"></span><span id="clock">${esc(clockText(d))}</span></div>
-          <h1 class="hello">${esc(d.greeting)}</h1><p class="summary ${state.caption ? 'caption' : ''}">${esc(state.caption || line)}</p></div>${total ? ring(done, total) : ''}</div>
+          <h1 class="hello">${esc(d.greeting)}</h1>${state.live ? `<p class="summary caption" data-live>${esc(state.liveShown || '…')}</p>` : `<p class="summary ${state.caption ? 'caption' : ''}">${esc(state.caption || line)}</p>`}</div>${total ? ring(done, total) : ''}</div>
         ${reconnectNote(d)}${nowCard(d)}
         ${rest.length ? `<div class="label">Today ${d.counts.open > (d.focus ? 1 : 0) ? `<span class="count">${d.counts.open - (d.focus ? 1 : 0)} more</span>` : ''}</div><div class="list">${rest.map(taskRow).join('')}</div>` : ''}
         ${codingBlock(d)}
@@ -711,13 +788,23 @@ async function ask(text, spoken) {
     const out = await window.fyx.ask(text, { spoken, fallback: state.mode === 'today' || IS_WIDGET ? 'todo' : 'vscode', target: 'desktop' });
     state.voice = null;
     state.answer = { said: spoken ? text : '', reply: out.reply, results: out.results, smart: out.smart };
+    // A question back ("How can I help?") is answered by voice without touching anything, as with a person.
+    state.followUp = !!state.data?.voice && /\?["'”)\]]*\s*$/.test(out.reply || '') && (spoken || !!state.data?.talk);
+    if (out.reply && state.data?.talk) {
+        state.live = out.reply;
+        state.liveShown = '';
+        state.liveDone = '';
+    }
     if (out.refresh) {
         state.data = await window.fyx.today();
     }
     mood('');
     await render();
-    // Said out loud when the person lets Fyx talk.
-    void speak(out.reply);
+    // Said out loud when the person lets Fyx talk; without the voice, a question back opens the microphone at once.
+    if (!(await speak(out.reply)) && state.followUp) {
+        state.followUp = false;
+        setTimeout(() => !live() && listen({ followUp: true }), 400);
+    }
     // In the widget the answer makes way for the tiles again after a while.
     if (IS_WIDGET) {
         const shown = state.answer;
@@ -735,6 +822,8 @@ async function submit(ctrl) {
     if (!text) {
         return;
     }
+    // Sent: the box is ready for the next thing.
+    input.value = '';
     if (ctrl) {
         const sent = await window.fyx.toVsCode(text);
         state.answer = { results: [{ ok: sent.ok, text: sent.ok ? 'Sent to FreeAgentCoder in VS Code' : sent.text }] };
@@ -806,11 +895,14 @@ function followVoice(stream, stop) {
     tick();
 }
 
-async function listen() {
+let quietEnd = false;
+
+async function listen(opts = {}) {
     if (live()) {
         recorder.stop();
         return;
     }
+    quietEnd = false;
     if (!state.data?.voice) {
         document.getElementById('ask')?.focus();
         return say('Voice needs a free Groq key: add one in Settings. Or press Win+H to dictate now.', true);
@@ -827,9 +919,13 @@ async function listen() {
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        if (!spoke) {
+        if (!spoke || quietEnd) {
             state.voice = null;
-            state.answer = { results: [{ ok: false, text: "Stopped listening: I didn't hear anything. Click the microphone and try again." }] };
+            mood('');
+            // Waiting for an answer that did not come is not a failure: it just stops listening.
+            if (!opts.followUp && !quietEnd) {
+                state.answer = { results: [{ ok: false, text: "Stopped listening: I didn't hear anything. Click the microphone and try again." }] };
+            }
             return render();
         }
         mood('thinking');
@@ -853,8 +949,10 @@ async function listen() {
     recorder.start();
     stopSpeaking();
     mood('listening');
-    state.voice = { step: 'listening', heard: false };
-    state.answer = null;
+    state.voice = { step: 'listening', heard: false, followUp: !!opts.followUp };
+    if (!opts.followUp) {
+        state.answer = null;
+    }
     state.toast = null;
     await render();
     followVoice(stream, (heard) => {
@@ -1219,6 +1317,10 @@ content.addEventListener('input', (e) => {
     if (e.target.id !== 'ask') {
         return;
     }
+    if (live() && state.voice?.followUp) {
+        quietEnd = true;
+        recorder.stop();
+    }
     const box = e.target.closest('.ask');
     box?.classList.add('typing');
     clearTimeout(typingTimer);
@@ -1268,8 +1370,6 @@ window.fyx.onSummon(({ listen: hear, focus, greet }) => {
     mood('awake');
     state.wmenu = false;
     if (greet) {
-        state.caption = greet;
-        void render();
         setTimeout(() => void speak(greet), 600);
     }
     if (hear && !live()) {
@@ -1289,7 +1389,8 @@ window.fyx.onWidgetLayout((layout) => {
 });
 
 window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout }) => {
-    state.caption = greet || null;
+    // A greeting is shown as it is said, not before.
+    state.caption = null;
     // demo: a state to draw for a snapshot (an answer, the voice strip, the voice check).
     state = { ...state, mode, auto, data, shortcut, toast: note ? { text: note, warn: true } : null, answer: null, barToday: false, wmenu: false, ...(demo || {}) };
     if (IS_WIDGET) {

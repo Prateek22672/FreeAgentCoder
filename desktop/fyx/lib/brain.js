@@ -56,6 +56,7 @@ function messages(text, ctx) {
         `Projects: ${ctx.projects.length ? ctx.projects.map((p) => p.name).join(', ') : 'none yet'}`,
         `Open to-dos: ${ctx.todos.length ? ctx.todos.slice(0, 12).map((t) => `"${t.text}"`).join(', ') : 'none'}`,
         `Send coding work to: ${ctx.target === 'vscode' ? 'VS Code' : 'Desktop'}`,
+        ...(ctx.history?.length ? ['Just before (the person, then you):', ...ctx.history.map((t) => `- ${JSON.stringify(t.said)} -> ${JSON.stringify(t.reply)}`)] : []),
         `The person ${ctx.spoken ? 'said' : 'typed'}: ${JSON.stringify(text)}`,
     ];
     return [
