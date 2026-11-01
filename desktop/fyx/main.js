@@ -166,6 +166,16 @@ function noteUsage(counts = {}) {
     }
 }
 
+const ALIVE = path.join(DIR, 'fyx-alive');
+
+function alive() {
+    try {
+        fs.writeFileSync(ALIVE, String(Date.now()));
+    } catch {
+        // The folder was removed while Fyx runs: made again at the next start.
+    }
+}
+
 /** The folder the extension writes to, and the secret only this app and the extension read. */
 function prepare() {
     fs.mkdirSync(DIR, { recursive: true });
@@ -1984,6 +1994,9 @@ if (args.includes('--icon')) {
         checkReminders();
         noteUsage();
         setInterval(() => noteUsage(), 60 * 60 * 1000);
+        // Alive: FreeAgentCoder's Fyx card says "running" only while this is fresh (written every 30 s, removed on quit).
+        alive();
+        setInterval(alive, 30_000);
         setInterval(() => void followAgent(), 2000);
         // The laptop voice is loaded and run once in the background, so the first answer doesn't wait seconds for it.
         if (settings().talk && voice.downloaded()) {
@@ -1997,6 +2010,14 @@ if (args.includes('--icon')) {
             setTimeout(() => app.quit(), Number(args[args.indexOf('--exit-after') + 1]) || 5000);
         }
     });
-    app.on('will-quit', () => (globalShortcut.unregisterAll(), stopWake()));
+    app.on('will-quit', () => {
+        globalShortcut.unregisterAll();
+        stopWake();
+        try {
+            fs.unlinkSync(ALIVE);
+        } catch {
+            // Already gone.
+        }
+    });
     app.on('window-all-closed', (e) => e.preventDefault());
 }

@@ -479,6 +479,9 @@ export class Controller implements vscode.Disposable {
                 await getFyx(this.context);
                 this.sink?.post({ type: 'fyx', ...fyxState() });
                 return;
+            case 'fyxState':
+                this.sink?.post({ type: 'fyx', ...fyxState() });
+                return;
             case 'send':
                 return this.send(String(message.text ?? ''), sanitizeAttachments(message.attachments), message.correction === true);
             case 'continue':

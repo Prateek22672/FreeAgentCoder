@@ -20,7 +20,13 @@ const DOES: { icon: IconName; title: string; text: string }[] = [
 let state: FyxState | undefined;
 let open: HTMLElement | undefined;
 const headerButton = h('button', { class: 'icon-btn fyx-btn', hidden: true, attrs: { type: 'button', title: 'Fyx: FreeAgentCoder on your desktop', 'aria-label': 'Fyx: FreeAgentCoder on your desktop' } }, icon('desktop'));
-headerButton.addEventListener('click', () => openFyx());
+headerButton.addEventListener('click', () => {
+    openFyx();
+    // What the card says is checked again now: Fyx may have been started or quit since the panel opened.
+    send({ type: 'fyxState' });
+});
+// Back in view: Fyx may have been installed, started or quit meanwhile.
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && send({ type: 'fyxState' }));
 
 /** The header's Fyx button: hidden until Fyx can be had or is already here. */
 export function fyxButton(): HTMLButtonElement {
@@ -66,7 +72,7 @@ export function openFyx(): void {
               'div',
               { class: `fyx-status ${s.running ? 'on' : ''}` },
               h('span', { class: 'fyx-dot', attrs: { 'aria-hidden': 'true' } }),
-              h('span', { text: s.running ? 'Fyx is on your desktop and running.' : 'Fyx is on this computer, but not running right now: open it from the Start menu.' }),
+              h('span', { text: s.running ? 'Fyx is on your desktop and running.' : 'Fyx is on this computer, but not running now. Start it from the Start menu.' }),
           )
         : null;
     const action = s.installed

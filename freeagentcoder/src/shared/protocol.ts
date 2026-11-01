@@ -589,6 +589,8 @@ export type FromWebview =
     | { type: 'mcpRemove'; name: string }
     /** "Get Fyx for Windows" in the Fyx card. */
     | { type: 'getFyx' }
+    /** The Fyx card opened, or the panel came back into view: is Fyx here, and running, now? */
+    | { type: 'fyxState' }
     /** A server added by hand: a command, an address (with an optional token) or a README's JSON. */
     | { type: 'mcpAdd'; name: string; input: string; token?: string }
     | { type: 'openServer'; url: string }

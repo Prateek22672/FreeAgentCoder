@@ -61,13 +61,19 @@ export function fyxState(dir = COMPANION_DIR, now = Date.now()): { out: boolean;
     } catch {
         usage = undefined;
     }
-    // Fyx writes its file every hour while it runs.
-    const seen = Number(usage?.seen);
+    // Fyx writes a heartbeat every 30 seconds while it runs and removes it when it quits.
+    let beat = NaN;
+    try {
+        beat = Number(fs.readFileSync(path.join(dir, 'fyx-alive'), 'utf8'));
+    } catch {
+        beat = NaN;
+    }
+    const running = Number.isFinite(beat) && now - beat < 90_000;
     const key = (value: unknown, fallback: string) => (typeof value === 'string' && /^[\w+ ]{3,40}$/.test(value) ? value : fallback);
     return {
         out: !!FYX_STORE_URL,
-        installed: !!usage,
-        running: Number.isFinite(seen) && now - seen < 2 * 60 * 60 * 1000,
+        installed: !!usage || running,
+        running,
         keys: { bar: key(usage?.keys?.bar, 'Ctrl+Alt+Space'), show: key(usage?.keys?.show, 'Ctrl+Alt+S') },
     };
 }

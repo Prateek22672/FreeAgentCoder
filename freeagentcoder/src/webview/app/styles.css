@@ -1339,3 +1339,18 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .fyx-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 12px 0 4px; font-size: 12px; }
 .fyx-kbd { padding: 2px 7px; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); background: color-mix(in srgb, var(--fg) 6%, transparent); font: 600 11px/1.4 var(--vscode-editor-font-family, monospace); margin-right: 6px; }
 .fyx-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+/* A narrow panel: buttons keep their size and stay in sight; the words beside them give way instead. */
+.icon-btn, .send-btn, .running-pill, .header-actions { flex: none; }
+.pill { flex: 0 1 auto; min-width: 30px; }
+.pill .icon, .pill .caret { flex: none; }
+@media (max-width: 340px) {
+    .app-header { padding: 6px 4px 6px 6px; }
+    .header-actions { gap: 0; }
+    .chat-name { margin-right: 2px; padding: 2px 4px; }
+    .running-pill { padding: 2px 6px; margin-right: 2px; }
+    .running-pill > span:not(.running-dot) { display: none; }
+    .pill { max-width: none; padding: 0 4px; }
+    .pill > span { display: none; }
+    .composer-bar { gap: 2px; padding: 4px 4px 6px; }
+}
