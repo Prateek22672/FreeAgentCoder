@@ -2622,6 +2622,7 @@ async function realTap() {
             await wait(30);
         }
         await wait(250);
+        report.state = { bounds: floater.getBounds(), cursor: screen.getCursorScreenPoint(), wanted: middle, visible: floater.isVisible(), open: floatOpen, dragging: floatDragging, over: floatOver };
         report.hovered = await floater.webContents.executeJavaScript("document.body.classList.contains('over')");
         report.atButton = ours(middle);
         if (report.atButton !== 'button' && report.atButton !== 'blocker') {
