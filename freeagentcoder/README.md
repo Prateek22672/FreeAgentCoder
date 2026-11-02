@@ -162,6 +162,7 @@ Describe the change there and click **Work on this in VS Code**. FreeAgentCoder 
 
 ## Smart routing across all your keys
 
+- **It presses every button before it says done.** The agentic test opens what it built in a real browser and presses every button and link, then says which did nothing, crashed or are covered. No tokens, and it never presses delete, pay, send or log out.
 - **Auto mode grades every task quick, standard or hard.** Quick questions, explanations and small edits go to fast models (Gemini Flash-Lite, then Groq); building, debugging and multi-file work to the strongest (Gemini, NVIDIA). **Hard tasks** (sign-in, payments, a database, a migration, a full app, a specification) start on the strongest models with deeper thinking from the first step. Choosing costs no extra request.
 - **Several keys per provider.** Give each key a name, such as "Personal" or "College". When one is rate-limited, the next one continues the same task, starting with the key you've used least today.
 - **Fast failover.** A failing model hands over immediately and cools down for a while. A model that is overloaded at its provider (it sends nothing for minutes) is skipped within a minute and set aside for every key, so a busy Gemini model never stalls your task. Invalid keys are detected and flagged.

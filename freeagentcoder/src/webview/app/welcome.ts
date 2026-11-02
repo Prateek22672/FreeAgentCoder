@@ -14,6 +14,7 @@ import { icon } from './icons';
 type Welcome = Extract<ToWebview, { type: 'welcome' }>;
 
 const NEWS = [
+    'It presses every button in what it builds before it says done',
     'Hard tasks get the strongest models and deeper thinking from the first step',
     'Quick steps on Gemini Flash-Lite: far more requests a day on free keys',
     'No request spent just ticking the plan',

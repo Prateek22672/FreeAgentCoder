@@ -74,8 +74,8 @@ describe('the rating card', () => {
 });
 
 describe('what is new in 0.6.8', () => {
-    it('says hard tasks get the strongest models', () => {
-        expect(installedCard({ version: '0.6.8', at: 1_000 }, '0.6.8', undefined, 2_000)?.text).toMatch(/^Hard tasks/);
+    it('leads with the agentic test, then hard tasks', () => {
+        expect(installedCard({ version: '0.6.8', at: 1_000 }, '0.6.8', undefined, 2_000)?.text).toMatch(/^It presses every button/);
     });
 });
 
