@@ -2,7 +2,7 @@
 
 /**
  * How Fyx says words: the text Kokoro reads, turned into sounds (phonemes) by eSpeak, with the names it gets wrong
- * said the person's way. eSpeak reads "Prateek" as PRAT-eek (pɹˈæɾiːk); said "pruh-TEEK" it becomes pɹətˈiːk, which
+ * said the person's way. eSpeak reads "Joaquin" as dʒˈoʊkwɪn; said "wah-KEEN" it becomes wɑːkˈiːn, which
  * is how the name sounds. The text clean-up and the sound fixes after eSpeak are kokoro-js's own (Apache-2.0,
  * src/phonemize.js), so everything not in the list is read exactly as before.
  */
@@ -143,7 +143,7 @@ async function phonemes(text, lexicon = [], lang = 'a') {
 const VOWEL = /[aeiouæɑɒɔəɛɜɪʊʌɐᵻɚɝ]/;
 
 /**
- * A name spelled the way it sounds ("pruh-TEEK": syllables split by hyphens, the loud one in capitals) as phonemes.
+ * A name spelled the way it sounds ("wah-KEEN": syllables split by hyphens, the loud one in capitals) as phonemes.
  * Each syllable is read on its own, the capital one stressed and the quiet ones relaxed, as a person says them.
  */
 async function sounds(respelling, lang = 'a') {

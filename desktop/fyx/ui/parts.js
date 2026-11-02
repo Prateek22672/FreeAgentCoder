@@ -19,6 +19,64 @@ const durText = (s) => {
 const AGENT_STATE = { working: 'Working', waiting: 'Needs your OK', done: 'Done', paused: 'Paused', stopped: 'Stopped', failed: 'Ran into a problem' };
 const estimatePct = (s) => Math.min(96, ((Date.now() - s.startedAt) / (s.estimate.high * 60_000)) * 100);
 
+/** A surface and one accent. The plain ones first (light, then dark); Glass shows the wallpaper; the gradients last. */
+const LOOKS = [
+    { id: 'snow', label: 'Snow', dark: false, tile: '#ffffff', accent: '#2563eb' },
+    { id: 'linen', label: 'Linen', dark: false, tile: '#fbf8f3', accent: '#c2572f' },
+    { id: 'lilac', label: 'Lilac', dark: false, tile: '#ffffff', accent: '#6d5ef6' },
+    { id: 'graphite', label: 'Graphite', dark: true, tile: '#1e1e21', accent: '#e58b68' },
+    { id: 'midnight', label: 'Midnight', dark: true, tile: '#161d30', accent: '#4cc2ff' },
+    { id: 'forest', label: 'Forest', dark: true, tile: '#15221d', accent: '#4ade95' },
+    { id: 'glass', label: 'Glass', dark: false, tile: '#f4f5f8', accent: '#0a6cff' },
+    { id: 'aurora', label: 'Aurora', dark: true, tile: '#221c3a', accent: '#a78bfa' },
+    { id: 'blush', label: 'Blush', dark: false, tile: '#fbf3f6', accent: '#d9467f' },
+];
+const ACCENTS = [['#2563eb', 'Blue'], ['#7c5cf6', 'Violet'], ['#ec4899', 'Pink'], ['#d97757', 'Terracotta'], ['#f59e0b', 'Amber'], ['#16a34a', 'Green'], ['#0d9488', 'Teal']];
+
+const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const hexOf = (rgb) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+function luminance(hex) {
+    const [r, g, b] = rgbOf(hex).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(a, b) {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Text on the accent: white or near-black, whichever reads better. */
+const textOn = (hex) => (contrast(hex, '#ffffff') >= contrast(hex, '#111214') ? '#ffffff' : '#111214');
+
+/**
+ * The colour itself, moved only as far as it has to be: enough towards white or black to be seen on this look's tiles,
+ * and then enough for the words on a button of that colour to read. Any colour works.
+ */
+function readableAccent(hex, look) {
+    const moved = (from, to, t) => hexOf(rgbOf(from).map((v, i) => v + (to[i] - v) * t));
+    let out = hex;
+    for (let t = 0.1; contrast(out, look.tile) < 3 && t <= 1; t += 0.1) {
+        out = moved(hex, look.dark ? [255, 255, 255] : [0, 0, 0], t);
+    }
+    for (let i = 0; contrast(out, textOn(out)) < 4.5 && i < 12; i++) {
+        out = moved(out, textOn(out) === '#ffffff' ? [0, 0, 0] : [255, 255, 255], 0.05);
+    }
+    return out;
+}
+
+/** The look on this page: the tokens are in app.css, the accent is set here. */
+function applyLook(id, accent) {
+    const look = LOOKS.find((l) => l.id === id) || LOOKS.find((l) => l.id === 'graphite');
+    const root = document.documentElement;
+    root.dataset.theme = look.id;
+    const a = readableAccent(/^#[0-9a-f]{6}$/i.test(accent || '') ? accent : look.accent, look);
+    root.style.setProperty('--a', a);
+    root.style.setProperty('--a-ink', textOn(a));
+    return look;
+}
+
 const ICONS = {
     gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',

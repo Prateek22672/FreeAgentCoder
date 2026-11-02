@@ -1,12 +1,12 @@
 'use strict';
 
 /**
- * The widget's place on Windows: on the desktop, behind every app, the way Rainmeter's "On desktop" skins sit. Its
- * owner becomes the desktop window (the one holding the icons), so it stays just above the wallpaper, and Windows
- * itself brings it along when the desktop is shown (Win+D). A click must not raise it over an app, so it refuses to
- * change its place in the stack unless Windows is showing the desktop. Nothing here polls or guesses: it was once lifted
- * to "always on top" on a guess, and a wrong guess left it floating over the apps. Electron has no such window level,
- * so these few Windows calls go through koffi.
+ * The widget's place on Windows: on the desktop, behind every app, the way Rainmeter's "On desktop" skins sit. Its owner
+ * becomes the desktop window (the one holding the icons), and from then on nothing moves it in the stack but these
+ * functions: not a click, not being focused, not Windows. It is lifted only while nothing but the desktop is showing, and
+ * pushed back as soon as an app is in front (main.js, followDesk). It cannot be activated either, except while the person
+ * types in it. That flag is set here on purpose: Electron's setFocusable also throws the keyboard at whichever window is
+ * underneath, every time it is called. Electron has no such window level, so these few Windows calls go through koffi.
  */
 
 const GWLP_HWNDPARENT = -8;
@@ -17,6 +17,10 @@ const GW_HWNDNEXT = 2;
 const KEEP = 0x1 | 0x2 | 0x10 | 0x200;
 const SWP_NOZORDER = 0x4;
 const WM_WINDOWPOSCHANGING = 0x46;
+const GWL_EXSTYLE = -20;
+const WS_EX_NOACTIVATE = 0x08000000;
+const WS_EX_TOOLWINDOW = 0x80;
+const HWND_TOP = 0;
 const VK_LBUTTON = 1;
 const VK_RBUTTON = 2;
 
@@ -43,6 +47,10 @@ function user32() {
             GetClassNameW: lib.func('int __stdcall GetClassNameW(intptr_t hwnd, _Out_ void *name, int max)'),
             GetTopWindow: lib.func('intptr_t __stdcall GetTopWindow(intptr_t hwnd)'),
             GetWindow: lib.func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint32_t cmd)'),
+            GetWindowLongPtrW: lib.func('intptr_t __stdcall GetWindowLongPtrW(intptr_t hwnd, int index)'),
+            IsIconic: lib.func('bool __stdcall IsIconic(intptr_t hwnd)'),
+            GetWindowTextLengthW: lib.func('int __stdcall GetWindowTextLengthW(intptr_t hwnd)'),
+            DwmGetWindowAttribute: koffi.load('dwmapi.dll').func('int __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ int *value, uint32_t size)'),
             GetAsyncKeyState: lib.func('short __stdcall GetAsyncKeyState(int key)'),
             IsWindowVisible: lib.func('bool __stdcall IsWindowVisible(intptr_t hwnd)'),
             GetWindowThreadProcessId: lib.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)'),
@@ -95,49 +103,89 @@ function desktopWindow() {
     return progman;
 }
 
-/** Behind every app, just above the wallpaper. */
-function toBack(hwnd) {
-    const a = user32();
-    if (a) {
-        a.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, KEEP);
-        a.SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, KEEP);
-    }
-}
-
-const isDesktopClass = (cls) => cls === 'Progman' || cls === 'WorkerW';
-
-/**
- * Asked to move in the stack: it stays put, so a click or being focused never raises it over an app (it can still be
- * typed into). Only Windows showing the desktop moves it, with the mouse button up: then it comes along with the desktop.
- */
+/** Nothing moves it in the stack but moveInStack below. */
 function holdPlace(lParam) {
     const a = user32();
     const at = Number(lParam.readBigInt64LE(0));
     const pos = Buffer.alloc(40);
     a.readMemory(pos, at, 40);
     const flags = pos.readUInt32LE(32);
-    if (flags & SWP_NOZORDER) {
-        return;
-    }
-    const showing = isDesktopClass(className(a.GetForegroundWindow())) && !(a.GetAsyncKeyState(VK_LBUTTON) & 0x8000);
-    if (!showing) {
+    if (!(flags & SWP_NOZORDER)) {
         pos.writeUInt32LE((flags | SWP_NOZORDER) >>> 0, 32);
         a.writeMemory(at, pos, 40);
     }
 }
 
-/** Owned by the desktop and behind the apps, before it is ever shown. True when it worked. */
+/**
+ * Moves it, with holdPlace out of the way. It has to be: Windows would call back into JavaScript from inside this very
+ * call, on koffi's own stack, which is not safe.
+ */
+function moveInStack(win, ...moves) {
+    const a = user32();
+    if (!a || win.isDestroyed()) {
+        return;
+    }
+    const hwnd = handleOf(win);
+    win.unhookWindowMessage(WM_WINDOWPOSCHANGING);
+    for (const after of moves) {
+        a.SetWindowPos(hwnd, after, 0, 0, 0, 0, KEEP);
+    }
+    win.hookWindowMessage(WM_WINDOWPOSCHANGING, (_w, l) => holdPlace(l));
+}
+
+/** Behind every app, just above the wallpaper. */
+const toBack = (win) => moveInStack(win, HWND_NOTOPMOST, HWND_BOTTOM);
+/** In sight: only while nothing but the desktop is showing. */
+const lift = (win) => moveInStack(win, HWND_TOP);
+
+/** Whether it may be activated. Only while the person is typing in it. */
+function letKeyboard(win, on) {
+    const a = user32();
+    if (!a || win.isDestroyed()) {
+        return;
+    }
+    const hwnd = handleOf(win);
+    const style = Number(BigInt.asUintN(32, BigInt(a.GetWindowLongPtrW(hwnd, GWL_EXSTYLE))));
+    a.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (on ? style & ~WS_EX_NOACTIVATE : style | WS_EX_NOACTIVATE) >>> 0);
+}
+
+/** Owned by the desktop, unable to take the focus and behind the apps, before it is ever shown. True when it worked. */
 function pin(win) {
     const a = user32();
     const desktop = desktopWindow();
     if (!a || !desktop) {
         return false;
     }
-    const hwnd = handleOf(win);
-    a.SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, desktop);
-    toBack(hwnd);
-    win.hookWindowMessage(WM_WINDOWPOSCHANGING, (_w, l) => holdPlace(l));
+    a.SetWindowLongPtrW(handleOf(win), GWLP_HWNDPARENT, desktop);
+    letKeyboard(win, false);
+    toBack(win);
     return true;
+}
+
+const SHELL_CLASSES = /^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|Windows\.UI\.Core\.CoreWindow)$/;
+
+/** Whether any app window is in sight, other than these. On Show Desktop none is: they are minimised. */
+function appsShowing(except = []) {
+    const a = user32();
+    if (!a) {
+        return true;
+    }
+    for (let h = a.GetTopWindow(0); h; h = a.GetWindow(h, GW_HWNDNEXT)) {
+        if (!a.IsWindowVisible(h) || a.IsIconic(h) || except.includes(h) || !a.GetWindowTextLengthW(h)) {
+            continue;
+        }
+        const style = Number(BigInt.asUintN(32, BigInt(a.GetWindowLongPtrW(h, GWL_EXSTYLE))));
+        if (style & WS_EX_TOOLWINDOW || SHELL_CLASSES.test(className(h))) {
+            continue;
+        }
+        // Cloaked: on another virtual desktop, or hidden by the shell.
+        const cloaked = [0];
+        a.DwmGetWindowAttribute(h, 14, cloaked, 4);
+        if (!cloaked[0]) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /** A mouse button is held down (for closing a menu with a click elsewhere, without taking the keyboard). */
@@ -241,4 +289,4 @@ function depth(hwnd) {
     return -1;
 }
 
-module.exports = { available: () => !!user32(), handleOf, desktopWindow, pin, toBack, foreground, frontRect, depth, className, desktopIcons, mouseDown };
+module.exports = { available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown };

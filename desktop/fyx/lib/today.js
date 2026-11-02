@@ -15,7 +15,7 @@ function greeting(now) {
     return hour < 5 ? 'Working late' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-/** "Prateek™" from git becomes "Prateek"; nothing usable gives no name. */
+/** "Maya™" from git becomes "Maya"; nothing usable gives no name. */
 function firstName(name) {
     const first = String(name || '').replace(/[^\p{L}\p{N}\s'-]/gu, '').trim().split(/\s+/)[0];
     return first || '';

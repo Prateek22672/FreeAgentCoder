@@ -8,7 +8,7 @@
  * extension know; everything else stays on this computer.
  */
 
-const { app, BrowserWindow, Menu, Notification, Tray, desktopCapturer, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, crashReporter, desktopCapturer, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, shell } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -26,10 +26,16 @@ const desk = require('./lib/desk');
 const { readLive, pickAgent, currentTask, lastWindow, taskKey } = require('./lib/live');
 const { BAR, PAD, buttonBox, buttonBounds, snapPlace, openBounds } = require('./lib/float');
 const place_ = require('./lib/place');
+const log = require('./lib/log');
 const { sendCommand } = require('./lib/inbox');
 const { version: VERSION } = require('./package.json');
 
-const DIR = path.join(os.homedir(), '.freeagentcoder');
+/** Only `npm run test:ui` sets this: the real app, in a folder of its own. */
+const TEST_HOME = process.env.FYX_TEST_HOME || '';
+if (TEST_HOME) {
+    app.setPath('userData', path.join(TEST_HOME, 'app'));
+}
+const DIR = TEST_HOME || path.join(os.homedir(), '.freeagentcoder');
 const FILES = { live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots') };
 const EXTENSION = 'PrateekKoratala.freeagentcoder';
 const SHORTCUT = 'Control+Alt+Space';
@@ -51,7 +57,6 @@ const SNAP_MODE = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : '
 const VOICE_TEST = args.includes('--voice-test') ? args[args.indexOf('--voice-test') + 1] : '';
 /** --theme <name> with --snapshot: draw a look without changing the saved one. */
 const SNAP_THEME = args.includes('--theme') ? args[args.indexOf('--theme') + 1] : '';
-const THEMES = new Set(['standard', 'mono', 'sunset', 'glass', 'glow', 'dusk']);
 /** --say-test "<words>" <out.wav>: says them with the chosen voice (--engine kokoro|groq|gemini) and writes the sound. */
 const SAY_TEST = args.includes('--say-test') ? args[args.indexOf('--say-test') + 1] : '';
 /** --brain-test "<request>": prints the plan Fyx would make for it, and does nothing. */
@@ -130,9 +135,9 @@ function writeJson(file, value) {
 function settings() {
     return {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
-        agentCard: 'always', face: 'sphere', widgetOpacity: 100, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
-        widget: true, widgetSize: 'm', widgetCorner: 'top', widgetLook: 'paper', widgetMin: false, widgetHiddenUntil: 0,
-        float: true, floatStyle: 'icon', floatSize: 'm', floatColor: 'fyx', floatOpacity: 100, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 },
+        agentCard: 'always', face: 'sphere', widgetOpacity: 85, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
+        widget: true, widgetSize: 'm', widgetLook: 'graphite', accent: 'auto', widgetMin: false, widgetHiddenUntil: 0,
+        float: true, floatStyle: 'icon', floatSize: 'm', floatColor: 'fyx', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 },
         lastShownAt: 0, ...readJson(FILES.settings, {}),
     };
 }
@@ -202,6 +207,15 @@ function prepare() {
     if (settings().settingsVersion < 6) {
         saveSettings({ settingsVersion: 6, talk: false, talkAsked: false, setupDone: false });
     }
+    // 0.7.2: a surface and one accent of the person's own, and slightly see-through until it is used.
+    if (settings().settingsVersion < 7) {
+        const s = settings();
+        const look = { paper: 'snow', ink: 'graphite', clear: 'glass', lilac: 'lilac', pastel: 'blush', glow: 'aurora', dusk: 'aurora' }[s.widgetLook] || 'graphite';
+        saveSettings({
+            settingsVersion: 7, widgetLook: look, accent: s.widgetLook === 'ink' ? '#ec4899' : 'auto',
+            floatColor: ['lime', 'pink', 'violet'].includes(s.floatColor) ? 'accent' : s.floatColor, floatOpacity: 70, widgetOpacity: 85,
+        });
+    }
     if (!fs.existsSync(FILES.key)) {
         fs.writeFileSync(FILES.key, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
     }
@@ -250,21 +264,22 @@ const DEMO_DATA = (now) => {
             { folder: 'C:\\Work\\packlight', branch: 'main', changes: 4 },
             { folder: 'C:\\Work\\bakery-shop', branch: 'main', changes: 0 },
         ],
-        user: 'Prateek',
+        user: 'Maya',
     };
 };
 
 /** The person's first name, as the card last found it (for how the voice says it). */
 let knownName = '';
 
-const WIDGET_LOOKS = new Set(['paper', 'ink', 'clear', 'lilac', 'pastel', 'glow', 'dusk']);
-const widgetLook = (s = settings()) => (WIDGET_LOOKS.has(s.widgetLook) ? s.widgetLook : 'paper');
+const WIDGET_LOOKS = new Set(['snow', 'linen', 'lilac', 'graphite', 'midnight', 'forest', 'glass', 'aurora', 'blush']);
+const widgetLook = (s = settings()) => (WIDGET_LOOKS.has(s.widgetLook) ? s.widgetLook : 'graphite');
+const SNAP_ACCENT = args.includes('--accent') ? args[args.indexOf('--accent') + 1] : 'auto';
 
 async function today() {
     const now = Date.now();
     if (DEMO || SNAPSHOT) {
-        knownName = 'Prateek';
-        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Prateek', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'sphere', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME || 'paper', widgetTheme: SNAP_THEME || 'paper', widgetLook: SNAP_THEME || 'paper', float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
+        knownName = 'Maya';
+        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Maya', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'sphere', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME || 'graphite', widgetTheme: SNAP_THEME || 'graphite', widgetLook: SNAP_THEME || 'graphite', accent: SNAP_ACCENT, float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
     }
     syncAgentTodos();
     const snapshot = readJson(FILES.today, undefined);
@@ -280,7 +295,7 @@ async function today() {
     const user = s0.myName || fromGit || os.userInfo().username;
     knownName = firstName(user);
     const s = settings();
-    return { ...buildToday({ snapshot, todos, git, user, now }), voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    return { ...buildToday({ snapshot, todos, git, user, now }), voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
 }
 
 function todos() {
@@ -1250,6 +1265,9 @@ let widget;
 let widgetReady = false;
 let widgetTimer;
 let iconTimer;
+let deskTimer;
+let deskLifted = false;
+let lastFront = 0;
 let widgetClosing = false;
 let widgetForCard = false;
 const WIDGET_SIZES = { s: { width: 308, height: 262 }, m: { width: 348, height: 428 }, l: { width: 368, height: 580 }, mini: { width: 256, height: 68 } };
@@ -1441,7 +1459,6 @@ function createWidget() {
         skipTaskbar: true,
         hasShadow: false,
         fullscreenable: false,
-        focusable: false,
         backgroundColor: '#00000000',
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
@@ -1455,6 +1472,21 @@ function createWidget() {
         tellGeometry(widget);
     });
     widget.on('blur', () => widgetKeyboard(false));
+    // A page that stops answering or dies comes back by itself, with its data: never a dead widget on the desktop.
+    widget.on('unresponsive', () => {
+        log.note('widget page stopped answering: reloading');
+        reopenWidgetPage();
+    });
+    widget.webContents.on('render-process-gone', (_e, d) => {
+        log.note(`widget page crashed (${d.reason}): reloading`);
+        reopenWidgetPage();
+    });
+    widget.webContents.on('console-message', (e, level, message) => {
+        const kind = typeof e?.level === 'string' ? e.level : level;
+        if (kind === 'error' || kind === 3) {
+            log.note(`widget page error: ${e?.message ?? message}`);
+        }
+    });
     widget.on('closed', () => {
         widget = undefined;
         widgetReady = false;
@@ -1466,19 +1498,62 @@ function createWidget() {
     });
     clearInterval(iconTimer);
     iconTimer = setInterval(followIcons, 30_000);
+    clearInterval(deskTimer);
+    deskTimer = setInterval(followDesk, 200);
+}
+
+function reopenWidgetPage() {
+    if (!widget || widget.isDestroyed()) {
+        return;
+    }
+    widget.webContents.once('did-finish-load', async () => {
+        widget.webContents.send('fyx:open', { mode: 'widget', auto: false, data: await today(), layout: widgetLayout(), shortcut: barKeys() });
+    });
+    widget.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { widget: '1' } });
 }
 
 /**
- * The widget takes the keyboard only while the person is typing in it. If it could always be focused, Windows would hand
- * it the focus on Show Desktop, and Win+D would then no longer bring the apps back.
+ * Keeps it where it belongs, whatever Windows did. With an app in front, it is behind the apps; with nothing but the
+ * desktop in sight (Win+D, or everything minimised), it is lifted so it stays in view. It never guesses: a click on the
+ * wallpaper with apps still showing lifts nothing.
+ */
+function followDesk() {
+    if (!widgetUp()) {
+        return;
+    }
+    const front = desk.foreground();
+    if (!front) {
+        return;
+    }
+    const me = desk.handleOf(widget);
+    const own = [win, captureWin, floater].map((w) => (w && !w.isDestroyed() ? desk.handleOf(w) : 0));
+    if (front.hwnd === me || own.includes(front.hwnd)) {
+        return;
+    }
+    if (front.desktop) {
+        if (!deskLifted && !desk.appsShowing([me, ...own])) {
+            desk.lift(widget);
+            deskLifted = true;
+        }
+        lastFront = 0;
+        return;
+    }
+    if (deskLifted || front.hwnd !== lastFront) {
+        desk.toBack(widget);
+        deskLifted = false;
+        lastFront = front.hwnd;
+    }
+}
+
+/**
+ * The widget takes the keyboard only while the person is typing in it; if it always could, Windows would hand it the focus
+ * on Show Desktop, and Win+D could then no longer bring the apps back.
  */
 function widgetKeyboard(on) {
     if (!widget || widget.isDestroyed()) {
         return;
     }
-    widget.setFocusable(!!on);
-    // Electron puts a window on the taskbar as it changes this.
-    widget.setSkipTaskbar(true);
+    desk.letKeyboard(widget, !!on);
     if (on) {
         widget.focus();
     }
@@ -1487,6 +1562,7 @@ function widgetKeyboard(on) {
 function destroyWidget() {
     clearTimeout(widgetTimer);
     clearInterval(iconTimer);
+    clearInterval(deskTimer);
     if (widget && !widget.isDestroyed()) {
         widgetClosing = true;
         widget.close();
@@ -1519,9 +1595,15 @@ function widgetAction(action, value) {
         moveToFreeSpot(false);
         return true;
     } else if (action === 'look') {
-        saveSettings({ widgetLook: WIDGET_LOOKS.has(value) ? value : 'paper' });
+        saveSettings({ widgetLook: WIDGET_LOOKS.has(value) ? value : 'graphite' });
         refreshSoon();
         sendFloat();
+        return true;
+    } else if (action === 'accent') {
+        saveSettings({ accent: /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : 'auto' });
+        refreshSoon();
+        sendFloat();
+        return true;
     } else if (action === 'hour') {
         saveSettings({ widgetHiddenUntil: Date.now() + 60 * 60 * 1000 });
         createWidget();
@@ -1599,7 +1681,7 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     const midnight = new Date().setHours(0, 0, 0, 0);
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
-        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), color: s.floatColor, style: s.floatStyle, size: buttonBox(s.floatSize, 'icon').width - PAD * 2, barWidth: BAR, opacity: s.floatOpacity,
+        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), accent: s.accent || 'auto', color: s.floatColor, style: s.floatStyle, size: buttonBox(s.floatSize, 'icon').width - PAD * 2, barWidth: BAR, opacity: s.floatOpacity,
         done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(),
     });
 }
@@ -1808,7 +1890,7 @@ function floatSet(patch = {}) {
     if (['s', 'm', 'l'].includes(patch.floatSize)) {
         next.floatSize = patch.floatSize;
     }
-    if (['fyx', 'black', 'white', 'lime', 'pink', 'violet'].includes(patch.floatColor)) {
+    if (['fyx', 'accent', 'black', 'white'].includes(patch.floatColor)) {
         next.floatColor = patch.floatColor;
     }
     if ([100, 70, 45].includes(Number(patch.floatOpacity))) {
@@ -2002,7 +2084,7 @@ async function saveNameSays(name, says) {
 let learning;
 
 /**
- * How the person's first name sounds, asked once of the model with their key: "Prateek" comes back as "pruh-TEEK",
+ * How the person's first name sounds, asked once of the model with their key: "Siobhan" comes back as "shih-VAWN",
  * and the voice on the laptop says it that way instead of PRAT-eek. They can change it in Settings.
  */
 function learnName(name, again = false) {
@@ -2045,6 +2127,9 @@ const LOGIN_NAME = 'Fyx';
 const OLD_LOGIN_NAMES = ['com.codeloft.fyx', process.execPath];
 
 function setLogin(on) {
+    if (TEST_HOME) {
+        return;
+    }
     // Run as "electron <app folder> --login" while not packaged, and as the app itself once it is.
     const options = app.isPackaged ? { openAtLogin: on, args: ['--login'] } : { openAtLogin: on, path: process.execPath, args: [path.resolve(__dirname), '--login'] };
     for (const name of OLD_LOGIN_NAMES) {
@@ -2134,6 +2219,7 @@ function wireIpc() {
         return false;
     });
     ipcMain.handle('fyx:widgetAction', (_e, action, value) => widgetAction(String(action), String(value ?? '')));
+    ipcMain.on('fyx:pressed', (_e, what) => log.note(`pressed ${String(what).slice(0, 40)}`));
     ipcMain.on('fyx:widgetDrag', (_e, phase) => widgetDrag(String(phase)));
     ipcMain.on('fyx:widgetKeyboard', (_e, on) => widgetKeyboard(!!on));
     ipcMain.handle('fyx:floatAct', (_e, action) => floatAct(String(action)));
@@ -2316,7 +2402,6 @@ function wireIpc() {
     });
     ipcMain.handle('fyx:saveTarget', (_e, target) => (saveSettings({ target: target === 'vscode' ? 'vscode' : 'desktop' }), true));
     // The widget follows the card's look when the person chose that.
-    ipcMain.handle('fyx:saveTheme', (_e, theme) => (saveSettings({ theme: THEMES.has(theme) ? theme : 'standard' }), settings().widgetLook === 'card' && refreshSoon(), true));
     // Asks FreeAgentCoder in VS Code for the person's keys; VS Code asks them before sharing anything.
     ipcMain.handle('fyx:shareKeys', async () => {
         if (!connected()) {
@@ -2347,7 +2432,7 @@ function wireIpc() {
         return { ok: true };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -2569,6 +2654,13 @@ if (args.includes('--icon')) {
 } else {
     app.on('second-instance', () => show('today'));
     app.whenReady().then(async () => {
+        log.start(path.join(DIR, 'fyx-log.txt'));
+        log.note(`started ${VERSION}`);
+        log.watchForStalls();
+        // A crash leaves a report on this computer; nothing is ever sent.
+        crashReporter.start({ uploadToServer: false });
+        process.on('uncaughtException', (error) => log.note(`error: ${error.message}`));
+        process.on('unhandledRejection', (error) => log.note(`error: ${error?.message ?? error}`));
         if (process.platform === 'win32') {
             // Windows shows notifications only for a known app: the installed one's id, or Electron itself while unpackaged.
             app.setAppUserModelId(app.isPackaged ? 'com.codeloft.fyx' : process.execPath);
@@ -2591,7 +2683,7 @@ if (args.includes('--icon')) {
                     const color = args.includes('--color') ? args[args.indexOf('--color') + 1] : 'fyx';
                     const box = buttonBox('m', style);
                     win.setBounds(open ? openBounds({ x: 900, y: 60, ...box }, 'right', 420, { x: 0, y: 0, width: 1280, height: 672 }).bounds : { x: 0, y: 0, ...box });
-                    win.webContents.send('fyx:float', { open, h: 'right', v: 'top', now: demoNow(), theme: SNAP_THEME || 'paper', color, style, size: 52, barWidth: BAR, opacity: 100, done: 1, total: 4, barKeys: 'Ctrl+Alt+Space' });
+                    win.webContents.send('fyx:float', { open, h: 'right', v: 'top', now: demoNow(), theme: SNAP_THEME || 'graphite', accent: SNAP_ACCENT, color, style, size: 52, barWidth: BAR, opacity: 100, done: 1, total: 4, barKeys: 'Ctrl+Alt+Space' });
                     return;
                 }
                 const layout = SNAP_MODE.startsWith('widget') ? { size: { s: 's', l: 'l', mini: 'mini' }[SNAP_MODE.split('-')[1]] || 'm', corner: 'top' } : undefined;
@@ -2620,7 +2712,7 @@ if (args.includes('--icon')) {
                     'widget-l': { mode: 'widget', demo: focusDemo },
                     'widget-mini': { mode: 'widget' },
                     'widget-menu': { mode: 'widget', demo: { wmenu: true } },
-                    'widget-talk': { mode: 'widget', demo: { mood: 'speaking', caption: 'Good evening, Prateek. How was your day? Two to go, starting with the Marketplace reviews.' } },
+                    'widget-talk': { mode: 'widget', demo: { mood: 'speaking', caption: 'Good evening, Maya. Two things on your list today, starting with the Marketplace reviews.' } },
                     'widget-listen': { mode: 'widget', demo: { mood: 'listening', voice: { step: 'listening', heard: true } } },
                     'widget-breathe': { mode: 'widget', demo: { breathe: { start: Date.now() - 1000 } } },
                     'widget-break': { mode: 'widget', demo: { breakOffer: true, caption: 'Focus done. Nice work. Take a minute to breathe?' } },
@@ -2631,7 +2723,7 @@ if (args.includes('--icon')) {
                     'agent-done': { mode: 'agent', agent: agentDemo('card', { state: 'done', endedAt: Date.now() - 40_000, steps: 14, files: 5, preview: 'http://localhost:5173/' }) },
                     'settings-end': { mode: 'settings', demo: { scrollEnd: true } },
                     alive: { mode: 'bar', demo: { mood: 'thinking', voice: { step: 'thinking', text: 'Understanding…' } } },
-                    speaking: { mode: 'today', demo: { mood: 'speaking', caption: 'Good evening, Prateek. How did today go? You have done one thing already. Two to go, starting with reply to the Marketplace reviews.' } },
+                    speaking: { mode: 'today', demo: { mood: 'speaking', caption: 'Good evening, Maya. You have done one thing already. Two to go, starting with the Marketplace reviews.' } },
                     answer: { mode: 'bar', demo: { answer: { said: 'remind me at 5 to call the client and open spotify', reply: "Done. I'll remind you at 5 and Spotify is opening.", results: [{ ok: true, text: 'Reminder at 5:00 PM: call the client' }, { ok: true, text: 'Opened Spotify' }], smart: true } } },
                     listening: { mode: 'bar', demo: { voice: { step: 'listening', heard: true } } },
                     focus: { mode: 'today', demo: { focus: { id: 'd1', endsAt: Date.now() + 18 * 60 * 1000 + 24000, total: 25 * 60 * 1000 } } },
@@ -2658,37 +2750,10 @@ if (args.includes('--icon')) {
                         const me = desk.handleOf(widget);
                         const stack = () => ({ widget: desk.depth(me), desktop: desk.depth(desk.desktopWindow()) });
                         report.desk = { start: stack() };
-                        report.desk.focusable = widget.isFocusable();
                         widgetKeyboard(true);
                         await new Promise((r) => setTimeout(r, 300));
                         report.desk.focused = { ...stack(), focused: widget.isFocused() };
                         widgetKeyboard(false);
-                        report.desk.released = widget.isFocusable();
-                        if (args.includes('--show-desktop')) {
-                            const koffi = require('koffi');
-                            const lib = koffi.load('user32.dll');
-                            koffi.struct('SD_POINT', { x: 'long', y: 'long' });
-                            const at = lib.func('intptr_t __stdcall WindowFromPoint(SD_POINT p)');
-                            const root = lib.func('intptr_t __stdcall GetAncestor(intptr_t hwnd, uint32_t flags)');
-                            const b = widget.getBounds();
-                            const dip = screen.dipToScreenPoint({ x: b.x + b.width / 2, y: b.y + 60 });
-                            const spot = { x: Math.round(dip.x), y: Math.round(dip.y) };
-                            const look = () => ({ widgetAtSpot: root(at(spot), 2) === me, foreground: desk.foreground()?.cls, ...stack(), visible: widget.isVisible() });
-                            const toggle = () => new Promise((r) => execFile('powershell', ['-NoProfile', '-Command', '(New-Object -ComObject Shell.Application).ToggleDesktop()'], () => r()));
-                            // A window of its own over the widget, in front, as an app would be.
-                            const app_ = new BrowserWindow({ x: b.x - 20, y: b.y - 5, width: b.width + 40, height: 200, frame: false, title: 'Fyx self-test', show: true, backgroundColor: '#334455' });
-                            await app_.loadURL('data:text/html,<body style="margin:0;background:#334455"></body>');
-                            app_.focus();
-                            await new Promise((r) => setTimeout(r, 500));
-                            report.showDesktop = { before: look() };
-                            await toggle();
-                            await new Promise((r) => setTimeout(r, 1600));
-                            report.showDesktop.during = look();
-                            await toggle();
-                            await new Promise((r) => setTimeout(r, 1600));
-                            report.showDesktop.after = look();
-                            app_.destroy();
-                        }
                         const seen = desk.desktopIcons();
                         report.icons = seen ? { count: seen.icons.length, cell: seen.cell, first: seen.icons[0] } : 'unreadable';
                         const layout = iconLayout();
@@ -2730,7 +2795,7 @@ if (args.includes('--icon')) {
                         writeJson(FILES.settings, saved);
                     }
                     const t = Date.now();
-                    const wav = voice.downloaded() ? await voice.speak('Good evening, Prateek.', settings().voice, lexicon()) : null;
+                    const wav = voice.downloaded() ? await voice.speak('Good evening, Maya.', settings().voice, lexicon()) : null;
                     report.voice = wav ? { bytes: wav.length, ms: Date.now() - t, lexicon: lexicon() } : 'not downloaded';
                     console.log('SELFTEST', JSON.stringify(report));
                     widget?.destroy();
@@ -2812,6 +2877,19 @@ if (args.includes('--icon')) {
             }
             setTimeout(() => void summon('today', args.includes('--login')), 1500);
         });
+        if (TEST_HOME && args.includes('--ui-test')) {
+            win.webContents.once('did-finish-load', () => setTimeout(() => {
+                require('./test/ui-run')({
+                    FILES, desk, settings, saveSettings, show, hide, today, tellNow, createWidget, destroyWidget, widgetAction, widgetLayout, placeWidget, createFloat, openFloatMenu, closeFloatMenu, floatSet, quit: () => app.quit(),
+                    get win() { return win; },
+                    get winMode() { return winMode; },
+                    get widget() { return widget; },
+                    get widgetReady() { return widgetReady; },
+                    pauseDesk(on) { clearInterval(deskTimer); if (!on) { lastFront = 0; deskTimer = setInterval(followDesk, 200); } },
+                    get floater() { return floater; },
+                });
+            }, 1200));
+        }
         // For a quick check that it starts cleanly: --exit-after 8000.
         if (args.includes('--exit-after')) {
             setTimeout(() => app.quit(), Number(args[args.indexOf('--exit-after') + 1]) || 5000);

@@ -3,9 +3,7 @@ html, body.float { width: 100%; height: 100%; }
 body.float { --fsize: 52px; --fw: 52px; --fop: 1; --disc: #111214; --disc-ink: #fff; opacity: var(--fop); transition: opacity .3s ease; }
 body.float.over, body.float.open, body.float.dragging, body.float[data-state="waiting"] { opacity: 1; }
 body.float[data-color="white"] { --disc: #fff; --disc-ink: #111214; }
-body.float[data-color="lime"] { --disc: #c8f135; --disc-ink: #111214; }
-body.float[data-color="pink"] { --disc: #ff4fa3; --disc-ink: #17060e; }
-body.float[data-color="violet"] { --disc: #6e56f7; --disc-ink: #fff; }
+body.float[data-color="accent"] { --disc: var(--a); --disc-ink: var(--a-ink); }
 
 /* Kept on the corner away from where the window grows, so the button never moves when the menu opens. */
 #fab { position: absolute; width: var(--fw); height: var(--fsize); display: flex; align-items: center; gap: 9px; cursor: pointer; outline: 0; touch-action: none; transition: transform .18s cubic-bezier(.3, 1.5, .5, 1); }

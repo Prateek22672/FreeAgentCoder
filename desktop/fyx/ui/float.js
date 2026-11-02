@@ -75,10 +75,7 @@ function drawMenu(p) {
 
 function apply(p) {
     shown = p;
-    const root = document.documentElement;
-    if (p.theme) {
-        root.dataset.theme = p.theme;
-    }
+    applyLook(p.theme, p.accent);
     const body = document.body;
     body.dataset.state = p.now.status?.state || 'idle';
     body.dataset.color = p.color;

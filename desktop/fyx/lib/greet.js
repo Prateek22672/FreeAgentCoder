@@ -25,7 +25,7 @@ function greetLine({ name, now, open, done, first, paused }) {
     const hour = d.getHours();
     const seed = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate() + hour;
     const you = name ? `, ${name}` : '';
-    // "Hey Prateek", "Hi Prateek": no comma after a short hello.
+    // "Hey Maya", "Hi Maya": no comma after a short hello.
     const hey = name ? ` ${name}` : '';
     const weekday = d.getDay();
 

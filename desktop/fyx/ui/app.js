@@ -18,23 +18,10 @@ let idleTimer;
 let recorder;
 
 const live = () => recorder && recorder.state === 'recording';
-const THEMES = [
-    { id: 'standard', label: 'Standard' },
-    { id: 'mono', label: 'Mono' },
-    { id: 'sunset', label: 'Sunset' },
-    { id: 'glass', label: 'Liquid glass' },
-    { id: 'glow', label: 'Glow' },
-    { id: 'dusk', label: 'Dusk' },
-];
-
-/** The chosen look, on the whole page: standard needs no attribute. */
+/** The chosen look, on the whole page, with the person's accent. */
 function applyTheme(theme) {
-    if (theme && theme !== 'standard') {
-        document.documentElement.dataset.theme = theme;
-    } else {
-        delete document.documentElement.dataset.theme;
-    }
-    if (theme === 'glass' || theme === 'clear') {
+    const look = applyLook(theme, state.data?.accent);
+    if (look.id === 'glass') {
         void loadWall();
     }
 }
@@ -280,11 +267,6 @@ async function playNext() {
     follow();
 }
 
-function themePicker(current) {
-    return `<div class="field"><span>Look</span><div class="themes" role="radiogroup" aria-label="Look">${THEMES.map(
-        (t) => `<button class="swatch sw-${t.id} ${t.id === (current || 'standard') ? 'on' : ''}" role="radio" aria-checked="${t.id === (current || 'standard')}" data-act="theme" data-v="${t.id}"><i aria-hidden="true"></i><span>${t.label}</span></button>`,
-    ).join('')}</div></div>`;
-}
 const time = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** FreeAgentCoder's mark, the same path as media/icon.svg: two brackets round a square. */
@@ -523,19 +505,18 @@ function reconnectNote(d) {
 }
 
 // ---- The desktop widget: a bento of what is real right now. No tile ever shows a number that is not true. ----
-const LOOKS = [
-    { id: 'paper', label: 'Paper' },
-    { id: 'ink', label: 'Ink' },
-    { id: 'clear', label: 'Clear' },
-    { id: 'lilac', label: 'Lilac' },
-    { id: 'pastel', label: 'Pastel' },
-    { id: 'glow', label: 'Glow' },
-    { id: 'dusk', label: 'Dusk' },
-];
-
-/** The widget's look: the plain ones first, the gradients after them. */
+/** The look: a surface. Plain ones first, the gradients last. */
 function lookPicker(current) {
-    return `<div class="lookgrid" role="radiogroup" aria-label="The widget's look">${LOOKS.map((l) => `<button class="lookbtn ${current === l.id ? 'on' : ''}" role="radio" aria-checked="${current === l.id}" data-act="wlook" data-v="${l.id}" title="${l.label}"><i class="lk-${l.id}" aria-hidden="true"></i><span>${l.label}</span></button>`).join('')}</div>`;
+    return `<div class="lookgrid" role="radiogroup" aria-label="The look">${LOOKS.map((l) => `<button class="lookbtn ${current === l.id ? 'on' : ''}" role="radio" aria-checked="${current === l.id}" data-act="wlook" data-v="${l.id}" title="${l.label}"><i class="lk-${l.id}" aria-hidden="true"></i><span>${l.label}</span></button>`).join('')}</div>`;
+}
+
+/** And one colour of the person's own: any of these, or any at all. */
+function accentPicker(current) {
+    const mine = /^#[0-9a-f]{6}$/i.test(current || '') ? current.toLowerCase() : 'auto';
+    const known = ACCENTS.some(([hex]) => hex === mine);
+    return `<div class="accents" role="radiogroup" aria-label="Accent colour"><button class="adot auto ${mine === 'auto' ? 'on' : ''}" data-act="waccent" data-v="auto" title="The look's own colour" aria-label="The look's own colour">A</button>
+        ${ACCENTS.map(([hex, name]) => `<button class="adot ${mine === hex ? 'on' : ''}" data-act="waccent" data-v="${hex}" title="${name}" aria-label="${name}"><i data-dot="${hex}"></i></button>`).join('')}
+        <label class="adot custom ${mine !== 'auto' && !known ? 'on' : ''}" title="Any colour you like"><input type="color" id="t-accent" value="${mine === 'auto' ? '#d97757' : mine}" aria-label="Any colour you like"></label></div>`;
 }
 
 const FOCUS_CHOICES = [25, 45, 15];
@@ -664,6 +645,7 @@ function widgetMenu(d) {
     const seg = (act, cur, opts) => `<span class="seg">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
     return `<div class="wmenu rise" role="menu">
         <div class="mhead">Look</div>${lookPicker(d.widgetLook)}
+        <div class="mhead">Colour</div>${accentPicker(d.accent)}
         <div class="mrow"><span>Size</span>${seg('wsize', l.size, [['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
         <div class="mrow"><span>Floating button</span>${seg('floatset', d.float ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div>
         <button class="mitem" data-act="wlock" role="menuitem">${ICONS.lock}${l.locked ? 'Unlock its position' : 'Lock its position'}</button>
@@ -868,7 +850,7 @@ function talkBlock(s) {
         ? `<div class="keyrow"><span>Groq asks you to accept the Orpheus voice’s terms once, signed in to Groq. Until then Fyx uses the laptop voice.</span><button class="btn ghost small" data-act="openterms">Open Groq</button></div>`
         : '';
     const name = s.name
-        ? `<div class="namerow"><span>“${esc(s.name)}” sounds like</span><input id="t-name" type="text" value="${esc(s.nameSays)}" placeholder="e.g. pruh-TEEK" spellcheck="false" autocomplete="off"><button class="mini" data-act="learnname" title="Let Fyx guess again">Guess</button></div>
+        ? `<div class="namerow"><span>“${esc(s.name)}” sounds like</span><input id="t-name" type="text" value="${esc(s.nameSays)}" placeholder="e.g. shih-VAWN" spellcheck="false" autocomplete="off"><button class="mini" data-act="learnname" title="Let Fyx guess again">Guess</button></div>
            <small>Syllables with hyphens, the loud one in capitals. Fyx guessed it; change it if it sounds wrong.</small>`
         : '';
     return `<div class="field"><span>Talk to me</span>
@@ -920,7 +902,7 @@ async function saveSwitches() {
 
 const greetWords = () => (state.data?.name ? `Hi ${state.data.name}, this is how I sound.` : 'Hi, this is how I sound.') + ' How was your day?';
 
-const FLOAT_COLORS = [['fyx', 'Fyx'], ['black', 'Black'], ['white', 'White'], ['lime', 'Lime'], ['pink', 'Pink'], ['violet', 'Violet']];
+const FLOAT_COLORS = [['fyx', 'Fyx'], ['accent', 'Your colour'], ['black', 'Black'], ['white', 'White']];
 
 function floatBlock(s) {
     const seg = (key, cur, opts) => `<span class="target">${opts.map(([v, label]) => `<button class="${String(cur) === v ? 'on' : ''}" data-act="floatlook" data-k="${key}" data-v="${v}">${label}</button>`).join('')}</span>`;
@@ -949,8 +931,9 @@ function settingsView(s) {
     return `${header()}<h1>Settings <span class="ver">Fyx ${esc(s.version)}</span></h1>
         <label class="toggle"><span>Show when I open the laptop</span><input type="checkbox" id="t-open" ${s.showOnOpen ? 'checked' : ''}></label>
         <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>
-        <div class="field"><span>Your name</span><input id="t-myname" class="namefield" type="text" value="${esc(s.myName || s.name || '')}" placeholder="What Fyx calls you" autocomplete="off" spellcheck="false"></div>
-        <div class="field"><span>Look<small class="state">Plain colours first; Pastel, Glow and Dusk are the gradients</small></span>${lookPicker(s.widgetLook)}</div>
+        <div class="field"><span>Your name<small class="state">Fyx found it in your Git settings on this computer. Change it to anything you like</small></span><input id="t-myname" class="namefield" type="text" value="${esc(s.myName || s.name || '')}" placeholder="What Fyx calls you" autocomplete="off" spellcheck="false"></div>
+        <div class="field"><span>Look<small class="state">For the widget, the cards and the floating button. Plain first; Aurora and Blush are the gradients</small></span>${lookPicker(s.widgetLook)}</div>
+        <div class="field"><span>Colour<small class="state">Any colour you like: Fyx keeps the text readable on it</small></span>${accentPicker(s.accent)}</div>
         <div class="toggle"><span>Fyx's face</span><span class="target">${[['sphere', 'Sphere'], ['logo', 'Logo'], ['none', 'None']].map(([v, label]) => `<button class="${(s.face || 'sphere') === v ? 'on' : ''}" data-act="face" data-v="${v}">${label}</button>`).join('')}</span></div>
         ${shortcutBlock(s)}${agentBlock(s)}${talkBlock(s)}${widgetBlock(s)}${floatBlock(s)}${wakeRow(s)}${keysBlock(s)}
         <div class="right"><button class="mini" data-act="setupagain">Run the setup again</button><span class="spacer"></span></div>
@@ -971,7 +954,7 @@ function setupView(d) {
     const shared = (d.keysHere?.groq || 0) + (d.keysHere?.gemini || 0);
     const close = `<button class="icon sclose" data-act="setup" data-a="skip" title="Skip the setup" aria-label="Skip the setup">${ICONS.close}</button>`;
     const pages = [
-        () => `${sphere('big setupface')}<h1>Hi${d.name ? ` ${esc(d.name)}` : ''}, I’m Fyx</h1><p class="slead">Your coding agent, out of VS Code and on your desktop.</p>
+        () => `${sphere('big setupface')}<h1>Hi${d.name ? ` ${esc(d.name)}` : ''}, I’m Fyx</h1><p class="slead">Your coding agent, out of VS Code and on your desktop.</p>${d.name ? '<p class="snote">I took your name from your Git settings on this computer. You can change it in Settings.</p>' : ''}
             <ul class="sdoes"><li>${ICONS.clock}<span>See how a task is going, from any app</span></li><li>${ICONS.shield}<span>Allow or Deny without going back to VS Code</span></li><li>${ICONS.scan}<span>Show it a problem on screen, and it gets fixed</span></li></ul>
             <div class="srow">${setupBtn('next', 'Set me up · 30 seconds', 'primary')}</div>`,
         () => `<h1>Should I talk out loud?</h1><p class="slead">I always show the words. Not everyone wants a computer talking, so it’s your call, and you can change it any time.</p>
@@ -988,7 +971,7 @@ function setupView(d) {
             const size = state.setup?.size;
             const where = !f ? 'It sits on your desktop, behind your apps.' : f.under ? `Your desktop is full, so I went ${size === 'mini' ? 'as small as I can' : 'small'}, where I cover the fewest icons.` : `I found a clear spot beside your ${f.icons || ''} icon${f.icons === 1 ? '' : 's'}, and I’ll keep clear of them.`;
             return `<h1>Your widget</h1><p class="slead">${esc(where)} Drag its top to move it. It lines up with your icons, and <b>⋯</b> locks it in place.</p>
-                ${lookPicker(d.widgetLook)}
+                ${lookPicker(d.widgetLook)}${accentPicker(d.accent)}
                 <div class="toggle sopt"><span>Floating button<small class="state">Over any app. Tap it for everything; drag it anywhere.</small></span><span class="target">${[['on', 'On'], ['off', 'Off']].map(([v, label]) => `<button class="${(d.float ? 'on' : 'off') === v ? 'on' : ''}" data-act="setup" data-a="float" data-v="${v}">${label}</button>`).join('')}</span></div>
                 <div class="srow">${setupBtn('next', 'Looks good', 'primary')}</div>`;
         },
@@ -1111,6 +1094,7 @@ async function render() {
     // The page's security policy refuses inline style attributes, so sizes and delays are set here.
     content.querySelectorAll('[data-delay]').forEach((el) => (el.style.animationDelay = `${el.dataset.delay}ms`));
     content.querySelectorAll('[data-width]').forEach((el) => (el.style.width = `${el.dataset.width}%`));
+    content.querySelectorAll('[data-dot]').forEach((el) => (el.style.background = el.dataset.dot));
     const ask = document.getElementById('ask');
     if (ask && typing) {
         ask.value = typing.value;
@@ -1504,6 +1488,8 @@ content.addEventListener('click', async (e) => {
         }
         return;
     }
+    // Only which button, for the local log: never anything typed.
+    window.fyx.pressed(el.dataset.act);
     const d = state.data;
     switch (el.dataset.act) {
         case 'close':
@@ -1548,11 +1534,6 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'wakedone':
             state.mode = 'today';
-            return render();
-        case 'theme':
-            applyTheme(el.dataset.v);
-            state.data.theme = el.dataset.v;
-            await window.fyx.saveTheme(el.dataset.v);
             return render();
         case 'target':
             state.toAgent = false;
@@ -1660,16 +1641,21 @@ content.addEventListener('click', async (e) => {
         case 'voicetry':
             return speak(greetWords());
         case 'wsize':
-        case 'wlook':
-            await window.fyx.widgetAction({ wsize: 'size', wlook: 'look' }[el.dataset.act], el.dataset.v);
-            // A new look shows at once, with the menu left open to try another.
-            if (el.dataset.act === 'wlook') {
-                state.data = await window.fyx.today();
-                applyTheme(state.data.widgetTheme);
-                return render();
-            }
+            await window.fyx.widgetAction('size', el.dataset.v);
             state.wmenu = false;
             return render();
+        case 'wlook':
+        case 'waccent':
+            // A new look shows at once, with the menu left open to try another. It is saved behind the scenes.
+            if (el.dataset.act === 'wlook') {
+                Object.assign(state.data, { widgetLook: el.dataset.v, widgetTheme: el.dataset.v, theme: el.dataset.v });
+            } else {
+                state.data.accent = el.dataset.v;
+            }
+            applyTheme(state.data.widgetTheme);
+            await render();
+            await window.fyx.widgetAction(el.dataset.act === 'wlook' ? 'look' : 'accent', el.dataset.v);
+            return undefined;
         case 'quit':
             return window.fyx.quit();
         case 'wmin':
@@ -1737,7 +1723,7 @@ content.addEventListener('click', async (e) => {
             el.disabled = true;
             const { says } = await window.fyx.learnName();
             await render();
-            return says ? speak(greetWords()) : say('Fyx couldn’t guess it: type how it sounds, like pruh-TEEK.', true);
+            return says ? speak(greetWords()) : say('Fyx couldn’t guess it: type how it sounds, like shih-VAWN.', true);
         }
         case 'openterms':
             await window.fyx.openTerms();
@@ -1952,6 +1938,12 @@ content.addEventListener('change', async (e) => {
     if (['t-widget', 't-talk'].includes(e.target.id)) {
         void saveSwitches();
     }
+    if (e.target.id === 't-accent') {
+        state.data.accent = e.target.value;
+        applyTheme(state.data.widgetTheme);
+        await render();
+        return window.fyx.widgetAction('accent', e.target.value);
+    }
     if (e.target.id === 't-float') {
         await window.fyx.floatSet({ float: e.target.checked });
         return render();
@@ -1964,7 +1956,7 @@ content.addEventListener('change', async (e) => {
     if (e.target.id === 't-name') {
         const saved = await window.fyx.saveName(e.target.value);
         if (saved.ok && saved.says !== e.target.value.trim()) {
-            say('Use letters and hyphens, like pruh-TEEK.', true);
+            say('Use letters and hyphens, like shih-VAWN.', true);
         } else if (saved.ok) {
             void speak(greetWords());
         }

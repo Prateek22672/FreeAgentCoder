@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('fyx', {
     openKeysPage: () => ipcRenderer.invoke('fyx:openKeysPage'),
     setVoiceMode: (mode) => ipcRenderer.invoke('fyx:setVoiceMode', mode),
     setupAct: (action, value) => ipcRenderer.invoke('fyx:setupAct', action, value),
+    pressed: (what) => ipcRenderer.send('fyx:pressed', what),
     widgetDrag: (phase) => ipcRenderer.send('fyx:widgetDrag', phase),
     widgetKeyboard: (on) => ipcRenderer.send('fyx:widgetKeyboard', on),
     floatAct: (action) => ipcRenderer.invoke('fyx:floatAct', action),
@@ -69,7 +70,6 @@ contextBridge.exposeInMainWorld('fyx', {
     wakeCalibrate: (confidences) => ipcRenderer.invoke('fyx:wakeCalibrate', confidences),
     wakeOff: () => ipcRenderer.invoke('fyx:wakeOff'),
     saveTarget: (target) => ipcRenderer.invoke('fyx:saveTarget', target),
-    saveTheme: (theme) => ipcRenderer.invoke('fyx:saveTheme', theme),
     shareKeys: () => ipcRenderer.invoke('fyx:shareKeys'),
     removeOwnKey: () => ipcRenderer.invoke('fyx:removeOwnKey'),
 });

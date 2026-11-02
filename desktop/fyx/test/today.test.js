@@ -14,8 +14,8 @@ test('the card says what was finished since yesterday, and the task left paused'
         tasks: [task('zip it', 1, 'packlight', { kind: 'fyx:zip' }), task('add trip sharing', 3, 'packlight', { outcome: 'budget' }), task('add dark mode', 14, 'packlight'), task('fix the cart', 16, 'shop'), task('old work', 80, 'shop')],
         projects: [{ name: 'packlight', folder: '/w/packlight' }, { name: 'shop', folder: '/w/shop' }],
     };
-    const today = buildToday({ snapshot, todos: [], git: [{ folder: '/w/packlight', branch: 'main', changes: 4 }], user: 'Prateek™', now: NOW });
-    assert.equal(today.greeting, 'Good morning, Prateek');
+    const today = buildToday({ snapshot, todos: [], git: [{ folder: '/w/packlight', branch: 'main', changes: 4 }], user: 'Maya™', now: NOW });
+    assert.equal(today.greeting, 'Good morning, Maya');
     assert.equal(today.summary, 'You finished 2 tasks since yesterday in packlight and shop.');
     assert.deepEqual(today.finished.map((t) => t.prompt), ['add dark mode', 'fix the cart']);
     assert.equal(today.pickUp.prompt, 'add trip sharing');

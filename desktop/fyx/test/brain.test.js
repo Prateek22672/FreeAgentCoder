@@ -17,7 +17,7 @@ test("the model's plan is held to the actions Fyx has, and to real projects", ()
     assert.deepEqual(plan.actions.map((a) => a.type), ['open_app', 'run_project', 'remind']);
     assert.equal(plan.actions[1].project.folder, 'C:\\Work\\packlight');
     assert.equal(parsePlan('not json', projects), undefined);
-    assert.deepEqual(parsePlan('{"reply":"Hi Prateek!","actions":[]}', projects), { reply: 'Hi Prateek!', actions: [] });
+    assert.deepEqual(parsePlan('{"reply":"Hi Maya!","actions":[]}', projects), { reply: 'Hi Maya!', actions: [] });
 });
 
 test('a reminder is due at the next time of day, or in so many minutes', () => {
