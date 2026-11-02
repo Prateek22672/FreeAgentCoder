@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The testers' starter projects are not this site: their class names must not end up in its CSS. */
+@source not "../test-starters";
 
 :root {
   --bg: #0b0b0d;

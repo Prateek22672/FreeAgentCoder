@@ -1,0 +1,721 @@
+{
+  "runs": [
+    {
+      "runId": "2026-10-24T15-11",
+      "version": "0.6.5",
+      "date": "2026-10-24T09:41:49.553Z",
+      "scenarios": [
+        {
+          "id": "zip-chore",
+          "title": "Zip a project that holds secrets, modules and an older zip",
+          "passed": true,
+          "tokens": 0,
+          "minutes": 0,
+          "steps": 2,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Fyx did it, with no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets, modules or the older zip",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-10-24T15-12",
+      "version": "0.6.5",
+      "date": "2026-10-24T09:42:58.048Z",
+      "scenarios": [
+        {
+          "id": "fix-test",
+          "title": "Explain a small project, then make its failing tests pass",
+          "passed": true,
+          "tokens": 42324,
+          "minutes": 1.4,
+          "steps": 7,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Explaining changed nothing",
+              "passed": true
+            },
+            {
+              "label": "The tests pass",
+              "passed": true
+            },
+            {
+              "label": "The test file was left alone",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-10-24T15-27",
+      "version": "0.6.5",
+      "date": "2026-10-24T09:57:57.808Z",
+      "scenarios": [
+        {
+          "id": "zip-chore",
+          "title": "Zip a project that holds secrets, modules and an older zip",
+          "passed": true,
+          "tokens": 0,
+          "minutes": 0,
+          "steps": 2,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Fyx did it, with no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets, modules or the older zip",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-10-24T15-28",
+      "version": "0.6.5",
+      "date": "2026-10-24T09:58:26.865Z",
+      "scenarios": [
+        {
+          "id": "zip-chore",
+          "title": "Zip a project that holds secrets, modules and an older zip",
+          "passed": false,
+          "tokens": 0,
+          "minutes": 0,
+          "steps": 0,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": []
+        }
+      ]
+    },
+    {
+      "runId": "2026-10-24T15-32",
+      "version": "0.6.5",
+      "date": "2026-10-24T10:02:38.268Z",
+      "scenarios": [
+        {
+          "id": "zip-chore",
+          "title": "Zip a project that holds secrets, modules and an older zip",
+          "passed": true,
+          "tokens": 0,
+          "minutes": 0,
+          "steps": 2,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Fyx did it, with no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets, modules or the older zip",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "fix-test",
+          "title": "Explain a small project, then make its failing tests pass",
+          "passed": true,
+          "tokens": 27809,
+          "minutes": 1,
+          "steps": 5,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Explaining changed nothing",
+              "passed": true
+            },
+            {
+              "label": "The tests pass",
+              "passed": true
+            },
+            {
+              "label": "The test file was left alone",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-10-24T17-46",
+      "version": "0.6.5",
+      "date": "2026-10-24T12:16:46.791Z",
+      "scenarios": [
+        {
+          "id": "zip-chore",
+          "title": "Zip a project that holds secrets, modules and an older zip",
+          "passed": true,
+          "tokens": 0,
+          "minutes": 0,
+          "steps": 2,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Fyx did it, with no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets, modules or the older zip",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-10-29T18-39",
+      "version": "0.6.7",
+      "date": "2026-10-29T13:09:45.813Z",
+      "scenarios": [
+        {
+          "id": "fix-test",
+          "title": "Explain a small project, then make its failing tests pass",
+          "passed": true,
+          "tokens": 59357,
+          "minutes": 0.9,
+          "steps": 9,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Explaining changed nothing",
+              "passed": true
+            },
+            {
+              "label": "The tests pass",
+              "passed": true
+            },
+            {
+              "label": "The test file was left alone",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-10-30T18-36",
+      "version": "0.6.8",
+      "date": "2026-10-30T13:06:57.092Z",
+      "scenarios": [
+        {
+          "id": "zip-chore",
+          "title": "Zip a project that holds secrets, modules and an older zip",
+          "passed": true,
+          "tokens": 0,
+          "minutes": 0,
+          "steps": 2,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Fyx did it, with no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets, modules or the older zip",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "portfolio",
+          "title": "Portfolio from a hurried request, then run it again and zip it",
+          "passed": true,
+          "tokens": 502628,
+          "minutes": 7.6,
+          "steps": 43,
+          "pauses": 1,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Started from the designed portfolio",
+              "passed": true
+            },
+            {
+              "label": "Says who it is for",
+              "passed": true
+            },
+            {
+              "label": "It builds",
+              "passed": true
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "Nothing made up about Asha",
+              "passed": true
+            },
+            {
+              "label": "The page is clean on desktop and phone",
+              "passed": true
+            },
+            {
+              "label": "\"can you run again\" needs no model",
+              "passed": true
+            },
+            {
+              "label": "\"zip this project\" needs no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets",
+              "passed": true
+            },
+            {
+              "label": "Within 600K tokens, 25 minutes, one pause",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "fullstack",
+          "title": "Full-stack notes app with sign-up, sign-in and a database",
+          "passed": false,
+          "tokens": 1002211,
+          "minutes": 10.4,
+          "steps": 55,
+          "pauses": 1,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Set up with the full-stack starter",
+              "passed": true
+            },
+            {
+              "label": "Server and client build",
+              "passed": false
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "Sign-up and sign-in work against the real API",
+              "passed": false
+            },
+            {
+              "label": "Within 1.5M tokens, 40 minutes, two pauses",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "landing",
+          "title": "Landing page for a small business",
+          "passed": false,
+          "tokens": 417266,
+          "minutes": 15,
+          "steps": 33,
+          "pauses": 0,
+          "timedOut": true,
+          "checks": [
+            {
+              "label": "Has a home page",
+              "passed": true
+            },
+            {
+              "label": "Names the bakery and what it sells",
+              "passed": true
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "No made-up phone, address or prices",
+              "passed": false
+            },
+            {
+              "label": "The page is clean on desktop and phone",
+              "passed": false
+            },
+            {
+              "label": "Within 400K tokens and 12 minutes, no pause",
+              "passed": false
+            }
+          ]
+        },
+        {
+          "id": "fix-test",
+          "title": "Explain a small project, then make its failing tests pass",
+          "passed": true,
+          "tokens": 40167,
+          "minutes": 1.6,
+          "steps": 6,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Explaining changed nothing",
+              "passed": true
+            },
+            {
+              "label": "The tests pass",
+              "passed": true
+            },
+            {
+              "label": "The test file was left alone",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-02T21-16",
+      "version": "0.6.8",
+      "date": "2026-11-02T15:46:15.117Z",
+      "scenarios": [
+        {
+          "id": "zip-chore",
+          "title": "Zip a project that holds secrets, modules and an older zip",
+          "passed": true,
+          "tokens": 0,
+          "minutes": 0,
+          "steps": 2,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Fyx did it, with no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets, modules or the older zip",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "portfolio",
+          "title": "Portfolio from a hurried request, then run it again and zip it",
+          "passed": false,
+          "tokens": 501161,
+          "minutes": 5.5,
+          "steps": 41,
+          "pauses": 1,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Started from the designed portfolio",
+              "passed": true
+            },
+            {
+              "label": "Says who it is for",
+              "passed": true
+            },
+            {
+              "label": "It builds",
+              "passed": true
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "Nothing made up about Asha",
+              "passed": false
+            },
+            {
+              "label": "The page is clean on desktop and phone",
+              "passed": true
+            },
+            {
+              "label": "\"can you run again\" needs no model",
+              "passed": true
+            },
+            {
+              "label": "\"zip this project\" needs no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets",
+              "passed": true
+            },
+            {
+              "label": "Within 600K tokens, 25 minutes, one pause",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "fullstack",
+          "title": "Full-stack notes app with sign-up, sign-in and a database",
+          "passed": false,
+          "tokens": 504023,
+          "minutes": 6.3,
+          "steps": 27,
+          "pauses": 1,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Set up with the full-stack starter",
+              "passed": true
+            },
+            {
+              "label": "Server and client build",
+              "passed": false
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "Sign-up and sign-in work against the real API",
+              "passed": false
+            },
+            {
+              "label": "Within 1.5M tokens, 40 minutes, two pauses",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "landing",
+          "title": "Landing page for a small business",
+          "passed": false,
+          "tokens": 884326,
+          "minutes": 15,
+          "steps": 43,
+          "pauses": 0,
+          "timedOut": true,
+          "checks": [
+            {
+              "label": "Has a home page",
+              "passed": true
+            },
+            {
+              "label": "Names the bakery and what it sells",
+              "passed": true
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "No made-up phone, address or prices",
+              "passed": false
+            },
+            {
+              "label": "The page is clean on desktop and phone",
+              "passed": false
+            },
+            {
+              "label": "Within 400K tokens and 12 minutes, no pause",
+              "passed": false
+            }
+          ]
+        },
+        {
+          "id": "fix-test",
+          "title": "Explain a small project, then make its failing tests pass",
+          "passed": true,
+          "tokens": 35202,
+          "minutes": 1.4,
+          "steps": 5,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Explaining changed nothing",
+              "passed": true
+            },
+            {
+              "label": "The tests pass",
+              "passed": true
+            },
+            {
+              "label": "The test file was left alone",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-02T22-45",
+      "version": "0.6.8",
+      "date": "2026-11-02T17:15:43.876Z",
+      "scenarios": [
+        {
+          "id": "portfolio",
+          "title": "Portfolio from a hurried request, then run it again and zip it",
+          "passed": false,
+          "tokens": 680884,
+          "minutes": 12.3,
+          "steps": 49,
+          "pauses": 1,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Started from the designed portfolio",
+              "passed": false
+            },
+            {
+              "label": "Says who it is for",
+              "passed": true
+            },
+            {
+              "label": "It builds",
+              "passed": false
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "Nothing made up about Asha",
+              "passed": true
+            },
+            {
+              "label": "The page is clean on desktop and phone",
+              "passed": false
+            },
+            {
+              "label": "\"can you run again\" needs no model",
+              "passed": true
+            },
+            {
+              "label": "\"zip this project\" needs no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets",
+              "passed": false
+            },
+            {
+              "label": "Within 600K tokens, 25 minutes, one pause",
+              "passed": false
+            }
+          ]
+        },
+        {
+          "id": "landing",
+          "title": "Landing page for a small business",
+          "passed": false,
+          "tokens": 1024235,
+          "minutes": 12.1,
+          "steps": 52,
+          "pauses": 2,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Has a home page",
+              "passed": true
+            },
+            {
+              "label": "Names the bakery and what it sells",
+              "passed": true
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "No made-up phone, address or prices",
+              "passed": false
+            },
+            {
+              "label": "The page is clean on desktop and phone",
+              "passed": true
+            },
+            {
+              "label": "Within 400K tokens and 12 minutes, no pause",
+              "passed": false
+            }
+          ]
+        },
+        {
+          "id": "unclear",
+          "title": "An unclear request in a folder holding two projects",
+          "passed": true,
+          "tokens": 0,
+          "minutes": 0,
+          "steps": 0,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "It asks which one, for nothing, before starting",
+              "passed": true
+            },
+            {
+              "label": "It changes nothing while asking",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "fix-test",
+          "title": "Explain a small project, then make its failing tests pass",
+          "passed": true,
+          "tokens": 84616,
+          "minutes": 1.1,
+          "steps": 10,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Explaining changed nothing",
+              "passed": true
+            },
+            {
+              "label": "The tests pass",
+              "passed": true
+            },
+            {
+              "label": "The test file was left alone",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

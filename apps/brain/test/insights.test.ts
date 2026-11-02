@@ -69,14 +69,26 @@ describe('admin insights', () => {
         expect(out.find((x) => x.id === 'trial-failures')?.detail).toContain('Groq (5)');
     });
 
-    it('forecasts growth and acts when it will pass the cap within two weeks', () => {
-        const trialDays = Array.from({ length: 14 }, (_, i) => day(i, { requests: i < 7 ? 600 : 300, newInstalls: i < 7 ? 20 : 10 }));
+    it('forecasts from the number of people, and acts when more of them will pass the cap within two weeks', () => {
+        const trialDays = Array.from({ length: 14 }, (_, i) => day(i, { requests: i < 7 ? 600 : 300, installs: i < 7 ? 20 : 10, newInstalls: i < 7 ? 20 : 10 }));
         const f = forecast(trialDays);
         expect(f.growth).toBe(1);
+        expect(f.peopleGrowth).toBe(1);
         expect(f.inTwoWeeks).toBe(2400);
         const growth = insights(base({ trialDays })).find((x) => x.id === 'growth')!;
         expect(growth.severity).toBe('act');
         expect(growth.detail).toContain('past the cap of 975');
+    });
+
+    it('does not ask for keys when the same people simply use more', () => {
+        // As on the real page: requests up 172%, people down.
+        const trialDays = Array.from({ length: 14 }, (_, i) => day(i, { requests: i < 7 ? 1888 : 694, installs: i < 7 ? 23 : 29 }));
+        const f = forecast(trialDays);
+        expect(f.inTwoWeeks).toBeLessThan(1888);
+        const growth = insights(base({ trialDays })).find((x) => x.id === 'growth')!;
+        expect(growth.severity).toBe('watch');
+        expect(growth.title).toContain('from no more people');
+        expect(growth.detail).toContain('No new keys are needed');
     });
 
     it('calls out weak models and the best one from 20+ tasks only', () => {

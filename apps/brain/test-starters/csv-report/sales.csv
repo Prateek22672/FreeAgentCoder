@@ -1,0 +1,18 @@
+date,region,product,amount
+2026-01-05,North,Notebook,120.00
+2026-01-09,South,Pen pack,45.50
+2026-01-14,East,Notebook,98.25
+,,,
+2026-01-20,West,Desk lamp,310.00
+2026-01-28,North ,Desk lamp,275.00
+2026-02-02,South,Notebook,160.00
+2026-02-11,East,Pen pack,52.75
+2026-02-17,North,Office chair,"1,200.50"
+,,,
+2026-02-23,West,Notebook,88.00
+2026-03-03,south,Desk lamp,290.00
+2026-03-08,East,Office chair,"1,150.00"
+2026-03-15,West,Pen pack,39.75
+2026-03-22,North,Pen pack,41.00
+2026-03-29,South,,
+2026-03-30,East,Notebook,105.00

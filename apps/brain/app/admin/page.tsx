@@ -1,10 +1,13 @@
 import type { Metadata } from 'next';
 import { adminPassword, isSignedIn } from '@/lib/admin';
+import { extTrialPeople } from '@/lib/extTrial';
+import { marketTrend } from '@/lib/stats';
 import { providerLabel } from '@/lib/ai';
 import { forecast, PROVIDER_NAMES, usable } from '@/lib/insights';
 import { readKeyLinks } from '@/lib/keylinks';
 import { kvConfigured } from '@/lib/kv';
 import { REGULAR_DAYS } from '@/lib/score';
+import { listSubmissions, waitingSummary } from '@/lib/testing';
 import { BarList, Card, colorFor, Donut, Funnel, Kpi, Lines, Meter, StackedBars } from './charts';
 import { adminData } from './data';
 import { InsightList } from './insight-list';
@@ -35,6 +38,12 @@ export default async function AdminPage() {
     }
 
     const [{ market, stats, score, trialDays, trialSettings, pool, models, actions }, keyLinks] = await Promise.all([adminData(), readKeyLinks()]);
+    const [marketChange, trialWeek, testing] = await Promise.all([
+        market ? marketTrend(market.installs) : null,
+        extTrialPeople(7),
+        // A testing problem must never take the Overview down.
+        listSubmissions().then(waitingSummary).catch(() => null),
+    ]);
     const oldestFirst = [...trialDays].reverse();
     const days = oldestFirst.map((d) => d.day);
     const today = trialDays[0];
@@ -75,8 +84,8 @@ export default async function AdminPage() {
             </div>
 
             <section className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-                <Kpi label="Installs" value={market ? n(market.installs) : '—'} hint={market ? `${n(market.downloads)} downloads${market.ratings ? ` · ${market.rating.toFixed(1)}★` : ''}` : 'Marketplace not reachable'} />
-                <Kpi label="Active this week" value={n(stats.active.week)} hint={`${n(stats.active.today)} today · ${n(stats.active.month)} in 30 days`} />
+                <Kpi label="Installs" value={market ? n(market.installs) : '—'} hint={market ? `${marketChange?.week == null ? '' : `${marketChange.week >= 0 ? '+' : ''}${n(marketChange.week)} this week · `}${n(market.downloads)} downloads${market.ratings ? ` · ${market.rating.toFixed(1)}★` : ''}` : 'Marketplace not reachable'} />
+                <Kpi label="Active this week" value={n(stats.active.week)} delta={stats.active.lastWeek ? change(stats.active.week, stats.active.lastWeek) : null} hint={`Each install once · ${n(stats.used.week)} ran a task · ${n(stats.active.today)} today · ${n(stats.active.month)} in 30 days · ${n(trialWeek)} on the trial`} trend={tasks.map((d) => d.people)} />
                 <Kpi label="Tasks, 7 days" value={n(tasks7)} delta={change(tasks7, tasksPrev7)} hint={success === null ? 'No finished tasks yet' : `${success}% finished (14 days)`} trend={tasks.map((d) => d.tasks)} tone={success !== null && success < 70 ? 'bad' : undefined} />
                 <Kpi label="Quality score" value={score.score === null ? '—' : String(score.score)} hint={score.early ? 'Early: under 50 tasks' : `${n(score.tasks)} tasks · ${n(score.regularUsers)} regular users`} trend={score.trend.map((d) => d.score)} />
                 <Kpi label="Trial users today" value={n(today?.installs ?? 0)} delta={f.newInstallsLastWeek ? change(f.newInstallsThisWeek, f.newInstallsLastWeek) : null} hint={`${n(f.newInstallsThisWeek)} new this week`} trend={oldestFirst.map((d) => d.installs)} />
@@ -108,7 +117,7 @@ export default async function AdminPage() {
                                 <div className="rounded-lg border border-line bg-bg/40 p-2.5">
                                     <div className="text-muted">In two weeks</div>
                                     <div className={`text-lg font-semibold tabular-nums ${f.inTwoWeeks > trialSettings.dailyCap ? 'text-bad' : ''}`}>{n(f.inTwoWeeks)}</div>
-                                    <div className="text-[11.5px] text-faint">{f.growth === null ? 'Not enough history' : `At ${f.growth >= 0 ? '+' : ''}${Math.round(f.growth * 100)}% a week`}</div>
+                                    <div className="text-[11.5px] text-faint">{f.peopleGrowth === null ? 'Not enough history' : `People ${f.peopleGrowth >= 0 ? '+' : ''}${Math.round(f.peopleGrowth * 100)}% a week`}</div>
                                 </div>
                             </div>
                             <p className="text-[12px] text-muted">
@@ -223,8 +232,16 @@ export default async function AdminPage() {
                 <Card title="Key links clicked" subtitle={`${n(keyLinks.total)} in 30 days: ${n(keyLinks.fromExtension)} from the extension, ${n(keyLinks.fromWeb)} from the site.`}>
                     <BarList rows={keyLinks.byProvider.slice(0, 8).map((r, i) => ({ label: name(r.provider), value: r.clicks, color: colorFor(r.provider, i) }))} empty="No clicks yet." />
                 </Card>
-                <Card title="Versions and platforms" subtitle="Installs that share counts.">
+                <Card title="Versions and platforms" subtitle="Installs seen this week that share counts.">
                     <BarList rows={[...stats.versions.slice(0, 5).map((r) => ({ label: `v${r.version}`, value: r.installs })), ...stats.platforms.map((r) => ({ label: r.platform, value: r.installs, color: 'var(--faint)' }))]} empty="No reports yet." />
+                    <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
+                        <a href="/admin/versions" className="text-accent hover:underline">
+                            Charts per version →
+                        </a>
+                        <a href="/admin/testing" className="text-accent hover:underline">
+                            {testing?.count ? `${n(testing.count)} test ${testing.count === 1 ? 'run' : 'runs'} waiting →` : 'Testing →'}
+                        </a>
+                    </p>
                 </Card>
             </section>
 

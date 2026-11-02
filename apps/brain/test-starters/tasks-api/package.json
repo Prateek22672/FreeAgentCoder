@@ -1,0 +1,12 @@
+{
+  "name": "tasks-api",
+  "private": true,
+  "version": "0.1.0",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

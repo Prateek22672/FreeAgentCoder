@@ -1,8 +1,8 @@
-import { dailyQuota, noteKeyFull, poolTargets, recordPoolCall, restPoolKey, restSeconds, type PoolTarget } from '@/lib/keypool';
+import { dailyQuota, noteKeyFull, poolTargets, recordPoolCall, restedModels, restPoolKey, restSeconds, type PoolTarget } from '@/lib/keypool';
 import { logEvent } from '@/lib/events';
 import { zeroAllowance } from '@/lib/keyhealth';
 import { store } from '@/lib/kv';
-import { avoidBusy, BUSY_SECONDS, busyRef, groupOf, modelsFor, plan } from '@/lib/trialPlan';
+import { avoidBusy, BUSY_SECONDS, busyRef, groupOf, MODELS, modelsFor, plan, restRef, type TrialTier } from '@/lib/trialPlan';
 import { liveTrialSettings } from '@/lib/trialCapacity';
 import { noteAttemptFailed, noteStay, readStay } from '@/lib/trialTask';
 import { addressFrom, allowance, charge, installFrom, note, noteTaskRunning, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
@@ -93,7 +93,8 @@ export async function POST(request: Request): Promise<Response> {
     } catch {
         return error('Not a valid request.', 400, 'invalid_request');
     }
-    const tier = body.model === 'fast' ? 'fast' : 'deep';
+    // The extension's grade for the request: quick, deep, or strong (a hard task). Older versions send fast or deep.
+    const tier: TrialTier = body.model === 'fast' ? 'fast' : body.model === 'strong' ? 'strong' : 'deep';
     const size = Math.ceil(text.length / 4);
     // A task under way stays on the key and model that answered its last step, while they can answer.
     const [targets, stay] = await Promise.all([poolTargets(), readStay(install, task, tier)]);
@@ -108,7 +109,10 @@ export async function POST(request: Request): Promise<Response> {
             : error('The free trial has no model available right now. Try again in a minute, or add your own free key.', 503, 'trial_unavailable');
     }
 
-    const busy = await busyModels(order.flatMap((t) => modelsFor(t, tier).map((m) => busyRef(t, m))));
+    const [busy, rested] = await Promise.all([
+        busyModels(order.flatMap((t) => modelsFor(t, tier).map((m) => busyRef(t, m)))),
+        restedModels(order.flatMap((t) => modelsFor(t, tier).map((m) => restRef(t, m)))),
+    ]);
     const markBusy = (target: PoolTarget, model: string, why: string) => {
         const ref = busyRef(target, model);
         if (busy.has(ref)) return;
@@ -121,7 +125,7 @@ export async function POST(request: Request): Promise<Response> {
     const tried = new Set<string>();
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
         // Planned afresh each try: a model found busy through one key is not waited on again through the next.
-        const next = avoidBusy(order, tier, busy).find((a) => !tried.has(a.target.id));
+        const next = avoidBusy(order, tier, busy, rested).find((a) => !tried.has(a.target.id));
         if (!next) break;
         const { target, model } = next;
         tried.add(target.id);
@@ -167,10 +171,13 @@ export async function POST(request: Request): Promise<Response> {
                 noteAttemptFailed();
                 if (upstream.status === 429 || /rate limit|quota/i.test(full)) {
                     // A key its provider allows 0 requests (no plan) would fail every minute; set it aside for a day.
-                    const seconds = zeroAllowance(upstream.headers) ? 86_400 : restSeconds(upstream.headers.get('retry-after'), full);
-                    void restPoolKey(target.id, seconds);
-                    // Out for the day: what it answered today is its real allowance, for planning the trial's cap.
-                    if (dailyQuota(full) && !zeroAllowance(upstream.headers)) void noteKeyFull(target.id);
+                    const none = zeroAllowance(upstream.headers);
+                    const seconds = none ? 86_400 : restSeconds(upstream.headers.get('retry-after'), full, Date.now(), target.provider);
+                    // Only this model on the key, which keeps its other models' own allowances; a key allowed nothing at all, whole.
+                    void restPoolKey(target.id, seconds, none ? undefined : model);
+                    if (!none) rested.add(restRef(target, model));
+                    // Out for the day on its main big-task model: what it answered today is its real allowance, for the trial's cap.
+                    if (dailyQuota(full) && !none && model === (target.models?.deep ?? MODELS[target.provider]?.deep)) void noteKeyFull(target.id);
                     void logEvent(`pool:${target.provider}`, 'info', `Key ${target.id.slice(0, 6)} rate-limited; resting ${seconds >= 3600 ? `${Math.round(seconds / 3600)} h` : `${seconds} s`}`);
                 } else if (overloaded(upstream.status, full)) {
                     markBusy(target, model, `is overloaded (${upstream.status})`);
@@ -199,6 +206,7 @@ export async function POST(request: Request): Promise<Response> {
             left: (allowed.fromFinish ? 0 : allowed.fromBonus ? bonusRequests : allowed.requestsLeft) + allowed.finishLeft - 1,
             limit: allowed.fromFinish ? settings.finishRequests : allowed.fromBonus ? Math.max(1, Math.ceil(settings.bonusTokens / TOKENS_PER_REQUEST)) : allowed.limit,
             from: allowed.fromFinish ? 'finish' : allowed.fromBonus ? 'bonus' : 'allowance',
+            tier,
         });
     }
 
@@ -215,7 +223,7 @@ export async function POST(request: Request): Promise<Response> {
 /** Streams the answer through unchanged, reading the token count on the way, and charges the install when it ends. */
 function relay(
     stream: ReadableStream<Uint8Array>,
-    ctx: { install: string; address: string; provider: string; id: string; promptTokens: number; left: number; limit: number; from: 'allowance' | 'bonus' | 'finish' },
+    ctx: { install: string; address: string; provider: string; id: string; promptTokens: number; left: number; limit: number; from: 'allowance' | 'bonus' | 'finish'; tier: TrialTier },
 ): Response {
     const decoder = new TextDecoder();
     let tail = '';
@@ -226,7 +234,7 @@ function relay(
         if (settled) return;
         settled = true;
         void recordPoolCall(ctx.id, ok);
-        if (ok) void charge(ctx.install, ctx.address, reported || ctx.promptTokens + Math.ceil(chars / 4), ctx.provider, ctx.from);
+        if (ok) void charge(ctx.install, ctx.address, reported || ctx.promptTokens + Math.ceil(chars / 4), ctx.provider, ctx.from, ctx.tier);
         else void note('failed', ctx.install);
     };
     const counted = stream.pipeThrough(

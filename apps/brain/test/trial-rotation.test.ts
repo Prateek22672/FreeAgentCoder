@@ -3,7 +3,7 @@ import type { PoolTarget } from '../lib/keypool';
 
 vi.mock('server-only', () => ({}));
 
-const { avoidBusy, modelFor, plan } = await import('../lib/trialPlan');
+const { avoidBusy, modelFor, modelsFor, plan, restRef } = await import('../lib/trialPlan');
 const { publicBaseURL } = await import('../lib/keyhealth');
 const { restSeconds } = await import('../lib/keypool');
 
@@ -22,6 +22,26 @@ const key = (id: string, provider: string, usedToday = 0, maxRequestTokens?: num
 });
 
 describe('free trial rotation', () => {
+    it('runs a hard task on the strongest models first, with the deep models', () => {
+        const xkiro = { ...key('xk', 'custom'), baseURL: 'https://api.xkiro.example/v1', models: { fast: 'qwen-flash', deep: 'qwen-max' } };
+        const pool = [key('groq0', 'groq'), key('or1', 'openrouter'), key('nv1', 'nvidia'), key('gem0', 'gemini'), xkiro];
+        expect(plan(pool, 'strong', 2_000).map((t) => t.provider)).toEqual(['custom', 'gemini', 'nvidia', 'openrouter', 'groq']);
+        expect(modelFor(key('g', 'gemini'), 'strong')).toBe('gemini-3.8-flash');
+        expect(modelFor(xkiro, 'strong')).toBe('qwen-max');
+    });
+
+    it('keeps a key whose model ran out for the day on its other model, and leaves a key out once both are spent', () => {
+        const a = key('gemA', 'gemini');
+        const b = key('gemB', 'gemini');
+        expect(modelsFor(a, 'deep')).toEqual(['gemini-3.8-flash', 'gemini-3.6-flash']);
+        expect(modelsFor(a, 'fast')).toEqual(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
+        // gemA's 3.8 Flash is out: it runs 3.6 Flash. gemB's two Flash models are both out: it is not tried for deep work.
+        const rested = new Set([restRef(a, 'gemini-3.8-flash'), restRef(b, 'gemini-3.8-flash'), restRef(b, 'gemini-3.6-flash')]);
+        expect(avoidBusy([a, b], 'deep', new Set(), rested)).toEqual([{ target: a, model: 'gemini-3.6-flash' }]);
+        // ...but its Flash-Lite counts its own day, so it still takes quick steps.
+        expect(avoidBusy([b], 'fast', new Set(), rested)).toEqual([{ target: b, model: 'gemini-3.5-flash-lite' }]);
+    });
+
     it('keeps a task on the key and provider that answered its last step, and tries more of that provider before another', () => {
         const pool = [
             ...Array.from({ length: 6 }, (_, i) => key(`gem${i}`, 'gemini', i)),
@@ -48,7 +68,8 @@ describe('free trial rotation', () => {
         const order = plan(pool, 'deep', 20_000).map((t) => t.id);
         expect(order.slice(0, 6)).toEqual(['gem0', 'gem1', 'nv1', 'or1', 'gem2', 'gem3']);
         expect(order).not.toContain('groq0');
-        expect(plan(pool, 'fast', 3_000).slice(0, 4).map((t) => t.provider)).toEqual(['groq', 'groq', 'gemini', 'gemini']);
+        // Quick steps go to Gemini Flash-Lite first now (500 a day a key), Groq after it.
+        expect(plan(pool, 'fast', 3_000).slice(0, 4).map((t) => t.provider)).toEqual(['gemini', 'gemini', 'groq', 'groq']);
     });
 
     it('rests a key for as long as the provider says, until tomorrow for a daily quota, and a minute otherwise', () => {
@@ -57,6 +78,12 @@ describe('free trial rotation', () => {
         expect(restSeconds(null, 'You exceeded your current quota, please check your plan', now)).toBe(2 * 3600 + 5 * 60);
         expect(restSeconds(null, 'Rate limit reached for requests per minute')).toBe(60);
         expect(restSeconds('999999', '')).toBe(86_400);
+        // Google's day ends at midnight in California: 08:00 UTC in November, 07:00 UTC in June.
+        const day = 'GenerateRequestsPerDayPerProjectPerModel-FreeTier';
+        expect(restSeconds(null, day, Date.UTC(2026, 10, 2, 15, 0), 'gemini')).toBe(17 * 3600 + 5 * 60);
+        expect(restSeconds(null, day, Date.UTC(2026, 5, 2, 6, 0), 'gemini')).toBe(1 * 3600 + 5 * 60);
+        // The others count to midnight UTC.
+        expect(restSeconds(null, day, Date.UTC(2026, 10, 2, 15, 0), 'groq')).toBe(9 * 3600 + 5 * 60);
     });
 
     it('puts a provider marked "use first" ahead of every built-in one, with its own models, and Cerebras in line', () => {
@@ -64,7 +91,7 @@ describe('free trial rotation', () => {
         const later = { ...key('later', 'custom'), baseURL: 'https://api.other.example/v1', models: { fast: 'm-small', deep: 'm-large' } };
         const pool = [key('gem0', 'gemini'), key('groq0', 'groq'), key('cb0', 'cerebras'), bonus, later];
         expect(plan(pool, 'deep', 2_000).map((t) => t.id)).toEqual(['bonus', 'gem0', 'cb0', 'groq0', 'later']);
-        expect(plan(pool, 'fast', 2_000).map((t) => t.id)).toEqual(['bonus', 'groq0', 'gem0', 'cb0', 'later']);
+        expect(plan(pool, 'fast', 2_000).map((t) => t.id)).toEqual(['bonus', 'gem0', 'groq0', 'cb0', 'later']);
         expect(modelFor(bonus, 'deep')).toBe('kimi-k3');
         expect(modelFor(key('cb1', 'cerebras'), 'fast')).toBe('gpt-oss-120b');
         // A custom key with no models of its own is never tried.

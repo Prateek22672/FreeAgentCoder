@@ -27,10 +27,20 @@ function proofFor(password: string): string {
 }
 
 /** Compares without leaking, through timing, how much of the value matched. */
-function same(a: string, b: string): boolean {
+export function same(a: string, b: string): boolean {
     const left = Buffer.from(a);
     const right = Buffer.from(b);
     return left.length === right.length && timingSafeEqual(left, right);
+}
+
+/**
+ * Proof for another signed cookie (a tester's), made the same way as the admin
+ * one. The message differs, so one can never stand in for the other. Undefined
+ * while no admin password is set.
+ */
+export function signedProof(message: string): string | undefined {
+    const password = adminPassword();
+    return password ? createHmac('sha256', password).update(message).digest('hex') : undefined;
 }
 
 export async function isSignedIn(): Promise<boolean> {
@@ -42,11 +52,11 @@ export async function isSignedIn(): Promise<boolean> {
     return !!cookie && same(cookie, proofFor(password));
 }
 
-/** The address, hashed: the raw one is never stored. */
-async function addressKey(): Promise<string> {
+/** A rate-limit key for this address, hashed: the raw one is never stored. */
+export async function addressKey(prefix = 'pb:admintry'): Promise<string> {
     const list = await headers();
     const ip = list.get('x-forwarded-for')?.split(',')[0]?.trim() || list.get('x-real-ip') || 'unknown';
-    return `pb:admintry:${createHash('sha256').update(ip).digest('hex').slice(0, 24)}`;
+    return `${prefix}:${createHash('sha256').update(ip).digest('hex').slice(0, 24)}`;
 }
 
 export type SignInResult = 'ok' | 'wrong' | 'locked' | 'unset';

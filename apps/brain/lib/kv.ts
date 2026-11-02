@@ -146,6 +146,29 @@ export function supabaseRest(path: string, init: { method?: string; body?: unkno
     });
 }
 
+/** Where this project's Storage answers; what its signed links are relative to. */
+export const supabaseStorageBase = () => `${SUPABASE_URL}/storage/v1`;
+
+/**
+ * A request to Supabase Storage with the secret key. Unlike the REST API,
+ * Storage reads Authorization for every kind of key, as Supabase's own client
+ * sends it. Server only: browsers get signed links, never this key.
+ */
+export function supabaseStorage(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<Response> {
+    return fetch(`${supabaseStorageBase()}/${path}`, {
+        method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
+        headers: {
+            apikey: SUPABASE_KEY!,
+            authorization: `Bearer ${SUPABASE_KEY}`,
+            ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
+            ...init.headers,
+        },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        cache: 'no-store',
+        signal: init.signal,
+    });
+}
+
 async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
     const response = await supabaseRest(`rpc/${fn}`, { body: args });
     if (!response.ok) {

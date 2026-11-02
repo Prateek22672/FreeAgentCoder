@@ -1,5 +1,14 @@
 import type { PoolTarget } from './keypool';
 
+/**
+ * How hard a request is, as the extension graded it: a quick step (a question, an explanation, a chore, a small
+ * edit), a deep one (a build, a fix, a change), or a strong one (a hard task: a full-stack app, sign-in, a
+ * database, payments, a migration, a specification). A strong step runs the deep models, strongest first.
+ */
+export type TrialTier = 'fast' | 'deep' | 'strong';
+/** The model table's column for a tier: a strong step runs the deep model. */
+const column = (tier: TrialTier): 'fast' | 'deep' => (tier === 'fast' ? 'fast' : 'deep');
+
 /** The model each provider runs for a fast or a deep step. */
 export const MODELS: Record<string, { fast: string; deep: string }> = {
     gemini: { fast: 'gemini-3.5-flash-lite', deep: 'gemini-3.8-flash' },
@@ -10,25 +19,29 @@ export const MODELS: Record<string, { fast: string; deep: string }> = {
     openrouter: { fast: 'openrouter/free', deep: 'openrouter/free' },
     openai: { fast: 'gpt-5-mini', deep: 'gpt-5' },
 };
-export const ORDER = {
-    fast: ['groq', 'gemini', 'cerebras', 'nvidia', 'openrouter', 'mistral', 'custom', 'openai'],
+export const ORDER: Record<TrialTier, string[]> = {
+    // Gemini first for quick steps: Flash-Lite allows 500 requests and 250,000 tokens a minute per key, and finished
+    // 94% of quick tasks; Groq allows 8,000 tokens a minute and 200,000 a day, about eleven requests of ours.
+    fast: ['gemini', 'groq', 'cerebras', 'nvidia', 'openrouter', 'mistral', 'custom', 'openai'],
     deep: ['gemini', 'nvidia', 'cerebras', 'mistral', 'groq', 'openrouter', 'custom', 'openai'],
+    // A hard task: the strongest models first (the custom provider is Qwen3.8 Max), the weakest last.
+    strong: ['custom', 'gemini', 'nvidia', 'openrouter', 'groq', 'cerebras', 'mistral', 'openai'],
 };
 
 /**
- * The model a key runs instead while its usual one is busy at the provider:
- * Gemini's newest under high demand sends nothing for minutes, while an older
- * one on the same key answers in seconds.
+ * The model a key runs instead while its usual one is busy at the provider, or out of requests for the day: Gemini
+ * counts each model's day apart, so a key whose 3.8 Flash has run out still has its 3.6 Flash, and the same for
+ * Flash-Lite. Gemini's newest under high demand also sends nothing for minutes while an older one answers.
  */
-export const BUSY_BACKUP: Record<string, Partial<Record<'fast' | 'deep', string>>> = {
-    gemini: { deep: 'gemini-3.6-flash' },
+export const BACKUP: Record<string, Partial<Record<'fast' | 'deep', string>>> = {
+    gemini: { deep: 'gemini-3.6-flash', fast: 'gemini-3.1-flash-lite' },
 };
 /** How long a model that sent nothing in time, or said it is overloaded, is avoided by every request. */
 export const BUSY_SECONDS = 600;
 
 /** The model a key runs for this tier: a custom provider's own, otherwise the table above. */
-export function modelFor(target: PoolTarget, tier: 'fast' | 'deep'): string | undefined {
-    return target.models?.[tier] ?? MODELS[target.provider]?.[tier];
+export function modelFor(target: PoolTarget, tier: TrialTier): string | undefined {
+    return target.models?.[column(tier)] ?? MODELS[target.provider]?.[column(tier)];
 }
 
 /** "provider:model"; a custom provider by its address, since two services never share a model's load. */
@@ -36,23 +49,27 @@ export function busyRef(target: PoolTarget, model: string): string {
     return `${target.provider === 'custom' ? target.baseURL : target.provider}:${model}`;
 }
 
-/** The models a key may run for this tier: its own, then its backup for when that one is busy. */
-export function modelsFor(target: PoolTarget, tier: 'fast' | 'deep'): string[] {
+/** The models a key may run for this tier: its own, then its backup for when that one is busy or out for the day. */
+export function modelsFor(target: PoolTarget, tier: TrialTier): string[] {
     const model = modelFor(target, tier);
-    const backup = target.provider === 'custom' ? undefined : BUSY_BACKUP[target.provider]?.[tier];
+    const backup = target.provider === 'custom' ? undefined : BACKUP[target.provider]?.[column(tier)];
     return model ? (backup && backup !== model ? [model, backup] : [model]) : [];
 }
 
+/** One key's model set aside after its provider said it is out of requests: "keyId:model". */
+export const restRef = (target: PoolTarget, model: string) => `${target.id}:${model}`;
+
 /**
- * The plan with busy models stepped around: a key whose model is busy runs its
- * backup model if that is not busy too, otherwise it moves to the end, still
- * there for when nothing else answers.
+ * The plan with busy and spent models stepped around. A key whose model is out of requests (rested) runs its
+ * backup model, or is left out: it will not answer that model today. A key whose model is busy runs its backup if
+ * that is free, otherwise it moves to the end, still there for when nothing else answers.
  */
-export function avoidBusy(order: PoolTarget[], tier: 'fast' | 'deep', busy: ReadonlySet<string>): { target: PoolTarget; model: string }[] {
+export function avoidBusy(order: PoolTarget[], tier: TrialTier, busy: ReadonlySet<string>, rested: ReadonlySet<string> = new Set()): { target: PoolTarget; model: string }[] {
     const ready: { target: PoolTarget; model: string }[] = [];
     const later: { target: PoolTarget; model: string }[] = [];
     for (const target of order) {
-        const [model, backup] = modelsFor(target, tier);
+        const usable = modelsFor(target, tier).filter((m) => !rested.has(restRef(target, m)));
+        const [model, backup] = usable;
         if (!model) continue;
         if (!busy.has(busyRef(target, model))) ready.push({ target, model });
         else if (backup && !busy.has(busyRef(target, backup))) ready.push({ target, model: backup });
@@ -83,7 +100,7 @@ export interface Stay {
  * A task that is under way stays where its last step was answered: its key
  * first, then its provider's other keys, and only then another provider.
  */
-export function plan(targets: PoolTarget[], tier: 'fast' | 'deep', size: number, stay?: Stay): PoolTarget[] {
+export function plan(targets: PoolTarget[], tier: TrialTier, size: number, stay?: Stay): PoolTarget[] {
     const fits = targets.filter((t) => modelFor(t, tier) && size <= Math.min(t.maxRequestTokens ?? Infinity, t.contextWindow * 0.9));
     // Each custom provider is its own group: two keys of one service share its limit, two services do not.
     const staying = (t: PoolTarget) => !!stay && groupOf(t) === stay.group;
