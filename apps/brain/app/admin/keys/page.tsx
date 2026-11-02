@@ -109,7 +109,7 @@ function Capacity({ capacity, cap, follows, perInstall, today }: { capacity: Tri
             ) : null}
             <p className="text-[12px] text-muted">
                 Each cell is requests, then the tokens they are at this week&rsquo;s {n(capacity.tokensPerRequest)} a request. <b className="text-fg">Kept for the trial</b> is the cap&rsquo;s share of what the keys can answer;{' '}
-                <b className="text-fg">held back</b> is the rest, which no visitor is given, so the site&rsquo;s own use and figures that are off have room. Everything here is daily: it all resets at 00:00 UTC.
+                <b className="text-fg">held back</b> is the rest, which no visitor is given, so the site&rsquo;s own use and figures that are off have room. Everything here is daily: it resets at 00:00 UTC, and Google&rsquo;s Gemini at midnight in California (08:00 UTC in winter).
             </p>
             <p className="text-[11.5px] text-faint">
                 Paid keys (OpenAI, Anthropic) and photo keys are not counted. Groq&rsquo;s figure is its 200,000 tokens a day over the request size; OpenRouter&rsquo;s is 50 a day, or 1,000 once

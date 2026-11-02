@@ -78,6 +78,12 @@ describe('free trial rotation', () => {
         expect(restSeconds(null, 'You exceeded your current quota, please check your plan', now)).toBe(2 * 3600 + 5 * 60);
         expect(restSeconds(null, 'Rate limit reached for requests per minute')).toBe(60);
         expect(restSeconds('999999', '')).toBe(86_400);
+        // Google's day ends at midnight in California: 08:00 UTC in November, 07:00 UTC in June.
+        const day = 'GenerateRequestsPerDayPerProjectPerModel-FreeTier';
+        expect(restSeconds(null, day, Date.UTC(2026, 10, 2, 15, 0), 'gemini')).toBe(17 * 3600 + 5 * 60);
+        expect(restSeconds(null, day, Date.UTC(2026, 5, 2, 6, 0), 'gemini')).toBe(1 * 3600 + 5 * 60);
+        // The others count to midnight UTC.
+        expect(restSeconds(null, day, Date.UTC(2026, 10, 2, 15, 0), 'groq')).toBe(9 * 3600 + 5 * 60);
     });
 
     it('puts a provider marked "use first" ahead of every built-in one, with its own models, and Cerebras in line', () => {

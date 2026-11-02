@@ -297,6 +297,12 @@ export interface ExtTrialDay {
     providers: Record<string, number>;
 }
 
+/** Everyone who used the free trial over these days, each once. It needs no sharing of counts, so it is a check on the active figures. */
+export async function extTrialPeople(days: number, from = 0): Promise<number> {
+    const lists = await Promise.all(Array.from({ length: days }, (_, i) => store.members(`pb:exttrial:users:${today(from + i)}`, 5_000)));
+    return new Set(lists.flat()).size;
+}
+
 /** The last `days` days, newest first, for the admin page. */
 export async function extTrialStats(days = 7): Promise<ExtTrialDay[]> {
     const out: ExtTrialDay[] = [];

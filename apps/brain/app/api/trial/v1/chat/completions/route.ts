@@ -172,7 +172,7 @@ export async function POST(request: Request): Promise<Response> {
                 if (upstream.status === 429 || /rate limit|quota/i.test(full)) {
                     // A key its provider allows 0 requests (no plan) would fail every minute; set it aside for a day.
                     const none = zeroAllowance(upstream.headers);
-                    const seconds = none ? 86_400 : restSeconds(upstream.headers.get('retry-after'), full);
+                    const seconds = none ? 86_400 : restSeconds(upstream.headers.get('retry-after'), full, Date.now(), target.provider);
                     // Only this model on the key, which keeps its other models' own allowances; a key allowed nothing at all, whole.
                     void restPoolKey(target.id, seconds, none ? undefined : model);
                     if (!none) rested.add(restRef(target, model));
