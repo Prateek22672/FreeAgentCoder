@@ -196,7 +196,29 @@ h1 { font: 650 21px/1.2 var(--font-display); letter-spacing: -.01em; margin: 10p
 .right.left { justify-content: flex-start; margin-top: 6px; }
 
 /* Where it goes: Desktop or VS Code. */
+/* A mail that matters now, in the widget. */
+.bmail { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 9px 12px; border: 0; cursor: pointer; text-align: left; color: var(--f-ink); background: var(--f); overflow: hidden; }
+.bmail b { font-size: 13px; font-weight: 550; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bmail .blabel { white-space: normal; }
+.bmail small { font-size: 10.5px; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bmail .mlogin { font-weight: 600; opacity: .9; }
+.bmail.urgent { color: var(--wait-ink); background: var(--wait); }
+.bt.hero.mailhero { --h: var(--wait); --h-ink: var(--wait-ink); }
+.bstrip { flex: none; display: flex; align-items: baseline; gap: 7px; width: 100%; box-sizing: border-box; padding: 6px 12px; border: 0; border-radius: var(--r-s); cursor: pointer; text-align: left; color: var(--wait-ink); background: var(--wait); overflow: hidden; white-space: nowrap; }
+/* Small, with the line above it: the tile keeps what matters, and the hello already says the step. */
+.bstrip + .bgrid.one { min-height: 0; }
+.bstrip + .bgrid.one :is(.hdoing, .hmeta) { display: none; }
+.bstrip b { flex: none; font-size: 12px; font-weight: 650; }
+.bstrip span { font-size: 11px; opacity: .78; overflow: hidden; text-overflow: ellipsis; }
+
 /* Mail: plain text, in a card of its own. */
+.mwhy { font-size: 11px; font-weight: 650; color: var(--wait-ink); }
+.mrowmail.urgent { background: var(--wait); color: var(--wait-ink); }
+.mrowmail.urgent small, .mrowmail.urgent .mfrom time { color: inherit; opacity: .75; }
+.mfound { display: grid; gap: 5px; margin-top: 10px; padding: 10px 11px; border-radius: 12px; background: var(--row); font-size: 12px; }
+.mdetail { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.mdetail > span { flex: none; width: 58px; color: var(--soft); }
+.mdetail code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; font: 600 12px var(--font); }
 .mail h1 { margin-top: 8px; }
 .mail .msubject { font-size: 17px; line-height: 1.28; overflow-wrap: anywhere; }
 .msub { font-size: 11.5px; color: var(--faint); overflow-wrap: anywhere; }

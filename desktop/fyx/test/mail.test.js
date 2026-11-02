@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { checkAccount, composeUrl, decodeHeader, gmailLink, htmlToText, listMail, mailProblem, parseAddress, parseMail, readMail, validAddress, whatsappUrl } = require('../lib/mail');
+const { checkAccount, composeUrl, decodeHeader, gmailLink, htmlToText, listMail, mailProblem, parseAddress, parseMail, readMail, searchMail, validAddress, whatsappUrl } = require('../lib/mail');
 const { fakeImap } = require('./fake-imap');
 
 const account = { user: 'maya@example.com', password: 'abcd efgh ijkl mnop' };
@@ -89,11 +89,39 @@ test('only reading: the inbox opened read-only, and no mail marked as read', asy
     const server = await fakeImap();
     await listMail(account, { connect: server.connect });
     await readMail(account, 12, { connect: server.connect });
-    const allowed = /^(LOGIN|EXAMINE "INBOX"|LOGOUT|(UID )?FETCH .*BODY\.PEEK\[\])/;
+    await searchMail(account, ['lunch'], { connect: server.connect });
+    const allowed = /^(LOGIN|EXAMINE "INBOX"|LOGOUT|UID SEARCH X-GM-RAW |(UID )?FETCH .*BODY\.PEEK\[\])/;
     for (const sent of server.commands) {
         assert.match(sent, allowed);
     }
     assert.ok(!server.commands.some((c) => /STORE|SELECT|DELETE|EXPUNGE|APPEND|COPY|MOVE/i.test(c)));
+    await server.close();
+});
+
+test('searching finds mail by its words, and words cannot become a command', async () => {
+    const server = await fakeImap();
+    const found = await searchMail(account, ['invoice', 'nothing-here'], { connect: server.connect });
+    assert.deepEqual(found.map((m) => m.subject), ['Invoice']);
+    await searchMail(account, ['x" DELETE "INBOX\r\nf9 STORE'], { connect: server.connect }).catch(() => {});
+    assert.ok(!server.commands.some((c) => /^(DELETE|STORE)/.test(c)));
+    assert.deepEqual(await searchMail(account, ['', '"'], { connect: server.connect }), []);
+    await server.close();
+});
+
+test('what Gmail marks important, and mass mailings, are told apart', async () => {
+    const raw = ['From: a@example.com', 'Subject: x', 'List-Unsubscribe: <mailto:u@example.com>', '', 'hi'].join('\r\n');
+    const server = await fakeImap({ mails: [{ uid: 1, flags: '', labels: '"\\\\Important"', date: '02-Nov-2026 08:05:00 +0000', id: '1', raw }] });
+    const [m] = await listMail(account, { connect: server.connect });
+    assert.equal(m.important, true);
+    assert.equal(m.bulk, true);
+    await server.close();
+});
+
+test('opening a mail finds its login details', async () => {
+    const raw = ['From: exams@example.com', 'Subject: Exam', 'Content-Type: text/plain', '', 'Login ID: C-1', 'Password: Ab12', 'https://example.com/assessment/v4/'].join('\r\n');
+    const server = await fakeImap({ mails: [{ uid: 5, flags: '', date: '02-Nov-2026 08:05:00 +0000', id: '1', raw }] });
+    const mail = await readMail(account, 5, { connect: server.connect });
+    assert.deepEqual(mail.details, { id: 'C-1', password: 'Ab12', links: ['https://example.com/assessment/v4/'] });
     await server.close();
 });
 

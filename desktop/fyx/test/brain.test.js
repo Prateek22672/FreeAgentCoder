@@ -120,6 +120,14 @@ test('mail and messages: read on request, written for the person to send, and on
     ]);
 });
 
+test('asking for what is in a mail looks for it, by the words and the site given', () => {
+    const plan = offlinePlan('the id and pass for writing this exam is inside the mail give them - https://www.mhtechin.com/assessment/v4/', { projects: [], target: 'desktop' });
+    assert.equal(plan.actions[0].type, 'find_mail');
+    assert.ok(plan.actions[0].words.includes('mhtechin'));
+    assert.ok(plan.actions[0].words.includes('exam'));
+    assert.deepEqual(parsePlan('{"reply":"Looking.","actions":[{"type":"find_mail","words":["exam",""]},{"type":"find_mail","words":[]}]}', projects).actions, [{ type: 'find_mail', words: ['exam'] }]);
+});
+
 test('what a mail says is never part of what goes to the model', () => {
     const sent = JSON.stringify(messages('read my mail', { now: Date.now(), projects: [], todos: [], target: 'desktop', mails: [{ subject: 'SECRET-SUBJECT' }] }));
     assert.ok(!sent.includes('SECRET-SUBJECT'));

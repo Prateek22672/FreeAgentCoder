@@ -549,9 +549,40 @@ const agentBtn = (a, label, kind = '') => bbtn('agent', label, kind, `data-a="${
 const hreply = (text) => (text ? `<div class="hreply" title="${esc(text)}">${esc(text)}</div>` : '');
 const openCorner = () => `<button class="barrow" data-act="vscode" title="Open in VS Code" aria-label="Open in VS Code">${ICONS.arrow}</button>`;
 
+/** A mail that matters now, as a tile. */
+function mailTile(m, big = false) {
+    const when = m.when && m.when !== 'over' ? m.when : '';
+    return `<button class="bt bmail ${m.urgent ? 'urgent' : ''} ${big ? 'big' : ''}" data-act="mailtop" data-v="${m.uid}" title="${esc(m.subject)}"><span class="blabel">${esc(m.label)}${when ? ` · ${esc(when)}` : ''}</span><b>${esc(m.subject)}</b><small>${esc(m.from)}</small>${m.hasLogin ? '<small class="mlogin">Login details inside</small>' : ''}</button>`;
+}
+
+/** Nothing else to do: the mail that matters most is the main thing to see. */
+function mailOnTop(d) {
+    return agentNow(d).status ? null : d.mailTop?.find((m) => m.urgent) || null;
+}
+
+/**
+ * The tiles beside the main one, chosen for now: a running timer stays, then mail that matters, then whichever of the
+ * person's tiles they really use. What is not useful right now makes way.
+ */
+function sideTiles(d) {
+    const big = mailOnTop(d);
+    const mails = (d.mailTop || []).filter((m) => m !== big && m.uid !== big?.uid);
+    const use = d.tileUse || {};
+    const usual = [['focus', use.focus || 0], ['today', (use.today || 0) + 0.5]].sort((a, b) => b[1] - a[1]).map(([name]) => (name === 'focus' ? focusTile(d) : todayTile(d)));
+    const tiles = [...(state.focus ? [focusTile(d)] : []), ...mails.map((m) => mailTile(m)), ...(state.focus ? [todayTile(d)] : usual)];
+    return tiles.slice(0, 2).join('');
+}
+
 /** The main tile: the OK the agent waits on, the task it is on, what it just did; else what is next. */
 function heroTile(d) {
     const s = agentNow(d).status;
+    const onTop = mailOnTop(d);
+    if (onTop) {
+        const when = onTop.when && onTop.when !== 'over' ? onTop.when : '';
+        return `<div class="bt hero mailhero" id="hero" data-slot="hero"><div class="htop"><span class="blabel">${esc(onTop.label)}${when ? ` · ${esc(when)}` : ''}</span></div>
+            <div class="htitle" title="${esc(onTop.subject)}">${esc(onTop.subject)}</div><div class="hmeta"><span>From ${esc(onTop.from)}</span></div><span class="spacer"></span>
+            <div class="hrow">${bbtn('mailtop', onTop.hasLogin ? 'See login details' : 'Open it', 'solid', `data-v="${onTop.uid}"`)}</div></div>`;
+    }
     if (s) {
         const body = {
             working: () => `${s.doing ? `<div class="hdoing" title="${esc(s.doing)}">${esc(s.doing)}</div>` : ''}${s.estimate ? `<div class="hbar"><i id="hbar" data-width="${estimatePct(s).toFixed(1)}"></i></div>` : ''}
@@ -616,8 +647,10 @@ function helloBlock(d) {
     const s = n.status;
     const last = n.recent?.[0];
     const fresh = last && Date.now() - last.at < 30 * 60_000;
+    const pressing = d.mailTop?.find((m) => m.urgent);
     const line = s?.state === 'working' ? `Working on it, <b data-left>${esc(leftText(s) || `step ${s.steps + 1}`)}</b>`
         : s?.state === 'waiting' ? 'It needs <b>your OK</b> to go on'
+        : pressing && pressing.headline ? `<b>${esc(pressing.headline)}</b>`
             : s?.state === 'done' ? 'All done. <b>What’s next?</b>'
                 : s?.state === 'paused' ? 'Paused. <b>Carry on?</b>'
                     : s?.state === 'failed' ? 'It hit a problem. <b>Take a look?</b>'
@@ -720,7 +753,7 @@ function widgetMenu(d) {
         <div class="mrow"><span>Floating button</span>${seg('floatset', d.float ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div>
         <button class="mitem" data-act="wlock" role="menuitem">${ICONS.lock}${l.locked ? 'Unlock its position' : 'Lock its position'}</button>
         <button class="mitem" data-act="wfree" role="menuitem">${ICONS.move}Find a free spot</button>
-        <button class="mitem" data-act="openmail" role="menuitem">${ICONS.chat}Mail and messages</button>
+        <button class="mitem" data-act="openmail" role="menuitem" title="Reads Gmail if you connect it. What a mail says stays on this computer">${ICONS.chat}Mail and messages</button>
         <button class="mitem" data-act="breathe" role="menuitem">${ICONS.breath}Take a 1-minute breather</button>
         <button class="mitem" data-act="whour" role="menuitem">${ICONS.clock}Hide for 1 hour</button>
         <button class="mitem danger" data-act="wclose" role="menuitem">${ICONS.close}Close the widget</button></div>`;
@@ -759,7 +792,10 @@ function widgetView(d) {
     const box = `<div class="bask"><div class="ask">${agentTarget ? `<button class="bto" data-act="notoagent" title="Back to asking Fyx">VS Code${ICONS.close}</button>` : ''}<input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
           <button class="lens" data-act="capture" title="Show it: pick part of your screen" aria-label="Show part of your screen">${ICONS.scan}</button>${micInBox}
           <button class="bsend" data-act="send" title="Send (Enter)" aria-label="Send">${ICONS.arrow}</button></div>${widgetSheet()}</div>`;
-    const tiles = size === 's' ? `<div class="bgrid one">${heroTile(d)}</div>` : `<div class="bgrid">${heroTile(d)}${focusTile(d)}${todayTile(d)}</div>${navPill(d)}`;
+    // Small has room for one tile: what else is pressing gets a line above it.
+    const other = d.mailTop?.find((m) => m.urgent && m.uid !== mailOnTop(d)?.uid);
+    const strip = size === 's' && other ? `<button class="bstrip" data-act="mailtop" data-v="${other.uid}" title="${esc(other.subject)}"><b>${esc(other.headline || other.label)}</b><span>${esc(other.subject)}</span></button>` : '';
+    const tiles = size === 's' ? `${strip}<div class="bgrid one">${heroTile(d)}</div>` : `<div class="bgrid">${heroTile(d)}${sideTiles(d)}</div>${navPill(d)}`;
     const later = next.length ? `<div class="bnext"><span class="blabel">Up next</span><div class="list wlist">${next.map(taskRow).join('')}</div></div>` : '';
     const breath = state.breathe ? `<div class="bbreath rise">${breatheStage()}</div>` : '';
     return `${head}${helloBlock(d)}${box}${tiles}${later}${breath}`;
@@ -1036,11 +1072,11 @@ function mailConnectView() {
 
 function mailListView() {
     const m = state.mail;
-    const rows = (m.mails || []).map((x) => `<button class="mrowmail ${x.unread ? 'unread' : ''}" data-act="mailopen" data-v="${x.uid}"><span class="mfrom"><i></i><b>${esc(x.from)}</b><time>${esc(mailWhen(x.at))}</time></span><span class="msubj">${esc(x.subject)}</span>${x.snippet ? `<small>${esc(x.snippet)}</small>` : ''}</button>`).join('');
-    return `<h1>Your mail</h1><div class="msub">${esc(m.user || '')}</div>
+    const rows = (m.mails || []).map((x) => `<button class="mrowmail ${x.unread ? 'unread' : ''} ${x.sense?.urgent ? 'urgent' : ''}" data-act="mailopen" data-v="${x.uid}"><span class="mfrom"><i></i><b>${esc(x.from)}</b><time>${esc(mailWhen(x.at))}</time></span>${x.sense?.headline ? `<span class="mwhy">${esc(x.sense.headline)}${x.sense.hasLogin ? ' · login details inside' : ''}</span>` : ''}<span class="msubj">${esc(x.subject)}</span>${x.snippet ? `<small>${esc(x.snippet)}</small>` : ''}</button>`).join('');
+    return `<h1>${m.words?.length ? 'Found in your mail' : 'Your mail'}</h1><div class="msub">${m.words?.length ? `Looked for ${esc(m.words.join(', '))}` : esc(m.user || '')}</div>
         <div class="right left mwrite"><button class="btn primary small" data-act="maildraft" data-v="mail">New email</button><button class="btn ghost small" data-act="maildraft" data-v="whatsapp">WhatsApp</button><span class="spacer"></span><button class="mini" data-act="mailrefresh">Refresh</button></div>
         ${mailNote()}
-        ${m.busy ? '<p class="said">Looking…</p>' : rows ? `<div class="mlist">${rows}</div>` : m.note ? '' : '<p class="said">Your inbox is empty.</p>'}`;
+        ${m.busy ? '<p class="said">Looking…</p>' : rows ? `<div class="mlist">${rows}</div>` : m.note ? '' : `<p class="said">${m.words?.length ? 'Nothing in your mail has those words.' : 'Your inbox is empty.'}</p>`}`;
 }
 
 function mailReadView() {
@@ -1048,7 +1084,8 @@ function mailReadView() {
     const x = m.open;
     return `<button class="mini mback" data-act="mailback">${ICONS.arrow}Back</button>
         <h1 class="msubject">${esc(x.subject)}</h1><div class="msub">${esc(x.from)}${x.address && x.address !== x.from ? ` · ${esc(x.address)}` : ''} · ${esc(mailWhen(x.at))}</div>
-        <div class="mbody">${esc(x.text || 'This mail has no text to show. Open it in Gmail to see it.')}</div>
+        ${mailDetails(x.details, m.showSecret)}
+        <div class="mbody">${esc((x.details?.password && !m.showSecret ? x.text?.split(x.details.password).join('••••••••') : x.text) || 'This mail has no text to show. Open it in Gmail to see it.')}</div>
         ${x.cut ? '<small class="mfine">It’s long, so this is the first part. Gmail has the rest.</small>' : ''}
         <div class="right left mwrite"><button class="btn primary small" data-act="mailreply">Reply</button><button class="btn ghost small" data-act="mailgmail">Open in Gmail</button></div>`;
 }
@@ -1071,6 +1108,23 @@ function mailView() {
     return `<div class="mail">${header()}${page()}</div>`;
 }
 
+/** Straight to one mail, from the widget or a notification. */
+async function openMailNow(uid) {
+    const status = await window.fyx.mail('status');
+    if (!status.connected) {
+        state.mail = { view: 'connect' };
+        return render();
+    }
+    state.mail = { view: 'read', user: status.user, open: { uid, subject: 'Opening…', from: '', text: 'Opening…' } };
+    await render();
+    const out = await window.fyx.mail('read', { uid });
+    if (state.mail.view !== 'read' || state.mail.open?.uid !== uid) {
+        return undefined;
+    }
+    state.mail = out.ok ? { ...state.mail, open: out.mail } : { view: 'list', user: status.user, note: { text: out.error, warn: true } };
+    return render();
+}
+
 async function loadMail() {
     const m = (state.mail = { ...state.mail, view: 'list', busy: true, note: null });
     await render();
@@ -1082,7 +1136,7 @@ async function loadMail() {
         state.mail = { ...m, view: 'connect', busy: false };
         return render();
     }
-    const out = await window.fyx.mail('list');
+    const out = m.words?.length ? await window.fyx.mail('search', { words: m.words }) : await window.fyx.mail('list');
     if (state.mail !== m || state.mode !== 'mail') {
         return;
     }
@@ -1098,6 +1152,25 @@ function keepDraft() {
         d.subject = document.getElementById('m-subject')?.value ?? d.subject;
         d.body = document.getElementById('m-body')?.value ?? d.body;
     }
+}
+
+/** What the mail holds: the password hidden until asked for, nothing kept, and the address always shown before it opens. */
+function mailDetails(details, shown) {
+    if (!details || (!details.id && !details.password && !details.links?.length)) {
+        return '';
+    }
+    const row = (label, value, secret) => `<div class="mdetail"><span>${label}</span><code>${esc(secret && !shown ? '••••••••' : value)}</code>
+        ${secret ? `<button class="mini" data-act="mailreveal">${shown ? 'Hide' : 'Show'}</button>` : ''}<button class="mini" data-act="mailcopy" data-v="${esc(value)}">Copy</button></div>`;
+    const hostOf = (url) => {
+        try {
+            return new URL(url).host;
+        } catch {
+            return url;
+        }
+    };
+    return `<div class="mfound"><b>Found in this mail</b>${details.id ? row('ID', details.id, false) : ''}${details.password ? row('Password', details.password, true) : ''}
+        ${(details.links || []).map((url) => `<div class="mdetail"><span>Link</span><code title="${esc(url)}">${esc(hostOf(url))}</code><button class="mini" data-act="maillink" data-v="${esc(url)}" title="${esc(url)}">Open</button></div>`).join('')}
+        <small class="mfine">Read from the mail on this computer. Check it is from who you expect before you sign in.</small></div>`;
 }
 
 const SETTINGS_TABS = [['basics', 'Basics'], ['look', 'Look'], ['voice', 'Voice'], ['more', 'More']];
@@ -1720,6 +1793,21 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'mailrefresh':
             return loadMail();
+        case 'mailtop':
+            // From the widget, the card opens on this mail; on the card it just opens.
+            if (IS_WIDGET) {
+                return window.fyx.openMail(Number(el.dataset.v));
+            }
+            return undefined;
+        case 'mailreveal':
+            state.mail = { ...state.mail, showSecret: !state.mail.showSecret };
+            return render();
+        case 'mailcopy':
+            await window.fyx.mail('copy', { text: el.dataset.v });
+            state.mail = { ...state.mail, note: null };
+            return say('Copied');
+        case 'maillink':
+            return window.fyx.mail('link', { url: el.dataset.v });
         case 'mailopen': {
             const uid = Number(el.dataset.v);
             const row = (state.mail.mails || []).find((x) => x.uid === uid);
@@ -2294,6 +2382,8 @@ window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast
         state.mail = mail || { view: 'list' };
         if (state.mail.view === 'list') {
             void loadMail();
+        } else if (state.mail.view === 'opening') {
+            void openMailNow(state.mail.uid);
         }
     }
     if (shot) {

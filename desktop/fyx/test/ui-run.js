@@ -513,6 +513,148 @@ module.exports = async function uiTest(m) {
         await wait(120);
     };
 
+    /** Mail that matters, as it would really arrive: an exam today with its login, a holiday tomorrow, and an offer. */
+    const smartInbox = () => {
+        const stamp = (ms) => new Date(ms).toUTCString().replace(/^\w+, (\d+) (\w+) (\d+) ([\d:]+) GMT$/, (_m, d, mo, y, t) => `${String(d).padStart(2, '0')}-${mo}-${y} ${t} +0000`);
+        const sent = stamp(Date.now() - 30 * 60 * 1000);
+        const raw = (from, subject, body, extra = []) => [`From: ${from}`, `Subject: ${subject}`, ...extra, 'Content-Type: text/plain; charset=utf-8', '', ...body].join('\r\n');
+        return [
+            { uid: 21, flags: '\\Seen', date: sent, id: '1790000000000000021', raw: raw('Shop <offers@shop.example>', '50% off today only', ['Sale ends today. Unsubscribe here.'], ['List-Unsubscribe: <mailto:u@shop.example>']) },
+            { uid: 22, flags: '', date: sent, id: '1790000000000000022', raw: raw('College Office <office@college.example>', 'Notice for students', ['Tomorrow is a holiday, the college will be closed.']) },
+            { uid: 23, flags: '', labels: '"\\\\Important"', date: sent, id: '1790000000000000023', raw: raw('Exam Cell <exams@mhtechin.example>', 'Your online assessment', ['Your assessment is today at 11:59 PM.', 'Login ID: CAND-7781', 'Password: Xy7!pq42', 'Start here: https://www.mhtechin.example/assessment/v4/']) },
+            { uid: 24, flags: '\\Seen', date: sent, id: '1790000000000000024', raw: raw('Maya Rao <maya@example.com>', 'Lunch?', ['Shall we eat on Friday?']) },
+        ];
+    };
+
+    const testSmartMail = async () => {
+        const { fakeImap } = require('./fake-imap');
+        const where = 'smart mail';
+        const server = await fakeImap({ user: 'maya@example.com', password: 'abcdefghijklmnop', mails: smartInbox() });
+        process.env.FYX_TEST_IMAP = String(server.port);
+        counts.views++;
+        try {
+            const page = m.win.webContents;
+            const connected = await page.executeJavaScript("window.fyx.mail('connect', { user: 'maya@example.com', password: 'abcdefghijklmnop' })");
+            if (!connected.ok) {
+                problem(where, `could not connect: ${connected.error}`);
+            }
+            await m.checkMail();
+            await wait(300);
+            const top = m.mailTop();
+            if (top[0]?.kind !== 'exam' || !top[0].urgent || !/^Exam today at 11:59 PM$/.test(top[0].headline)) {
+                problem(where, `the exam is not on top: ${JSON.stringify(top[0]).slice(0, 200)}`);
+            }
+            if (!top.some((t) => t.kind === 'holiday' && /tomorrow/.test(t.headline))) {
+                problem(where, 'the holiday tomorrow was not noticed');
+            }
+            if (top.some((t) => /50% off/.test(t.subject)) || top.some((t) => t.subject === 'Lunch?')) {
+                problem(where, 'an offer or an ordinary mail was pushed forward');
+            }
+            // The exam and the holiday; never the offer or the lunch.
+            const told = [...(m.settings().mailTold || [])].sort();
+            if (JSON.stringify(told) !== JSON.stringify([22, 23])) {
+                problem(where, `told about the wrong mails: ${JSON.stringify(told)}`);
+            }
+
+            // Nothing running: the exam is the main thing to see, and the holiday sits beside it.
+            let wc = await resetWidget({ name: 'mail', size: 'm', live: null, todos: TODOS });
+            await wait(200);
+            const seen = await js(wc, "({ hero: document.querySelector('.bt.hero')?.textContent || '', mail: !!document.querySelector('.mailhero'), side: [...document.querySelectorAll('.bmail')].map((b) => b.textContent), hello: document.querySelector('.bhello h2')?.textContent || '' })");
+            if (!seen.mail || !/Your online assessment/.test(seen.hero)) {
+                problem(where, `not the main tile with nothing running: ${seen.hero.slice(0, 120)}`);
+            }
+            if (!/Exam today at 11:59 PM/.test(seen.hello)) {
+                problem(where, `not said at the top: ${seen.hello}`);
+            }
+            if (!seen.side.some((t) => /Notice for students/.test(t))) {
+                problem(where, 'the holiday is not beside it');
+            }
+
+            // Working in VS Code: both show, the task and the exam.
+            wc = await resetWidget({ name: 'mail', size: 'm', live: { state: 'working', doing: 'Editing Navbar.tsx' }, todos: TODOS });
+            await wait(200);
+            const both = await js(wc, "({ working: !!document.querySelector('.bt.hero.working'), exam: [...document.querySelectorAll('.bmail.urgent')].some((b) => /assessment/.test(b.textContent)) })");
+            if (!both.working || !both.exam) {
+                problem(where, `the task and the exam do not both show: ${JSON.stringify(both)}`);
+            }
+
+            // Small, with a task running: a line above the one tile.
+            wc = await resetWidget({ name: 'mail', size: 's', live: { state: 'working', doing: 'Editing Navbar.tsx' }, todos: TODOS });
+            await wait(200);
+            if (!(await js(wc, "!!document.querySelector('.bstrip') && /Exam today/.test(document.querySelector('.bstrip').textContent)"))) {
+                problem(where, 'small size does not say it');
+            }
+            const small = await js(wc, "(() => { const t = document.querySelector('.bt.hero'); const c = document.getElementById('content'); const s = document.querySelector('.bstrip'); return { need: t.scrollHeight, has: t.clientHeight, page: c.scrollHeight, shown: c.clientHeight, strip: s.scrollHeight, stripHas: s.clientHeight }; })()");
+            if (small.need > small.has + 1 || small.page > small.shown + 1 || small.strip > small.stripHas + 1) {
+                problem(where, `small size is cut off: ${JSON.stringify(small)}`);
+            }
+
+            // Pressed: the card opens on that mail with the login, the password hidden.
+            wc = await resetWidget({ name: 'mail', size: 'm', live: null, todos: TODOS });
+            await wait(200);
+            const button = (await buttonsIn(wc)).find((b) => b.act === 'mailtop');
+            await press(wc, button.x, button.y);
+            await wait(900);
+            if (m.winMode !== 'mail') {
+                problem(where, `pressing it did not open the mail: ${m.winMode}`);
+            }
+            const card = m.win.webContents;
+            watch(card, 'mail card');
+            const details = await js(card, "[...document.querySelectorAll('.mdetail code')].map((c) => c.textContent)");
+            if (!details.includes('CAND-7781') || details.includes('Xy7!pq42') || !details.includes('••••••••')) {
+                problem(where, `the login is not shown as it should be: ${JSON.stringify(details)}`);
+            }
+            if (/Xy7!pq42/.test(await js(card, "document.querySelector('.mail').textContent"))) {
+                problem(where, 'the password shows in the mail text while it is hidden');
+            }
+            const reveal = (await buttonsIn(card, '.mail')).find((b) => b.act === 'mailreveal');
+            await press(card, reveal.x, reveal.y);
+            await wait(200);
+            if (!(await js(card, "[...document.querySelectorAll('.mdetail code')].map((c) => c.textContent)")).includes('Xy7!pq42')) {
+                problem(where, 'Show does not show the password');
+            }
+            const before = openedWhole.length;
+            const link = (await buttonsIn(card, '.mail')).find((b) => b.act === 'maillink');
+            await press(card, link.x, link.y);
+            await wait(200);
+            if (!openedWhole.slice(before).includes('https://www.mhtechin.example/assessment/v4/')) {
+                problem(where, `the link did not open: ${openedWhole.slice(before)}`);
+            }
+            if ((await card.executeJavaScript("window.fyx.mail('link', { url: 'https://evil.example/' })")).ok) {
+                problem(where, 'a link that was not in the mail could be opened');
+            }
+
+            // Asked for: looked for by the words and the site.
+            await m.show('mail', false, false, { mail: { view: 'list', words: ['mhtechin', 'exam'] } });
+            await wait(900);
+            const rows = await js(card, "[...document.querySelectorAll('.mrowmail')].map((r) => r.textContent)");
+            if (rows.some((r) => /Xy7!pq42/.test(r))) {
+                problem(where, 'the password shows in the list');
+            }
+            if (rows.length !== 1 || !/assessment/.test(rows[0])) {
+                problem(where, `looking for it found the wrong mail: ${JSON.stringify(rows).slice(0, 200)}`);
+            }
+
+            // Nothing of a mail is kept: not the password, not its words.
+            await wait(700);
+            const kept = `${JSON.stringify(m.settings())}${fs.readFileSync(path.join(process.env.FYX_TEST_HOME, 'fyx-log.txt'), 'utf8')}`;
+            if (/Xy7!pq42|CAND-7781|online assessment|abcdefghijklmnop/.test(kept)) {
+                problem(where, 'something from a mail was kept in the settings or the log');
+            }
+            // A second look says nothing new.
+            await m.checkMail();
+            if ((m.settings().mailTold || []).length !== told.length) {
+                problem(where, 'told about the same mail twice');
+            }
+        } finally {
+            m.hide();
+            m.saveSettings({ mail: null, mailTold: [] });
+            await m.checkMail();
+            delete process.env.FYX_TEST_IMAP;
+            await server.close().catch(() => {});
+        }
+    };
+
     /** Mail from start to end against a server that answers like Gmail: connecting, the list, a mail, writing, and every button. */
     const testMail = async () => {
         const { fakeImap } = require('./fake-imap');
@@ -577,10 +719,10 @@ module.exports = async function uiTest(m) {
                 problem(where, 'the App Password was not kept encrypted');
             }
             const rows = await js(wc, "[...document.querySelectorAll('.mrowmail')].map((r) => r.textContent.trim())");
-            if (rows.length !== 3 || !/Maya Rao/.test(rows[0]) || !/Lunch on Friday/.test(rows[0])) {
+            if (rows.length !== 3 || !rows.some((r) => /Maya Rao/.test(r) && /Lunch on Friday/.test(r))) {
                 problem(where, `the list is wrong: ${JSON.stringify(rows).slice(0, 200)}`);
             }
-            if (!(await js(wc, "document.querySelector('.mrowmail').classList.contains('unread')"))) {
+            if (!(await js(wc, "[...document.querySelectorAll('.mrowmail')].some((r) => r.classList.contains('unread') && /Lunch on Friday/.test(r.textContent))"))) {
                 problem(where, 'an unread mail is not marked');
             }
             await pressAct(wc, 'mailopen', 12);
@@ -1584,9 +1726,27 @@ module.exports = async function uiTest(m) {
         await m.show('mail', false, false, { mail: { view: 'draft', user: 'maya@example.com', draft: { kind: 'mail', to: 'joaquin@example.com', subject: 'The invoice', body: 'Hi Joaquin,\n\nThanks for sending it over. I will look at it today.\n\nMaya' } } });
         await wait(600);
         await shot(m.win, 'mail-draft');
+        m.hide();
+        const smart = await fakeImap({ user: 'maya@example.com', password: 'abcdefghijklmnop', mails: smartInbox() });
+        process.env.FYX_TEST_IMAP = String(smart.port);
+        await m.checkMail();
+        for (const [name, size, live] of [['smart-m', 'm', null], ['smart-both', 'm', { state: 'working', doing: 'Editing Navbar.tsx' }], ['smart-s', 's', { state: 'working', doing: 'Editing Navbar.tsx' }], ['smart-l', 'l', null]]) {
+            await resetWidget({ name: 'pic', size, live, todos: TODOS });
+            await wait(600);
+            await shot(m.widget, name);
+        }
+        await m.show('mail', false, false, { mail: { view: 'opening', uid: 23 } });
+        await wait(900);
+        await shot(m.win, 'smart-read');
+        await m.show('mail', false, false, { mail: { view: 'list' } });
+        await wait(900);
+        await shot(m.win, 'smart-list');
+        m.hide();
         m.saveSettings({ mail: null });
+        await m.checkMail();
         delete process.env.FYX_TEST_IMAP;
         void server.close();
+        void smart.close();
         m.hide();
         await wait(300);
         await m.toggleWidgetMenu();
@@ -1615,6 +1775,18 @@ module.exports = async function uiTest(m) {
         if (process.argv.includes('--real-button')) {
             // Clear of a Fyx the person may have running.
             m.saveSettings({ floatPos: { edge: 'right', y: 0.72 }, floatTuck: false });
+        }
+        if (process.argv.includes('--mail')) {
+            await testSetup();
+            await prepare(m.widget.webContents);
+            await openApp();
+            await prepare(m.win.webContents);
+            await testMail();
+            await testSmartMail();
+            console.log('UI-TEST', JSON.stringify({ ...counts, opened: [...new Set(opened)], problems: [...problems.entries()].map(([what, times]) => `${times}x ${what}`) }));
+            appWin?.destroy();
+            m.quit();
+            return;
         }
         await testSetup();
         await prepare(m.widget.webContents);
@@ -1675,6 +1847,7 @@ module.exports = async function uiTest(m) {
             await testCard('settings', { demo: { settingsTab: tab } });
         }
         await testMail();
+        await testSmartMail();
     } catch (error) {
         problem('the test itself', error.stack || error.message);
     }

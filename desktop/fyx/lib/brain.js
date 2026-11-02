@@ -10,7 +10,7 @@
 const { interpret } = require('./commands');
 const { validAddress } = require('./mail');
 
-const ACTIONS = new Set(['open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project', 'suggest_vscode', 'read_mail', 'compose_mail', 'compose_message']);
+const ACTIONS = new Set(['open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project', 'suggest_vscode', 'read_mail', 'find_mail', 'compose_mail', 'compose_message']);
 /** Work that goes to FreeAgentCoder in VS Code: offered, not done, while the person has chosen Desktop. */
 const VSCODE_WORK = new Set(['vscode_task', 'run_project']);
 const PLACES = new Set(['downloads', 'documents', 'desktop', 'pictures', 'music', 'videos', 'home']);
@@ -34,6 +34,7 @@ Actions you may use (one for each thing asked, at most 6, in order):
 - {"type":"open_project","project":"<project>"}: open a project in VS Code.
 - {"type":"suggest_vscode","text":"..."}: coding work, when the person has chosen Desktop (see below): offered to them as a button, not sent.
 - {"type":"read_mail"}: the person wants to see their email or Gmail. It is shown to them on screen; you never see what it says, so never describe or summarise it.
+- {"type":"find_mail","words":["..."]}: the person wants something that is in a mail, such as the login for an exam. "words" are a few words the mail would hold, including the name of any site they gave. It is found and shown to them on screen; you never see it.
 - {"type":"compose_mail","to":"<email address or empty>","subject":"...","body":"..."}: write an email for them. They see it and press Send themselves. Write it as they would, ready to send. Use "to" only for an address they gave: never make one up, and leave it empty if they only gave a name.
 - {"type":"compose_message","to":"<phone number or empty>","body":"..."}: write a WhatsApp message the same way. Only a number they gave goes in "to".
 
@@ -174,6 +175,13 @@ function parsePlan(raw, projects = [], target = 'desktop') {
             case 'read_mail':
                 actions.push({ type: 'read_mail' });
                 break;
+            case 'find_mail': {
+                const words = (Array.isArray(a.words) ? a.words : []).map((w) => str(w, 40)).filter(Boolean).slice(0, 6);
+                if (words.length) {
+                    actions.push({ type: 'find_mail', words });
+                }
+                break;
+            }
             case 'compose_mail':
                 actions.push({ type: 'compose_mail', to: validAddress(a.to) ? str(a.to, 200) : '', subject: str(a.subject, 200), body: str(a.body, 6000) });
                 break;
@@ -191,8 +199,16 @@ const PLACE = /^(?:open|show)\s+(?:my\s+|the\s+)?(downloads|documents|desktop|pi
 const MAIL = '(?:e-?mails?|g-?mail|mails?|inbox)';
 const WRITE_MAIL = new RegExp(`\\b(?:write|send|draft|compose|reply)\\b.*\\b${MAIL}\\b`, 'i');
 const READ_MAIL = new RegExp(`\\b(?:read|check|show|open|see|any|got|new)\\b.*\\b${MAIL}\\b`, 'i');
+const LOGIN_IN_MAIL = /\b(?:id|user\s?name|password|pass|login|credentials?)\b.*\b(?:e-?mails?|mails?|g-?mail|inbox|exams?|assessments?|tests?|interviews?)\b/i;
 const WRITE_MESSAGE = /\b(?:write|send|draft|compose)\b.*\b(?:whats\s?app|message|text)\b/i;
 const READ_MESSAGE = /\b(?:read|check|show|see|any|got|new)\b.*\b(?:whats\s?app|messages?|chats?|texts?)\b/i;
+
+/** The words to look for in the mail: the name of a site the person gave, and what the mail is about. */
+function mailWords(line) {
+    const site = /https?:\/\/(?:www\.)?([^/.\s]+)/i.exec(line)?.[1];
+    const about = line.match(/\b(?:exams?|assessments?|tests?|interviews?|login|password)\b/gi) || [];
+    return [...new Set([...(site ? [site] : []), ...about.map((w) => w.toLowerCase())])].slice(0, 6);
+}
 
 /**
  * The clear cases without a model: a greeting, opening an app or a place, the commands commands.js knows.
@@ -209,6 +225,9 @@ function offlinePlan(text, ctx) {
     // Asking for a key opens the page to make one: this works with no key at all.
     if (/\b(groq|api)\s+key\b|\b(get|add|need)\s+(a|an|my|some)?\s*(free\s+)?key\b/i.test(line)) {
         return { reply: 'Opening Groq, where you can make a free key. Paste it in Settings and there is no daily limit.', actions: [{ type: 'open_url', url: 'https://console.groq.com/keys' }] };
+    }
+    if (LOGIN_IN_MAIL.test(line)) {
+        return { reply: 'Looking in your mail. It stays on this computer.', actions: [{ type: 'find_mail', words: mailWords(line) }] };
     }
     if (WRITE_MAIL.test(line)) {
         const to = /[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+/.exec(line)?.[0] || '';

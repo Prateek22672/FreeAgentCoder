@@ -8,6 +8,7 @@
  */
 
 const tls = require('node:tls');
+const { findDetails } = require('./mailSense');
 
 const HOST = 'imap.gmail.com';
 const PORT = 993;
@@ -196,6 +197,7 @@ function parseMail(raw) {
         address: from.address,
         subject: decodeHeader(head.subject) || '(no subject)',
         messageId: (head['message-id'] || '').trim(),
+        bulk: !!head['list-unsubscribe'] || /^(?:bulk|list)$/i.test((head.precedence || '').trim()),
         text: tidy(findText(raw)?.text || ''),
     };
 }
@@ -319,6 +321,7 @@ function fetched(answer) {
         unread: !/\\Seen/i.test(/\bFLAGS \(([^)]*)\)/.exec(words)?.[1] || ''),
         at: Date.parse(/\bINTERNALDATE "([^"]+)"/.exec(words)?.[1] || '') || 0,
         gmailId: /\bX-GM-MSGID (\d+)/.exec(words)?.[1] || '',
+        important: /\\+Important/i.test(/\bX-GM-LABELS \(([^)]*)\)/.exec(words)?.[1] || ''),
         raw: carried[0] || '',
     };
 }
@@ -328,18 +331,46 @@ async function checkAccount(account, options) {
     return withInbox(account, async () => true, options);
 }
 
-/** The latest mail in the inbox, newest first: who, about what, and its first words. */
+const LIST_FIELDS = `UID FLAGS INTERNALDATE X-GM-MSGID X-GM-LABELS BODY.PEEK[]<0.${LIST_BYTES}>`;
+
+/** Mails as they are listed, newest first. `text` is for working out what matters: it stays in this program. */
+function listed(answers) {
+    return answers.filter((a) => /^\* \d+ FETCH/i.test(a.words)).map((a) => {
+        const f = fetched(a);
+        const mail = parseMail(f.raw);
+        // A list can be looked at over a shoulder: a password in a mail's first words does not show in it.
+        const { password } = findDetails(mail.text);
+        const snippet = snippetOf(password ? mail.text.split(password).join('••••••••') : mail.text);
+        return { uid: f.uid, unread: f.unread, important: f.important, bulk: mail.bulk, at: f.at, gmailId: f.gmailId, from: mail.from, address: mail.address, subject: mail.subject, snippet, text: mail.text.slice(0, 4000) };
+    }).reverse();
+}
+
+/** The latest mail in the inbox: who, about what, and its first words. */
 async function listMail(account, { limit = 8, ...options } = {}) {
     return withInbox(account, async ({ command, exists }) => {
         if (!exists) {
             return [];
         }
-        const out = await command(`FETCH ${Math.max(1, exists - limit + 1)}:${exists} (UID FLAGS INTERNALDATE X-GM-MSGID BODY.PEEK[]<0.${LIST_BYTES}>)`);
-        return out.answers.filter((a) => /^\* \d+ FETCH/i.test(a.words)).map((a) => {
-            const f = fetched(a);
-            const mail = parseMail(f.raw);
-            return { uid: f.uid, unread: f.unread, at: f.at, gmailId: f.gmailId, from: mail.from, address: mail.address, subject: mail.subject, snippet: snippetOf(mail.text) };
-        }).reverse();
+        const out = await command(`FETCH ${Math.max(1, exists - limit + 1)}:${exists} (${LIST_FIELDS})`);
+        return listed(out.answers);
+    }, options);
+}
+
+/** Mail holding any of these words, newest first, searched by Gmail. Reading only. */
+async function searchMail(account, words, { limit = 8, ...options } = {}) {
+    const clean = [...new Set((Array.isArray(words) ? words : [words]).map((w) => String(w).replace(/[^\p{L}\p{N}.@_-]/gu, '')).filter((w) => w.length > 1))].slice(0, 6);
+    if (!clean.length) {
+        return [];
+    }
+    return withInbox(account, async ({ command }) => {
+        const found = await command(`UID SEARCH X-GM-RAW ${quoted(`{${clean.join(' ')}}`)}`);
+        const line = found.answers.find((a) => /^\* SEARCH/i.test(a.words));
+        const uids = (line?.words.match(/\d+/g) || []).slice(-limit);
+        if (!uids.length) {
+            return [];
+        }
+        const out = await command(`UID FETCH ${uids.join(',')} (${LIST_FIELDS})`);
+        return listed(out.answers).sort((a, b) => b.at - a.at);
     }, options);
 }
 
@@ -356,7 +387,7 @@ async function readMail(account, uid, options) {
         }
         const f = fetched(answer);
         const mail = parseMail(f.raw);
-        return { uid: f.uid, unread: f.unread, at: f.at, gmailId: f.gmailId, from: mail.from, address: mail.address, subject: mail.subject, text: mail.text, cut: f.raw.length >= READ_BYTES };
+        return { uid: f.uid, unread: f.unread, at: f.at, gmailId: f.gmailId, from: mail.from, address: mail.address, subject: mail.subject, text: mail.text, details: findDetails(mail.text), cut: f.raw.length >= READ_BYTES };
     }, options);
 }
 
@@ -368,4 +399,4 @@ function mailProblem(error) {
     return 'Could not reach Gmail just now. Check your connection and try again.';
 }
 
-module.exports = { HOST, PORT, APP_PASSWORDS_PAGE, validAddress, composeUrl, whatsappUrl, gmailLink, decodeHeader, parseAddress, htmlToText, parseMail, checkAccount, listMail, readMail, mailProblem };
+module.exports = { HOST, PORT, APP_PASSWORDS_PAGE, validAddress, composeUrl, whatsappUrl, gmailLink, decodeHeader, parseAddress, htmlToText, parseMail, checkAccount, listMail, searchMail, readMail, mailProblem };

@@ -24,7 +24,7 @@ function fakeImap({ user = 'maya@example.com', password = 'abcd efgh ijkl mnop',
         const say = (text) => socket.write(`${text}\r\n`);
         const send = (seq, mail, cap) => {
             const raw = Buffer.from(mail.raw, 'latin1').subarray(0, cap);
-            socket.write(`* ${seq} FETCH (UID ${mail.uid} FLAGS (${mail.flags}) INTERNALDATE "${mail.date}" X-GM-MSGID ${mail.id} BODY[]<0> {${raw.length}}\r\n`);
+            socket.write(`* ${seq} FETCH (UID ${mail.uid} FLAGS (${mail.flags}) INTERNALDATE "${mail.date}" X-GM-MSGID ${mail.id} X-GM-LABELS (${mail.labels || ''}) BODY[]<0> {${raw.length}}\r\n`);
             socket.write(raw);
             socket.write(')\r\n');
         };
@@ -55,12 +55,19 @@ function fakeImap({ user = 'maya@example.com', password = 'abcd efgh ijkl mnop',
                     }
                     say(`${tag} OK Success`);
                 } else if (verb === 'UID' && rest[0] === 'FETCH') {
-                    const uid = Number(rest[1]);
-                    const n = mails.findIndex((m) => m.uid === uid);
-                    if (n >= 0) {
-                        send(n + 1, mails[n], Number(/<0\.(\d+)>/.exec(line)?.[1] || 1e9));
+                    for (const uid of rest[1].split(',').map(Number)) {
+                        const n = mails.findIndex((m) => m.uid === uid);
+                        if (n >= 0) {
+                            send(n + 1, mails[n], Number(/<0\.(\d+)>/.exec(line)?.[1] || 1e9));
+                        }
                     }
                     say(`${tag} OK Success`);
+                } else if (verb === 'UID' && rest[0] === 'SEARCH') {
+                    const words = (/\{([^}]*)\}/.exec(line)?.[1] || '').toLowerCase().split(' ').filter(Boolean);
+                    // Whole words, as Gmail looks for them: "exam" is not in "example.com".
+                    const uids = mails.filter((m) => words.some((w) => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^$()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`, 'i').test(m.raw))).map((m) => m.uid);
+                    say(`* SEARCH ${uids.join(' ')}`);
+                    say(`${tag} OK SEARCH completed (Success)`);
                 } else if (verb === 'LOGOUT') {
                     say('* BYE LOGOUT Requested');
                     say(`${tag} OK 73 good day (Success)`);

@@ -8,7 +8,7 @@
  * extension know; everything else stays on this computer.
  */
 
-const { app, BrowserWindow, Menu, Notification, Tray, crashReporter, desktopCapturer, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, systemPreferences, screen, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, Menu, Notification, Tray, crashReporter, desktopCapturer, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, systemPreferences, screen, session, shell } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -20,7 +20,8 @@ const say = require('./lib/say');
 const cloud = require('./lib/cloud-voice');
 const { helloLine } = require('./lib/greet');
 const { dueAt, messages, offlinePlan, parsePlan } = require('./lib/brain');
-const { APP_PASSWORDS_PAGE, checkAccount, composeUrl, gmailLink, listMail, mailProblem, readMail, validAddress, whatsappUrl } = require('./lib/mail');
+const { APP_PASSWORDS_PAGE, checkAccount, composeUrl, gmailLink, listMail, mailProblem, readMail, searchMail, validAddress, whatsappUrl } = require('./lib/mail');
+const { rankMails } = require('./lib/mailSense');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
@@ -298,7 +299,7 @@ async function today() {
     const user = s0.myName || fromGit || os.userInfo().username;
     knownName = firstName(user);
     const s = settings();
-    return { ...buildToday({ snapshot, todos, git, user, now }), voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    return { ...buildToday({ snapshot, todos, git, user, now }), voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
 }
 
 function todos() {
@@ -644,6 +645,62 @@ function mailAccount() {
     }
 }
 
+// What is known about the mail: in this program's memory only, and only a few words of it ever reach a page.
+const MAIL_EVERY = 5 * 60 * 1000;
+let mailKnown = [];
+let mailWatcher;
+let lastReadLinks = new Set();
+
+const mailRow = ({ mail, sense }) => ({ uid: mail.uid, from: mail.from, subject: mail.subject, unread: mail.unread, at: mail.at, gmailId: mail.gmailId, ...sense });
+
+/** The mails that matter right now, most pressing first. It changes as the day goes on, so it is worked out each time. */
+function mailTop() {
+    return rankMails(mailKnown).map(mailRow);
+}
+
+async function checkMail() {
+    const account = mailAccount();
+    if (!account) {
+        mailKnown = [];
+        return;
+    }
+    try {
+        mailKnown = await listMail(account, { limit: 20, ...mailOptions() });
+    } catch (error) {
+        log.note(`mail check failed: ${error?.code === 'login' ? 'login refused' : 'no answer'}`);
+        return;
+    }
+    tellAboutMail();
+    refreshSoon();
+}
+
+/** Something pressing has arrived: said once, however Fyx is being used, and never for the same mail twice. */
+function tellAboutMail() {
+    const told = new Set(settings().mailTold || []);
+    const fresh = mailTop().filter((m) => m.urgent && !told.has(m.uid));
+    if (!fresh.length) {
+        return;
+    }
+    saveSettings({ mailTold: [...told, ...fresh.map((m) => m.uid)].slice(-200) });
+    noteMailShown(fresh);
+    const first = fresh[0];
+    if (Notification.isSupported() && !TEST_HOME) {
+        const note = new Notification({ title: first.headline, body: `${first.subject}${fresh.length > 1 ? ` · and ${fresh.length - 1} more` : ''}` });
+        note.on('click', () => void show('mail', false, false, { mail: { view: 'list' } }));
+        note.show();
+    }
+}
+
+function noteMailShown(list) {
+    log.note(`mail: ${list.length} pressing`);
+}
+
+function startMailWatch() {
+    clearInterval(mailWatcher);
+    mailWatcher = setInterval(() => void checkMail(), MAIL_EVERY);
+    void checkMail();
+}
+
 const mailOptions = () => (TEST_HOME && process.env.FYX_TEST_IMAP ? { connect: () => require('node:net').connect(Number(process.env.FYX_TEST_IMAP), '127.0.0.1') } : {});
 
 async function mailAct(what, value = {}) {
@@ -665,7 +722,21 @@ async function mailAct(what, value = {}) {
             return { ok: true };
         case 'disconnect':
             saveSettings({ mail: null });
+            mailKnown = [];
+            refreshSoon();
             return { ok: true };
+        case 'copy':
+            clipboard.writeText(String(value.text || '').slice(0, 500));
+            return { ok: true };
+        case 'link': {
+            // Only a link from the mail just opened, and only a web address.
+            const url = String(value.url || '');
+            if (!lastReadLinks.has(url) || !/^https?:\/\//i.test(url)) {
+                return { ok: false };
+            }
+            await shell.openExternal(url);
+            return { ok: true };
+        }
         case 'connect': {
             const address = String(value.user || '').trim();
             const password = String(value.password || '').replace(/\s+/g, '');
@@ -684,16 +755,32 @@ async function mailAct(what, value = {}) {
                 return { ok: false, error: mailProblem(error) };
             }
             saveSettings({ mail: { user: address, secret: safeStorage.encryptString(password).toString('base64') } });
+            startMailWatch();
             return { ok: true, user: address };
         }
         case 'list':
+        case 'search':
         case 'read': {
             const account = mailAccount();
             if (!account) {
                 return { ok: false, connect: true };
             }
             try {
-                return what === 'list' ? { ok: true, mails: await listMail(account, mailOptions()) } : { ok: true, mail: await readMail(account, Number(value.uid), mailOptions()) };
+                if (what === 'read') {
+                    const mail = await readMail(account, Number(value.uid), mailOptions());
+                    lastReadLinks = new Set(mail.details.links);
+                    return { ok: true, mail };
+                }
+                const mails = what === 'list' ? await listMail(account, { limit: 20, ...mailOptions() }) : await searchMail(account, value.words, mailOptions());
+                if (what === 'list') {
+                    mailKnown = mails;
+                    tellAboutMail();
+                    refreshSoon();
+                }
+                const ranked = new Map(rankMails(mails).map((m) => [m.mail.uid, m.sense]));
+                const rows = mails.map(({ text: _private, ...mail }) => ({ ...mail, sense: ranked.get(mail.uid) }));
+                rows.sort((a, b) => (b.sense?.score || 0) - (a.sense?.score || 0));
+                return { ok: true, mails: rows };
             } catch (error) {
                 return { ok: false, error: mailProblem(error) };
             }
@@ -760,6 +847,10 @@ async function execute(plan, target = 'desktop') {
                 case 'read_mail':
                     await show('mail', false, false, { mail: { view: 'list' } });
                     results.push({ ok: true, text: 'Opened your mail' });
+                    break;
+                case 'find_mail':
+                    await show('mail', false, false, { mail: { view: 'list', words: a.words } });
+                    results.push({ ok: true, text: `Looked in your mail for ${a.words.join(', ')}` });
                     break;
                 case 'compose_mail':
                 case 'compose_message':
@@ -2568,6 +2659,7 @@ function wireIpc() {
     // The widget's size is the person's: only the card sizes itself to what it shows.
     ipcMain.on('fyx:resize', (e, height) => win && e.sender === win.webContents && place(Math.ceil(height)));
     ipcMain.on('fyx:openCard', (_e, mode) => void show(['settings', 'setup', 'mail'].includes(mode) ? mode : 'today'));
+    ipcMain.on('fyx:openMail', (_e, uid) => void show('mail', false, false, { mail: { view: 'opening', uid: Number(uid) } }));
     ipcMain.handle('fyx:mail', (_e, what, value) => mailAct(String(what), value && typeof value === 'object' ? value : {}));
     ipcMain.handle('fyx:openKeysPage', () => shell.openExternal(GROQ_KEYS_PAGE));
     ipcMain.handle('fyx:setVoiceMode', (_e, mode) => (saveSettings({ voiceMode: ['auto', 'keys', 'free'].includes(mode) ? mode : 'auto' }), refreshSoon(), true));
@@ -2602,7 +2694,16 @@ function wireIpc() {
     });
     ipcMain.handle('fyx:widgetAction', (_e, action, value) => widgetAction(String(action), String(value ?? '')));
     ipcMain.handle('fyx:widgetMenu', () => toggleWidgetMenu());
-    ipcMain.on('fyx:pressed', (_e, what) => log.note(`pressed ${String(what).slice(0, 40)}`));
+    ipcMain.on('fyx:pressed', (_e, what) => {
+        const name = String(what).slice(0, 40);
+        log.note(`pressed ${name}`);
+        // What the person really uses decides which tiles come first.
+        const tile = { focus: 'focus', expand: 'today', addtodo: 'today', mailtop: 'mail', openmail: 'mail' }[name];
+        if (tile) {
+            const use = settings().tileUse || {};
+            saveSettings({ tileUse: { ...use, [tile]: (use[tile] || 0) + 1 } });
+        }
+    });
     ipcMain.on('fyx:widgetDrag', (_e, phase) => widgetDrag(String(phase)));
     ipcMain.on('fyx:widgetKeyboard', (_e, on) => widgetKeyboard(!!on));
     ipcMain.handle('fyx:floatAct', (_e, action) => floatAct(String(action)));
@@ -3042,6 +3143,9 @@ if (args.includes('--icon')) {
         log.start(path.join(DIR, 'fyx-log.txt'));
         log.note(`started ${VERSION}`);
         log.watchForStalls();
+        if (settings().mail) {
+            startMailWatch();
+        }
         setInterval(keepWindowsPressable, 250);
         // A crash leaves a report on this computer; nothing is ever sent.
         crashReporter.start({ uploadToServer: false });
@@ -3277,6 +3381,8 @@ if (args.includes('--icon')) {
                     floatHome,
                     followFloat,
                     toggleWidgetMenu,
+                    checkMail,
+                    mailTop,
                     get floatTucked() { return floatTucked; },
                     widgetBounds,
                     started: testStarted,

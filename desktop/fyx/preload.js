@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('fyx', {
     onBreathe: (fn) => ipcRenderer.on('fyx:breathe', () => fn()),
     widgetMenu: () => ipcRenderer.invoke('fyx:widgetMenu'),
     mail: (what, value) => ipcRenderer.invoke('fyx:mail', what, value),
+    openMail: (uid) => ipcRenderer.send('fyx:openMail', uid),
     onCapture: (fn) => ipcRenderer.on('fyx:capture', (_e, payload) => fn(payload)),
     capture: () => ipcRenderer.invoke('fyx:capture'),
     captured: (rect) => ipcRenderer.send('fyx:captured', rect),
