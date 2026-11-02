@@ -33,6 +33,8 @@ const NOT_NOW = 'freeagentcoder.fyx.notNow';
 const CLICKED = 'freeagentcoder.fyx.clicked';
 const OPENED = 'freeagentcoder.fyx.opened';
 const NEW_OVER = 'freeagentcoder.fyx.newOver';
+const NEW_SINCE = 'freeagentcoder.fyx.newSince';
+const NEW_LASTS_MS = 14 * 24 * 3_600_000;
 const TASKS_DONE = 'freeagentcoder.fyx.tasksDone';
 /** A minute away during a task is the moment; five tasks for someone who shows no other one. */
 export const AWAY_MS = 60_000;
@@ -56,14 +58,24 @@ export function offerState(context: vscode.ExtensionContext): { offered: boolean
     return { offered: Object.keys(offers).length > 0, clicked: context.globalState.get<boolean>(CLICKED) === true, opened: context.globalState.get<boolean>(OPENED) === true };
 }
 
-/** Whether the new-chat page still says "New" about Fyx: until its card is opened once, or the person waves it away. */
-export function fyxIsNew(context: vscode.ExtensionContext): boolean {
-    return context.globalState.get<boolean>(NEW_OVER) !== true;
+/**
+ * Whether the new-chat page still says "New" about Fyx: until it is installed, the person waves it away, or two weeks
+ * have gone by. Opening its card once used to end it, so it was seen once and easily missed after that.
+ */
+export function fyxIsNew(context: vscode.ExtensionContext, now = Date.now()): boolean {
+    if (context.globalState.get<boolean>(NEW_OVER) === true || fyxInstalled()) {
+        return false;
+    }
+    const since = context.globalState.get<number>(NEW_SINCE);
+    if (since === undefined) {
+        void context.globalState.update(NEW_SINCE, now);
+        return true;
+    }
+    return now - since < NEW_LASTS_MS;
 }
 
 export async function fyxCardOpened(context: vscode.ExtensionContext): Promise<void> {
     await context.globalState.update(OPENED, true);
-    await context.globalState.update(NEW_OVER, true);
 }
 
 export async function fyxNewDismissed(context: vscode.ExtensionContext): Promise<void> {

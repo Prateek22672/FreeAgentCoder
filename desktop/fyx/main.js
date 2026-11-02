@@ -63,6 +63,9 @@ const SAY_TEST = args.includes('--say-test') ? args[args.indexOf('--say-test') +
 /** --brain-test "<request>": prints the plan Fyx would make for it, and does nothing. */
 const BRAIN_TEST = args.includes('--brain-test') ? args[args.indexOf('--brain-test') + 1] : '';
 
+/** A file another program runs: PowerShell cannot look inside the app's archive, so these are kept beside it. */
+const outsideApp = (file) => file.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+
 let win;
 let tray;
 let lockedAt = 0;
@@ -523,7 +526,7 @@ function startWake() {
         return;
     }
     wakeState = 'starting';
-    const script = path.join(__dirname, 'scripts', 'wake.ps1');
+    const script = outsideApp(path.join(__dirname, 'scripts', 'wake.ps1'));
     const threshold = String(settings().wakeThreshold || 0.6);
     wake = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-MinConfidence', threshold], { windowsHide: true });
     let buffered = '';
@@ -980,7 +983,7 @@ function foregroundTitle() {
     if (process.platform !== 'win32') {
         return Promise.resolve('');
     }
-    return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'scripts', 'foreground.ps1')]).then((t) => {
+    return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', outsideApp(path.join(__dirname, 'scripts', 'foreground.ps1'))]).then((t) => {
         const title = t.trim();
         return /^(fyx|)$/i.test(title) ? '' : title.slice(0, 140);
     });

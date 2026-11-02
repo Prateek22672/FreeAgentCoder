@@ -944,7 +944,7 @@ function showView(d) {
 function talkBlock(s) {
     const speaker = s.speaker || 'kokoro';
     const engines = [
-        { id: 'kokoro', label: 'This laptop', ok: true, note: s.voiceReady ? 'Kokoro, on this computer: private, works offline.' : 'Kokoro, on this computer: about 330 MB, downloaded once.' },
+        { id: 'kokoro', label: 'This laptop', ok: true, note: s.voiceReady ? 'Runs on this computer: what it says never leaves it, and it works offline.' : 'Runs on this computer, so what it says never leaves it, and it works offline. About 156 MB, downloaded once.' },
         { id: 'groq', label: 'Groq', ok: s.online.groq, note: s.online.groq ? 'Orpheus on Groq, online: very natural, about 100 lines a day free with your key.' : 'Needs a Groq key (below).' },
         { id: 'gemini', label: 'Gemini', ok: s.online.gemini, note: s.online.gemini ? 'Gemini 3.8 TTS, online: the best with names and accents, free tier with your key.' : 'Needs a Gemini key in FreeAgentCoder, shared with Fyx.' },
     ];
@@ -969,6 +969,9 @@ function talkBlock(s) {
         <div class="pchips">${list.map((v) => `<button class="pchip ${v.id === current ? 'on' : ''}" data-act="voice" data-v="${esc(v.id)}" ${v.note ? `title="${esc(v.note)}"` : ''}>${esc(v.name)}</button>`).join('')}<button class="mini" data-act="voicetry">Hear it</button></div>
         ${name}</div>`;
 }
+
+/** Said where people look at the app's size, and only what is true: asking goes to an AI; keeping and speaking do not. */
+const WHY_LARGER = '<small class="mfine">Why Fyx is larger than most apps: your to-dos and mail stay on this computer and its voice runs here too, where other assistants keep all this in their cloud. What you ask or say goes only to the AI you choose, to get an answer.</small>';
 
 function shortcutBlock(s) {
     const row = (which, label) => {
@@ -1191,7 +1194,7 @@ function settingsView(s) {
             <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>`,
         look: () => lookBlock(s),
         voice: () => `${keysBlock(s)}${talkBlock(s)}${wakeRow(s)}`,
-        more: () => `${mailBlock(s)}${shortcutBlock(s)}${agentBlock(s)}
+        more: () => `${mailBlock(s)}${shortcutBlock(s)}${agentBlock(s)}${WHY_LARGER}
             <div class="right left smore"><button class="mini" data-act="setupagain">Run the setup again</button><button class="mini quit" data-act="quit" title="Stops Fyx: the widget, the shortcuts and “Hey Fyx”">Quit Fyx</button></div>`,
     };
     return `${header()}<h1>Settings <span class="ver">Fyx ${esc(s.version)}</span></h1>
