@@ -998,7 +998,7 @@ export class AgentSession implements vscode.Disposable {
         return [
             'Not done yet: every button and link was pressed in a real browser, and some do not work.',
             now.text,
-            'Fix the cause of each in the code. If one can only be settled by the owner (a link only they know), say so by name in your reply: never say it is all done while one of these is left.',
+            'Fix the cause of each in the code, in a few steps at most. If one works when you look at it, or can only be settled by the owner (a link only they know), do not hunt further: say so by name in your reply and finish. Never say it is all done while one of these is really left.',
         ].join('\n');
     }
 
@@ -1278,7 +1278,7 @@ export class AgentSession implements vscode.Disposable {
         if (!feedback) {
             const tested = await this.appTestReview(turn).catch(() => undefined);
             if (tested) {
-                return tested;
+                return { feedback: tested, notice: 'The agentic test found something that may not work, so the agent is having a short look.' };
             }
         }
         // Whatever the checks say, a web page must also load: a hidden browser opens it and reports its errors.

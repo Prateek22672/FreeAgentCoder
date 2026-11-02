@@ -40,6 +40,15 @@ interface Args {
 const KINDS: ProjectKind[] = ['react', 'fullstack', 'next', 'static', 'chat', 'extension'];
 /** The shell a step list is written for when none is given (the previews of a command). */
 const DEFAULT_SHELL: ShellInfo = { kind: process.platform === 'win32' ? 'powershell' : 'bash', path: '', label: '' };
+/**
+ * "portfolio" asked for inside an empty folder named portfolio means that folder: it made portfolio/portfolio, with the
+ * project one level below where the person is looking.
+ */
+export function meansWorkspace(asked: string, root: string, entries: string[]): boolean {
+  const name = asked.trim().replace(/^\.[\\/]/, '').replace(/[\\/]+$/, '');
+  return name.toLowerCase() === path.basename(root).toLowerCase() && !entries.some((entry) => !entry.startsWith('.'));
+}
+
 /** Files that may already be in a folder that is "empty" for a new project. */
 const IGNORABLE = /^(?:\.git|\.gitignore|\.vscode|\.idea|\.DS_Store|Thumbs\.db|\.freeagentcoder|README\.md|LICENSE)$/i;
 const INSTALL_MS = 600_000;
@@ -1225,7 +1234,8 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
     async prepare(args, ctx) {
       if (!KINDS.includes(args.kind)) return toolError(`kind must be one of ${KINDS.join(', ')}.`);
       const workspace = ctx.workspace;
-      const dir = workspace.resolve(args.folder.trim() || '.');
+      const entries = await fs.readdir(workspace.root).catch(() => ['?']);
+      const dir = workspace.resolve(meansWorkspace(args.folder, workspace.root, entries) ? '.' : args.folder.trim() || '.');
       if (!workspace.isInside(dir) && dir !== workspace.root) return toolError(`${args.folder} is outside the project folder.`);
       const inRoot = path.resolve(dir) === path.resolve(workspace.root);
       const folder = inRoot ? '.' : path.relative(workspace.root, dir).replace(/\\/g, '/');

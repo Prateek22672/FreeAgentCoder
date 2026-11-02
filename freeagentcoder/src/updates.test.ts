@@ -74,8 +74,8 @@ describe('the rating card', () => {
 });
 
 describe('what is new in 0.6.8', () => {
-    it('leads with the agentic test, then hard tasks', () => {
-        expect(installedCard({ version: '0.6.8', at: 1_000 }, '0.6.8', undefined, 2_000)?.text).toMatch(/^It presses every button/);
+    it('leads with asking first, then what it fixes', () => {
+        expect(installedCard({ version: '0.6.8', at: 1_000 }, '0.6.8', undefined, 2_000)?.text).toMatch(/^It asks first when a request is unclear/);
     });
 });
 

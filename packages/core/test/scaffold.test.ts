@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FileReadTracker } from '../src/agent/state';
 import { LocalWorkspace } from '../src/node/local-workspace';
-import { checksFor, createProjectTool, folderProblem, landingPlan, nextSteps, offlineReport, packageName, runSteps, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
+import { checksFor, createProjectTool, folderProblem, meansWorkspace, landingPlan, nextSteps, offlineReport, packageName, runSteps, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
 import { detectShell } from '../src/node/shell';
 import { landingPhotoNotes, lookFor, photoQuery, placeholderTexts, tokensCss } from '../src/design';
 import { useImageSearch } from '../src/node/find-image';
@@ -30,6 +30,13 @@ const refusal = async (args: Record<string, unknown>) => {
 };
 
 describe('create_project', () => {
+  it('takes a folder named after the empty workspace to mean the workspace', () => {
+    expect(meansWorkspace('portfolio', '/work/portfolio', [])).toBe(true);
+    expect(meansWorkspace('./Portfolio/', '/work/portfolio', ['.vscode'])).toBe(true);
+    expect(meansWorkspace('portfolio', '/work/portfolio', ['notes.txt'])).toBe(false);
+    expect(meansWorkspace('gym-tracker', '/work/portfolio', [])).toBe(false);
+  });
+
   it('names packages the way npm accepts', () => {
     expect(packageName('Gym Tracker')).toBe('gym-tracker');
     expect(packageName('  Café & Bar!! ')).toBe('cafe-bar');

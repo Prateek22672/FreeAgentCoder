@@ -225,7 +225,7 @@ export class Controller implements vscode.Disposable {
     private features: Features;
     private chatId = newChatId();
     /** The question this chat just asked before starting: the next message answers it. */
-    private pendingAsk?: Clarifying & { prompt: string };
+    private pendingAsk?: Clarifying & { prompt: string; chat: string };
     /** The file this chat was last exported to: exporting again brings it up to date. */
     private exportedChat?: { chat: string; file: string };
     private chatCreatedAt = Date.now();
@@ -782,13 +782,15 @@ export class Controller implements vscode.Disposable {
         // what the agent just asked becomes the request it stands for.
         let answered: Answer | undefined;
         if (!test && !explicitCorrection && !attachments.length) {
-            answered = this.pendingAsk && answerTo(typed, this.pendingAsk);
+            // Only in the chat that asked; a pressed or named choice is an answer, and "hi" or "thanks" still is not.
+            const answer = this.pendingAsk?.chat === this.chatId ? answerTo(typed, this.pendingAsk) : undefined;
             this.pendingAsk = undefined;
-            const quick = answered ? undefined : quickReply(typed, this.quickContext(cwd));
+            const quick = answer?.choice ? undefined : quickReply(typed, this.quickContext(cwd));
             if (quick && 'reply' in quick) {
                 await this.replyAtOnce(typed, quick.reply);
                 return;
             }
+            answered = quick ? undefined : answer;
             prompt = answered?.prompt ?? quick?.request ?? typed;
         }
         // The user asking for something takes over from a Continue the task meant to send itself (the chat drops its
@@ -839,7 +841,7 @@ export class Controller implements vscode.Disposable {
         if (startingOut && (!answered || answered.choice)) {
             const question = firstQuestion(prompt, folderProjects);
             if (question) {
-                this.pendingAsk = { ...question, prompt };
+                this.pendingAsk = { ...question, prompt, chat: this.chatId };
                 await this.replyAtOnce(typed, question.question, question.choices);
                 return;
             }
@@ -850,7 +852,7 @@ export class Controller implements vscode.Disposable {
         if (understood && !answered && !this.resuming && shouldAsk(understood) && understood.options.length >= 2) {
             const clean = prompt.trim().replace(/[.!?]+$/, '');
             const choices = understood.options.map((label) => ({ label, prompt: `${clean} (${label})` }));
-            this.pendingAsk = { question: understood.question, choices, prompt };
+            this.pendingAsk = { question: understood.question, choices, prompt, chat: this.chatId };
             await this.replyAtOnce(typed, understood.question, choices);
             return;
         }

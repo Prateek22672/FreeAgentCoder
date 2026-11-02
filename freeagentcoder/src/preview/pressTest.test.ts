@@ -153,3 +153,27 @@ describe('the agentic test, in a real browser', async () => {
         expect(Date.now() - started).toBeLessThan(30_000);
     }, 60_000);
 });
+
+describe('links to a place on the page', () => {
+    it('finds them fine when the site scrolls smoothly, and names one that goes nowhere', async () => {
+        const browser = await findBrowser();
+        if (!browser) {
+            return;
+        }
+        const filler = '<p style="height:1200px">words</p>';
+        const page = `<!doctype html><title>Smooth</title><style>html { scroll-behavior: smooth } nav { position: sticky; top: 0; background: #fff }</style><nav><a href="#one">One</a> <a href="#two">Two</a> <a href="#gone">Gone</a></nav>${filler}<h2 id="one">One</h2>${filler}<h2 id="two">Two</h2>${filler}<footer><a href="#one">One again</a> <a href="#two">Two again</a></footer>`;
+        const server = createServer((_request, response) => {
+            response.setHeader('content-type', 'text/html');
+            response.end(page);
+        });
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+        try {
+            const report = await pressEverything(browser, `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, {});
+            const outcome = Object.fromEntries(report.results.map((r) => [r.label, r.outcome]));
+            expect(outcome).toMatchObject({ One: 'worked', Two: 'worked', 'One again': 'worked', 'Two again': 'worked', Gone: 'dead' });
+            expect(report.results.find((r) => r.label === 'Gone')?.detail).toContain('#gone');
+        } finally {
+            server.close();
+        }
+    }, 90_000);
+});

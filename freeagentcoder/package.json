@@ -172,7 +172,7 @@
           "type": "string",
           "default": "",
           "scope": "application",
-          "markdownDescription": "For the project's own testing: the token from the admin Test lab. When set, **FreeAgentCoder: Run a Test Task** runs a test task in the open folder and sends its results to the Test lab. Leave empty."
+          "markdownDescription": "For the project's own testing: the token at the bottom of the admin Testing page. When set, **FreeAgentCoder: Run a Test Task** runs a test task in the open folder and sends its results to the Test lab. Leave empty."
         },
         "freeagentcoder.fyx": {
           "type": "boolean",

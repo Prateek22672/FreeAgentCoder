@@ -85,6 +85,11 @@ const IN_PAGE = String.raw`(() => {
     }
   }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   if (document.documentElement) watch(); else document.addEventListener('readystatechange', watch, { once: true });
+  // A site with smooth scrolling is still moving when the pointer aims, so the press lands on empty space: a kit-built
+  // page's "Our Story" link read as dead, though it works, and the agent spent 515K tokens hunting a bug that was not there.
+  const stillScroll = () => document.documentElement && document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
+  stillScroll();
+  document.addEventListener('DOMContentLoaded', stillScroll, { once: true });
   const SELECTOR = 'button, a[href], summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=switch], [role=checkbox], [role=option], input[type=button], input[type=submit], input[type=reset], input[type=image], [onclick]';
   const text = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const labelOf = (el) => text(el.getAttribute('aria-label')) || text(el.innerText) || text(el.value) || text(el.title) || text(el.getAttribute('alt')) || text(el.querySelector && el.querySelector('img[alt]') && el.querySelector('img[alt]').alt) || text(el.querySelector && el.querySelector('svg title') && el.querySelector('svg title').textContent) || text(el.id) || '(no name)';
@@ -478,9 +483,16 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
                 const moved = pageKey(urlAfter) !== pageKey(urlBefore);
                 const did = moved || urlAfter !== urlBefore || seenWatcher.navigated || seenWatcher.popup || seenWatcher.dialog || seenWatcher.requests > 0 || changesAfter !== changesBefore || scrollAfter !== scrollBefore;
                 const errors = [...new Set(seenWatcher.errors)];
+                // A link to a place on this page: whether that place exists settles it. Already being there is not a fault.
+                const place = control.href ? /^[^#]*#([\w-]+)$/.exec(control.href)?.[1] : undefined;
+                const placeThere = place !== undefined && pageKey(control.href!) === pageKey(urlBefore) ? await evaluate<boolean>(`!!(document.getElementById(${JSON.stringify(place)}) || document.getElementsByName(${JSON.stringify(place)}).length)`).catch(() => undefined) : undefined;
+                // Only the address changed, to a place that is not there. A router or script acting on it changes the page too.
+                const nowhere = placeThere === false && changesAfter === changesBefore && seenWatcher.requests === 0 && !seenWatcher.popup && !seenWatcher.dialog;
                 if (errors.length) {
                     record('error', errors[0]);
-                } else if (did) {
+                } else if (nowhere) {
+                    record('dead', `it points to #${place}, and nothing on this page has that id`);
+                } else if (did || placeThere === true) {
                     record('worked');
                 } else {
                     record('dead', 'pressing it did nothing: the page did not change and no request was sent');
