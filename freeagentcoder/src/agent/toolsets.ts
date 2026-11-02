@@ -33,6 +33,7 @@ export const ALL_TOOLS = [
     'library_docs',
     'inspect_environment',
     'check_page',
+    'test_app',
     'get_problems',
 ];
 /** Only for work with a visual result: a found photo, and a check of the finished deck or document. */

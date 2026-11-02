@@ -28,7 +28,8 @@ import { editorInstructions } from './instructions';
 import { completionReview, gateResults } from './gates';
 import type { GateResult, Playbook } from './playbooks';
 import type { ProjectCheck } from './projectChecks';
-import { checkPageTool, pageCheckKey, pageFeedback, pageProblem, type PagePreviews } from '../preview/pages';
+import { checkPageTool, pageCheckKey, pageFeedback, pageProblem, testAppTool, type PagePreviews } from '../preview/pages';
+import { describePressReport, pressProblems, type PressProgress } from '../preview/pressTest';
 import { factFeedback, inventedFacts, isPersonalSite, siteSources, usersWords } from './facts';
 import { projectSnapshot } from './projectSnapshot';
 import { explainError, isContextTooLarge, recoveryFor } from './recovery';
@@ -151,6 +152,10 @@ interface ActiveTurn {
     pageChecks: Map<string, { seq: number; ok: boolean; times: number }>;
     /** Content that does not fit has been sent back once already. */
     layoutRaised?: boolean;
+    /** `lastEditSeq` as it was when everything was last pressed, so the same files are not pressed twice. */
+    pressSeq?: number;
+    /** Buttons that do nothing have been sent back once already. */
+    pressRaised?: boolean;
     /** What the user said and attached, without what the editor added: what a personal site's facts must come from. */
     said: string;
     /** Made-up details on a personal site have been sent back once already. */
@@ -891,7 +896,7 @@ export class AgentSession implements vscode.Disposable {
         }
         if (!problem) {
             this.options.post({ type: 'notice', turnId: turn.id, level: 'info', message: `Checked ${page.file} in a browser: it loads with no errors.` });
-            return undefined;
+            return this.pressReview(turn, root, page.file, final);
         }
         this.options.post({
             type: 'notice',
@@ -904,6 +909,34 @@ export class AgentSession implements vscode.Disposable {
                   : `${page.file} loads, but ${problem} Send "fix the layout" if that is not intended.`,
         });
         return pageFeedback(page.file, report, layout);
+    }
+
+    /** The page loads: now every button and link on it is pressed. It costs no tokens unless something does nothing. */
+    private async pressReview(turn: ActiveTurn, root: string, file: string, final: boolean): Promise<string | undefined> {
+        if (turn.pressSeq === turn.lastEditSeq) {
+            return undefined;
+        }
+        turn.pressSeq = turn.lastEditSeq;
+        const report = await this.options.previews
+            .pressTest?.(root, file, { signal: this.abort?.signal, onProgress: (progress) => this.postTest(turn.id, progress, false) })
+            .catch(() => undefined);
+        if (!report || report.cut === 'stopped' || this.abort?.signal.aborted) {
+            return undefined;
+        }
+        if (!pressProblems(report).length && !report.pageErrors.length) {
+            return undefined;
+        }
+        const raised = turn.pressRaised;
+        turn.pressRaised = true;
+        if (final || raised) {
+            this.options.post({ type: 'notice', turnId: turn.id, level: 'warn', message: `Some buttons in ${file} still do not work. Send "fix the buttons" to carry on.` });
+            return undefined;
+        }
+        return [`Not done yet: every button and link in ${file} was pressed, and some do not work.`, describePressReport(report), 'Find the cause of each in the code, fix it, and run test_app again before you finish.'].join('\n');
+    }
+
+    private postTest(turnId: string, progress: PressProgress, watching: boolean): void {
+        this.options.post({ type: 'agenticTest', turnId, watching, ...progress });
     }
 
     private forward(turnId: string, event: AgentEvent): void {
@@ -971,6 +1004,9 @@ export class AgentSession implements vscode.Disposable {
             diffId = this.recordFile(raw.path, raw.before, raw.after, raw.created);
         }
         const turn = this.turn;
+        if (event.call.name === 'test_app' && turn && ok) {
+            turn.pressSeq = turn.lastEditSeq;
+        }
         if (event.call.name === 'check_page' && turn) {
             // Only a clean load counts as checked: after a failed one, the review at the end loads the page again.
             if (ok) {turn.pageCheckSeq = turn.lastEditSeq;}
@@ -1426,6 +1462,11 @@ export class AgentSession implements vscode.Disposable {
                 maxSteps: MAX_STEPS,
                 extraTools: [
                     checkPageTool(this.options.previews, (key) => this.repeatedCheck(key)),
+                    testAppTool(this.options.previews, (progress, watching) => {
+                        if (this.turn) {
+                            this.postTest(this.turn.id, progress, watching);
+                        }
+                    }),
                     getProblemsTool(),
                     documentCheckTool(this.options.reviewDocument),
                     webFetchTool(readInBrowser),

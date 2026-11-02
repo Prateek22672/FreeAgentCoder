@@ -1,0 +1,553 @@
+import { BrowserPipe, type BrowserEvent } from './browserPipe';
+
+/**
+ * The agentic test: every button and link in an app on this computer is pressed in a real browser, and what happened
+ * is recorded. Code does the pressing and judging, so it costs no model tokens; the agent reads a few lines at the end.
+ * A press goes through the browser's own input and hit testing, so a control covered by something else is found too.
+ */
+
+export type PressOutcome = 'worked' | 'dead' | 'error' | 'covered' | 'needs-input';
+
+export interface PressResult {
+    page: string;
+    role: string;
+    label: string;
+    outcome: PressOutcome;
+    detail?: string;
+}
+
+export interface PressProgress {
+    state: 'running' | 'done' | 'stopped';
+    /** Controls dealt with, and all those known so far: new pages and open menus can raise the total. */
+    done: number;
+    total: number;
+    now?: string;
+    page?: string;
+    pages: number;
+    problems: { where: string; what: string }[];
+}
+
+export interface PressReport {
+    results: PressResult[];
+    pages: string[];
+    /** Not pressed, because a press could do real harm. */
+    risky: { page: string; label: string }[];
+    /** Not pressed, because they leave the app. */
+    leaving: { page: string; label: string }[];
+    /** Problems on arriving at a page, before anything was pressed. */
+    pageErrors: { page: string; what: string }[];
+    /** Why it stopped early, if it did. */
+    cut?: string;
+}
+
+export interface PressOptions {
+    /** A real window, with a pointer the person can watch. */
+    watch?: boolean;
+    signal?: AbortSignal;
+    onProgress?: (progress: PressProgress) => void;
+    maxPages?: number;
+    maxControls?: number;
+    maxMs?: number;
+}
+
+interface Control {
+    key: string;
+    role: string;
+    label: string;
+    href?: string;
+    download?: boolean;
+    target?: string;
+}
+
+interface Aim {
+    x: number;
+    y: number;
+    hit: boolean;
+    disabled: boolean;
+    invalidForm: boolean;
+}
+
+/** Words that mean a press could lose or send something real. They are reported as not pressed, never pressed. */
+const RISKY = /\b(?:delete|remove|destroy|erase|wipe|clear\s+all|reset|drop|pay|payment|checkout|check\s*out|purchase|buy|order|subscribe|unsubscribe|send|publish|transfer|withdraw|deactivate|close\s+account|cancel\s+(?:account|subscription|plan|order)|log\s*out|sign\s*out)\b/i;
+
+export function looksRisky(label: string): boolean {
+    return RISKY.test(label);
+}
+
+/** Runs in the page: counts changes, lists what can be pressed, finds one thing to press, and draws the pointer. */
+const IN_PAGE = String.raw`(() => {
+  if (window.__facTest) return;
+  let changes = 0;
+  const ours = (node) => { const el = node && node.nodeType === 1 ? node : node && node.parentElement; return !!(el && el.closest && el.closest('[data-fac-test]')); };
+  const watch = () => new MutationObserver((list) => {
+    for (const m of list) {
+      if (!ours(m.target) && ![...m.addedNodes, ...m.removedNodes].some(ours)) { changes++; return; }
+    }
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  if (document.documentElement) watch(); else document.addEventListener('readystatechange', watch, { once: true });
+  const SELECTOR = 'button, a[href], summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=switch], [role=checkbox], [role=option], input[type=button], input[type=submit], input[type=reset], input[type=image], [onclick]';
+  const text = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const labelOf = (el) => text(el.getAttribute('aria-label')) || text(el.innerText) || text(el.value) || text(el.title) || text(el.getAttribute('alt')) || text(el.querySelector && el.querySelector('img[alt]') && el.querySelector('img[alt]').alt) || text(el.querySelector && el.querySelector('svg title') && el.querySelector('svg title').textContent) || text(el.id) || '(no name)';
+  const roleOf = (el) => el.getAttribute('role') || (el.tagName === 'A' ? 'link' : el.tagName === 'SUMMARY' ? 'summary' : 'button');
+  const seen = (el) => {
+    if (ours(el)) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.01;
+  };
+  const all = () => [...document.querySelectorAll(SELECTOR)].filter(seen).filter((el) => !(el.parentElement && el.parentElement.closest(SELECTOR) && el.getAttribute('onclick') !== null && el.tagName !== 'BUTTON'));
+  const keyOf = (el) => roleOf(el) + '|' + labelOf(el).slice(0, 80);
+  const blank = (el) => el.tagName === 'A' && (el.getAttribute('target') || '').toLowerCase() === '_blank';
+  const dot = () => {
+    let p = document.querySelector('[data-fac-test=pointer]');
+    if (!p && document.body) {
+      p = document.createElement('div');
+      p.setAttribute('data-fac-test', 'pointer');
+      p.style.cssText = 'position:fixed;left:0;top:0;width:22px;height:22px;z-index:2147483647;pointer-events:none;transition:transform .42s cubic-bezier(.3,.8,.3,1);';
+      p.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))"><path d="M4 2l15 11.5-6.6.9 3.7 7.3-3.2 1.6-3.7-7.4L4 20z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+      document.body.appendChild(p);
+    }
+    return p;
+  };
+  window.__facTest = {
+    changes: () => changes,
+    list: () => {
+      const out = new Map();
+      for (const el of all()) {
+        const key = keyOf(el);
+        if (!out.has(key)) out.set(key, { key, role: roleOf(el), label: labelOf(el).slice(0, 80), href: el.tagName === 'A' ? el.href : undefined, download: el.hasAttribute('download'), target: blank(el) ? '_blank' : undefined });
+      }
+      return [...out.values()];
+    },
+    aim: (key) => {
+      const el = all().find((candidate) => keyOf(candidate) === key);
+      if (!el) return null;
+      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const at = document.elementFromPoint(x, y);
+      const hit = !!at && (at === el || el.contains(at) || at.contains(el));
+      const form = el.form || (el.closest && el.closest('form'));
+      const submits = el.tagName === 'BUTTON' ? (el.getAttribute('type') || 'submit') === 'submit' : el.type === 'submit';
+      return { x, y, hit, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true', invalidForm: !!(form && submits && form.checkValidity && !form.checkValidity()) };
+    },
+    pointer: (x, y, pressed) => {
+      const p = dot();
+      if (!p) return;
+      p.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + (pressed ? 0.8 : 1) + ')';
+      if (pressed) {
+        const ring = document.createElement('div');
+        ring.setAttribute('data-fac-test', 'ring');
+        ring.style.cssText = 'position:fixed;left:' + (x - 16) + 'px;top:' + (y - 16) + 'px;width:32px;height:32px;border:2px solid #7c5cff;border-radius:50%;z-index:2147483646;pointer-events:none;transition:all .5s ease-out;';
+        document.body.appendChild(ring);
+        requestAnimationFrame(() => { ring.style.transform = 'scale(1.8)'; ring.style.opacity = '0'; });
+        setTimeout(() => ring.remove(), 600);
+      }
+    },
+    banner: (line) => {
+      let b = document.querySelector('[data-fac-test=banner]');
+      if (!b && document.body) {
+        b = document.createElement('div');
+        b.setAttribute('data-fac-test', 'banner');
+        b.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;padding:8px 16px;border-radius:999px;background:#17151f;color:#fff;font:600 13px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);white-space:nowrap;';
+        document.body.appendChild(b);
+      }
+      if (b) b.textContent = line;
+    },
+  };
+})()`;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** A short name for a page: its path. */
+export function pageName(url: string): string {
+    try {
+        const u = new URL(url);
+        return `${u.pathname}${u.search}` || '/';
+    } catch {
+        return url;
+    }
+}
+
+/** The page's identity for not visiting it twice: its address without what is after the #. */
+function pageKey(url: string): string {
+    try {
+        const u = new URL(url);
+        return `${u.origin}${u.pathname}${u.search}`;
+    } catch {
+        return url;
+    }
+}
+
+const sameOrigin = (a: string, b: string) => {
+    try {
+        return new URL(a).origin === new URL(b).origin;
+    } catch {
+        return false;
+    }
+};
+
+/** What was seen happening in the browser, kept apart for each press. */
+class Watcher {
+    requests = 0;
+    inFlight = new Set<string>();
+    navigated = false;
+    dialog = false;
+    popup = false;
+    errors: string[] = [];
+
+    reset(): void {
+        this.requests = 0;
+        this.navigated = false;
+        this.dialog = false;
+        this.popup = false;
+        this.errors = [];
+    }
+
+    take(event: BrowserEvent, mainFrame: () => string | undefined): void {
+        const p = event.params as Record<string, any>;
+        switch (event.method) {
+            case 'Network.requestWillBeSent':
+                if (!/favicon/i.test(p.request?.url ?? '')) {
+                    this.requests++;
+                    this.inFlight.add(p.requestId);
+                }
+                break;
+            case 'Network.loadingFinished':
+                this.inFlight.delete(p.requestId);
+                break;
+            case 'Network.loadingFailed':
+                this.inFlight.delete(p.requestId);
+                if (!p.canceled && !/ERR_ABORTED/.test(p.errorText ?? '')) {
+                    this.errors.push(`a request failed: ${p.errorText}`);
+                }
+                break;
+            case 'Network.responseReceived':
+                if (p.response?.status >= 400 && ['XHR', 'Fetch', 'Document'].includes(p.type) && !/favicon/i.test(p.response?.url ?? '')) {
+                    this.errors.push(`${pageName(p.response.url)} answered ${p.response.status}`);
+                }
+                break;
+            case 'Runtime.exceptionThrown': {
+                const d = p.exceptionDetails ?? {};
+                const where = d.url ? ` (${pageName(d.url)}:${(d.lineNumber ?? 0) + 1})` : '';
+                this.errors.push(`${d.exception?.description?.split('\n')[0] ?? d.text ?? 'an error'}${where}`);
+                break;
+            }
+            case 'Runtime.consoleAPICalled':
+                if (p.type === 'error') {
+                    const text = (p.args ?? []).map((a: any) => a.value ?? a.description ?? '').join(' ').slice(0, 200);
+                    if (text) {
+                        this.errors.push(`console error: ${text}`);
+                    }
+                }
+                break;
+            case 'Page.frameNavigated':
+                if (p.frame?.id === mainFrame()) {
+                    this.navigated = true;
+                }
+                break;
+            case 'Page.navigatedWithinDocument':
+                this.navigated = true;
+                break;
+            case 'Page.javascriptDialogOpening':
+                this.dialog = true;
+                break;
+        }
+    }
+}
+
+/** Presses everything it can reach, starting at this address. Only for an app on this computer. */
+export async function pressEverything(browserPath: string, startUrl: string, options: PressOptions = {}): Promise<PressReport> {
+    const maxPages = options.maxPages ?? 8;
+    const maxControls = options.maxControls ?? 60;
+    const deadline = Date.now() + (options.maxMs ?? 150_000);
+    const report: PressReport = { results: [], pages: [], risky: [], leaving: [], pageErrors: [] };
+    const problems: PressProgress['problems'] = [];
+    const browser = await BrowserPipe.open(browserPath, { visible: options.watch });
+    const stopOnAbort = () => void browser.close();
+    options.signal?.addEventListener('abort', stopOnAbort, { once: true });
+
+    let known = 0;
+    let done = 0;
+    const tell = (state: PressProgress['state'], now?: string, page?: string) => options.onProgress?.({ state, done, total: Math.max(known, done), now, page, pages: report.pages.length, problems: [...problems] });
+
+    try {
+        const { targetInfos } = await browser.send<{ targetInfos: { targetId: string; type: string }[] }>('Target.getTargets');
+        let targetId = targetInfos.find((t) => t.type === 'page')?.targetId;
+        if (!targetId) {
+            targetId = (await browser.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' })).targetId;
+        }
+        const { sessionId } = await browser.send<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true });
+        const send = <T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}, timeoutMs?: number) => browser.send<T>(method, params, sessionId, timeoutMs);
+        const seenWatcher = new Watcher();
+        let frameId: string | undefined;
+        let loaded: (() => void) | undefined;
+        browser.on((event) => {
+            if (event.method === 'Target.targetCreated') {
+                const info = (event.params as any).targetInfo;
+                if (info?.type === 'page' && info.targetId !== targetId) {
+                    seenWatcher.popup = true;
+                    void browser.send('Target.closeTarget', { targetId: info.targetId }).catch(() => undefined);
+                }
+                return;
+            }
+            if (event.sessionId !== sessionId) {
+                return;
+            }
+            seenWatcher.take(event, () => frameId);
+            if (event.method === 'Page.loadEventFired') {
+                loaded?.();
+            }
+            if (event.method === 'Page.javascriptDialogOpening') {
+                void send('Page.handleJavaScriptDialog', { accept: false }).catch(() => undefined);
+            }
+            if (event.method === 'Target.detachedFromTarget') {
+                void browser.close();
+            }
+        });
+        await browser.send('Target.setDiscoverTargets', { discover: true });
+        for (const domain of ['Page', 'Runtime', 'Network', 'Log']) {
+            await send(`${domain}.enable`);
+        }
+        await send('Page.addScriptToEvaluateOnNewDocument', { source: IN_PAGE });
+        frameId = (await send<{ frameTree: { frame: { id: string } } }>('Page.getFrameTree')).frameTree.frame.id;
+
+        const evaluate = async <T>(expression: string): Promise<T> => {
+            const out = await send<{ result?: { value?: T }; exceptionDetails?: unknown }>('Runtime.evaluate', { expression, returnByValue: true });
+            return out.result?.value as T;
+        };
+        const settle = async (least: number, most: number) => {
+            const start = Date.now();
+            await wait(least);
+            while (seenWatcher.inFlight.size > 0 && Date.now() - start < most) {
+                await wait(60);
+            }
+            await wait(60);
+        };
+        const open = async (url: string) => {
+            seenWatcher.inFlight.clear();
+            const arrived = new Promise<void>((resolve) => {
+                loaded = resolve;
+                setTimeout(resolve, 12_000);
+            });
+            await send('Page.navigate', { url });
+            await arrived;
+            await settle(250, 2500);
+            await evaluate(IN_PAGE);
+        };
+
+        const queue: string[] = [startUrl];
+        const visited = new Set<string>();
+        const pressed = new Set<string>();
+        let cut: string | undefined;
+
+        while (queue.length && !cut) {
+            const url = queue.shift()!;
+            if (visited.has(pageKey(url))) {
+                continue;
+            }
+            if (visited.size >= maxPages) {
+                cut = `stopped after ${maxPages} pages`;
+                break;
+            }
+            visited.add(pageKey(url));
+            const page = pageName(url);
+            seenWatcher.reset();
+            await open(url);
+            report.pages.push(page);
+            for (const error of new Set(seenWatcher.errors)) {
+                report.pageErrors.push({ page, what: error });
+                problems.push({ where: page, what: error });
+            }
+
+            const pending: Control[] = [];
+            const addControls = async (first: boolean) => {
+                const list = (await evaluate<Control[]>('window.__facTest ? window.__facTest.list() : []')) ?? [];
+                const fresh: Control[] = [];
+                for (const control of list) {
+                    if (pressed.has(control.key) || pending.some((p) => p.key === control.key)) {
+                        continue;
+                    }
+                    if (looksRisky(control.label)) {
+                        pressed.add(control.key);
+                        report.risky.push({ page, label: control.label });
+                        continue;
+                    }
+                    if (control.href && !/^https?:/i.test(control.href)) {
+                        if (!/^javascript:/i.test(control.href)) {
+                            pressed.add(control.key);
+                            report.leaving.push({ page, label: control.label });
+                            continue;
+                        }
+                    }
+                    if (control.download || (control.href && /^https?:/i.test(control.href) && !sameOrigin(control.href, startUrl))) {
+                        pressed.add(control.key);
+                        report.leaving.push({ page, label: control.label });
+                        continue;
+                    }
+                    fresh.push(control);
+                    known++;
+                }
+                // What a press has just opened comes next, while it is still open.
+                if (first) {
+                    pending.push(...fresh);
+                } else {
+                    pending.unshift(...fresh);
+                }
+            };
+            await addControls(true);
+            tell('running', undefined, page);
+
+            let fresh = true;
+            while (pending.length) {
+                if (options.signal?.aborted || browser.isClosed) {
+                    cut = 'stopped';
+                    break;
+                }
+                if (Date.now() > deadline) {
+                    cut = 'stopped at the time limit';
+                    break;
+                }
+                if (report.results.length >= maxControls) {
+                    cut = `stopped after ${maxControls} presses`;
+                    break;
+                }
+                const control = pending.shift()!;
+                pressed.add(control.key);
+                const name = `${control.role} "${control.label}"`;
+                tell('running', control.label, page);
+
+                const aimAt = `window.__facTest ? window.__facTest.aim(${JSON.stringify(control.key)}) : null`;
+                let aim = await evaluate<Aim | null>(aimAt);
+                // Covered or gone, perhaps by what the last press opened: a clean start of the page decides.
+                if ((!aim || !aim.hit) && !fresh) {
+                    await open(url);
+                    fresh = true;
+                    aim = await evaluate<Aim | null>(aimAt);
+                }
+                if (!aim) {
+                    // It was only there while something was open.
+                    known = Math.max(0, known - 1);
+                    tell('running', undefined, page);
+                    continue;
+                }
+                const record = (outcome: PressOutcome, detail?: string) => {
+                    report.results.push({ page, role: control.role, label: control.label, outcome, detail });
+                    done++;
+                    if (outcome === 'dead' || outcome === 'error' || outcome === 'covered') {
+                        problems.push({ where: `${page} · ${control.label}`, what: detail ?? outcome });
+                    }
+                    tell('running', undefined, page);
+                };
+                if (aim.disabled) {
+                    known = Math.max(0, known - 1);
+                    continue;
+                }
+                if (!aim.hit) {
+                    record('covered', `something sits on top of ${name}, so a person cannot press it`);
+                    continue;
+                }
+                if (aim.invalidForm) {
+                    record('needs-input', 'a form that needs filling in first');
+                    continue;
+                }
+
+                if (options.watch) {
+                    await evaluate(`window.__facTest.banner(${JSON.stringify(`FreeAgentCoder is testing · ${done + 1} of ${Math.max(known, done + 1)} · ${control.label.slice(0, 40)}`)})`);
+                    await evaluate(`window.__facTest.pointer(${aim.x}, ${aim.y}, false)`);
+                    await wait(450);
+                }
+                await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: aim.x, y: aim.y });
+                await wait(70);
+                const urlBefore = await evaluate<string>('location.href');
+                const scrollBefore = await evaluate<number>('scrollY');
+                const changesBefore = await evaluate<number>('window.__facTest.changes()');
+                seenWatcher.reset();
+                if (options.watch) {
+                    await evaluate(`window.__facTest.pointer(${aim.x}, ${aim.y}, true)`);
+                }
+                await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: aim.x, y: aim.y, button: 'left', clickCount: 1 });
+                await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: aim.x, y: aim.y, button: 'left', clickCount: 1 });
+                await settle(options.watch ? 500 : 320, 2500);
+                fresh = false;
+
+                const urlAfter = await evaluate<string>('location.href').catch(() => urlBefore);
+                const changesAfter = await evaluate<number>('window.__facTest ? window.__facTest.changes() : 0').catch(() => changesBefore);
+                const scrollAfter = await evaluate<number>('scrollY').catch(() => scrollBefore);
+                const moved = pageKey(urlAfter) !== pageKey(urlBefore);
+                const did = moved || urlAfter !== urlBefore || seenWatcher.navigated || seenWatcher.popup || seenWatcher.dialog || seenWatcher.requests > 0 || changesAfter !== changesBefore || scrollAfter !== scrollBefore;
+                const errors = [...new Set(seenWatcher.errors)];
+                if (errors.length) {
+                    record('error', errors[0]);
+                } else if (did) {
+                    record('worked');
+                } else {
+                    record('dead', 'pressing it did nothing: the page did not change and no request was sent');
+                }
+                if (moved) {
+                    if (sameOrigin(urlAfter, startUrl) && !visited.has(pageKey(urlAfter))) {
+                        queue.push(urlAfter);
+                    }
+                    await open(url);
+                    fresh = true;
+                } else if (did) {
+                    await addControls(false);
+                }
+            }
+            if (report.results.length >= maxControls && pending.length) {
+                cut ??= `stopped after ${maxControls} presses`;
+            }
+        }
+        report.cut = cut;
+        tell(cut === 'stopped' ? 'stopped' : 'done');
+        return report;
+    } catch (error) {
+        if (options.signal?.aborted || browser.isClosed) {
+            report.cut = 'stopped';
+            tell('stopped');
+            return report;
+        }
+        throw error;
+    } finally {
+        options.signal?.removeEventListener('abort', stopOnAbort);
+        await browser.close();
+    }
+}
+
+export function pressProblems(report: PressReport): PressResult[] {
+    return report.results.filter((r) => r.outcome === 'dead' || r.outcome === 'error' || r.outcome === 'covered');
+}
+
+/** The test as the agent reads it: the problems, and what was left out and why. */
+export function describePressReport(report: PressReport): string {
+    const problems = pressProblems(report);
+    const lines = [
+        `Pressed ${report.results.length} button${report.results.length === 1 ? '' : 's'} and link${report.results.length === 1 ? '' : 's'} on ${report.pages.length} page${report.pages.length === 1 ? '' : 's'} (${report.pages.join(', ') || 'none'}): ${problems.length + report.pageErrors.length ? `${problems.length + report.pageErrors.length} problem${problems.length + report.pageErrors.length === 1 ? '' : 's'}` : 'no problems'}.`,
+    ];
+    for (const p of report.pageErrors.slice(0, 10)) {
+        lines.push(`- ${p.page}, on loading: ${p.what}`);
+    }
+    for (const p of problems.slice(0, 20)) {
+        lines.push(`- ${p.page}, ${p.role} "${p.label}": ${p.detail}`);
+    }
+    const inputs = report.results.filter((r) => r.outcome === 'needs-input');
+    if (inputs.length) {
+        lines.push(`Not judged, as they need a form filled in first (use check_page with a script for these): ${names(inputs.map((r) => r.label))}.`);
+    }
+    if (report.risky.length) {
+        lines.push(`Not pressed, as a press could do real harm: ${names(report.risky.map((r) => r.label))}.`);
+    }
+    if (report.leaving.length) {
+        lines.push(`Not pressed, as they leave the app: ${names(report.leaving.map((r) => r.label))}.`);
+    }
+    if (report.cut) {
+        lines.push(`The test ${report.cut}, so some were not reached.`);
+    }
+    return lines.join('\n');
+}
+
+function names(list: string[]): string {
+    const unique = [...new Set(list)];
+    return `${unique.slice(0, 8).join(', ')}${unique.length > 8 ? ` and ${unique.length - 8} more` : ''}`;
+}

@@ -133,7 +133,7 @@ const WEB: Playbook = {
         'Icons: lucide-react has no brand logos (no Github, Linkedin, Twitter or X): draw those as small inline SVG components. Check other icon names exist before importing them.',
         'Everything in client code is public: only VITE_ or NEXT_PUBLIC_ variables reach the browser, never secrets.',
         'Accessible (labels, alt text, keyboard focus) and responsive at phone width, with loading and error states.',
-        'Check it runs, at a desktop and a phone width. An app: start the dev server with background=true, then check_page with its url (for example http://localhost:5173/). Plain files: check_page with the HTML file. Fix every error and every layout problem it reports (text running off the screen, a title below the first screen), then call it with a script that uses the main controls and returns what changed. The editor shows a plain page to the user when you finish, so do not start a server for one.',
+        'Check it runs, at a desktop and a phone width. An app: start the dev server with background=true, then check_page with its url (for example http://localhost:5173/). Plain files: check_page with the HTML file. Then test_app on the same address or file, which presses every button and link. Fix every error and every layout problem it reports (text running off the screen, a title below the first screen), then call it with a script that uses the main controls and returns what changed. The editor shows a plain page to the user when you finish, so do not start a server for one.',
     ],
     gates: [
         {

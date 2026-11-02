@@ -1319,3 +1319,19 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .open-link:hover { background: var(--vscode-button-hoverBackground); }
 .preview-ready { align-items: center; }
 .ready-note { font-size: 12px; color: var(--vscode-descriptionForeground); margin-right: 4px; }
+
+/* The agentic test, counted as it goes. */
+.atest { display: grid; gap: 6px; margin: 6px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 12px; }
+.atest-head { display: flex; align-items: center; gap: 7px; }
+.atest-head b { font-weight: 600; }
+.atest-count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.atest-bar { height: 4px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--muted) 22%, transparent); }
+.atest-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--accent); transition: width .3s ease; }
+.atest.done .atest-bar i { background: var(--ok); }
+.atest.bad .atest-bar i { background: var(--warn); }
+.atest.done .row-state .icon { color: var(--ok); }
+.atest.bad .row-state .icon { color: var(--warn); }
+.atest-now { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atest-problems { margin: 2px 0 0; padding-left: 16px; display: grid; gap: 2px; }
+.atest-problems span { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .atest-bar i { transition: none; } }

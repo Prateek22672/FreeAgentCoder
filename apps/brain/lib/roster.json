@@ -463,7 +463,7 @@
       "note": "Long installs and first builds run in the background and are checked on."
     },
     "tools": {
-      "count": 15,
+      "count": 16,
       "names": [
         "read_file",
         "write_file",
@@ -479,6 +479,7 @@
         "library_docs",
         "inspect_environment",
         "check_page",
+        "test_app",
         "get_problems"
       ],
       "note": "All tools; run_command with background=true and the process tool do the work."
@@ -834,7 +835,7 @@
       "note": "Plans with a todo list, writes whole files, then checks them."
     },
     "tools": {
-      "count": 13,
+      "count": 14,
       "names": [
         "read_file",
         "write_file",
@@ -848,6 +849,7 @@
         "library_docs",
         "inspect_environment",
         "check_page",
+        "test_app",
         "create_project"
       ],
       "note": "Everything except project search (nothing to search yet)."
@@ -970,7 +972,7 @@
       "note": "Explore, plan, edit, verify."
     },
     "tools": {
-      "count": 15,
+      "count": 16,
       "names": [
         "read_file",
         "write_file",
@@ -986,6 +988,7 @@
         "library_docs",
         "inspect_environment",
         "check_page",
+        "test_app",
         "get_problems"
       ],
       "note": "All tools, including project search."
@@ -1100,7 +1103,7 @@
       "note": "After an error repeats twice (even with other steps between), 2 steps run on the strongest model; after 5 repeats it stops instead of burning tokens."
     },
     "tools": {
-      "count": 15,
+      "count": 16,
       "names": [
         "read_file",
         "write_file",
@@ -1116,6 +1119,7 @@
         "library_docs",
         "inspect_environment",
         "check_page",
+        "test_app",
         "get_problems"
       ],
       "note": "All tools."
@@ -1232,7 +1236,7 @@
       "note": "Design system first, then screens, then the page check."
     },
     "tools": {
-      "count": 15,
+      "count": 16,
       "names": [
         "read_file",
         "write_file",
@@ -1248,6 +1252,7 @@
         "library_docs",
         "inspect_environment",
         "check_page",
+        "test_app",
         "get_problems"
       ],
       "note": "All tools, plus find_image for real photos."
@@ -1364,7 +1369,7 @@
       "note": "Tests before and after."
     },
     "tools": {
-      "count": 15,
+      "count": 16,
       "names": [
         "read_file",
         "write_file",
@@ -1380,6 +1385,7 @@
         "library_docs",
         "inspect_environment",
         "check_page",
+        "test_app",
         "get_problems"
       ],
       "note": "All tools."
@@ -1493,7 +1499,7 @@
       "note": "Baseline first, then the real model, with real metrics."
     },
     "tools": {
-      "count": 15,
+      "count": 16,
       "names": [
         "read_file",
         "write_file",
@@ -1509,6 +1515,7 @@
         "library_docs",
         "inspect_environment",
         "check_page",
+        "test_app",
         "get_problems"
       ],
       "note": "All tools."
@@ -1623,7 +1630,7 @@
       "note": "One build script, then check_document and fixes, at most three rounds."
     },
     "tools": {
-      "count": 16,
+      "count": 17,
       "names": [
         "read_file",
         "write_file",
@@ -1637,6 +1644,7 @@
         "library_docs",
         "inspect_environment",
         "check_page",
+        "test_app",
         "create_project",
         "find_image",
         "make_deck",
@@ -1753,7 +1761,7 @@
       "note": "Each point becomes its own item."
     },
     "tools": {
-      "count": 15,
+      "count": 16,
       "names": [
         "read_file",
         "write_file",
@@ -1769,6 +1777,7 @@
         "library_docs",
         "inspect_environment",
         "check_page",
+        "test_app",
         "get_problems"
       ],
       "note": "All tools."

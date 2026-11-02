@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { toolError, type Tool } from '@agentic/core';
 import { checkPage, describeReport, findBrowser, OBSERVER_SHIM, probeScript, SCRIPT_BUDGET_MS, type PageReport } from './checkPage';
+import { describePressReport, pressEverything, pressProblems, type PressOptions, type PressProgress, type PressReport } from './pressTest';
 import { isLocalAddress, startProbeProxy } from './probeProxy';
 import { startStaticServer, type StaticServer } from './staticServer';
 
@@ -80,6 +81,27 @@ export class PagePreviews {
         } finally {
             proxy.close();
         }
+    }
+
+    /** Presses every button and link of a page in the workspace, on a server of its own; undefined with no browser. */
+    async pressTest(workspace: string, target: string, options: PressOptions = {}): Promise<PressReport | undefined> {
+        const browser = await findBrowser();
+        const location = browser ? previewLocation(workspace, target) : undefined;
+        if (!browser || !location) {
+            return undefined;
+        }
+        const server = await startStaticServer(location.root);
+        try {
+            return await pressEverything(browser, `${server.origin}${location.urlPath}`, options);
+        } finally {
+            server.close();
+        }
+    }
+
+    /** The same for a running app on this computer. Nowhere else: pressing things on someone's site is not a test. */
+    async pressTestUrl(url: string, options: PressOptions = {}): Promise<PressReport | undefined> {
+        const browser = await findBrowser();
+        return browser && isLocalAddress(url) ? pressEverything(browser, url, options) : undefined;
     }
 
     dispose(): void {
@@ -214,6 +236,58 @@ export function checkPageTool(
             }
             return { run: async () => answer(shown, await previews.check(workspace.root, file, ctx.signal, script)) };
         },
+    };
+}
+
+/** The agent's way to press everything in an app and hear what did nothing. */
+export function testAppTool(previews: PagePreviews, onProgress: (progress: PressProgress, watching: boolean) => void): Tool<{ path?: string; url?: string; watch?: boolean }> {
+    return {
+        name: 'test_app',
+        description:
+            'Press every button and link of an app on this computer in a real browser and report what did nothing, crashed, failed or is covered, at no token cost. Delete, pay, send and log out are never pressed. Use once check_page is clean, before finishing. watch: true opens a window the user can watch; only when they ask.',
+        parameters: {
+            type: 'object',
+            properties: {
+                path: { type: 'string', description: 'An HTML file, relative to the project root' },
+                url: { type: 'string', description: 'Or a running app on this computer, e.g. http://localhost:5173/' },
+                watch: { type: 'boolean', description: 'Open a visible window with a moving pointer' },
+            },
+            required: [],
+        },
+        kind: 'read',
+        label: (args) => `Agentic test of ${args.path ?? args.url}`,
+        paths: (args, workspace) => (args.path ? [workspace.resolve(args.path)] : []),
+        async prepare(args, ctx) {
+            const watching = args.watch === true;
+            const options: PressOptions = { signal: ctx.signal, watch: watching, onProgress: (progress) => onProgress(progress, watching) };
+            if (!args.path) {
+                const url = args.url?.trim() ?? '';
+                if (!isLocalAddress(url)) {
+                    return toolError('Give path (a project HTML file) or url (a running app on this computer, such as http://localhost:5173/). Sites elsewhere are not pressed.');
+                }
+                return { run: async () => testAnswer(await previews.pressTestUrl(url, options)) };
+            }
+            const file = ctx.workspace.resolve(args.path);
+            if (!ctx.workspace.isInside(file) || !/\.html?$/i.test(file) || (await ctx.workspace.stat(file))?.type !== 'file') {
+                return toolError(`${ctx.workspace.relative(file)} is not an HTML file in this project.`);
+            }
+            if (BUILT_BY_DEV_SERVER.test(await ctx.workspace.readFile(file))) {
+                return toolError(`${ctx.workspace.relative(file)} is built by its dev server. Start the dev server in the background and give its url instead.`);
+            }
+            return { run: async () => testAnswer(await previews.pressTest(ctx.workspace.root, file, options)) };
+        },
+    };
+}
+
+function testAnswer(report: PressReport | undefined) {
+    if (!report) {
+        return toolError('No Chrome, Edge, Brave or Chromium browser was found on this computer, so nothing could be pressed. Say so in your reply.');
+    }
+    const problems = pressProblems(report).length + report.pageErrors.length;
+    return {
+        content: describePressReport(report),
+        isError: problems > 0,
+        summary: problems ? `${problems} problem${problems === 1 ? '' : 's'}` : `${report.results.length} pressed, no problems`,
     };
 }
 

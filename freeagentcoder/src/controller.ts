@@ -101,6 +101,7 @@ const TRANSCRIPT_TYPES = new Set<ToWebview['type']>([
     'approval',
     'approvalResolved',
     'todos',
+    'agenticTest',
     'notice',
     'error',
     'turnEnd',
@@ -3111,6 +3112,10 @@ export class Controller implements vscode.Disposable {
             this.transcript[index] = { ...last, delta: last.delta + message.delta };
             return;
         }
+        if (message.type === 'agenticTest' && last?.type === 'agenticTest' && last.turnId === message.turnId && last.state === 'running') {
+            this.transcript[index] = message;
+            return;
+        }
         if (message.type === 'toolOutput' && last?.type === 'toolOutput' && last.callId === message.callId) {
             this.transcript[index] = { ...last, chunk: (last.chunk + message.chunk).slice(-20_000) };
             return;
@@ -3176,6 +3181,7 @@ const LOOK_ONLY_TOOLS = new Set([
     'inspect_environment',
     'fetch_url',
     'check_page',
+    'test_app',
     'check_document',
     'get_problems',
     'process',

@@ -330,6 +330,10 @@ export class Transcript {
             case 'todos':
                 this.onPlan({ todos: message.todos, head: this.turn(message.turnId).todos(message.todos).head });
                 break;
+            case 'agenticTest':
+                this.turn(message.turnId).agenticTest(message);
+                this.scroll();
+                break;
             case 'notice':
                 this.turn(message.turnId).notice(message.message, message.level);
                 break;
@@ -394,6 +398,7 @@ interface ToolView {
 }
 
 class TurnView {
+    private testCard?: AgenticTestCard;
     readonly root = h('section', { class: 'turn' });
     private readonly header = h('div', { class: 'agent-header' });
     private readonly body = h('div', { class: 'agent-body' });
@@ -815,6 +820,16 @@ class TurnView {
     }
 
     /** The app this task started is ready now: its link answered, so it gets its buttons. */
+    agenticTest(message: Msg<'agenticTest'>): void {
+        this.closeThinking();
+        if (!this.testCard || this.testCard.finished) {
+            this.closeGroup();
+            this.testCard = new AgenticTestCard();
+            this.append(this.testCard.el);
+        }
+        this.testCard.update(message);
+    }
+
     previewReady(preview: { kind: 'file' | 'url'; target: string }): void {
         this.root.querySelector('.preview-ready')?.remove();
         const row = h('div', { class: 'turn-actions preview-ready' }, h('span', { class: 'ready-note', text: 'The app is ready:' }), ...previewButtons(preview));
@@ -1228,6 +1243,41 @@ function retryNote(tool: string, error: string): HTMLElement {
         more.querySelector('.btn-label')!.textContent = raw.hidden ? 'Details' : 'Hide details';
     });
     return h('div', { class: 'retry-note' }, h('div', { class: 'retry-line' }, h('span', { text: plainStep(tool, error) }), more), raw);
+}
+
+/** The agentic test as it runs: real counts, so the total can rise when a new page or an open menu adds more to press. */
+class AgenticTestCard {
+    readonly el: HTMLElement;
+    finished = false;
+    private readonly state = h('span', { class: 'row-state' }, h('span', { class: 'spinner small' }));
+    private readonly title = h('b', { text: 'Agentic test in progress' });
+    private readonly count = h('span', { class: 'atest-count' });
+    private readonly fill = h('i');
+    private readonly now = h('div', { class: 'atest-now' });
+    private readonly problems = h('ul', { class: 'atest-problems', hidden: true });
+
+    constructor() {
+        this.el = h('div', { class: 'atest' }, h('div', { class: 'atest-head' }, this.state, this.title, this.count), h('div', { class: 'atest-bar' }, this.fill), this.now, this.problems);
+    }
+
+    update(m: Msg<'agenticTest'>): void {
+        const running = m.state === 'running';
+        const pct = m.total ? Math.round((m.done / m.total) * 100) : 0;
+        this.finished = !running;
+        this.el.classList.toggle('done', !running);
+        this.el.classList.toggle('bad', !running && m.problems.length > 0);
+        this.fill.style.width = `${running ? pct : m.state === 'done' ? 100 : pct}%`;
+        const many = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+        this.count.textContent = running ? (m.total ? `examining ${m.done} of ${m.total} · ${pct}%` : 'finding what to press') : `${m.done} pressed · ${many(m.pages, 'page')}`;
+        this.title.textContent = running ? 'Agentic test in progress' : m.state === 'stopped' ? 'Agentic test stopped' : m.problems.length ? `Agentic test found ${many(m.problems.length, 'problem')}` : 'Agentic test passed';
+        if (!running) {
+            this.state.replaceChildren(icon(m.problems.length ? 'alert' : 'check'));
+        }
+        this.now.textContent = running ? (m.now ? `Now: ${m.now}${m.page ? ` on ${m.page}` : ''}${m.watching ? ' · watch it in the browser window' : ''}` : m.page ? `On ${m.page}` : '') : '';
+        this.now.hidden = !running;
+        this.problems.hidden = !m.problems.length;
+        this.problems.replaceChildren(...m.problems.slice(-6).map((p) => h('li', {}, h('b', { text: p.where }), h('span', { text: ` ${p.what}` }))));
+    }
 }
 
 class RowCard implements ToolView {

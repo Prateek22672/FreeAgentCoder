@@ -512,6 +512,8 @@ export type ToWebview =
     | { type: 'resumeAt'; turnId: string; at: number; why: string }
     | { type: 'resumeCancelled'; turnId: string }
     | { type: 'todos'; turnId: string; todos: TodoView[] }
+    /** The agentic test: every button and link pressed in a real browser, counted as it goes. */
+    | { type: 'agenticTest'; turnId: string; state: 'running' | 'done' | 'stopped'; done: number; total: number; now?: string; page?: string; pages: number; problems: { where: string; what: string }[]; watching?: boolean }
     | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn' }
     | {
           type: 'error';
