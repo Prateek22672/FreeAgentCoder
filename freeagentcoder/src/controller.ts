@@ -296,6 +296,12 @@ export class Controller implements vscode.Disposable {
     /** Why the last request failed in the current task, as a short cause. */
     private lastFailure?: string;
 
+    private writeTodayForFyx(): Promise<unknown> {
+        const working = this.keys.list().filter((k) => k.enabled && !k.invalidReason);
+        const count = (provider: string) => working.filter((k) => k.provider === provider).length;
+        return writeToday(this.habits.list(), Date.now(), undefined, { total: working.length, groq: count('groq'), gemini: count('gemini') }).catch(() => undefined);
+    }
+
     private postFyx(): void {
         this.sink?.post({ type: 'fyx', ...fyxState(), fresh: fyxIsNew(this.context) });
     }
@@ -329,7 +335,7 @@ export class Controller implements vscode.Disposable {
             if (seen !== fyxSeen) {
                 fyxSeen = seen;
                 this.postFyx();
-                void writeToday(this.habits.list(), Date.now()).catch(() => undefined);
+                void this.writeTodayForFyx();
             }
         }, 5_000);
         this.disposables.push({ dispose: () => clearInterval(followFyx) });
@@ -390,7 +396,7 @@ export class Controller implements vscode.Disposable {
     async init(): Promise<void> {
         await this.keys.migrateLegacy(KEY_PROVIDERS);
         await this.keys.renameAutomatic();
-        void writeToday(this.habits.list(), Date.now()).catch(() => undefined);
+        void this.writeTodayForFyx();
     }
 
     /** The Groq and Gemini keys that work, for Fyx on the desktop (voice and understanding there), with their secrets. */
@@ -2400,7 +2406,7 @@ export class Controller implements vscode.Disposable {
                 chatId: this.chatId,
             });
             this.scheduleSettings();
-            void writeToday(this.habits.list(), Date.now()).catch(() => undefined);
+            void this.writeTodayForFyx();
         }
         if (fyx) {
             if (end.reason === 'completed') {

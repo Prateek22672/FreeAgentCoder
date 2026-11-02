@@ -188,7 +188,7 @@ export function openFyx(): void {
             'section',
             { class: 'fyx-local' },
             h('h3', {}, icon('lock'), h('span', { text: 'Its data stays on this computer' })),
-            h('p', { text: 'No Fyx account, no Fyx server. What you ask goes only to the AI provider of your own key.' }),
+            h('p', { text: 'No Fyx account. Your to-dos and settings stay here. What you ask goes to an AI to be understood: through your own key, or FreeAgentCoder’s free allowance, which keeps nothing.' }),
         ),
         h('div', { class: 'fyx-keys' }, h('span', { class: 'fyx-key' }, 'Open', keyChip(s.keys.bar)), h('span', { class: 'fyx-key' }, 'Show it', keyChip(s.keys.show))),
         h(

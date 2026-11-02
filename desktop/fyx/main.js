@@ -18,13 +18,14 @@ const { buildToday, firstName, settleAgentTodos } = require('./lib/today');
 const voice = require('./lib/voice');
 const say = require('./lib/say');
 const cloud = require('./lib/cloud-voice');
-const { greetLine } = require('./lib/greet');
+const { helloLine } = require('./lib/greet');
 const { dueAt, messages, offlinePlan, parsePlan } = require('./lib/brain');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
 const { readLive, pickAgent, currentTask, lastWindow, taskKey } = require('./lib/live');
 const { BAR, PAD, buttonBox, buttonBounds, snapPlace, openBounds } = require('./lib/float');
+const place_ = require('./lib/place');
 const { sendCommand } = require('./lib/inbox');
 const { version: VERSION } = require('./package.json');
 
@@ -129,7 +130,7 @@ function writeJson(file, value) {
 function settings() {
     return {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
-        agentCard: 'always', face: 'sphere', widgetOpacity: 100, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: true, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
+        agentCard: 'always', face: 'sphere', widgetOpacity: 100, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
         widget: true, widgetSize: 'm', widgetCorner: 'top', widgetLook: 'paper', widgetMin: false, widgetHiddenUntil: 0,
         float: true, floatStyle: 'icon', floatSize: 'm', floatColor: 'fyx', floatOpacity: 100, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 },
         lastShownAt: 0, ...readJson(FILES.settings, {}),
@@ -197,6 +198,10 @@ function prepare() {
     if (settings().settingsVersion < 5) {
         saveSettings({ settingsVersion: 5, widgetLook: 'paper' });
     }
+    // 0.7.1: it asks before it talks out loud, and everyone goes through the short setup once.
+    if (settings().settingsVersion < 6) {
+        saveSettings({ settingsVersion: 6, talk: false, talkAsked: false, setupDone: false });
+    }
     if (!fs.existsSync(FILES.key)) {
         fs.writeFileSync(FILES.key, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
     }
@@ -259,7 +264,7 @@ async function today() {
     const now = Date.now();
     if (DEMO || SNAPSHOT) {
         knownName = 'Prateek';
-        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: true, name: 'Prateek', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'sphere', widgetOpacity: 100, talk: settings().talk && voice.downloaded(), target: settings().target, theme: SNAP_THEME || settings().theme, widgetTheme: SNAP_THEME || 'paper', widgetLook: SNAP_THEME || 'paper', float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
+        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Prateek', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'sphere', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME || 'paper', widgetTheme: SNAP_THEME || 'paper', widgetLook: SNAP_THEME || 'paper', float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
     }
     syncAgentTodos();
     const snapshot = readJson(FILES.today, undefined);
@@ -275,7 +280,7 @@ async function today() {
     const user = s0.myName || fromGit || os.userInfo().username;
     knownName = firstName(user);
     const s = settings();
-    return { ...buildToday({ snapshot, todos, git, user, now }), voice: groqKeys().length > 0, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: s.talk && canSpeak(), linked: !!snapshot, target: s.target, theme: s.theme, widgetTheme: widgetLook(s), widgetLook: widgetLook(s), float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    return { ...buildToday({ snapshot, todos, git, user, now }), voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
 }
 
 function todos() {
@@ -390,12 +395,77 @@ function groqKey() {
     return process.env.GROQ_API_KEY || '';
 }
 
-/** Speech to text with the person's own free Groq key (Whisper): about 2,000 recordings a day on the free tier. */
-async function transcribe(bytes, type = 'audio/webm', name = 'speech.webm') {
-    const keys = groqKeys();
-    if (!keys.length) {
-        return { error: 'no-key' };
+const SITE_URL = 'https://brain-rho-roan.vercel.app';
+const GROQ_KEYS_PAGE = 'https://console.groq.com/keys';
+/** Voice with no key of your own, a day. The site keeps the real count (apps/brain/lib/fyxVoice.ts). */
+const FREE_VOICE = 20;
+
+const dayNow = () => new Date().toISOString().slice(0, 10);
+
+function freeVoiceLeft(s = settings()) {
+    return Math.max(0, FREE_VOICE - (s.freeVoice?.day === dayNow() ? s.freeVoice.used : 0));
+}
+
+/** A random id for the free allowance, so a day can be counted. It says nothing about the person. */
+function installToken() {
+    let id = settings().voiceId;
+    if (!id) {
+        id = crypto.randomUUID();
+        saveSettings({ voiceId: id });
     }
+    return `fact_${id}`;
+}
+
+/**
+ * Where voice goes now. A key pasted here always goes first. Otherwise the person's choice: their FreeAgentCoder keys
+ * ('keys'), the free allowance only ('free'), or the free allowance and then their keys when it runs out ('auto').
+ */
+function voiceRoute(s = settings()) {
+    const shared = sharedKeys().some((k) => k.provider === 'groq');
+    if (groqKey() || (s.voiceMode === 'keys' && shared)) {
+        return 'keys';
+    }
+    if (freeVoiceLeft(s) > 0) {
+        return 'free';
+    }
+    return s.voiceMode !== 'free' && shared ? 'keys' : 'none';
+}
+
+async function transcribeFree(bytes, type, name) {
+    try {
+        const form = new FormData();
+        form.append('file', new Blob([Buffer.from(bytes)], { type }), name);
+        form.append('prompt', ['Fyx', 'FreeAgentCoder', 'VS Code', ...projectsList().map((p) => p.name)].join(', '));
+        const res = await fetch(`${SITE_URL}/api/trial/v1/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${installToken()}` }, body: form, signal: AbortSignal.timeout(20000) });
+        const body = await res.json().catch(() => ({}));
+        if (res.status === 429) {
+            saveSettings({ freeVoice: { day: dayNow(), used: FREE_VOICE } });
+            return { error: 'limit' };
+        }
+        if (!res.ok) {
+            return { error: 'free-down' };
+        }
+        saveSettings({ freeVoice: { day: dayNow(), used: FREE_VOICE - (Number(body.left) || 0) } });
+        return { text: String(body.text || '').trim() };
+    } catch {
+        return { error: 'free-down' };
+    }
+}
+
+/** Speech to text: the free allowance or the person's own Groq key (Whisper, about 2,000 recordings a day free). */
+async function transcribe(bytes, type = 'audio/webm', name = 'speech.webm') {
+    const route = voiceRoute();
+    if (route === 'none') {
+        return { error: 'limit' };
+    }
+    if (route === 'free') {
+        const free = await transcribeFree(bytes, type, name);
+        // The free route is out of reach or spent: the person's keys carry on, if they said so.
+        if (!free.error || settings().voiceMode === 'free' || !groqKeys().length) {
+            return free;
+        }
+    }
+    const keys = groqKeys();
     let last = { error: "Couldn't reach Groq. Check the connection." };
     for (const key of keys) {
         last = await transcribeWith(key, bytes, type, name);
@@ -619,10 +689,48 @@ async function execute(plan, target = 'desktop') {
 }
 
 /** A plan from the model, with the person's own free Groq key; undefined without a key or an answer. */
-async function smartPlan(text, ctx) {
-    // The larger open model splits and completes requests better; the smaller one and Gemini take over when it is busy.
+/** Understanding on the free allowance: FreeAgentCoder's free trial, which answers as a stream. */
+async function trialPlan(text, ctx) {
+    try {
+        const res = await fetch(`${SITE_URL}/api/trial/v1/chat/completions`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${installToken()}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: 'fast', messages: messages(text, ctx), temperature: 0.2, response_format: { type: 'json_object' }, max_tokens: 900 }),
+            signal: AbortSignal.timeout(25000),
+        });
+        if (!res.ok) {
+            return undefined;
+        }
+        let content = '';
+        for (const line of (await res.text()).split('\n')) {
+            if (line.startsWith('data:') && !line.includes('[DONE]')) {
+                try {
+                    content += JSON.parse(line.slice(5)).choices?.[0]?.delta?.content || '';
+                } catch {
+                    // A line that is not an answer.
+                }
+            }
+        }
+        return parsePlan(content, ctx.projects, ctx.target) || undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+async function smartPlan(text, ctx, spoken = false) {
+    const s = settings();
+    const keysFirst = !!groqKey() || s.voiceMode === 'keys';
+    if (!keysFirst) {
+        const plan = await trialPlan(text, ctx);
+        if (plan || s.voiceMode === 'free') {
+            return plan;
+        }
+    }
+    // Written, the larger open model splits and completes requests better. Spoken, the quicker one goes first: a
+    // conversation cannot wait. Gemini takes over when they are busy.
+    const models = spoken ? ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'] : ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
     const tries = [
-        ...groqKeys().flatMap((key) => ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'].map((model) => ({ url: 'https://api.groq.com/openai/v1/chat/completions', key, model, extra: { reasoning_effort: 'low', max_completion_tokens: 900 } }))),
+        ...groqKeys().flatMap((key) => models.map((model) => ({ url: 'https://api.groq.com/openai/v1/chat/completions', key, model, extra: { reasoning_effort: 'low', max_completion_tokens: 900 } }))),
         ...geminiKeys().map((key) => ({ url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key, model: 'gemini-2.5-flash', extra: { max_tokens: 900 } })),
     ];
     for (const t of tries) {
@@ -861,6 +969,12 @@ function place(height) {
     const h = Math.min(Math.max(height, 56), area.height - MARGIN);
     // The agent's card shows over whatever app the person is in: bottom right, clear of its tabs and window buttons.
     const y = winMode === 'agent' ? area.y + area.height - h - MARGIN + 4 : area.y + MARGIN - 4;
+    if (winMode === 'setup') {
+        // The first thing a new person sees: in the middle, with nothing else around it.
+        win.setBounds({ x: Math.round(area.x + (area.width - WIDTH) / 2), y: Math.round(area.y + (area.height - h) / 2), width: WIDTH, height: h });
+        tellGeometry(win);
+        return;
+    }
     win.setBounds({ x: area.x + area.width - WIDTH - MARGIN + 4, y, width: WIDTH, height: h });
     tellGeometry(win);
 }
@@ -896,8 +1010,8 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     }
     saveSettings({ lastShownAt: now });
     winMode = mode;
-    makeRoomForCard();
     place(560);
+    makeRoomForCard();
     const data = await today();
     void learnName(data.name);
     const greet = auto && mode === 'today' ? greeting(data, now) : undefined;
@@ -911,7 +1025,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
 }
 
 function greeting(data, now = Date.now()) {
-    return data.talk ? greetLine({ name: data.name, now, open: data.counts.open, done: data.counts.doneToday, first: data.focus?.text, paused: data.pickUp?.prompt }) : undefined;
+    return data.talk ? helloLine({ name: data.name, now, open: data.counts.open }) : undefined;
 }
 
 /**
@@ -933,9 +1047,9 @@ async function summon(mode, auto = false, listen = false) {
     }
     const data = await today();
     void learnName(data.name);
-    // Typing goes to it: it comes in front while the person uses it, and back behind the apps after.
+    // Called on purpose: typing goes to it.
     if (!auto) {
-        widget.focus();
+        widgetKeyboard(true);
     }
     widget.webContents.send('fyx:summon', { listen, focus: !auto && !listen, greet: auto ? greeting(data, now) : undefined });
     return undefined;
@@ -1023,8 +1137,8 @@ async function followAgent() {
             return;
         }
         winMode = 'agent';
-        makeRoomForCard();
         place(agent.view === 'pill' ? 90 : 380);
+        makeRoomForCard();
         win.webContents.send('fyx:open', { mode: 'agent', auto: true, agent, data: await today(), shortcut: barKeys() });
         // Shown without taking the keyboard from whatever the person is typing into.
         win.showInactive();
@@ -1135,23 +1249,140 @@ async function agentAct(action, key, value) {
 let widget;
 let widgetReady = false;
 let widgetTimer;
-let deskTimer;
-let deskState = '';
-let lastApp = 0;
+let iconTimer;
+let widgetClosing = false;
 let widgetForCard = false;
-const WIDGET_SIZES = { s: { width: 344, height: 344 }, m: { width: 368, height: 566 }, l: { width: 400, height: 664 }, mini: { width: 256, height: 68 } };
+const WIDGET_SIZES = { s: { width: 308, height: 262 }, m: { width: 348, height: 428 }, l: { width: 368, height: 580 }, mini: { width: 256, height: 68 } };
 
 function widgetLayout(s = settings()) {
-    return { size: s.widgetMin ? 'mini' : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', corner: s.widgetCorner === 'bottom' ? 'bottom' : 'top' };
+    return { size: s.widgetMin ? 'mini' : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', locked: !!s.widgetLocked };
 }
 
-/** Top right or bottom right of the main screen, clear of the taskbar. */
-function widgetBounds(s = settings()) {
+function widgetSizeNow(s = settings(), area = widgetDisplay(s).workArea) {
     const size = WIDGET_SIZES[widgetLayout(s).size];
-    const area = screen.getPrimaryDisplay().workArea;
     // On a small screen it is shortened, and its tiles scroll inside it.
-    const height = Math.min(size.height, area.height - 20);
-    return { x: area.x + area.width - size.width - 10, y: s.widgetCorner === 'bottom' ? area.y + area.height - height - 10 : area.y + 10, width: size.width, height };
+    return { width: size.width, height: Math.min(size.height, area.height - 20) };
+}
+
+function widgetDisplay(s = settings()) {
+    return screen.getAllDisplays().find((d) => d.id === s.widgetPos?.display) || screen.getPrimaryDisplay();
+}
+
+/** Where it was put, kept on the screen; top right until it has been placed. */
+function widgetBounds(s = settings()) {
+    const area = widgetDisplay(s).workArea;
+    const size = widgetSizeNow(s, area);
+    const at = s.widgetPos ? place_.keepOnScreen(s.widgetPos, size, area) : { x: area.x + area.width - size.width - place_.EDGE, y: area.y + place_.EDGE };
+    return { ...at, ...size };
+}
+
+/** The desktop's icons in Electron's units, and the size of an icon's square; null where they cannot be read. */
+function iconLayout() {
+    const seen = desk.desktopIcons();
+    if (!seen || !screen.screenToDipRect) {
+        return null;
+    }
+    const dip = screen.screenToDipRect(null, { x: 0, y: 0, width: seen.cell.width, height: seen.cell.height });
+    const icons = seen.icons.map((p) => screen.screenToDipPoint(p));
+    return { icons, cell: { width: Math.max(40, dip.width), height: Math.max(40, dip.height) } };
+}
+
+const SIZES_LARGEST_FIRST = (s) => ['m', 's', 'mini'].filter((n) => n !== 'mini' || !s.widgetSizeChosen).map((n) => [n, WIDGET_SIZES[n]]);
+
+/** The first time: the free space on the desktop decides where it goes, and how big, the way an icon finds its square. */
+function placeFirstTime() {
+    const s = settings();
+    if (s.widgetPos) {
+        return;
+    }
+    const display = screen.getPrimaryDisplay();
+    const layout = iconLayout();
+    if (!layout) {
+        return;
+    }
+    const spot = place_.firstPlace(display.workArea, SIZES_LARGEST_FIRST(s), layout.icons, layout.cell);
+    saveSettings({ widgetPos: { x: spot.x, y: spot.y, display: display.id }, widgetSize: spot.size === 'mini' ? 's' : spot.size, widgetMin: spot.size === 'mini', widgetFound: { under: spot.under, icons: layout.icons.length } });
+}
+
+/** Asked for, or after a change of size: the nearest place clear of the icons, gliding there. */
+function moveToFreeSpot(near = true) {
+    if (!widget || widget.isDestroyed()) {
+        return false;
+    }
+    const layout = iconLayout();
+    if (!layout) {
+        return false;
+    }
+    const s = settings();
+    const display = widgetDisplay(s);
+    const size = widgetSizeNow(s, display.workArea);
+    const from = widget.getBounds();
+    const spot = place_.bestSpot(display.workArea, size, layout.icons, layout.cell, near ? from : undefined);
+    saveSettings({ widgetPos: { x: spot.x, y: spot.y, display: display.id } });
+    glideWidget(from, spot);
+    return spot.under === 0;
+}
+
+let widgetAnim;
+function glideWidget(from, to) {
+    const started = Date.now();
+    clearInterval(widgetAnim);
+    widgetAnim = setInterval(() => {
+        if (!widget || widget.isDestroyed()) {
+            return clearInterval(widgetAnim);
+        }
+        const t = Math.min(1, (Date.now() - started) / 200);
+        const ease = 1 - (1 - t) ** 3;
+        widget.setBounds({ x: Math.round(from.x + (to.x - from.x) * ease), y: Math.round(from.y + (to.y - from.y) * ease), width: from.width, height: from.height });
+        if (t >= 1) {
+            clearInterval(widgetAnim);
+            tellGeometry(widget);
+        }
+        return undefined;
+    }, 12);
+}
+
+let widgetDragTimer;
+/** Dragged by its top, unless locked: it follows the mouse, then settles on the grid, clear of the icons. */
+function widgetDrag(phase) {
+    if (!widget || widget.isDestroyed() || settings().widgetLocked) {
+        return;
+    }
+    if (phase === 'start') {
+        const b = widget.getBounds();
+        const cursor = screen.getCursorScreenPoint();
+        const grab = { x: cursor.x - b.x, y: cursor.y - b.y };
+        clearInterval(widgetAnim);
+        clearInterval(widgetDragTimer);
+        widgetDragTimer = setInterval(() => {
+            const p = screen.getCursorScreenPoint();
+            widget.setBounds({ x: p.x - grab.x, y: p.y - grab.y, width: b.width, height: b.height });
+        }, 10);
+        return;
+    }
+    clearInterval(widgetDragTimer);
+    const from = widget.getBounds();
+    const display = screen.getDisplayMatching(from);
+    const layout = iconLayout() || { icons: [], cell: { width: 76, height: 100 } };
+    const to = place_.settle(from, display.workArea, layout.icons, layout.cell);
+    saveSettings({ widgetPos: { ...to, display: display.id }, widgetIcons: layout.icons.length });
+    glideWidget(from, to);
+}
+
+/** A new icon landed under the widget: it steps aside, the way icons make room, unless it is locked there. */
+function followIcons() {
+    const s = settings();
+    if (!widget || widget.isDestroyed() || !widget.isVisible() || s.widgetLocked) {
+        return;
+    }
+    const layout = iconLayout();
+    if (!layout || layout.icons.length === s.widgetIcons) {
+        return;
+    }
+    saveSettings({ widgetIcons: layout.icons.length });
+    if (place_.iconsUnder(widget.getBounds(), layout.icons, layout.cell) > 0) {
+        moveToFreeSpot();
+    }
 }
 
 const widgetUp = () => !!widget && !widget.isDestroyed() && widget.isVisible();
@@ -1166,38 +1397,6 @@ function onDesktop() {
 }
 
 
-/**
- * Keeps the widget on the desktop as the person moves between apps and the desktop: behind the apps while one is in
- * front, and lifted while the desktop is really in view (Win+D raises the desktop over the apps). A click on the
- * wallpaper between windows also puts the desktop in front, but leaves it under the apps: then the widget stays put.
- */
-function followDesktop() {
-    if (!widgetUp() || widgetForCard) {
-        return;
-    }
-    const front = desk.foreground();
-    if (!front) {
-        return;
-    }
-    const own = [widget, win, captureWin].some((w) => w && !w.isDestroyed() && desk.handleOf(w) === front.hwnd);
-    let state = own ? 'self' : 'app';
-    if (!own && front.desktop) {
-        const app = lastApp ? desk.depth(lastApp) : -1;
-        state = app < 0 || desk.depth(front.hwnd) < app ? 'shown' : 'clicked';
-    } else if (!own) {
-        lastApp = front.hwnd;
-    }
-    if (state === deskState) {
-        return;
-    }
-    deskState = state;
-    if (state === 'shown') {
-        desk.toFront(desk.handleOf(widget));
-    } else if (state === 'app' || state === 'clicked') {
-        desk.toBack(desk.handleOf(widget));
-    }
-}
-
 /** Puts the widget where, and as big as, the settings say, and tells its page. */
 function placeWidget() {
     if (!widget || widget.isDestroyed()) {
@@ -1211,14 +1410,11 @@ function placeWidget() {
 
 function showWidget() {
     widget.showInactive();
-    deskState = '';
-    // Owned by the desktop and behind the apps; followDesktop lifts it while the desktop is in front.
-    desk.pin(desk.handleOf(widget));
-    followDesktop();
 }
 
 function createWidget() {
     clearTimeout(widgetTimer);
+    placeFirstTime();
     const s = settings();
     // Put away for an hour: it comes back by itself when the hour is up.
     if (s.widgetHiddenUntil > Date.now()) {
@@ -1245,9 +1441,12 @@ function createWidget() {
         skipTaskbar: true,
         hasShadow: false,
         fullscreenable: false,
+        focusable: false,
         backgroundColor: '#00000000',
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
+    // On the desktop before it is ever shown, so it never appears over an app first.
+    desk.pin(widget);
     widget.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { widget: '1' } });
     widget.webContents.once('did-finish-load', async () => {
         widget.webContents.send('fyx:open', { mode: 'widget', auto: false, data: await today(), layout: widgetLayout(), shortcut: barKeys() });
@@ -1255,37 +1454,70 @@ function createWidget() {
         showWidget();
         tellGeometry(widget);
     });
-    // After the person used it, it goes back behind the apps.
-    widget.on('blur', () => {
-        deskState = '';
-        setTimeout(followDesktop, 120);
-    });
+    widget.on('blur', () => widgetKeyboard(false));
     widget.on('closed', () => {
         widget = undefined;
         widgetReady = false;
+        // Windows closes it with its owner when Explorer restarts: it comes back by itself, unless the person closed it.
+        if (settings().widget && !widgetClosing && settings().widgetHiddenUntil <= Date.now()) {
+            widgetTimer = setTimeout(createWidget, 2500);
+        }
+        widgetClosing = false;
     });
-    clearInterval(deskTimer);
-    deskTimer = setInterval(followDesktop, 300);
+    clearInterval(iconTimer);
+    iconTimer = setInterval(followIcons, 30_000);
+}
+
+/**
+ * The widget takes the keyboard only while the person is typing in it. If it could always be focused, Windows would hand
+ * it the focus on Show Desktop, and Win+D would then no longer bring the apps back.
+ */
+function widgetKeyboard(on) {
+    if (!widget || widget.isDestroyed()) {
+        return;
+    }
+    widget.setFocusable(!!on);
+    // Electron puts a window on the taskbar as it changes this.
+    widget.setSkipTaskbar(true);
+    if (on) {
+        widget.focus();
+    }
 }
 
 function destroyWidget() {
     clearTimeout(widgetTimer);
-    clearInterval(deskTimer);
+    clearInterval(iconTimer);
     if (widget && !widget.isDestroyed()) {
+        widgetClosing = true;
         widget.close();
     }
     widget = undefined;
     widgetReady = false;
 }
 
-/** The widget's own buttons: minimise, size, corner, its look, away for an hour, close. */
+/** The widget's own buttons: minimise, size, lock, a free spot, its look, away for an hour, close. */
 function widgetAction(action, value) {
     if (action === 'min' || action === 'restore') {
         saveSettings({ widgetMin: action === 'min' });
     } else if (action === 'size' && ['s', 'm', 'l'].includes(value)) {
-        saveSettings({ widgetSize: value, widgetMin: false });
-    } else if (action === 'corner') {
-        saveSettings({ widgetCorner: value === 'bottom' ? 'bottom' : 'top' });
+        saveSettings({ widgetSize: value, widgetMin: false, widgetSizeChosen: true });
+        placeWidget();
+        // A bigger box may now sit on icons.
+        if (!settings().widgetLocked) {
+            const layout = iconLayout();
+            if (layout && place_.iconsUnder(widget.getBounds(), layout.icons, layout.cell) > 0) {
+                moveToFreeSpot();
+            }
+        }
+        buildTrayMenuSoon();
+        return true;
+    } else if (action === 'lock') {
+        saveSettings({ widgetLocked: !settings().widgetLocked });
+        buildTrayMenuSoon();
+        refreshSoon();
+    } else if (action === 'freespot') {
+        moveToFreeSpot(false);
+        return true;
     } else if (action === 'look') {
         saveSettings({ widgetLook: WIDGET_LOOKS.has(value) ? value : 'paper' });
         refreshSoon();
@@ -1315,7 +1547,9 @@ function widgetAction(action, value) {
  * while the popup is up in the same corner. Fading, not hiding, keeps it in its place on the desktop.
  */
 function makeRoomForCard() {
-    if (widgetUp() && settings().widgetCorner !== 'bottom') {
+    const a = widgetUp() && widget.getBounds();
+    const b = win.getBounds();
+    if (a && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height) {
         widget.webContents.send('fyx:fade', true);
         widget.setIgnoreMouseEvents(true);
         widgetForCard = true;
@@ -1339,6 +1573,9 @@ let floatDragging = false;
 let floatDragTimer;
 let floatAnim;
 let floatTimer;
+let floatOutside;
+let floatPointer;
+let floatOver = false;
 let floatMenuHeight = 214;
 let floatAnchor = { h: 'right', v: 'top' };
 const floatUp = () => !!floater && !floater.isDestroyed();
@@ -1382,6 +1619,24 @@ function floatWanted() {
     return !onDesktop() && !fullscreenFront();
 }
 
+/**
+ * Round the button clicks reach the app underneath; on it, they reach the button. Watched from here, because the mouse
+ * moves Windows was to forward to a click-through window did not wake it, and every click on it went straight through.
+ */
+function followPointer() {
+    if (!floatUp() || floatOpen || floatDragging) {
+        return;
+    }
+    const b = floater.getBounds();
+    const p = screen.getCursorScreenPoint();
+    const over = floater.isVisible() && p.x >= b.x + PAD && p.x < b.x + b.width - PAD && p.y >= b.y + PAD && p.y < b.y + b.height - PAD;
+    if (over !== floatOver) {
+        floatOver = over;
+        floater.setIgnoreMouseEvents(!over);
+        floater.webContents.send('fyx:floatOver', over);
+    }
+}
+
 function followFloat() {
     if (!floatUp()) {
         return;
@@ -1401,11 +1656,10 @@ function closeFloatMenu() {
         return;
     }
     floatOpen = false;
+    clearInterval(floatOutside);
     floatAnchor = { h: settings().floatPos?.edge === 'left' ? 'left' : 'right', v: 'top' };
-    floater.setFocusable(false);
-    // Electron shows a window on the taskbar as it makes it focusable or not.
-    floater.setSkipTaskbar(true);
-    floater.setIgnoreMouseEvents(true, { forward: true });
+    floatOver = false;
+    floater.setIgnoreMouseEvents(true);
     floater.setBounds(floatHome());
     sendFloat();
 }
@@ -1423,11 +1677,19 @@ function openFloatMenu() {
     floatOpen = true;
     placeFloatMenu();
     floater.setIgnoreMouseEvents(false);
-    floater.setFocusable(true);
-    floater.setSkipTaskbar(true);
-    floater.focus();
     noteUsage({ floatOpens: 1 });
     sendFloat();
+    // The menu never takes the keyboard from what the person is typing into; a click anywhere else closes it.
+    const front = desk.foreground()?.hwnd;
+    clearInterval(floatOutside);
+    floatOutside = setInterval(() => {
+        const b = floater.getBounds();
+        const p = screen.getCursorScreenPoint();
+        const inside = p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
+        if ((desk.mouseDown() && !inside) || desk.foreground()?.hwnd !== front) {
+            closeFloatMenu();
+        }
+    }, 80);
 }
 
 /** Let go: it glides to the nearer side, and that is its place from now on. */
@@ -1480,6 +1742,8 @@ function floatDrag(phase) {
 function createFloat() {
     clearInterval(floatTimer);
     floatTimer = setInterval(followFloat, 500);
+    clearInterval(floatPointer);
+    floatPointer = setInterval(followPointer, 40);
     if (floatUp()) {
         sendFloat();
         return;
@@ -1503,15 +1767,14 @@ function createFloat() {
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
     floater.setAlwaysOnTop(true, 'floating');
-    floater.setIgnoreMouseEvents(true, { forward: true });
+    floatOver = false;
+    floater.setIgnoreMouseEvents(true);
     floater.loadFile(path.join(__dirname, 'ui', 'float.html'));
     floater.webContents.once('did-finish-load', () => {
         floatAnchor = { h: settings().floatPos?.edge === 'left' ? 'left' : 'right', v: 'top' };
         sendFloat();
         followFloat();
     });
-    // A click anywhere else closes the menu.
-    floater.on('blur', () => closeFloatMenu());
     floater.on('closed', () => {
         floater = undefined;
         floatOpen = false;
@@ -1519,6 +1782,8 @@ function createFloat() {
 }
 
 function destroyFloat() {
+    clearInterval(floatPointer);
+    clearInterval(floatOutside);
     clearInterval(floatTimer);
     clearInterval(floatDragTimer);
     clearInterval(floatAnim);
@@ -1808,12 +2073,14 @@ function buildTray() {
                     { type: 'separator' },
                     ...[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']].map(([v, label]) => ({ label, type: 'radio', checked: settings().widgetSize === v, click: () => (widgetAction('back'), widgetAction('size', v)) })),
                     { type: 'separator' },
-                    ...[['top', 'Top right'], ['bottom', 'Bottom right']].map(([v, label]) => ({ label, type: 'radio', checked: (settings().widgetCorner === 'bottom' ? 'bottom' : 'top') === v, click: () => (widgetAction('back'), widgetAction('corner', v)) })),
+                    { label: 'Lock its position', type: 'checkbox', checked: !!settings().widgetLocked, click: () => widgetAction('lock') },
+                    { label: 'Find a free spot', enabled: settings().widget, click: () => widgetAction('freespot') },
                     { type: 'separator' },
                     { label: 'Hide for 1 hour', enabled: settings().widget, click: () => widgetAction('hour') },
                 ],
             },
             { label: 'Floating button', type: 'checkbox', checked: settings().float, click: (item) => floatSet({ float: item.checked }) },
+            { label: 'Run the setup again', click: () => show('setup') },
             { label: 'Start with my computer', type: 'checkbox', checked: settings().startAtLogin, click: (item) => (saveSettings({ startAtLogin: item.checked }), setLogin(item.checked)) },
             ...(process.platform === 'win32' ? [{ label: 'Listen for "Hey Fyx"', type: 'checkbox', checked: settings().wakeWord, click: (item) => (saveSettings({ wakeWord: item.checked }), item.checked ? startWake() : stopWake()) }] : []),
             { type: 'separator' },
@@ -1834,16 +2101,44 @@ function wireIpc() {
     ipcMain.on('fyx:hide', (e) => !(widget && e.sender === widget.webContents) && hide());
     // The widget's size is the person's: only the card sizes itself to what it shows.
     ipcMain.on('fyx:resize', (e, height) => win && e.sender === win.webContents && place(Math.ceil(height)));
-    ipcMain.on('fyx:openCard', (_e, mode) => void show(mode === 'settings' ? 'settings' : 'today'));
+    ipcMain.on('fyx:openCard', (_e, mode) => void show(['settings', 'setup'].includes(mode) ? mode : 'today'));
+    ipcMain.handle('fyx:openKeysPage', () => shell.openExternal(GROQ_KEYS_PAGE));
+    ipcMain.handle('fyx:setVoiceMode', (_e, mode) => (saveSettings({ voiceMode: ['auto', 'keys', 'free'].includes(mode) ? mode : 'auto' }), refreshSoon(), true));
+    // The short setup: the widget and the button arrive when it gets to them, so a new person meets one thing at a time.
+    ipcMain.handle('fyx:setupAct', (_e, action, value) => {
+        if (action === 'talk') {
+            saveSettings({ talk: value === 'yes', talkAsked: true });
+            return true;
+        }
+        if (action === 'widget') {
+            if (settings().widget) {
+                createWidget();
+            }
+            return { found: settings().widgetFound, size: widgetLayout().size };
+        }
+        if (action === 'float') {
+            floatSet({ float: value === 'on' });
+            return true;
+        }
+        if (action === 'done') {
+            saveSettings({ setupDone: true });
+            if (settings().widget) {
+                createWidget();
+            }
+            if (settings().float) {
+                createFloat();
+            }
+            hide();
+            return true;
+        }
+        return false;
+    });
     ipcMain.handle('fyx:widgetAction', (_e, action, value) => widgetAction(String(action), String(value ?? '')));
+    ipcMain.on('fyx:widgetDrag', (_e, phase) => widgetDrag(String(phase)));
+    ipcMain.on('fyx:widgetKeyboard', (_e, on) => widgetKeyboard(!!on));
     ipcMain.handle('fyx:floatAct', (_e, action) => floatAct(String(action)));
     ipcMain.handle('fyx:floatSet', (_e, patch) => floatSet(patch));
     ipcMain.on('fyx:floatDrag', (_e, phase) => floatDrag(String(phase)));
-    ipcMain.on('fyx:floatHover', (_e, over) => {
-        if (floatUp() && !floatOpen && !floatDragging) {
-            floater.setIgnoreMouseEvents(!over, { forward: true });
-        }
-    });
     ipcMain.on('fyx:floatHeight', (_e, height) => {
         floatMenuHeight = Math.max(120, Math.min(600, Number(height) || 214));
         if (floatUp() && floatOpen) {
@@ -1873,7 +2168,7 @@ function wireIpc() {
     ipcMain.handle('fyx:saveVoice', (_e, { id, talk, speaker, groqVoice, geminiVoice }) => {
         saveSettings({
             ...(voice.VOICES.some((v) => v.id === id) ? { voice: id } : {}),
-            ...(typeof talk === 'boolean' ? { talk } : {}),
+            ...(typeof talk === 'boolean' ? { talk, talkAsked: true } : {}),
             ...(['kokoro', 'groq', 'gemini'].includes(speaker) ? { speaker } : {}),
             ...(cloud.GROQ_VOICES.some((v) => v.id === groqVoice) ? { groqVoice } : {}),
             ...(cloud.GEMINI_VOICES.some((v) => v.id === geminiVoice) ? { geminiVoice } : {}),
@@ -1996,7 +2291,7 @@ function wireIpc() {
             return { reply: 'Closing Fyx. Start it again with npm start, or it starts with your computer.', results: [] };
         }
         const ctx = context(opts);
-        const smart = await smartPlan(line, ctx);
+        const smart = await smartPlan(line, ctx, !!opts.spoken);
         const plan = smart || offlinePlan(line, ctx);
         const done = await execute(plan, ctx.target);
         turns.push({ said: line, reply: plan.reply || done.results.map((r) => r.text).join('; '), at: Date.now() });
@@ -2052,7 +2347,7 @@ function wireIpc() {
         return { ok: true };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -2118,6 +2413,91 @@ function wireIpc() {
         fs.writeFileSync(SNAPSHOT, image.toPNG());
         app.quit();
     });
+}
+
+/**
+ * Only with --real-mouse in the self-test: a real pointer on the real floating button, opening its menu and pressing Ask.
+ * A window of its own lies under everything clicked, and nothing is clicked unless that window or the button is really
+ * what is at that point, so a click can never reach the person's apps. The pointer goes back where it was.
+ */
+async function realTap() {
+    const koffi = require('koffi');
+    const lib = koffi.load('user32.dll');
+    koffi.struct('TAP_POINT', { x: 'long', y: 'long' });
+    const at = lib.func('intptr_t __stdcall WindowFromPoint(TAP_POINT p)');
+    const root = lib.func('intptr_t __stdcall GetAncestor(intptr_t hwnd, uint32_t flags)');
+    const getPos = lib.func('bool __stdcall GetCursorPos(_Out_ TAP_POINT *p)');
+    const setPos = lib.func('bool __stdcall SetCursorPos(int x, int y)');
+    const mouse = lib.func('void __stdcall mouse_event(uint32_t flags, uint32_t dx, uint32_t dy, uint32_t data, uintptr_t extra)');
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    clearInterval(floatTimer);
+    closeFloatMenu();
+    saveSettings({ floatPos: { edge: 'right', y: 0.4 } });
+    const home = floatHome();
+    floater.setBounds(home);
+    floater.showInactive();
+    const blocker = new BrowserWindow({ x: home.x - 340, y: home.y - 30, width: 340 + home.width, height: 360, frame: false, skipTaskbar: true, alwaysOnTop: true, show: false, focusable: false, backgroundColor: '#223344' });
+    blocker.setAlwaysOnTop(true, 'floating');
+    await blocker.loadURL('data:text/html,<body style="margin:0;background:#223344"></body>');
+    blocker.showInactive();
+    floater.moveTop();
+    await wait(400);
+    const was = {};
+    getPos(was);
+    const report = {};
+    const ours = (point) => {
+        const r = root(at(point), 2);
+        return r === desk.handleOf(floater) ? 'button' : r === desk.handleOf(blocker) ? 'blocker' : 'other';
+    };
+    const screenPoint = (dip) => {
+        const p = screen.dipToScreenPoint(dip);
+        return { x: Math.round(p.x), y: Math.round(p.y) };
+    };
+    const click = () => {
+        mouse(0x2, 0, 0, 0, 0);
+        mouse(0x4, 0, 0, 0, 0);
+    };
+    try {
+        const middle = screenPoint({ x: home.x + home.width / 2, y: home.y + home.height / 2 });
+        report.beforeHover = ours(middle);
+        if (report.beforeHover === 'other') {
+            return { ...report, skipped: 'something else is over that spot' };
+        }
+        // Moved there in small steps, as a hand would: the button wakes for the pointer.
+        for (let i = 6; i >= 0; i--) {
+            setPos(middle.x - i * 3, middle.y);
+            await wait(30);
+        }
+        await wait(250);
+        report.hovered = await floater.webContents.executeJavaScript("document.body.classList.contains('over')");
+        report.atButton = ours(middle);
+        if (report.atButton !== 'button' && report.atButton !== 'blocker') {
+            return { ...report, skipped: 'not ours' };
+        }
+        click();
+        await wait(450);
+        report.menuOpen = floatOpen;
+        report.menuBounds = floater.getBounds();
+        report.windowForeground = desk.foreground()?.hwnd === desk.handleOf(floater);
+        if (floatOpen) {
+            const tile = await floater.webContents.executeJavaScript(`(() => { const r = document.querySelector('[data-do="ask"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+            const b = floater.getBounds();
+            const askAt = screenPoint({ x: b.x + tile.x, y: b.y + tile.y });
+            setPos(askAt.x, askAt.y);
+            await wait(250);
+            report.atAsk = ours(askAt);
+            if (report.atAsk === 'button') {
+                click();
+                await wait(900);
+                report.afterAsk = { menuOpen: floatOpen, card: win.isVisible(), mode: winMode, shown: await win.webContents.executeJavaScript("!!document.querySelector('#ask')") };
+                hide();
+            }
+        }
+    } finally {
+        setPos(was.x, was.y);
+        blocker.destroy();
+    }
+    return report;
 }
 
 /** The agent as a snapshot draws it (the widget's and the button's demos). */
@@ -2225,6 +2605,13 @@ if (args.includes('--icon')) {
                 const demos = {
                     widget: { mode: 'widget', demo: focusDemo },
                     'widget-s': { mode: 'widget' },
+                    'widget-out': { mode: 'widget', demo: { answer: { limit: true } } },
+                    'widget-ask': { mode: 'widget', demo: { answer: { said: 'how are you doing today', reply: 'Doing well, thanks for asking. Want me to pick up where you left off?' }, askTalk: true } },
+                    'setup-0': { mode: 'setup', demo: { setup: { step: 0 } } },
+                    'setup-1': { mode: 'setup', demo: { setup: { step: 1 } } },
+                    'setup-2': { mode: 'setup', demo: { setup: { step: 2 } } },
+                    'setup-3': { mode: 'setup', demo: { setup: { step: 3, found: { under: 0, icons: 38 }, size: 'm' } } },
+                    'setup-4': { mode: 'setup', demo: { setup: { step: 4 } } },
                     'widget-ok': { mode: 'widget', demo: focusDemo },
                     'widget-done': { mode: 'widget' },
                     'widget-failed': { mode: 'widget' },
@@ -2261,25 +2648,56 @@ if (args.includes('--icon')) {
                     // The widget's corners, its pill and its hour away, then the person's own settings put back.
                     const saved = readJson(FILES.settings, {});
                     try {
-                        saveSettings({ widget: true, widgetCorner: 'top', widgetSize: 'm', widgetMin: false, widgetHiddenUntil: 0 });
+                        saveSettings({ widget: true, widgetPos: undefined, widgetSize: 'm', widgetMin: false, widgetHiddenUntil: 0 });
                         createWidget();
                         await new Promise((r) => widget.webContents.once('did-finish-load', r));
                         await new Promise((r) => setTimeout(r, 300));
                         const area = screen.getPrimaryDisplay().workArea;
                         report.area = area;
                         report.top = { ...widget.getBounds(), visible: widget.isVisible() };
-                        const front = desk.foreground();
                         const me = desk.handleOf(widget);
-                        report.desk = { front: front?.cls, state: deskState, depth: { app: desk.depth(front?.hwnd), widget: desk.depth(me), desktop: desk.depth(desk.desktopWindow()) } };
-                        desk.toFront(me);
-                        report.desk.lifted = desk.depth(me);
-                        desk.toBack(me);
-                        report.desk.back = desk.depth(me);
-                        widgetAction('corner', 'bottom');
-                        report.bottom = widget.getBounds();
+                        const stack = () => ({ widget: desk.depth(me), desktop: desk.depth(desk.desktopWindow()) });
+                        report.desk = { start: stack() };
+                        report.desk.focusable = widget.isFocusable();
+                        widgetKeyboard(true);
+                        await new Promise((r) => setTimeout(r, 300));
+                        report.desk.focused = { ...stack(), focused: widget.isFocused() };
+                        widgetKeyboard(false);
+                        report.desk.released = widget.isFocusable();
+                        if (args.includes('--show-desktop')) {
+                            const koffi = require('koffi');
+                            const lib = koffi.load('user32.dll');
+                            koffi.struct('SD_POINT', { x: 'long', y: 'long' });
+                            const at = lib.func('intptr_t __stdcall WindowFromPoint(SD_POINT p)');
+                            const root = lib.func('intptr_t __stdcall GetAncestor(intptr_t hwnd, uint32_t flags)');
+                            const b = widget.getBounds();
+                            const dip = screen.dipToScreenPoint({ x: b.x + b.width / 2, y: b.y + 60 });
+                            const spot = { x: Math.round(dip.x), y: Math.round(dip.y) };
+                            const look = () => ({ widgetAtSpot: root(at(spot), 2) === me, foreground: desk.foreground()?.cls, ...stack(), visible: widget.isVisible() });
+                            const toggle = () => new Promise((r) => execFile('powershell', ['-NoProfile', '-Command', '(New-Object -ComObject Shell.Application).ToggleDesktop()'], () => r()));
+                            // A window of its own over the widget, in front, as an app would be.
+                            const app_ = new BrowserWindow({ x: b.x - 20, y: b.y - 5, width: b.width + 40, height: 200, frame: false, title: 'Fyx self-test', show: true, backgroundColor: '#334455' });
+                            await app_.loadURL('data:text/html,<body style="margin:0;background:#334455"></body>');
+                            app_.focus();
+                            await new Promise((r) => setTimeout(r, 500));
+                            report.showDesktop = { before: look() };
+                            await toggle();
+                            await new Promise((r) => setTimeout(r, 1600));
+                            report.showDesktop.during = look();
+                            await toggle();
+                            await new Promise((r) => setTimeout(r, 1600));
+                            report.showDesktop.after = look();
+                            app_.destroy();
+                        }
+                        const seen = desk.desktopIcons();
+                        report.icons = seen ? { count: seen.icons.length, cell: seen.cell, first: seen.icons[0] } : 'unreadable';
+                        const layout = iconLayout();
+                        report.free = layout && place_.firstPlace(area, SIZES_LARGEST_FIRST(settings()), layout.icons, layout.cell);
+                        report.cellDip = layout?.cell;
                         widgetAction('min');
                         report.mini = widget.getBounds();
                         widgetAction('restore');
+                        saveSettings({ widgetLocked: true });
                         widgetAction('size', 'l');
                         report.large = widget.getBounds();
                         widgetAction('hour');
@@ -2304,6 +2722,9 @@ if (args.includes('--icon')) {
                         closeFloatMenu();
                         report.float.closed = { bounds: floater.getBounds(), focusable: floater.isFocusable() };
                         report.float.page = await floater.webContents.executeJavaScript('({ state: document.body.dataset.state, buttons: document.querySelectorAll("#fab .fface").length })');
+                        if (args.includes('--real-mouse')) {
+                            report.tap = await realTap();
+                        }
                         destroyFloat();
                     } finally {
                         writeJson(FILES.settings, saved);
@@ -2358,11 +2779,13 @@ if (args.includes('--icon')) {
         }
         loadStartApps();
         watchExtension();
-        if (settings().widget) {
-            createWidget();
-        }
-        if (settings().float) {
-            createFloat();
+        if (settings().setupDone) {
+            if (settings().widget) {
+                createWidget();
+            }
+            if (settings().float) {
+                createFloat();
+            }
         }
         for (const change of ['display-metrics-changed', 'display-added', 'display-removed']) {
             screen.on(change, () => floatUp() && !floatOpen && !floatDragging && floater.setBounds(floatHome()));
@@ -2382,10 +2805,9 @@ if (args.includes('--icon')) {
         // Started at sign-in it counts as opening the laptop; started by hand it shows at once.
         // Started at sign-in it counts as opening the laptop (the widget greets, if it is up by then).
         win.webContents.once('did-finish-load', () => {
-            // The very first start, right after installing: the card itself, to say hello.
-            if (!settings().welcomed) {
-                saveSettings({ welcomed: true });
-                void show('today');
+            // The very first start, right after installing: a short setup, and nothing else on the screen yet.
+            if (!settings().setupDone) {
+                void show('setup');
                 return;
             }
             setTimeout(() => void summon('today', args.includes('--login')), 1500);

@@ -89,3 +89,13 @@ test("keys shared from FreeAgentCoder open only with this computer's secret", ()
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('asking for a key opens the page to make one, with no key at all', () => {
+    const ctx = { projects: [], target: 'desktop', fallback: 'todo' };
+    for (const said of ['get a groq key', 'I need a free key', 'add my API key', 'open the groq key page']) {
+        const plan = offlinePlan(said, ctx);
+        assert.equal(plan.actions[0].type, 'open_url', said);
+        assert.equal(plan.actions[0].url, 'https://console.groq.com/keys');
+    }
+    assert.notEqual(offlinePlan('call the landlord about the key', ctx).actions[0]?.type, 'open_url');
+});

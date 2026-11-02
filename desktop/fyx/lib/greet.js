@@ -60,4 +60,12 @@ function greetLine({ name, now, open, done, first, paused }) {
     return `${hello} ${plan}`.replace(/\s+/g, ' ').trim();
 }
 
-module.exports = { greetLine };
+/** Said when the laptop opens, to someone who asked Fyx to talk: a hello and the day, and no question it did not need. */
+function helloLine({ name, now, open }) {
+    const hour = new Date(now).getHours();
+    const word = hour < 5 ? 'Hi' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+    const you = name ? `${word}, ${name}.` : `${word}.`;
+    return open ? `${you} ${count(open, 'thing')[0].toUpperCase()}${count(open, 'thing').slice(1)} on your list today.` : you;
+}
+
+module.exports = { greetLine, helloLine };

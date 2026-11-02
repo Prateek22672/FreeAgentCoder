@@ -31,6 +31,8 @@ export interface TodaySnapshot {
     tasks: TodayTask[];
     /** Folders worked in, most recent first. */
     projects: { name: string; folder: string; lastAt: number }[];
+    /** How many working keys the person has here, so Fyx can offer to use them. Counts only, never a key. */
+    keys?: { total: number; groq: number; gemini: number };
 }
 
 export function todaySnapshot(habits: Habit[], now: number): TodaySnapshot {
@@ -57,7 +59,7 @@ export function todaySnapshot(habits: Habit[], now: number): TodaySnapshot {
  * Writes the snapshot for the companion; false when it is not installed. Its secret is the sign, not the folder:
  * other FreeAgentCoder tools (the release check) use ~/.freeagentcoder too.
  */
-export async function writeToday(habits: Habit[], now: number, dir = COMPANION_DIR): Promise<boolean> {
+export async function writeToday(habits: Habit[], now: number, dir = COMPANION_DIR, keys?: TodaySnapshot['keys']): Promise<boolean> {
     const there = await stat(path.join(dir, 'link.key')).then((s) => s.isFile(), () => false);
     if (!there) {
         return false;
@@ -65,7 +67,7 @@ export async function writeToday(habits: Habit[], now: number, dir = COMPANION_D
     const file = path.join(dir, TODAY_FILE);
     const temp = `${file}.${process.pid}.tmp`;
     await mkdir(dir, { recursive: true });
-    await writeFile(temp, JSON.stringify(todaySnapshot(habits, now), null, 2));
+    await writeFile(temp, JSON.stringify({ ...todaySnapshot(habits, now), ...(keys ? { keys } : {}) }, null, 2));
     // Replaced in one step, so the companion never reads half a file.
     await rename(temp, file);
     return true;

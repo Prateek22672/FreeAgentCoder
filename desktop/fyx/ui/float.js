@@ -104,17 +104,8 @@ function apply(p) {
 
 window.fyx.onFloat(apply);
 
-// Only the button itself takes the mouse while closed: round it, clicks reach the app underneath.
-fab.addEventListener('mouseenter', () => {
-    document.body.classList.add('over');
-    window.fyx.floatHover(true);
-});
-fab.addEventListener('mouseleave', () => {
-    document.body.classList.remove('over');
-    if (!press) {
-        window.fyx.floatHover(false);
-    }
-});
+// Only the button itself takes the mouse while closed: round it, clicks reach the app underneath (main.js watches).
+window.fyx.onFloatOver((over) => document.body.classList.toggle('over', !!over));
 
 fab.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) {

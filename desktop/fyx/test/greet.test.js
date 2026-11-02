@@ -27,3 +27,11 @@ test('the same hour on different days can be said differently, and never empty',
         assert.ok(l.length > 20 && !/undefined|\s\s/.test(l));
     }
 });
+
+test('the hello when the laptop opens asks nothing and is short', () => {
+    const { helloLine } = require('../lib/greet');
+    const morning = new Date(2026, 10, 2, 9).getTime();
+    assert.equal(helloLine({ name: 'Prateek', now: morning, open: 2 }), 'Good morning, Prateek. Two things on your list today.');
+    assert.equal(helloLine({ name: '', now: morning, open: 0 }), 'Good morning.');
+    assert.ok(!helloLine({ name: 'Prateek', now: morning, open: 1 }).includes('?'));
+});

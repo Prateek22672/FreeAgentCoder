@@ -704,33 +704,10 @@ body.widget .card:hover, body.widget:is([data-mood="listening"], [data-mood="spe
   --t: rgba(255, 255, 255, .66); --t-line: rgba(255, 255, 255, .6); --h: linear-gradient(140deg, #2a2140, #57356f); --h-ink: #fff; --h-soft: rgba(255, 255, 255, .66); --h-track: rgba(255, 255, 255, .18); --h-btn: rgba(255, 255, 255, .14); --h-btn-ink: #fff; --h-solid: #ffd3e4; --h-solid-ink: #2a2140;
   --f: linear-gradient(155deg, #fff2c9, #ffd9b8); --f-track: rgba(31, 26, 44, .13); --f-ring: #e0417f; --f-btn: #1f1a2c; --f-btn-ink: #fff; --a: #e0417f; --a-ink: #fff; --menu: rgba(255, 255, 255, .96); --sheet: rgba(255, 255, 255, .96); --lift: 0 16px 38px rgba(70, 40, 110, .22);
 }
-:root[data-theme="pastel"] .bq:nth-child(1) { background: linear-gradient(160deg, #ffe6f0, #ffd2e4); }
-:root[data-theme="pastel"] .bq:nth-child(2) { background: linear-gradient(160deg, #efe7ff, #dccfff); }
-:root[data-theme="pastel"] .bq:nth-child(3) { background: linear-gradient(160deg, #e1f0ff, #c9e2ff); }
-:root[data-theme="pastel"] .bq:nth-child(4) { background: linear-gradient(160deg, #e1fbef, #c6f3de); }
 :root:is([data-theme="paper"], [data-theme="ink"], [data-theme="clear"], [data-theme="lilac"], [data-theme="pastel"]) :is(.glow, .frost) { display: none; }
 :root[data-theme="glow"] { --t: rgba(255, 255, 255, .07); --t-line: rgba(255, 255, 255, .1); --h: linear-gradient(150deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .06)); --h-track: rgba(255, 255, 255, .16); --menu: rgba(14, 10, 22, .94); --sheet: rgba(24, 18, 36, .97); }
 :root[data-theme="dusk"] { --t: linear-gradient(180deg, rgba(14, 30, 34, .46), rgba(14, 30, 34, .3)); --t-line: rgba(255, 255, 255, .12); --h: linear-gradient(150deg, rgba(14, 30, 34, .76), rgba(14, 30, 34, .54)); --h-track: rgba(255, 255, 255, .18); --menu: rgba(14, 30, 34, .94); --sheet: rgba(16, 34, 38, .97); }
 
-.bhead { display: flex; align-items: center; gap: 7px; min-height: 28px; }
-.bhead .logo { width: 24px; height: 24px; border-radius: 8px; box-shadow: none; }
-.bhead .logo svg { width: 14px; height: 14px; }
-.bname { font: 700 14px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; }
-.bconn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border-radius: 999px; background: var(--t); border: 1px solid var(--t-line); font-size: 10.5px; font-weight: 600; color: var(--t-soft); white-space: nowrap; }
-.bconn i, .bstate i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--t-faint); }
-.bconn.on i, .bstate.on i { background: var(--on); box-shadow: 0 0 0 3px color-mix(in srgb, var(--on) 22%, transparent); }
-.bhead .round { width: 26px; height: 26px; background: var(--t); border-color: var(--t-line); color: var(--t-soft); }
-.bhead .round svg { width: 13px; height: 13px; }
-.bhead .round:hover, .bhead .round.on { color: var(--t-ink); background: var(--t); }
-.bhello { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 2px; }
-.bhi { flex: 1; min-width: 0; }
-.bhi h2 { margin: 0; font: 650 19px/1.2 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bhi small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sphere.hello { width: 50px; height: 50px; }
-.sphere.hello .halo { inset: -20%; opacity: .35; }
-.orb.hello .logo { width: 44px; height: 44px; border-radius: 14px; }
-.orb.hello { width: 48px; height: 48px; }
-.orb.hello .logo svg { width: 25px; height: 25px; }
 
 /* The box to ask, and what comes back over the tiles under it. */
 .bask { position: relative; }
@@ -746,8 +723,7 @@ body.widget .card:hover, body.widget:is([data-mood="listening"], [data-mood="spe
 .bto { -webkit-app-region: no-drag; display: inline-flex; align-items: center; gap: 3px; flex: none; margin-left: -6px; padding: 3px 5px 3px 8px; border: 0; border-radius: 999px; cursor: pointer; font-size: 10.5px; font-weight: 700; color: var(--a-ink); background: var(--a); }
 .bto svg { width: 10px; height: 10px; }
 .bsheet { position: absolute; z-index: 8; top: calc(100% + 6px); left: 0; right: 0; max-height: 236px; overflow-y: auto; scrollbar-width: none; padding: 11px 30px 11px 13px; border-radius: 16px; background: var(--sheet); border: 1px solid var(--t-line); color: var(--t-ink); box-shadow: var(--lift); display: grid; gap: 7px; }
-.bsheet:has(.voice) { padding: 0; }
-.bsheet .voice { margin: 0; border: 0; background: transparent; }
+.bsheet .voice { margin: 0; padding: 0; border: 0; background: transparent; }
 .bsheet .answer { margin: 0; padding: 0; border: 0; background: transparent; }
 .bsheet .reply { margin: 0; font-size: 12.5px; font-weight: 550; color: var(--t-ink); user-select: text; }
 .bsheet .said { margin: 0; }
@@ -770,30 +746,14 @@ button.bt:disabled .bqi { opacity: .45; }
 .blabel { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11px; font-weight: 600; color: var(--t-soft); white-space: nowrap; }
 .blabel em { font-style: normal; font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 999px; color: #fff; background: var(--on); }
 
-.bq4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
-.bq { gap: 1px; padding: 9px 8px 8px; }
-.bqi { display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: 4px; border-radius: 9px; background: var(--row); color: var(--t-ink); }
-.bqi svg { width: 14px; height: 14px; }
-.bq b { font-size: 11.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bq small { font-size: 10px; color: var(--t-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Small: the tile's one word is enough, and every word fits. */
-body[data-size="s"] .bq { padding: 8px 8px 7px; }
-body[data-size="s"] .bq small { display: none; }
-body[data-size="s"] .bqi { margin-bottom: 3px; }
-.bq.lit { background: var(--warn); color: #1c1302; border-color: transparent; animation: lit 1.6s ease-out infinite; }
-.bq.lit small { color: rgba(28, 19, 2, .74); }
-.bq.lit .bqi { background: rgba(28, 19, 2, .16); color: #1c1302; }
-@keyframes lit { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 
 /* The big one: the task, and the dial beside it. */
-.bmain { display: grid; grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr); gap: 7px; flex: 1 1 148px; min-height: 148px; }
-body[data-size="s"] .bmain { grid-template-columns: minmax(0, 1fr); }
 .bt.hero { gap: 4px; background: var(--h); color: var(--h-ink); border-color: transparent; }
 .bt.hero .spacer { flex: 1; min-height: 2px; }
 .htop { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .hbadge { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700; padding: 2px 8px 2px 6px; border-radius: 999px; background: var(--h-btn); color: var(--h-ink); white-space: nowrap; }
 .hbadge i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.hbadge.plain { padding-left: 8px; color: var(--h-soft); background: transparent; padding: 0; font-weight: 600; font-size: 11px; }
 .hero.working .hbadge i { background: var(--on); box-shadow: 0 0 0 3px color-mix(in srgb, var(--on) 25%, transparent); animation: beat 1.4s ease-in-out infinite; }
 .hero.waiting .hbadge { background: var(--warn); color: #1c1302; }
 .hero.done .hbadge { background: var(--on); color: #03210f; }
@@ -811,43 +771,12 @@ body[data-size="s"] .bmain { grid-template-columns: minmax(0, 1fr); }
 .bbtn.solid { color: var(--h-solid-ink); background: var(--h-solid); }
 .bbtn.on-tile { color: var(--a-ink); background: var(--a); }
 .bbtn.ghost { color: var(--t-ink); background: var(--row); }
-.hero.ping { animation: ping .7s cubic-bezier(.3, 1.4, .5, 1); }
-@keyframes ping { 40% { transform: scale(1.025); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 55%, transparent); } }
 
-.bfocus { align-items: center; padding: 9px 8px 8px; background: var(--f); color: var(--f-ink); border-color: transparent; }
-.bfocus .blabel { align-self: flex-start; color: var(--f-soft); }
-.fdial { position: relative; flex: 1; display: grid; place-items: center; width: 100%; min-height: 72px; }
-.fdial svg { position: absolute; inset: 0; margin: auto; width: 76px; height: 76px; transform: rotate(-90deg); }
-.fdial circle { fill: none; stroke-width: 6; }
-.fdial .track { stroke: var(--f-track); }
-.fdial .value { stroke: var(--f-ring); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
-.ftext { position: relative; padding: 0; border: 0; background: none; color: inherit; font: 680 16px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-button.ftext { cursor: pointer; }
-button.ftext:hover { opacity: .7; }
-.ftools { display: flex; gap: 5px; margin-top: 3px; }
-.fbtn { -webkit-app-region: no-drag; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer; color: var(--f-ink); background: var(--f-track); }
-.fbtn.main { color: var(--f-btn-ink); background: var(--f-btn); }
-.fbtn.wide { width: 44px; border-radius: 999px; }
-.fbtn svg { width: 12px; height: 12px; }
 
-.b3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
-.bsmall { gap: 3px; padding: 9px 10px; min-height: 74px; }
-.bsmall b { font-size: 12px; font-weight: 650; line-height: 1.25; }
-.bsmall small { font-size: 10.5px; line-height: 1.3; color: var(--t-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bstate { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.bsegs { display: flex; gap: 2px; margin-top: auto; }
-.bsegs i { flex: 1; height: 5px; border-radius: 3px; background: var(--row-hover); }
-.bsegs i.on { background: var(--a); }
-.bdoing { white-space: normal !important; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; color: var(--t-ink) !important; }
-.bdoing.none { color: var(--t-faint) !important; }
 .bnext { display: grid; gap: 4px; }
 .bnext .blabel { padding: 0 3px; color: var(--soft); }
 .bnext .wlist { margin: 0; gap: 3px; }
 .bnext .item { background: var(--t); padding: 5px 9px; }
-.bfootline { display: flex; align-items: center; justify-content: center; gap: 6px; padding-top: 1px; font-size: 10.5px; color: var(--soft); white-space: nowrap; }
-.bfootline i { width: 5px; height: 5px; border-radius: 50%; background: var(--on); }
-.bbreath { position: absolute; z-index: 9; inset: 46px 12px 12px; display: grid; place-items: center; border-radius: 18px; background: var(--sheet); color: var(--t-ink); }
-.bbreath .breath { margin: 0; text-align: center; font-size: 14px; font-weight: 600; }
 
 /* The menu. */
 .wmenu { position: absolute; top: 44px; right: 12px; z-index: 10; width: 232px; max-height: calc(100vh - 64px); overflow-y: auto; scrollbar-width: none; display: grid; gap: 2px; padding: 8px; border-radius: 18px; border: 1px solid var(--t-line); background: var(--menu); box-shadow: var(--lift); }
@@ -866,7 +795,6 @@ button.ftext:hover { opacity: .7; }
 .lk-glow { background: radial-gradient(circle at 50% 0, #ff4fd2, #5a2bd8 55%, #0b0714); }
 .lk-dusk { background: linear-gradient(180deg, #f5b98a, #a56a7f 50%, #16343a); }
 .toggle.stacked { display: grid; gap: 6px; cursor: default; }
-.toggle.stacked .lookgrid { grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 0; }
 .fcolors { display: flex; gap: 8px; }
 .fcolor { -webkit-app-region: no-drag; padding: 2px; border: 2px solid transparent; border-radius: 50%; background: none; cursor: pointer; }
 .fcolor.on { border-color: var(--accent); }
@@ -877,3 +805,102 @@ button.ftext:hover { opacity: .7; }
 .fc-lime { background: #c8f135; }
 .fc-pink { background: #ff4fa3; }
 .fc-violet { background: #6e56f7; }
+
+/* The top: Fyx's face, the hello, and the buttons when the pointer is there. It is also the handle to move the widget. */
+.bhead { position: relative; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 2px; cursor: grab; }
+body.moving .bhead { cursor: grabbing; }
+.bhi { flex: 1; min-width: 0; }
+.bhi h2 { margin: 0; font: 650 17px/1.2 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.012em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bhi small { display: block; margin-top: 1px; font-size: 11px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sphere.hello { width: 44px; height: 44px; }
+.sphere.hello .halo { inset: -18%; opacity: .32; }
+.orb.hello { width: 44px; height: 44px; }
+.orb.hello .logo { width: 40px; height: 40px; border-radius: 13px; }
+.orb.hello .logo svg { width: 23px; height: 23px; }
+.bctl { position: absolute; top: -3px; right: -3px; display: flex; align-items: center; gap: 3px; padding: 2px; border-radius: 999px; }
+.bctl .round { width: 25px; height: 25px; background: var(--t); border-color: var(--t-line); color: var(--t-soft); opacity: 0; transition: opacity .18s; }
+.bctl .round svg { width: 12px; height: 12px; }
+.bctl .round:hover, .bctl .round.on { color: var(--t-ink); background: var(--t); }
+.bctl .round.keep { opacity: .55; background: transparent; border-color: transparent; }
+body.widget:hover .bctl { background: color-mix(in srgb, var(--t) 80%, transparent); }
+body.widget:hover .bctl .round { opacity: 1; }
+body.widget:hover .bctl .round.keep { background: var(--t); }
+.blocked { display: grid; place-items: center; width: 20px; height: 25px; color: var(--t-faint); }
+.blocked svg { width: 12px; height: 12px; }
+
+/* Calm when nothing is running: the colour says the agent is on something. */
+.bt.hero { flex: 1 1 auto; min-height: 88px; }
+.bt.hero.idle { background: var(--t); color: var(--t-ink); border-color: var(--t-line); }
+.bt.hero.idle .hmeta { color: var(--t-soft); }
+.bt.hero.idle .bbtn { color: var(--t-ink); background: var(--row); }
+.bt.hero.idle .bbtn.solid { color: var(--a-ink); background: var(--a); }
+.hdoing { font-size: 11px; color: var(--h-ink); opacity: .86; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body[data-size="s"] .htitle { -webkit-line-clamp: 1; }
+body[data-size="s"] .hdoing { display: none; }
+
+.b2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px; }
+.bfocus { flex-direction: row; align-items: center; gap: 9px; padding: 8px 10px 8px 8px; min-height: 70px; background: var(--f); color: var(--f-ink); border-color: transparent; }
+.bfocus .blabel { color: var(--f-soft); }
+.fdial { position: relative; flex: none; display: grid; place-items: center; width: 54px; height: 54px; }
+.fdial svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.fdial circle { fill: none; stroke-width: 7; }
+.fdial .track { stroke: var(--f-track); }
+.fdial .value { stroke: var(--f-ring); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.ftext { position: relative; padding: 0; border: 0; background: none; color: inherit; font: 680 12.5px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+button.ftext { cursor: pointer; }
+button.ftext:hover { opacity: .65; }
+.fside { display: grid; gap: 5px; min-width: 0; }
+.ftools { display: flex; gap: 4px; }
+.fbtn { -webkit-app-region: no-drag; width: 25px; height: 25px; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer; color: var(--f-ink); background: var(--f-track); }
+.fbtn.main { color: var(--f-btn-ink); background: var(--f-btn); }
+.fbtn svg { width: 11px; height: 11px; }
+.bsmall { justify-content: center; gap: 2px; padding: 8px 11px; min-height: 70px; }
+.bsmall b { font-size: 12.5px; font-weight: 650; line-height: 1.25; }
+.bsmall small { font-size: 10.5px; line-height: 1.3; color: var(--t-soft); }
+.bsegs { display: flex; gap: 2px; margin-top: 5px; }
+.bsegs i { flex: 1; height: 5px; border-radius: 3px; background: var(--row-hover); }
+.bsegs i.on { background: var(--a); }
+
+.bq3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.bq { -webkit-app-region: no-drag; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 38px; padding: 0 8px; border: 1px solid var(--t-line); border-radius: 13px; background: var(--t); color: var(--t-ink); font: inherit; cursor: pointer; transition: transform .16s cubic-bezier(.3, 1.4, .5, 1), box-shadow .16s; }
+.bq:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(0, 0, 0, .12); }
+.bq:active { transform: scale(.97); }
+.bqi { position: relative; display: grid; place-items: center; flex: none; width: 15px; height: 15px; }
+.bqi svg { width: 14px; height: 14px; }
+.bq b { font-size: 11.5px; font-weight: 620; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bdot { position: absolute; right: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--t-faint); box-shadow: 0 0 0 1.5px var(--t); }
+.bdot.on { background: var(--on); }
+:root[data-theme="pastel"] .bq:nth-child(1) { background: linear-gradient(160deg, #ffe6f0, #ffd2e4); }
+:root[data-theme="pastel"] .bq:nth-child(2) { background: linear-gradient(160deg, #efe7ff, #dccfff); }
+:root[data-theme="pastel"] .bq:nth-child(3) { background: linear-gradient(160deg, #e1f0ff, #c9e2ff); }
+.bbreath { position: absolute; z-index: 9; inset: 12px; display: grid; place-items: center; border-radius: 18px; background: var(--sheet); color: var(--t-ink); }
+.wmenu { top: 34px; }
+.field > span .state { display: block; color: var(--faint); font-size: 11.5px; margin-top: 2px; font-weight: 400; }
+.field .lookgrid { padding: 2px 0 0; }
+
+.smartnote.first { margin-top: 0; padding-top: 0; border-top: 0; color: var(--t-ink); }
+.keypaste { display: flex; gap: 6px; margin-top: 6px; }
+.keypaste input { flex: 1; min-width: 0; }
+
+/* The short setup. */
+.setup { position: relative; display: grid; justify-items: center; gap: 9px; padding: 12px 8px 10px; text-align: center; }
+.setup h1 { margin: 2px 0 0; font: 650 20px/1.2 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.012em; }
+.slead { margin: 0; max-width: 310px; font-size: 13px; line-height: 1.45; color: var(--soft); }
+.sclose { position: absolute; top: 0; right: 0; }
+.sdots { display: flex; gap: 5px; margin-bottom: 4px; }
+.sdots i { width: 18px; height: 4px; border-radius: 2px; background: var(--row-hover); }
+.sdots i.on { background: var(--accent); }
+.sdots i.done { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.setupface { width: 76px; height: 76px; margin: 2px 0; }
+.sdoes, .skeys { display: grid; gap: 7px; width: 100%; max-width: 320px; margin: 4px 0; padding: 0; list-style: none; text-align: left; font-size: 12.5px; }
+.sdoes li, .skeys li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 12px; background: var(--row); }
+.sdoes svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
+.skeys .sphere { margin: 0 2px; }
+.skeys .keycap { flex: none; }
+.srow { display: flex; justify-content: center; gap: 7px; width: 100%; margin-top: 5px; }
+.srow.col { flex-direction: column; align-items: stretch; max-width: 320px; }
+.sbtn { min-height: 36px; padding: 7px 16px; font-size: 13px; }
+.setup .lookgrid { width: 100%; padding: 2px 0; }
+.sopt { width: 100%; text-align: left; border-bottom: 0; cursor: default; }
+.sopt .target { margin-top: 0; }
+.stoast { margin: 2px 0 0; }

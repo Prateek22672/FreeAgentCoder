@@ -2,19 +2,23 @@
 
 /**
  * The widget's place on Windows: on the desktop, behind every app, the way Rainmeter's "On desktop" skins sit. Its
- * owner becomes the desktop window (the one holding the icons), so pushed to the back it stays just above the
- * wallpaper instead of going under it. When the desktop itself is in front (everything minimised, or Win+D, which
- * raises the desktop over the apps), the widget is lifted on top so it stays in view; when an app comes back, it goes
- * behind again. Electron has no such window level, so these few Windows calls go through koffi.
+ * owner becomes the desktop window (the one holding the icons), so it stays just above the wallpaper, and Windows
+ * itself brings it along when the desktop is shown (Win+D). A click must not raise it over an app, so it refuses to
+ * change its place in the stack unless Windows is showing the desktop. Nothing here polls or guesses: it was once lifted
+ * to "always on top" on a guess, and a wrong guess left it floating over the apps. Electron has no such window level,
+ * so these few Windows calls go through koffi.
  */
 
 const GWLP_HWNDPARENT = -8;
-const HWND_TOPMOST = -1;
 const HWND_NOTOPMOST = -2;
 const HWND_BOTTOM = 1;
 const GW_HWNDNEXT = 2;
 // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER
 const KEEP = 0x1 | 0x2 | 0x10 | 0x200;
+const SWP_NOZORDER = 0x4;
+const WM_WINDOWPOSCHANGING = 0x46;
+const VK_LBUTTON = 1;
+const VK_RBUTTON = 2;
 
 let api;
 function user32() {
@@ -28,6 +32,7 @@ function user32() {
     try {
         const koffi = require('koffi');
         const lib = koffi.load('user32.dll');
+        const kernel = koffi.load('kernel32.dll');
         koffi.struct('FYX_RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
         api = {
             GetWindowRect: lib.func('bool __stdcall GetWindowRect(intptr_t hwnd, _Out_ FYX_RECT *rect)'),
@@ -38,6 +43,17 @@ function user32() {
             GetClassNameW: lib.func('int __stdcall GetClassNameW(intptr_t hwnd, _Out_ void *name, int max)'),
             GetTopWindow: lib.func('intptr_t __stdcall GetTopWindow(intptr_t hwnd)'),
             GetWindow: lib.func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint32_t cmd)'),
+            GetAsyncKeyState: lib.func('short __stdcall GetAsyncKeyState(int key)'),
+            IsWindowVisible: lib.func('bool __stdcall IsWindowVisible(intptr_t hwnd)'),
+            GetWindowThreadProcessId: lib.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)'),
+            SendMessageTimeoutW: lib.func('intptr_t __stdcall SendMessageTimeoutW(intptr_t hwnd, uint32_t msg, uintptr_t w, intptr_t l, uint32_t flags, uint32_t ms, _Out_ uintptr_t *result)'),
+            readMemory: kernel.func('void __stdcall RtlMoveMemory(_Out_ void *dest, intptr_t src, size_t n)'),
+            writeMemory: kernel.func('RtlMoveMemory', 'void', ['intptr_t', 'void *', 'size_t']),
+            OpenProcess: kernel.func('intptr_t __stdcall OpenProcess(uint32_t access, bool inherit, uint32_t pid)'),
+            CloseHandle: kernel.func('bool __stdcall CloseHandle(intptr_t handle)'),
+            VirtualAllocEx: kernel.func('intptr_t __stdcall VirtualAllocEx(intptr_t process, intptr_t at, size_t size, uint32_t type, uint32_t protect)'),
+            VirtualFreeEx: kernel.func('bool __stdcall VirtualFreeEx(intptr_t process, intptr_t at, size_t size, uint32_t type)'),
+            ReadProcessMemory: kernel.func('bool __stdcall ReadProcessMemory(intptr_t process, intptr_t at, _Out_ void *into, size_t size, _Out_ size_t *read)'),
         };
     } catch {
         // Not on this computer: the widget is an ordinary window.
@@ -88,21 +104,100 @@ function toBack(hwnd) {
     }
 }
 
-/** Over everything, while the desktop is what the person is looking at. */
-function toFront(hwnd) {
-    user32()?.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, KEEP);
+const isDesktopClass = (cls) => cls === 'Progman' || cls === 'WorkerW';
+
+/**
+ * Asked to move in the stack: it stays put, so a click or being focused never raises it over an app (it can still be
+ * typed into). Only Windows showing the desktop moves it, with the mouse button up: then it comes along with the desktop.
+ */
+function holdPlace(lParam) {
+    const a = user32();
+    const at = Number(lParam.readBigInt64LE(0));
+    const pos = Buffer.alloc(40);
+    a.readMemory(pos, at, 40);
+    const flags = pos.readUInt32LE(32);
+    if (flags & SWP_NOZORDER) {
+        return;
+    }
+    const showing = isDesktopClass(className(a.GetForegroundWindow())) && !(a.GetAsyncKeyState(VK_LBUTTON) & 0x8000);
+    if (!showing) {
+        pos.writeUInt32LE((flags | SWP_NOZORDER) >>> 0, 32);
+        a.writeMemory(at, pos, 40);
+    }
 }
 
-/** Owned by the desktop, then sent behind the apps. True when it worked. */
-function pin(hwnd) {
+/** Owned by the desktop and behind the apps, before it is ever shown. True when it worked. */
+function pin(win) {
     const a = user32();
     const desktop = desktopWindow();
-    if (!a || !desktop || !hwnd) {
+    if (!a || !desktop) {
         return false;
     }
+    const hwnd = handleOf(win);
     a.SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, desktop);
     toBack(hwnd);
+    win.hookWindowMessage(WM_WINDOWPOSCHANGING, (_w, l) => holdPlace(l));
     return true;
+}
+
+/** A mouse button is held down (for closing a menu with a click elsewhere, without taking the keyboard). */
+function mouseDown() {
+    const a = user32();
+    return !!a && (!!(a.GetAsyncKeyState(VK_LBUTTON) & 0x8000) || !!(a.GetAsyncKeyState(VK_RBUTTON) & 0x8000));
+}
+
+/**
+ * Where the desktop icons are, in screen pixels: their top-left corners and the size of an icon's square. Null when it
+ * cannot be read; no icons when they are hidden. The list lives in Explorer, so it answers into a little memory there.
+ */
+function desktopIcons() {
+    const a = user32();
+    const desktop = desktopWindow();
+    const view = a && desktop ? a.FindWindowExW(desktop, 0, 'SHELLDLL_DefView', null) : 0;
+    const list = view ? a.FindWindowExW(view, 0, 'SysListView32', null) : 0;
+    if (!list) {
+        return null;
+    }
+    const ask = (msg, w = 0, l = 0) => {
+        const out = [0];
+        // SMTO_ABORTIFHUNG, so a stuck Explorer never stalls Fyx.
+        return a.SendMessageTimeoutW(list, msg, w, l, 0x2, 300, out) ? Number(out[0]) : -1;
+    };
+    const spacing = ask(0x1033);
+    const cell = spacing > 0 ? { width: spacing & 0xffff, height: (spacing >>> 16) & 0xffff } : { width: 114, height: 150 };
+    if (!a.IsWindowVisible(list)) {
+        return { icons: [], cell };
+    }
+    const count = Math.min(ask(0x1004), 2000);
+    if (count <= 0) {
+        return { icons: [], cell };
+    }
+    const pid = [0];
+    a.GetWindowThreadProcessId(list, pid);
+    // PROCESS_VM_OPERATION | PROCESS_VM_READ
+    const process = a.OpenProcess(0x8 | 0x10, false, pid[0]);
+    if (!process) {
+        return null;
+    }
+    const icons = [];
+    try {
+        const remote = a.VirtualAllocEx(process, 0, 8, 0x3000, 0x4);
+        if (!remote) {
+            return null;
+        }
+        const origin = {};
+        a.GetWindowRect(list, origin);
+        const point = Buffer.alloc(8);
+        for (let i = 0; i < count; i++) {
+            if (ask(0x1010, i, remote) > 0 && a.ReadProcessMemory(process, remote, point, 8, [0])) {
+                icons.push({ x: point.readInt32LE(0) + origin.left, y: point.readInt32LE(4) + origin.top });
+            }
+        }
+        a.VirtualFreeEx(process, remote, 0, 0x8000);
+    } finally {
+        a.CloseHandle(process);
+    }
+    return { icons, cell };
 }
 
 /** The window in front and its kind: the desktop itself, or anything else. */
@@ -146,4 +241,4 @@ function depth(hwnd) {
     return -1;
 }
 
-module.exports = { available: () => !!user32(), handleOf, desktopWindow, pin, toBack, toFront, foreground, frontRect, depth, className };
+module.exports = { available: () => !!user32(), handleOf, desktopWindow, pin, toBack, foreground, frontRect, depth, className, desktopIcons, mouseDown };

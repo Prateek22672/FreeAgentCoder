@@ -46,7 +46,8 @@ Rules:
 
 Example. Open to-dos: "Study Disaster Management Unit 2". The person said: "add a to do i have to learn unit3 from software testing and disaster"
 {"reply":"Added two to-dos: Software Testing and Disaster Management, Unit 3.","actions":[{"type":"add_todo","text":"Learn Unit 3 of Software Testing"},{"type":"add_todo","text":"Learn Unit 3 of Disaster Management"}]}
-- The reply is one short, friendly sentence: what you did, or the answer. Use the person's language.`;
+- If the person asks to get or add a key (a Groq key, an API key), open https://console.groq.com/keys with open_url and say that is where to create one, free.
+- Talk like a person in a conversation: answer what was actually said, in one or two short sentences, and never recite a script. Ask back only when you really need to. Use the person's language.`;
 
 /** The request with what Fyx knows about this moment: the time, the projects and the open to-dos. */
 function messages(text, ctx) {
@@ -186,6 +187,10 @@ function offlinePlan(text, ctx) {
     if (GREETING.test(line)) {
         return { reply: 'Hi! Tell me what to open, look up, remember or build.', actions: [] };
     }
+    // Asking for a key opens the page to make one: this works with no key at all.
+    if (/\b(groq|api)\s+key\b|\b(get|add|need)\s+(a|an|my|some)?\s*(free\s+)?key\b/i.test(line)) {
+        return { reply: 'Opening Groq, where you can make a free key. Paste it in Settings and there is no daily limit.', actions: [{ type: 'open_url', url: 'https://console.groq.com/keys' }] };
+    }
     const place = PLACE.exec(line);
     if (place) {
         return { reply: `Opening your ${place[1].toLowerCase()}.`, actions: [{ type: 'open_folder', place: place[1].toLowerCase() }] };
@@ -212,7 +217,7 @@ function offlinePlan(text, ctx) {
         return { reply: 'I could not tell what to do on the desktop. Is it work for FreeAgentCoder?', actions: [{ type: 'suggest_vscode', text: line }] };
     }
     return ctx.fallback === 'todo'
-        ? { reply: 'Added to your to-dos. With a key in Settings, I understand much more.', actions: [{ type: 'add_todo', text: line }] }
+        ? { reply: 'Added to your to-dos.', actions: [{ type: 'add_todo', text: line }] }
         : { reply: 'Sent to FreeAgentCoder.', actions: [{ type: 'vscode_task', text: line }] };
 }
 
