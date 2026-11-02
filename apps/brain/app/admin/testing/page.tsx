@@ -1,17 +1,22 @@
 import type { Metadata } from 'next';
 import { RunForm } from '@/app/testers/run-form';
+import { VersionRecord } from '@/app/testers/version-record';
 import { isSignedIn } from '@/lib/admin';
 import { labToken } from '@/lib/lab';
+import { publishedVersions } from '@/lib/marketplace';
 import { SITE_URL } from '@/lib/site';
 import {
     coverage,
     filterSubmissions,
     hiddenSubmissions,
     isWaiting,
+    buildBytes,
+    listBuilds,
     listSubmissions,
     listTesters,
     readTestingSettings,
     uploadsUnavailable,
+    versionRecord,
     versionsInUse,
     waitingSummary,
     type Submission,
@@ -19,7 +24,8 @@ import {
 import { evaluationDay, EVALUATE_AFTER_DAYS, STORAGE_LIMIT_BYTES } from '@/lib/testRules';
 import { GROUPS, PROMPT_NAMES, taskById, TEST_TASKS } from '@/lib/testTasks';
 import { Card, Kpi, Meter } from '../charts';
-import { chooseDayAction, evaluateAction, removeZipAction, setTesterActiveAction } from './actions';
+import { chooseDayAction, evaluateAction, removeBuildAction, removeZipAction, setTesterActiveAction } from './actions';
+import { BuildForm } from './build-form';
 import { AddTesterForm, PasteEvaluationsForm, RenewCodeForm } from './forms';
 
 export const metadata: Metadata = { title: 'Testing · Admin', robots: { index: false, follow: false } };
@@ -175,14 +181,15 @@ export default async function TestingPage({ searchParams }: { searchParams: Prom
     }
     const filter = await searchParams;
     const now = Date.now();
-    const [testers, submissions, settings] = await Promise.all([listTesters(), listSubmissions(), readTestingSettings()]);
+    const [testers, submissions, settings, builds] = await Promise.all([listTesters(), listSubmissions(), readTestingSettings(), listBuilds().catch(() => [])]);
+    const released = await publishedVersions();
     const hidden = await hiddenSubmissions(submissions.length);
     const versions = versionsInUse(submissions);
     const shownVersions = versions.slice(0, COVERAGE_VERSIONS);
     const { rows, missing } = coverage(submissions, shownVersions);
     const { count: waiting, oldest } = waitingSummary(submissions);
     const evaluation = evaluationDay({ oldestWaiting: oldest, chosen: settings.evaluateOn, now });
-    const stored = submissions.reduce((sum, s) => sum + (s.zipRemovedAt ? 0 : s.bytes), 0);
+    const stored = submissions.reduce((sum, s) => sum + (s.zipRemovedAt ? 0 : s.bytes), 0) + buildBytes(builds);
     const filtered = filterSubmissions(submissions, filter);
     const unavailable = uploadsUnavailable();
     const token = labToken();
@@ -236,6 +243,26 @@ export default async function TestingPage({ searchParams }: { searchParams: Prom
                 </Card>
                 <Card title="Paste evaluated results back" subtitle="A list of id, result (passed, partly or failed) and note, saved in one go.">
                     <PasteEvaluationsForm />
+                </Card>
+            </section>
+
+            <section id="builds" className="mt-4">
+                <Card title="Builds for testers" subtitle="Upload a .vsix and testers get a Download button at the top of their page. Only signed-in testers can get it, and nothing goes on the Marketplace. Alpha is a first look that may break; Beta is nearly ready. They see the newest of each.">
+                    <BuildForm />
+                    <div className="mt-3">
+                        <VersionRecord
+                            lines={versionRecord(builds, released)}
+                            open
+                            manage={(build) => (
+                                <form action={removeBuildAction}>
+                                    <input type="hidden" name="id" value={build.id} />
+                                    <button type="submit" className="text-[12.5px] text-muted underline hover:text-bad">
+                                        Remove file
+                                    </button>
+                                </form>
+                            )}
+                        />
+                    </div>
                 </Card>
             </section>
 

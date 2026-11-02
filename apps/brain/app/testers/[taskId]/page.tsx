@@ -37,7 +37,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
 
     const { v } = await searchParams;
     const submissions = await listSubmissions();
-    const { version, versions, published } = await pickVersion(v, submissions);
+    const { version, versions, published, testing } = await pickVersion(v, submissions);
     const starter = task.starter ? STARTERS.find((s) => s.id === task.starter) : undefined;
     const clarity = task.tests === 'clarity';
     const prompts: { kind: PromptKind; text: string }[] = [
@@ -69,7 +69,12 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
             <ol className="mt-6">
                 <Step number={1} title="Pick the version you are testing">
                     <p className="mb-2">It is shown next to FreeAgentCoder in the VS Code Extensions panel.</p>
-                    <VersionPicker basePath={`/testers/${task.id}`} version={version} versions={versions} published={published} />
+                    <VersionPicker basePath={`/testers/${task.id}`} version={version} versions={versions} published={published} testing={testing} />
+                    {testing ? (
+                        <p className="mt-2">
+                            Testing {testing}? Install it from <a href="/testers" className="text-accent underline">your home page</a> first.
+                        </p>
+                    ) : null}
                 </Step>
 
                 {starter ? (

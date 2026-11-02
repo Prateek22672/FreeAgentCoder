@@ -32,7 +32,7 @@ function Choices({ name, options, legend }: { name: string; legend: string; opti
 type Stage = { name: 'idle' } | { name: 'checking' } | { name: 'uploading'; percent: number } | { name: 'saving' } | { name: 'done' };
 
 /** Sends the file straight to storage. An XMLHttpRequest because fetch cannot report upload progress. */
-function putFile(url: string, file: File, onProgress: (percent: number) => void): Promise<void> {
+export function putFile(url: string, file: File, onProgress: (percent: number) => void): Promise<void> {
     return new Promise((resolve, reject) => {
         const request = new XMLHttpRequest();
         request.open('PUT', url);
@@ -49,7 +49,7 @@ function putFile(url: string, file: File, onProgress: (percent: number) => void)
     });
 }
 
-async function looksLikeZip(file: File): Promise<boolean> {
+export async function looksLikeZip(file: File): Promise<boolean> {
     const start = new Uint8Array(await file.slice(0, 2).arrayBuffer());
     return start[0] === 0x50 && start[1] === 0x4b;
 }

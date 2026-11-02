@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
 import { adminPassword } from '@/lib/admin';
-import { coverage, currentTester, listSubmissions, type Submission } from '@/lib/testing';
+import { publishedVersions } from '@/lib/marketplace';
+import { coverage, currentBuilds, currentTester, lastDownloaded, listBuilds, listSubmissions, versionRecord, type Submission } from '@/lib/testing';
 import { GROUPS, PROMPT_NAMES, taskById, TEST_TASKS } from '@/lib/testTasks';
+import { Builds } from './builds';
+import { VersionRecord } from './version-record';
 import { TesterLogin } from './login';
 import { pickVersion } from './versions';
 import { VersionPicker } from './version-picker';
@@ -30,7 +33,8 @@ export default async function TestersPage({ searchParams }: { searchParams: Prom
 
     const { v } = await searchParams;
     const submissions = await listSubmissions();
-    const { version, versions, published } = await pickVersion(v, submissions);
+    const { version, versions, published, testing } = await pickVersion(v, submissions);
+    const [allBuilds, released, got] = await Promise.all([listBuilds().catch(() => []), publishedVersions(), lastDownloaded(tester.id).catch(() => undefined)]);
     // Only counts per task leave this page's server part: never another tester's name, notes or files.
     const { rows, missing } = coverage(submissions, versions);
     const byTask = new Map(rows.map((row) => [row.task.id, row.cells[version]!.runs]));
@@ -45,11 +49,16 @@ export default async function TestersPage({ searchParams }: { searchParams: Prom
                 Thanks for testing. Pick a task, run it in FreeAgentCoder the way you normally would, then send back the zip and a few answers. The common everyday jobs matter most, so start there.
             </p>
 
+            <Builds builds={currentBuilds(allBuilds)} got={got} />
+            <div className="mt-3">
+                <VersionRecord lines={versionRecord(allBuilds, released)} />
+            </div>
+
             <section className="mt-5 rounded-xl border border-line bg-panel p-4">
                 <h2 className="text-[13.5px] font-semibold">Which version are you testing?</h2>
                 <p className="mt-0.5 text-[12.5px] text-muted">You can see it in VS Code: Extensions panel, FreeAgentCoder, next to its name.</p>
                 <div className="mt-3">
-                    <VersionPicker basePath="/testers" version={version} versions={versions} published={published} />
+                    <VersionPicker basePath="/testers" version={version} versions={versions} published={published} testing={testing} />
                 </div>
                 <p className="mt-3 text-[13px] text-muted">
                     <span className="font-medium text-fg tabular-nums">
