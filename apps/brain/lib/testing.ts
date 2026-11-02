@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { addressKey, adminPassword, isSignedIn, same, signedProof, type SignInResult } from './admin';
 import { NO_STORE_MESSAGE, settingsNeedStore, store, supabaseAvailable, supabaseStorage, supabaseStorageBase } from './kv';
 import { compareVersions } from './versionCharts';
-import { cleanText, cleanVersion, isDay, isEvaluationResult, MAX_NOTES, MAX_ZIP_BYTES, objectPath, parseAnswers, SUGGESTED_VERSIONS, uploadRefusal, type Answers, type EvaluationResult } from './testRules';
+import { buildPath, buildRefusal, cleanText, cleanVersion, isBuildChannel, isDay, isEvaluationResult, MAX_BUILD_NOTE, MAX_NOTES, MAX_ZIP_BYTES, objectPath, parseAnswers, SUGGESTED_VERSIONS, uploadRefusal, BUILD_CHANNELS, type Answers, type BuildChannel, type EvaluationResult } from './testRules';
 import { taskById, TEST_TASKS, type TaskGroup, type TestTask } from './testTasks';
 
 /**
@@ -50,6 +50,9 @@ const K = {
     ticket: (id: string) => `pb:test:ticket:${id}`,
     day: (actor: string, day: string) => `pb:test:day:${actor}:${day}`,
     settings: 'pb:test:settings',
+    builds: 'pb:test:builds',
+    buildTicket: (id: string) => `pb:test:buildticket:${id}`,
+    gotBuild: (testerId: string) => `pb:test:gotbuild:${testerId}`,
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -285,14 +288,17 @@ export async function removeStored(path: string): Promise<void> {
 
 const downloadName = (submission: Pick<Submission, 'version' | 'taskId' | 'id'>) => `${submission.version}-${submission.taskId}-${submission.id.slice(0, 8)}.zip`;
 
-/** A fresh, short-lived link to one zip. The file name is ours, never what the tester called it. */
-export async function signedDownloadUrl(submission: Submission): Promise<string> {
-    const response = await supabaseStorage(`object/sign/${BUCKET}/${encodePath(submission.path)}`, { body: { expiresIn: DOWNLOAD_SECONDS }, signal: AbortSignal.timeout(STORAGE_TIMEOUT_MS) });
+/** A fresh, short-lived link to one file, saved under a name we chose. */
+async function signedLink(path: string, name: string): Promise<string> {
+    const response = await supabaseStorage(`object/sign/${BUCKET}/${encodePath(path)}`, { body: { expiresIn: DOWNLOAD_SECONDS }, signal: AbortSignal.timeout(STORAGE_TIMEOUT_MS) });
     if (!response.ok) throw new Error(`Could not get a download link: HTTP ${response.status}`);
     const { signedURL } = (await response.json()) as { signedURL?: string };
     if (!signedURL) throw new Error('Storage gave no download link.');
-    return `${supabaseStorageBase()}${signedURL}&download=${encodeURIComponent(downloadName(submission))}`;
+    return `${supabaseStorageBase()}${signedURL}&download=${encodeURIComponent(name)}`;
 }
+
+/** A link to one zip. The file name is ours, never what the tester called it. */
+export const signedDownloadUrl = (submission: Submission): Promise<string> => signedLink(submission.path, downloadName(submission));
 
 /** Links for a whole batch. A zip Storage cannot sign comes back with no link and is reported, not dropped. */
 export async function signedDownloadUrls(submissions: Submission[]): Promise<Map<string, string>> {
@@ -380,7 +386,7 @@ export async function startUpload(actor: Actor, input: { version: unknown; taskI
     const bytes = Number(input.bytes);
     const dayKey = K.day(actor.id, today());
     const usedToday = actor.owner ? 0 : ((await store.counts(dayKey)).uploads ?? 0);
-    const refusal = uploadRefusal({ fileName, bytes, usedToday, storedBytes: storedBytes(await listSubmissions()) });
+    const refusal = uploadRefusal({ fileName, bytes, usedToday, storedBytes: storedBytes(await listSubmissions()) + buildBytes(await listBuilds()) });
     if (refusal) return { error: refusal };
 
     await ensureBucket();
@@ -556,3 +562,103 @@ export function exportBatch(submissions: Submission[], links: Map<string, string
     };
 }
 
+// ── Builds ───────────────────────────────────────────────────
+
+/**
+ * A version not on the Marketplace yet, for testers: a .vsix the owner uploads, and a Download button on /testers. One
+ * file and two clicks in VS Code, with nothing public and no version number used up, which a Marketplace pre-release
+ * would. Alpha and Beta are labels the testers see. Only the owner writes this list, so one key is enough. Every build
+ * stays on the list for good: it is the record of what testers were given, and removing one only frees its file.
+ */
+export interface Build {
+    id: string;
+    version: string;
+    channel: BuildChannel;
+    note: string;
+    path: string;
+    bytes: number;
+    at: number;
+    /** Its file was taken away. The record stays. */
+    removedAt?: number;
+}
+
+/** Every build, newest first. */
+export async function listBuilds(): Promise<Build[]> {
+    return ((await readJson<Build[]>([K.builds]))[0] ?? []).sort((a, b) => b.at - a.at);
+}
+
+/** What testers are offered: the newest build of each kind. */
+export function currentBuilds(builds: Build[]): Build[] {
+    return BUILD_CHANNELS.flatMap((channel) => builds.find((build) => build.channel === channel && !build.removedAt) ?? []);
+}
+
+export interface VersionLine {
+    version: string;
+    /** The day it went on the Marketplace, if it did. */
+    publishedAt?: string;
+    builds: Build[];
+}
+
+/** Every version so far, newest first: what the Marketplace says was published, and what testers were given. */
+export function versionRecord(builds: Build[], published: { version: string; at: string }[]): VersionLine[] {
+    const lines = new Map<string, VersionLine>();
+    const line = (version: string) => lines.get(version) ?? lines.set(version, { version, builds: [] }).get(version)!;
+    for (const release of published) line(release.version).publishedAt = release.at;
+    for (const build of builds) line(build.version).builds.push(build);
+    return [...lines.values()].sort((a, b) => compareVersions(b.version, a.version));
+}
+
+/** The version this tester last downloaded: after that they know how to install, and can be told when a newer one comes. */
+export async function lastDownloaded(testerId: string): Promise<string | undefined> {
+    return (await store.getMany([K.gotBuild(testerId)]))[0] || undefined;
+}
+
+export const rememberDownload = (testerId: string, version: string) => store.put(K.gotBuild(testerId), version, TEN_YEARS);
+
+export const buildBytes = (builds: Build[]) => builds.reduce((sum, build) => sum + (build.removedAt ? 0 : build.bytes), 0);
+
+export async function startBuildUpload(input: { version: unknown; channel: unknown; note: unknown; fileName: unknown; bytes: unknown }): Promise<{ id: string; uploadUrl: string } | { error: string }> {
+    const unavailable = uploadsUnavailable();
+    if (unavailable) return { error: unavailable };
+    const version = cleanVersion(input.version);
+    if (!version) return { error: 'Say which version this is, like 0.6.8.' };
+    if (!isBuildChannel(input.channel)) return { error: 'Choose Alpha or Beta.' };
+    const bytes = Number(input.bytes);
+    const refusal = buildRefusal({ fileName: cleanText(input.fileName, 120), bytes });
+    if (refusal) return { error: refusal };
+
+    await ensureBucket();
+    const id = randomUUID();
+    const path = buildPath(id);
+    const uploadUrl = await signedUploadUrl(path);
+    const ticket: Omit<Build, 'at'> = { id, version, channel: input.channel, note: cleanText(input.note, MAX_BUILD_NOTE), path, bytes };
+    await store.put(K.buildTicket(id), JSON.stringify(ticket), TICKET_SECONDS);
+    return { id, uploadUrl };
+}
+
+/** Offers a build to testers, once it has really arrived and really is a package. */
+export async function finishBuildUpload(ticketId: unknown): Promise<{ id: string } | { error: string }> {
+    if (!isId(ticketId)) return { error: 'That upload is not known. Please upload the file again.' };
+    const ticket = (await readJson<Omit<Build, 'at'>>([K.buildTicket(ticketId)]))[0];
+    if (!ticket) return { error: 'That upload is not known. Please upload the file again.' };
+    const size = await storedSize(ticket.path);
+    if (size === null) return { error: 'The file did not arrive. Please upload it again.' };
+    if (size > MAX_ZIP_BYTES || !(await storedLooksLikeZip(ticket.path))) {
+        await removeStored(ticket.path).catch(() => undefined);
+        return { error: 'That is not a real .vsix file. Please choose the one vsce package made.' };
+    }
+    await store.put(K.builds, JSON.stringify([{ ...ticket, bytes: size || ticket.bytes, at: Date.now() }, ...(await listBuilds())]), TEN_YEARS);
+    await store.put(K.buildTicket(ticket.id), '', 1);
+    return { id: ticket.id };
+}
+
+/** Takes a build's file away from testers and out of storage. Its line in the record stays. */
+export async function removeBuild(id: string): Promise<void> {
+    const builds = await listBuilds();
+    const build = builds.find((b) => b.id === id);
+    if (!build || build.removedAt) return;
+    await removeStored(build.path);
+    await store.put(K.builds, JSON.stringify(builds.map((b) => (b.id === id ? { ...b, removedAt: Date.now() } : b))), TEN_YEARS);
+}
+
+export const signedBuildUrl = (build: Build): Promise<string> => signedLink(build.path, `freeagentcoder-${build.version}.vsix`);

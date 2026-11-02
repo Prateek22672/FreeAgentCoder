@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { isSignedIn } from '@/lib/admin';
-import { addTester, chooseEvaluationDay, isId, recordEvaluation, removeZip, renewTesterCode, setTesterActive } from '@/lib/testing';
+import { addTester, chooseEvaluationDay, finishBuildUpload, isId, recordEvaluation, removeBuild, removeZip, renewTesterCode, setTesterActive, startBuildUpload } from '@/lib/testing';
 import { parseEvaluations } from '@/lib/testRules';
 
 const PATH = '/admin/testing';
@@ -11,6 +11,43 @@ export interface CodeState {
     error?: string;
     /** Shown once, right here. It is not stored anywhere it can be read back. */
     issued?: { name: string; code: string };
+}
+
+const STORAGE_TROUBLE = 'Storage did not answer. Please try again in a minute.';
+
+/** Checks everything about a build before a byte moves, then gives the browser a link for this one file. */
+export async function startBuildAction(input: { version: unknown; channel: unknown; note: unknown; fileName: unknown; bytes: unknown }): Promise<{ id: string; uploadUrl: string } | { error: string }> {
+    if (!(await isSignedIn())) return { error: 'Sign in first.' };
+    try {
+        return await startBuildUpload(input);
+    } catch (error) {
+        console.error('[testing] start build:', error instanceof Error ? error.message : error);
+        return { error: STORAGE_TROUBLE };
+    }
+}
+
+export async function finishBuildAction(id: unknown): Promise<{ id: string } | { error: string }> {
+    if (!(await isSignedIn())) return { error: 'Sign in first.' };
+    try {
+        const result = await finishBuildUpload(id);
+        if ('id' in result) {
+            revalidatePath(PATH);
+            revalidatePath('/testers', 'layout');
+        }
+        return result;
+    } catch (error) {
+        console.error('[testing] finish build:', error instanceof Error ? error.message : error);
+        return { error: 'The file arrived, but saving it failed. Please press the button again.' };
+    }
+}
+
+export async function removeBuildAction(form: FormData): Promise<void> {
+    if (!(await isSignedIn())) return;
+    const id = form.get('id');
+    if (!isId(id)) return;
+    await removeBuild(id).catch((error) => console.error('[testing] remove build:', error instanceof Error ? error.message : error));
+    revalidatePath(PATH);
+    revalidatePath('/testers', 'layout');
 }
 
 export async function addTesterAction(_state: CodeState | undefined, form: FormData): Promise<CodeState> {

@@ -76,6 +76,8 @@ vi.stubGlobal('fetch', async (input: string, init: { method?: string; headers?: 
 });
 
 const { BUCKET, ensureBucket, finishUpload, getSubmission, listSubmissions, recordEvaluation, removeZip, signedDownloadUrl, signedDownloadUrls, startUpload } = await import('../lib/testing');
+const testingModule = await import('../lib/testing');
+const rulesModule = await import('../lib/testRules');
 const { MAX_ZIP_BYTES, MAX_UPLOADS_A_DAY } = await import('../lib/testRules');
 const { latestOutcomes } = await import('../lib/learning');
 
@@ -248,5 +250,94 @@ describe('after evaluating', () => {
 
     it('does not take an evaluation for something that does not exist', async () => {
         expect(await recordEvaluation('00000000-0000-4000-8000-00000000dead', 'passed', '')).toEqual({ error: expect.stringContaining('not known') });
+    });
+});
+
+describe('builds for testers', () => {
+    const { buildBytes, currentBuilds, finishBuildUpload, lastDownloaded, listBuilds, rememberDownload, removeBuild, signedBuildUrl, startBuildUpload, versionRecord } = testingModule;
+    const { versionFromBuildName, buildRefusal } = rulesModule;
+    const VSIX = { version: '0.6.8', channel: 'alpha', note: 'Try the unclear prompt.', fileName: 'freeagentcoder-0.6.8.vsix', bytes: ZIP.length };
+
+    async function upload(over: Record<string, unknown> = {}, contents: typeof ZIP | null = ZIP) {
+        const started = await startBuildUpload({ ...VSIX, ...over });
+        if ('error' in started) throw new Error(started.error);
+        if (contents) arrive(started.uploadUrl, contents);
+        return { ...started, finished: await finishBuildUpload(started.id) };
+    }
+
+    it('reads the version from the file name', () => {
+        expect(versionFromBuildName('freeagentcoder-0.6.8.vsix')).toBe('0.6.8');
+        expect(versionFromBuildName('build.vsix')).toBeUndefined();
+    });
+
+    it('refuses anything but a normal .vsix, and never the build made for one computer', async () => {
+        expect(buildRefusal({ fileName: 'freeagentcoder-0.6.8.vsix', bytes: 10 })).toBeUndefined();
+        expect(buildRefusal({ fileName: 'project.zip', bytes: 10 })).toContain('.vsix');
+        expect(buildRefusal({ fileName: 'freeagentcoder-0.6.8-fyx.vsix', bytes: 10 })).toContain('Fyx test build');
+        expect(buildRefusal({ fileName: 'a.vsix', bytes: MAX_ZIP_BYTES + 1 })).toContain('limit');
+        expect(await startBuildUpload({ ...VSIX, fileName: 'freeagentcoder-0.6.8-fyx.vsix' })).toEqual({ error: expect.stringContaining('Fyx test build') });
+        expect(await startBuildUpload({ ...VSIX, version: 'latest' })).toEqual({ error: expect.stringContaining('version') });
+        expect(await startBuildUpload({ ...VSIX, channel: 'gamma' })).toEqual({ error: expect.stringContaining('Alpha or Beta') });
+    });
+
+    it('offers a build only once it has really arrived and really is a package', async () => {
+        const missing = await upload({}, null);
+        expect(missing.finished).toEqual({ error: expect.stringContaining('did not arrive') });
+        const fake = await upload({}, new Uint8Array([0x3c, 0x68, 0x74, 0x6d]));
+        expect(fake.finished).toEqual({ error: expect.stringContaining('not a real .vsix') });
+        expect(objects.has(`builds/${fake.id}.vsix`)).toBe(false);
+        expect((await listBuilds()).some((b) => b.id === fake.id || b.id === missing.id)).toBe(false);
+        expect(await finishBuildUpload('../pb:keypool')).toEqual({ error: expect.stringContaining('not known') });
+    });
+
+    it('gives testers the newest of each kind, as a link holding no key, under a name of ours', async () => {
+        const old = await upload({ version: '0.6.8' });
+        const beta = await upload({ version: '0.6.7', channel: 'beta' });
+        const newest = await upload({ version: '0.6.9' });
+        const offered = currentBuilds(await listBuilds());
+        expect(offered.map((b) => b.id)).toEqual([newest.id, beta.id]);
+        expect((await listBuilds()).some((b) => b.id === old.id)).toBe(true);
+        const link = await signedBuildUrl(offered[0]!);
+        expect(link).toContain('download=freeagentcoder-0.6.9.vsix');
+        expect(link).not.toContain('service-key');
+    });
+
+    it('keeps every build on the record, whatever comes after', async () => {
+        const first = await upload({ channel: 'beta', version: '0.1.0' });
+        for (const version of ['0.1.1', '0.1.2', '0.1.3', '0.1.4']) await upload({ channel: 'beta', version });
+        expect((await listBuilds()).filter((b) => b.channel === 'beta').map((b) => b.version)).toEqual(expect.arrayContaining(['0.1.0', '0.1.1', '0.1.2', '0.1.3', '0.1.4']));
+        expect(objects.has(`builds/${first.id}.vsix`)).toBe(true);
+    });
+
+    it('frees a file when asked, and keeps its line in the record', async () => {
+        const { id } = await upload({ version: '0.7.0', channel: 'alpha' });
+        expect(currentBuilds(await listBuilds()).some((b) => b.id === id)).toBe(true);
+        await removeBuild(id);
+        expect(objects.has(`builds/${id}.vsix`)).toBe(false);
+        const kept = (await listBuilds()).find((b) => b.id === id)!;
+        expect(kept.removedAt).toBeGreaterThan(0);
+        expect(currentBuilds(await listBuilds()).some((b) => b.id === id)).toBe(false);
+    });
+
+    it('lists every version: published, given to testers, or both, newest first', () => {
+        const build = (version: string, channel: 'alpha' | 'beta') => ({ id: version, version, channel, note: '', path: '', bytes: 1, at: 1 });
+        const lines = versionRecord([build('0.6.8', 'alpha'), build('0.6.7', 'beta'), build('0.6.8', 'beta')], [{ version: '0.6.7', at: '2026-10-29' }, { version: '0.10.0', at: '2026-12-01' }, { version: '0.1.0', at: '2026-09-15' }]);
+        expect(lines.map((l) => l.version)).toEqual(['0.10.0', '0.6.8', '0.6.7', '0.1.0']);
+        expect(lines[1]!.publishedAt).toBeUndefined();
+        expect(lines[1]!.builds).toHaveLength(2);
+        expect(lines[2]!.publishedAt).toBe('2026-10-29');
+        expect(lines[2]!.builds).toHaveLength(1);
+    });
+
+    it('remembers what a tester last downloaded, for each tester apart', async () => {
+        expect(await lastDownloaded('tester-new')).toBeUndefined();
+        await rememberDownload('tester-new', '0.6.8');
+        expect(await lastDownloaded('tester-new')).toBe('0.6.8');
+        expect(await lastDownloaded('tester-other')).toBeUndefined();
+    });
+
+    it('counts build files toward what storage holds', () => {
+        const build = { id: 'x', version: '0.6.8', channel: 'alpha' as const, note: '', path: '', bytes: 100, at: 1 };
+        expect(buildBytes([build, { ...build, bytes: 50 }, { ...build, removedAt: 2 }])).toBe(150);
     });
 });

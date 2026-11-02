@@ -30,6 +30,25 @@ interface QueryResponse {
     }[];
 }
 
+/** Every version ever published, newest first, with its date. From Microsoft, so a new release shows up by itself. */
+export async function publishedVersions(): Promise<{ version: string; at: string }[]> {
+    try {
+        const response = await fetch(ENDPOINT, {
+            method: 'POST',
+            headers: { accept: 'application/json;api-version=7.2-preview.1', 'content-type': 'application/json' },
+            body: JSON.stringify({ filters: [{ criteria: [{ filterType: 7, value: EXTENSION_ID }], pageSize: 1 }], flags: 1 }),
+            next: { revalidate: 3_600 },
+        });
+        if (!response.ok) {
+            return [];
+        }
+        const data = (await response.json()) as QueryResponse;
+        return (data.results?.[0]?.extensions?.[0]?.versions ?? []).flatMap((entry) => (entry.version ? [{ version: entry.version, at: (entry.lastUpdated ?? '').slice(0, 10) }] : []));
+    } catch {
+        return [];
+    }
+}
+
 export async function marketplaceStats(): Promise<MarketplaceStats | undefined> {
     try {
         const response = await fetch(ENDPOINT, {

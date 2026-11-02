@@ -65,6 +65,26 @@ export function uploadRefusal(input: { fileName: string; bytes: number; usedToda
 }
 
 /** Where a zip is stored. Every part is checked before it gets here: never anything a person typed freely. */
+/** A build for testers: the extension's .vsix, which is a zip, in the same private bucket as their results. */
+export const BUILD_CHANNELS = ['alpha', 'beta'] as const;
+export type BuildChannel = (typeof BUILD_CHANNELS)[number];
+export const CHANNEL_NAME: Record<BuildChannel, string> = { alpha: 'Alpha', beta: 'Beta' };
+export const isBuildChannel = (value: unknown): value is BuildChannel => BUILD_CHANNELS.includes(value as BuildChannel);
+export const MAX_BUILD_NOTE = 500;
+export const buildPath = (id: string) => `builds/${id}.vsix`;
+/** "freeagentcoder-0.6.8.vsix" says its own version. */
+export const versionFromBuildName = (name: string) => /(\d+\.\d+\.\d+)/.exec(name)?.[1];
+
+/** Why this file cannot be a build for testers, or undefined. Checked in the browser and again on the server. */
+export function buildRefusal(input: { fileName: string; bytes: number }): string | undefined {
+    if (!/\.vsix$/i.test(input.fileName.trim())) return 'Choose the extension\'s .vsix file.';
+    // Built for one computer: it names an installer on that computer's disk, so it must never reach anyone else.
+    if (/-fyx\b/i.test(input.fileName)) return 'That is the Fyx test build. Upload the normal one, like freeagentcoder-0.6.8.vsix.';
+    if (!Number.isFinite(input.bytes) || input.bytes <= 0) return 'That file is empty.';
+    if (input.bytes > MAX_ZIP_BYTES) return `That file is over ${MAX_ZIP_LABEL}, the limit of our free Supabase plan.`;
+    return undefined;
+}
+
 export const objectPath = (version: string, taskId: string, id: string) => `${version}/${taskId}/${id}.zip`;
 
 /**
