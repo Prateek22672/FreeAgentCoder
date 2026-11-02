@@ -7,6 +7,7 @@ import { forecast, PROVIDER_NAMES, usable } from '@/lib/insights';
 import { readKeyLinks } from '@/lib/keylinks';
 import { kvConfigured } from '@/lib/kv';
 import { REGULAR_DAYS } from '@/lib/score';
+import { listSubmissions, waitingSummary } from '@/lib/testing';
 import { BarList, Card, colorFor, Donut, Funnel, Kpi, Lines, Meter, StackedBars } from './charts';
 import { adminData } from './data';
 import { InsightList } from './insight-list';
@@ -37,7 +38,12 @@ export default async function AdminPage() {
     }
 
     const [{ market, stats, score, trialDays, trialSettings, pool, models, actions }, keyLinks] = await Promise.all([adminData(), readKeyLinks()]);
-    const [marketChange, trialWeek] = await Promise.all([market ? marketTrend(market.installs) : null, extTrialPeople(7)]);
+    const [marketChange, trialWeek, testing] = await Promise.all([
+        market ? marketTrend(market.installs) : null,
+        extTrialPeople(7),
+        // A testing problem must never take the Overview down.
+        listSubmissions().then(waitingSummary).catch(() => null),
+    ]);
     const oldestFirst = [...trialDays].reverse();
     const days = oldestFirst.map((d) => d.day);
     const today = trialDays[0];
@@ -228,6 +234,14 @@ export default async function AdminPage() {
                 </Card>
                 <Card title="Versions and platforms" subtitle="Installs seen this week that share counts.">
                     <BarList rows={[...stats.versions.slice(0, 5).map((r) => ({ label: `v${r.version}`, value: r.installs })), ...stats.platforms.map((r) => ({ label: r.platform, value: r.installs, color: 'var(--faint)' }))]} empty="No reports yet." />
+                    <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
+                        <a href="/admin/versions" className="text-accent hover:underline">
+                            Charts per version →
+                        </a>
+                        <a href="/admin/testing" className="text-accent hover:underline">
+                            {testing?.count ? `${n(testing.count)} test ${testing.count === 1 ? 'run' : 'runs'} waiting →` : 'Testing →'}
+                        </a>
+                    </p>
                 </Card>
             </section>
 

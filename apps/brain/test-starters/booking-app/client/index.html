@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Room bookings</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Room bookings</h1>
+      <form id="form">
+        <label>Guest <input id="guest" required /></label>
+        <label>Check in <input id="date" type="date" required /></label>
+        <label>Nights <input id="nights" type="number" min="1" value="1" required /></label>
+        <button type="submit">Book</button>
+      </form>
+      <p id="message" role="status"></p>
+      <table>
+        <thead>
+          <tr><th>Guest</th><th>Check in</th><th>Check out</th><th>Total</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </main>
+    <script src="app.js"></script>
+  </body>
+</html>

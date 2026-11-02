@@ -1,0 +1,48 @@
+body {
+  background: #ffff99;
+  font-family: 'Times New Roman', serif;
+  color: #000080;
+}
+
+.app {
+  width: 700px;
+  margin: 10px;
+  border: 3px solid red;
+  padding: 5px;
+}
+
+h1 {
+  color: red;
+  text-decoration: underline;
+}
+
+input {
+  border: 1px solid black;
+}
+
+button {
+  background: lime;
+  border: 2px solid black;
+}
+
+.filters button.on {
+  background: red;
+  color: white;
+}
+
+ul {
+  padding: 0;
+}
+
+li {
+  border-bottom: 1px dashed black;
+}
+
+li.done {
+  text-decoration: line-through;
+  color: gray;
+}
+
+.count {
+  font-size: 11px;
+}

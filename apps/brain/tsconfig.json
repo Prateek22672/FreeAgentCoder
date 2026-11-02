@@ -40,6 +40,8 @@
     ".next-test2/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "test-starters",
+    "public/testing"
   ]
 }

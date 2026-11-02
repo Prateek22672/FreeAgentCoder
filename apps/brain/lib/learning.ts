@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { supabaseAvailable, supabaseRest } from './kv';
+import type { OutcomeRow } from './versionCharts';
 
 /**
  * Fleet learning: what installs that chose "OK, start using the agent" share,
@@ -314,6 +315,26 @@ export async function kindStats(days = 14): Promise<KindStats[]> {
         `fac_task_outcomes?select=kind,provider,model,completed,corrected,paused,steps,tokens,duration_ms&created_at=gte.${encodeURIComponent(since)}&order=created_at.desc&limit=5000`,
     );
     return aggregateKinds(rows);
+}
+
+/**
+ * The latest task outcomes, newest first, for the charts per version. Fetched a
+ * page at a time because Supabase returns 1,000 rows at most per request however
+ * big the limit asked for. Paged by id, so a task arriving mid-read cannot shift
+ * a page and count a row twice.
+ */
+export async function latestOutcomes(limit = 20_000): Promise<{ rows: (OutcomeRow & { id: number; created_at: string })[]; capped: boolean }> {
+    const rows: (OutcomeRow & { id: number; created_at: string })[] = [];
+    const PAGE = 1000;
+    while (rows.length < limit) {
+        const before = rows.at(-1)?.id;
+        const page = await select<(typeof rows)[number]>(
+            `fac_task_outcomes?select=id,created_at,extension,corrected,worked,steps,tokens,duration_ms,paused&order=id.desc&limit=${Math.min(PAGE, limit - rows.length)}${before === undefined ? '' : `&id=lt.${before}`}`,
+        );
+        if (!page.length) return { rows, capped: false };
+        rows.push(...page);
+    }
+    return { rows, capped: true };
 }
 
 export const listLessons = () => select<LessonRow>('fac_lessons?select=*&order=installs.desc,occurrences.desc&limit=300');

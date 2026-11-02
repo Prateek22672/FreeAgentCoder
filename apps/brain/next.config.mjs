@@ -5,11 +5,14 @@ const nextConfig = {
   // Workspace packages ship TypeScript source; Next compiles them like app code.
   transpilePackages: ['@agentic/core', '@agentic/project-brain'],
   poweredByHeader: false,
-  // Test-lab tasks can carry starter files; allow a little more than the 1 MB default.
+  // A little more than the 1 MB default for admin forms. Testers' zips never come through here: they go straight to storage.
   experimental: { serverActions: { bodySizeLimit: '2mb' } },
-  // The Playground became Fyxable; old links keep working, with their query.
+  // The Playground became Fyxable, and the test lab became Testing; old links keep working, with their query.
   async redirects() {
-    return [{ source: '/playground', destination: '/fyxable', permanent: true }];
+    return [
+      { source: '/playground', destination: '/fyxable', permanent: true },
+      { source: '/admin/lab', destination: '/admin/testing', permanent: false },
+    ];
   },
   async headers() {
     return [
