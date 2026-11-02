@@ -17,6 +17,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 module.exports = async function uiTest(m) {
     const problems = new Map();
     const opened = [];
+    const openedWhole = [];
     const counts = { pressed: 0, views: 0, covered: [] };
     const problem = (where, what) => {
         const key = `${what} (${where})`;
@@ -25,6 +26,7 @@ module.exports = async function uiTest(m) {
 
     shell.openExternal = async (url) => {
         opened.push(String(url).split('?')[0]);
+        openedWhole.push(String(url));
     };
     global.fetch = async () => {
         throw new Error('no network in the test');
@@ -92,6 +94,14 @@ module.exports = async function uiTest(m) {
     /** The checks after every press. */
     const check = async (where, wc, { keyboard = false, before } = {}) => {
         const started = Date.now();
+        for (const [name, w] of [['widget', m.widget], ['card', m.win], ['button', m.floater]]) {
+            if (w && !desk.pressable(w)) {
+                await wait(300);
+                if (!desk.pressable(w)) {
+                    problem(where, `the ${name} cannot take the mouse: it looks fine and no press reaches it`);
+                }
+            }
+        }
         await new Promise((r) => setImmediate(r));
         if (Date.now() - started > 600) {
             problem(where, 'the app froze for a moment');
@@ -196,12 +206,15 @@ module.exports = async function uiTest(m) {
         if (!dots) {
             return;
         }
-        const before = await js(wc, "!!document.querySelector('.wmenu')").catch(() => false);
+        const before = m.winMode === 'wmenu';
         await press(wc, dots.x, dots.y);
-        await wait(140);
-        const after = await js(wc, "!!document.querySelector('.wmenu')").catch(() => before);
-        if (after === before) {
+        await wait(220);
+        if ((m.winMode === 'wmenu') === before) {
             problem(where, 'the other buttons stopped working');
+        }
+        if (m.winMode === 'wmenu') {
+            m.hide();
+            await wait(120);
         }
     };
 
@@ -231,6 +244,13 @@ module.exports = async function uiTest(m) {
             let wc = await resetWidget(view);
             await wait(250);
             await drewSomething(view.name);
+            // What the main tile has to say fits in it, at every size and in every state.
+            if (!view.mini) {
+                const tile = await js(wc, "(() => { const t = document.querySelector('.bt.hero'); return t ? { need: t.scrollHeight, has: t.clientHeight, what: [...t.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().bottom > t.getBoundingClientRect().bottom + 1).map((b) => b.textContent.trim()) } : null; })()");
+                if (tile && (tile.need > tile.has + 1 || tile.what.length)) {
+                    problem(view.name, `the main tile is cut off: needs ${tile.need}, has ${tile.has}${tile.what.length ? `, and hides ${tile.what.join(', ')}` : ''}`);
+                }
+            }
             const list = await buttonsIn(wc);
             for (const b of list) {
                 if (!b.seen) {
@@ -258,28 +278,87 @@ module.exports = async function uiTest(m) {
 
     const testMenu = async () => {
         counts.views++;
-        const view = VIEWS[2];
+        // The widget's smallest size: the menu is the same size whatever the widget's is, and all of it is there.
+        const view = VIEWS.find((v) => v.size === 's') || VIEWS[2];
         let wc = await resetWidget(view);
         const open = async () => {
             wc = await resetWidget(view);
-            await js(wc, 'state.wmenu = true; render(); true');
-            await wait(120);
+            await wait(150);
+            if (m.winMode !== 'wmenu') {
+                await m.toggleWidgetMenu();
+            }
+            await wait(280);
+            return m.win.webContents;
         };
-        await open();
-        const list = await buttonsIn(wc, '.wmenu');
+        const page = await open();
+        watch(page, 'the widget menu');
+        const list = await buttonsIn(page, '.wmenu');
+        const whole = await js(page, "(() => { const c = document.getElementById('content'); return { full: c.scrollHeight, shown: c.clientHeight, width: innerWidth }; })()");
+        if (!list.length) {
+            problem('the widget menu', 'nothing to press in it');
+        }
+        if (whole.full > whole.shown + 1) {
+            problem('the widget menu', `cut off: ${whole.full} tall in ${whole.shown}`);
+        }
         for (const b of list) {
-            await open();
-            const now = (await buttonsIn(wc, '.wmenu'))[b.i];
+            if (!b.reached) {
+                problem('the widget menu', `cannot be pressed: ${b.act} ${b.v || b.text}`);
+            }
+        }
+        for (const b of list) {
+            const inMenu = await open();
+            const now = (await buttonsIn(inMenu, '.wmenu'))[b.i];
             if (!now?.seen) {
                 continue;
             }
             const where = `menu: ${b.act} ${b.v || b.text}`;
             const before = desk.foreground()?.hwnd;
-            await press(wc, now.x, now.y);
-            await wait(320);
+            await press(inMenu, now.x, now.y);
+            await wait(900);
             await check(where, wc, { before });
-            await othersStillWork(where, wc, view);
+            if (m.winMode !== 'wmenu') {
+                await othersStillWork(where, wc, view);
+            }
             await appInFront();
+        }
+        if (m.winMode === 'wmenu') {
+            m.hide();
+        }
+        await testResize();
+    };
+
+    /** Every change of size takes its time and passes through sizes in between, and ends exactly right. */
+    const testResize = async () => {
+        const view = VIEWS.find((v) => v.size === 'm') || VIEWS[0];
+        const wc = await resetWidget(view);
+        for (const [action, value, name] of [['size', 'l', 'to large'], ['size', 's', 'to small'], ['min', '', 'minimised'], ['restore', '', 'back'], ['size', 'm', 'to medium']]) {
+            const start = m.widget.getBounds();
+            const seen = new Set();
+            let hidden = false;
+            const began = Date.now();
+            await m.widgetAction(action, value);
+            while (Date.now() - began < 1050) {
+                const b = m.widget.getBounds();
+                seen.add(`${b.width}x${b.height}`);
+                hidden = hidden || (await js(wc, "document.body.classList.contains('morphing')").catch(() => false));
+                await wait(25);
+            }
+            const end = m.widget.getBounds();
+            const want = m.widgetBounds();
+            // A pixel either way is the screen's own rounding at 150%.
+            if (Math.abs(end.width - want.width) > 1 || Math.abs(end.height - want.height) > 1 || Math.abs(end.x - want.x) > 1 || Math.abs(end.y - want.y) > 1) {
+                problem(`size ${name}`, `ended at ${JSON.stringify(end)}, not ${JSON.stringify(want)}`);
+            }
+            if (start.width !== end.width && seen.size < 5) {
+                problem(`size ${name}`, `jumped: only ${seen.size} sizes on the way`);
+            }
+            if (!hidden) {
+                problem(`size ${name}`, 'nothing faded on the way');
+            }
+            if (await js(wc, "document.body.classList.contains('morphing')")) {
+                problem(`size ${name}`, 'it stayed faded');
+            }
+            await check(`size ${name}`, wc);
         }
     };
 
@@ -434,6 +513,132 @@ module.exports = async function uiTest(m) {
         await wait(120);
     };
 
+    /** Mail from start to end against a server that answers like Gmail: connecting, the list, a mail, writing, and every button. */
+    const testMail = async () => {
+        const { fakeImap } = require('./fake-imap');
+        const server = await fakeImap({ user: 'maya@example.com', password: 'abcdefghijklmnop' });
+        process.env.FYX_TEST_IMAP = String(server.port);
+        const where = 'mail';
+        const pressAct = async (wc, act, v) => {
+            const b = (await buttonsIn(wc, '.mail')).find((x) => x.act === act && (v === undefined || x.v === String(v)));
+            if (!b?.seen) {
+                problem(where, `no button for ${act}`);
+                return false;
+            }
+            if (!b.reached) {
+                problem(where, `cannot be pressed: ${act}`);
+            }
+            await press(wc, b.x, b.y);
+            return true;
+        };
+        const everyButton = async (wc, reopen) => {
+            const list = await buttonsIn(wc, '.mail');
+            for (const b of list) {
+                await reopen();
+                const now = (await buttonsIn(wc, '.mail'))[b.i];
+                if (!now?.seen || now.disabled || ['mailconnect', 'mailoff'].includes(now.act)) {
+                    continue;
+                }
+                await press(wc, now.x, now.y);
+                await wait(320);
+                await js(wc, '1 + 1').catch(() => problem(`mail: ${b.act}`, 'page stopped answering'));
+            }
+        };
+        try {
+            counts.views++;
+            m.saveSettings({ mail: null });
+            await m.show('mail', false, false, { mail: { view: 'list' } });
+            const wc = m.win.webContents;
+            watch(wc, 'mail card');
+            await wait(500);
+            if (!(await js(wc, "!!document.getElementById('m-pass')"))) {
+                problem(where, 'with nothing connected it does not ask to connect');
+            }
+            await js(wc, "document.getElementById('m-user').value = 'maya@example.com'; document.getElementById('m-pass').value = 'wrong-password-here'; true");
+            await pressAct(wc, 'mailconnect');
+            await wait(700);
+            if (!/App Password/.test(await js(wc, "document.querySelector('.said.warn')?.textContent || ''"))) {
+                problem(where, 'a wrong password did not say what to do');
+            }
+            if (m.settings().mail) {
+                problem(where, 'a wrong password was kept');
+            }
+            await everyButton(wc, async () => {
+                await m.show('mail', false, false, { mail: { view: 'connect' } });
+                await wait(160);
+            });
+            await m.show('mail', false, false, { mail: { view: 'connect' } });
+            await wait(200);
+            await js(wc, "document.getElementById('m-user').value = 'maya@example.com'; document.getElementById('m-pass').value = 'abcd efgh ijkl mnop'; true");
+            await pressAct(wc, 'mailconnect');
+            await wait(1000);
+            const kept = JSON.stringify(m.settings().mail || {});
+            if (!m.settings().mail?.secret || kept.includes('abcdefghijklmnop')) {
+                problem(where, 'the App Password was not kept encrypted');
+            }
+            const rows = await js(wc, "[...document.querySelectorAll('.mrowmail')].map((r) => r.textContent.trim())");
+            if (rows.length !== 3 || !/Maya Rao/.test(rows[0]) || !/Lunch on Friday/.test(rows[0])) {
+                problem(where, `the list is wrong: ${JSON.stringify(rows).slice(0, 200)}`);
+            }
+            if (!(await js(wc, "document.querySelector('.mrowmail').classList.contains('unread')"))) {
+                problem(where, 'an unread mail is not marked');
+            }
+            await pressAct(wc, 'mailopen', 12);
+            await wait(700);
+            const body = await js(wc, "document.querySelector('.mbody')?.textContent || ''");
+            if (!/Hello there & welcome/.test(body) || /alert|<p>/.test(body)) {
+                problem(where, `the mail reads wrong: ${body.slice(0, 120)}`);
+            }
+            if (await js(wc, "!!document.querySelector('.mbody script, .mbody img, .mbody a, .mbody b')")) {
+                problem(where, 'a mail put something of its own on the page');
+            }
+            await pressAct(wc, 'mailgmail');
+            await wait(120);
+            await pressAct(wc, 'mailreply');
+            await wait(200);
+            if ((await js(wc, "document.getElementById('m-subject').value")) !== 'Re: Invoice') {
+                problem(where, 'a reply has the wrong subject');
+            }
+            await js(wc, "document.getElementById('m-body').value = 'Thanks & see you'; true");
+            const before = openedWhole.length;
+            await pressAct(wc, 'mailsend');
+            await wait(250);
+            const link = openedWhole.slice(before).find((x) => x.includes('mail.google.com'));
+            if (!link || new URL(link).searchParams.get('to') !== 'joaquin@example.com' || new URL(link).searchParams.get('body') !== 'Thanks & see you') {
+                problem(where, `the email did not open filled in: ${link}`);
+            }
+            for (const kind of ['mail', 'whatsapp']) {
+                await everyButton(wc, async () => {
+                    await m.show('mail', false, false, { mail: { view: 'draft', user: 'maya@example.com', draft: { kind, to: '', subject: '', body: 'Hello' } } });
+                    await wait(160);
+                });
+            }
+            await everyButton(wc, async () => {
+                await m.show('mail', false, false, { mail: { view: 'list' } });
+                await wait(500);
+            });
+            const sent = server.commands.filter((c) => !/^(LOGIN|EXAMINE "INBOX"|LOGOUT|(UID )?FETCH .*BODY\.PEEK\[\])/.test(c));
+            if (sent.length) {
+                problem(where, `sent something other than reading: ${sent[0]}`);
+            }
+            await wait(700);
+            const logged = fs.readFileSync(path.join(process.env.FYX_TEST_HOME, 'fyx-log.txt'), 'utf8');
+            if (/abcdefghijklmnop|abcd efgh|Lunch on Friday|Hello there/.test(logged)) {
+                problem(where, 'a password or a mail reached the log');
+            }
+            // Settings says who is connected, and never holds what is secret.
+            const seen = JSON.stringify(await wc.executeJavaScript('window.fyx.settings()'));
+            if (!seen.includes('maya@example.com') || seen.includes(m.settings().mail.secret)) {
+                problem(where, 'settings show the wrong thing about the account');
+            }
+        } finally {
+            m.hide();
+            m.saveSettings({ mail: null });
+            delete process.env.FYX_TEST_IMAP;
+            await server.close().catch(() => {});
+        }
+    };
+
     const testFloat = async () => {
         counts.views++;
         m.saveSettings({ float: true, floatHiddenUntil: 0 });
@@ -513,14 +718,18 @@ module.exports = async function uiTest(m) {
         })()`);
         counts.colours = bad.tried;
         bad.out.slice(0, 12).forEach((b) => problem('colours', b));
-        await js(wc, "applyTheme(state.data.widgetTheme); state.wmenu = true; render(); true");
-        await wait(150);
+        await js(wc, 'applyTheme(state.data.widgetTheme); render(); true');
+        if (m.winMode !== 'wmenu') {
+            await m.toggleWidgetMenu();
+        }
+        await wait(300);
+        const menuPage = m.win.webContents;
         // Every swatch and dot does what it says, and comes back on the page after a press.
-        const dots = (await buttonsIn(wc, '.accents')).filter((b) => b.seen);
+        const dots = (await buttonsIn(menuPage, '.accents')).filter((b) => b.seen);
         const before = await js(wc, "getComputedStyle(document.documentElement).getPropertyValue('--h').trim()");
         const pink = dots.find((b) => b.v === '#ec4899');
-        await press(wc, pink.x, pink.y);
-        await wait(350);
+        await press(menuPage, pink.x, pink.y);
+        await wait(700);
         const after = await js(wc, "getComputedStyle(document.documentElement).getPropertyValue('--h').trim()");
         const fonts = await js(wc, "document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family))");
         if (!fonts.some((f) => /Outfit/.test(f))) {
@@ -532,13 +741,14 @@ module.exports = async function uiTest(m) {
         if (m.settings().accent !== '#ec4899') {
             problem('colours', 'the colour was not kept');
         }
-        if (!(await js(wc, "!!document.querySelector('.wmenu')"))) {
+        if (m.winMode !== 'wmenu') {
             problem('colours', 'choosing a colour closed the menu, so another cannot be tried');
-            await js(wc, 'state.wmenu = true; render(); true');
-            await wait(120);
+            await m.toggleWidgetMenu();
+            await wait(300);
         }
-        await js(wc, "(() => { const i = document.getElementById('t-accent'); i.value = '#12ab34'; i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
+        await js(menuPage, "(() => { const i = document.getElementById('t-accent'); i.value = '#12ab34'; i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
         await wait(350);
+        m.hide();
         if (m.settings().accent !== '#12ab34') {
             problem('colours', 'a colour of the person\'s own was not kept');
         }
@@ -644,6 +854,9 @@ module.exports = async function uiTest(m) {
         };
         const report = {};
         const view = VIEWS[1];
+        // Clear of a Fyx the person may have running, whose widget would otherwise answer for this one.
+        const area = screen.getPrimaryDisplay().workArea;
+        m.saveSettings({ widgetPos: { x: area.x + area.width - 480, y: area.y + 150 } });
         const wc = await resetWidget(view);
         await js(wc, "window.__keys = []; addEventListener('keydown', (e) => window.__keys.push(e.keyCode)); true");
         const theirs = showing();
@@ -691,10 +904,43 @@ module.exports = async function uiTest(m) {
                 u.key(0x7c, 0, 2, 0);
                 await wait(250);
                 report.keyReached = await js(wc, 'window.__keys.length > 0');
-                report.menuOpen = [await realClick('[data-act="wmenu"]'), await js(wc, "!!document.querySelector('.wmenu')")];
-                report.menuClosed = [await realClick('[data-act="wmenu"]'), await js(wc, "!!document.querySelector('.wmenu')")];
-                const before = opened.length;
-                report.vscode = [await realClick('[data-act="vscode"]'), opened.length > before];
+                report.menuOpen = [await realClick('[data-act="wmenu"]'), (await wait(280), m.winMode === 'wmenu')];
+                report.menuClosed = [await realClick('[data-act="wmenu"]'), (await wait(280), m.winMode === 'wmenu')];
+                // Inside the menu, a real press works and leaves it open; a press anywhere else closes it. The keyboard stays put.
+                await wait(700);
+                await realClick('[data-act="wmenu"]');
+                await wait(450);
+                const inMenu = await js(m.win.webContents, "(() => { const b = document.querySelector('[data-act=\"wsize\"][data-v=\"l\"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()").catch(() => null);
+                if (inMenu) {
+                    const mb = m.win.getBounds();
+                    const dip = screen.dipToScreenPoint({ x: mb.x + inMenu.x, y: mb.y + inMenu.y });
+                    const point = { x: Math.round(dip.x), y: Math.round(dip.y) };
+                    if (u.root(u.at(point), 2) === desk.handleOf(m.win)) {
+                        u.setPos(point.x, point.y);
+                        await wait(160);
+                        u.mouse(0x2, 0, 0, 0, 0);
+                        await wait(90);
+                        u.mouse(0x4, 0, 0, 0, 0);
+                        await wait(1200);
+                        report.menuPress = { size: m.settings().widgetSize, stillOpen: m.winMode === 'wmenu', appStayedBack: !theirs.includes(u.root(u.front(), 2)), widget: m.widget.getBounds() };
+                    } else {
+                        report.menuPress = 'something else is there';
+                    }
+                }
+                report.menuOutside = [await realClick('.bhello'), (await wait(280), m.winMode === 'wmenu')];
+                for (const [name, ok] of [['a press in the menu did nothing', report.menuPress?.size === 'l'], ['a press in the menu closed it', report.menuPress?.stillOpen], ['an app came forward from behind the menu', report.menuPress?.appStayedBack], ['a press elsewhere did not close the menu', report.menuOutside[1] === false]]) {
+                    if (!ok) {
+                        problem('the widget menu, real pointer', name);
+                    }
+                }
+                if (m.winMode === 'wmenu') {
+                    m.hide();
+                }
+                m.saveSettings({ widgetSize: view.size || 'm' });
+                m.placeWidget();
+                await wait(300);
+                const before = m.started.length;
+                report.vscode = [await realClick('[data-act="vscode"]'), m.started.length > before];
                 report.focus = [await realClick('[data-act="focus"]'), await js(wc, '!!state.focus')];
                 report.stillAlive = await js(wc, '1 + 1').catch(() => 'no answer');
                 for (const [name, ok] of [['the key did not reach the box', report.keyReached], ['the menu did not open after New task', report.menuOpen[1]], ['the menu did not close', !report.menuClosed[1]], ['VS Code did not open after New task', report.vscode[1]], ['Focus did not start after New task', report.focus[1]]]) {
@@ -823,10 +1069,10 @@ module.exports = async function uiTest(m) {
             report.afterAgain = { focus: whereFocus(), box: await js(wc, 'document.activeElement && document.activeElement.id').catch(() => 'no answer') };
             report.keyAfterSecond = await tapKey();
             report.afterNewTask = { focus: whereFocus(), box: await js(wc, 'document.activeElement && document.activeElement.id').catch(() => 'no answer'), chip: await js(wc, "!!document.querySelector('.bto')").catch(() => 'no answer') };
-            report.menuOpen = [await realClick('[data-act="wmenu"]'), await js(wc, "!!document.querySelector('.wmenu')").catch(() => 'no answer')];
-            report.menuClosed = [await realClick('[data-act="wmenu"]'), await js(wc, "!!document.querySelector('.wmenu')").catch(() => 'no answer')];
-            const before = opened.length;
-            report.vscode = [await realClick('[data-act="vscode"]'), opened.length > before];
+            report.menuOpen = [await realClick('[data-act="wmenu"]'), (await wait(280), m.winMode === 'wmenu')];
+            report.menuClosed = [await realClick('[data-act="wmenu"]'), (await wait(280), m.winMode === 'wmenu')];
+            const before = m.started.length;
+            report.vscode = [await realClick('[data-act="vscode"]'), m.started.length > before];
             await wait(200);
             report.afterVsCode = whereFocus();
             report.focusTimer = [await realClick('[data-act="focus"]'), await js(wc, '!!state.focus').catch(() => 'no answer')];
@@ -962,8 +1208,37 @@ module.exports = async function uiTest(m) {
             report.newTask = await clickWidget('[data-act="newtask"]');
             report.afterNewTask = { focus: whereFocus(), box: await js(wc, 'document.activeElement && document.activeElement.id').catch(() => 'no answer') };
             report.typing = await tapKey();
-            report.menuOpen = [await clickWidget('[data-act="wmenu"]'), await js(wc, "!!document.querySelector('.wmenu')").catch(() => 'no answer')];
-            report.menuClosed = [await clickWidget('[data-act="wmenu"]'), await js(wc, "!!document.querySelector('.wmenu')").catch(() => 'no answer')];
+            report.menuOpen = [await clickWidget('[data-act="wmenu"]'), (await wait(280), m.winMode === 'wmenu')];
+            report.menuClosed = [await clickWidget('[data-act="wmenu"]'), (await wait(280), m.winMode === 'wmenu')];
+            report.programAgain = await clickProgram();
+            await wait(250);
+            report.menuAgain = [await clickWidget('[data-act="wmenu"]'), (await wait(400), m.winMode === 'wmenu')];
+            report.keyboardWithMenuOpen = whereFocus();
+            const pressInMenu = async (selector) => {
+                const r = await js(m.win.webContents, `(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`).catch(() => null);
+                if (!r) {
+                    return 'not on screen';
+                }
+                const b = m.win.getBounds();
+                const dip = screen.dipToScreenPoint({ x: b.x + r.x, y: b.y + r.y });
+                const point = { x: Math.round(dip.x), y: Math.round(dip.y) };
+                if (u.root(u.at(point), 2) !== desk.handleOf(m.win)) {
+                    return 'something else is there';
+                }
+                await hold(point);
+                return 'pressed';
+            };
+            report.inMenu = await pressInMenu('[data-act="wlook"][data-v="classic"]');
+            await wait(300);
+            report.menuStillOpen = m.winMode === 'wmenu';
+            report.menuX = await pressInMenu('[data-act="close"]');
+            await wait(400);
+            report.afterMenu = { open: m.winMode === 'wmenu', focus: whereFocus(), card: u.front() === desk.handleOf(m.win) };
+            for (const [name, ok] of [['a press in the menu did not reach it', report.inMenu === 'pressed'], ['a press in the menu closed it', report.menuStillOpen], ['its close button did not close it', report.afterMenu.open === false], ['the keyboard did not go back to where it was', report.afterMenu.focus === report.keyboardWithMenuOpen]]) {
+                if (!ok) {
+                    problem('the widget menu, real pointer', name);
+                }
+            }
             report.focusTimer = [await clickWidget('[data-act="focus"]'), await js(wc, '!!state.focus').catch(() => 'no answer')];
             m.pauseDesk(false);
             report.backClick = await clickProgram();
@@ -983,10 +1258,384 @@ module.exports = async function uiTest(m) {
         }
     };
 
+    /**
+     * The floating button as a hand uses it: pressed and released over and over, with another program in front, as round and
+     * as a bar. A window of its own lies under it, and nothing is pressed unless Windows says one of the two is really there.
+     */
+    const testRealFloat = async () => {
+        const { spawn } = require('node:child_process');
+        const koffi = require('koffi');
+        const lib = koffi.load('user32.dll');
+        koffi.struct('RF_POINT', { x: 'long', y: 'long' });
+        koffi.struct('RF_RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
+        const u = {
+            at: lib.func('intptr_t __stdcall WindowFromPoint(RF_POINT p)'),
+            root: lib.func('intptr_t __stdcall GetAncestor(intptr_t hwnd, uint32_t flags)'),
+            getPos: lib.func('bool __stdcall GetCursorPos(_Out_ RF_POINT *p)'),
+            setPos: lib.func('bool __stdcall SetCursorPos(int x, int y)'),
+            mouse: lib.func('void __stdcall mouse_event(uint32_t flags, uint32_t dx, uint32_t dy, uint32_t data, uintptr_t extra)'),
+            front: lib.func('intptr_t __stdcall GetForegroundWindow()'),
+            find: lib.func('intptr_t __stdcall FindWindowW(str16 cls, str16 title)'),
+            rect: lib.func('bool __stdcall GetWindowRect(intptr_t hwnd, _Out_ RF_RECT *r)'),
+        };
+        const title = 'Fyx UI test program';
+        const form = `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = '${title}'; $f.StartPosition = 'Manual'; $f.Left = 200; $f.Top = 120; $f.Width = 500; $f.Height = 300; [Windows.Forms.Application]::Run($f)`;
+        const program = spawn('powershell.exe', ['-NoProfile', '-Command', form], { stdio: 'ignore' });
+        let other = 0;
+        for (let i = 0; i < 40 && !other; i++) {
+            await wait(250);
+            other = u.find(null, title);
+        }
+        appWin?.destroy();
+        appWin = null;
+        const was = {};
+        u.getPos(was);
+        const log = [];
+        const hold = async (point) => {
+            // Moved there in steps and held for as long as a hand holds it.
+            for (let i = 4; i >= 0; i--) {
+                u.setPos(point.x - i * 4, point.y);
+                await wait(40);
+            }
+            // Long enough for the tooltip to come up first, as it does for someone looking at the button.
+            await wait(1600);
+            u.mouse(0x2, 0, 0, 0, 0);
+            await wait(110);
+            u.mouse(0x4, 0, 0, 0, 0);
+            await wait(500);
+        };
+        const r = {};
+        u.rect(other, r);
+        const onProgram = { x: r.left + 200, y: r.top + 200 };
+        const clickProgram = async () => {
+            if (u.root(u.at(onProgram), 2) !== other) {
+                return false;
+            }
+            await hold(onProgram);
+            return true;
+        };
+        let blocker;
+        const place = async (style) => {
+            blocker?.destroy();
+            m.saveSettings({ float: true, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.72 } });
+            m.floatSet({ floatStyle: style, float: true });
+            if (!m.floater || m.floater.isDestroyed()) {
+                m.createFloat();
+            }
+            await wait(900);
+            const home = m.floatHome();
+            m.floater.setBounds(home);
+            m.floater.showInactive();
+            blocker = new BrowserWindow({ x: home.x - 340, y: home.y - 200, width: 340 + home.width, height: 420, frame: false, skipTaskbar: true, alwaysOnTop: true, show: false, focusable: false, backgroundColor: '#223344' });
+            blocker.setAlwaysOnTop(true, 'floating');
+            await blocker.loadURL('data:text/html,<body style="margin:0;background:#223344"></body>');
+            blocker.showInactive();
+            m.floater.moveTop();
+            await wait(400);
+            watch(m.floater.webContents, 'floating button');
+            return home;
+        };
+        const tap = async (home, label) => {
+            const p = screen.dipToScreenPoint({ x: home.x + 30, y: home.y + home.height / 2 });
+            const point = { x: Math.round(p.x), y: Math.round(p.y) };
+            const there = u.root(u.at(point), 2);
+            if (there !== desk.handleOf(m.floater) && there !== desk.handleOf(blocker)) {
+                log.push(`${label}: something else there`);
+                return;
+            }
+            const before = m.floatOpen;
+            await hold(point);
+            const after = m.floatOpen;
+            const shown = await js(m.floater.webContents, "!document.getElementById('fmenu').hidden").catch(() => 'no answer');
+            log.push(`${label}: ${before ? 'open' : 'closed'} -> ${after ? 'open' : 'closed'} (menu on screen ${shown})`);
+            if (after === before) {
+                problem('floating button, real pointer', `${label}: the press did nothing`);
+            }
+        };
+        try {
+            for (const style of ['icon', 'bar']) {
+                const home = await place(style);
+                await clickProgram();
+                log.push(`${style}: the program has the focus ${u.root(u.front(), 2) === other}`);
+                for (let i = 1; i <= 3; i++) {
+                    await tap(home, `${style} press ${i} to open`);
+                    if (i % 2) {
+                        const closedBy = await clickProgram();
+                        await wait(300);
+                        log.push(`${style} click on the program (${closedBy}): ${m.floatOpen ? 'still open' : 'closed'}`);
+                        if (m.floatOpen) {
+                            problem('floating button, real pointer', 'a click elsewhere did not close the menu');
+                        }
+                    } else {
+                        await tap(home, `${style} press ${i} to close`);
+                    }
+                }
+            }
+        } finally {
+            u.setPos(was.x, was.y);
+            program.kill();
+            blocker?.destroy();
+            console.log('UI-FLOAT', JSON.stringify(log));
+        }
+    };
+
+    /**
+     * The floating button as a hand uses it, through Windows, with a real other program in front and nothing switched first.
+     * The presses in every other test are given to the page directly, so they cannot see a press Windows never delivers;
+     * that is how this button passed every test and did nothing on a real desktop. Nothing is pressed unless Windows says
+     * the button is under the pointer.
+     */
+    const testButtonAsItIs = async () => {
+        const { spawn } = require('node:child_process');
+        const koffi = require('koffi');
+        const lib = koffi.load('user32.dll');
+        koffi.struct('BI_POINT', { x: 'long', y: 'long' });
+        const u = {
+            at: lib.func('intptr_t __stdcall WindowFromPoint(BI_POINT p)'),
+            root: lib.func('intptr_t __stdcall GetAncestor(intptr_t hwnd, uint32_t flags)'),
+            getPos: lib.func('bool __stdcall GetCursorPos(_Out_ BI_POINT *p)'),
+            setPos: lib.func('bool __stdcall SetCursorPos(int x, int y)'),
+            mouse: lib.func('void __stdcall mouse_event(uint32_t flags, uint32_t dx, uint32_t dy, uint32_t data, uintptr_t extra)'),
+            front: lib.func('intptr_t __stdcall GetForegroundWindow()'),
+            find: lib.func('intptr_t __stdcall FindWindowW(str16 cls, str16 title)'),
+        };
+        const title = 'Fyx UI test program';
+        const form = `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = '${title}'; $f.StartPosition = 'Manual'; $f.Left = 200; $f.Top = 120; $f.Width = 500; $f.Height = 300; [Windows.Forms.Application]::Run($f)`;
+        const program = spawn('powershell.exe', ['-NoProfile', '-Command', form], { stdio: 'ignore' });
+        let other = 0;
+        for (let i = 0; i < 40 && !other; i++) {
+            await wait(250);
+            other = u.find(null, title);
+        }
+        const was = {};
+        u.getPos(was);
+        const log = [];
+        const where = 'the floating button as it is';
+        const pointIn = (x, y) => {
+            const p = screen.dipToScreenPoint({ x, y });
+            return { x: Math.round(p.x), y: Math.round(p.y) };
+        };
+        const programAt = pointIn(350, 240);
+        const hand = async (point, rest = 500) => {
+            for (let i = 5; i >= 0; i--) {
+                u.setPos(point.x - i * 4, point.y);
+                await wait(40);
+            }
+            await wait(rest);
+            u.mouse(0x2, 0, 0, 0, 0);
+            await wait(110);
+            u.mouse(0x4, 0, 0, 0, 0);
+            await wait(550);
+        };
+        const clickProgram = async () => {
+            if (u.root(u.at(programAt), 2) === other) {
+                await hand(programAt, 200);
+                await wait(200);
+            }
+            return !m.floatOpen;
+        };
+        /** Presses what the selector finds on the button's page, if Windows says the page's window is there. */
+        const tap = async (selector) => {
+            const r = await js(m.floater.webContents, `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+            const b = m.floater.getBounds();
+            const at = pointIn(b.x + r.x, b.y + r.y);
+            for (let i = 5; i >= 0; i--) {
+                u.setPos(at.x - i * 4, at.y);
+                await wait(40);
+            }
+            await wait(300);
+            if (u.root(u.at(at), 2) !== desk.handleOf(m.floater)) {
+                return false;
+            }
+            await hand(at);
+            return true;
+        };
+        const opens = async (label) => {
+            const pressed = await tap('#fab');
+            log.push(`${label}: ${!pressed ? 'NOT UNDER THE POINTER' : m.floatOpen ? 'opened' : 'NOTHING HAPPENED'}`);
+            if (!pressed || !m.floatOpen) {
+                problem(where, `${label}: ${pressed ? 'the press did nothing' : 'not under the pointer'}`);
+            }
+            return m.floatOpen;
+        };
+        const closedBy = (label, closed) => {
+            log.push(`${label}: ${closed ? 'closed' : 'STILL OPEN'}`);
+            if (!closed) {
+                problem(where, `${label}: the menu stayed open`);
+            }
+        };
+        try {
+            await hand(programAt, 300);
+            log.push(`the program has the focus: ${u.root(u.front(), 2) === other}`);
+            for (const style of ['icon', 'bar']) {
+                if (style === 'bar') {
+                    // The way a person changes it: in Settings, the button out of the way meanwhile.
+                    m.show('settings');
+                    await wait(900);
+                    m.floatSet({ floatStyle: 'bar' });
+                    m.hide();
+                    await wait(1200);
+                    await hand(programAt, 200);
+                }
+                if (await opens(`${style}, first press`)) {
+                    closedBy(`${style}, a click on the program`, await clickProgram());
+                }
+                if (await opens(`${style}, second press`)) {
+                    await tap('#fab');
+                    closedBy(`${style}, pressed again`, !m.floatOpen);
+                }
+                if (await opens(`${style}, third press`)) {
+                    await tap('[data-do="today"]');
+                    await wait(400);
+                    const card = m.win.isVisible() && m.winMode === 'today';
+                    log.push(`${style}, a press on Today: ${card ? 'the card opened' : 'NOTHING HAPPENED'}`);
+                    if (!card) {
+                        problem(where, `${style}: a press on a tile did nothing`);
+                    }
+                    m.hide();
+                    await wait(1200);
+                    await hand(programAt, 200);
+                }
+                // The button hid for the card and came back: this is where it used to stop answering, for good.
+                for (const n of [1, 2, 3]) {
+                    if (await opens(`${style}, after the card ${n}`)) {
+                        closedBy(`${style}, a click on the program ${n}`, await clickProgram());
+                    }
+                }
+                if (u.root(u.front(), 2) !== other) {
+                    problem(where, `${style}: the program lost the focus`);
+                }
+            }
+            // Left alone it tucks into the edge, and clicks there reach the app; the pointer resting on the edge brings it back.
+            m.floatSet({ floatStyle: 'icon', floatTuck: 'on' });
+            await wait(800);
+            await hand(programAt, 100);
+            await wait(7600);
+            log.push(`left alone: ${m.floatTucked ? 'tucked' : 'NOT TUCKED'}`);
+            if (!m.floatTucked) {
+                problem(where, 'left alone, it did not tuck away');
+            }
+            const home = m.floater.getBounds();
+            const sliver = pointIn(home.x + home.width - 6, home.y + home.height / 2);
+            u.setPos(sliver.x, sliver.y - 400);
+            await wait(120);
+            const clickThrough = u.root(u.at(sliver), 2) !== desk.handleOf(m.floater);
+            log.push(`tucked, a click at the edge would reach: ${clickThrough ? 'what is behind it' : 'THE BUTTON'}`);
+            if (!clickThrough) {
+                problem(where, 'tucked, it still takes clicks at the edge');
+            }
+            u.setPos(sliver.x, sliver.y);
+            await wait(120);
+            const passing = m.floatTucked;
+            await wait(500);
+            log.push(`the pointer resting on the edge: ${m.floatTucked ? 'STILL TUCKED' : 'it came out'}${passing ? '' : ' (too soon)'}`);
+            if (m.floatTucked) {
+                problem(where, 'the pointer on the edge did not bring it back');
+            }
+            await opens('after tucking');
+        } finally {
+            u.setPos(was.x, was.y);
+            program.kill();
+            console.log('UI-BUTTON', JSON.stringify(log));
+        }
+    };
+
+    /** Pictures of the real windows, to look at: the widget at each size, on its way between two, and the menu. */
+    const takePictures = async (folder) => {
+        fs.mkdirSync(folder, { recursive: true });
+        const shot = async (w, name) => fs.writeFileSync(path.join(folder, `${name}.png`), (await w.webContents.capturePage()).toPNG());
+        const view = VIEWS.find((v) => v.name === 'small') || VIEWS[0];
+        for (const size of ['s', 'm', 'l']) {
+            await resetWidget({ ...view, size });
+            await wait(700);
+            await shot(m.widget, `widget-${size}`);
+        }
+        await resetWidget({ ...view, size: 'm' });
+        await wait(500);
+        m.widgetAction('size', 'l');
+        for (const after of [80, 200, 320, 440, 560, 700]) {
+            await wait(after === 80 ? 80 : 120);
+            await shot(m.widget, `morph-${after}`);
+        }
+        await wait(500);
+        await resetWidget({ ...view, size: 's' });
+        await wait(400);
+        await m.toggleWidgetMenu();
+        await wait(600);
+        await shot(m.win, 'menu');
+        for (const tab of ['basics', 'look', 'voice', 'more']) {
+            await m.show('settings', false, false, { demo: { settingsTab: tab } });
+            await wait(700);
+            await shot(m.win, `settings-${tab}`);
+        }
+        const { fakeImap } = require('./fake-imap');
+        const server = await fakeImap({ user: 'maya@example.com', password: 'abcdefghijklmnop' });
+        process.env.FYX_TEST_IMAP = String(server.port);
+        await m.show('mail', false, false, { mail: { view: 'connect' } });
+        await wait(600);
+        await shot(m.win, 'mail-connect');
+        await m.win.webContents.executeJavaScript("window.fyx.mail('connect', { user: 'maya@example.com', password: 'abcdefghijklmnop' })");
+        await m.show('mail', false, false, { mail: { view: 'list' } });
+        await wait(1100);
+        await shot(m.win, 'mail-list');
+        await js(m.win.webContents, "document.querySelector('[data-act=\"mailopen\"]').click(); true");
+        await wait(800);
+        await shot(m.win, 'mail-read');
+        await m.show('mail', false, false, { mail: { view: 'draft', user: 'maya@example.com', draft: { kind: 'mail', to: 'joaquin@example.com', subject: 'The invoice', body: 'Hi Joaquin,\n\nThanks for sending it over. I will look at it today.\n\nMaya' } } });
+        await wait(600);
+        await shot(m.win, 'mail-draft');
+        m.saveSettings({ mail: null });
+        delete process.env.FYX_TEST_IMAP;
+        void server.close();
+        m.hide();
+        await wait(300);
+        await m.toggleWidgetMenu();
+        await wait(500);
+        console.log('UI-PICS', JSON.stringify({ widget: m.widget.getBounds(), menu: m.win.getBounds() }));
+        m.hide();
+        await wait(300);
+        await resetWidget({ ...view, size: 'm', mini: true });
+        await wait(300);
+        m.widgetAction('min');
+        await wait(900);
+        await shot(m.widget, 'mini');
+    };
+
+    m.saveSettings({ floatTuck: false });
     try {
+        if (process.argv.includes('--pictures')) {
+            await testSetup();
+            await prepare(m.widget.webContents);
+            await openApp();
+            await takePictures(process.argv[process.argv.indexOf('--pictures') + 1]);
+            console.log('UI-TEST', JSON.stringify({ ...counts, opened: [...new Set(opened)], problems: [...problems.entries()].map(([what, times]) => `${times}x ${what}`) }));
+            m.quit();
+            return;
+        }
+        if (process.argv.includes('--real-button')) {
+            // Clear of a Fyx the person may have running.
+            m.saveSettings({ floatPos: { edge: 'right', y: 0.72 }, floatTuck: false });
+        }
         await testSetup();
         await prepare(m.widget.webContents);
+        if (process.argv.includes('--real-button')) {
+            for (let i = 0; i < 30 && !(m.floater && m.floater.isVisible()); i++) {
+                await wait(200);
+            }
+            m.hide();
+            await wait(800);
+            await testButtonAsItIs();
+            console.log('UI-TEST', JSON.stringify({ ...counts, opened: [...new Set(opened)], problems: [...problems.entries()].map(([what, times]) => `${times}x ${what}`) }));
+            m.quit();
+            return;
+        }
         await openApp();
+        if (process.argv.includes('--real-float')) {
+            await testRealFloat();
+            console.log('UI-TEST', JSON.stringify({ ...counts, opened: [...new Set(opened)], problems: [...problems.entries()].map(([what, times]) => `${times}x ${what}`) }));
+            m.quit();
+            return;
+        }
         if (process.argv.includes('--real-program')) {
             await testRealOtherProgram();
             console.log('UI-TEST', JSON.stringify({ ...counts, opened: [...new Set(opened)], problems: [...problems.entries()].map(([what, times]) => `${times}x ${what}`) }));
@@ -1022,6 +1671,10 @@ module.exports = async function uiTest(m) {
         for (const mode of ['today', 'bar', 'settings']) {
             await testCard(mode);
         }
+        for (const tab of ['look', 'voice', 'more']) {
+            await testCard('settings', { demo: { settingsTab: tab } });
+        }
+        await testMail();
     } catch (error) {
         problem('the test itself', error.stack || error.message);
     }

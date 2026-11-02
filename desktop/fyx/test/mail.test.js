@@ -1,0 +1,126 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { checkAccount, composeUrl, decodeHeader, gmailLink, htmlToText, listMail, mailProblem, parseAddress, parseMail, readMail, validAddress, whatsappUrl } = require('../lib/mail');
+const { fakeImap } = require('./fake-imap');
+
+const account = { user: 'maya@example.com', password: 'abcd efgh ijkl mnop' };
+
+test('the words are filled in, and nothing is sent', () => {
+    const url = new URL(composeUrl({ to: 'joaquin@example.com', subject: 'Hello there', body: 'See you & thanks' }, 'maya@example.com'));
+    assert.equal(url.hostname, 'mail.google.com');
+    assert.equal(url.searchParams.get('view'), 'cm');
+    assert.equal(url.searchParams.get('to'), 'joaquin@example.com');
+    assert.equal(url.searchParams.get('su'), 'Hello there');
+    assert.equal(url.searchParams.get('body'), 'See you & thanks');
+    assert.equal(url.searchParams.get('authuser'), 'maya@example.com');
+});
+
+test('an address that is not one is left out, and cannot add to the link', () => {
+    const url = new URL(composeUrl({ to: 'someone&bcc=x@evil.com, other', body: 'hi' }));
+    assert.equal(url.searchParams.get('to'), null);
+    assert.equal(url.searchParams.get('bcc'), null);
+    assert.equal(validAddress('maya@example.com'), true);
+    assert.equal(validAddress('maya'), false);
+});
+
+test('WhatsApp gets a number or lets the person choose', () => {
+    assert.equal(whatsappUrl({ to: '+91 98765-43210', body: 'On my way' }), 'https://wa.me/919876543210?text=On+my+way');
+    assert.equal(whatsappUrl({ to: 'Maya', body: 'Hi' }), 'https://wa.me/?text=Hi');
+});
+
+test('a very long message still makes a link that opens', () => {
+    assert.ok(composeUrl({ body: 'x'.repeat(50_000) }).length < 8_000);
+});
+
+test('the link to a mail goes to that mail, in that account', () => {
+    assert.equal(gmailLink('1790000000000000003', 'maya@example.com'), `https://mail.google.com/mail/u/maya%40example.com/#all/${BigInt('1790000000000000003').toString(16)}`);
+    assert.ok(gmailLink('', '').endsWith('#inbox'));
+});
+
+test('headers in other alphabets become words', () => {
+    assert.equal(decodeHeader('=?utf-8?B?TWF5YQ==?= =?utf-8?B?IFJhbw==?='), 'Maya Rao');
+    assert.equal(decodeHeader('=?iso-8859-1?Q?Caf=E9_news?='), 'Café news');
+    assert.deepEqual(parseAddress('"Rao, Maya" <maya@example.com>'), { name: 'Rao, Maya', address: 'maya@example.com' });
+    assert.deepEqual(parseAddress('maya@example.com'), { name: '', address: 'maya@example.com' });
+});
+
+test('a page in a mail becomes its words: nothing of it runs or loads', () => {
+    const text = htmlToText('<style>p{}</style><p>Hi <img src="https://track.example/x.png"> there</p><script>alert(1)</script><a href="https://x.example">Click</a>&amp;&#33;');
+    assert.ok(!/alert|track\.example|x\.example|<|style/.test(text));
+    assert.ok(/Hi/.test(text) && /there/.test(text) && /Click/.test(text) && /&!/.test(text));
+});
+
+test('a mail cut off part way is still read', () => {
+    const raw = ['From: a@example.com', 'Subject: Cut', 'Content-Type: multipart/mixed; boundary=b', '', '--b', 'Content-Type: text/plain', 'Content-Transfer-Encoding: base64', '', Buffer.from('hello world, this is long').toString('base64').slice(0, 21)].join('\r\n');
+    assert.ok(parseMail(raw).text.startsWith('hello world'));
+});
+
+test('an attachment is not read out as the mail', () => {
+    const raw = ['From: a@example.com', 'Subject: With a file', 'Content-Type: multipart/mixed; boundary=b', '', '--b', 'Content-Type: text/plain', 'Content-Disposition: attachment; filename=secret.txt', '', 'the file', '--b', 'Content-Type: text/plain', '', 'the words', '--b--'].join('\r\n');
+    assert.equal(parseMail(raw).text, 'the words');
+});
+
+test('the list: newest first, who and about what, unread marked', async () => {
+    const server = await fakeImap();
+    const mails = await listMail(account, { connect: server.connect });
+    assert.deepEqual(mails.map((m) => m.subject), ['Lunch on Friday?', 'Invoice', 'News']);
+    assert.equal(mails[0].from, 'Maya Rao');
+    assert.equal(mails[0].unread, true);
+    assert.equal(mails[1].unread, false);
+    assert.ok(mails[0].snippet.startsWith('Shall we meet at noon? Café'));
+    assert.equal(mails[1].snippet, 'Hello there & welcome');
+    assert.equal(mails[2].snippet, 'Café news');
+    await server.close();
+});
+
+test('one mail, to read', async () => {
+    const server = await fakeImap();
+    const mail = await readMail(account, 13, { connect: server.connect });
+    assert.equal(mail.address, 'maya@example.com');
+    assert.ok(mail.text.includes('Café by the park.'));
+    await assert.rejects(readMail(account, 99, { connect: server.connect }));
+    await assert.rejects(readMail(account, 'x'));
+    await server.close();
+});
+
+test('only reading: the inbox opened read-only, and no mail marked as read', async () => {
+    const server = await fakeImap();
+    await listMail(account, { connect: server.connect });
+    await readMail(account, 12, { connect: server.connect });
+    const allowed = /^(LOGIN|EXAMINE "INBOX"|LOGOUT|(UID )?FETCH .*BODY\.PEEK\[\])/;
+    for (const sent of server.commands) {
+        assert.match(sent, allowed);
+    }
+    assert.ok(!server.commands.some((c) => /STORE|SELECT|DELETE|EXPUNGE|APPEND|COPY|MOVE/i.test(c)));
+    await server.close();
+});
+
+test('a wrong password is said plainly, and the password is never in the words', async () => {
+    const server = await fakeImap();
+    const error = await checkAccount({ user: account.user, password: 'my-wrong-secret' }, { connect: server.connect }).catch((e) => e);
+    assert.equal(error.code, 'login');
+    assert.match(mailProblem(error), /App Password/);
+    assert.ok(!mailProblem(error).includes('my-wrong-secret'));
+    assert.match(mailProblem(new Error('ENOTFOUND')), /reach Gmail/);
+    await server.close();
+});
+
+test('a password with quotes in it cannot become another command', async () => {
+    const server = await fakeImap();
+    await checkAccount({ user: account.user, password: 'x" DELETE "INBOX\r\nf9 STORE' }, { connect: server.connect }).catch(() => {});
+    assert.ok(!server.commands.some((c) => /^(DELETE|STORE)/.test(c)));
+    await server.close();
+});
+
+test('a server that says nothing does not hang Fyx', async () => {
+    const net = require('node:net');
+    const silent = net.createServer(() => {});
+    await new Promise((r) => silent.listen(0, '127.0.0.1', r));
+    const started = Date.now();
+    await assert.rejects(checkAccount(account, { connect: () => net.connect(silent.address().port, '127.0.0.1'), timeout: 150 }));
+    assert.ok(Date.now() - started < 2000);
+    silent.close();
+    silent.unref();
+});

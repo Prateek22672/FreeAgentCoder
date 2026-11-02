@@ -1,4 +1,4 @@
-import { MAX_AUDIO_BYTES, VOICE_PER_DAY, chargeVoice, voiceAllowance } from '@/lib/fyxVoice';
+import { MAX_AUDIO_BYTES, VOICE_PER_DAY, chargeVoice, voiceAllowance, voiceRoom } from '@/lib/fyxVoice';
 import { addressFrom, installFrom, readExtTrialSettings } from '@/lib/extTrial';
 import { poolTargets, recordPoolCall } from '@/lib/keypool';
 
@@ -39,7 +39,11 @@ export async function POST(request: Request): Promise<Response> {
         return error('That recording is too long.', 413, 'too_large');
     }
     const prompt = String(form?.get('prompt') ?? '').slice(0, 300);
-    const targets = (await poolTargets()).filter((t) => t.provider === 'groq').sort((a, b) => a.usedToday - b.usedToday).slice(0, MAX_KEYS);
+    const keys = (await poolTargets()).filter((t) => t.provider === 'groq');
+    if (!(await voiceRoom(keys.length))) {
+        return error('Free voice is busy today. Your own free Groq key works right now.', 503, 'voice_busy');
+    }
+    const targets = keys.sort((a, b) => a.usedToday - b.usedToday).slice(0, MAX_KEYS);
     for (const target of targets) {
         const out = new FormData();
         out.append('file', file, 'speech.webm');

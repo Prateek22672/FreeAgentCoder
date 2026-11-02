@@ -13,6 +13,8 @@ const SIZES = { s: 44, m: 52, l: 60 };
 const BAR = 204;
 const GAP = 6;
 const MENU_WIDTH = 240;
+/** Top and bottom of the screen, where windows keep their tabs, window buttons and status bars: it settles between them. */
+const CLEAR = 0.12;
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
@@ -29,11 +31,11 @@ function buttonBounds(pos, box, area) {
     return { x: edge === 'left' ? area.x : area.x + area.width - box.width, y: Math.round(area.y + y * (area.height - box.height)), width: box.width, height: box.height };
 }
 
-/** Let go here: the nearer side, at this height. */
+/** Let go here: the nearer side, at this height, clear of what windows keep along the top and bottom. */
 function snapPlace(rect, area) {
     const middle = rect.x + rect.width / 2;
     const room = Math.max(1, area.height - rect.height);
-    return { edge: middle < area.x + area.width / 2 ? 'left' : 'right', y: clamp((rect.y - area.y) / room, 0, 1) };
+    return { edge: middle < area.x + area.width / 2 ? 'left' : 'right', y: clamp((rect.y - area.y) / room, CLEAR, 1 - CLEAR) };
 }
 
 /**
@@ -51,4 +53,4 @@ function openBounds(button, edge, menuHeight, area) {
     };
 }
 
-module.exports = { PAD, GAP, SIZES, BAR, MENU_WIDTH, buttonBox, buttonBounds, snapPlace, openBounds };
+module.exports = { PAD, GAP, SIZES, BAR, MENU_WIDTH, CLEAR, buttonBox, buttonBounds, snapPlace, openBounds };

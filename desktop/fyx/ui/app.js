@@ -497,7 +497,7 @@ function smartNote() {
 /** Today's free voice is used up (or out of reach): said plainly, with the way on right there. */
 function voiceOutNote(down) {
     const limit = state.data?.voiceFree?.limit || 20;
-    return `<div class="smartnote first"><span>${down ? 'Free voice can’t be reached right now. With a key of your own, it doesn’t need it.' : `That’s today’s ${limit} free voice requests. With your own key there’s no daily limit, and it’s free.`} You can still type to me.</span>${keyButtons()}</div>`;
+    return `<div class="smartnote first"><span>${down ? 'Free voice isn’t available right now. A free key of your own gets you talking in about a minute.' : `That’s today’s ${limit} free voice requests. With your own key there’s no daily limit, and it’s free.`} You can still type to me.</span>${keyButtons()}</div>`;
 }
 
 /** Asked once, after the first spoken question: not everyone wants a computer talking out loud. */
@@ -659,15 +659,15 @@ function vscodeButton(d) {
     const n = agentNow(d);
     const project = d.projects.find((p) => p.name === n.project) || d.projects.find((p) => p.name === n.status?.project) || d.projects[0];
     const line = project ? [project.name, project.branch, project.note].filter(Boolean).join(' · ') : '';
-    return `<button class="bn" data-slot="vsc" data-act="vscode" title="${esc(`${n.connected ? 'Open FreeAgentCoder in VS Code' : 'Open VS Code'}${line ? `: ${line}` : ''}`)}" aria-label="VS Code">${ICONS.code}<i class="bdot ${n.connected ? 'on' : ''}"></i></button>`;
+    return `<button class="bn" data-slot="vsc" data-act="vscode" title="${esc(`${n.connected ? 'Open FreeAgentCoder in VS Code' : 'Open VS Code'}${line ? `: ${line}` : ''}`)}">${ICONS.code}<i class="bdot ${n.connected ? 'on' : ''}"></i><small>VS Code</small></button>`;
 }
 
 /** The floating pill: VS Code, talking in the middle, and a new task. */
 function navPill(d) {
     const on = live();
     return `<div class="bnav">${vscodeButton(d)}
-        <button class="bn main ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Talk to Fyx'}" aria-label="${on ? 'Stop listening' : 'Talk to Fyx'}">${on ? ICONS.stop : ICONS.mic}</button>
-        <button class="bn" data-act="newtask" title="Give FreeAgentCoder a new task" aria-label="New task">${ICONS.plus}</button></div>`;
+        <button class="bn main ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Talk to Fyx'}">${on ? ICONS.stop : ICONS.mic}<small>${on ? 'Stop' : 'Talk'}</small></button>
+        <button class="bn" data-act="newtask" title="Give FreeAgentCoder a new task">${ICONS.plus}<small>New task</small></button></div>`;
 }
 
 /** What changes with the agent, redrawn by itself so typing in the box is never disturbed. */
@@ -713,13 +713,14 @@ function widgetSheet() {
 function widgetMenu(d) {
     const l = state.layout || {};
     const seg = (act, cur, opts) => `<span class="seg">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
-    return `<div class="wmenu rise" role="menu">
+    return `<div class="wmenu" role="menu"><div class="mtop"><b>Your widget</b><button class="icon" data-act="close" title="Close" aria-label="Close">${ICONS.close}</button></div>
         <div class="mhead">Look</div>${lookPicker(d.widgetLook)}
         <div class="mhead">Your colour</div>${accentPicker(d.accent)}
         <div class="mrow"><span>Size</span>${seg('wsize', l.size, [['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
         <div class="mrow"><span>Floating button</span>${seg('floatset', d.float ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div>
         <button class="mitem" data-act="wlock" role="menuitem">${ICONS.lock}${l.locked ? 'Unlock its position' : 'Lock its position'}</button>
         <button class="mitem" data-act="wfree" role="menuitem">${ICONS.move}Find a free spot</button>
+        <button class="mitem" data-act="openmail" role="menuitem">${ICONS.chat}Mail and messages</button>
         <button class="mitem" data-act="breathe" role="menuitem">${ICONS.breath}Take a 1-minute breather</button>
         <button class="mitem" data-act="whour" role="menuitem">${ICONS.clock}Hide for 1 hour</button>
         <button class="mitem danger" data-act="wclose" role="menuitem">${ICONS.close}Close the widget</button></div>`;
@@ -752,7 +753,7 @@ function widgetView(d) {
           <div class="bctl">${locked ? `<span class="blocked" title="Its position is locked" aria-label="Position locked">${ICONS.lock}</span>` : ''}
           <button class="round" data-act="wsettings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
           <button class="round" data-act="wmin" title="Minimise" aria-label="Minimise">${ICONS.minus}</button>
-          <button class="round keep ${state.wmenu ? 'on' : ''}" data-act="wmenu" title="More" aria-label="More" aria-expanded="${!!state.wmenu}">${ICONS.dots}</button></div></div>`;
+          <button class="round keep" data-act="wmenu" title="More" aria-label="More">${ICONS.dots}</button></div></div>`;
     // Small has no pill below, so the microphone stays in the box.
     const micInBox = size === 's' ? `<button class="lens ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button>` : '';
     const box = `<div class="bask"><div class="ask">${agentTarget ? `<button class="bto" data-act="notoagent" title="Back to asking Fyx">VS Code${ICONS.close}</button>` : ''}<input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
@@ -761,7 +762,7 @@ function widgetView(d) {
     const tiles = size === 's' ? `<div class="bgrid one">${heroTile(d)}</div>` : `<div class="bgrid">${heroTile(d)}${focusTile(d)}${todayTile(d)}</div>${navPill(d)}`;
     const later = next.length ? `<div class="bnext"><span class="blabel">Up next</span><div class="list wlist">${next.map(taskRow).join('')}</div></div>` : '';
     const breath = state.breathe ? `<div class="bbreath rise">${breatheStage()}</div>` : '';
-    return `${head}${helloBlock(d)}${box}${tiles}${later}${breath}${state.wmenu ? widgetMenu(d) : ''}`;
+    return `${head}${helloBlock(d)}${box}${tiles}${later}${breath}`;
 }
 
 function todayView(d) {
@@ -952,14 +953,11 @@ function agentBlock(s) {
 
 function widgetBlock(s) {
     const seg = (act, cur, opts) => `<span class="target">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
-    return `<div class="field"><span>Desktop widget</span>
-        <label class="toggle"><span>Keep Fyx on my screen${s.widgetAway ? '<small class="state">Hidden for the hour: it comes back by itself</small>' : ''}</span><input type="checkbox" id="t-widget" ${s.widget ? 'checked' : ''}></label>
+    return `<label class="toggle"><span>Widget on my desktop${s.widgetAway ? '<small class="state">Hidden for the hour: it comes back by itself</small>' : '<small class="state">Behind your apps, and it stays when you press Win+D</small>'}</span><input type="checkbox" id="t-widget" ${s.widget ? 'checked' : ''}></label>
         ${s.widget
-            ? `<div class="toggle"><span>Size</span>${seg('wsize', s.widgetSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
-               <div class="toggle"><span>Its position<small class="state">${s.locked ? 'Locked where it is' : 'Drag it by the top. It lines up with your icons and keeps clear of them'}</small></span><span class="pair"><button class="mini" data-act="wfree">Find a free spot</button><button class="mini" data-act="wlock">${s.locked ? 'Unlock' : 'Lock'}</button></span></div>
-               <div class="toggle"><span>See-through when idle<small class="state">Full again under the pointer, or when Fyx talks</small></span>${seg('wop', String(s.widgetOpacity ?? 100), [['100', 'Off'], ['85', 'A little'], ['70', 'More']])}</div>
-               <small>It lives on your desktop, behind your apps, and stays when you press Win+D. Over an app, ${esc(s.shortcuts?.bar || 'Ctrl+Alt+Space')} brings the popup instead.</small>`
-            : ''}</div>`;
+            ? `<div class="toggle"><span>Its size</span>${seg('wsize', s.widgetSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
+               <div class="toggle"><span>Its place<small class="state">${s.locked ? 'Locked where it is' : 'Drag it by the top: it keeps clear of your icons'}</small></span><span class="pair"><button class="mini" data-act="wfree">Find a free spot</button><button class="mini" data-act="wlock">${s.locked ? 'Unlock' : 'Lock'}</button></span></div>`
+            : ''}`;
 }
 
 /** The switches take effect as they are flipped: what they say is what Fyx does. */
@@ -975,17 +973,28 @@ const greetWords = () => (state.data?.name ? `Hi ${state.data.name}, this is how
 
 const FLOAT_COLORS = [['fyx', 'Fyx'], ['accent', 'Your colour'], ['black', 'Black'], ['white', 'White']];
 
+const floatSeg = (key, cur, opts) => `<span class="target">${opts.map(([v, label]) => `<button class="${String(cur) === v ? 'on' : ''}" data-act="floatlook" data-k="${key}" data-v="${v}">${label}</button>`).join('')}</span>`;
+
 function floatBlock(s) {
-    const seg = (key, cur, opts) => `<span class="target">${opts.map(([v, label]) => `<button class="${String(cur) === v ? 'on' : ''}" data-act="floatlook" data-k="${key}" data-v="${v}">${label}</button>`).join('')}</span>`;
-    return `<div class="field"><span>Floating button</span>
-        <label class="toggle"><span>Keep a button over my apps${s.floatAway ? '<small class="state">Hidden for the hour: it comes back by itself</small>' : ''}</span><input type="checkbox" id="t-float" ${s.float ? 'checked' : ''}></label>
+    return `<label class="toggle"><span>Floating button over my apps${s.floatAway ? '<small class="state">Hidden for the hour: it comes back by itself</small>' : '<small class="state">Tap it for everything. Drag it to either side</small>'}</span><input type="checkbox" id="t-float" ${s.float ? 'checked' : ''}></label>
         ${s.float
-            ? `<div class="toggle"><span>Shape</span>${seg('floatStyle', s.floatStyle, [['icon', 'Icon'], ['bar', 'Bar']])}</div>
-               <div class="toggle"><span>Size</span>${seg('floatSize', s.floatSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
-               <div class="toggle stacked"><span>Colour</span><div class="fcolors">${FLOAT_COLORS.map(([v, label]) => `<button class="fcolor ${s.floatColor === v ? 'on' : ''}" data-act="floatlook" data-k="floatColor" data-v="${v}" title="${label}" aria-label="${label}"><i class="fc-${v}"></i></button>`).join('')}</div></div>
-               <div class="toggle"><span>See-through when idle<small class="state">Full again under the pointer, or when it needs you</small></span>${seg('floatOpacity', s.floatOpacity, [['100', 'Off'], ['70', 'A little'], ['45', 'More']])}</div>
-               <small>Drag it anywhere: it settles on the nearest side. Tap it for Ask, Show it, your day and the agent's OKs. It steps aside over full-screen apps and on the desktop, where the widget is.</small>`
-            : ''}</div>`;
+            ? `<div class="toggle"><span>Its shape</span>${floatSeg('floatStyle', s.floatStyle, [['icon', 'Round'], ['bar', 'Pill']])}</div>
+               <div class="toggle"><span>Tuck into the edge when idle<small class="state">Out of the way of your work. Rest the pointer on the edge to bring it back</small></span>${floatSeg('floatTuck', s.floatTuck === false ? 'off' : 'on', [['on', 'On'], ['off', 'Off']])}</div>`
+            : ''}`;
+}
+
+/** How the widget and the button look: the second tab, so that the first stays short. */
+function lookBlock(s) {
+    const seg = (act, cur, opts) => `<span class="target">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
+    return `<div class="field"><span>Look</span>${lookPicker(s.widgetLook)}</div>
+        <div class="field"><span>Your colour<small class="state">For the main tile. Fyx keeps the words readable on it</small></span>${accentPicker(s.accent)}</div>
+        <div class="toggle"><span>Fyx's face</span><span class="target">${[['sphere', 'Sphere'], ['logo', 'Logo'], ['none', 'None']].map(([v, label]) => `<button class="${(s.face || 'sphere') === v ? 'on' : ''}" data-act="face" data-v="${v}">${label}</button>`).join('')}</span></div>
+        ${s.widget ? `<div class="toggle"><span>Widget see-through when idle</span>${seg('wop', String(s.widgetOpacity ?? 100), [['100', 'Off'], ['85', 'A little'], ['70', 'More']])}</div>` : ''}
+        ${s.float
+            ? `<div class="toggle"><span>Button size</span>${floatSeg('floatSize', s.floatSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
+               <div class="toggle stacked"><span>Button colour</span><div class="fcolors">${FLOAT_COLORS.map(([v, label]) => `<button class="fcolor ${s.floatColor === v ? 'on' : ''}" data-act="floatlook" data-k="floatColor" data-v="${v}" title="${label}" aria-label="${label}"><i class="fc-${v}"></i></button>`).join('')}</div></div>
+               <div class="toggle"><span>Button see-through when idle</span>${floatSeg('floatOpacity', s.floatOpacity, [['100', 'Off'], ['70', 'A little'], ['45', 'More']])}</div>`
+            : ''}`;
 }
 
 function wakeRow(s) {
@@ -998,17 +1007,123 @@ function wakeRow(s) {
         ${s.wakeWord ? '<span class="pair"><button class="mini" data-act="waketest">Set up again</button><button class="mini" data-act="wakeoff">Turn off</button></span>' : '<button class="btn primary small" data-act="waketest">Set up</button>'}</div>`;
 }
 
+// ---- Mail: what it says is shown as plain text, and goes nowhere else ----
+function mailWhen(at) {
+    if (!at) {
+        return '';
+    }
+    const d = new Date(at);
+    return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+
+function mailNote() {
+    const note = state.mail?.note;
+    return note ? `<p class="said ${note.warn ? 'warn' : ''}">${esc(note.text)}</p>` : '';
+}
+
+function mailConnectView() {
+    const m = state.mail;
+    return `<h1>Read your Gmail here</h1>
+        <p class="slead">Google asks for an App Password: a separate password just for Fyx, which you can cancel any time.</p>
+        <ol class="msteps"><li>Turn on 2-Step Verification, if it isn’t already.</li><li>Make an App Password, and name it Fyx.<button class="btn ghost small" data-act="mailpasswords">Open Google’s page</button></li><li>Fill these in:</li></ol>
+        <div class="mform"><input id="m-user" type="email" placeholder="you@gmail.com" autocomplete="off" spellcheck="false" aria-label="Your Gmail address" value="${esc(m.user || '')}">
+          <input id="m-pass" type="password" placeholder="The 16-letter App Password" autocomplete="off" aria-label="The App Password"></div>
+        ${mailNote()}
+        <div class="right mwrite"><button class="btn primary" data-act="mailconnect" ${m.busy ? 'disabled' : ''}>${m.busy ? 'Checking…' : 'Connect'}</button></div>
+        <small class="mfine">Kept encrypted on this computer and sent only to Google. Fyx can only read: it can’t send, delete or change anything, and reading here doesn’t mark mail as read. What a mail says is never sent to any AI.</small>
+        <div class="right left mwrite"><button class="mini" data-act="maildraft" data-v="mail">Just write an email</button><button class="mini" data-act="maildraft" data-v="whatsapp">Write a WhatsApp message</button></div>`;
+}
+
+function mailListView() {
+    const m = state.mail;
+    const rows = (m.mails || []).map((x) => `<button class="mrowmail ${x.unread ? 'unread' : ''}" data-act="mailopen" data-v="${x.uid}"><span class="mfrom"><i></i><b>${esc(x.from)}</b><time>${esc(mailWhen(x.at))}</time></span><span class="msubj">${esc(x.subject)}</span>${x.snippet ? `<small>${esc(x.snippet)}</small>` : ''}</button>`).join('');
+    return `<h1>Your mail</h1><div class="msub">${esc(m.user || '')}</div>
+        <div class="right left mwrite"><button class="btn primary small" data-act="maildraft" data-v="mail">New email</button><button class="btn ghost small" data-act="maildraft" data-v="whatsapp">WhatsApp</button><span class="spacer"></span><button class="mini" data-act="mailrefresh">Refresh</button></div>
+        ${mailNote()}
+        ${m.busy ? '<p class="said">Looking…</p>' : rows ? `<div class="mlist">${rows}</div>` : m.note ? '' : '<p class="said">Your inbox is empty.</p>'}`;
+}
+
+function mailReadView() {
+    const m = state.mail;
+    const x = m.open;
+    return `<button class="mini mback" data-act="mailback">${ICONS.arrow}Back</button>
+        <h1 class="msubject">${esc(x.subject)}</h1><div class="msub">${esc(x.from)}${x.address && x.address !== x.from ? ` · ${esc(x.address)}` : ''} · ${esc(mailWhen(x.at))}</div>
+        <div class="mbody">${esc(x.text || 'This mail has no text to show. Open it in Gmail to see it.')}</div>
+        ${x.cut ? '<small class="mfine">It’s long, so this is the first part. Gmail has the rest.</small>' : ''}
+        <div class="right left mwrite"><button class="btn primary small" data-act="mailreply">Reply</button><button class="btn ghost small" data-act="mailgmail">Open in Gmail</button></div>`;
+}
+
+function mailDraftView() {
+    const d = state.mail.draft;
+    const isMail = d.kind === 'mail';
+    return `<h1>${isMail ? 'Write an email' : 'Write a WhatsApp message'}</h1>
+        <div class="mform"><input id="m-to" type="text" placeholder="${isMail ? 'To: an email address' : 'To: a phone number with its country code, or leave it empty'}" autocomplete="off" spellcheck="false" aria-label="To" value="${esc(d.to || '')}">
+          ${isMail ? `<input id="m-subject" type="text" placeholder="Subject" autocomplete="off" aria-label="Subject" value="${esc(d.subject || '')}">` : ''}
+          <textarea id="m-body" rows="7" placeholder="What it says" aria-label="What it says">${esc(d.body || '')}</textarea></div>
+        ${mailNote()}
+        <div class="right left mwrite"><button class="btn primary" data-act="mailsend">${isMail ? 'Open in Gmail' : 'Open in WhatsApp'}</button>${state.mail.mails || state.mail.user ? '<button class="mini" data-act="mailback">Back</button>' : ''}</div>
+        <small class="mfine">It opens with all this filled in, and you press Send there. Fyx never sends anything by itself.</small>`;
+}
+
+function mailView() {
+    const m = state.mail || (state.mail = { view: 'list' });
+    const page = { connect: mailConnectView, list: mailListView, read: mailReadView, draft: mailDraftView }[m.view] || mailListView;
+    return `<div class="mail">${header()}${page()}</div>`;
+}
+
+async function loadMail() {
+    const m = (state.mail = { ...state.mail, view: 'list', busy: true, note: null });
+    await render();
+    const status = await window.fyx.mail('status');
+    if (state.mail !== m) {
+        return;
+    }
+    if (!status.connected) {
+        state.mail = { ...m, view: 'connect', busy: false };
+        return render();
+    }
+    const out = await window.fyx.mail('list');
+    if (state.mail !== m || state.mode !== 'mail') {
+        return;
+    }
+    state.mail = { ...m, user: status.user, busy: false, mails: out.mails || m.mails, view: out.connect ? 'connect' : 'list', note: out.ok || out.connect ? null : { text: out.error, warn: true } };
+    return render();
+}
+
+/** What is typed in a draft is kept when the card is drawn again. */
+function keepDraft() {
+    const d = state.mail?.draft;
+    if (d) {
+        d.to = document.getElementById('m-to')?.value ?? d.to;
+        d.subject = document.getElementById('m-subject')?.value ?? d.subject;
+        d.body = document.getElementById('m-body')?.value ?? d.body;
+    }
+}
+
+const SETTINGS_TABS = [['basics', 'Basics'], ['look', 'Look'], ['voice', 'Voice'], ['more', 'More']];
+
+function mailBlock(s) {
+    return `<div class="field first"><span>Mail and messages</span>
+        <div class="toggle"><span>${s.mailUser ? `Gmail: ${esc(s.mailUser)}<small class="state">Fyx can only read it, and what a mail says is never sent to any AI</small>` : 'Gmail<small class="state">Read your mail here, by asking or from this card</small>'}</span>
+        ${s.mailUser ? '<span class="pair"><button class="mini" data-act="openmail">Open</button><button class="mini" data-act="mailoff">Disconnect</button></span>' : '<button class="btn ghost small" data-act="openmail">Connect</button>'}</div></div>`;
+}
+
+/** Four short pages rather than one long one: the first has all a new person needs, and everything saves as it is changed. */
 function settingsView(s) {
+    const tab = SETTINGS_TABS.some(([id]) => id === state.settingsTab) ? state.settingsTab : 'basics';
+    const pages = {
+        basics: () => `<div class="field first"><span>Your name<small class="state">From your Git settings. Change it to anything you like</small></span><input id="t-myname" class="namefield" type="text" value="${esc(s.myName || s.name || '')}" placeholder="What Fyx calls you" autocomplete="off" spellcheck="false"></div>
+            ${widgetBlock(s)}${floatBlock(s)}
+            <label class="toggle"><span>Show when I open the laptop</span><input type="checkbox" id="t-open" ${s.showOnOpen ? 'checked' : ''}></label>
+            <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>`,
+        look: () => lookBlock(s),
+        voice: () => `${keysBlock(s)}${talkBlock(s)}${wakeRow(s)}`,
+        more: () => `${mailBlock(s)}${shortcutBlock(s)}${agentBlock(s)}
+            <div class="right left smore"><button class="mini" data-act="setupagain">Run the setup again</button><button class="mini quit" data-act="quit" title="Stops Fyx: the widget, the shortcuts and “Hey Fyx”">Quit Fyx</button></div>`,
+    };
     return `${header()}<h1>Settings <span class="ver">Fyx ${esc(s.version)}</span></h1>
-        <label class="toggle"><span>Show when I open the laptop</span><input type="checkbox" id="t-open" ${s.showOnOpen ? 'checked' : ''}></label>
-        <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>
-        <div class="field"><span>Your name<small class="state">Fyx found it in your Git settings on this computer. Change it to anything you like</small></span><input id="t-myname" class="namefield" type="text" value="${esc(s.myName || s.name || '')}" placeholder="What Fyx calls you" autocomplete="off" spellcheck="false"></div>
-        <div class="field"><span>Look<small class="state">Classic is the standard; Studio is bold; Night is for after dark</small></span>${lookPicker(s.widgetLook)}</div>
-        <div class="field"><span>Your colour<small class="state">For the main tile, if you want one. Any colour: Fyx keeps the words readable on it</small></span>${accentPicker(s.accent)}</div>
-        <div class="toggle"><span>Fyx's face</span><span class="target">${[['sphere', 'Sphere'], ['logo', 'Logo'], ['none', 'None']].map(([v, label]) => `<button class="${(s.face || 'sphere') === v ? 'on' : ''}" data-act="face" data-v="${v}">${label}</button>`).join('')}</span></div>
-        ${shortcutBlock(s)}${agentBlock(s)}${talkBlock(s)}${widgetBlock(s)}${floatBlock(s)}${wakeRow(s)}${keysBlock(s)}
-        <div class="right"><button class="mini" data-act="setupagain">Run the setup again</button><span class="spacer"></span></div>
-        <div class="right"><button class="btn ghost quit" data-act="quit" title="Stops Fyx: the widget, the shortcuts and “Hey Fyx”">Quit Fyx</button><span class="spacer"></span><button class="btn ghost" data-act="back">Back</button><button class="btn primary" data-act="save">Save</button></div>${toast()}`;
+        <div class="stabs" role="tablist">${SETTINGS_TABS.map(([id, label]) => `<button role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}" data-act="stab" data-v="${id}">${label}</button>`).join('')}</div>
+        <div class="spage">${pages[tab]()}</div>${toast()}`;
 }
 
 // ---- The short setup: a few plain questions, one at a time, and the widget arrives when it gets to it ----
@@ -1150,6 +1265,10 @@ async function render() {
         content.innerHTML = settingsView(state.settings);
     } else if (state.mode === 'setup') {
         content.innerHTML = setupView(d);
+    } else if (state.mode === 'wmenu') {
+        content.innerHTML = widgetMenu(d);
+    } else if (state.mode === 'mail') {
+        content.innerHTML = mailView();
     } else if (state.mode === 'waketest') {
         content.innerHTML = wakeView();
     } else if (state.mode === 'show' && state.shot) {
@@ -1511,7 +1630,7 @@ setInterval(() => {
     document.querySelectorAll('[data-since]').forEach((el) => (el.textContent = sinceText(Number(el.dataset.since))));
     const following = state.mode === 'agent' ? state.agent?.status : IS_WIDGET ? state.data?.agentNow?.status : null;
     if (following) {
-        document.querySelectorAll('[data-left]').forEach((el) => (el.textContent = leftText(following)));
+        document.querySelectorAll('[data-left]').forEach((el) => (el.textContent = leftText(following) || el.textContent));
         const hbar = document.getElementById('hbar');
         if (hbar && following.estimate) {
             hbar.style.width = `${estimatePct(following).toFixed(1)}%`;
@@ -1555,13 +1674,6 @@ setInterval(() => {
 }, 1000);
 
 content.addEventListener('click', async (e) => {
-    if (state.wmenu && !e.target.closest('.wmenu, [data-act="wmenu"]')) {
-        state.wmenu = false;
-        void render();
-        if (!e.target.closest('[data-act]')) {
-            return;
-        }
-    }
     const el = e.target.closest('[data-act]');
     if (!el) {
         if (e.target.closest('#mic')) {
@@ -1585,19 +1697,66 @@ content.addEventListener('click', async (e) => {
             state.toast = null;
             state.answer = null;
             return render();
-        case 'save': {
-            const before = await window.fyx.settings();
-            const key = document.getElementById('groq')?.value.trim();
-            await window.fyx.saveToggles({ showOnOpen: document.getElementById('t-open').checked, startAtLogin: document.getElementById('t-login').checked, wakeWord: before.wakeWord });
-            if (key) {
-                const saved = await window.fyx.saveVoiceKey(key);
-                if (!saved.ok) {
-                    return say(saved.error, true);
-                }
+        case 'openmail':
+            return window.fyx.openCard('mail');
+        case 'mailpasswords':
+            return window.fyx.mail('passwords');
+        case 'mailconnect': {
+            const user = document.getElementById('m-user').value;
+            const password = document.getElementById('m-pass').value;
+            state.mail = { ...state.mail, user, busy: true, note: null };
+            await render();
+            document.getElementById('m-pass').value = password;
+            const out = await window.fyx.mail('connect', { user, password });
+            if (!out.ok) {
+                state.mail = { ...state.mail, busy: false, note: { text: out.error, warn: true } };
+                return render();
             }
-            state.data = await window.fyx.today();
-            return say('Saved');
+            return loadMail();
         }
+        case 'mailoff':
+            await window.fyx.mail('disconnect');
+            state.mail = { view: 'list' };
+            return render();
+        case 'mailrefresh':
+            return loadMail();
+        case 'mailopen': {
+            const uid = Number(el.dataset.v);
+            const row = (state.mail.mails || []).find((x) => x.uid === uid);
+            state.mail = { ...state.mail, view: 'read', open: { ...row, text: 'Opening…' }, note: null };
+            await render();
+            const out = await window.fyx.mail('read', { uid });
+            if (state.mail.view !== 'read' || state.mail.open?.uid !== uid) {
+                return undefined;
+            }
+            state.mail = out.ok ? { ...state.mail, open: out.mail } : { ...state.mail, view: 'list', note: { text: out.error, warn: true } };
+            return render();
+        }
+        case 'mailback':
+            keepDraft();
+            state.mail = { ...state.mail, view: state.mail.view === 'draft' && !state.mail.mails && !state.mail.user ? 'connect' : state.mail.fromRead ? 'read' : 'list', fromRead: false, note: null };
+            return state.mail.view === 'list' && !state.mail.mails ? loadMail() : render();
+        case 'maildraft':
+            state.mail = { ...state.mail, view: 'draft', draft: { kind: el.dataset.v === 'whatsapp' ? 'whatsapp' : 'mail', to: '', subject: '', body: '' }, fromRead: false, note: null };
+            return render();
+        case 'mailreply': {
+            const x = state.mail.open;
+            state.mail = { ...state.mail, view: 'draft', fromRead: true, draft: { kind: 'mail', to: x.address, subject: /^re:/i.test(x.subject) ? x.subject : `Re: ${x.subject}`, body: '' }, note: null };
+            return render();
+        }
+        case 'mailgmail':
+            return window.fyx.mail('gmail', { gmailId: state.mail.open?.gmailId });
+        case 'mailsend': {
+            keepDraft();
+            const draft = state.mail.draft;
+            await window.fyx.mail(draft.kind === 'mail' ? 'compose' : 'whatsapp', { to: draft.to, subject: draft.subject, body: draft.body });
+            state.mail = { ...state.mail, note: { text: draft.kind === 'mail' ? 'Opened in Gmail. Press Send there when it looks right.' : 'Opened in WhatsApp. Choose who if you need to, and press Send there.' } };
+            return render();
+        }
+        case 'stab':
+            state.settingsTab = el.dataset.v;
+            state.toast = null;
+            return render();
         case 'waketest':
             return startWakeCheck();
         case 'wakebegin':
@@ -1723,7 +1882,7 @@ content.addEventListener('click', async (e) => {
             return speak(greetWords());
         case 'wsize':
             await window.fyx.widgetAction('size', el.dataset.v);
-            state.wmenu = false;
+            state.layout = { ...state.layout, size: el.dataset.v };
             return render();
         case 'wlook':
         case 'waccent':
@@ -1740,18 +1899,17 @@ content.addEventListener('click', async (e) => {
         case 'quit':
             return window.fyx.quit();
         case 'wmin':
-            state.wmenu = false;
             return window.fyx.widgetAction('min');
         case 'wrestore':
             return window.fyx.widgetAction('restore');
         case 'whour':
-            state.wmenu = false;
+            window.fyx.hide();
             return window.fyx.widgetAction('hour');
         case 'wclose':
+            window.fyx.hide();
             return window.fyx.widgetAction('close');
         case 'wmenu':
-            state.wmenu = !state.wmenu;
-            return render();
+            return window.fyx.widgetMenu();
         case 'wsettings':
             return window.fyx.openCard('settings');
         case 'agent':
@@ -1778,7 +1936,9 @@ content.addEventListener('click', async (e) => {
             await window.fyx.saveAgentMode(el.dataset.v);
             return render();
         case 'breathe':
-            state.wmenu = false;
+            if (state.mode === 'wmenu') {
+                return window.fyx.widgetAction('breathe');
+            }
             return startBreather();
         case 'breatheend':
             return endBreather(false);
@@ -1853,10 +2013,10 @@ content.addEventListener('click', async (e) => {
             window.fyx.widgetKeyboard(true);
             return document.getElementById('ask')?.focus();
         case 'wlock':
-            state.wmenu = false;
-            return window.fyx.widgetAction('lock');
+            await window.fyx.widgetAction('lock');
+            state.layout = { ...state.layout, locked: !state.layout?.locked };
+            return render();
         case 'wfree':
-            state.wmenu = false;
             await window.fyx.widgetAction('freespot');
             return render();
         case 'newtask':
@@ -1965,7 +2125,7 @@ document.addEventListener('keydown', (e) => {
         return;
     }
     if (IS_WIDGET) {
-        return state.wmenu && ((state.wmenu = false), render());
+        return undefined;
     }
     window.fyx.hide();
 });
@@ -2016,8 +2176,16 @@ window.addEventListener('pointerup', () => {
 
 // Settings switches act at once.
 content.addEventListener('change', async (e) => {
-    if (['t-widget', 't-talk'].includes(e.target.id)) {
+    if (['t-widget', 't-talk', 't-open', 't-login'].includes(e.target.id)) {
         void saveSwitches();
+    }
+    if (e.target.id === 'groq' && e.target.value.trim()) {
+        const saved = await window.fyx.saveVoiceKey(e.target.value.trim());
+        if (!saved.ok) {
+            return say(saved.error, true);
+        }
+        state.data = await window.fyx.today();
+        return say('Saved. Your key is kept encrypted.');
     }
     if (e.target.id === 't-accent') {
         state.data.accent = e.target.value;
@@ -2070,7 +2238,6 @@ function setLayout(layout) {
 
 window.fyx.onSummon(({ listen: hear, focus, greet }) => {
     mood('awake');
-    state.wmenu = false;
     if (greet) {
         setTimeout(() => void speak(greet), 600);
     }
@@ -2083,6 +2250,10 @@ window.fyx.onSummon(({ listen: hear, focus, greet }) => {
 
 // The popup is up in the same corner: the widget fades out of the way until it closes.
 window.fyx.onFade((on) => document.body.classList.toggle('faded', !!on));
+
+// Changing size: what is on the card fades while the card itself grows or shrinks.
+window.fyx.onMorph((on) => document.body.classList.toggle('morphing', !!on));
+window.fyx.onBreathe(() => void startBreather());
 
 window.fyx.onAgent((agent) => {
     if (state.mode !== 'agent') {
@@ -2104,19 +2275,26 @@ window.fyx.onAgentNow((now) => {
 
 window.fyx.onWidgetLayout((layout) => {
     setLayout(layout);
-    state.wmenu = false;
     void render();
 });
 
-window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask }) => {
+window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail }) => {
     state.agent = agent || null;
     state.toAgent = !!newTask;
     // A greeting is shown as it is said, not before.
     state.caption = null;
     // demo: a state to draw for a snapshot (an answer, the voice strip, the voice check).
-    state = { ...state, mode, auto, data, shortcut, toast: note ? { text: note, warn: true } : null, answer: null, barToday: false, wmenu: false, ...(demo || {}) };
+    state = { ...state, mode, auto, data, shortcut, toast: note ? { text: note, warn: true } : null, answer: null, barToday: false, ...(demo || {}) };
     if (IS_WIDGET) {
         setLayout(layout);
+    } else if (mode === 'wmenu') {
+        state.layout = layout;
+    }
+    if (mode === 'mail') {
+        state.mail = mail || { view: 'list' };
+        if (state.mail.view === 'list') {
+            void loadMail();
+        }
     }
     if (shot) {
         // A new picture: what to do with it and where start fresh.
@@ -2126,7 +2304,8 @@ window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast
     }
     applyTheme(IS_WIDGET ? data?.widgetTheme : data?.theme);
     // The widget just being there is no reason to move: it wakes when it is called.
-    mood(document.body.classList.contains('snap') || mode === 'agent' ? state.mood || '' : IS_WIDGET ? '' : 'awake');
+    mood(document.body.classList.contains('snap') || mode === 'agent' ? state.mood || '' : IS_WIDGET || mode === 'wmenu' ? '' : 'awake');
+    document.body.classList.toggle('inmenu', mode === 'wmenu');
     if (greet) {
         setTimeout(() => void speak(greet), 700);
     }

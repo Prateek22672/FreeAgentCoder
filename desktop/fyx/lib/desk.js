@@ -23,6 +23,7 @@ const WS_EX_TOOLWINDOW = 0x80;
 const HWND_TOP = 0;
 const VK_LBUTTON = 1;
 const VK_RBUTTON = 2;
+const SW_SHOWNA = 8;
 
 let api;
 function user32() {
@@ -152,6 +153,30 @@ function letKeyboard(win, on) {
     a.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (on ? style & ~WS_EX_NOACTIVATE : style | WS_EX_NOACTIVATE) >>> 0);
 }
 
+/** Chromium's child window that takes the mouse for a page: is it there to take it? */
+function pressable(win) {
+    const a = user32();
+    if (!a || win.isDestroyed() || !win.isVisible()) {
+        return true;
+    }
+    const child = a.FindWindowExW(handleOf(win), 0, 'Chrome_RenderWidgetHostHWND', null);
+    return !child || a.IsWindowVisible(child);
+}
+
+/**
+ * Hidden and shown again without the focus, a window comes back with that child still hidden. The mouse then lands on the
+ * window itself, which throws away every press while hovering still works: buttons that look fine and do nothing. It is
+ * shown again here, and true says it had been lost.
+ */
+function keepPressable(win) {
+    if (pressable(win)) {
+        return false;
+    }
+    const a = user32();
+    a.ShowWindow(a.FindWindowExW(handleOf(win), 0, 'Chrome_RenderWidgetHostHWND', null), SW_SHOWNA);
+    return true;
+}
+
 /** Owned by the desktop, unable to take the focus and behind the apps, before it is ever shown. True when it worked. */
 function pin(win) {
     const a = user32();
@@ -216,7 +241,14 @@ function bringToFront(pattern) {
 /** A mouse button is held down (for closing a menu with a click elsewhere, without taking the keyboard). */
 function mouseDown() {
     const a = user32();
-    return !!a && (!!(a.GetAsyncKeyState(VK_LBUTTON) & 0x8000) || !!(a.GetAsyncKeyState(VK_RBUTTON) & 0x8000));
+    // Held now, or pressed since the last look: a quick tap on a touchpad can come and go between two looks.
+    return !!a && (!!(a.GetAsyncKeyState(VK_LBUTTON) & 0x8001) || !!(a.GetAsyncKeyState(VK_RBUTTON) & 0x8001));
+}
+
+/** The keyboard back to a window that had it. */
+function giveKeyboard(hwnd) {
+    const a = user32();
+    return !!a && !!hwnd && a.SetForegroundWindow(hwnd);
 }
 
 /**
@@ -314,4 +346,4 @@ function depth(hwnd) {
     return -1;
 }
 
-module.exports = { available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
+module.exports = { available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };

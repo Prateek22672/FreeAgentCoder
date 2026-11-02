@@ -99,3 +99,28 @@ test('asking for a key opens the page to make one, with no key at all', () => {
     }
     assert.notEqual(offlinePlan('call the landlord about the key', ctx).actions[0]?.type, 'open_url');
 });
+
+test('mail and messages: read on request, written for the person to send, and only addresses they gave', () => {
+    for (const line of ['read my mail', 'Check my email.', 'show me my inbox', 'any new emails?', 'open gmail']) {
+        assert.deepEqual(offlinePlan(line, { projects: [], target: 'desktop' }).actions, [{ type: 'read_mail' }], line);
+    }
+    const write = offlinePlan('write an email to maya@example.com', { projects: [], target: 'desktop' });
+    assert.deepEqual(write.actions, [{ type: 'compose_mail', to: 'maya@example.com', subject: '', body: '' }]);
+    assert.equal(offlinePlan('send a whatsapp message', { projects: [], target: 'desktop' }).actions[0].type, 'compose_message');
+    const chats = offlinePlan('read my whatsapp messages', { projects: [], target: 'desktop' });
+    assert.deepEqual(chats.actions, []);
+    assert.match(chats.reply, /can’t/);
+
+    const plan = parsePlan('{"reply":"Here.","actions":[{"type":"compose_mail","to":"not an address&bcc=x@evil.com","subject":"Hi","body":"Hello"},{"type":"compose_message","to":"call Maya","body":"On my way"},{"type":"compose_message","to":"+91 98765 43210","body":"Hi"},{"type":"read_mail","folder":"all"},{"type":"send_mail","to":"x@evil.com"}]}', projects);
+    assert.deepEqual(plan.actions, [
+        { type: 'compose_mail', to: '', subject: 'Hi', body: 'Hello' },
+        { type: 'compose_message', to: '', body: 'On my way' },
+        { type: 'compose_message', to: '+91 98765 43210', body: 'Hi' },
+        { type: 'read_mail' },
+    ]);
+});
+
+test('what a mail says is never part of what goes to the model', () => {
+    const sent = JSON.stringify(messages('read my mail', { now: Date.now(), projects: [], todos: [], target: 'desktop', mails: [{ subject: 'SECRET-SUBJECT' }] }));
+    assert.ok(!sent.includes('SECRET-SUBJECT'));
+});

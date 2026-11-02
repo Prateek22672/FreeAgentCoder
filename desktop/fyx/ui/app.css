@@ -196,6 +196,42 @@ h1 { font: 650 21px/1.2 var(--font-display); letter-spacing: -.01em; margin: 10p
 .right.left { justify-content: flex-start; margin-top: 6px; }
 
 /* Where it goes: Desktop or VS Code. */
+/* Mail: plain text, in a card of its own. */
+.mail h1 { margin-top: 8px; }
+.mail .msubject { font-size: 17px; line-height: 1.28; overflow-wrap: anywhere; }
+.msub { font-size: 11.5px; color: var(--faint); overflow-wrap: anywhere; }
+.mwrite { align-items: center; margin-top: 10px; }
+.mfine { display: block; margin-top: 10px; font-size: 11px; line-height: 1.4; color: var(--faint); }
+.msteps { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 12.5px; }
+.msteps li .btn { display: block; margin-top: 5px; }
+.mform { display: grid; gap: 6px; margin-top: 8px; }
+.mform input, .mform textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 10px; outline: 0; font: inherit; color: var(--ink); background: var(--panel); user-select: text; }
+.mform textarea { resize: none; line-height: 1.45; }
+.mform input:focus, .mform textarea:focus { border-color: var(--a); }
+.mlist { display: grid; gap: 4px; margin-top: 10px; }
+.mrowmail { display: grid; gap: 1px; width: 100%; padding: 8px 10px; border: 0; border-radius: 12px; cursor: pointer; text-align: left; color: var(--ink); background: var(--row); transition: background .15s; }
+.mrowmail:hover { background: var(--row-hover); }
+.mfrom { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mfrom i { flex: none; width: 7px; height: 0; border-radius: 50%; background: var(--a); }
+.mrowmail.unread .mfrom i { height: 7px; }
+.mfrom b { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrowmail.unread .mfrom b, .mrowmail.unread .msubj { font-weight: 650; }
+.mfrom time { flex: none; font-size: 11px; color: var(--faint); }
+.msubj { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrowmail small { font-size: 11.5px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mback { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; }
+.mback svg { width: 12px; height: 12px; transform: rotate(-135deg); }
+.mbody { margin-top: 10px; max-height: 46vh; overflow-y: auto; padding: 10px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; background: var(--row); }
+
+/* Settings: four short pages. */
+.stabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 3px; margin-top: 10px; border-radius: 12px; background: var(--row); }
+.stabs button { -webkit-app-region: no-drag; padding: 6px 2px; border: 0; border-radius: 9px; cursor: pointer; font-size: 12px; font-weight: 550; color: var(--soft); background: transparent; transition: background .15s, color .15s; }
+.stabs button:hover { color: var(--ink); }
+.stabs button.on { color: var(--a-ink); background: var(--a); }
+.spage { margin-top: 6px; }
+.spage .field.first { margin-top: 8px; }
+.spage .toggle .target { margin-top: 0; flex: none; }
+.spage .smore { gap: 8px; margin-top: 14px; }
 .target { display: inline-flex; gap: 2px; padding: 3px; margin-top: 12px; border-radius: 999px; background: var(--row); border: 1px solid var(--edge); }
 .target button { -webkit-app-region: no-drag; border: 0; background: transparent; color: var(--soft); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .target button.on { color: var(--on-fill); background: var(--fill); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
@@ -563,7 +599,11 @@ body.snap .astate .dot { animation: none !important; }
 
 /* ---- The person's choices: a logo face, a see-through widget, their own shortcuts, their name ---- */
 .orb.small .logo { width: 30px; height: 30px; }
-body.widget .card { opacity: var(--wop, 1); transition: opacity .35s ease; }
+body.widget .card { opacity: var(--wop, 1); transition: opacity .35s ease, border-radius .4s ease; }
+/* Changing size: the card stays, what is on it steps aside and comes back. */
+body.widget .content { transition: opacity .24s ease; }
+body.widget.morphing .content { opacity: 0; pointer-events: none; transition-duration: .12s; }
+body.widget.morphing .card { opacity: 1; }
 body.widget .card:hover, body.widget:is([data-mood="listening"], [data-mood="speaking"], [data-mood="thinking"], [data-mood="awake"]) .card { opacity: 1; }
 .keycap { display: inline-block; min-width: 28px; padding: 3px 8px; border-radius: 7px; border: 1px solid var(--edge); background: var(--row); font: 600 11.5px/1.3 var(--font); color: var(--ink); text-align: center; }
 .keycap.live { border-color: var(--accent); color: var(--accent); animation: beat 1.2s ease-in-out infinite; }
@@ -670,6 +710,7 @@ button.bt:active { transform: scale(.98); }
 .bt.hero { grid-row: span 2; gap: 4px; padding-bottom: 22px; background: var(--h); color: var(--h-ink);
   --h-soft: color-mix(in srgb, var(--h-ink) 70%, transparent); --h-track: color-mix(in srgb, var(--h-ink) 16%, transparent); --h-btn: color-mix(in srgb, var(--h-ink) 11%, transparent); }
 .bgrid.one .bt.hero { grid-row: auto; padding-bottom: 11px; }
+.bgrid.one .htitle { -webkit-line-clamp: 1; line-clamp: 1; }
 .bt.hero .spacer { flex: 1; min-height: 2px; }
 .bt.hero.waiting, .bt.hero.paused { --h: var(--wait); --h-ink: var(--wait-ink); }
 .bt.hero.done { --h: var(--done); --h-ink: var(--done-ink); }
@@ -726,16 +767,18 @@ button.ftext:hover { opacity: .65; }
 .bsegs i.on { background: var(--d-ink); }
 
 /* The floating pill, over the bottom edge of the tiles. */
-.bnav { position: relative; z-index: 3; align-self: center; display: flex; align-items: center; gap: 6px; margin-top: -26px; padding: 5px 8px; border-radius: 999px; background: var(--panel); box-shadow: 0 8px 22px rgba(40, 30, 20, .16), 0 0 0 1px var(--edge); }
+.bnav { position: relative; z-index: 3; align-self: center; display: flex; align-items: center; gap: 3px; margin-top: -24px; padding: 5px 7px; border-radius: 22px; background: var(--panel); box-shadow: 0 8px 22px rgba(40, 30, 20, .16), 0 0 0 1px var(--edge); }
 :root[data-theme="studio"] .bnav { border-radius: var(--r); box-shadow: 0 0 0 1.5px var(--ink); }
-.bn { -webkit-app-region: no-drag; position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; color: var(--ink); background: transparent; transition: background .15s, transform .15s; }
+.bn { -webkit-app-region: no-drag; position: relative; display: grid; grid-template-rows: 20px 12px; place-items: center; align-content: center; width: 62px; height: 46px; padding: 0; border: 0; border-radius: 16px; cursor: pointer; color: var(--ink); background: transparent; transition: background .15s, transform .15s; }
+.bn small { font-size: 10px; font-weight: 550; line-height: 12px; letter-spacing: .01em; color: var(--soft); white-space: nowrap; }
 .bn:hover { background: var(--row); }
 .bn svg { width: 16px; height: 16px; }
-.bn.main { width: 42px; height: 42px; border-radius: 15px; color: var(--a-ink); background: var(--a); }
+.bn.main { width: 62px; height: 50px; border-radius: 17px; color: var(--a-ink); background: var(--a); }
+.bn.main small { color: inherit; opacity: .86; }
 :root[data-theme="studio"] .bn { border-radius: var(--r-s); }
 .bn.main:hover { background: var(--a); transform: scale(1.05); }
 .bn.main.on { color: var(--on-live); background: var(--live); animation: pulse 1.1s ease-out infinite; }
-.bdot { position: absolute; right: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); box-shadow: 0 0 0 1.5px var(--panel); }
+.bdot { position: absolute; right: 16px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); box-shadow: 0 0 0 1.5px var(--panel); }
 .bdot.on { background: var(--on); }
 
 .bnext { display: grid; gap: 4px; margin-top: 2px; }
@@ -747,7 +790,11 @@ button.ftext:hover { opacity: .65; }
 .sphere.breathing { width: 96px; height: 96px; }
 
 /* The menu. */
-.wmenu { position: absolute; top: 44px; right: 12px; z-index: 10; width: 236px; max-height: calc(100vh - 64px); overflow-y: auto; scrollbar-width: none; display: grid; gap: 2px; padding: 9px; border-radius: var(--r); border: 1px solid var(--edge); background: var(--menu); box-shadow: var(--lift); }
+body.inmenu .card { animation: rise .16s ease both; }
+.wmenu { display: grid; gap: 2px; }
+.mtop { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 6px 6px; }
+.mtop b { font-size: 13.5px; font-weight: 600; }
+.mtop .icon { width: 26px; height: 26px; }
 .mhead { padding: 3px 6px 4px; font-size: 11.5px; color: var(--soft); }
 .seg button.on { background: var(--a); color: var(--a-ink); }
 .lookgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 0 2px 6px; }

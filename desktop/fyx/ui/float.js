@@ -104,10 +104,14 @@ window.fyx.onFloat(apply);
 // Only the button itself takes the mouse while closed: round it, clicks reach the app underneath (main.js watches).
 window.fyx.onFloatOver((over) => document.body.classList.toggle('over', !!over));
 
+// Not in use, it slides out past the edge of its own window, which is the edge of the screen: no window moves.
+window.fyx.onFloatTuck((on) => document.body.classList.toggle('tucked', !!on));
+
 fab.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) {
         return;
     }
+    window.fyx.pressed('button down');
     fab.setPointerCapture(e.pointerId);
     press = { x: e.screenX, y: e.screenY, moved: false };
     document.body.classList.add('pressed');
@@ -126,6 +130,7 @@ const letGo = (cancelled) => {
     }
     const { moved } = press;
     press = null;
+    window.fyx.pressed(moved ? 'button dragged' : cancelled ? 'button press cancelled' : 'button up');
     document.body.classList.remove('pressed', 'dragging');
     if (moved) {
         window.fyx.floatDrag('end');
@@ -163,7 +168,7 @@ setInterval(() => {
         return;
     }
     document.querySelectorAll('[data-since]').forEach((el) => (el.textContent = sinceText(Number(el.dataset.since))));
-    document.querySelectorAll('[data-left]').forEach((el) => (el.textContent = leftText(st)));
+    document.querySelectorAll('[data-left]').forEach((el) => (el.textContent = leftText(st) || el.textContent));
     if (st.estimate) {
         fab.querySelector('.arc')?.setAttribute('stroke-dasharray', `${estimatePct(st).toFixed(1)} 100`);
     }

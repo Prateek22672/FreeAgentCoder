@@ -8,7 +8,7 @@
  * extension know; everything else stays on this computer.
  */
 
-const { app, BrowserWindow, Menu, Notification, Tray, crashReporter, desktopCapturer, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, crashReporter, desktopCapturer, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, systemPreferences, screen, session, shell } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -20,6 +20,7 @@ const say = require('./lib/say');
 const cloud = require('./lib/cloud-voice');
 const { helloLine } = require('./lib/greet');
 const { dueAt, messages, offlinePlan, parsePlan } = require('./lib/brain');
+const { APP_PASSWORDS_PAGE, checkAccount, composeUrl, gmailLink, listMail, mailProblem, readMail, validAddress, whatsappUrl } = require('./lib/mail');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
@@ -136,7 +137,7 @@ function settings() {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
         agentCard: 'always', face: 'sphere', widgetOpacity: 85, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
         widget: true, widgetSize: 'm', widgetLook: 'classic', accent: 'auto', widgetMin: false, widgetHiddenUntil: 0,
-        float: true, floatStyle: 'icon', floatSize: 'm', floatColor: 'fyx', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 },
+        float: true, floatStyle: 'icon', floatSize: 'm', floatColor: 'fyx', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 }, floatTuck: true,
         lastShownAt: 0, ...readJson(FILES.settings, {}),
     };
 }
@@ -630,6 +631,78 @@ function bestTodo(text) {
     return score >= 0.4 ? best : undefined;
 }
 
+// ---- Mail: read in the card, written in the card and sent by the person in Gmail or WhatsApp (see lib/mail.js) ----
+function mailAccount() {
+    const saved = settings().mail;
+    if (!saved?.user || !saved?.secret || !canEncrypt()) {
+        return null;
+    }
+    try {
+        return { user: saved.user, password: safeStorage.decryptString(Buffer.from(saved.secret, 'base64')) };
+    } catch {
+        return null;
+    }
+}
+
+const mailOptions = () => (TEST_HOME && process.env.FYX_TEST_IMAP ? { connect: () => require('node:net').connect(Number(process.env.FYX_TEST_IMAP), '127.0.0.1') } : {});
+
+async function mailAct(what, value = {}) {
+    const user = settings().mail?.user || '';
+    switch (what) {
+        case 'status':
+            return { connected: !!mailAccount(), user };
+        case 'passwords':
+            await shell.openExternal(APP_PASSWORDS_PAGE);
+            return { ok: true };
+        case 'compose':
+            await shell.openExternal(composeUrl(value, user));
+            return { ok: true };
+        case 'whatsapp':
+            await shell.openExternal(whatsappUrl(value));
+            return { ok: true };
+        case 'gmail':
+            await shell.openExternal(gmailLink(String(value.gmailId || ''), user));
+            return { ok: true };
+        case 'disconnect':
+            saveSettings({ mail: null });
+            return { ok: true };
+        case 'connect': {
+            const address = String(value.user || '').trim();
+            const password = String(value.password || '').replace(/\s+/g, '');
+            if (!validAddress(address)) {
+                return { ok: false, error: 'That doesn’t look like an email address.' };
+            }
+            if (password.length < 8) {
+                return { ok: false, error: 'Paste the 16-letter App Password Google gave you.' };
+            }
+            if (!canEncrypt()) {
+                return { ok: false, error: 'This computer can’t keep it encrypted, so Fyx won’t store it.' };
+            }
+            try {
+                await checkAccount({ user: address, password }, mailOptions());
+            } catch (error) {
+                return { ok: false, error: mailProblem(error) };
+            }
+            saveSettings({ mail: { user: address, secret: safeStorage.encryptString(password).toString('base64') } });
+            return { ok: true, user: address };
+        }
+        case 'list':
+        case 'read': {
+            const account = mailAccount();
+            if (!account) {
+                return { ok: false, connect: true };
+            }
+            try {
+                return what === 'list' ? { ok: true, mails: await listMail(account, mailOptions()) } : { ok: true, mail: await readMail(account, Number(value.uid), mailOptions()) };
+            } catch (error) {
+                return { ok: false, error: mailProblem(error) };
+            }
+        }
+        default:
+            return { ok: false };
+    }
+}
+
 const RECONNECT = 'Not connected to VS Code yet: open VS Code with FreeAgentCoder and they connect by themselves, then try again.';
 
 /** Does a checked plan, one action after another, and says how each went. */
@@ -684,6 +757,15 @@ async function execute(plan, target = 'desktop') {
                     }
                     break;
                 }
+                case 'read_mail':
+                    await show('mail', false, false, { mail: { view: 'list' } });
+                    results.push({ ok: true, text: 'Opened your mail' });
+                    break;
+                case 'compose_mail':
+                case 'compose_message':
+                    await show('mail', false, false, { mail: { view: 'draft', draft: { kind: a.type === 'compose_mail' ? 'mail' : 'whatsapp', to: a.to, subject: a.subject || '', body: a.body } } });
+                    results.push({ ok: true, text: 'Written for you to check and send' });
+                    break;
                 case 'open_project':
                     await openFolder(a.project.folder);
                     results.push({ ok: true, text: `Opened ${a.project.name} in VS Code`, external: true });
@@ -1047,6 +1129,10 @@ function markIcon() {
 }
 
 function place(height) {
+    if (winMode === 'wmenu') {
+        placeWidgetMenu(height);
+        return;
+    }
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     const h = Math.min(Math.max(height, 56), area.height - MARGIN);
     // The agent's card shows over whatever app the person is in: bottom right, clear of its tabs and window buttons.
@@ -1091,6 +1177,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
         return;
     }
     saveSettings({ lastShownAt: now });
+    widgetMenuGone();
     winMode = mode;
     place(560);
     makeRoomForCard();
@@ -1100,10 +1187,83 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     win.webContents.send('fyx:open', { mode, auto, listen, ...extra, greet, data, shortcut: barKeys() });
     if (!win.isVisible()) {
         win.showInactive();
+        desk.keepPressable(win);
     }
     if (mode === 'bar' || !auto) {
         win.focus();
     }
+}
+
+// ---- The widget's menu: always at its full size, whatever the size of the widget, in the card's window ----
+const WIDGET_MENU_WIDTH = 272;
+let widgetMenuOutside;
+let widgetMenuClosedAt = 0;
+let widgetMenuFront = null;
+
+function placeWidgetMenu(height) {
+    if (!widget || widget.isDestroyed()) {
+        return;
+    }
+    const w = widget.getBounds();
+    const area = screen.getDisplayMatching(w).workArea;
+    const h = Math.min(Math.max(height, 120), area.height - 12);
+    const x = Math.min(Math.max(w.x + w.width - WIDGET_MENU_WIDTH - 6, area.x + 6), area.x + area.width - WIDGET_MENU_WIDTH - 6);
+    // Below the widget's top row, so the three dots stay there to press again.
+    const y = Math.min(Math.max(w.y + 54, area.y + 6), area.y + area.height - h - 6);
+    win.setBounds({ x, y, width: WIDGET_MENU_WIDTH, height: h });
+    tellGeometry(win);
+}
+
+function widgetMenuGone() {
+    if (winMode === 'wmenu') {
+        clearInterval(widgetMenuOutside);
+        if (win && !win.isDestroyed()) {
+            desk.letKeyboard(win, true);
+        }
+    }
+}
+
+/**
+ * The menu never takes the keyboard from anything, so nothing behind it moves. A press anywhere else closes it, as does its
+ * own close button; a colour dialog of its own stays up over it.
+ */
+async function toggleWidgetMenu() {
+    if (winMode === 'wmenu' && win.isVisible()) {
+        hide();
+        return false;
+    }
+    // The press on the three dots that closed it, arriving just after.
+    if (Date.now() - widgetMenuClosedAt < 600 || !widget || widget.isDestroyed()) {
+        return false;
+    }
+    if (win.isVisible()) {
+        hide();
+    }
+    widgetMenuFront = desk.foreground();
+    winMode = 'wmenu';
+    desk.letKeyboard(win, false);
+    placeWidgetMenu(470);
+    win.webContents.send('fyx:open', { mode: 'wmenu', auto: false, data: await today(), layout: widgetLayout(), shortcut: barKeys() });
+    if (winMode !== 'wmenu') {
+        return false;
+    }
+    win.showInactive();
+    desk.keepPressable(win);
+    clearInterval(widgetMenuOutside);
+    // The press that opened it is not a press outside it.
+    desk.mouseDown();
+    widgetMenuOutside = setInterval(() => {
+        if (desk.foreground()?.cls === '#32770' || !desk.mouseDown()) {
+            return;
+        }
+        const b = win.getBounds();
+        const p = screen.getCursorScreenPoint();
+        if (p.x < b.x || p.x >= b.x + b.width || p.y < b.y || p.y >= b.y + b.height) {
+            widgetMenuClosedAt = Date.now();
+            hide();
+        }
+    }, 60);
+    return true;
 }
 
 function greeting(data, now = Date.now()) {
@@ -1138,6 +1298,15 @@ async function summon(mode, auto = false, listen = false) {
 }
 
 function hide() {
+    // A press in the widget's menu hands it the keyboard. It goes back to whatever had it before the menu goes: once the
+    // menu is gone Windows would choose for itself, and Fyx could no longer put it right.
+    if (winMode === 'wmenu' && widgetMenuFront && desk.foreground()?.hwnd === desk.handleOf(win)) {
+        if (widget && !widget.isDestroyed() && widgetMenuFront.hwnd === desk.handleOf(widget)) {
+            widgetKeyboard(true);
+        }
+        desk.giveKeyboard(widgetMenuFront.hwnd);
+    }
+    widgetMenuGone();
     winMode = '';
     if (win && win.isVisible()) {
         win.hide();
@@ -1224,6 +1393,7 @@ async function followAgent() {
         win.webContents.send('fyx:open', { mode: 'agent', auto: true, agent, data: await today(), shortcut: barKeys() });
         // Shown without taking the keyboard from whatever the person is typing into.
         win.showInactive();
+        desk.keepPressable(win);
     } finally {
         following = false;
     }
@@ -1340,7 +1510,7 @@ let deskLifted = false;
 let lastFront = 0;
 let widgetClosing = false;
 let widgetForCard = false;
-const WIDGET_SIZES = { s: { width: 316, height: 330 }, m: { width: 356, height: 486 }, l: { width: 376, height: 630 }, mini: { width: 256, height: 68 } };
+const WIDGET_SIZES = { s: { width: 316, height: 352 }, m: { width: 356, height: 496 }, l: { width: 376, height: 640 }, mini: { width: 256, height: 68 } };
 
 function widgetLayout(s = settings()) {
     return { size: s.widgetMin ? 'mini' : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', locked: !!s.widgetLocked };
@@ -1407,7 +1577,7 @@ function moveToFreeSpot(near = true) {
     const from = widget.getBounds();
     const spot = place_.bestSpot(display.workArea, size, layout.icons, layout.cell, near ? from : undefined);
     saveSettings({ widgetPos: { x: spot.x, y: spot.y, display: display.id } });
-    glideWidget(from, spot);
+    glideWidget(from, { x: spot.x, y: spot.y, ...size });
     return spot.under === 0;
 }
 
@@ -1421,13 +1591,88 @@ function glideWidget(from, to) {
         }
         const t = Math.min(1, (Date.now() - started) / 200);
         const ease = 1 - (1 - t) ** 3;
-        widget.setBounds({ x: Math.round(from.x + (to.x - from.x) * ease), y: Math.round(from.y + (to.y - from.y) * ease), width: from.width, height: from.height });
+        widget.setBounds({ x: Math.round(from.x + (to.x - from.x) * ease), y: Math.round(from.y + (to.y - from.y) * ease), width: to.width ?? from.width, height: to.height ?? from.height });
         if (t >= 1) {
             clearInterval(widgetAnim);
             tellGeometry(widget);
         }
         return undefined;
     }, 12);
+}
+
+const MORPH_FADE = 130;
+const MORPH_TIME = 440;
+let morphTimer;
+
+/** Where the new size goes: the side it sits nearer keeps its place, so by the right edge it grows to the left, low down it grows upwards. */
+function morphTarget(from, s = settings()) {
+    const area = widgetDisplay(s).workArea;
+    const size = widgetSizeNow(s, area);
+    const right = from.x + from.width / 2 > area.x + area.width / 2;
+    const low = from.y + from.height / 2 > area.y + area.height / 2;
+    return { ...place_.keepOnScreen({ x: right ? from.x + from.width - size.width : from.x, y: low ? from.y + from.height - size.height : from.y }, size, area), ...size };
+}
+
+/**
+ * From one size to another, minimised included: what is on it fades, the card itself grows or shrinks slowly and evenly with
+ * the new layout already in it, and what is on it fades back. Pressed again on the way, it carries on from where it is.
+ */
+function morphWidget(makeRoom = false) {
+    if (!widget || widget.isDestroyed()) {
+        return;
+    }
+    const s = settings();
+    const from = widget.getBounds();
+    const to = morphTarget(from, s);
+    saveSettings({ widgetPos: { x: to.x, y: to.y, display: widgetDisplay(s).id } });
+    clearInterval(widgetAnim);
+    clearTimeout(morphTimer);
+    const quick = systemPreferences.getAnimationSettings?.().prefersReducedMotion;
+    const done = () => {
+        if (!widget || widget.isDestroyed()) {
+            return;
+        }
+        widget.setBounds(to);
+        tellGeometry(widget);
+        widget.webContents.send('fyx:morph', false);
+        if (winMode === 'wmenu') {
+            placeWidgetMenu(win.getBounds().height);
+        }
+        // A bigger box may now sit on icons.
+        if (makeRoom && !settings().widgetLocked) {
+            const layout = iconLayout();
+            if (layout && place_.iconsUnder(widget.getBounds(), layout.icons, layout.cell) > 0) {
+                moveToFreeSpot();
+            }
+        }
+    };
+    if (quick) {
+        widget.webContents.send('fyx:widgetLayout', widgetLayout());
+        done();
+        return;
+    }
+    widget.webContents.send('fyx:morph', true);
+    morphTimer = setTimeout(() => {
+        if (!widget || widget.isDestroyed()) {
+            return;
+        }
+        widget.webContents.send('fyx:widgetLayout', widgetLayout());
+        const started = Date.now();
+        widgetAnim = setInterval(() => {
+            if (!widget || widget.isDestroyed()) {
+                clearInterval(widgetAnim);
+                return;
+            }
+            const t = Math.min(1, (Date.now() - started) / MORPH_TIME);
+            const ease = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+            const at = (a, b) => Math.round(a + (b - a) * ease);
+            widget.setBounds({ x: at(from.x, to.x), y: at(from.y, to.y), width: at(from.width, to.width), height: at(from.height, to.height) });
+            if (t >= 1) {
+                clearInterval(widgetAnim);
+                done();
+            }
+        }, 12);
+    }, MORPH_FADE);
 }
 
 let widgetDragTimer;
@@ -1645,17 +1890,16 @@ function destroyWidget() {
 function widgetAction(action, value) {
     if (action === 'min' || action === 'restore') {
         saveSettings({ widgetMin: action === 'min' });
+        morphWidget();
+        return true;
     } else if (action === 'size' && ['s', 'm', 'l'].includes(value)) {
         saveSettings({ widgetSize: value, widgetMin: false, widgetSizeChosen: true });
-        placeWidget();
-        // A bigger box may now sit on icons.
-        if (!settings().widgetLocked) {
-            const layout = iconLayout();
-            if (layout && place_.iconsUnder(widget.getBounds(), layout.icons, layout.cell) > 0) {
-                moveToFreeSpot();
-            }
-        }
+        morphWidget(true);
         buildTrayMenuSoon();
+        return true;
+    } else if (action === 'breathe') {
+        hide();
+        widget?.webContents.send('fyx:breathe');
         return true;
     } else if (action === 'lock') {
         saveSettings({ widgetLocked: !settings().widgetLocked });
@@ -1728,6 +1972,15 @@ let floatTimer;
 let floatOutside;
 let floatPointer;
 let floatOver = false;
+// Tucked into the edge when not in use: just a sliver shows, and clicks pass through it to whatever is there.
+const TUCK_AFTER = 7000;
+const TUCK_WAKE = 220;
+const TUCK_STRIP = 24;
+let floatTucked = false;
+let floatUsedAt = Date.now();
+let floatAtEdgeSince = 0;
+let floatState = '';
+let floatKeepOut = { tuck: true, left: false };
 let floatMenuHeight = 214;
 let floatAnchor = { h: 'right', v: 'top' };
 const floatUp = () => !!floater && !floater.isDestroyed();
@@ -1747,6 +2000,14 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
         return;
     }
     const s = settings();
+    floatKeepOut = { tuck: s.floatTuck !== false, left: s.floatPos?.edge === 'left' };
+    // Something changed with the agent: it comes out to say so.
+    const agentState = now.status?.state || '';
+    if (agentState !== floatState) {
+        floatState = agentState;
+        floatUsedAt = Date.now();
+        setFloatTuck(false);
+    }
     const list = todos();
     const midnight = new Date().setHours(0, 0, 0, 0);
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
@@ -1781,11 +2042,36 @@ function followPointer() {
     }
     const b = floater.getBounds();
     const p = screen.getCursorScreenPoint();
-    const over = floater.isVisible() && p.x >= b.x + PAD && p.x < b.x + b.width - PAD && p.y >= b.y + PAD && p.y < b.y + b.height - PAD;
+    const seen = floater.isVisible();
+    const over = seen && !floatTucked && p.x >= b.x + PAD && p.x < b.x + b.width - PAD && p.y >= b.y + PAD && p.y < b.y + b.height - PAD;
     if (over !== floatOver) {
         floatOver = over;
         floater.setIgnoreMouseEvents(!over);
         floater.webContents.send('fyx:floatOver', over);
+    }
+    const now = Date.now();
+    if (over || !seen) {
+        floatUsedAt = now;
+    }
+    if (floatTucked) {
+        // The pointer rests on the sliver, not just passing, and not dragging a scrollbar there: it slides out.
+        const fromEdge = floatKeepOut.left ? p.x - b.x : b.x + b.width - 1 - p.x;
+        const atEdge = fromEdge >= 0 && fromEdge < TUCK_STRIP && p.y >= b.y + PAD && p.y < b.y + b.height - PAD && !desk.mouseDown();
+        floatAtEdgeSince = atEdge ? floatAtEdgeSince || now : 0;
+        if (floatAtEdgeSince && now - floatAtEdgeSince >= TUCK_WAKE) {
+            floatUsedAt = now;
+            setFloatTuck(false);
+        }
+    } else if (floatKeepOut.tuck && floatState !== 'waiting' && now - floatUsedAt >= TUCK_AFTER) {
+        setFloatTuck(true);
+    }
+}
+
+function setFloatTuck(on) {
+    if (on !== floatTucked && floatUp()) {
+        floatTucked = on;
+        floatAtEdgeSince = 0;
+        floater.webContents.send('fyx:floatTuck', on);
     }
 }
 
@@ -1798,16 +2084,28 @@ function followFloat() {
         floater.setBounds(floatHome());
         floater.showInactive();
         floater.moveTop();
+        desk.keepPressable(floater);
     } else if (!want && floater.isVisible()) {
         floater.hide();
     }
 }
 
-function closeFloatMenu() {
+/** See desk.keepPressable: looked at all the time, because it is Windows and Chromium that lose it, and noted when it happens. */
+function keepWindowsPressable() {
+    for (const [name, w] of [['button', floater], ['widget', widget], ['card', win]]) {
+        if (w && desk.keepPressable(w)) {
+            log.note(`${name}: the mouse was not reaching it, put right`);
+        }
+    }
+}
+
+function closeFloatMenu(why = 'asked') {
     if (!floatOpen || !floatUp()) {
         return;
     }
+    log.note(`button menu closed: ${why}`);
     floatOpen = false;
+    floatUsedAt = Date.now();
     clearInterval(floatOutside);
     floatAnchor = { h: settings().floatPos?.edge === 'left' ? 'left' : 'right', v: 'top' };
     floatOver = false;
@@ -1826,6 +2124,7 @@ function openFloatMenu() {
     if (!floatUp()) {
         return;
     }
+    log.note('button menu opened');
     floatOpen = true;
     placeFloatMenu();
     floater.setIgnoreMouseEvents(false);
@@ -1834,12 +2133,15 @@ function openFloatMenu() {
     // The menu never takes the keyboard from what the person is typing into; a click anywhere else closes it.
     const front = desk.foreground()?.hwnd;
     clearInterval(floatOutside);
+    // The press that opened it is not a press outside it.
+    desk.mouseDown();
     floatOutside = setInterval(() => {
         const b = floater.getBounds();
         const p = screen.getCursorScreenPoint();
         const inside = p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
-        if ((desk.mouseDown() && !inside) || desk.foreground()?.hwnd !== front) {
-            closeFloatMenu();
+        const down = desk.mouseDown() && !inside;
+        if (down || desk.foreground()?.hwnd !== front) {
+            closeFloatMenu(down ? 'a click elsewhere' : 'another window came forward');
         }
     }, 80);
 }
@@ -1864,6 +2166,7 @@ function settleFloat() {
         if (t >= 1) {
             clearInterval(floatAnim);
             floatDragging = false;
+            floatUsedAt = Date.now();
             sendFloat();
         }
         return undefined;
@@ -1879,6 +2182,7 @@ function floatDrag(phase) {
         const cursor = screen.getCursorScreenPoint();
         const grab = { x: cursor.x - b.x, y: cursor.y - b.y };
         floatDragging = true;
+        floatUsedAt = Date.now();
         clearInterval(floatAnim);
         clearInterval(floatDragTimer);
         floatDragTimer = setInterval(() => {
@@ -1920,6 +2224,8 @@ function createFloat() {
     });
     floater.setAlwaysOnTop(true, 'floating');
     floatOver = false;
+    floatTucked = false;
+    floatUsedAt = Date.now();
     floater.setIgnoreMouseEvents(true);
     floater.loadFile(path.join(__dirname, 'ui', 'float.html'));
     floater.webContents.once('did-finish-load', () => {
@@ -1966,7 +2272,12 @@ function floatSet(patch = {}) {
     if ([100, 70, 45].includes(Number(patch.floatOpacity))) {
         next.floatOpacity = Number(patch.floatOpacity);
     }
+    if (['on', 'off'].includes(patch.floatTuck)) {
+        next.floatTuck = patch.floatTuck === 'on';
+    }
     const s = saveSettings(next);
+    floatUsedAt = Date.now();
+    setFloatTuck(false);
     if (!s.float) {
         destroyFloat();
     } else if (!floatUp()) {
@@ -2256,7 +2567,8 @@ function wireIpc() {
     ipcMain.on('fyx:hide', (e) => !(widget && e.sender === widget.webContents) && hide());
     // The widget's size is the person's: only the card sizes itself to what it shows.
     ipcMain.on('fyx:resize', (e, height) => win && e.sender === win.webContents && place(Math.ceil(height)));
-    ipcMain.on('fyx:openCard', (_e, mode) => void show(['settings', 'setup'].includes(mode) ? mode : 'today'));
+    ipcMain.on('fyx:openCard', (_e, mode) => void show(['settings', 'setup', 'mail'].includes(mode) ? mode : 'today'));
+    ipcMain.handle('fyx:mail', (_e, what, value) => mailAct(String(what), value && typeof value === 'object' ? value : {}));
     ipcMain.handle('fyx:openKeysPage', () => shell.openExternal(GROQ_KEYS_PAGE));
     ipcMain.handle('fyx:setVoiceMode', (_e, mode) => (saveSettings({ voiceMode: ['auto', 'keys', 'free'].includes(mode) ? mode : 'auto' }), refreshSoon(), true));
     // The short setup: the widget and the button arrive when it gets to them, so a new person meets one thing at a time.
@@ -2289,6 +2601,7 @@ function wireIpc() {
         return false;
     });
     ipcMain.handle('fyx:widgetAction', (_e, action, value) => widgetAction(String(action), String(value ?? '')));
+    ipcMain.handle('fyx:widgetMenu', () => toggleWidgetMenu());
     ipcMain.on('fyx:pressed', (_e, what) => log.note(`pressed ${String(what).slice(0, 40)}`));
     ipcMain.on('fyx:widgetDrag', (_e, phase) => widgetDrag(String(phase)));
     ipcMain.on('fyx:widgetKeyboard', (_e, on) => widgetKeyboard(!!on));
@@ -2499,7 +2812,7 @@ function wireIpc() {
         return toVsCode(String(text), folder ? String(folder) : undefined) ? { ok: true } : { ok: false, text: RECONNECT };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -2729,6 +3042,7 @@ if (args.includes('--icon')) {
         log.start(path.join(DIR, 'fyx-log.txt'));
         log.note(`started ${VERSION}`);
         log.watchForStalls();
+        setInterval(keepWindowsPressable, 250);
         // A crash leaves a report on this computer; nothing is ever sent.
         crashReporter.start({ uploadToServer: false });
         process.on('uncaughtException', (error) => log.note(`error: ${error.message}`));
@@ -2784,7 +3098,6 @@ if (args.includes('--icon')) {
                     'widget-first': { mode: 'widget', demo: { answer: { reply: 'I am not sure what you need. Try "add a to-do" or "open Spotify".', smart: false } } },
                     'widget-l': { mode: 'widget', demo: focusDemo },
                     'widget-mini': { mode: 'widget' },
-                    'widget-menu': { mode: 'widget', demo: { wmenu: true } },
                     'widget-talk': { mode: 'widget', demo: { mood: 'speaking', caption: 'Good evening, Maya. Two things on your list today, starting with the Marketplace reviews.' } },
                     'widget-listen': { mode: 'widget', demo: { mood: 'listening', voice: { step: 'listening', heard: true } } },
                     'widget-breathe': { mode: 'widget', demo: { breathe: { start: Date.now() - 1000 } } },
@@ -2960,6 +3273,12 @@ if (args.includes('--icon')) {
                     get widgetReady() { return widgetReady; },
                     pauseDesk(on) { clearInterval(deskTimer); if (!on) { lastFront = 0; deskTimer = setInterval(followDesk, 200); } },
                     get floater() { return floater; },
+                    get floatOpen() { return floatOpen; },
+                    floatHome,
+                    followFloat,
+                    toggleWidgetMenu,
+                    get floatTucked() { return floatTucked; },
+                    widgetBounds,
                     started: testStarted,
                 });
             }, 1200));

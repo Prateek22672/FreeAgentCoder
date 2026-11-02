@@ -6,7 +6,7 @@ body.float[data-color="white"] { --disc: #fff; --disc-ink: #111214; }
 body.float[data-color="accent"] { --disc: var(--h); --disc-ink: var(--h-ink); }
 
 /* Kept on the corner away from where the window grows, so the button never moves when the menu opens. */
-#fab { position: absolute; width: var(--fw); height: var(--fsize); display: flex; align-items: center; gap: 9px; cursor: pointer; outline: 0; touch-action: none; transition: transform .18s cubic-bezier(.3, 1.5, .5, 1); }
+#fab { position: absolute; width: var(--fw); height: var(--fsize); display: flex; align-items: center; gap: 9px; cursor: pointer; outline: 0; touch-action: none; transition: transform .28s cubic-bezier(.3, 1.15, .5, 1); }
 body[data-h="right"] #fab { right: 12px; }
 body[data-h="left"] #fab { left: 12px; }
 body[data-v="top"] #fab { top: 12px; }
@@ -14,6 +14,8 @@ body[data-v="bottom"] #fab { bottom: 12px; }
 body.over #fab { transform: scale(1.06); }
 body.pressed #fab { transform: scale(.93); }
 body.dragging #fab { transform: scale(1.1); cursor: grabbing; }
+body.tucked[data-h="right"] #fab { transform: translateX(calc(12px + var(--fw) - 14px)); }
+body.tucked[data-h="left"] #fab { transform: translateX(calc(-12px - var(--fw) + 14px)); }
 #fab:focus-visible .fface { outline: 2px solid var(--a); outline-offset: 2px; border-radius: 50%; }
 
 .fface { position: relative; flex: none; width: var(--fsize); height: var(--fsize); display: grid; place-items: center; }

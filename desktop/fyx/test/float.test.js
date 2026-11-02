@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { PAD, SIZES, BAR, MENU_WIDTH, GAP, buttonBox, buttonBounds, snapPlace, openBounds } = require('../lib/float');
+const { PAD, SIZES, BAR, MENU_WIDTH, GAP, CLEAR, buttonBox, buttonBounds, snapPlace, openBounds } = require('../lib/float');
 
 const area = { x: 0, y: 0, width: 1280, height: 672 };
 
@@ -17,8 +17,8 @@ test('let go, it goes to the nearer side at the height it was dropped', () => {
     assert.equal(snapPlace({ x: 900, y: 200, width: 76, height: 76 }, area).edge, 'right');
     assert.ok(Math.abs(snapPlace({ x: 900, y: 298, width: 76, height: 76 }, area).y - 0.5) < 0.001);
     // Dragged past the top or bottom, it stays on the screen.
-    assert.equal(snapPlace({ x: 900, y: -80, width: 76, height: 76 }, area).y, 0);
-    assert.equal(snapPlace({ x: 900, y: 9000, width: 76, height: 76 }, area).y, 1);
+    assert.equal(snapPlace({ x: 900, y: -80, width: 76, height: 76 }, area).y, CLEAR);
+    assert.equal(snapPlace({ x: 900, y: 9000, width: 76, height: 76 }, area).y, 1 - CLEAR);
 });
 
 test('a saved place stays on the screen, on any screen', () => {

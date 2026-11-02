@@ -8,8 +8,9 @@
  */
 
 const { interpret } = require('./commands');
+const { validAddress } = require('./mail');
 
-const ACTIONS = new Set(['open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project', 'suggest_vscode']);
+const ACTIONS = new Set(['open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project', 'suggest_vscode', 'read_mail', 'compose_mail', 'compose_message']);
 /** Work that goes to FreeAgentCoder in VS Code: offered, not done, while the person has chosen Desktop. */
 const VSCODE_WORK = new Set(['vscode_task', 'run_project']);
 const PLACES = new Set(['downloads', 'documents', 'desktop', 'pictures', 'music', 'videos', 'home']);
@@ -32,9 +33,13 @@ Actions you may use (one for each thing asked, at most 6, in order):
 - {"type":"run_project","project":"<project>"}: start a project's app.
 - {"type":"open_project","project":"<project>"}: open a project in VS Code.
 - {"type":"suggest_vscode","text":"..."}: coding work, when the person has chosen Desktop (see below): offered to them as a button, not sent.
+- {"type":"read_mail"}: the person wants to see their email or Gmail. It is shown to them on screen; you never see what it says, so never describe or summarise it.
+- {"type":"compose_mail","to":"<email address or empty>","subject":"...","body":"..."}: write an email for them. They see it and press Send themselves. Write it as they would, ready to send. Use "to" only for an address they gave: never make one up, and leave it empty if they only gave a name.
+- {"type":"compose_message","to":"<phone number or empty>","body":"..."}: write a WhatsApp message the same way. Only a number they gave goes in "to".
 
 Rules:
 - Take only the actions the request asks for. Never add one it did not ask for.
+- You cannot read WhatsApp messages or any other chat, as those apps do not allow it: say so if asked. Nothing is ever sent by you: the person presses Send.
 - One request often holds several jobs: split it. "Learn unit 3 of software testing and disaster" is two to-dos; "open spotify and remind me at 6 to stretch" is two actions.
 - Write each to-do as a clear, complete task in the person's words, spelled right: expand shorthand ("u3" is Unit 3) and complete a name from their other to-dos or projects ("disaster" next to a "Disaster Management" to-do is Disaster Management). Keep "tomorrow" or a day when they said one.
 - "I have to", "I need to", "I should", "don't let me forget", or a plan for later: add a to-do (a reminder instead when a time is given).
@@ -166,6 +171,15 @@ function parsePlan(raw, projects = [], target = 'desktop') {
                     actions.push({ type: 'suggest_vscode', text: str(a.text, 2000), ...(project ? { project } : {}) });
                 }
                 break;
+            case 'read_mail':
+                actions.push({ type: 'read_mail' });
+                break;
+            case 'compose_mail':
+                actions.push({ type: 'compose_mail', to: validAddress(a.to) ? str(a.to, 200) : '', subject: str(a.subject, 200), body: str(a.body, 6000) });
+                break;
+            case 'compose_message':
+                actions.push({ type: 'compose_message', to: /^[+\d][\d\s()-]{5,20}$/.test(str(a.to, 30)) ? str(a.to, 30) : '', body: str(a.body, 6000) });
+                break;
         }
     }
     return { reply: str(plan.reply, 400), actions };
@@ -174,6 +188,11 @@ function parsePlan(raw, projects = [], target = 'desktop') {
 const GREETING = /^(?:hi+|hey+|hello+|hiya|yo|good (?:morning|afternoon|evening)|namaste|thanks?|thank you|ok(?:ay)?|cool)\b[\s!.,]*(?:fyx|there)?[\s!.]*$/i;
 const OPEN_APP = /^(?:open|launch|start|show me)\s+(?:the\s+|my\s+)?(.+?)$/i;
 const PLACE = /^(?:open|show)\s+(?:my\s+|the\s+)?(downloads|documents|desktop|pictures|music|videos)(?:\s+folder)?$/i;
+const MAIL = '(?:e-?mails?|g-?mail|mails?|inbox)';
+const WRITE_MAIL = new RegExp(`\\b(?:write|send|draft|compose|reply)\\b.*\\b${MAIL}\\b`, 'i');
+const READ_MAIL = new RegExp(`\\b(?:read|check|show|open|see|any|got|new)\\b.*\\b${MAIL}\\b`, 'i');
+const WRITE_MESSAGE = /\b(?:write|send|draft|compose)\b.*\b(?:whats\s?app|message|text)\b/i;
+const READ_MESSAGE = /\b(?:read|check|show|see|any|got|new)\b.*\b(?:whats\s?app|messages?|chats?|texts?)\b/i;
 
 /**
  * The clear cases without a model: a greeting, opening an app or a place, the commands commands.js knows.
@@ -190,6 +209,19 @@ function offlinePlan(text, ctx) {
     // Asking for a key opens the page to make one: this works with no key at all.
     if (/\b(groq|api)\s+key\b|\b(get|add|need)\s+(a|an|my|some)?\s*(free\s+)?key\b/i.test(line)) {
         return { reply: 'Opening Groq, where you can make a free key. Paste it in Settings and there is no daily limit.', actions: [{ type: 'open_url', url: 'https://console.groq.com/keys' }] };
+    }
+    if (WRITE_MAIL.test(line)) {
+        const to = /[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+/.exec(line)?.[0] || '';
+        return { reply: 'Write it here, and it opens in Gmail for you to send.', actions: [{ type: 'compose_mail', to: validAddress(to) ? to : '', subject: '', body: '' }] };
+    }
+    if (READ_MAIL.test(line)) {
+        return { reply: 'Here is your mail.', actions: [{ type: 'read_mail' }] };
+    }
+    if (WRITE_MESSAGE.test(line)) {
+        return { reply: 'Write it here, and it opens in WhatsApp for you to send.', actions: [{ type: 'compose_message', to: '', body: '' }] };
+    }
+    if (READ_MESSAGE.test(line)) {
+        return { reply: 'WhatsApp and other chat apps don’t let another app read your messages, so I can’t. Your email I can: ask me to read your mail.', actions: [] };
     }
     const place = PLACE.exec(line);
     if (place) {

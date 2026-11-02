@@ -1,0 +1,371 @@
+'use strict';
+
+/**
+ * Reading Gmail and starting a message. Reading speaks IMAP to Google with the person's App Password, and only ever sends
+ * the commands in this file, all of which read: EXAMINE opens the inbox read-only and BODY.PEEK leaves mail unread, so Fyx
+ * cannot send, delete or change anything, whatever a mail says. Writing only opens Gmail or WhatsApp with the words filled
+ * in, and the person presses Send there. What a mail says never goes to a model, and is shown as plain text.
+ */
+
+const tls = require('node:tls');
+
+const HOST = 'imap.gmail.com';
+const PORT = 993;
+const TIMEOUT = 15_000;
+/** Enough of each mail for its first lines in the list, and of one mail to read it. */
+const LIST_BYTES = 16_384;
+const READ_BYTES = 262_144;
+const MAX_URL_BODY = 6_000;
+
+const APP_PASSWORDS_PAGE = 'https://myaccount.google.com/apppasswords';
+
+const validAddress = (text) => /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/.test(String(text || '').trim());
+
+/** Gmail's compose page with the words filled in. Nothing goes until the person presses Send there. */
+function composeUrl({ to = '', subject = '', body = '' }, user = '') {
+    const q = new URLSearchParams({ view: 'cm', fs: '1' });
+    if (validAddress(user)) {
+        q.set('authuser', user.trim());
+    }
+    if (validAddress(to)) {
+        q.set('to', to.trim());
+    }
+    if (subject) {
+        q.set('su', String(subject).slice(0, 300));
+    }
+    if (body) {
+        q.set('body', String(body).slice(0, MAX_URL_BODY));
+    }
+    return `https://mail.google.com/mail/?${q}`;
+}
+
+/** WhatsApp with the words filled in: to that number, or for the person to choose who. */
+function whatsappUrl({ to = '', body = '' }) {
+    const digits = String(to).replace(/[^\d]/g, '');
+    const q = new URLSearchParams();
+    if (body) {
+        q.set('text', String(body).slice(0, MAX_URL_BODY));
+    }
+    const query = q.toString();
+    return `https://wa.me/${digits.length >= 7 && digits.length <= 15 ? digits : ''}${query ? `?${query}` : ''}`;
+}
+
+/** This one mail in Gmail, in the right account. */
+function gmailLink(id, user = '') {
+    const account = validAddress(user) ? encodeURIComponent(user.trim()) : '0';
+    return /^\d+$/.test(String(id || '')) ? `https://mail.google.com/mail/u/${account}/#all/${BigInt(id).toString(16)}` : `https://mail.google.com/mail/u/${account}/#inbox`;
+}
+
+// ---- What a mail says: headers and parts, into plain text ----
+function decodeBytes(bytes, charset = 'utf-8') {
+    try {
+        return new TextDecoder(charset.trim().toLowerCase()).decode(bytes);
+    } catch {
+        return new TextDecoder().decode(bytes);
+    }
+}
+
+const fromLatin = (text) => Buffer.from(text, 'latin1');
+
+function quotedPrintable(text, inHeader = false) {
+    const clean = (inHeader ? text.replace(/_/g, ' ') : text).replace(/=\r?\n/g, '');
+    const out = [];
+    for (let i = 0; i < clean.length; i++) {
+        const hex = clean[i] === '=' ? clean.slice(i + 1, i + 3) : '';
+        if (/^[0-9a-f]{2}$/i.test(hex)) {
+            out.push(parseInt(hex, 16));
+            i += 2;
+        } else {
+            out.push(clean.charCodeAt(i) & 0xff);
+        }
+    }
+    return Buffer.from(out);
+}
+
+/** A mail cut off at the end of what was asked for may stop in the middle of a group: what is there is still read. */
+function base64(text) {
+    const clean = text.replace(/[^A-Za-z0-9+/]/g, '');
+    return Buffer.from(clean.length % 4 === 1 ? clean.slice(0, -1) : clean, 'base64');
+}
+
+/** "=?utf-8?B?...?=" in a header, into words. Encoded words side by side join with no space. */
+function decodeHeader(value) {
+    return String(value || '')
+        .replace(/(=\?[^?\s]+\?[bq]\?[^?\s]*\?=)\s+(?==\?)/gi, '$1')
+        .replace(/=\?([^?\s]+)\?([bq])\?([^?\s]*)\?=/gi, (_m, charset, kind, text) => decodeBytes(kind.toLowerCase() === 'b' ? base64(text) : quotedPrintable(text, true), charset))
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function parseHeaders(text) {
+    const headers = {};
+    for (const line of text.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/)) {
+        const at = line.indexOf(':');
+        if (at > 0) {
+            const name = line.slice(0, at).trim().toLowerCase();
+            if (!(name in headers)) {
+                headers[name] = line.slice(at + 1).trim();
+            }
+        }
+    }
+    return headers;
+}
+
+function headerParams(value) {
+    const [main, ...rest] = String(value || '').split(';');
+    const params = {};
+    for (const part of rest) {
+        const at = part.indexOf('=');
+        if (at > 0) {
+            params[part.slice(0, at).trim().toLowerCase()] = part.slice(at + 1).trim().replace(/^"|"$/g, '');
+        }
+    }
+    return { value: main.trim().toLowerCase(), params };
+}
+
+/** "Maya Rao <maya@example.com>" into its two parts. */
+function parseAddress(value) {
+    const text = decodeHeader(value);
+    const angle = /^(.*?)<([^<>]+)>\s*$/.exec(text);
+    if (angle) {
+        return { name: angle[1].trim().replace(/^"|"$/g, '').trim(), address: angle[2].trim() };
+    }
+    return { name: '', address: text };
+}
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+/** A mail with no plain version: its words, never its page. Nothing of it runs, loads or links. */
+function htmlToText(html) {
+    return String(html)
+        .replace(/<(style|script|head|title)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+        .replace(/<!--[\s\S]*?-->/g, ' ')
+        .replace(/<(br|\/p|\/div|\/tr|\/h[1-6]|\/li)\b[^>]*>/gi, '\n')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, code) => {
+            if (code[0] !== '#') {
+                return ENTITIES[code.toLowerCase()] ?? m;
+            }
+            const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+            return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ';
+        });
+}
+
+const tidy = (text) => String(text)
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+/** The readable text of a part: the first plain one, else the first page. Attachments are left out. */
+function findText(raw, depth = 0) {
+    const split = /\r?\n\r?\n/.exec(raw);
+    const head = parseHeaders(split ? raw.slice(0, split.index) : raw);
+    const body = split ? raw.slice(split.index + split[0].length) : '';
+    const type = headerParams(head['content-type'] || 'text/plain');
+    if (type.value.startsWith('multipart/') && type.params.boundary && depth < 8) {
+        const marker = `--${type.params.boundary}`;
+        const parts = body.split(marker).slice(1).filter((p) => !p.startsWith('--'));
+        let page;
+        for (const part of parts) {
+            const found = findText(part.replace(/^\r?\n/, ''), depth + 1);
+            if (found?.kind === 'plain' && found.text.trim()) {
+                return found;
+            }
+            page = page || (found?.kind === 'html' ? found : undefined);
+        }
+        return page;
+    }
+    if (/^attachment/i.test(head['content-disposition'] || '') || !/^text\/(plain|html)/.test(type.value)) {
+        return undefined;
+    }
+    const encoding = (head['content-transfer-encoding'] || '').trim().toLowerCase();
+    const bytes = encoding === 'base64' ? base64(body) : encoding === 'quoted-printable' ? quotedPrintable(body) : fromLatin(body);
+    const text = decodeBytes(bytes, type.params.charset);
+    return type.value === 'text/html' ? { kind: 'html', text: htmlToText(text) } : { kind: 'plain', text };
+}
+
+/** A whole mail, as bytes held in a latin1 string, into what is shown. */
+function parseMail(raw) {
+    const split = /\r?\n\r?\n/.exec(raw);
+    const head = parseHeaders(split ? raw.slice(0, split.index) : raw);
+    const from = parseAddress(head.from);
+    return {
+        from: from.name || from.address || 'Unknown',
+        address: from.address,
+        subject: decodeHeader(head.subject) || '(no subject)',
+        messageId: (head['message-id'] || '').trim(),
+        text: tidy(findText(raw)?.text || ''),
+    };
+}
+
+const snippetOf = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 140);
+
+// ---- Talking to Google ----
+/** One line of a server's answer: its words, and the bytes of what it carried. */
+class Reader {
+    constructor(socket) {
+        this.buffer = Buffer.alloc(0);
+        this.waiting = null;
+        this.failed = null;
+        socket.on('data', (data) => {
+            this.buffer = Buffer.concat([this.buffer, data]);
+            this.wake();
+        });
+        const fail = (error) => {
+            this.failed = this.failed || error || new Error('closed');
+            this.wake();
+        };
+        socket.on('error', fail);
+        socket.on('close', () => fail(new Error('closed')));
+    }
+
+    wake() {
+        const w = this.waiting;
+        this.waiting = null;
+        w?.();
+    }
+
+    async more() {
+        if (this.failed) {
+            throw this.failed;
+        }
+        await new Promise((resolve) => (this.waiting = resolve));
+    }
+
+    async line() {
+        for (;;) {
+            const at = this.buffer.indexOf('\r\n');
+            if (at >= 0) {
+                const text = this.buffer.toString('latin1', 0, at);
+                this.buffer = this.buffer.subarray(at + 2);
+                return text;
+            }
+            await this.more();
+        }
+    }
+
+    async bytes(n) {
+        while (this.buffer.length < n) {
+            await this.more();
+        }
+        const text = this.buffer.toString('latin1', 0, n);
+        this.buffer = this.buffer.subarray(n);
+        return text;
+    }
+
+    /** An answer may run across several lines, with the bytes of a mail between them. */
+    async answer() {
+        let words = await this.line();
+        const carried = [];
+        for (let size = /\{(\d+)\}$/.exec(words); size; size = /\{(\d+)\}$/.exec(words)) {
+            carried.push(await this.bytes(Number(size[1])));
+            words += ` ${await this.line()}`;
+        }
+        return { words, carried };
+    }
+}
+
+const quoted = (text) => `"${String(text).replace(/[\r\n]/g, '').replace(/(["\\])/g, '\\$1')}"`;
+
+/** A short conversation with the inbox, opened read-only. It always hangs up. */
+async function withInbox(account, run, options = {}) {
+    const socket = options.connect ? options.connect() : tls.connect({ host: HOST, port: PORT, servername: HOST });
+    const timer = setTimeout(() => socket.destroy(new Error('timeout')), options.timeout || TIMEOUT);
+    const reader = new Reader(socket);
+    let tag = 0;
+    const command = async (text) => {
+        const name = `f${++tag}`;
+        socket.write(`${name} ${text}\r\n`);
+        const answers = [];
+        for (;;) {
+            const a = await reader.answer();
+            if (a.words.startsWith(`${name} `)) {
+                return { ok: a.words.startsWith(`${name} OK`), last: a.words, answers };
+            }
+            answers.push(a);
+        }
+    };
+    try {
+        const hello = await reader.answer();
+        if (!hello.words.startsWith('* OK')) {
+            throw new Error('not answered');
+        }
+        const login = await command(`LOGIN ${quoted(account.user)} ${quoted(account.password)}`);
+        if (!login.ok) {
+            const error = new Error('login refused');
+            error.code = 'login';
+            throw error;
+        }
+        const opened = await command('EXAMINE "INBOX"');
+        if (!opened.ok) {
+            throw new Error('no inbox');
+        }
+        const exists = Number(opened.answers.map((a) => /^\* (\d+) EXISTS/i.exec(a.words)?.[1]).find(Boolean) || 0);
+        const out = await run({ command, exists });
+        void command('LOGOUT').catch(() => {});
+        return out;
+    } finally {
+        clearTimeout(timer);
+        setTimeout(() => socket.destroy(), 300);
+    }
+}
+
+function fetched(answer) {
+    const { words, carried } = answer;
+    return {
+        uid: Number(/\bUID (\d+)/.exec(words)?.[1] || 0),
+        unread: !/\\Seen/i.test(/\bFLAGS \(([^)]*)\)/.exec(words)?.[1] || ''),
+        at: Date.parse(/\bINTERNALDATE "([^"]+)"/.exec(words)?.[1] || '') || 0,
+        gmailId: /\bX-GM-MSGID (\d+)/.exec(words)?.[1] || '',
+        raw: carried[0] || '',
+    };
+}
+
+/** Checks the address and App Password work. */
+async function checkAccount(account, options) {
+    return withInbox(account, async () => true, options);
+}
+
+/** The latest mail in the inbox, newest first: who, about what, and its first words. */
+async function listMail(account, { limit = 8, ...options } = {}) {
+    return withInbox(account, async ({ command, exists }) => {
+        if (!exists) {
+            return [];
+        }
+        const out = await command(`FETCH ${Math.max(1, exists - limit + 1)}:${exists} (UID FLAGS INTERNALDATE X-GM-MSGID BODY.PEEK[]<0.${LIST_BYTES}>)`);
+        return out.answers.filter((a) => /^\* \d+ FETCH/i.test(a.words)).map((a) => {
+            const f = fetched(a);
+            const mail = parseMail(f.raw);
+            return { uid: f.uid, unread: f.unread, at: f.at, gmailId: f.gmailId, from: mail.from, address: mail.address, subject: mail.subject, snippet: snippetOf(mail.text) };
+        }).reverse();
+    }, options);
+}
+
+/** One mail, to read. */
+async function readMail(account, uid, options) {
+    if (!Number.isInteger(uid) || uid <= 0) {
+        throw new Error('no such mail');
+    }
+    return withInbox(account, async ({ command }) => {
+        const out = await command(`UID FETCH ${uid} (UID FLAGS INTERNALDATE X-GM-MSGID BODY.PEEK[]<0.${READ_BYTES}>)`);
+        const answer = out.answers.find((a) => /^\* \d+ FETCH/i.test(a.words));
+        if (!answer) {
+            throw new Error('no such mail');
+        }
+        const f = fetched(answer);
+        const mail = parseMail(f.raw);
+        return { uid: f.uid, unread: f.unread, at: f.at, gmailId: f.gmailId, from: mail.from, address: mail.address, subject: mail.subject, text: mail.text, cut: f.raw.length >= READ_BYTES };
+    }, options);
+}
+
+/** What went wrong, in words for the person. No password or mail is ever in it. */
+function mailProblem(error) {
+    if (error?.code === 'login') {
+        return 'Google said no. It needs an App Password (16 letters), not your normal password, and 2-Step Verification has to be on.';
+    }
+    return 'Could not reach Gmail just now. Check your connection and try again.';
+}
+
+module.exports = { HOST, PORT, APP_PASSWORDS_PAGE, validAddress, composeUrl, whatsappUrl, gmailLink, decodeHeader, parseAddress, htmlToText, parseMail, checkAccount, listMail, readMail, mailProblem };
