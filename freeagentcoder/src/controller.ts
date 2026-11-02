@@ -31,7 +31,7 @@ import { mcpTip } from './mcp/tips';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
-import { afterTaskDone, fyxState, getFyx, offerAt } from './fyx/offer';
+import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt } from './fyx/offer';
 import { LiveFeed } from './fyx/live';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
@@ -296,6 +296,10 @@ export class Controller implements vscode.Disposable {
     /** Why the last request failed in the current task, as a short cause. */
     private lastFailure?: string;
 
+    private postFyx(): void {
+        this.sink?.post({ type: 'fyx', ...fyxState(), fresh: fyxIsNew(this.context) });
+    }
+
     constructor(private readonly context: vscode.ExtensionContext) {
         this.keys = new KeyStore(context);
         this.usage = new UsageStore(context);
@@ -324,7 +328,7 @@ export class Controller implements vscode.Disposable {
             const seen = JSON.stringify(now);
             if (seen !== fyxSeen) {
                 fyxSeen = seen;
-                this.sink?.post({ type: 'fyx', ...now });
+                this.postFyx();
                 void writeToday(this.habits.list(), Date.now()).catch(() => undefined);
             }
         }, 5_000);
@@ -486,17 +490,25 @@ export class Controller implements vscode.Disposable {
                     hasWorkspace: !!vscode.workspace.workspaceFolders?.length,
                 });
                 this.sink?.post({ type: 'usage', ...this.session.usageInfo() });
-                this.sink?.post({ type: 'fyx', ...fyxState() });
+                this.postFyx();
                 await this.postHistory();
                 this.postLogs();
                 return;
             }
             case 'getFyx':
                 await getFyx(this.context);
-                this.sink?.post({ type: 'fyx', ...fyxState() });
+                this.postFyx();
                 return;
             case 'fyxState':
-                this.sink?.post({ type: 'fyx', ...fyxState() });
+                this.postFyx();
+                return;
+            case 'fyxOpened':
+                await fyxCardOpened(this.context);
+                this.postFyx();
+                return;
+            case 'fyxNewDismissed':
+                await fyxNewDismissed(this.context);
+                this.postFyx();
                 return;
             case 'send':
                 return this.send(String(message.text ?? ''), sanitizeAttachments(message.attachments), message.correction === true);

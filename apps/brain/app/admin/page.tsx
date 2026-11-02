@@ -264,6 +264,7 @@ export default async function AdminPage() {
                     <Funnel
                         steps={[
                             { label: 'Offered', value: stats.fyx.offered, hint: 'Saw “Want me on your desktop?” in FreeAgentCoder' },
+                            { label: 'Opened its card', value: stats.fyx.opened, hint: 'From the New on the new-chat page, or the icon' },
                             { label: 'Clicked Add Fyx', value: stats.fyx.clicked },
                             { label: 'Installed', value: stats.fyx.installed, hint: 'Fyx has run on the computer' },
                             { label: 'Running this week', value: stats.fyx.running7 },
@@ -275,6 +276,7 @@ export default async function AdminPage() {
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                         {[
                             ['Widget kept on', stats.fyx.widget, `of ${n(stats.fyx.running7)} running`],
+                            ['Floating button on', stats.fyx.float, `opened ${n(stats.fyx.floatOpens)} times`],
                             ['Used this week', stats.fyx.used7, 'asked, shown or tapped'],
                             ['Asked', stats.fyx.asks, ''],
                             ['By voice', stats.fyx.voice, ''],

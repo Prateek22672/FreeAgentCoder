@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pickAgent, lastWindow, LONG_MS, RESULT_MS } = require('../lib/live');
+const { pickAgent, currentTask, lastWindow, LONG_MS, RESULT_MS } = require('../lib/live');
 const { signCommand } = require('../lib/inbox');
 
 const now = 10_000_000;
@@ -41,6 +41,16 @@ test('the person decides: only when needed, never, and what they closed stays cl
     assert.equal(pickAgent([task({ state: 'done', endedAt: now - 1000 })], { now, mode: 'never' }), null);
     assert.equal(pickAgent([task()], { now, dismissed: new Set([`w1:${now - 2 * 60_000}`]) }), null);
     assert.equal(pickAgent([task()], { now, fullscreen: true }), null);
+});
+
+test('the tiles show what the agent is really on: an OK first, then the task, then what just ended, else nothing', () => {
+    const waiting = task({ window: 'w2', state: 'waiting', approval: { id: 'a1', label: 'Run npm install', dangerous: false } });
+    assert.equal(currentTask([task(), waiting], now).status.window, 'w2');
+    assert.equal(currentTask([task()], now).status.state, 'working');
+    assert.equal(currentTask([task({ state: 'done', endedAt: now - 60_000 })], now).status.state, 'done');
+    assert.equal(currentTask([task({ state: 'done', endedAt: now - 11 * 60_000 })], now).status, null);
+    assert.equal(currentTask([task({ state: 'idle', task: undefined })], now).connected, true);
+    assert.deepEqual(currentTask([], now), { connected: false, status: null, key: '' });
 });
 
 test('work from the desktop goes to the window used last', () => {

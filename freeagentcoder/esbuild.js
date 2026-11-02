@@ -114,6 +114,8 @@ async function main() {
 			platform: 'browser',
 			target: 'es2022',
 			outfile: 'dist/webview.js',
+			// The Fyx card's pictures travel inside the script, which the panel may already load.
+			loader: { '.webp': 'dataurl' },
 		}),
 	]);
 	if (watch) {

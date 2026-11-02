@@ -1,11 +1,68 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('vscode', () => ({}));
 
-const { mayOffer, offerText } = await import('./offer');
+const { fyxState, mayOffer, offerText } = await import('./offer');
 
 const DAY = 24 * 60 * 60 * 1000;
 const ready = { url: 'ms-windows-store://pdp/?ProductId=9NFYX', platform: 'win32', installed: false, clicked: false, offers: {}, notNow: 0, now: 100 * DAY };
+
+describe('whether Fyx is on this computer', () => {
+    const now = 1_800_000_000_000;
+    function folders() {
+        const top = fs.mkdtempSync(path.join(os.tmpdir(), 'fyx-state-'));
+        const dir = path.join(top, 'companion');
+        const appData = path.join(top, 'appdata');
+        fs.mkdirSync(dir);
+        fs.mkdirSync(appData);
+        return { top, dir, appData };
+    }
+    const place = (top: string, ...parts: string[]) => {
+        const file = path.join(top, ...parts);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, '');
+        return file;
+    };
+
+    it('its data left behind after an uninstall is not Fyx', () => {
+        const { dir, appData } = folders();
+        fs.writeFileSync(path.join(dir, 'fyx-usage.json'), JSON.stringify({ exe: path.join(appData, 'Programs', 'fyx-desktop', 'Fyx.exe') }));
+        fs.writeFileSync(path.join(dir, 'link.key'), 'x');
+        expect(fyxState(dir, now, appData)).toMatchObject({ installed: false, running: false });
+    });
+
+    it('installed where its installer puts it, even before it has ever run', () => {
+        const { dir, appData } = folders();
+        place(appData, 'Programs', 'fyx-desktop', 'Fyx.exe');
+        expect(fyxState(dir, now, appData)).toMatchObject({ installed: true, running: false });
+    });
+
+    it('installed somewhere else, where it said it lives', () => {
+        const { top, dir, appData } = folders();
+        const exe = place(top, 'Store', 'Fyx.exe');
+        fs.writeFileSync(path.join(dir, 'fyx-usage.json'), JSON.stringify({ exe }));
+        expect(fyxState(dir, now, appData).installed).toBe(true);
+    });
+
+    it('running counts only while its heartbeat is fresh', () => {
+        const { dir, appData } = folders();
+        fs.writeFileSync(path.join(dir, 'fyx-alive'), String(now - 30_000));
+        expect(fyxState(dir, now, appData)).toMatchObject({ installed: true, running: true });
+        fs.writeFileSync(path.join(dir, 'fyx-alive'), String(now - 120_000));
+        expect(fyxState(dir, now, appData)).toMatchObject({ installed: false, running: false });
+    });
+
+    it('a network path or anything odd in the file is never looked at', () => {
+        const { dir, appData } = folders();
+        for (const exe of ['\\\\server\\share\\Fyx.exe', 'Fyx.exe', 42, path.join(dir, 'fyx-usage.json')]) {
+            fs.writeFileSync(path.join(dir, 'fyx-usage.json'), JSON.stringify({ exe }));
+            expect(fyxState(dir, now, appData).installed).toBe(false);
+        }
+    });
+});
 
 describe('"Add Fyx to your desktop", offered at a moment it would have helped', () => {
     it('each moment brings it once', () => {

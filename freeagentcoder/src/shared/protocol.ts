@@ -514,7 +514,7 @@ export type ToWebview =
     | { type: 'todos'; turnId: string; todos: TodoView[] }
     | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn'; action?: { label: string; mcp: string } }
     /** Fyx on the desktop, for the header's button and its card. */
-    | { type: 'fyx'; out: boolean; installed: boolean; running: boolean; keys: { bar: string; show: string } }
+    | { type: 'fyx'; out: boolean; installed: boolean; running: boolean; fresh: boolean; keys: { bar: string; show: string } }
     | {
           type: 'error';
           turnId?: string;
@@ -591,6 +591,8 @@ export type FromWebview =
     | { type: 'getFyx' }
     /** The Fyx card opened, or the panel came back into view: is Fyx here, and running, now? */
     | { type: 'fyxState' }
+    | { type: 'fyxOpened' }
+    | { type: 'fyxNewDismissed' }
     /** A server added by hand: a command, an address (with an optional token) or a README's JSON. */
     | { type: 'mcpAdd'; name: string; input: string; token?: string }
     | { type: 'openServer'; url: string }

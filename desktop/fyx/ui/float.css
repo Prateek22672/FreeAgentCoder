@@ -1,0 +1,75 @@
+/* The floating button. The theme's tokens come from app.css, so the menu matches the widget's look. */
+html, body.float { width: 100%; height: 100%; }
+body.float { --fsize: 52px; --fw: 52px; --fop: 1; --disc: #111214; --disc-ink: #fff; opacity: var(--fop); transition: opacity .3s ease; }
+body.float.over, body.float.open, body.float.dragging, body.float[data-state="waiting"] { opacity: 1; }
+body.float[data-color="white"] { --disc: #fff; --disc-ink: #111214; }
+body.float[data-color="lime"] { --disc: #c8f135; --disc-ink: #111214; }
+body.float[data-color="pink"] { --disc: #ff4fa3; --disc-ink: #17060e; }
+body.float[data-color="violet"] { --disc: #6e56f7; --disc-ink: #fff; }
+
+/* Kept on the corner away from where the window grows, so the button never moves when the menu opens. */
+#fab { position: absolute; width: var(--fw); height: var(--fsize); display: flex; align-items: center; gap: 9px; cursor: pointer; outline: 0; touch-action: none; transition: transform .18s cubic-bezier(.3, 1.5, .5, 1); }
+body[data-h="right"] #fab { right: 12px; }
+body[data-h="left"] #fab { left: 12px; }
+body[data-v="top"] #fab { top: 12px; }
+body[data-v="bottom"] #fab { bottom: 12px; }
+body.over #fab { transform: scale(1.06); }
+body.pressed #fab { transform: scale(.93); }
+body.dragging #fab { transform: scale(1.1); cursor: grabbing; }
+#fab:focus-visible .fface { outline: 2px solid var(--a); outline-offset: 2px; border-radius: 50%; }
+
+.fface { position: relative; flex: none; width: var(--fsize); height: var(--fsize); display: grid; place-items: center; }
+.fface .sphere { width: 100%; height: 100%; pointer-events: none; }
+.fface .sphere .halo { inset: -8%; filter: blur(6px); opacity: .42; }
+.fface .sphere svg { filter: drop-shadow(0 3px 7px rgba(0, 0, 0, .38)); }
+.fface .sphere:hover svg { transform: none; }
+/* It sits over the person's work all day: the sphere turns only while the agent does. */
+body.float:not([data-state="working"]) .sphere .rib { animation-play-state: paused; }
+.disc { position: absolute; inset: 5%; display: grid; place-items: center; border-radius: 50%; color: var(--disc-ink); background: radial-gradient(circle at 34% 24%, color-mix(in srgb, var(--disc) 80%, #fff), var(--disc) 62%); box-shadow: 0 4px 10px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .28); }
+.disc svg { width: 46%; height: 46%; fill: currentColor; }
+
+.fring { position: absolute; inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); transform: rotate(-90deg); pointer-events: none; }
+.fring circle { fill: none; stroke-width: 4.5; }
+.fring .trk { stroke: rgba(127, 127, 127, .25); }
+.fring .arc { stroke: var(--on); stroke-linecap: round; transition: stroke-dasharray .9s linear; }
+.fring.spin { animation: fring-turn 1.5s linear infinite; }
+@keyframes fring-turn { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+body[data-state="waiting"] .fring .arc, body[data-state="paused"] .fring .arc { stroke: var(--warn); }
+body[data-state="failed"] .fring .arc { stroke: var(--bad); }
+body[data-state="stopped"] .fring .arc { stroke: rgba(127, 127, 127, .7); }
+body[data-state="waiting"] .fface { animation: fwait 1.5s ease-out infinite; border-radius: 50%; }
+@keyframes fwait { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 55%, transparent); } 100% { box-shadow: 0 0 0 11px transparent; } }
+.fbadge { position: absolute; top: -2px; right: -2px; min-width: 16px; height: 16px; display: grid; place-items: center; border-radius: 999px; font-size: 10px; font-weight: 800; color: #1c1302; background: var(--warn); box-shadow: 0 0 0 2px rgba(0, 0, 0, .18); }
+@media (prefers-reduced-motion: reduce) { .fring.spin, body[data-state="waiting"] .fface, .sphere .rib { animation: none !important; } }
+
+/* The bar: the same button with its two lines beside it. */
+body[data-style="bar"] #fab { padding-right: 14px; border-radius: 999px; color: var(--disc-ink); background: var(--disc); box-shadow: 0 4px 10px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .22); }
+body[data-style="bar"][data-color="fyx"] #fab { color: #fff; background: #111214; }
+body[data-style="bar"] .disc { background: rgba(127, 127, 127, .22); box-shadow: none; }
+.ftxt { min-width: 0; flex: 1; display: grid; line-height: 1.25; }
+.ftxt b { font-size: 12px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ftxt span { font-size: 10.5px; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+
+/* The menu: towards the middle of the screen, a grid of tiles under what the agent is doing. */
+#fmenu { position: absolute; width: 240px; display: grid; gap: 7px; padding: 8px; border-radius: 22px; color: var(--t-ink); background: var(--menu); box-shadow: 0 4px 12px rgba(0, 0, 0, .28), 0 0 0 1px rgba(127, 127, 127, .16); animation: fmenu-in .18s cubic-bezier(.2, .9, .3, 1.1) both; }
+#fmenu[hidden] { display: none; }
+body[data-h="right"] #fmenu { right: calc(12px + var(--fw) + 6px); transform-origin: right top; }
+body[data-h="left"] #fmenu { left: calc(12px + var(--fw) + 6px); transform-origin: left top; }
+body[data-v="top"] #fmenu { top: 12px; }
+body[data-v="bottom"] #fmenu { bottom: 12px; }
+@keyframes fmenu-in { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+body.snap #fmenu { animation: none; }
+#fmenu .hero { padding: 10px 11px; gap: 5px; border-radius: 15px; }
+#fmenu .hrow { flex-wrap: wrap; }
+.fdoing { display: block; max-width: 196px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--h-ink); }
+.fgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.ft { display: grid; justify-items: center; gap: 1px; padding: 8px 2px 7px; border: 0; border-radius: 14px; cursor: pointer; color: var(--t-ink); background: var(--row); transition: transform .14s cubic-bezier(.3, 1.4, .5, 1), background .14s; }
+.ft:hover { background: var(--row-hover); transform: translateY(-1px); }
+.ft:active { transform: scale(.96); }
+.fti { width: 24px; height: 24px; display: grid; place-items: center; margin-bottom: 2px; }
+.fti svg { width: 17px; height: 17px; }
+.ft b { font-size: 11px; font-weight: 620; }
+.ft small { font-size: 9.5px; color: var(--t-soft); }
+.ffoot { display: flex; justify-content: space-between; gap: 4px; padding: 0 4px; }
+.ffoot button { padding: 1px 4px; border: 0; border-radius: 6px; cursor: pointer; font-size: 10.5px; color: var(--t-soft); background: none; }
+.ffoot button:hover { color: var(--t-ink); background: var(--row); }

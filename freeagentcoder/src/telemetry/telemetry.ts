@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { COMPANION_DIR } from '../fyx/desktop';
-import { offerState } from '../fyx/offer';
+import { fyxInstalled, offerState } from '../fyx/offer';
 import { SITE_URL } from '../shared/site';
 import { addFailure, addSpecialistOutcome, buildReport, describeReport, emptyCounters, emptyLearning, fyxReport, type Counters, type Report } from './payload';
 
@@ -147,7 +147,8 @@ export class Telemetry {
         } catch {
             usage = undefined;
         }
-        return fyxReport(usage, offerState(this.context), now);
+        // Its counts file stays after an uninstall: without the app there is nothing to report but the offer.
+        return fyxReport(fyxInstalled() ? usage : undefined, offerState(this.context), now);
     }
 
     /** The exact report that would be sent right now. */

@@ -5,7 +5,7 @@ import { PICKER_ACCEPT } from '../../shared/formats';
 import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, SettingsView, ToWebview, UpdateView } from '../../shared/protocol';
 import type { WelcomeSuggestion } from '../../welcome/suggest';
 import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
-import { fyxButton, setFyx } from './fyxCard';
+import { fyxButton, fyxEdge, fyxPage, setFyx } from './fyxCard';
 import { bonusClaimed, openWelcome } from './welcome';
 import { button, fill, h, iconButton, send } from './dom';
 import { icon, type IconName } from './icons';
@@ -306,6 +306,7 @@ function renderWelcome(): void {
     const ideas = items.filter((item) => !paused.includes(item));
     fill(
         welcome,
+        fyxEdge(),
         // The mark beside the name, one line: the way the brand is written, not a logo above a heading.
         h('h1', { class: 'welcome-brand' }, welcomeMark(), h('span', { text: 'FreeAgentCoder' })),
         h('p', { class: 'welcome-sub', text: 'Plans, writes, runs and checks your code, on free AI models.' }),
@@ -471,6 +472,7 @@ function updateEmpty(): void {
     chatName.textContent = title ?? 'New chat';
     chatButton.title = title ? `${title}\n\nClick for all chats` : 'All chats';
     welcome.hidden = !empty;
+    fyxPage(empty);
     if (empty) {
         renderWelcome();
     }

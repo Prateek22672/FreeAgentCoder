@@ -96,13 +96,16 @@ export class LiveFeed {
         private readonly dir = path.join(COMPANION_DIR, 'live'),
     ) {
         this.status = idleStatus(this.window, focused, Date.now());
-        // While a task runs, written every 20 seconds, so Fyx knows the window is still there.
+        // Written every 20 seconds while a task runs and every minute otherwise, so Fyx knows the window is there.
+        let beats = 0;
         this.beat = setInterval(() => {
-            if (this.status.state === 'working' || this.status.state === 'waiting') {
+            beats++;
+            if (this.status.state === 'working' || this.status.state === 'waiting' || beats % 3 === 0) {
                 this.status = { ...this.status, at: Date.now() };
                 void this.flush();
             }
         }, 20_000);
+        this.soon();
     }
 
     get current(): LiveStatus {

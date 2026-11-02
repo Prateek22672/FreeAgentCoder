@@ -77,6 +77,9 @@ describe('Fyx on the desktop, in the report', () => {
             since: now - 10 * 86_400_000,
             seen: now - 3_600_000,
             widget: true,
+            float: true,
+            floatOpens: 7,
+            exe: 'C:\\Users\\someone\\AppData\\Local\\Programs\\fyx-desktop\\Fyx.exe',
             ran: [day(0), day(1), day(2), day(9)],
             used: [day(1), day(12)],
             asks: 14,
@@ -87,8 +90,8 @@ describe('Fyx on the desktop, in the report', () => {
             agentUsed: 4,
             agentClosed: 1,
         };
-        expect(fyxReport(usage, { offered: true, clicked: true }, now)).toEqual({
-            offered: true, clicked: true, installed: true, version: '0.7.0', days: 10, ranDays7: 3, usedDays7: 1, lastSeenDays: 0, widget: true, asks: 14, voice: 3, showIt: 2, doIt: 1, cardShown: 6, cardUsed: 4, cardClosed: 1,
+        expect(fyxReport(usage, { offered: true, clicked: true, opened: true }, now)).toEqual({
+            offered: true, opened: true, clicked: true, installed: true, version: '0.7.0', days: 10, ranDays7: 3, usedDays7: 1, lastSeenDays: 0, widget: true, float: true, floatOpens: 7, asks: 14, voice: 3, showIt: 2, doIt: 1, cardShown: 6, cardUsed: 4, cardClosed: 1,
         });
     });
 

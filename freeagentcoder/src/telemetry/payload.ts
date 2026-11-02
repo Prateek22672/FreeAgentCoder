@@ -45,8 +45,10 @@ export interface Counters {
  */
 export interface FyxReport {
     offered: boolean;
+    /** Opened Fyx's card: from the "New" on the new-chat page, or the icon. */
+    opened: boolean;
     clicked: boolean;
-    /** Fyx has run on this computer. */
+    /** Fyx is on this computer. */
     installed: boolean;
     version: string;
     /** Days since Fyx first ran. */
@@ -58,6 +60,9 @@ export interface FyxReport {
     lastSeenDays: number;
     /** The widget kept on the desktop. */
     widget: boolean;
+    /** The floating button kept on, and how often its menu was opened. */
+    float: boolean;
+    floatOpens: number;
     /** All-time counts on this computer. */
     asks: number;
     voice: number;
@@ -147,9 +152,9 @@ const whole = (value: unknown, max: number) => {
  * Fyx's usage file, held to counts: anything else in it is dropped. Undefined when there is nothing to say (never
  * offered, never run).
  */
-export function fyxReport(raw: unknown, offer: { offered: boolean; clicked: boolean }, now: number): FyxReport | undefined {
+export function fyxReport(raw: unknown, offer: { offered: boolean; clicked: boolean; opened?: boolean }, now: number): FyxReport | undefined {
     const u = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : undefined;
-    if (!u && !offer.offered && !offer.clicked) {
+    if (!u && !offer.offered && !offer.clicked && !offer.opened) {
         return undefined;
     }
     const week = new Set(Array.from({ length: 7 }, (_, i) => localDay(now - i * 86_400_000)));
@@ -158,6 +163,7 @@ export function fyxReport(raw: unknown, offer: { offered: boolean; clicked: bool
     const seen = whole(u?.seen, now);
     return {
         offered: offer.offered,
+        opened: offer.opened === true,
         clicked: offer.clicked,
         installed: !!u,
         version: typeof u?.version === 'string' && /^\d+\.\d+\.\d+$/.test(u.version) ? u.version : '',
@@ -166,6 +172,8 @@ export function fyxReport(raw: unknown, offer: { offered: boolean; clicked: bool
         usedDays7: daysIn(u?.used),
         lastSeenDays: seen ? Math.min(400, Math.floor((now - seen) / 86_400_000)) : 400,
         widget: u?.widget === true,
+        float: u?.float === true,
+        floatOpens: whole(u?.floatOpens, 100_000),
         asks: whole(u?.asks, 100_000),
         voice: whole(u?.voice, 100_000),
         showIt: whole(u?.showIt, 100_000),

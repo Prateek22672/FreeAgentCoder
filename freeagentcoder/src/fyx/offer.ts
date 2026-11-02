@@ -31,6 +31,8 @@ export type OfferMoment = 'away' | 'browser' | 'screenshot' | 'tasks';
 const OFFERS = 'freeagentcoder.fyx.offers';
 const NOT_NOW = 'freeagentcoder.fyx.notNow';
 const CLICKED = 'freeagentcoder.fyx.clicked';
+const OPENED = 'freeagentcoder.fyx.opened';
+const NEW_OVER = 'freeagentcoder.fyx.newOver';
 const TASKS_DONE = 'freeagentcoder.fyx.tasksDone';
 /** A minute away during a task is the moment; five tasks for someone who shows no other one. */
 export const AWAY_MS = 60_000;
@@ -49,36 +51,81 @@ export interface OfferState {
     now: number;
 }
 
-export function offerState(context: vscode.ExtensionContext): { offered: boolean; clicked: boolean } {
+export function offerState(context: vscode.ExtensionContext): { offered: boolean; clicked: boolean; opened: boolean } {
     const offers = context.globalState.get<Partial<Record<OfferMoment, number>>>(OFFERS) ?? {};
-    return { offered: Object.keys(offers).length > 0, clicked: context.globalState.get<boolean>(CLICKED) === true };
+    return { offered: Object.keys(offers).length > 0, clicked: context.globalState.get<boolean>(CLICKED) === true, opened: context.globalState.get<boolean>(OPENED) === true };
 }
 
-/** Whether Fyx has run on this computer (it keeps its counts file beside today.json). */
-export function fyxInstalled(dir = COMPANION_DIR): boolean {
-    return fs.existsSync(path.join(dir, 'fyx-usage.json'));
+/** Whether the new-chat page still says "New" about Fyx: until its card is opened once, or the person waves it away. */
+export function fyxIsNew(context: vscode.ExtensionContext): boolean {
+    return context.globalState.get<boolean>(NEW_OVER) !== true;
+}
+
+export async function fyxCardOpened(context: vscode.ExtensionContext): Promise<void> {
+    await context.globalState.update(OPENED, true);
+    await context.globalState.update(NEW_OVER, true);
+}
+
+export async function fyxNewDismissed(context: vscode.ExtensionContext): Promise<void> {
+    await context.globalState.update(NEW_OVER, true);
+}
+
+interface FyxUsage {
+    exe?: unknown;
+    keys?: { bar?: unknown; show?: unknown };
+}
+
+function fyxUsage(dir: string): FyxUsage | undefined {
+    try {
+        return JSON.parse(fs.readFileSync(path.join(dir, 'fyx-usage.json'), 'utf8'));
+    } catch {
+        return undefined;
+    }
+}
+
+/** Fyx writes a heartbeat every 30 seconds while it runs and removes it when it quits. */
+function fyxRunning(dir: string, now: number): boolean {
+    try {
+        const beat = Number(fs.readFileSync(path.join(dir, 'fyx-alive'), 'utf8'));
+        return Number.isFinite(beat) && now - beat < 90_000;
+    } catch {
+        return false;
+    }
+}
+
+/** A file that may be unreadable to us (a Store app's folder is) still counts: only "no such file" means gone. */
+function isThere(file: string): boolean {
+    try {
+        fs.statSync(file);
+        return true;
+    } catch (e) {
+        const code = (e as NodeJS.ErrnoException).code;
+        return code !== 'ENOENT' && code !== 'ENOTDIR';
+    }
+}
+
+/**
+ * Whether the Fyx app is on this computer: running now, or its program still where it said it lives or where its
+ * installer puts it. Fyx's data files stay behind after an uninstall (so a new install keeps the to-dos), so they say
+ * nothing about this.
+ */
+export function fyxInstalled(dir = COMPANION_DIR, now = Date.now(), appData = process.env.LOCALAPPDATA): boolean {
+    if (fyxRunning(dir, now)) {
+        return true;
+    }
+    const exe = fyxUsage(dir)?.exe;
+    const said = typeof exe === 'string' && path.isAbsolute(exe) && /\.exe$/i.test(exe) && !exe.startsWith('\\\\') ? exe : '';
+    return [said, appData ? path.join(appData, 'Programs', 'fyx-desktop', 'Fyx.exe') : ''].some((file) => !!file && isThere(file));
 }
 
 /** Fyx for the panel's button and card: out (has a store page), on this computer, running now, and its shortcuts. */
-export function fyxState(dir = COMPANION_DIR, now = Date.now()): { out: boolean; installed: boolean; running: boolean; keys: { bar: string; show: string } } {
-    let usage: { seen?: unknown; keys?: { bar?: unknown; show?: unknown } } | undefined;
-    try {
-        usage = JSON.parse(fs.readFileSync(path.join(dir, 'fyx-usage.json'), 'utf8'));
-    } catch {
-        usage = undefined;
-    }
-    // Fyx writes a heartbeat every 30 seconds while it runs and removes it when it quits.
-    let beat = NaN;
-    try {
-        beat = Number(fs.readFileSync(path.join(dir, 'fyx-alive'), 'utf8'));
-    } catch {
-        beat = NaN;
-    }
-    const running = Number.isFinite(beat) && now - beat < 90_000;
+export function fyxState(dir = COMPANION_DIR, now = Date.now(), appData = process.env.LOCALAPPDATA): { out: boolean; installed: boolean; running: boolean; keys: { bar: string; show: string } } {
+    const usage = fyxUsage(dir);
+    const running = fyxRunning(dir, now);
     const key = (value: unknown, fallback: string) => (typeof value === 'string' && /^[\w+ ]{3,40}$/.test(value) ? value : fallback);
     return {
         out: !!FYX_STORE_URL,
-        installed: !!usage || running,
+        installed: fyxInstalled(dir, now, appData),
         running,
         keys: { bar: key(usage?.keys?.bar, 'Ctrl+Alt+Space'), show: key(usage?.keys?.show, 'Ctrl+Alt+S') },
     };

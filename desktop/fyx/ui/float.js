@@ -1,0 +1,182 @@
+'use strict';
+
+/* The floating button, like AssistiveTouch: over any app, dragged anywhere (main.js settles it on the nearer side), a
+   ring saying what the agent is doing, and one tap to a small menu. What it shows comes from the agent's own status. */
+
+const fab = document.getElementById('fab');
+const menu = document.getElementById('fmenu');
+const params = new URLSearchParams(location.search);
+if (params.get('snapshot')) {
+    document.body.classList.add('snap');
+}
+
+let shown = null;
+let press = null;
+let lastHeight = 0;
+
+function ringFor(st) {
+    if (!st) {
+        return '';
+    }
+    const c = 100;
+    const value = st.state === 'working' && st.estimate ? estimatePct(st) : st.state === 'working' ? 26 : 100;
+    return `<svg class="fring ${st.state === 'working' && !st.estimate ? 'spin' : ''}" viewBox="0 0 100 100" aria-hidden="true"><circle class="trk" cx="50" cy="50" r="47"/><circle class="arc" cx="50" cy="50" r="47" pathLength="${c}" stroke-dasharray="${value.toFixed(1)} ${c}"/></svg>`;
+}
+
+/** The button's face: Fyx's sphere, or the mark on the person's colour. */
+function faceFor(p) {
+    return p.color === 'fyx' ? sphere('small') : `<span class="disc" aria-hidden="true">${MARK}</span>`;
+}
+
+/** The bar's two lines: what the agent is on, else the day. */
+function barLines(p) {
+    const st = p.now.status;
+    if (!st) {
+        return ['Fyx', p.total ? `${p.done} of ${p.total} done today` : 'Tap for the menu'];
+    }
+    if (st.state === 'working') {
+        return [st.task, st.estimate ? `<span data-left>${esc(leftText(st))}</span>` : `Step ${st.steps + 1} · <span data-since="${st.startedAt}">${sinceText(st.startedAt)}</span>`];
+    }
+    return [AGENT_STATE[st.state] || '', esc(st.state === 'waiting' ? st.approval?.label || st.task : st.task)];
+}
+
+function drawButton(p) {
+    const st = p.now.status;
+    let inner = `<span class="fface">${faceFor(p)}${ringFor(st)}${st?.state === 'waiting' ? '<span class="fbadge">1</span>' : ''}</span>`;
+    if (p.style === 'bar') {
+        const [title, line] = barLines(p);
+        inner += `<span class="ftxt"><b title="${esc(title)}">${esc(title)}</b><span>${line}</span></span>`;
+    }
+    fab.innerHTML = inner;
+    fab.setAttribute('aria-label', st ? `Fyx: ${AGENT_STATE[st.state] || ''}` : 'Fyx');
+    fab.title = st ? st.task : `Fyx${p.barKeys ? ` · ${p.barKeys}` : ''}`;
+}
+
+const action = (a, label, kind = '') => `<button class="bbtn ${kind}" data-do="${a}">${label}</button>`;
+
+function statusTile(st) {
+    const rows = {
+        working: () => `<div class="hmeta"><span>Step ${st.steps + 1} · <span data-since="${st.startedAt}">${sinceText(st.startedAt)}</span></span>${st.estimate ? `<span data-left>${esc(leftText(st))}</span>` : ''}</div>${st.doing ? `<div class="hmeta"><span class="fdoing">${esc(st.doing)}</span></div>` : ''}<div class="hrow">${action('open', 'Open', 'solid')}${action('stop', 'Stop')}</div>`,
+        waiting: () => `<div class="hmeta hask">${esc(st.approval?.label || 'It needs your OK to go on.')}</div><div class="hrow">${action('allow', 'Allow', 'solid')}${st.approval && !st.approval.dangerous ? action('allow-rest', 'Allow all') : ''}${action('deny', 'Deny')}</div>`,
+        done: () => `<div class="hmeta"><span>In ${esc(durText(st))}${st.files ? ` · ${st.files} file${st.files === 1 ? '' : 's'} changed` : ''}</span></div><div class="hrow">${st.preview ? action('preview', 'See it', 'solid') : ''}${action('open', 'Review', st.preview ? '' : 'solid')}</div>`,
+        paused: () => `<div class="hmeta"><span>After ${esc(durText(st))}</span></div><div class="hrow">${action('continue', 'Continue', 'solid')}${action('open', 'Look')}</div>`,
+    }[st.state] || (() => `<div class="hmeta"><span>After ${esc(durText(st))}</span></div><div class="hrow">${action('open', 'Look in VS Code', 'solid')}</div>`);
+    return `<div class="bt hero ${esc(st.state)}"><div class="htop"><span class="hbadge"><i></i>${esc(AGENT_STATE[st.state] || '')}</span>${st.project ? `<span class="hproj">${esc(st.project)}</span>` : ''}</div><div class="htitle" title="${esc(st.task)}">${esc(st.task)}</div>${rows()}</div>`;
+}
+
+function drawMenu(p) {
+    const st = p.now.status;
+    const tile = (a, icon, label, sub = '') => `<button class="ft" data-do="${a}" role="menuitem"><span class="fti">${icon}</span><b>${label}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+    menu.innerHTML = `${st ? statusTile(st) : ''}
+        <div class="fgrid">${tile('ask', ICONS.chat, 'Ask')}${tile('show', ICONS.scan, 'Show it')}${tile('today', ICONS.list, 'Today', p.total ? `${p.done}/${p.total}` : '')}
+          ${tile('vscode', ICONS.code, 'VS Code')}${tile('newtask', ICONS.plus, 'New task')}${tile('settings', ICONS.gear, 'Settings')}</div>
+        <div class="ffoot"><button data-do="hour">Hide for 1 hour</button><button data-do="off">Turn off</button></div>`;
+}
+
+function apply(p) {
+    shown = p;
+    const root = document.documentElement;
+    if (p.theme) {
+        root.dataset.theme = p.theme;
+    }
+    const body = document.body;
+    body.dataset.state = p.now.status?.state || 'idle';
+    body.dataset.color = p.color;
+    body.dataset.style = p.style;
+    body.dataset.h = p.h;
+    body.dataset.v = p.v;
+    body.classList.toggle('open', !!p.open);
+    body.style.setProperty('--fsize', `${p.size}px`);
+    body.style.setProperty('--fw', `${p.style === 'bar' ? p.barWidth : p.size}px`);
+    body.style.setProperty('--fop', String((p.opacity ?? 100) / 100));
+    drawButton(p);
+    menu.hidden = !p.open;
+    if (p.open) {
+        drawMenu(p);
+        const height = menu.offsetHeight;
+        if (height !== lastHeight) {
+            lastHeight = height;
+            window.fyx.floatHeight(height);
+        }
+    }
+    requestAnimationFrame(() => window.fyx.painted());
+}
+
+window.fyx.onFloat(apply);
+
+// Only the button itself takes the mouse while closed: round it, clicks reach the app underneath.
+fab.addEventListener('mouseenter', () => {
+    document.body.classList.add('over');
+    window.fyx.floatHover(true);
+});
+fab.addEventListener('mouseleave', () => {
+    document.body.classList.remove('over');
+    if (!press) {
+        window.fyx.floatHover(false);
+    }
+});
+
+fab.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) {
+        return;
+    }
+    fab.setPointerCapture(e.pointerId);
+    press = { x: e.screenX, y: e.screenY, moved: false };
+    document.body.classList.add('pressed');
+});
+fab.addEventListener('pointermove', (e) => {
+    if (!press || press.moved || shown?.open || Math.hypot(e.screenX - press.x, e.screenY - press.y) < 5) {
+        return;
+    }
+    press.moved = true;
+    document.body.classList.add('dragging');
+    window.fyx.floatDrag('start');
+});
+const letGo = (cancelled) => {
+    if (!press) {
+        return;
+    }
+    const { moved } = press;
+    press = null;
+    document.body.classList.remove('pressed', 'dragging');
+    if (moved) {
+        window.fyx.floatDrag('end');
+    } else if (!cancelled) {
+        void window.fyx.floatAct('toggle');
+    }
+};
+fab.addEventListener('pointerup', () => letGo(false));
+fab.addEventListener('pointercancel', () => letGo(true));
+fab.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    void window.fyx.floatAct('toggle');
+});
+fab.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        void window.fyx.floatAct('toggle');
+    }
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        void window.fyx.floatAct('close');
+    }
+});
+menu.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-do]');
+    if (el) {
+        void window.fyx.floatAct(el.dataset.do);
+    }
+});
+
+setInterval(() => {
+    const st = shown?.now.status;
+    if (st?.state !== 'working') {
+        return;
+    }
+    document.querySelectorAll('[data-since]').forEach((el) => (el.textContent = sinceText(Number(el.dataset.since))));
+    document.querySelectorAll('[data-left]').forEach((el) => (el.textContent = leftText(st)));
+    if (st.estimate) {
+        fab.querySelector('.arc')?.setAttribute('stroke-dasharray', `${estimatePct(st).toFixed(1)} 100`);
+    }
+}, 1000);

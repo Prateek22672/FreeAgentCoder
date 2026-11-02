@@ -17,26 +17,6 @@ let state = { mode: 'today', data: null, auto: false, shortcut: '', toast: null,
 let idleTimer;
 let recorder;
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const ICONS = {
-    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
-    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-    mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
-    stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
-    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-    alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>',
-    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
-    scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.5"/></svg>',
-    expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
-    paused: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.2"/></svg>',
-    minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 12h12"/></svg>',
-    dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>',
-    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
-    chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5l6 6 6-6"/></svg>',
-    breath: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8" opacity=".45"/></svg>',
-    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14.5l6-6 6 6"/></svg>',
-    restore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a1 1 0 0 0-1 1v4M15 4h4a1 1 0 0 1 1 1v4M9 20H5a1 1 0 0 1-1-1v-4M15 20h4a1 1 0 0 0 1-1v-4"/></svg>',
-};
 const live = () => recorder && recorder.state === 'recording';
 const THEMES = [
     { id: 'standard', label: 'Standard' },
@@ -54,7 +34,7 @@ function applyTheme(theme) {
     } else {
         delete document.documentElement.dataset.theme;
     }
-    if (theme === 'glass') {
+    if (theme === 'glass' || theme === 'clear') {
         void loadWall();
     }
 }
@@ -281,32 +261,6 @@ function themePicker(current) {
 const time = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** FreeAgentCoder's mark, the same path as media/icon.svg: two brackets round a square. */
-const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="b1" d="M3 3h13v4H7v9H3z"/><path class="b2" d="M21 21H8v-4h9V8h4z"/><path class="c" d="M10 10h4v4h-4z"/></svg>';
-
-/** Fyx itself: the mark on its tile with a living aura. Tap to talk; tap again while it speaks to stop it. */
-function orb() {
-    return `<button class="orb" data-act="orb" title="Talk to Fyx" aria-label="Talk to Fyx"><span class="aura" aria-hidden="true"></span><span class="logo">${MARK}</span></button>`;
-}
-
-/**
- * Fyx itself in the widget and the bar: a glass sphere with ribbons of light turning inside. It wakes when called,
- * swells with the voice while it listens, turns fast while it thinks and pulses while it speaks. Tap to talk.
- */
-function sphere(cls = '') {
-    return `<button class="sphere ${cls}" data-act="orb" title="Talk to Fyx" aria-label="Talk to Fyx"><span class="halo" aria-hidden="true"></span>
-        <svg viewBox="0 0 120 120" aria-hidden="true"><defs>
-          <radialGradient id="sph-body" cx="38%" cy="30%" r="78%"><stop offset="0" class="b-0"/><stop offset=".48" class="b-1"/><stop offset="1" class="b-2"/></radialGradient>
-          <linearGradient id="sph-rib" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="q-0"/><stop offset=".5" class="q-1"/><stop offset="1" class="q-2"/></linearGradient>
-          <linearGradient id="sph-line" x1="0" y1="0" x2="1" y2="0"><stop offset="0" class="l-0"/><stop offset=".5" class="l-1"/><stop offset="1" class="l-0"/></linearGradient>
-          <clipPath id="sph-clip"><circle cx="60" cy="60" r="50"/></clipPath>
-          <filter id="sph-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.4"/></filter>
-        </defs>
-        <circle class="body" cx="60" cy="60" r="50"/>
-        <g clip-path="url(#sph-clip)"><g class="rib k1"><path d="M-8 76 C 22 26, 60 108, 128 50"/></g><g class="rib k2"><path d="M-6 48 C 32 96, 74 14, 126 74"/></g>
-          <g class="rib line k3"><path d="M6 100 C 38 58, 84 76, 118 22"/></g><g class="rib line k4"><path d="M-4 62 C 30 40, 70 92, 124 58"/></g><g class="rib line k5"><path d="M14 20 C 44 62, 66 30, 112 98"/></g></g>
-        <circle class="rim" cx="60" cy="60" r="49.4"/><ellipse class="spec" cx="44" cy="33" rx="17" ry="8.5"/></svg></button>`;
-}
-
 // ---- A breather: one minute of slow breathing (in for four seconds, out for six), the sphere leading it ----
 const BREATH_MS = 10_000;
 const BREATHER_MS = 60_000;
@@ -364,7 +318,6 @@ function footer() {
 }
 
 const FOCUS_MS = 25 * 60 * 1000;
-const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
 const clockText = (d) => `${d.date} · ${time(Date.now())}`;
 
 /** When a to-do is due, said the way a person would, and kept current while the card is open. */
@@ -459,8 +412,10 @@ function codingBlock(d) {
 }
 
 /** Desktop: Fyx does it on this computer and offers coding work as a button. VS Code: straight to FreeAgentCoder. */
+const toAgent = () => !!state.toAgent || state.data?.target === 'vscode';
+
 function targetSwitch() {
-    const t = state.data?.target === 'vscode' ? 'vscode' : 'desktop';
+    const t = toAgent() ? 'vscode' : 'desktop';
     return `<div class="target" role="radiogroup" aria-label="Where it goes">
         <button role="radio" aria-checked="${t === 'desktop'}" class="${t === 'desktop' ? 'on' : ''}" data-act="target" data-v="desktop" title="Fyx does it on this computer">Desktop</button>
         <button role="radio" aria-checked="${t === 'vscode'}" class="${t === 'vscode' ? 'on' : ''}" data-act="target" data-v="vscode" title="Goes straight to FreeAgentCoder in VS Code">VS Code</button></div>`;
@@ -468,7 +423,7 @@ function targetSwitch() {
 
 function askBox(placeholder) {
     const on = live();
-    if (state.data?.target === 'vscode') {
+    if (toAgent()) {
         placeholder = 'What should FreeAgentCoder build or fix?';
     }
     return `${targetSwitch()}<div class="ask"><input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
@@ -495,15 +450,20 @@ function answerBlock() {
         return '';
     }
     const said = a.said ? `<div class="said">You said “${esc(a.said)}”</div>` : '';
-    // The widget says it under the sphere instead; spoken, it appears in step with the voice.
+    // Spoken, it appears in step with the voice; with no voice it is simply there.
     const speaking = a.reply && state.live === a.reply;
-    const reply = a.reply && !IS_WIDGET ? `<p class="reply" ${speaking ? 'data-live' : ''}>${esc(speaking ? state.liveShown || '…' : a.reply)}</p>` : '';
+    const reply = a.reply ? `<p class="reply" ${speaking ? 'data-live' : ''}>${esc(speaking ? state.liveShown || '…' : a.reply)}</p>` : '';
     const did = a.results?.length
         ? `<ul class="did">${a.results
               .map((r, i) => `<li class="${r.ok ? 'ok' : 'no'}"><span class="tick">${r.ok ? ICONS.check : ICONS.alert}</span><span>${esc(r.text)}${r.suggest ? ` <button class="mini send" data-act="suggest" data-i="${i}">Send to VS Code</button>` : ''}</span></li>`)
               .join('')}</ul>`
         : '';
-    return `<div class="answer rise">${said}${reply}${did}${a.smart === false ? '<div class="said">Add a free Groq key in Settings and I understand much more.</div>' : ''}</div>`;
+    return `<div class="answer rise">${said}${reply}${did}${a.smart === false ? smartNote() : ''}</div>`;
+}
+
+/** Fyx answered with its plain rules: it says why, and the way to fix it is one click away. */
+function smartNote() {
+    return `<div class="smartnote"><span>I understand much more with an AI key.</span><span class="trow"><button class="bbtn on-tile" data-act="sharekeys">Use my FreeAgentCoder keys</button><button class="bbtn ghost" data-act="wsettings">Settings</button></span></div>`;
 }
 
 function toast() {
@@ -516,80 +476,209 @@ function reconnectNote(d) {
         : '';
 }
 
-/** The tiles under the sphere: the one thing to do now (tall), today's progress, and Show it. */
-function tiles(d) {
+// ---- The desktop widget: a bento of what is real right now. No tile ever shows a number that is not true. ----
+const LOOKS = [
+    { id: 'paper', label: 'Paper' },
+    { id: 'ink', label: 'Ink' },
+    { id: 'clear', label: 'Clear' },
+    { id: 'lilac', label: 'Lilac' },
+    { id: 'pastel', label: 'Pastel' },
+    { id: 'glow', label: 'Glow' },
+    { id: 'dusk', label: 'Dusk' },
+];
+
+/** The widget's look: the plain ones first, the gradients after them. */
+function lookPicker(current) {
+    return `<div class="lookgrid" role="radiogroup" aria-label="The widget's look">${LOOKS.map((l) => `<button class="lookbtn ${current === l.id ? 'on' : ''}" role="radio" aria-checked="${current === l.id}" data-act="wlook" data-v="${l.id}" title="${l.label}"><i class="lk-${l.id}" aria-hidden="true"></i><span>${l.label}</span></button>`).join('')}</div>`;
+}
+
+const FOCUS_CHOICES = [25, 45, 15];
+function focusMinutes() {
+    try {
+        const saved = Number(localStorage.getItem('fyx-focus'));
+        return FOCUS_CHOICES.includes(saved) ? saved : 25;
+    } catch {
+        return 25;
+    }
+}
+
+const agentNow = (d) => d.agentNow || { connected: false, status: null, key: '' };
+const stepLine = (s) => `Step ${s.steps + 1} · <span data-since="${s.startedAt}">${sinceText(s.startedAt)}</span>`;
+
+function connPill(d) {
+    const on = agentNow(d).connected;
+    return `<span class="bconn ${on ? 'on' : ''}" data-slot="conn" title="${on ? 'VS Code is open with FreeAgentCoder' : 'VS Code is not open right now'}"><i></i>FreeAgentCoder</span>`;
+}
+
+const bbtn = (act, label, kind = '', attrs = '') => `<button class="bbtn ${kind}" data-act="${act}" ${attrs}>${label}</button>`;
+const agentBtn = (a, label, kind = '') => bbtn('agent', label, kind, `data-a="${a}"`);
+
+/** The big tile: the OK the agent waits on, the task it is on, what just ended; else what to do next. */
+function heroTile(d) {
+    const s = agentNow(d).status;
+    if (s) {
+        const body = {
+            working: () => `${s.estimate ? `<div class="hbar"><i id="hbar" data-width="${estimatePct(s).toFixed(1)}"></i></div>` : ''}
+                <div class="hmeta"><span>${stepLine(s)}</span>${s.estimate ? `<span data-left>${esc(leftText(s))}</span>` : ''}</div>
+                <div class="hrow">${agentBtn('open', 'Open', 'solid')}${agentBtn('stop', 'Stop')}</div>`,
+            waiting: () => `<div class="hmeta hask" title="${esc(s.approval?.label || '')}">${esc(s.approval?.label || 'It needs your OK to go on.')}</div>
+                <div class="hrow">${agentBtn('allow', 'Allow', 'solid')}${s.approval && !s.approval.dangerous ? agentBtn('allow-rest', 'Allow all') : ''}${agentBtn('deny', 'Deny')}</div>`,
+            done: () => `<div class="hmeta"><span>In ${esc(durText(s))}${s.files ? ` · ${s.files} file${s.files === 1 ? '' : 's'} changed` : ''}</span></div>
+                <div class="hrow">${s.preview ? agentBtn('preview', 'See it', 'solid') : ''}${agentBtn('open', 'Review', s.preview ? '' : 'solid')}</div>`,
+            paused: () => `<div class="hmeta"><span>After ${esc(durText(s))}: it can pick up where it stopped</span></div>
+                <div class="hrow">${agentBtn('continue', 'Continue', 'solid')}${agentBtn('open', 'Look')}</div>`,
+        }[s.state] || (() => `<div class="hmeta"><span>After ${esc(durText(s))}</span></div><div class="hrow">${agentBtn('open', 'Look in VS Code', 'solid')}</div>`);
+        return `<div class="bt hero ${esc(s.state)}" id="hero" data-slot="hero"><div class="htop"><span class="hbadge"><i></i>${esc(AGENT_STATE[s.state] || '')}</span>${s.project ? `<span class="hproj" title="${esc(s.project)}">${esc(s.project)}</span>` : ''}</div>
+            <div class="htitle" title="${esc(s.task)}">${esc(s.task)}</div><span class="spacer"></span>${body()}</div>`;
+    }
+    const idle = (label, title, sub, buttons, cls = '') => `<div class="bt hero idle ${cls}" id="hero" data-slot="hero"><div class="htop"><span class="hbadge plain">${esc(label)}</span></div>
+        <div class="htitle" title="${esc(title)}">${esc(title)}</div>${sub ? `<div class="hmeta"><span>${esc(sub)}</span></div>` : ''}<span class="spacer"></span><div class="hrow">${buttons}</div></div>`;
+    if (d.focus) {
+        const f = d.focus;
+        return idle('Next up', f.text, f.dueAt ? dueLabel(f.dueAt) : '', `${bbtn('doit', 'Do it', 'solid', `data-id="${esc(f.id)}" title="Hand it to FreeAgentCoder"`)}${bbtn('toggle', 'Done', '', `data-id="${esc(f.id)}"`)}`);
+    }
+    if (d.pickUp) {
+        return idle('Pick up', d.pickUp.prompt, `Paused in ${d.pickUp.project}`, bbtn('continue', 'Continue', 'solid'));
+    }
+    if (d.linked === false) {
+        return idle('Not connected', 'Open VS Code', 'With FreeAgentCoder there, they connect by themselves.', bbtn('vscode', 'Open VS Code', 'solid'));
+    }
+    return idle('All clear', 'Nothing running', 'Give it a task, or add a to-do.', bbtn('newtask', 'New task', 'solid'));
+}
+
+function focusTile(d) {
+    const f = state.focus;
+    const total = f ? f.total : focusMinutes() * 60_000;
+    const left = f ? (f.paused ? f.left : Math.max(0, f.endsAt - Date.now())) : total;
+    const c = 2 * Math.PI * 34;
+    const name = f ? d.todos.find((t) => t.id === f.id)?.text : '';
+    return `<div class="bt bfocus ${f ? 'on' : ''}"><span class="blabel" title="${esc(name || 'A timer for one thing at a time')}">Focus</span>
+        <div class="fdial"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="track" cx="42" cy="42" r="34"/><circle class="value" id="fring" cx="42" cy="42" r="34" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - left / total)).toFixed(1)}"/></svg>
+          ${f ? `<span class="ftext" id="ftime">${mmss(left)}</span>` : `<button class="ftext" data-act="focuslen" title="Change how long" id="ftime">${mmss(left)}</button>`}</div>
+        <div class="ftools">${f
+            ? `<button class="fbtn main" data-act="${f.paused ? 'resume' : 'pause'}" title="${f.paused ? 'Resume' : 'Pause'}" aria-label="${f.paused ? 'Resume' : 'Pause'}">${f.paused ? ICONS.play : ICONS.paused}</button><button class="fbtn" data-act="stopfocus" title="Start over" aria-label="Start over">${ICONS.reset}</button>`
+            : `<button class="fbtn main wide" data-act="focus" data-id="${esc(d.focus?.id || 'free')}" title="Start" aria-label="Start focus">${ICONS.play}</button>`}</div></div>`;
+}
+
+function approveTile(d) {
+    const n = agentNow(d);
+    const waiting = n.status?.state === 'waiting';
+    return `<button class="bt bq ${waiting ? 'lit' : ''}" data-slot="approve" ${waiting ? 'data-act="approve"' : 'disabled'} title="${waiting ? 'See what it is asking' : 'When the agent needs your OK, it is answered here'}"><span class="bqi">${ICONS.shield}</span><b>Approvals</b><small>${waiting ? '1 waiting' : 'None waiting'}</small></button>`;
+}
+
+function quickTiles(d) {
+    return `<div class="bq4"><button class="bt bq" data-act="vscode" title="Open FreeAgentCoder in VS Code"><span class="bqi">${ICONS.code}</span><b>VS Code</b><small>Open</small></button>
+        <button class="bt bq" data-act="capture" title="Show it: pick part of your screen for FreeAgentCoder (${esc(d.showKeys || 'Ctrl+Alt+S')})"><span class="bqi">${ICONS.scan}</span><b>Show it</b><small>Select &amp; fix</small></button>
+        ${approveTile(d)}
+        <button class="bt bq" data-act="newtask" title="Give FreeAgentCoder a new task"><span class="bqi">${ICONS.plus}</span><b>New task</b><small>Plan &amp; build</small></button></div>`;
+}
+
+function todayTile(d) {
     const done = d.counts.doneToday;
     const total = d.counts.open + done;
-    const f = d.focus;
-    const run = f && state.focus?.id === f.id ? state.focus : null;
-    const left = run ? (run.paused ? run.left : Math.max(0, run.endsAt - Date.now())) : 0;
-    const now = f
-        ? `<div class="tile tall now-tile ${run ? 'running' : ''}" data-row="${esc(f.id)}"><span class="tlabel"><span class="live-dot"></span>Now</span>
-            <span class="ttext" title="${esc(f.text)}">${esc(f.text)}</span>${f.dueAt ? `<span class="due" data-due="${f.dueAt}">${esc(dueLabel(f.dueAt))}</span>` : ''}<span class="spacer"></span>
-            ${run
-                ? `<span class="ftime" id="ftime">${mmss(left)}</span><span class="trow"><button class="pill ghost" data-act="${run.paused ? 'resume' : 'pause'}">${run.paused ? 'Resume' : 'Pause'}</button><button class="pill ghost" data-act="stopfocus">Stop</button></span><div class="fbar"><i id="fbar" data-width="${(100 * (1 - left / run.total)).toFixed(1)}"></i></div>`
-                : `<span class="trow"><button class="pill" data-act="focus" data-id="${esc(f.id)}">${ICONS.play}Focus</button><button class="pill ghost" data-act="toggle" data-id="${esc(f.id)}">${ICONS.check}Done</button></span>`}</div>`
-        : '<div class="tile tall now-tile empty"><span class="tlabel">Now</span><span class="ttext">Nothing planned</span><span class="tsub">Say or type the first thing below.</span></div>';
-    return `<div class="tiles">${now}
-        <button class="tile" data-act="expand" title="Open today's card"><span class="tlabel">Today</span><span class="tday">${total ? ring(done, total) : ''}<span class="tsub">${total ? (d.counts.open ? `${d.counts.open} to go` : 'all done') : 'nothing yet'}</span></span></button>
-        <button class="tile" data-act="capture" title="Show it: pick part of your screen for FreeAgentCoder (Ctrl+Alt+S)"><span class="tlabel">Show it</span><span class="tday"><span class="ticon">${ICONS.scan}</span><span class="tsub">to VS Code</span></span></button></div>`;
+    const shown = Math.min(total, 8);
+    const filled = total ? Math.round((done / total) * shown) : 0;
+    return `<button class="bt bsmall" data-act="expand" title="Open today's list"><span class="blabel">Today</span><b>${total ? `${done} of ${total} done` : 'Nothing yet'}</b>
+        <span class="bsegs" aria-hidden="true">${Array.from({ length: Math.max(shown, 1) }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')}</span></button>`;
 }
 
-/** The small widget's one line: the thing to do now, with its tick. */
-function nowLine(d) {
-    const f = d.focus;
-    return f
-        ? `<div class="item todo nowline" data-row="${esc(f.id)}"><button class="check" data-act="toggle" data-id="${esc(f.id)}" aria-label="Mark done"></button><span class="stack"><span class="text" title="${esc(f.text)}">${esc(f.text)}</span></span>${f.dueAt ? `<span class="due" data-due="${f.dueAt}">${esc(dueLabel(f.dueAt))}</span>` : ''}</div>`
-        : '';
+function vscodeTile(d) {
+    const n = agentNow(d);
+    const project = d.projects.find((p) => p.name === n.status?.project) || d.projects[0];
+    const line = project ? [project.branch, project.name].filter(Boolean).join(' · ') : 'No project yet';
+    return `<button class="bt bsmall" data-slot="vsc" data-act="vscode" title="${esc(project?.note || 'Open VS Code')}"><span class="blabel">VS Code</span><b class="bstate ${n.connected ? 'on' : ''}"><i></i>${n.connected ? 'Connected' : 'Not open'}</b><small title="${esc(line)}">${esc(line)}</small></button>`;
 }
 
-/** The widget's menu: its size and corner, away for an hour, or closed. */
-function widgetMenu() {
+function activityTile(d) {
+    const s = agentNow(d).status;
+    const on = s?.state === 'working';
+    const line = !s ? 'Nothing running' : on ? s.doing || 'Thinking it through…' : s.state === 'waiting' ? 'Waiting for your OK' : AGENT_STATE[s.state] || '';
+    return `<div class="bt bsmall bact" data-slot="activity"><span class="blabel">Activity${on ? '<em>Live</em>' : ''}</span><small class="bdoing ${s ? '' : 'none'}" title="${esc(line)}">${esc(line)}</small></div>`;
+}
+
+/** What changes with the agent, redrawn by itself so typing in the box is never disturbed. */
+const WIDGET_SLOTS = { conn: connPill, hero: heroTile, approve: approveTile, vsc: vscodeTile, activity: activityTile };
+
+function patchWidget() {
+    const d = state.data;
+    if (!d || state.mode !== 'widget' || state.layout?.size === 'mini') {
+        return false;
+    }
+    for (const [slot, draw] of Object.entries(WIDGET_SLOTS)) {
+        const el = content.querySelector(`[data-slot="${slot}"]`);
+        if (el) {
+            el.outerHTML = draw(d);
+        }
+    }
+    content.querySelectorAll('[data-width]').forEach((el) => (el.style.width = `${el.dataset.width}%`));
+    return true;
+}
+
+/** What Fyx hears, says and did, over the tiles under the box: nothing moves, and it goes when it is over. */
+function widgetSheet() {
+    const a = state.answer;
+    const voice = voiceStrip();
+    const offer = state.breakOffer ? `<p class="reply">${esc(state.caption || 'Focus done.')}</p><span class="trow">${bbtn('breathe', 'Breathe for a minute', 'on-tile')}${bbtn('breatheskip', 'Skip', 'ghost')}</span>` : '';
+    const spoken = !a?.reply && state.live ? `<p class="reply" data-live>${esc(state.liveShown || '…')}</p>` : !a && !offer && state.caption ? `<p class="reply">${esc(state.caption)}</p>` : '';
+    const note = state.toast ? `<p class="said ${state.toast.warn ? 'warn' : ''}">${esc(state.toast.text)}</p>` : '';
+    const body = `${voice}${a ? answerBlock() : ''}${offer}${spoken}${note}`;
+    if (!body.trim()) {
+        return '';
+    }
+    return `<div class="bsheet rise">${body}${voice ? '' : `<button class="sheetx" data-act="clearanswer" title="Close" aria-label="Close">${ICONS.close}</button>`}</div>`;
+}
+
+/** The widget's menu: its look and size, the floating button, a breather, away for an hour, or closed. */
+function widgetMenu(d) {
     const l = state.layout || {};
     const seg = (act, cur, opts) => `<span class="seg">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
     return `<div class="wmenu rise" role="menu">
+        <div class="mhead">Look</div>${lookPicker(d.widgetLook)}
         <div class="mrow"><span>Size</span>${seg('wsize', l.size, [['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
         <div class="mrow"><span>Place</span>${seg('wcorner', l.corner === 'bottom' ? 'bottom' : 'top', [['top', 'Top'], ['bottom', 'Bottom']])}</div>
+        <div class="mrow"><span>Floating button</span>${seg('floatset', d.float ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div>
         <button class="mitem" data-act="breathe" role="menuitem">${ICONS.breath}Take a 1-minute breather</button>
         <button class="mitem" data-act="whour" role="menuitem">${ICONS.clock}Hide for 1 hour</button>
         <button class="mitem danger" data-act="wclose" role="menuitem">${ICONS.close}Close the widget</button></div>`;
 }
 
-/** Minimised: a pill with the sphere, the day in a line, and the way back. */
+/** Minimised: a pill with the face, the one line that matters, and the way back. */
 function miniView(d) {
+    const s = agentNow(d).status;
     const done = d.counts.doneToday;
     const total = d.counts.open + done;
+    const title = s ? AGENT_STATE[s.state] || '' : total ? `${done} of ${total} done` : greetingWord();
+    const line = s ? s.task : d.focus ? d.focus.text : 'Tap to open';
     return `<div class="wmini">${face('small')}
-        <button class="minfo" data-act="wrestore" title="Open the widget"><b>${total ? `${done} of ${total} done` : esc(greetingWord())}</b><span>${esc(d.focus ? d.focus.text : 'Tap to open')}</span></button>
+        <button class="minfo" data-act="wrestore" title="Open the widget"><b>${esc(title)}</b><span>${esc(line)}</span></button>
         <button class="round" data-act="wrestore" title="Open the widget" aria-label="Open the widget">${ICONS.restore}</button></div>`;
 }
 
-/** The desktop widget: the greeting, Fyx's sphere, the day as tiles, and a line to ask, in a corner of the screen. */
+/** The desktop widget. Small: the task and the buttons. Medium: the whole day. Large: what comes next too. */
 function widgetView(d) {
     const size = state.layout?.size || 'm';
     if (size === 'mini') {
         return miniView(d);
     }
-    const next = size === 'l' ? d.todos.filter((t) => !t.done && (!d.focus || t.id !== d.focus.id)).slice(0, 5) : [];
     const on = live();
-    const stage = voiceStrip()
-        || (state.live ? `<p class="wcap caption" data-live>${esc(state.liveShown || '…')}</p>`
-            : state.caption ? `<p class="wcap caption">${esc(state.caption)}</p>`
-                : `<p class="wcap">${d.wake ? 'Tap me or say “Hey Fyx”' : 'Tap me to talk'}${state.shortcut ? ` · ${esc(state.shortcut)}` : ''}</p>`);
-    // In the widget an answer block is only for what was done; a plain reply is the caption.
-    const did = state.answer && (state.answer.results?.length || state.answer.smart === false);
-    return `<div class="whead"><span class="avatar" aria-hidden="true">${esc((d.name || 'Y').charAt(0).toUpperCase())}</span>
-          <div class="whi"><small>${esc(greetingWord())}</small><b>${esc(d.name || 'there')}</b></div><span class="spacer"></span>
+    const agentTarget = toAgent();
+    const placeholder = agentTarget ? 'What should FreeAgentCoder do?' : 'Ask Fyx, or give a task…';
+    const next = size === 'l' ? d.todos.filter((t) => !t.done && (!d.focus || t.id !== d.focus.id)).slice(0, 3) : [];
+    const brand = size === 's' ? face('small') : `<span class="logo" aria-hidden="true">${MARK}</span>`;
+    const head = `<div class="bhead">${brand}<b class="bname">Fyx</b>${connPill(d)}<span class="spacer"></span>
           <button class="round" data-act="wsettings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
           <button class="round" data-act="wmin" title="Minimise" aria-label="Minimise">${ICONS.minus}</button>
-          <button class="round ${state.wmenu ? 'on' : ''}" data-act="wmenu" title="More" aria-label="More" aria-expanded="${!!state.wmenu}">${ICONS.dots}</button></div>
-        <div class="wstage">${state.breathe ? breatheStage() : `${face('big')}${stage}${state.breakOffer ? '<span class="trow"><button class="pill" data-act="breathe">Breathe for a minute</button><button class="pill ghost" data-act="breatheskip">Skip</button></span>' : ''}`}</div>
-        ${did ? `<div class="wanswer">${answerBlock()}<button class="mini" data-act="clearanswer">OK</button></div>` : size === 's' ? nowLine(d) : tiles(d)}
-        ${next.length ? `<div class="label">Up next</div><div class="list wlist">${next.map(taskRow).join('')}</div>` : ''}
-        <div class="wbar"><div class="ask"><input id="ask" type="text" placeholder="Ask, or add a to-do…" autocomplete="off" spellcheck="false" aria-label="Ask Fyx or add a to-do">
-          <button class="lens" data-act="capture" title="Show it: pick part of your screen (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
-          <button class="mic ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button></div></div>
-        ${state.wmenu ? widgetMenu() : ''}`;
+          <button class="round ${state.wmenu ? 'on' : ''}" data-act="wmenu" title="More" aria-label="More" aria-expanded="${!!state.wmenu}">${ICONS.dots}</button></div>`;
+    const hello = size === 's' ? '' : `<div class="bhello"><div class="bhi"><h2>${esc(greetingWord())}, ${esc(d.name || 'there')}</h2><small>${esc(d.date)}${d.wake ? ' · say “Hey Fyx”' : ''}</small></div>${face('hello')}</div>`;
+    const box = `<div class="bask"><div class="ask">${agentTarget ? `<button class="bto" data-act="notoagent" title="Back to asking Fyx">VS Code${ICONS.close}</button>` : ''}<input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
+          <button class="lens" data-act="capture" title="Show it: pick part of your screen" aria-label="Show part of your screen">${ICONS.scan}</button>
+          <button class="lens ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button>
+          <button class="bsend" data-act="send" title="Send (Enter)" aria-label="Send">${ICONS.send}</button></div>${widgetSheet()}</div>`;
+    const bottom = size === 's' ? '' : `<div class="b3">${todayTile(d)}${vscodeTile(d)}${activityTile(d)}</div>`;
+    const later = next.length ? `<div class="bnext"><span class="blabel">Up next</span><div class="list wlist">${next.map(taskRow).join('')}</div></div>` : '';
+    const foot = size === 's' ? '' : `<div class="bfootline" title="To-dos, settings and what the agent is doing stay in your user folder. What you ask goes only to the AI provider of your own key."><i></i>Fyx is running · All data stays on this computer</div>`;
+    const breath = state.breathe ? `<div class="bbreath rise">${breatheStage()}</div>` : '';
+    return `${head}${hello}${box}${quickTiles(d)}<div class="bmain">${heroTile(d)}${size === 's' ? '' : focusTile(d)}</div>${bottom}${later}${foot}${breath}${state.wmenu ? widgetMenu(d) : ''}`;
 }
 
 function todayView(d) {
@@ -608,19 +697,6 @@ function todayView(d) {
 }
 
 // ---- FreeAgentCoder's agent, while the person is in another app: every card has something to do with it ----
-const sinceText = (at) => mmss(Math.max(0, Date.now() - at));
-function leftText(s) {
-    if (!s.estimate || !s.startedAt) {
-        return '';
-    }
-    const left = s.estimate.high * 60_000 - (Date.now() - s.startedAt);
-    return left > 0 ? `about ${Math.max(1, Math.ceil(left / 60_000))} min left` : 'taking longer than usual';
-}
-const durText = (s) => {
-    const m = Math.round(((s.endedAt || Date.now()) - (s.startedAt || Date.now())) / 60_000);
-    return m < 1 ? 'under a minute' : `${m} min`;
-};
-const AGENT_STATE = { working: 'Working', waiting: 'Needs your OK', done: 'Done', paused: 'Paused', stopped: 'Stopped', failed: 'Ran into a problem' };
 
 function agentPill(a) {
     const s = a.status;
@@ -679,7 +755,7 @@ function agentView(d) {
 }
 
 async function agentAct(action, value) {
-    const a = state.agent;
+    const a = state.agent || state.data?.agentNow;
     if (!a) {
         return;
     }
@@ -694,7 +770,7 @@ function barView(d) {
     const done = d.counts.doneToday;
     const total = d.counts.open + done;
     const on = live();
-    const placeholder = d.target === 'vscode' ? 'What should FreeAgentCoder build or fix?' : 'Ask Fyx, or tell it what to do…';
+    const placeholder = toAgent() ? 'What should FreeAgentCoder build or fix?' : 'Ask Fyx, or tell it what to do…';
     const open = d.todos.filter((t) => !t.done).slice(0, 6);
     const day = state.barToday
         ? `<div class="bday rise">${open.length ? `<div class="list">${open.map(taskRow).join('')}</div>` : '<p class="said">Nothing on today’s list yet: type it above.</p>'}<button class="mini more" data-act="today">Open the full day</button></div>`
@@ -792,7 +868,7 @@ function widgetBlock(s) {
         ${s.widget
             ? `<div class="toggle"><span>Place</span>${seg('wcorner', s.corner, [['top', 'Top right'], ['bottom', 'Bottom right']])}</div>
                <div class="toggle"><span>Size</span>${seg('wsize', s.widgetSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
-               <div class="toggle"><span>Look</span>${seg('wlook', s.widgetLook, [['glow', 'Glow'], ['dusk', 'Dusk'], ['card', 'As the card']])}</div>
+               <div class="toggle stacked"><span>Look<small class="state">Plain colours first; Pastel, Glow and Dusk are the gradients</small></span>${lookPicker(s.widgetLook)}</div>
                <div class="toggle"><span>See-through when idle<small class="state">Full again under the pointer, or when Fyx talks</small></span>${seg('wop', String(s.widgetOpacity ?? 100), [['100', 'Off'], ['85', 'A little'], ['70', 'More']])}</div>
                <small>It lives on your desktop, behind your apps, and stays when you press Win+D. Over an app, Ctrl+Alt+Space brings the popup instead.</small>`
             : ''}</div>`;
@@ -808,6 +884,21 @@ async function saveSwitches() {
 }
 
 const greetWords = () => (state.data?.name ? `Hi ${state.data.name}, this is how I sound.` : 'Hi, this is how I sound.') + ' How was your day?';
+
+const FLOAT_COLORS = [['fyx', 'Fyx'], ['black', 'Black'], ['white', 'White'], ['lime', 'Lime'], ['pink', 'Pink'], ['violet', 'Violet']];
+
+function floatBlock(s) {
+    const seg = (key, cur, opts) => `<span class="target">${opts.map(([v, label]) => `<button class="${String(cur) === v ? 'on' : ''}" data-act="floatlook" data-k="${key}" data-v="${v}">${label}</button>`).join('')}</span>`;
+    return `<div class="field"><span>Floating button</span>
+        <label class="toggle"><span>Keep a button over my apps${s.floatAway ? '<small class="state">Hidden for the hour: it comes back by itself</small>' : ''}</span><input type="checkbox" id="t-float" ${s.float ? 'checked' : ''}></label>
+        ${s.float
+            ? `<div class="toggle"><span>Shape</span>${seg('floatStyle', s.floatStyle, [['icon', 'Icon'], ['bar', 'Bar']])}</div>
+               <div class="toggle"><span>Size</span>${seg('floatSize', s.floatSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
+               <div class="toggle stacked"><span>Colour</span><div class="fcolors">${FLOAT_COLORS.map(([v, label]) => `<button class="fcolor ${s.floatColor === v ? 'on' : ''}" data-act="floatlook" data-k="floatColor" data-v="${v}" title="${label}" aria-label="${label}"><i class="fc-${v}"></i></button>`).join('')}</div></div>
+               <div class="toggle"><span>See-through when idle<small class="state">Full again under the pointer, or when it needs you</small></span>${seg('floatOpacity', s.floatOpacity, [['100', 'Off'], ['70', 'A little'], ['45', 'More']])}</div>
+               <small>Drag it anywhere: it settles on the nearest side. Tap it for Ask, Show it, your day and the agent's OKs. It steps aside over full-screen apps and on the desktop, where the widget is.</small>`
+            : ''}</div>`;
+}
 
 function wakeRow(s) {
     if (!s.windows) {
@@ -826,7 +917,7 @@ function settingsView(s) {
         <div class="field"><span>Your name</span><input id="t-myname" class="namefield" type="text" value="${esc(s.myName || s.name || '')}" placeholder="What Fyx calls you" autocomplete="off" spellcheck="false"></div>
         ${themePicker(s.theme)}
         <div class="toggle"><span>Fyx's face</span><span class="target">${[['sphere', 'Sphere'], ['logo', 'Logo'], ['none', 'None']].map(([v, label]) => `<button class="${(s.face || 'sphere') === v ? 'on' : ''}" data-act="face" data-v="${v}">${label}</button>`).join('')}</span></div>
-        ${shortcutBlock(s)}${agentBlock(s)}${talkBlock(s)}${widgetBlock(s)}${wakeRow(s)}${keysBlock(s)}
+        ${shortcutBlock(s)}${agentBlock(s)}${talkBlock(s)}${widgetBlock(s)}${floatBlock(s)}${wakeRow(s)}${keysBlock(s)}
         <div class="right"><button class="btn ghost quit" data-act="quit" title="Stops Fyx: the widget, the shortcuts and “Hey Fyx”">Quit Fyx</button><span class="spacer"></span><button class="btn ghost" data-act="back">Back</button><button class="btn primary" data-act="save">Save</button></div>${toast()}`;
 }
 
@@ -893,6 +984,9 @@ async function render() {
     if (ask && typing) {
         ask.value = typing.value;
     }
+    if (ask && IS_WIDGET && typing?.focused) {
+        ask.focus({ preventScroll: true });
+    }
     if (ask && !IS_WIDGET && (state.mode === 'bar' || !state.auto || typing?.focused)) {
         // Without preventScroll, focusing the box scrolls the card before the window has grown to fit it.
         ask.focus({ preventScroll: true });
@@ -933,12 +1027,17 @@ async function ask(text, spoken) {
     state.toast = null;
     mood('thinking');
     await render();
-    if (state.data?.target === 'vscode') {
+    if (toAgent()) {
         const sent = await window.fyx.toVsCode(text);
         state.voice = null;
-        state.answer = { said: spoken ? text : '', results: [{ ok: sent.ok, text: sent.ok ? 'Sent to FreeAgentCoder in VS Code' : sent.text }] };
+        state.toAgent = false;
+        const shown = { said: spoken ? text : '', results: [{ ok: sent.ok, text: sent.ok ? 'Sent to FreeAgentCoder in VS Code' : sent.text }] };
+        state.answer = shown;
         await render();
-        return sent.ok && !IS_WIDGET && setTimeout(() => window.fyx.hide(), 2200);
+        if (IS_WIDGET) {
+            return setTimeout(() => state.answer === shown && ((state.answer = null), render()), 6000);
+        }
+        return sent.ok && setTimeout(() => window.fyx.hide(), 2200);
     }
     const out = await window.fyx.ask(text, { spoken, fallback: state.mode === 'today' || IS_WIDGET ? 'todo' : 'vscode', target: 'desktop' });
     state.voice = null;
@@ -960,8 +1059,8 @@ async function ask(text, spoken) {
         state.followUp = false;
         setTimeout(() => !live() && listen({ followUp: true }), 400);
     }
-    // In the widget the answer makes way for the tiles again after a while.
-    if (IS_WIDGET) {
+    // In the widget the answer makes way for the tiles again after a while, unless it asks for something.
+    if (IS_WIDGET && out.smart !== false) {
         const shown = state.answer;
         setTimeout(() => state.answer === shown && ((state.answer = null), render()), 14000);
     }
@@ -1187,8 +1286,13 @@ setInterval(() => {
     }
     document.querySelectorAll('[data-due]').forEach((el) => (el.textContent = dueLabel(Number(el.dataset.due))));
     document.querySelectorAll('[data-since]').forEach((el) => (el.textContent = sinceText(Number(el.dataset.since))));
-    if (state.mode === 'agent' && state.agent) {
-        document.querySelectorAll('[data-left]').forEach((el) => (el.textContent = leftText(state.agent.status)));
+    const following = state.mode === 'agent' ? state.agent?.status : IS_WIDGET ? state.data?.agentNow?.status : null;
+    if (following) {
+        document.querySelectorAll('[data-left]').forEach((el) => (el.textContent = leftText(following)));
+        const hbar = document.getElementById('hbar');
+        if (hbar && following.estimate) {
+            hbar.style.width = `${estimatePct(following).toFixed(1)}%`;
+        }
     }
     if (state.breathe) {
         if (Date.now() - state.breathe.start >= BREATHER_MS) {
@@ -1219,6 +1323,10 @@ setInterval(() => {
         const bar = document.getElementById('fbar');
         if (bar) {
             bar.style.width = `${(100 * (1 - left / f.total)).toFixed(1)}%`;
+        }
+        const dial = document.getElementById('fring');
+        if (dial) {
+            dial.setAttribute('stroke-dashoffset', ((2 * Math.PI * 34) * (1 - left / f.total)).toFixed(1));
         }
     }
 }, 1000);
@@ -1289,6 +1397,7 @@ content.addEventListener('click', async (e) => {
             await window.fyx.saveTheme(el.dataset.v);
             return render();
         case 'target':
+            state.toAgent = false;
             state.data.target = el.dataset.v === 'vscode' ? 'vscode' : 'desktop';
             await window.fyx.saveTarget(state.data.target);
             state.answer = null;
@@ -1365,6 +1474,14 @@ content.addEventListener('click', async (e) => {
         case 'wcorner':
         case 'wlook':
             await window.fyx.widgetAction({ wsize: 'size', wcorner: 'corner', wlook: 'look' }[el.dataset.act], el.dataset.v);
+            // A new look shows at once, with the menu left open to try another.
+            if (el.dataset.act === 'wlook') {
+                if (IS_WIDGET) {
+                    state.data = await window.fyx.today();
+                    applyTheme(state.data.widgetTheme);
+                }
+                return render();
+            }
             state.wmenu = false;
             return render();
         case 'quit':
@@ -1393,6 +1510,9 @@ content.addEventListener('click', async (e) => {
         case 'wop':
             await window.fyx.saveLook({ widgetOpacity: Number(el.dataset.v) });
             return render();
+        case 'floatlook':
+            await window.fyx.floatSet({ [el.dataset.k]: el.dataset.v });
+            return render();
         case 'setkey':
             state.keyCapture = el.dataset.v;
             await window.fyx.pauseKeys(true);
@@ -1415,6 +1535,9 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'clearanswer':
             state.answer = null;
+            state.caption = null;
+            state.toast = null;
+            state.breakOffer = false;
             return render();
         case 'bartoday':
             state.barToday = !state.barToday;
@@ -1457,8 +1580,47 @@ content.addEventListener('click', async (e) => {
             await render();
             return setTimeout(() => window.fyx.hide(), 2200);
         }
-        case 'focus':
-            state.focus = { id: el.dataset.id, endsAt: Date.now() + FOCUS_MS, total: FOCUS_MS, paused: false };
+        case 'focus': {
+            const length = IS_WIDGET ? focusMinutes() * 60_000 : FOCUS_MS;
+            state.focus = { id: el.dataset.id, endsAt: Date.now() + length, total: length, paused: false };
+            return render();
+        }
+        case 'focuslen': {
+            const at = FOCUS_CHOICES.indexOf(focusMinutes());
+            try {
+                localStorage.setItem('fyx-focus', String(FOCUS_CHOICES[(at + 1) % FOCUS_CHOICES.length]));
+            } catch {
+                // It simply stays at 25 minutes.
+            }
+            return render();
+        }
+        case 'vscode':
+            return window.fyx.agentAct('open', agentNow(d).key);
+        case 'approve': {
+            const hero = document.getElementById('hero');
+            hero?.scrollIntoView({ block: 'nearest' });
+            hero?.classList.remove('ping');
+            void hero?.offsetWidth;
+            return hero?.classList.add('ping');
+        }
+        case 'newtask':
+            state.toAgent = true;
+            state.answer = null;
+            await render();
+            return document.getElementById('ask')?.focus();
+        case 'notoagent':
+            state.toAgent = false;
+            if (d.target === 'vscode') {
+                d.target = 'desktop';
+                await window.fyx.saveTarget('desktop');
+            }
+            await render();
+            return document.getElementById('ask')?.focus();
+        case 'send':
+            return submit(false);
+        case 'floatset':
+            await window.fyx.floatSet({ float: el.dataset.v === 'on' });
+            state.data = await window.fyx.today();
             return render();
         case 'pause':
             state.focus.left = Math.max(0, state.focus.endsAt - Date.now());
@@ -1567,6 +1729,10 @@ content.addEventListener('change', async (e) => {
     if (['t-widget', 't-talk'].includes(e.target.id)) {
         void saveSwitches();
     }
+    if (e.target.id === 't-float') {
+        await window.fyx.floatSet({ float: e.target.checked });
+        return render();
+    }
     if (e.target.id === 't-myname') {
         await window.fyx.saveLook({ myName: e.target.value });
         state.data = await window.fyx.today();
@@ -1630,14 +1796,25 @@ window.fyx.onAgent((agent) => {
     void render();
 });
 
+// What the agent is on, every couple of seconds: only the tiles that show it are drawn again.
+window.fyx.onAgentNow((now) => {
+    if (state.data) {
+        state.data.agentNow = now;
+        if (IS_WIDGET && !patchWidget()) {
+            void render();
+        }
+    }
+});
+
 window.fyx.onWidgetLayout((layout) => {
     setLayout(layout);
     state.wmenu = false;
     void render();
 });
 
-window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent }) => {
+window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask }) => {
     state.agent = agent || null;
+    state.toAgent = !!newTask;
     // A greeting is shown as it is said, not before.
     state.caption = null;
     // demo: a state to draw for a snapshot (an answer, the voice strip, the voice check).

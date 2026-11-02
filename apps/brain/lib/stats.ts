@@ -34,7 +34,10 @@ export interface FyxState {
     ranDays7: number;
     usedDays7: number;
     lastSeenDays: number;
+    opened: boolean;
     widget: boolean;
+    float: boolean;
+    floatOpens: number;
     asks: number;
     voice: number;
     showIt: number;
@@ -132,12 +135,15 @@ function fyxPart(raw: unknown): { fyx?: FyxState } {
             offered: f.offered === true,
             clicked: f.clicked === true,
             installed: f.installed === true,
+            opened: f.opened === true,
             version: text(f.version, VERSION, 20) ?? '',
             days: count(f.days, 400),
             ranDays7: count(f.ranDays7, 7),
             usedDays7: count(f.usedDays7, 7),
             lastSeenDays: Number.isFinite(seen) && seen >= 0 ? Math.min(seen, 400) : 400,
             widget: f.widget === true,
+            float: f.float === true,
+            floatOpens: count(f.floatOpens),
             asks: count(f.asks),
             voice: count(f.voice),
             showIt: count(f.showIt),
@@ -150,16 +156,20 @@ function fyxPart(raw: unknown): { fyx?: FyxState } {
 }
 
 export interface FyxSummary {
-    /** Installs where FreeAgentCoder offered Fyx, where it was clicked, and where Fyx has run. */
+    /** Installs where FreeAgentCoder offered Fyx, where its card was opened, where it was clicked, and where Fyx has run. */
     offered: number;
+    opened: number;
     clicked: number;
     installed: number;
     /** Running on some day of the last week, used (asked, shown, tapped) on some day of it, and kept a week or more. */
     running7: number;
     used7: number;
     kept7: number;
-    /** Of those running this week, how many keep the widget on the desktop. */
+    /** Of those running this week, how many keep the widget on the desktop, and the floating button on. */
     widget: number;
+    float: number;
+    /** How often the floating button's menu was opened. */
+    floatOpens: number;
     asks: number;
     voice: number;
     showIt: number;
@@ -175,10 +185,11 @@ export interface FyxSummary {
  * is installed a week or more and still running in the last two days, counted from when the report was sent.
  */
 export function fyxSummary(snapshots: { fyx?: FyxState; seen?: number }[], now = Date.now()): FyxSummary {
-    const out: FyxSummary = { offered: 0, clicked: 0, installed: 0, running7: 0, used7: 0, kept7: 0, widget: 0, asks: 0, voice: 0, showIt: 0, doIt: 0, cardShown: 0, cardUsed: 0, cardClosed: 0 };
+    const out: FyxSummary = { offered: 0, opened: 0, clicked: 0, installed: 0, running7: 0, used7: 0, kept7: 0, widget: 0, float: 0, floatOpens: 0, asks: 0, voice: 0, showIt: 0, doIt: 0, cardShown: 0, cardUsed: 0, cardClosed: 0 };
     for (const { fyx: f, seen } of snapshots) {
         if (!f) continue;
         out.offered += f.offered ? 1 : 0;
+        out.opened += f.opened ? 1 : 0;
         out.clicked += f.clicked ? 1 : 0;
         if (!f.installed) continue;
         out.installed += 1;
@@ -188,6 +199,8 @@ export function fyxSummary(snapshots: { fyx?: FyxState; seen?: number }[], now =
         out.used7 += f.usedDays7 > 0 && f.lastSeenDays + since <= 7 ? 1 : 0;
         out.kept7 += f.days >= 7 && f.lastSeenDays + since <= 2 ? 1 : 0;
         out.widget += running && f.widget ? 1 : 0;
+        out.float += running && f.float ? 1 : 0;
+        out.floatOpens += f.floatOpens ?? 0;
         out.asks += f.asks;
         out.voice += f.voice;
         out.showIt += f.showIt;
