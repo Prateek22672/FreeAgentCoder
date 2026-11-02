@@ -282,6 +282,7 @@ export async function recordReport(report: Report): Promise<void> {
               )
             : Promise.resolve(),
         store.addMember(`pb:active:${day}`, report.install, DAY_TTL),
+        report.counters.tasks ? store.addMember(`pb:used:${day}`, report.install, DAY_TTL) : Promise.resolve(),
         report.counters.tasks
             ? recordQuality(report.install, {
                   tasks: counters.tasks,
@@ -323,13 +324,19 @@ export interface Snapshot {
 }
 
 export interface Stats {
-    /** Installs that sent a report in the last 1, 7 and 30 days. */
-    active: { today: number; week: number; month: number };
+    /**
+     * Installs that sent a report in the last 1, 7 and 30 days, each counted once however many days, windows or reports
+     * it had. `lastWeek` is the 7 days before this week. Only installs that said yes to sharing counts.
+     */
+    active: { today: number; week: number; lastWeek: number; month: number };
+    /** The same, for those that ran at least one task: opening VS Code is not using it. */
+    used: { today: number; week: number; month: number };
     totals: Record<string, number>;
-    daily: { day: string; tasks: number; done: number; failed: number; reports: number }[];
+    daily: { day: string; tasks: number; done: number; failed: number; reports: number; people: number }[];
     failures: { cause: string; times: number }[];
     keyHistogram: { keys: number; installs: number }[];
     providers: { provider: string; installs: number }[];
+    /** What the installs seen this week are on. The ones not seen since an old version are people who stopped, not an old version in use. */
     versions: { version: string; installs: number }[];
     platforms: { platform: string; installs: number }[];
     reportingInstalls: number;
@@ -349,28 +356,43 @@ async function sumDays(prefix: string, days: number): Promise<Record<string, num
     return total;
 }
 
-async function activeOver(days: number): Promise<number> {
-    // A union would be exact; counting the busiest day is close enough and one
-    // command per day instead of a set the size of the install base.
-    const counts = await Promise.all(Array.from({ length: days }, (_, i) => store.memberCount(`pb:active:${today(i)}`)));
-    return Math.max(0, ...counts);
+/** Everyone in these daily lists, each once. The busiest single day used to be shown here, which said 48 "this week" with far more than that. */
+async function peopleOver(prefix: string, days: number, from = 0): Promise<number> {
+    const lists = await Promise.all(Array.from({ length: days }, (_, i) => store.members(`${prefix}:${today(from + i)}`, MAX_INSTALLS_READ)));
+    return new Set(lists.flat()).size;
+}
+
+/**
+ * The Marketplace's install count day by day, kept the first time the admin is opened each day, as Microsoft only gives
+ * today's figure and a drop could not be seen. Null until a week has been kept.
+ */
+export async function marketTrend(installs: number): Promise<{ week: number | null }> {
+    const [now, before] = await store.getMany([`pb:market:${today()}`, `pb:market:${today(7)}`]);
+    if (!now) {
+        await store.put(`pb:market:${today()}`, String(installs), DAY_TTL);
+    }
+    return { week: before ? installs - Number(before) : null };
 }
 
 export async function readStats(days = 30): Promise<Stats> {
-    const [specTotals, totals, failureTotals, dailyRaw, activeToday, week, month, ids] = await Promise.all([
+    const [specTotals, totals, failureTotals, dailyRaw, activeToday, week, lastWeek, month, usedToday, usedWeek, usedMonth, ids] = await Promise.all([
         sumDays('pb:spec', days),
         sumDays('pb:day', days),
         sumDays('pb:fail', days),
         Promise.all(
             Array.from({ length: 14 }, async (_, i) => {
                 const day = today(13 - i);
-                const counts = await store.counts(`pb:day:${day}`);
-                return { day, tasks: counts.tasks ?? 0, done: counts.done ?? 0, failed: counts.failed ?? 0, reports: counts.reports ?? 0 };
+                const [counts, people] = await Promise.all([store.counts(`pb:day:${day}`), store.memberCount(`pb:active:${day}`)]);
+                return { day, tasks: counts.tasks ?? 0, done: counts.done ?? 0, failed: counts.failed ?? 0, reports: counts.reports ?? 0, people };
             }),
         ),
         store.memberCount(`pb:active:${today()}`),
-        activeOver(7),
-        activeOver(30),
+        peopleOver('pb:active', 7),
+        peopleOver('pb:active', 7, 7),
+        peopleOver('pb:active', 30),
+        store.memberCount(`pb:used:${today()}`),
+        peopleOver('pb:used', 7),
+        peopleOver('pb:used', 30),
         store.members('pb:installs', MAX_INSTALLS_READ),
     ]);
 
@@ -396,7 +418,8 @@ export async function readStats(days = 30): Promise<Stats> {
     for (const snapshot of snapshots) keyCounts.set(snapshot.keys, (keyCounts.get(snapshot.keys) ?? 0) + 1);
 
     return {
-        active: { today: activeToday, week, month },
+        active: { today: activeToday, week, lastWeek, month },
+        used: { today: usedToday, week: usedWeek, month: usedMonth },
         totals,
         daily: dailyRaw,
         failures: sorted(new Map(Object.entries(failureTotals)))
@@ -404,7 +427,7 @@ export async function readStats(days = 30): Promise<Stats> {
             .map(([cause, times]) => ({ cause, times })),
         keyHistogram: [...keyCounts].sort((a, b) => a[0] - b[0]).map(([keys, installs]) => ({ keys, installs })),
         providers: sorted(tally(snapshots.flatMap((snapshot) => [...new Set(snapshot.providers)]))).map(([provider, installs]) => ({ provider, installs })),
-        versions: sorted(tally(snapshots.map((snapshot) => snapshot.extension)))
+        versions: sorted(tally(snapshots.filter((snapshot) => Date.now() - snapshot.seen <= 7 * 24 * 60 * 60 * 1000).map((snapshot) => snapshot.extension)))
             .slice(0, 8)
             .map(([version, installs]) => ({ version, installs })),
         platforms: sorted(tally(snapshots.map((snapshot) => snapshot.platform))).map(([platform, installs]) => ({ platform, installs })),

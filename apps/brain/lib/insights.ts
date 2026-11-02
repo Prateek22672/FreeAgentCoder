@@ -99,7 +99,11 @@ export interface Forecast {
     lastWeek: number;
     /** Week-on-week change, or null with no earlier week to compare. */
     growth: number | null;
-    /** Requests a day expected in 14 days at that growth (capped at 3x a week). */
+    /** People a day, week on week: what keeps growing. A step up in what each person uses happens once, and their limits hold it. */
+    peopleThisWeek: number;
+    peopleLastWeek: number;
+    peopleGrowth: number | null;
+    /** Requests a day expected in 14 days if the number of people keeps changing like this (at most 3x a week). */
     inTwoWeeks: number;
     newInstallsThisWeek: number;
     newInstallsLastWeek: number;
@@ -111,11 +115,17 @@ export function forecast(days: InsightDay[]): Forecast {
     const thisWeek = sum(week.map((d) => d.requests)) / Math.max(1, week.length);
     const lastWeek = before.length ? sum(before.map((d) => d.requests)) / before.length : 0;
     const growth = lastWeek > 0 ? (thisWeek - lastWeek) / lastWeek : null;
-    const rate = Math.min(3, Math.max(0, 1 + (growth ?? 0)));
+    const peopleThisWeek = sum(week.map((d) => d.installs)) / Math.max(1, week.length);
+    const peopleLastWeek = before.length ? sum(before.map((d) => d.installs)) / before.length : 0;
+    const peopleGrowth = peopleLastWeek > 0 ? (peopleThisWeek - peopleLastWeek) / peopleLastWeek : null;
+    const rate = Math.min(3, Math.max(0, 1 + (peopleGrowth ?? growth ?? 0)));
     return {
         thisWeek,
         lastWeek,
         growth,
+        peopleThisWeek,
+        peopleLastWeek,
+        peopleGrowth,
         inTwoWeeks: thisWeek * rate * rate,
         newInstallsThisWeek: sum(week.map((d) => d.newInstalls)),
         newInstallsLastWeek: sum(before.map((d) => d.newInstalls)),
@@ -258,11 +268,16 @@ export function insights(input: InsightInput): Insight[] {
     const f = forecast(input.trialDays);
     if (f.growth !== null && f.growth >= 0.15 && f.thisWeek >= 10) {
         const over = f.inTwoWeeks > input.trial.dailyCap;
+        // More requests from no more people: each uses more, which their own limit holds. Not a reason to add keys.
+        const samePeople = f.peopleGrowth !== null && f.peopleGrowth < 0.15;
         add({
             id: 'growth',
-            severity: over ? 'act' : 'watch',
-            title: `Free-trial use is up ${Math.round(f.growth * 100)}% on last week`,
+            severity: over && !samePeople ? 'act' : 'watch',
+            title: `Free-trial use is up ${Math.round(f.growth * 100)}% on last week${samePeople ? ', from no more people' : ''}`,
             detail: `About ${n(f.thisWeek)} requests a day now; at this pace about ${n(f.inTwoWeeks)} in two weeks${over ? `, past the cap of ${n(input.trial.dailyCap)}: add keys now so new users are not turned away` : ''}. New trial installs: ${n(f.newInstallsThisWeek)} this week, ${n(f.newInstallsLastWeek)} the week before.`,
+            ...(samePeople
+                ? { detail: `About ${n(f.thisWeek)} requests a day from about ${n(f.peopleThisWeek)} people a day (${n(f.peopleLastWeek)} the week before), so each person is using more, and their own daily limit holds that. No new keys are needed for this; add them when the busiest day nears the cap of ${n(input.trial.dailyCap)}.` }
+                : {}),
             action: keysPage,
         });
     } else if (f.newInstallsLastWeek > 0 && f.newInstallsThisWeek > f.newInstallsLastWeek * 1.2) {
