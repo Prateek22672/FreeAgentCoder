@@ -36,7 +36,7 @@ const MORE = [
     'While you are in another app, a slim bar shows the step, the time and about how long is left. A card opens only when the agent needs your OK or has a result. It stays quiet for short tasks and over full-screen windows.',
     'Your to-dos, its settings and what the agent is doing live in your user folder. It talks to VS Code through files only the two of them can sign.',
     'Show it: press its keys, drag a box round anything on screen, and FreeAgentCoder gets the picture and fixes it.',
-    'Make it yours: nine looks with any colour you like, the floating button’s shape and size, the shortcuts, and when it shows up. The widget and the button can each be turned off.',
+    'Make it yours: three looks and any colour you like for the main tile, the floating button’s shape and size, the shortcuts, and when it shows up. The widget and the button can each be turned off.',
 ];
 
 let state: FyxState | undefined;
@@ -175,7 +175,7 @@ export function openFyx(): void {
             'figure',
             { class: 'fyx-hero' },
             h('img', { attrs: { src: heroPic, alt: 'The Fyx widget in three of its looks, with the floating button beside it' } }),
-            h('figcaption', { text: '9 looks, any colour' }),
+            h('figcaption', { text: 'Classic, Studio, Night' }),
         ),
         top,
         h(

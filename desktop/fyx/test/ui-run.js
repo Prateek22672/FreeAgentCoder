@@ -205,11 +205,32 @@ module.exports = async function uiTest(m) {
         }
     };
 
+    /** The real window, as Windows has it: did it draw anything at all? */
+    const drewSomething = async (where) => {
+        const image = await m.widget.webContents.capturePage();
+        const data = image.toBitmap();
+        let least = 255;
+        let most = 0;
+        for (let i = 0; i < data.length; i += 41) {
+            least = Math.min(least, data[i]);
+            most = Math.max(most, data[i]);
+        }
+        if (!data.length || most - least < 40) {
+            problem(where, 'the widget drew nothing');
+        }
+        const parts = await js(m.widget.webContents, "document.getElementById('content').querySelectorAll('button').length");
+        if (!parts) {
+            problem(where, 'the widget has no buttons');
+        }
+    };
+
     const KEYBOARD = new Set(['newtask', 'addtodo', 'notoagent', 'wrestore']);
     const testWidget = async () => {
         for (const view of VIEWS) {
             counts.views++;
             let wc = await resetWidget(view);
+            await wait(250);
+            await drewSomething(view.name);
             const list = await buttonsIn(wc);
             for (const b of list) {
                 if (!b.seen) {
@@ -470,15 +491,23 @@ module.exports = async function uiTest(m) {
             const strange = ['#ffff00', '#000000', '#ffffff', '#808080', '#00ff00', '#ff0000', '#0000ff', '#3a3a3a', '#c8c8c8'];
             let tried = 0;
             for (const look of LOOKS) {
-                for (const hex of [look.accent, ...ACCENTS.map(([h]) => h), ...strange]) {
+                for (const hex of [...ACCENTS.map(([h]) => h), ...strange]) {
                     tried++;
-                    const a = readableAccent(hex, look);
-                    if (contrast(a, look.tile) < 2.9) out.push(look.id + ' ' + hex + ' accent on tile ' + contrast(a, look.tile).toFixed(2));
-                    if (contrast(a, textOn(a)) < 4.5) out.push(look.id + ' ' + hex + ' text on accent ' + contrast(a, textOn(a)).toFixed(2));
+                    const tile = heroColour(hex, look);
+                    if (contrast(tile, textOn(tile)) < 4.5) out.push(look.id + ' ' + hex + ' words on the main tile ' + contrast(tile, textOn(tile)).toFixed(2));
                 }
                 document.documentElement.dataset.theme = look.id;
-                const ink = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim();
-                if (!/^#/.test(ink) || contrast(ink, look.tile) < 7) out.push(look.id + ' words on tiles ' + ink);
+                document.documentElement.style.removeProperty('--h');
+                document.documentElement.style.removeProperty('--h-ink');
+                const css = getComputedStyle(document.documentElement);
+                for (const [name, back, ink, least] of [['words on the card', '--panel', '--ink', 7], ['the main tile', '--h', '--h-ink', 4.5], ['the focus tile', '--f', '--f-ink', 4.5], ['the day tile', '--d', '--d-ink', 4.5], ['buttons', '--a', '--a-ink', 4.5], ['waiting', '--wait', '--wait-ink', 4.5], ['done', '--done', '--done-ink', 4.5], ['failed', '--fail', '--fail-ink', 4.5]]) {
+                    const b = css.getPropertyValue(back).trim();
+                    const i = css.getPropertyValue(ink).trim();
+                    if (!/^#[0-9a-f]{6}$/i.test(b) || !/^#[0-9a-f]{6}$/i.test(i)) out.push(look.id + ' ' + name + ' tokens missing: ' + b + ' ' + i);
+                    else if (contrast(b, i) < least) out.push(look.id + ' ' + name + ' ' + contrast(b, i).toFixed(2));
+                }
+                // The fonts really load.
+                document.documentElement.dataset.theme = look.id;
             }
             return { out, tried };
         })()`);
@@ -488,11 +517,15 @@ module.exports = async function uiTest(m) {
         await wait(150);
         // Every swatch and dot does what it says, and comes back on the page after a press.
         const dots = (await buttonsIn(wc, '.accents')).filter((b) => b.seen);
-        const before = await js(wc, "getComputedStyle(document.documentElement).getPropertyValue('--a').trim()");
+        const before = await js(wc, "getComputedStyle(document.documentElement).getPropertyValue('--h').trim()");
         const pink = dots.find((b) => b.v === '#ec4899');
         await press(wc, pink.x, pink.y);
         await wait(350);
-        const after = await js(wc, "getComputedStyle(document.documentElement).getPropertyValue('--a').trim()");
+        const after = await js(wc, "getComputedStyle(document.documentElement).getPropertyValue('--h').trim()");
+        const fonts = await js(wc, "document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family))");
+        if (!fonts.some((f) => /Outfit/.test(f))) {
+            problem('colours', `the font did not load: ${fonts.join(', ')}`);
+        }
         if (after === before) {
             problem('colours', 'choosing a colour changed nothing');
         }
@@ -508,6 +541,17 @@ module.exports = async function uiTest(m) {
         await wait(350);
         if (m.settings().accent !== '#12ab34') {
             problem('colours', 'a colour of the person\'s own was not kept');
+        }
+        for (const look of ['studio', 'night', 'classic']) {
+            m.saveSettings({ widgetLook: look, accent: 'auto' });
+            await resetWidget(view);
+            await js(m.widget.webContents, `applyTheme('${look}'); render(); true`);
+            await wait(350);
+            await drewSomething(`the ${look} look`);
+            const font = await js(m.widget.webContents, "getComputedStyle(document.querySelector('.bhello h2')).fontFamily");
+            if (!(look === 'studio' ? /Bricolage/ : /Outfit/).test(font)) {
+                problem('colours', `the ${look} look has the wrong font: ${font}`);
+            }
         }
         const opacity = await js(wc, "getComputedStyle(document.body).getPropertyValue('--wop').trim()");
         if (Number(opacity) >= 1) {
@@ -532,7 +576,12 @@ module.exports = async function uiTest(m) {
         }
         // Someone who already has keys is asked about them; the test picks the choice that asks VS Code nothing.
         for (const step of ['next', 'talk', 'keys', 'next', 'done']) {
+            await wait(200);
             const list = await buttonsIn(wc, '.setup');
+            // Every button of the step in the window, not cut off below it.
+            for (const x of list.filter((y) => y.seen && !y.reached)) {
+                problem('setup', `a button is cut off on the step with ${step}: ${x.text}`);
+            }
             const b = list.find((x) => x.a === step && x.seen && (step !== 'keys' || x.v === 'free'));
             if (!b) {
                 problem('setup', `no ${step} button on this step`);

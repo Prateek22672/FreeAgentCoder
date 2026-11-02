@@ -19,19 +19,16 @@ const durText = (s) => {
 const AGENT_STATE = { working: 'Working', waiting: 'Needs your OK', done: 'Done', paused: 'Paused', stopped: 'Stopped', failed: 'Ran into a problem' };
 const estimatePct = (s) => Math.min(96, ((Date.now() - s.startedAt) / (s.estimate.high * 60_000)) * 100);
 
-/** A surface and one accent. The plain ones first (light, then dark); Glass shows the wallpaper; the gradients last. */
+/**
+ * Classic is the standard: warm paper and soft pastel tiles. Studio is its bold opposite, colour blocks and heavy type. Night
+ * is Classic after dark. `hero` is the main tile; a colour of the person's own tints it, kept readable.
+ */
 const LOOKS = [
-    { id: 'snow', label: 'Snow', dark: false, tile: '#ffffff', accent: '#2563eb' },
-    { id: 'linen', label: 'Linen', dark: false, tile: '#fbf8f3', accent: '#c2572f' },
-    { id: 'lilac', label: 'Lilac', dark: false, tile: '#ffffff', accent: '#6d5ef6' },
-    { id: 'graphite', label: 'Graphite', dark: true, tile: '#1e1e21', accent: '#e58b68' },
-    { id: 'midnight', label: 'Midnight', dark: true, tile: '#161d30', accent: '#4cc2ff' },
-    { id: 'forest', label: 'Forest', dark: true, tile: '#15221d', accent: '#4ade95' },
-    { id: 'glass', label: 'Glass', dark: false, tile: '#f4f5f8', accent: '#0a6cff' },
-    { id: 'aurora', label: 'Aurora', dark: true, tile: '#221c3a', accent: '#a78bfa' },
-    { id: 'blush', label: 'Blush', dark: false, tile: '#fbf3f6', accent: '#d9467f' },
+    { id: 'classic', label: 'Classic', dark: false, panel: '#ffffff', mixWith: '#ffffff', strength: 0.42 },
+    { id: 'studio', label: 'Studio', dark: false, panel: '#fbf5e4', strength: 1 },
+    { id: 'night', label: 'Night', dark: true, panel: '#1f1f23', mixWith: '#1f1f23', strength: 0.36 },
 ];
-const ACCENTS = [['#2563eb', 'Blue'], ['#7c5cf6', 'Violet'], ['#ec4899', 'Pink'], ['#d97757', 'Terracotta'], ['#f59e0b', 'Amber'], ['#16a34a', 'Green'], ['#0d9488', 'Teal']];
+const ACCENTS = [['#5b6ee1', 'Periwinkle'], ['#7c5cf6', 'Violet'], ['#ec4899', 'Pink'], ['#d97757', 'Terracotta'], ['#e0b400', 'Butter'], ['#2f9e6e', 'Sage'], ['#0ea5b7', 'Teal']];
 
 const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const hexOf = (rgb) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
@@ -50,30 +47,29 @@ function contrast(a, b) {
 /** Text on the accent: white or near-black, whichever reads better. */
 const textOn = (hex) => (contrast(hex, '#ffffff') >= contrast(hex, '#111214') ? '#ffffff' : '#111214');
 
-/**
- * The colour itself, moved only as far as it has to be: enough towards white or black to be seen on this look's tiles,
- * and then enough for the words on a button of that colour to read. Any colour works.
- */
-function readableAccent(hex, look) {
-    const moved = (from, to, t) => hexOf(rgbOf(from).map((v, i) => v + (to[i] - v) * t));
-    let out = hex;
-    for (let t = 0.1; contrast(out, look.tile) < 3 && t <= 1; t += 0.1) {
-        out = moved(hex, look.dark ? [255, 255, 255] : [0, 0, 0], t);
-    }
+/** The main tile in the person's colour, softened for the look, and moved only as far as its words need to read. */
+function heroColour(hex, look) {
+    const moved = (from, to, t) => hexOf(rgbOf(from).map((v, i) => v + (rgbOf(to)[i] - v) * t));
+    let out = look.mixWith ? moved(look.mixWith, hex, look.strength) : hex;
     for (let i = 0; contrast(out, textOn(out)) < 4.5 && i < 12; i++) {
-        out = moved(out, textOn(out) === '#ffffff' ? [0, 0, 0] : [255, 255, 255], 0.05);
+        out = moved(out, textOn(out) === '#ffffff' ? '#000000' : '#ffffff', 0.05);
     }
     return out;
 }
 
-/** The look on this page: the tokens are in app.css, the accent is set here. */
+/** The look on this page: the tokens are in app.css; only the person's own colour is set here. */
 function applyLook(id, accent) {
-    const look = LOOKS.find((l) => l.id === id) || LOOKS.find((l) => l.id === 'graphite');
+    const look = LOOKS.find((l) => l.id === id) || LOOKS[0];
     const root = document.documentElement;
     root.dataset.theme = look.id;
-    const a = readableAccent(/^#[0-9a-f]{6}$/i.test(accent || '') ? accent : look.accent, look);
-    root.style.setProperty('--a', a);
-    root.style.setProperty('--a-ink', textOn(a));
+    if (/^#[0-9a-f]{6}$/i.test(accent || '')) {
+        const hero = heroColour(accent, look);
+        root.style.setProperty('--h', hero);
+        root.style.setProperty('--h-ink', textOn(hero));
+    } else {
+        root.style.removeProperty('--h');
+        root.style.removeProperty('--h-ink');
+    }
     return look;
 }
 
@@ -97,6 +93,7 @@ const ICONS = {
     restore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a1 1 0 0 0-1 1v4M15 4h4a1 1 0 0 1 1 1v4M9 20H5a1 1 0 0 1-1-1v-4M15 20h4a1 1 0 0 0 1-1v-4"/></svg>',
     lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></svg>',
     move: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/><path d="M15 5h4v4M9 19H5v-4"/></svg>',
+    arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 16.5l9-9M9 7.5h7.5V15"/></svg>',
     code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14"/></svg>',
     send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5.5M6 11l6-6 6 6"/></svg>',
     shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 2.8v5.6c0 4.6-3.1 8-7.5 9.6-4.4-1.6-7.5-5-7.5-9.6V5.8z"/><path d="M8.8 12l2.3 2.3 4.2-4.4"/></svg>',

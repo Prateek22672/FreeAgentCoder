@@ -135,7 +135,7 @@ function settings() {
     return {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
         agentCard: 'always', face: 'sphere', widgetOpacity: 85, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
-        widget: true, widgetSize: 'm', widgetLook: 'graphite', accent: 'auto', widgetMin: false, widgetHiddenUntil: 0,
+        widget: true, widgetSize: 'm', widgetLook: 'classic', accent: 'auto', widgetMin: false, widgetHiddenUntil: 0,
         float: true, floatStyle: 'icon', floatSize: 'm', floatColor: 'fyx', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 },
         lastShownAt: 0, ...readJson(FILES.settings, {}),
     };
@@ -206,12 +206,15 @@ function prepare() {
     if (settings().settingsVersion < 6) {
         saveSettings({ settingsVersion: 6, talk: false, talkAsked: false, setupDone: false });
     }
+    // 0.7.4: one standard look, Classic, with Studio and Night beside it.
+    if (settings().settingsVersion < 8 && settings().settingsVersion >= 7) {
+        saveSettings({ settingsVersion: 8, widgetLook: 'classic', accent: 'auto' });
+    }
     // 0.7.2: a surface and one accent of the person's own, and slightly see-through until it is used.
     if (settings().settingsVersion < 7) {
         const s = settings();
-        const look = { paper: 'snow', ink: 'graphite', clear: 'glass', lilac: 'lilac', pastel: 'blush', glow: 'aurora', dusk: 'aurora' }[s.widgetLook] || 'graphite';
         saveSettings({
-            settingsVersion: 7, widgetLook: look, accent: s.widgetLook === 'ink' ? '#ec4899' : 'auto',
+            settingsVersion: 8, widgetLook: 'classic', accent: 'auto',
             floatColor: ['lime', 'pink', 'violet'].includes(s.floatColor) ? 'accent' : s.floatColor, floatOpacity: 70, widgetOpacity: 85,
         });
     }
@@ -270,15 +273,15 @@ const DEMO_DATA = (now) => {
 /** The person's first name, as the card last found it (for how the voice says it). */
 let knownName = '';
 
-const WIDGET_LOOKS = new Set(['snow', 'linen', 'lilac', 'graphite', 'midnight', 'forest', 'glass', 'aurora', 'blush']);
-const widgetLook = (s = settings()) => (WIDGET_LOOKS.has(s.widgetLook) ? s.widgetLook : 'graphite');
+const WIDGET_LOOKS = new Set(['classic', 'studio', 'night']);
+const widgetLook = (s = settings()) => (WIDGET_LOOKS.has(s.widgetLook) ? s.widgetLook : 'classic');
 const SNAP_ACCENT = args.includes('--accent') ? args[args.indexOf('--accent') + 1] : 'auto';
 
 async function today() {
     const now = Date.now();
     if (DEMO || SNAPSHOT) {
         knownName = 'Maya';
-        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Maya', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'sphere', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME || 'graphite', widgetTheme: SNAP_THEME || 'graphite', widgetLook: SNAP_THEME || 'graphite', accent: SNAP_ACCENT, float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
+        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Maya', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'sphere', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME || 'classic', widgetTheme: SNAP_THEME || 'classic', widgetLook: SNAP_THEME || 'classic', accent: SNAP_ACCENT, float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
     }
     syncAgentTodos();
     const snapshot = readJson(FILES.today, undefined);
@@ -1337,7 +1340,7 @@ let deskLifted = false;
 let lastFront = 0;
 let widgetClosing = false;
 let widgetForCard = false;
-const WIDGET_SIZES = { s: { width: 308, height: 262 }, m: { width: 348, height: 428 }, l: { width: 368, height: 580 }, mini: { width: 256, height: 68 } };
+const WIDGET_SIZES = { s: { width: 316, height: 330 }, m: { width: 356, height: 486 }, l: { width: 376, height: 630 }, mini: { width: 256, height: 68 } };
 
 function widgetLayout(s = settings()) {
     return { size: s.widgetMin ? 'mini' : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', locked: !!s.widgetLocked };
@@ -1662,7 +1665,7 @@ function widgetAction(action, value) {
         moveToFreeSpot(false);
         return true;
     } else if (action === 'look') {
-        saveSettings({ widgetLook: WIDGET_LOOKS.has(value) ? value : 'graphite' });
+        saveSettings({ widgetLook: WIDGET_LOOKS.has(value) ? value : 'classic' });
         refreshSoon();
         sendFloat();
         return true;
@@ -2750,7 +2753,7 @@ if (args.includes('--icon')) {
                     const color = args.includes('--color') ? args[args.indexOf('--color') + 1] : 'fyx';
                     const box = buttonBox('m', style);
                     win.setBounds(open ? openBounds({ x: 900, y: 60, ...box }, 'right', 420, { x: 0, y: 0, width: 1280, height: 672 }).bounds : { x: 0, y: 0, ...box });
-                    win.webContents.send('fyx:float', { open, h: 'right', v: 'top', now: demoNow(), theme: SNAP_THEME || 'graphite', accent: SNAP_ACCENT, color, style, size: 52, barWidth: BAR, opacity: 100, done: 1, total: 4, barKeys: 'Ctrl+Alt+Space' });
+                    win.webContents.send('fyx:float', { open, h: 'right', v: 'top', now: demoNow(), theme: SNAP_THEME || 'classic', accent: SNAP_ACCENT, color, style, size: 52, barWidth: BAR, opacity: 100, done: 1, total: 4, barKeys: 'Ctrl+Alt+Space' });
                     return;
                 }
                 const layout = SNAP_MODE.startsWith('widget') ? { size: { s: 's', l: 'l', mini: 'mini' }[SNAP_MODE.split('-')[1]] || 'm', corner: 'top' } : undefined;

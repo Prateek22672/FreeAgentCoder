@@ -13,6 +13,13 @@ if (IS_WIDGET) {
     document.body.classList.add('widget');
 }
 
+// The font arrives a moment after the first drawing and takes more room: the card is measured again, or its end is cut off.
+document.fonts?.addEventListener('loadingdone', () => {
+    if (!IS_WIDGET && state.data) {
+        window.fyx.resize(content.scrollHeight + 12);
+    }
+});
+
 let state = { mode: 'today', data: null, auto: false, shortcut: '', toast: null, answer: null, voice: null, wake: null };
 let idleTimer;
 let recorder;
@@ -20,10 +27,7 @@ let recorder;
 const live = () => recorder && recorder.state === 'recording';
 /** The chosen look, on the whole page, with the person's accent. */
 function applyTheme(theme) {
-    const look = applyLook(theme, state.data?.accent);
-    if (look.id === 'glass') {
-        void loadWall();
-    }
+    applyLook(theme, state.data?.accent);
 }
 
 // ---- Liquid glass: the real wallpaper behind the card, blurred, lined up with where the window sits ----
@@ -512,12 +516,12 @@ function reconnectNote(d) {
 }
 
 // ---- The desktop widget: a bento of what is real right now. No tile ever shows a number that is not true. ----
-/** The look: a surface. Plain ones first, the gradients last. */
+/** The look: Classic is the standard. */
 function lookPicker(current) {
-    return `<div class="lookgrid" role="radiogroup" aria-label="The look">${LOOKS.map((l) => `<button class="lookbtn ${current === l.id ? 'on' : ''}" role="radio" aria-checked="${current === l.id}" data-act="wlook" data-v="${l.id}" title="${l.label}"><i class="lk-${l.id}" aria-hidden="true"></i><span>${l.label}</span></button>`).join('')}</div>`;
+    return `<div class="lookgrid" role="radiogroup" aria-label="The look">${LOOKS.map((l) => `<button class="lookbtn ${current === l.id ? 'on' : ''}" role="radio" aria-checked="${current === l.id}" data-act="wlook" data-v="${l.id}" title="${l.label}"><i class="lk lk-${l.id}" aria-hidden="true"><b></b><b></b><b></b></i><span>${l.label}</span></button>`).join('')}</div>`;
 }
 
-/** And one colour of the person's own: any of these, or any at all. */
+/** And a colour of the person's own for the main tile: any of these, or any at all. */
 function accentPicker(current) {
     const mine = /^#[0-9a-f]{6}$/i.test(current || '') ? current.toLowerCase() : 'auto';
     const known = ACCENTS.some(([hex]) => hex === mine);
@@ -542,25 +546,28 @@ const stepLine = (s) => `Step ${s.steps + 1} · <span data-since="${s.startedAt}
 const bbtn = (act, label, kind = '', attrs = '') => `<button class="bbtn ${kind}" data-act="${act}" ${attrs}>${label}</button>`;
 const agentBtn = (a, label, kind = '') => bbtn('agent', label, kind, `data-a="${a}"`);
 
-/** The big tile: the OK the agent waits on, the task it is on, what just ended (in colour); else what is next, calmly. */
+const hreply = (text) => (text ? `<div class="hreply" title="${esc(text)}">${esc(text)}</div>` : '');
+const openCorner = () => `<button class="barrow" data-act="vscode" title="Open in VS Code" aria-label="Open in VS Code">${ICONS.arrow}</button>`;
+
+/** The main tile: the OK the agent waits on, the task it is on, what it just did; else what is next. */
 function heroTile(d) {
     const s = agentNow(d).status;
     if (s) {
         const body = {
             working: () => `${s.doing ? `<div class="hdoing" title="${esc(s.doing)}">${esc(s.doing)}</div>` : ''}${s.estimate ? `<div class="hbar"><i id="hbar" data-width="${estimatePct(s).toFixed(1)}"></i></div>` : ''}
-                <div class="hmeta"><span>${stepLine(s)}</span>${s.estimate ? `<span data-left>${esc(leftText(s))}</span>` : ''}</div>
-                <div class="hrow">${agentBtn('open', 'Open', 'solid')}${agentBtn('stop', 'Stop')}</div>`,
-            waiting: () => `<div class="hmeta hask" title="${esc(s.approval?.label || '')}">${esc(s.approval?.label || 'It needs your OK to go on.')}</div>
+                <div class="hmeta"><span>${stepLine(s)}</span></div>
+                <div class="hrow">${agentBtn('stop', 'Stop')}</div>`,
+            waiting: () => `<div class="hask" title="${esc(s.approval?.label || '')}">${esc(s.approval?.label || 'It needs your OK to go on.')}</div>
                 <div class="hrow">${agentBtn('allow', 'Allow', 'solid')}${s.approval && !s.approval.dangerous ? agentBtn('allow-rest', 'Allow all') : ''}${agentBtn('deny', 'Deny')}</div>`,
-            done: () => `${s.reply ? `<div class="hreply" title="${esc(s.reply)}">${esc(s.reply)}</div>` : ''}<div class="hmeta"><span>In ${esc(durText(s))}${s.files ? ` · ${s.files} file${s.files === 1 ? '' : 's'} changed` : ''}</span></div>
+            done: () => `${hreply(s.reply)}<div class="hmeta"><span>In ${esc(durText(s))}${s.files ? ` · ${s.files} file${s.files === 1 ? '' : 's'} changed` : ''}</span></div>
                 <div class="hrow">${s.preview ? agentBtn('preview', 'See it', 'solid') : ''}${agentBtn('open', 'Review', s.preview ? '' : 'solid')}</div>`,
-            paused: () => `${s.reply ? `<div class="hreply" title="${esc(s.reply)}">${esc(s.reply)}</div>` : ''}<div class="hmeta"><span>After ${esc(durText(s))}: it can pick up where it stopped</span></div>
+            paused: () => `${hreply(s.reply)}<div class="hmeta"><span>After ${esc(durText(s))}: it can pick up where it stopped</span></div>
                 <div class="hrow">${agentBtn('continue', 'Continue', 'solid')}${agentBtn('open', 'Look')}</div>`,
-        }[s.state] || (() => `${s.reply ? `<div class="hreply" title="${esc(s.reply)}">${esc(s.reply)}</div>` : ''}<div class="hmeta"><span>After ${esc(durText(s))}</span></div><div class="hrow">${agentBtn('open', 'Look in VS Code', 'solid')}</div>`);
-        return `<div class="bt hero ${esc(s.state)}" id="hero" data-slot="hero"><div class="htop"><span class="hbadge"><i></i>${esc(AGENT_STATE[s.state] || '')}</span>${s.project ? `<span class="hproj" title="${esc(s.project)}">${esc(s.project)}</span>` : ''}</div>
+        }[s.state] || (() => `${hreply(s.reply)}<div class="hmeta"><span>After ${esc(durText(s))}</span></div><div class="hrow">${agentBtn('open', 'Look in VS Code', 'solid')}</div>`);
+        return `<div class="bt hero ${esc(s.state)}" id="hero" data-slot="hero"><div class="htop"><span class="hbadge"><i></i>${esc(AGENT_STATE[s.state] || '')}</span>${openCorner()}</div>
             <div class="htitle" title="${esc(s.task)}">${esc(s.task)}</div><span class="spacer"></span>${body()}</div>`;
     }
-    const idle = (label, title, sub, buttons) => `<div class="bt hero idle" id="hero" data-slot="hero"><span class="blabel">${esc(label)}</span>
+    const idle = (label, title, sub, buttons) => `<div class="bt hero idle" id="hero" data-slot="hero"><div class="htop"><span class="blabel">${esc(label)}</span>${openCorner()}</div>
         <div class="htitle" title="${esc(title)}">${esc(title)}</div>${sub ? `<div class="hmeta"><span>${esc(sub)}</span></div>` : ''}<span class="spacer"></span><div class="hrow">${buttons}</div></div>`;
     // What was just done, and what it said: the first thing to see, for half an hour.
     const last = agentNow(d).recent?.[0];
@@ -585,7 +592,7 @@ function heroTile(d) {
     }
     const n = agentNow(d);
     const project = d.projects.find((x) => x.name === n.project) || (n.project ? { name: n.project } : d.projects.find((x) => x.changes) || d.projects[0]);
-    return idle('All clear', 'Nothing running', project ? [project.name, project.branch, project.note].filter(Boolean).join(' · ') : 'Give it a task, or add a to-do.', bbtn('newtask', 'New task', 'solid'));
+    return idle(project ? [project.name, project.branch].filter(Boolean).join(' · ') : 'Ready', 'Build, fix or explain anything', project?.note || '', bbtn('newtask', 'New task', 'solid'));
 }
 
 const RECENT_WORD = { answered: 'Answered', done: 'Done', paused: 'Paused', stopped: 'Stopped', failed: 'Ran into a problem' };
@@ -598,15 +605,29 @@ function agoText(at) {
 /** The last thing done: what was asked, how it ended, and the start of what the agent said. */
 function recentTile(r) {
     const preview = r.preview ? bbtn('agent', 'See it', 'solid', `data-a="preview" data-v="${esc(r.preview)}"`) : '';
-    return `<div class="bt hero idle recent" id="hero" data-slot="hero"><div class="htop"><span class="blabel">Last task · ${esc(r.at ? agoText(r.at) : r.when || '')}</span><span class="rstate ${esc(r.state)}"><i></i>${esc(RECENT_WORD[r.state] || '')}</span></div>
-        <div class="htitle" title="${esc(r.task)}">${esc(r.task)}</div>${r.reply ? `<div class="hreply" title="${esc(r.reply)}">${esc(r.reply)}</div>` : ''}${r.files ? `<div class="hmeta"><span>${r.files} file${r.files === 1 ? '' : 's'} changed</span></div>` : ''}
+    return `<div class="bt hero idle recent" id="hero" data-slot="hero"><div class="htop"><span class="blabel">${esc(r.at ? agoText(r.at) : r.when || 'Last task')}</span><span class="rstate ${esc(r.state)}"><i></i>${esc(RECENT_WORD[r.state] || '')}</span></div>
+        <div class="htitle" title="${esc(r.task)}">${esc(r.task)}</div>${hreply(r.reply)}${r.files ? `<div class="hmeta"><span>${r.files} file${r.files === 1 ? '' : 's'} changed</span></div>` : ''}
         <span class="spacer"></span><div class="hrow">${preview}${bbtn('vscode', 'Open', preview ? '' : 'solid')}${bbtn('newtask', 'New task')}</div></div>`;
 }
 
-/** Connected, and to what: said in words at the top of the widget. */
-function connLine(d) {
+/** The top: connected to what, a hello, and in a line where things stand and what could come next. */
+function helloBlock(d) {
     const n = agentNow(d);
-    return `<small class="bconn ${n.connected ? 'on' : ''}" data-slot="conn" title="${esc(d.date)}"><i></i>${n.connected ? `Connected${n.project ? ` · ${esc(n.project)}` : ' to VS Code'}` : 'VS Code is not open'}</small>`;
+    const s = n.status;
+    const last = n.recent?.[0];
+    const fresh = last && Date.now() - last.at < 30 * 60_000;
+    const line = s?.state === 'working' ? `Working on it, <b data-left>${esc(leftText(s) || `step ${s.steps + 1}`)}</b>`
+        : s?.state === 'waiting' ? 'It needs <b>your OK</b> to go on'
+            : s?.state === 'done' ? 'All done. <b>What’s next?</b>'
+                : s?.state === 'paused' ? 'Paused. <b>Carry on?</b>'
+                    : s?.state === 'failed' ? 'It hit a problem. <b>Take a look?</b>'
+                        : s?.state === 'stopped' ? 'Stopped. <b>What’s next?</b>'
+                            : fresh && last.state === 'answered' ? 'Answered. <b>What’s next?</b>'
+                                : fresh ? `${esc(RECENT_WORD[last.state] || 'Done')}. <b>What’s next?</b>`
+                                    : d.linked === false ? 'Let’s get you <b>connected</b>'
+                                        : 'Nothing running. <b>What’s next?</b>';
+    return `<div class="bhello" data-drag data-slot="hello" title="${esc(d.date)}"><small class="bconn ${n.connected ? 'on' : ''}"><i></i>${n.connected ? `Connected${n.project ? ` · ${esc(n.project)}` : ' to VS Code'}` : 'VS Code is not open'}</small>
+        <h2>${esc(greetingWord())}${d.name ? `, ${esc(d.name)}` : ''}.<br>${line}</h2></div>`;
 }
 
 function focusTile(d) {
@@ -626,29 +647,31 @@ function todayTile(d) {
     const done = d.counts.doneToday;
     const total = d.counts.open + done;
     if (!total) {
-        return `<button class="bt bsmall" data-act="addtodo" title="Add your first to-do"><span class="blabel">Today</span><b>Add a to-do</b><small>Say it or type it above</small></button>`;
+        return `<button class="bt btoday" data-act="addtodo" title="Add your first to-do"><span class="blabel">Today</span><b>Add a to-do</b><small>Say it or type it above</small></button>`;
     }
     const shown = Math.min(total, 8);
     const filled = Math.round((done / total) * shown);
-    return `<button class="bt bsmall" data-act="expand" title="Open today's list"><span class="blabel">Today</span><b>${done} of ${total} done</b>
+    return `<button class="bt btoday" data-act="expand" title="Open today's list"><span class="blabel">Today</span><b>${done} of ${total} done</b>
         <span class="bsegs" aria-hidden="true">${Array.from({ length: shown }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')}</span></button>`;
 }
 
 function vscodeButton(d) {
     const n = agentNow(d);
-    const project = d.projects.find((p) => p.name === n.status?.project) || d.projects[0];
+    const project = d.projects.find((p) => p.name === n.project) || d.projects.find((p) => p.name === n.status?.project) || d.projects[0];
     const line = project ? [project.name, project.branch, project.note].filter(Boolean).join(' · ') : '';
-    return `<button class="bq" data-slot="vsc" data-act="vscode" title="${esc(`${n.connected ? 'Connected to FreeAgentCoder' : 'Open VS Code'}${line ? `: ${line}` : ''}`)}"><span class="bqi">${ICONS.code}<i class="bdot ${n.connected ? 'on' : ''}"></i></span><b>VS Code</b></button>`;
+    return `<button class="bn" data-slot="vsc" data-act="vscode" title="${esc(`${n.connected ? 'Open FreeAgentCoder in VS Code' : 'Open VS Code'}${line ? `: ${line}` : ''}`)}" aria-label="VS Code">${ICONS.code}<i class="bdot ${n.connected ? 'on' : ''}"></i></button>`;
 }
 
-function quickRow(d) {
-    return `<div class="bq3">${vscodeButton(d)}
-        <button class="bq" data-act="capture" title="Show it: pick part of your screen for FreeAgentCoder (${esc(d.showKeys || 'Ctrl+Alt+S')})"><span class="bqi">${ICONS.scan}</span><b>Show it</b></button>
-        <button class="bq" data-act="newtask" title="Give FreeAgentCoder a new task"><span class="bqi">${ICONS.plus}</span><b>New task</b></button></div>`;
+/** The floating pill: VS Code, talking in the middle, and a new task. */
+function navPill(d) {
+    const on = live();
+    return `<div class="bnav">${vscodeButton(d)}
+        <button class="bn main ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Talk to Fyx'}" aria-label="${on ? 'Stop listening' : 'Talk to Fyx'}">${on ? ICONS.stop : ICONS.mic}</button>
+        <button class="bn" data-act="newtask" title="Give FreeAgentCoder a new task" aria-label="New task">${ICONS.plus}</button></div>`;
 }
 
 /** What changes with the agent, redrawn by itself so typing in the box is never disturbed. */
-const WIDGET_SLOTS = { conn: connLine, hero: heroTile, vsc: vscodeButton };
+const WIDGET_SLOTS = { hello: helloBlock, hero: heroTile, vsc: vscodeButton };
 
 function patchWidget() {
     const d = state.data;
@@ -692,7 +715,7 @@ function widgetMenu(d) {
     const seg = (act, cur, opts) => `<span class="seg">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
     return `<div class="wmenu rise" role="menu">
         <div class="mhead">Look</div>${lookPicker(d.widgetLook)}
-        <div class="mhead">Colour</div>${accentPicker(d.accent)}
+        <div class="mhead">Your colour</div>${accentPicker(d.accent)}
         <div class="mrow"><span>Size</span>${seg('wsize', l.size, [['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
         <div class="mrow"><span>Floating button</span>${seg('floatset', d.float ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div>
         <button class="mitem" data-act="wlock" role="menuitem">${ICONS.lock}${l.locked ? 'Unlock its position' : 'Lock its position'}</button>
@@ -725,19 +748,20 @@ function widgetView(d) {
     const locked = !!state.layout?.locked;
     const placeholder = agentTarget ? 'What should FreeAgentCoder do?' : 'Ask Fyx, or give a task…';
     const next = size === 'l' ? d.todos.filter((t) => !t.done && (!d.focus || t.id !== d.focus.id)).slice(0, 3) : [];
-    const head = `<div class="bhead" data-drag title="${locked ? 'Its position is locked' : 'Drag to move it'}">${face('hello')}<div class="bhi"><h2>${esc(greetingWord())}, ${esc(d.name || 'there')}</h2>${connLine(d)}</div>
+    const head = `<div class="bhead" data-drag title="${locked ? 'Its position is locked' : 'Drag to move it'}">${face('mark')}<span class="spacer"></span>
           <div class="bctl">${locked ? `<span class="blocked" title="Its position is locked" aria-label="Position locked">${ICONS.lock}</span>` : ''}
           <button class="round" data-act="wsettings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
           <button class="round" data-act="wmin" title="Minimise" aria-label="Minimise">${ICONS.minus}</button>
           <button class="round keep ${state.wmenu ? 'on' : ''}" data-act="wmenu" title="More" aria-label="More" aria-expanded="${!!state.wmenu}">${ICONS.dots}</button></div></div>`;
+    // Small has no pill below, so the microphone stays in the box.
+    const micInBox = size === 's' ? `<button class="lens ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button>` : '';
     const box = `<div class="bask"><div class="ask">${agentTarget ? `<button class="bto" data-act="notoagent" title="Back to asking Fyx">VS Code${ICONS.close}</button>` : ''}<input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
-          <button class="lens" data-act="capture" title="Show it: pick part of your screen" aria-label="Show part of your screen">${ICONS.scan}</button>
-          <button class="lens ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button>
-          <button class="bsend" data-act="send" title="Send (Enter)" aria-label="Send">${ICONS.send}</button></div>${widgetSheet()}</div>`;
-    const day = size === 's' ? '' : `<div class="b2">${focusTile(d)}${todayTile(d)}</div>${quickRow(d)}`;
+          <button class="lens" data-act="capture" title="Show it: pick part of your screen" aria-label="Show part of your screen">${ICONS.scan}</button>${micInBox}
+          <button class="bsend" data-act="send" title="Send (Enter)" aria-label="Send">${ICONS.arrow}</button></div>${widgetSheet()}</div>`;
+    const tiles = size === 's' ? `<div class="bgrid one">${heroTile(d)}</div>` : `<div class="bgrid">${heroTile(d)}${focusTile(d)}${todayTile(d)}</div>${navPill(d)}`;
     const later = next.length ? `<div class="bnext"><span class="blabel">Up next</span><div class="list wlist">${next.map(taskRow).join('')}</div></div>` : '';
     const breath = state.breathe ? `<div class="bbreath rise">${breatheStage()}</div>` : '';
-    return `${head}${box}${heroTile(d)}${day}${later}${breath}${state.wmenu ? widgetMenu(d) : ''}`;
+    return `${head}${helloBlock(d)}${box}${tiles}${later}${breath}${state.wmenu ? widgetMenu(d) : ''}`;
 }
 
 function todayView(d) {
@@ -979,8 +1003,8 @@ function settingsView(s) {
         <label class="toggle"><span>Show when I open the laptop</span><input type="checkbox" id="t-open" ${s.showOnOpen ? 'checked' : ''}></label>
         <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>
         <div class="field"><span>Your name<small class="state">Fyx found it in your Git settings on this computer. Change it to anything you like</small></span><input id="t-myname" class="namefield" type="text" value="${esc(s.myName || s.name || '')}" placeholder="What Fyx calls you" autocomplete="off" spellcheck="false"></div>
-        <div class="field"><span>Look<small class="state">For the widget, the cards and the floating button. Plain first; Aurora and Blush are the gradients</small></span>${lookPicker(s.widgetLook)}</div>
-        <div class="field"><span>Colour<small class="state">Any colour you like: Fyx keeps the text readable on it</small></span>${accentPicker(s.accent)}</div>
+        <div class="field"><span>Look<small class="state">Classic is the standard; Studio is bold; Night is for after dark</small></span>${lookPicker(s.widgetLook)}</div>
+        <div class="field"><span>Your colour<small class="state">For the main tile, if you want one. Any colour: Fyx keeps the words readable on it</small></span>${accentPicker(s.accent)}</div>
         <div class="toggle"><span>Fyx's face</span><span class="target">${[['sphere', 'Sphere'], ['logo', 'Logo'], ['none', 'None']].map(([v, label]) => `<button class="${(s.face || 'sphere') === v ? 'on' : ''}" data-act="face" data-v="${v}">${label}</button>`).join('')}</span></div>
         ${shortcutBlock(s)}${agentBlock(s)}${talkBlock(s)}${widgetBlock(s)}${floatBlock(s)}${wakeRow(s)}${keysBlock(s)}
         <div class="right"><button class="mini" data-act="setupagain">Run the setup again</button><span class="spacer"></span></div>
