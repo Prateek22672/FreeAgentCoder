@@ -30,7 +30,7 @@ body.float:not([data-state="working"]) .sphere .rib { animation-play-state: paus
 .fring circle { fill: none; stroke-width: 4.5; }
 .fring .trk { stroke: rgba(127, 127, 127, .25); }
 .fring .arc { stroke: var(--on); stroke-linecap: round; transition: stroke-dasharray .9s linear; }
-.fring.spin { animation: fring-turn 1.5s linear infinite; }
+.fring.spin { animation: fring-turn 4s linear infinite; }
 @keyframes fring-turn { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
 body[data-state="waiting"] .fring .arc, body[data-state="paused"] .fring .arc { stroke: var(--warn); }
 body[data-state="failed"] .fring .arc { stroke: var(--bad); }

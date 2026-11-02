@@ -4,7 +4,7 @@
  * Fyx on the desktop. A small card slides in at the top right when the laptop opens (sign-in, waking from sleep,
  * unlocking after a while): what was finished since yesterday, a task left paused, projects with uncommitted work,
  * and the person's to-dos, with "Anything to add?" to type or speak into. Ctrl+Alt+Space opens it as a bar from
- * anywhere. Work goes to FreeAgentCoder in VS Code through a vscode:// link carrying a secret only this app and the
+ * anywhere. Work goes to FreeAgentCoder in VS Code through files signed with a secret only this app and the
  * extension know; everything else stays on this computer.
  */
 
@@ -27,7 +27,7 @@ const { readLive, pickAgent, currentTask, lastWindow, taskKey } = require('./lib
 const { BAR, PAD, buttonBox, buttonBounds, snapPlace, openBounds } = require('./lib/float');
 const place_ = require('./lib/place');
 const log = require('./lib/log');
-const { sendCommand } = require('./lib/inbox');
+const { sendCommand, sweepOld } = require('./lib/inbox');
 const { version: VERSION } = require('./package.json');
 
 /** Only `npm run test:ui` sets this: the real app, in a folder of its own. */
@@ -37,7 +37,6 @@ if (TEST_HOME) {
 }
 const DIR = TEST_HOME || path.join(os.homedir(), '.freeagentcoder');
 const FILES = { live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots') };
-const EXTENSION = 'PrateekKoratala.freeagentcoder';
 const SHORTCUT = 'Control+Alt+Space';
 /** Show it: grab part of the screen for FreeAgentCoder. */
 const SHOW_SHORTCUT = 'Control+Alt+S';
@@ -912,23 +911,88 @@ function sweepShots() {
     }
 }
 
-function toVsCode(text, folder, shot) {
-    const key = fs.existsSync(FILES.key) ? fs.readFileSync(FILES.key, 'utf8').trim() : '';
-    const params = new URLSearchParams({ q: text });
-    if (folder) {
-        params.set('folder', folder);
-    }
-    if (shot) {
-        params.set('shot', shot);
-    }
-    if (key) {
-        params.set('k', key);
-    }
-    return shell.openExternal(`vscode://${EXTENSION}/ask?${params.toString()}`);
+const sameFolder = (a, b) => !!a && !!b && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+
+/** This VS Code's own program: named by the extension, else where it is usually installed. */
+function vsCodeExe() {
+    const said = readJson(FILES.today, undefined)?.exe;
+    const places = [
+        typeof said === 'string' && path.isAbsolute(said) && /\.exe$/i.test(said) && !said.startsWith('\\\\') ? said : '',
+        process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe'),
+        process.env.ProgramFiles && path.join(process.env.ProgramFiles, 'Microsoft VS Code', 'Code.exe'),
+    ];
+    return places.find((p) => p && fs.existsSync(p));
 }
 
+/** Only `npm run test:ui` looks at this: what would have been started. */
+const testStarted = [];
+
+/**
+ * VS Code started, or the project's window brought to the front, by running its own program: unlike a vscode:// link,
+ * that gives VS Code nothing to ask permission about.
+ */
+function startVsCode(folder) {
+    const args = folder && path.isAbsolute(folder) && fs.existsSync(folder) ? [folder] : [];
+    if (TEST_HOME) {
+        testStarted.push({ folder: folder || '' });
+        return true;
+    }
+    const exe = vsCodeExe();
+    if (!exe) {
+        return false;
+    }
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+    spawn(exe, args, { detached: true, stdio: 'ignore', env }).unref();
+    return true;
+}
+
+/**
+ * Work for FreeAgentCoder, through its signed inbox: the window that has the project (or the one used last), at once and
+ * with nothing for VS Code to ask. With VS Code closed, or that project not open, VS Code is started and the window that
+ * opens it takes the task when it is ready.
+ */
+function toVsCode(text, folder, shot) {
+    const secret = linkSecret();
+    if (!secret) {
+        return false;
+    }
+    sweepOld(FILES.inbox);
+    const lives = readLive(FILES.live);
+    const open = folder ? lives.find((s) => sameFolder(s.folder, folder)) : lastWindow(lives);
+    if (open) {
+        sendCommand(FILES.inbox, secret, { window: open.window, action: 'queue', text, id: shot });
+        return true;
+    }
+    const sent = sendCommand(FILES.inbox, secret, { window: 'any', action: 'queue', text, id: shot, folder });
+    const started = startVsCode(folder);
+    if (!started && !TEST_HOME) {
+        fs.rmSync(path.join(FILES.inbox, `any.${sent.nonce}.json`), { force: true });
+    }
+    return started;
+}
+
+/** The chat in front, in the window used last: asked through the inbox, the window raised from here. */
+function focusVsCode(status) {
+    const secret = linkSecret();
+    const target = status || lastWindow(readLive(FILES.live));
+    if (secret && target) {
+        sendCommand(FILES.inbox, secret, { window: target.window, action: 'focus' });
+    }
+    if (target?.folder) {
+        return startVsCode(target.folder);
+    }
+    if (TEST_HOME) {
+        testStarted.push({ folder: '' });
+        return true;
+    }
+    return desk.bringToFront(/Visual Studio Code/) || startVsCode(snapshotFolder());
+}
+
+const snapshotFolder = () => readJson(FILES.today, undefined)?.projects?.[0]?.folder;
+
 function openFolder(folder) {
-    return shell.openExternal(`vscode://file/${folder.replace(/\\/g, '/')}`);
+    return startVsCode(folder);
 }
 
 /**
@@ -1108,7 +1172,7 @@ let lastNow = '';
 function tellNow() {
     const now = currentTask(readLive(FILES.live));
     const s = now.status;
-    const sig = JSON.stringify([now.connected, now.key, s?.state, s?.steps, s?.doing, s?.approval?.id, s?.files, s?.preview, s?.project, s?.estimate]);
+    const sig = JSON.stringify([now.connected, now.key, now.project, s?.state, s?.steps, s?.doing, s?.approval?.id, s?.files, s?.preview, s?.project, s?.estimate, s?.reply, now.recent]);
     if (sig === lastNow) {
         return;
     }
@@ -1221,15 +1285,18 @@ async function agentAct(action, key, value) {
                 used();
             }
             hide();
-            await shell.openExternal(`vscode://${EXTENSION}/open`);
+            focusVsCode(status);
             return { ok: true };
-        case 'preview':
-            if (!status?.preview || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d{2,5})?(\/|$)/i.test(status.preview)) {
+        case 'preview': {
+            // The running task's, or a recent one's: only ever a local address.
+            const address = status?.preview || String(value || '');
+            if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d{2,5})?(\/|$)/i.test(address)) {
                 return { ok: false };
             }
             used();
-            await shell.openExternal(status.preview);
+            await shell.openExternal(address);
             return { ok: true };
+        }
         case 'expand':
         case 'collapse':
             (action === 'expand' ? agentExpanded : agentCollapsed).add(key);
@@ -2324,13 +2391,7 @@ function wireIpc() {
         }
         saveTodos(todos().map((t) => (t.id === id ? { ...t, agent: 'working', sentAt: Date.now() } : t)));
         noteUsage({ doIt: 1 });
-        const target = lastWindow(readLive(FILES.live));
-        const secret = linkSecret();
-        if (target && secret) {
-            sendCommand(FILES.inbox, secret, { window: target.window, action: 'queue', text: todo.text });
-        } else {
-            await toVsCode(todo.text);
-        }
+        toVsCode(todo.text);
         return { ok: true };
     });
     ipcMain.handle('fyx:pinTodo', (_e, id) => (saveTodos(todos().map((t) => ({ ...t, pinned: t.id === id && !t.pinned }))), true));
@@ -2407,7 +2468,11 @@ function wireIpc() {
         if (!connected()) {
             return { ok: false, text: RECONNECT };
         }
-        await shell.openExternal(`vscode://${EXTENSION}/share-keys?${new URLSearchParams({ k: linkSecret() }).toString()}`);
+        const lives = readLive(FILES.live);
+        const target = lastWindow(lives);
+        sendCommand(FILES.inbox, linkSecret(), { window: target ? target.window : 'any', action: 'share-keys' });
+        // VS Code asks the person, so it comes to the front.
+        focusVsCode(target);
         return { ok: true };
     });
     ipcMain.handle('fyx:removeOwnKey', () => (saveSettings({ groqKey: undefined }), true));
@@ -2428,8 +2493,7 @@ function wireIpc() {
         if (!connected()) {
             return { ok: false, text: RECONNECT };
         }
-        await toVsCode(String(text), folder ? String(folder) : undefined);
-        return { ok: true };
+        return toVsCode(String(text), folder ? String(folder) : undefined) ? { ok: true } : { ok: false, text: RECONNECT };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
     ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
@@ -2595,9 +2659,12 @@ function demoNow() {
         failed: () => task({ state: 'failed', endedAt: now - 40_000, doing: undefined, estimate: undefined }),
         idle: () => null,
         first: () => null,
+        recent: () => null,
     }[SNAP_MODE.split('-')[1]];
     const s = status ? status() : task();
-    return { connected: SNAP_MODE.split('-')[1] !== 'first', status: s, key: s ? 'demo:1' : '' };
+    const kind = SNAP_MODE.split('-')[1];
+    const recent = kind === 'recent' ? [{ task: 'Add a pricing page with three plans', state: 'done', reply: 'Added the pricing page with three plans and a monthly or yearly switch. The tests pass and it runs at localhost:5173.', files: 4, preview: 'http://localhost:5173/', at: now - 120_000, project: 'packlight' }] : [];
+    return { connected: kind !== 'first', status: s, key: s ? 'demo:1' : '', project: kind === 'first' ? undefined : 'packlight', folder: '', recent };
 }
 
 function agentDemo(view, over = {}) {
@@ -2697,6 +2764,7 @@ if (args.includes('--icon')) {
                 const demos = {
                     widget: { mode: 'widget', demo: focusDemo },
                     'widget-s': { mode: 'widget' },
+                    'widget-recent': { mode: 'widget' },
                     'widget-out': { mode: 'widget', demo: { answer: { limit: true } } },
                     'widget-ask': { mode: 'widget', demo: { answer: { said: 'how are you doing today', reply: 'Doing well, thanks for asking. Want me to pick up where you left off?' }, askTalk: true } },
                     'setup-0': { mode: 'setup', demo: { setup: { step: 0 } } },
@@ -2887,6 +2955,7 @@ if (args.includes('--icon')) {
                     get widgetReady() { return widgetReady; },
                     pauseDesk(on) { clearInterval(deskTimer); if (!on) { lastFront = 0; deskTimer = setInterval(followDesk, 200); } },
                     get floater() { return floater; },
+                    started: testStarted,
                 });
             }, 1200));
         }

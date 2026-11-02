@@ -8,10 +8,24 @@ import { COMPANION_DIR, linkKey } from './desktop';
  * What this window's agent is doing, for Fyx on the desktop: one small file per VS Code window in
  * ~/.freeagentcoder/live, written only once Fyx is linked (link.key exists). Fyx shows it while the person is in
  * another app, so they can follow a task, answer its questions and see it finish without coming back. It holds the
- * task's first line and the project's name (Fyx shows them), and stays on this computer.
+ * task's first line, the project's name and folder, and the start of the agent's last answers (Fyx shows them), and stays
+ * on this computer.
  */
 
 export type LiveState = 'idle' | 'working' | 'waiting' | 'done' | 'paused' | 'stopped' | 'failed';
+
+/** A task or question just finished: what the widget shows once nothing is running. */
+export interface RecentTask {
+    task: string;
+    state: LiveState | 'answered';
+    /** The start of what the agent said. */
+    reply?: string;
+    at: number;
+    files?: number;
+    preview?: string;
+}
+
+const RECENT = 3;
 
 export interface LiveStatus {
     v: 1;
@@ -32,9 +46,16 @@ export interface LiveStatus {
     files?: number;
     /** A local address the task left running (http://localhost…), to open in the browser. */
     preview?: string;
+    /** The start of what the agent has said in this task. */
+    reply?: string;
+    /** The project's folder, so Fyx can send work to the window that has it open. */
+    folder?: string;
+    recent?: RecentTask[];
 }
 
 const firstLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 140);
+/** The start of an answer as plain words: the marks of its formatting do not read on a small card. */
+const answerStart = (text: string) => text.replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 300);
 
 /** Only a local address goes to Fyx: it opens it in the browser. */
 export function localAddress(target: string | undefined): string | undefined {
@@ -51,7 +72,14 @@ const ENDED: Record<string, LiveState> = { completed: 'done', aborted: 'stopped'
 export function nextStatus(s: LiveStatus, m: ToWebview, now: number, project?: string): LiveStatus {
     switch (m.type) {
         case 'turnStart':
-            return { ...s, at: now, state: 'working', task: firstLine(m.prompt), project, startedAt: m.at || now, endedAt: undefined, estimate: undefined, steps: 0, doing: undefined, approval: undefined, files: undefined, preview: undefined };
+            return { ...s, at: now, state: 'working', task: firstLine(m.prompt), project, startedAt: m.at || now, endedAt: undefined, estimate: undefined, steps: 0, doing: undefined, approval: undefined, files: undefined, preview: undefined, reply: undefined };
+        case 'text':
+            // Arriving word by word: tidied when the task ends, or the spaces between the pieces would go.
+            return s.state === 'working' ? { ...s, reply: `${s.reply ?? ''}${m.delta}`.slice(0, 600) } : s;
+        case 'resetText':
+            return s.reply ? { ...s, reply: undefined } : s;
+        case 'assistant':
+            return s.state === 'working' && m.content.trim() ? { ...s, reply: answerStart(m.content) } : s;
         case 'toolStart':
             return s.state === 'working' || s.state === 'waiting' ? { ...s, at: now, doing: firstLine(m.label) } : s;
         case 'toolEnd':
@@ -60,22 +88,18 @@ export function nextStatus(s: LiveStatus, m: ToWebview, now: number, project?: s
             return { ...s, at: now, state: 'waiting', approval: { id: m.approval.id, label: firstLine(m.approval.label), dangerous: m.approval.dangerous } };
         case 'approvalResolved':
             return { ...s, at: now, state: s.state === 'waiting' ? 'working' : s.state, approval: undefined };
-        case 'turnEnd':
-            // An answer given at once is no task to follow.
+        case 'turnEnd': {
+            const preview = m.preview?.kind === 'url' ? localAddress(m.preview.target) : undefined;
+            const state: LiveState = m.reason === 'completed' && m.idle ? 'paused' : (ENDED[m.reason] ?? 'paused');
+            const reply = s.reply ? answerStart(s.reply) : undefined;
+            const finished: RecentTask | undefined = s.task ? { task: s.task, state: m.quiet ? 'answered' : state, ...(reply ? { reply } : {}), at: now, ...(m.files.length ? { files: m.files.length } : {}), ...(preview ? { preview } : {}) } : undefined;
+            const recent = finished ? [finished, ...(s.recent ?? [])].slice(0, RECENT) : (s.recent ?? []);
+            // An answer given at once is no task to follow, but it is remembered with the rest.
             if (m.quiet) {
-                return { ...s, at: now, state: 'idle', task: undefined, doing: undefined, approval: undefined };
+                return { ...s, at: now, state: 'idle', task: undefined, doing: undefined, approval: undefined, reply: undefined, recent };
             }
-            return {
-                ...s,
-                at: now,
-                state: m.reason === 'completed' && m.idle ? 'paused' : (ENDED[m.reason] ?? 'paused'),
-                endedAt: now,
-                steps: m.steps,
-                doing: undefined,
-                approval: undefined,
-                files: m.files.length,
-                preview: m.preview?.kind === 'url' ? localAddress(m.preview.target) : undefined,
-            };
+            return { ...s, at: now, state, endedAt: now, steps: m.steps, doing: undefined, approval: undefined, files: m.files.length, preview, reply, recent };
+        }
         default:
             return s;
     }
@@ -93,6 +117,7 @@ export class LiveFeed {
     constructor(
         focused: boolean,
         private readonly project: () => string | undefined,
+        private readonly folder: () => string | undefined = () => undefined,
         private readonly dir = path.join(COMPANION_DIR, 'live'),
     ) {
         this.status = idleStatus(this.window, focused, Date.now());
@@ -166,7 +191,8 @@ export class LiveFeed {
             }
             await fs.promises.mkdir(this.dir, { recursive: true });
             const temp = `${this.file()}.tmp`;
-            await fs.promises.writeFile(temp, JSON.stringify(this.status));
+            // Where it is, even with no task: "connected to pack2" holds from the moment the window opens.
+            await fs.promises.writeFile(temp, JSON.stringify({ ...this.status, project: this.status.project ?? this.project(), folder: this.folder() }));
             await fs.promises.rename(temp, this.file());
         } catch {
             // Fyx is a nicety: the agent never waits on it.

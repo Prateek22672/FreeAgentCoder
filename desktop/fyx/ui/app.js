@@ -58,6 +58,10 @@ let moodTimer;
 function mood(m) {
     clearTimeout(moodTimer);
     document.body.dataset.mood = m || '';
+    // Never left looking busy: thinking that has gone on this long is not thinking.
+    if (m === 'thinking') {
+        moodTimer = setTimeout(() => document.body.dataset.mood === 'thinking' && mood(''), 30_000);
+    }
     if (m === 'awake') {
         moodTimer = setTimeout(() => document.body.dataset.mood === 'awake' && mood(''), 1500);
     }
@@ -104,6 +108,9 @@ function reveal(text, seconds) {
 function finishLive() {
     clearInterval(revealTimer);
     clearTimeout(silentTimer);
+    if (document.body.dataset.mood === 'thinking') {
+        mood('');
+    }
     if (state.live) {
         state.caption = state.live;
         state.live = null;
@@ -545,16 +552,21 @@ function heroTile(d) {
                 <div class="hrow">${agentBtn('open', 'Open', 'solid')}${agentBtn('stop', 'Stop')}</div>`,
             waiting: () => `<div class="hmeta hask" title="${esc(s.approval?.label || '')}">${esc(s.approval?.label || 'It needs your OK to go on.')}</div>
                 <div class="hrow">${agentBtn('allow', 'Allow', 'solid')}${s.approval && !s.approval.dangerous ? agentBtn('allow-rest', 'Allow all') : ''}${agentBtn('deny', 'Deny')}</div>`,
-            done: () => `<div class="hmeta"><span>In ${esc(durText(s))}${s.files ? ` · ${s.files} file${s.files === 1 ? '' : 's'} changed` : ''}</span></div>
+            done: () => `${s.reply ? `<div class="hreply" title="${esc(s.reply)}">${esc(s.reply)}</div>` : ''}<div class="hmeta"><span>In ${esc(durText(s))}${s.files ? ` · ${s.files} file${s.files === 1 ? '' : 's'} changed` : ''}</span></div>
                 <div class="hrow">${s.preview ? agentBtn('preview', 'See it', 'solid') : ''}${agentBtn('open', 'Review', s.preview ? '' : 'solid')}</div>`,
-            paused: () => `<div class="hmeta"><span>After ${esc(durText(s))}: it can pick up where it stopped</span></div>
+            paused: () => `${s.reply ? `<div class="hreply" title="${esc(s.reply)}">${esc(s.reply)}</div>` : ''}<div class="hmeta"><span>After ${esc(durText(s))}: it can pick up where it stopped</span></div>
                 <div class="hrow">${agentBtn('continue', 'Continue', 'solid')}${agentBtn('open', 'Look')}</div>`,
-        }[s.state] || (() => `<div class="hmeta"><span>After ${esc(durText(s))}</span></div><div class="hrow">${agentBtn('open', 'Look in VS Code', 'solid')}</div>`);
+        }[s.state] || (() => `${s.reply ? `<div class="hreply" title="${esc(s.reply)}">${esc(s.reply)}</div>` : ''}<div class="hmeta"><span>After ${esc(durText(s))}</span></div><div class="hrow">${agentBtn('open', 'Look in VS Code', 'solid')}</div>`);
         return `<div class="bt hero ${esc(s.state)}" id="hero" data-slot="hero"><div class="htop"><span class="hbadge"><i></i>${esc(AGENT_STATE[s.state] || '')}</span>${s.project ? `<span class="hproj" title="${esc(s.project)}">${esc(s.project)}</span>` : ''}</div>
             <div class="htitle" title="${esc(s.task)}">${esc(s.task)}</div><span class="spacer"></span>${body()}</div>`;
     }
     const idle = (label, title, sub, buttons) => `<div class="bt hero idle" id="hero" data-slot="hero"><span class="blabel">${esc(label)}</span>
         <div class="htitle" title="${esc(title)}">${esc(title)}</div>${sub ? `<div class="hmeta"><span>${esc(sub)}</span></div>` : ''}<span class="spacer"></span><div class="hrow">${buttons}</div></div>`;
+    // What was just done, and what it said: the first thing to see, for half an hour.
+    const last = agentNow(d).recent?.[0];
+    if (last && Date.now() - last.at < 30 * 60_000) {
+        return recentTile(last);
+    }
     if (d.focus) {
         const f = d.focus;
         return idle('Next up', f.text, f.dueAt ? dueLabel(f.dueAt) : '', `${bbtn('doit', 'Do it', 'solid', `data-id="${esc(f.id)}" title="Hand it to FreeAgentCoder"`)}${bbtn('toggle', 'Done', '', `data-id="${esc(f.id)}"`)}`);
@@ -565,8 +577,36 @@ function heroTile(d) {
     if (d.linked === false) {
         return idle('Not connected yet', 'Open VS Code', 'With FreeAgentCoder there, they connect by themselves.', bbtn('vscode', 'Open VS Code', 'solid'));
     }
-    const project = d.projects.find((x) => x.changes) || d.projects[0];
+    if (last) {
+        return recentTile(last);
+    }
+    if (d.finished?.[0]) {
+        return recentTile({ task: d.finished[0].prompt, state: 'done', when: d.finished[0].when, project: d.finished[0].project });
+    }
+    const n = agentNow(d);
+    const project = d.projects.find((x) => x.name === n.project) || (n.project ? { name: n.project } : d.projects.find((x) => x.changes) || d.projects[0]);
     return idle('All clear', 'Nothing running', project ? [project.name, project.branch, project.note].filter(Boolean).join(' · ') : 'Give it a task, or add a to-do.', bbtn('newtask', 'New task', 'solid'));
+}
+
+const RECENT_WORD = { answered: 'Answered', done: 'Done', paused: 'Paused', stopped: 'Stopped', failed: 'Ran into a problem' };
+
+function agoText(at) {
+    const minutes = Math.round((Date.now() - at) / 60_000);
+    return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : `${Math.round(minutes / 60)} h ago`;
+}
+
+/** The last thing done: what was asked, how it ended, and the start of what the agent said. */
+function recentTile(r) {
+    const preview = r.preview ? bbtn('agent', 'See it', 'solid', `data-a="preview" data-v="${esc(r.preview)}"`) : '';
+    return `<div class="bt hero idle recent" id="hero" data-slot="hero"><div class="htop"><span class="blabel">Last task · ${esc(r.at ? agoText(r.at) : r.when || '')}</span><span class="rstate ${esc(r.state)}"><i></i>${esc(RECENT_WORD[r.state] || '')}</span></div>
+        <div class="htitle" title="${esc(r.task)}">${esc(r.task)}</div>${r.reply ? `<div class="hreply" title="${esc(r.reply)}">${esc(r.reply)}</div>` : ''}${r.files ? `<div class="hmeta"><span>${r.files} file${r.files === 1 ? '' : 's'} changed</span></div>` : ''}
+        <span class="spacer"></span><div class="hrow">${preview}${bbtn('vscode', 'Open', preview ? '' : 'solid')}${bbtn('newtask', 'New task')}</div></div>`;
+}
+
+/** Connected, and to what: said in words at the top of the widget. */
+function connLine(d) {
+    const n = agentNow(d);
+    return `<small class="bconn ${n.connected ? 'on' : ''}" data-slot="conn" title="${esc(d.date)}"><i></i>${n.connected ? `Connected${n.project ? ` · ${esc(n.project)}` : ' to VS Code'}` : 'VS Code is not open'}</small>`;
 }
 
 function focusTile(d) {
@@ -608,7 +648,7 @@ function quickRow(d) {
 }
 
 /** What changes with the agent, redrawn by itself so typing in the box is never disturbed. */
-const WIDGET_SLOTS = { hero: heroTile, vsc: vscodeButton };
+const WIDGET_SLOTS = { conn: connLine, hero: heroTile, vsc: vscodeButton };
 
 function patchWidget() {
     const d = state.data;
@@ -622,7 +662,14 @@ function patchWidget() {
         }
     }
     content.querySelectorAll('[data-width]').forEach((el) => (el.style.width = `${el.dataset.width}%`));
+    showBusy();
     return true;
+}
+
+/** Fyx moves only while something is really happening: a still sphere says all is well. */
+function showBusy() {
+    const s = IS_WIDGET ? state.data?.agentNow?.status : state.mode === 'agent' ? state.agent?.status : null;
+    document.body.classList.toggle('busy', s?.state === 'working');
 }
 
 /** What Fyx hears, says and did, over the tiles under the box: nothing moves, and it goes when it is over. */
@@ -678,7 +725,7 @@ function widgetView(d) {
     const locked = !!state.layout?.locked;
     const placeholder = agentTarget ? 'What should FreeAgentCoder do?' : 'Ask Fyx, or give a task…';
     const next = size === 'l' ? d.todos.filter((t) => !t.done && (!d.focus || t.id !== d.focus.id)).slice(0, 3) : [];
-    const head = `<div class="bhead" data-drag title="${locked ? 'Its position is locked' : 'Drag to move it'}">${face('hello')}<div class="bhi"><h2>${esc(greetingWord())}, ${esc(d.name || 'there')}</h2><small>${esc(d.date)}${d.wake ? ' · say “Hey Fyx”' : ''}</small></div>
+    const head = `<div class="bhead" data-drag title="${locked ? 'Its position is locked' : 'Drag to move it'}">${face('hello')}<div class="bhi"><h2>${esc(greetingWord())}, ${esc(d.name || 'there')}</h2>${connLine(d)}</div>
           <div class="bctl">${locked ? `<span class="blocked" title="Its position is locked" aria-label="Position locked">${ICONS.lock}</span>` : ''}
           <button class="round" data-act="wsettings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
           <button class="round" data-act="wmin" title="Minimise" aria-label="Minimise">${ICONS.minus}</button>
@@ -1095,6 +1142,7 @@ async function render() {
     content.querySelectorAll('[data-delay]').forEach((el) => (el.style.animationDelay = `${el.dataset.delay}ms`));
     content.querySelectorAll('[data-width]').forEach((el) => (el.style.width = `${el.dataset.width}%`));
     content.querySelectorAll('[data-dot]').forEach((el) => (el.style.background = el.dataset.dot));
+    showBusy();
     const ask = document.getElementById('ask');
     if (ask && typing) {
         ask.value = typing.value;
@@ -1146,6 +1194,7 @@ async function ask(text, spoken) {
         const sent = await window.fyx.toVsCode(text);
         state.voice = null;
         state.toAgent = false;
+        mood('');
         const shown = { said: spoken ? text : '', results: [{ ok: sent.ok, text: sent.ok ? 'Sent to FreeAgentCoder in VS Code' : sent.text }] };
         state.answer = shown;
         await render();
@@ -1154,7 +1203,15 @@ async function ask(text, spoken) {
         }
         return sent.ok && setTimeout(() => window.fyx.hide(), 2200);
     }
-    const out = await window.fyx.ask(text, { spoken, fallback: state.mode === 'today' || IS_WIDGET ? 'todo' : 'vscode', target: 'desktop' });
+    let out;
+    try {
+        out = await window.fyx.ask(text, { spoken, fallback: state.mode === 'today' || IS_WIDGET ? 'todo' : 'vscode', target: 'desktop' });
+    } catch {
+        state.voice = null;
+        mood('');
+        state.answer = { results: [{ ok: false, text: 'That did not go through. Try again.' }] };
+        return render();
+    }
     state.voice = null;
     state.answer = { said: spoken ? text : '', reply: out.reply, results: out.results, smart: out.smart };
     // Spoken to, it goes on listening after each answer, so a conversation needs no hands. Typed to, it never opens the mic.
@@ -2044,7 +2101,8 @@ window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast
         state.shotFolder = undefined;
     }
     applyTheme(IS_WIDGET ? data?.widgetTheme : data?.theme);
-    mood(document.body.classList.contains('snap') || mode === 'agent' ? state.mood || '' : 'awake');
+    // The widget just being there is no reason to move: it wakes when it is called.
+    mood(document.body.classList.contains('snap') || mode === 'agent' ? state.mood || '' : IS_WIDGET ? '' : 'awake');
     if (greet) {
         setTimeout(() => void speak(greet), 700);
     }

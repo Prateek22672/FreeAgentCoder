@@ -1,34 +1,42 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { COMPANION_DIR, linkKey } from './desktop';
+import { COMPANION_DIR, linkKey, sameFolder } from './desktop';
 
 /**
- * Answers from Fyx on the desktop to this window's agent, without bringing VS Code to the front: Allow or Deny the
- * OK it waits on, Stop, or the next task. Fyx writes ~/.freeagentcoder/inbox/<window>.<nonce>.json; the window reads,
- * removes and checks each one. A command counts only when it is signed with the secret in link.key (made by Fyx, read
- * by the two of them), names this window, is no older than two minutes, and was never seen before. desktop/fyx/
- * lib/inbox.js writes the same format.
+ * Everything Fyx on the desktop asks of FreeAgentCoder: Allow or Deny the OK it waits on, Stop, a new task, the chat in
+ * front, the person's keys. Not through a vscode:// link, which makes VS Code ask "Allow this extension to open this URI?"
+ * each time: Fyx writes ~/.freeagentcoder/inbox/<window>.<nonce>.json, and the window reads, removes and checks each one.
+ * A command counts only when it is signed with the secret in link.key (made by Fyx, read by the two of them), names this
+ * window, is no older than two minutes, and was never seen before. With VS Code closed, or the project not open, it is
+ * addressed to "any" window, for whichever opens that project first, and Fyx starts VS Code. desktop/fyx/lib/inbox.js
+ * writes the same format.
  */
 
-export type InboxAction = 'allow' | 'allow-rest' | 'deny' | 'stop' | 'queue';
-const ACTIONS = new Set<InboxAction>(['allow', 'allow-rest', 'deny', 'stop', 'queue']);
+export type InboxAction = 'allow' | 'allow-rest' | 'deny' | 'stop' | 'queue' | 'focus' | 'share-keys';
+const ACTIONS = new Set<InboxAction>(['allow', 'allow-rest', 'deny', 'stop', 'queue', 'focus', 'share-keys']);
+export const ANY_WINDOW = 'any';
 
 export interface InboxCommand {
     action: InboxAction;
     window: string;
-    /** The approval it answers. */
+    /** The approval it answers; for queue, the screen grab that goes with the task. */
     id: string;
     /** The next task, for queue. */
     text: string;
     at: number;
     nonce: string;
+    /** For a window not open yet: the project it is for. Only a window with this folder takes it. */
+    folder?: string;
 }
 
 const MAX_AGE_MS = 2 * 60 * 1000;
+/** VS Code may have to start first. */
+const MAX_AGE_ANY_MS = 5 * 60 * 1000;
 
 export function signCommand(c: InboxCommand, secret: string): string {
-    return createHmac('sha256', `fyx-inbox:${secret}`).update(JSON.stringify([c.action, c.window, c.id, c.text, c.at, c.nonce])).digest('hex');
+    const signed = [c.action, c.window, c.id, c.text, c.at, c.nonce, ...(c.folder ? [c.folder] : [])];
+    return createHmac('sha256', `fyx-inbox:${secret}`).update(JSON.stringify(signed)).digest('hex');
 }
 
 /** The command, if it is genuine, fresh, new and for this window; otherwise nothing. */
@@ -44,11 +52,12 @@ export function readCommand(raw: unknown, secret: string, window: string, now: n
         text: typeof r.text === 'string' ? r.text.slice(0, 2000) : '',
         at: Number(r.at),
         nonce: typeof r.nonce === 'string' ? r.nonce : '',
+        ...(typeof r.folder === 'string' && r.folder ? { folder: r.folder } : {}),
     };
-    if (!ACTIONS.has(c.action) || c.window !== window || !/^[a-f0-9-]{8,64}$/i.test(c.nonce) || seen.has(c.nonce)) {
+    if (!ACTIONS.has(c.action) || (c.window !== window && c.window !== ANY_WINDOW) || !/^[a-f0-9-]{8,64}$/i.test(c.nonce) || seen.has(c.nonce)) {
         return undefined;
     }
-    if (!Number.isFinite(c.at) || c.at < now - MAX_AGE_MS || c.at > now + 30_000) {
+    if (!Number.isFinite(c.at) || c.at < now - (c.window === ANY_WINDOW ? MAX_AGE_ANY_MS : MAX_AGE_MS) || c.at > now + 30_000) {
         return undefined;
     }
     const sig = Buffer.from(typeof r.sig === 'string' ? r.sig : '', 'hex');
@@ -60,8 +69,16 @@ export function readCommand(raw: unknown, secret: string, window: string, now: n
     return c;
 }
 
+/**
+ * Whether an "any" command is this window's to take. With a project named, only that project's window; otherwise whichever
+ * window sees it first. Windows race for it by renaming the file, so one window takes it, once.
+ */
+export function isMine(folder: string | undefined, root: string | undefined): boolean {
+    return !folder || (!!root && sameFolder(folder, root));
+}
+
 /** Watches the inbox for this window's commands, once Fyx is linked (nothing is made or watched before that). */
-export function watchInbox(window: string, onCommand: (c: InboxCommand) => void, dir = path.join(COMPANION_DIR, 'inbox')): { dispose(): void } {
+export function watchInbox(window: string, onCommand: (c: InboxCommand) => void, dir = path.join(COMPANION_DIR, 'inbox'), root: () => string | undefined = () => undefined): { dispose(): void } {
     const seen = new Set<string>();
     let busy = false;
     let watcher: fs.FSWatcher | undefined;
@@ -79,10 +96,29 @@ export function watchInbox(window: string, onCommand: (c: InboxCommand) => void,
                 await fs.promises.mkdir(dir, { recursive: true });
                 watcher = fs.watch(dir, () => void sweep());
             }
-            const names = (await fs.promises.readdir(dir).catch(() => [] as string[])).filter((n) => n.startsWith(`${window}.`) && n.endsWith('.json'));
+            const names = (await fs.promises.readdir(dir).catch(() => [] as string[])).filter((n) => (n.startsWith(`${window}.`) || n.startsWith(`${ANY_WINDOW}.`)) && n.endsWith('.json'));
             for (const name of names) {
-                const file = path.join(dir, name);
-                const text = await fs.promises.readFile(file, 'utf8').catch(() => '');
+                let file = path.join(dir, name);
+                let text = await fs.promises.readFile(file, 'utf8').catch(() => '');
+                if (name.startsWith(`${ANY_WINDOW}.`)) {
+                    let wanted: { folder?: unknown; at?: unknown } = {};
+                    try {
+                        wanted = JSON.parse(text);
+                    } catch {
+                        // Half written: looked at again in a moment.
+                        continue;
+                    }
+                    const old = Date.now() - Number(wanted.at) > MAX_AGE_ANY_MS;
+                    if (!old && !isMine(typeof wanted.folder === 'string' ? wanted.folder : undefined, root())) {
+                        continue;
+                    }
+                    const claimed = `${file}.${window}.taken`;
+                    if (!(await fs.promises.rename(file, claimed).then(() => true, () => false))) {
+                        continue;
+                    }
+                    file = claimed;
+                    text = await fs.promises.readFile(file, 'utf8').catch(() => '');
+                }
                 await fs.promises.rm(file, { force: true });
                 let raw: unknown;
                 try {

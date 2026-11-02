@@ -91,7 +91,9 @@ function currentTask(lives, now = Date.now()) {
     const status = newest(open.filter((s) => s.state === 'waiting' && s.approval), 'at')
         || newest(open.filter((s) => s.state === 'working'), 'startedAt')
         || newest(open.filter((s) => ENDED.has(s.state) && now - (s.endedAt || 0) < 10 * 60_000), 'endedAt');
-    return { connected: lives.length > 0, status: status || null, key: status ? taskKey(status) : '' };
+    const front = lastWindow(lives);
+    const recent = lives.flatMap((s) => (s.recent || []).map((r) => ({ ...r, project: s.project }))).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 3);
+    return { connected: lives.length > 0, status: status || null, key: status ? taskKey(status) : '', project: front?.project, folder: front?.folder, recent };
 }
 
 /** The window to send work to: the one the person used last. */

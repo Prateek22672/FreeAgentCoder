@@ -816,3 +816,31 @@ body.widget:focus-within .card { opacity: 1; }
 .adot.custom input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
 .fc-accent { background: var(--a); }
 .snote { margin: -3px 0 0; max-width: 300px; font-size: 11px; line-height: 1.4; color: var(--faint); }
+
+/* Connected, said in words. */
+.bhi small.bconn { display: flex; align-items: center; gap: 5px; }
+.bconn i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.bconn.on i { background: var(--on); box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--on) 22%, transparent); }
+/* What was just done. */
+.hreply { font-size: 11.5px; line-height: 1.35; color: var(--h-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bt.hero.idle .hreply { color: var(--t-soft); }
+body[data-size="l"] .hreply { -webkit-line-clamp: 4; }
+.rstate { display: inline-flex; align-items: center; gap: 5px; flex: none; font-size: 10.5px; font-weight: 650; color: var(--t-soft); }
+.rstate i { width: 6px; height: 6px; border-radius: 50%; background: var(--on); }
+.rstate.failed i { background: var(--bad); }
+.rstate.paused i, .rstate.stopped i { background: var(--warn); }
+.recent .htop { margin-bottom: 1px; }
+.recent .blabel { color: var(--t-soft); }
+/* Fyx moves only while something is really happening, and never in a hurry. */
+.sphere .rib, .orb .aura, .edge { animation-play-state: paused; }
+body:is([data-mood="listening"], [data-mood="thinking"], [data-mood="speaking"], [data-mood="awake"]) :is(.sphere .rib, .orb .aura, .edge), body.busy .sphere .rib { animation-play-state: running; }
+.sphere .rib { animation-duration: 22s; }
+.sphere .k2 { animation-duration: 30s; }
+.sphere .k3 { animation-duration: 38s; }
+.sphere .k4 { animation-duration: 26s; }
+.sphere .k5 { animation-duration: 44s; }
+body[data-mood="listening"] .sphere .rib { animation-duration: 8s; }
+body[data-mood="speaking"] .sphere .rib { animation-duration: 10s; }
+body[data-mood="thinking"] .sphere .rib { animation-duration: 5s; }
+body[data-mood="thinking"] .sphere :is(.k2, .k4) { animation-duration: 7s; }
+body[data-mood="thinking"] .edge { animation-duration: 5s; }

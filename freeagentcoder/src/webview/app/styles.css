@@ -1371,7 +1371,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 }
 
 /* The Fyx button: a small orb that glows softly, brighter while Fyx runs. */
-.fyx-btn .icon { color: var(--accent); filter: drop-shadow(0 0 2px color-mix(in srgb, var(--accent) 55%, transparent)); animation: fyx-glow 3.6s ease-in-out infinite; }
+.fyx-btn .icon { color: var(--accent); filter: drop-shadow(0 0 2px color-mix(in srgb, var(--accent) 55%, transparent)); }
 .fyx-btn.on .icon { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 80%, transparent)); }
 .fyx-badge .icon { width: 20px; height: 20px; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent)); }
 @keyframes fyx-glow { 50% { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 85%, transparent)); } }
@@ -1383,12 +1383,12 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 
 /* "New" on the new-chat page: the icon with a light running round it, and a tab on the panel's edge. */
 @property --fyx-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-.fyx-new { background: linear-gradient(90deg, var(--accent), #ff8ac4, #a692ff, var(--accent)); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; animation: fyx-shine 4s linear infinite; }
+.fyx-new { background: linear-gradient(90deg, var(--accent), #ff8ac4, #a692ff, var(--accent)); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; animation: fyx-shine 9s linear infinite; }
 .fyx-btn .fyx-new { display: none; }
 .fyx-btn.fresh { position: relative; gap: 4px; width: auto; padding: 0 8px 0 5px; border-radius: 999px; opacity: 1; background: color-mix(in srgb, var(--accent) 12%, transparent); animation: fyx-arrive 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .fyx-btn.fresh .fyx-new { display: inline; }
 .fyx-btn.fresh .icon { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 85%, transparent)); }
-.fyx-btn.fresh::before { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; background: conic-gradient(from var(--fyx-turn), color-mix(in srgb, var(--accent) 30%, transparent) 0 62%, var(--accent) 76%, #ff8ac4 86%, #a692ff 94%, color-mix(in srgb, var(--accent) 30%, transparent)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; animation: fyx-turn 3.6s linear infinite; }
+.fyx-btn.fresh::before { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; background: conic-gradient(from var(--fyx-turn), color-mix(in srgb, var(--accent) 30%, transparent) 0 62%, var(--accent) 76%, #ff8ac4 86%, #a692ff 94%, color-mix(in srgb, var(--accent) 30%, transparent)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; animation: fyx-turn 9s linear infinite; }
 .welcome { position: relative; }
 .fyx-edge { position: absolute; top: -8px; right: -12px; z-index: 5; display: flex; align-items: center; max-width: 0; overflow: hidden; opacity: 0; border-radius: 999px 0 0 999px; background: color-mix(in srgb, var(--accent) 15%, var(--bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent); transition: max-width 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease; }
 .fyx-edge[hidden] { display: none; }
@@ -1397,7 +1397,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .fyx-edge-text, .fyx-edge-open > .icon:last-child, .fyx-edge-close { transition: opacity 0.3s ease; }
 .fyx-edge.tucked:not(:hover, :focus-within) :is(.fyx-edge-text, .fyx-edge-open > .icon:last-child, .fyx-edge-close) { opacity: 0; }
 .fyx-edge.in.tucked:hover, .fyx-edge.in.tucked:focus-within { max-width: min(280px, calc(100vw - 12px)); }
-.fyx-edge::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.2) 50%, transparent 62%); background-size: 260% 100%; pointer-events: none; animation: fyx-sweep 5.5s ease-in-out infinite; }
+.fyx-edge::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.2) 50%, transparent 62%); background-size: 260% 100%; pointer-events: none; animation: fyx-sweep 11s ease-in-out infinite; }
 .fyx-edge-open { display: inline-flex; flex: 1; align-items: center; gap: 5px; min-width: 0; padding: 4px 3px 4px 9px; border: 0; background: none; color: var(--fg); font-size: 11.5px; white-space: nowrap; cursor: pointer; }
 .fyx-edge-open > .icon:first-child { flex: none; width: 15px; height: 15px; color: var(--accent); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 80%, transparent)); }
 .fyx-edge-open > .icon:last-child { flex: none; width: 11px; height: 11px; color: var(--muted); }

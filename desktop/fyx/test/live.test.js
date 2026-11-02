@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { pickAgent, currentTask, lastWindow, LONG_MS, RESULT_MS } = require('../lib/live');
-const { signCommand } = require('../lib/inbox');
+const { signCommand, sendCommand, sweepOld } = require('../lib/inbox');
 
 const now = 10_000_000;
 const left = now - 60_000;
@@ -50,7 +50,16 @@ test('the tiles show what the agent is really on: an OK first, then the task, th
     assert.equal(currentTask([task({ state: 'done', endedAt: now - 60_000 })], now).status.state, 'done');
     assert.equal(currentTask([task({ state: 'done', endedAt: now - 11 * 60_000 })], now).status, null);
     assert.equal(currentTask([task({ state: 'idle', task: undefined })], now).connected, true);
-    assert.deepEqual(currentTask([], now), { connected: false, status: null, key: '' });
+    assert.deepEqual(currentTask([], now), { connected: false, status: null, key: '', project: undefined, folder: undefined, recent: [] });
+});
+
+test('connected names the project of the window used last, and recent answers come newest first', () => {
+    const lives = [task({ window: 'a', state: 'idle', task: undefined, project: 'old', folder: 'C:/old', focusedAt: 5, recent: [{ task: 'one', state: 'done', at: 100 }] }), task({ window: 'b', state: 'idle', task: undefined, project: 'pack2', folder: 'C:/pack2', focusedAt: 9, recent: [{ task: 'hi', state: 'answered', reply: 'Hi!', at: 200 }] })];
+    const now2 = currentTask(lives, now);
+    assert.equal(now2.project, 'pack2');
+    assert.equal(now2.folder, 'C:/pack2');
+    assert.deepEqual(now2.recent.map((r) => r.task), ['hi', 'one']);
+    assert.equal(now2.recent[0].project, 'pack2');
 });
 
 test('work from the desktop goes to the window used last', () => {
@@ -60,4 +69,23 @@ test('work from the desktop goes to the window used last', () => {
 test('answers are signed exactly as the extension checks them (freeagentcoder/src/fyx/live.test.ts has this example too)', () => {
     const c = { action: 'allow', window: '11111111-2222-4333-8444-555555555555', id: 'ap-1', text: '', at: 1793500000000, nonce: 'abcdef0123456789' };
     assert.equal(signCommand(c, 'a'.repeat(64)), '4e776923cd9958fd87bc5efe55bd438c61417ec598f97fdde53e7caf0efacf26');
+});
+
+test('a task for a project not open yet says which project, signed, in one whole file', () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fyx-inbox-'));
+    const secret = 'a'.repeat(64);
+    const c = sendCommand(dir, secret, { action: 'queue', window: 'any', text: 'build it', folder: 'C:/Work/bakery' });
+    const names = fs.readdirSync(dir);
+    assert.deepEqual(names, [`any.${c.nonce}.json`]);
+    const written = JSON.parse(fs.readFileSync(path.join(dir, names[0]), 'utf8'));
+    assert.equal(written.folder, 'C:/Work/bakery');
+    assert.equal(written.sig, signCommand(c, secret));
+    assert.notEqual(written.sig, signCommand({ ...c, folder: undefined }, secret));
+    sweepOld(dir, Date.now());
+    assert.equal(fs.readdirSync(dir).length, 1);
+    sweepOld(dir, Date.now() + 7 * 60 * 1000);
+    assert.equal(fs.readdirSync(dir).length, 0);
 });

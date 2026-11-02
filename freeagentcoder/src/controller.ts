@@ -299,7 +299,7 @@ export class Controller implements vscode.Disposable {
     private writeTodayForFyx(): Promise<unknown> {
         const working = this.keys.list().filter((k) => k.enabled && !k.invalidReason);
         const count = (provider: string) => working.filter((k) => k.provider === provider).length;
-        return writeToday(this.habits.list(), Date.now(), undefined, { total: working.length, groq: count('groq'), gemini: count('gemini') }).catch(() => undefined);
+        return writeToday(this.habits.list(), Date.now(), undefined, { keys: { total: working.length, groq: count('groq'), gemini: count('gemini') }, exe: process.execPath }).catch(() => undefined);
     }
 
     private postFyx(): void {
@@ -324,7 +324,7 @@ export class Controller implements vscode.Disposable {
             return { count: keys.length, providers: keys.map((key) => key.provider) };
         });
         this.fleet = new FleetSender(context, this.telemetry);
-        this.liveFeed = new LiveFeed(vscode.window.state.focused, () => vscode.workspace.workspaceFolders?.[0]?.name);
+        this.liveFeed = new LiveFeed(vscode.window.state.focused, () => vscode.workspace.workspaceFolders?.[0]?.name, () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
         this.disposables.push(this.liveFeed, vscode.window.onDidChangeWindowState((state) => this.liveFeed.focus(state.focused)));
         // Fyx installed, started or quit: the button and its card say so at once, and a new Fyx gets today's work
         // without anyone reloading anything.

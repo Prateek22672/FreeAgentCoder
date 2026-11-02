@@ -40,17 +40,50 @@ export function activate(context: vscode.ExtensionContext): void {
         await controller.handle({ type: 'send', text, attachments: picture ? [picture] : [] });
     };
 
+    const shareKeys = async (secret: string): Promise<void> => {
+        // The person's keys leave VS Code's secret storage only with their OK, asked here, where the keys live.
+        const keys = await controller.keysForFyx();
+        if (!keys.length) {
+            void vscode.window.showInformationMessage('FreeAgentCoder: there is no Groq or Gemini key to share with Fyx yet. Add one in Settings → API Keys.');
+            return;
+        }
+        const count = (provider: string) => keys.filter((k) => k.provider === provider).length;
+        const allow = await vscode.window.showInformationMessage(
+            `Let Fyx on this computer use your ${[count('groq') && `${count('groq')} Groq`, count('gemini') && `${count('gemini')} Gemini`].filter(Boolean).join(' and ')} key${keys.length === 1 ? '' : 's'}?`,
+            { modal: true, detail: 'Fyx uses them for voice and to understand what you ask. They are kept encrypted in your user folder, readable only by FreeAgentCoder and Fyx, and stay up to date when you change keys here.' },
+            'Allow',
+        );
+        if (allow === 'Allow') {
+            await writeSharedKeys(keys, secret, Date.now());
+            await context.globalState.update(FYX_KEYS, keysConsent(secret));
+            void vscode.window.showInformationMessage(`FreeAgentCoder: Fyx can use your keys now (${keys.length}).`);
+        }
+    };
+
     context.subscriptions.push(
         controller,
         // Fyx on the desktop answering this window's agent, without bringing VS Code to the front.
-        watchInbox(controller.liveWindow, (command) => {
-            const { action } = command;
-            if (action === 'queue') {
-                void askFromDesktop(command.text, true);
-            } else {
-                controller.fromDesktop({ action, id: command.id });
-            }
-        }),
+        watchInbox(
+            controller.liveWindow,
+            (command) => {
+                const { action } = command;
+                if (action === 'queue') {
+                    void askFromDesktop(command.text, true, command.id || undefined);
+                } else if (action === 'focus') {
+                    void view.show({ type: 'focusInput' });
+                } else if (action === 'share-keys') {
+                    void linkKey().then((secret) => {
+                        if (secret) {
+                            void shareKeys(secret);
+                        }
+                    });
+                } else {
+                    controller.fromDesktop({ action, id: command.id });
+                }
+            },
+            undefined,
+            () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        ),
         vscode.window.registerWebviewViewProvider(ChatViewProvider.viewType, view, {
             webviewOptions: { retainContextWhenHidden: true },
         }),
@@ -91,23 +124,7 @@ export function activate(context: vscode.ExtensionContext): void {
                         void vscode.window.showErrorMessage('FreeAgentCoder: that request for your keys did not come from Fyx on this computer, so it was ignored.');
                         return;
                     }
-                    // The person's keys leave VS Code's secret storage only with their OK, asked here, where the keys live.
-                    const keys = await controller.keysForFyx();
-                    if (!keys.length) {
-                        void vscode.window.showInformationMessage('FreeAgentCoder: there is no Groq or Gemini key to share with Fyx yet. Add one in Settings → API Keys.');
-                        return;
-                    }
-                    const count = (provider: string) => keys.filter((k) => k.provider === provider).length;
-                    const allow = await vscode.window.showInformationMessage(
-                        `Let Fyx on this computer use your ${[count('groq') && `${count('groq')} Groq`, count('gemini') && `${count('gemini')} Gemini`].filter(Boolean).join(' and ')} key${keys.length === 1 ? '' : 's'}?`,
-                        { modal: true, detail: 'Fyx uses them for voice and to understand what you ask. They are kept encrypted in your user folder, readable only by FreeAgentCoder and Fyx, and stay up to date when you change keys here.' },
-                        'Allow',
-                    );
-                    if (allow === 'Allow') {
-                        await writeSharedKeys(keys, secret, Date.now());
-                        await context.globalState.update(FYX_KEYS, keysConsent(secret));
-                        void vscode.window.showInformationMessage(`FreeAgentCoder: Fyx can use your keys now (${keys.length}).`);
-                    }
+                    await shareKeys(secret);
                     return;
                 }
                 const ask = readAsk(uri.path, uri.query, secret);

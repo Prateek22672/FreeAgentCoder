@@ -90,7 +90,7 @@ module.exports = async function uiTest(m) {
     };
 
     /** The checks after every press. */
-    const check = async (where, wc, { keyboard = false } = {}) => {
+    const check = async (where, wc, { keyboard = false, before } = {}) => {
         const started = Date.now();
         await new Promise((r) => setImmediate(r));
         if (Date.now() - started > 600) {
@@ -100,10 +100,25 @@ module.exports = async function uiTest(m) {
             await js(wc, '1 + 1').catch(() => problem(where, 'page stopped answering'));
         }
         const front = desk.foreground();
-        if (front?.desktop) {
+        // Only if the press is what moved it: another window taking the focus meanwhile says nothing about Fyx.
+        const ownFocus = before === undefined || before === desk.handleOf(appWin);
+        if (before !== undefined && !ownFocus) {
+            counts.notOurs = (counts.notOurs || 0) + 1;
+        }
+        if (ownFocus && front?.desktop) {
             problem(where, 'keyboard focus went to the desktop');
         }
-        if (!keyboard && m.widget && !m.widget.isDestroyed() && front?.hwnd === desk.handleOf(m.widget)) {
+        // Nothing going on, nothing moving: the fast logo and the racing border were this.
+        if (!wc.isDestroyed()) {
+            const look = await js(wc, "({ mood: document.body.dataset.mood, voice: !!state.voice, busy: document.body.classList.contains('busy'), rib: (() => { const r = document.querySelector('.sphere .rib'); return r ? getComputedStyle(r).animationPlayState : 'none'; })() })").catch(() => null);
+            if (look && look.mood === 'thinking' && !look.voice) {
+                problem(where, 'it looks busy with nothing happening');
+            }
+            if (look && !look.mood && !look.busy && look.rib === 'running') {
+                problem(where, 'the sphere spins with nothing happening');
+            }
+        }
+        if (ownFocus && !keyboard && m.widget && !m.widget.isDestroyed() && front?.hwnd === desk.handleOf(m.widget)) {
             problem(where, 'the widget took the keyboard without being asked');
         }
         if (m.widget && !m.widget.isDestroyed() && m.widget.isVisible() && desk.depth(desk.handleOf(m.widget)) < desk.depth(desk.handleOf(appWin))) {
@@ -120,7 +135,7 @@ module.exports = async function uiTest(m) {
         if (!status) {
             fs.rmSync(file, { force: true });
         } else {
-            fs.writeFileSync(file, JSON.stringify({ v: 1, window: LIVE_ID, at: NOW(), focused: true, focusedAt: NOW(), task: 'Build the navbar and routing', project: 'bakery', startedAt: NOW() - 200_000, steps: 6, ...status }));
+            fs.writeFileSync(file, JSON.stringify({ v: 1, window: LIVE_ID, at: NOW(), focused: true, focusedAt: NOW(), task: 'Build the navbar and routing', project: 'bakery', folder: 'C:\\Work\\bakery', startedAt: NOW() - 200_000, steps: 6, ...status }));
         }
     };
     const TODOS = [{ id: 't1', text: 'Reply to the reviews', done: false, at: NOW() - 3000 }, { id: 't2', text: 'Record the demo', done: false, at: NOW() - 2000, dueAt: NOW() + 25 * 60_000 }, { id: 't3', text: 'Fix the login error', done: false, at: NOW() - 1000 }, { id: 't4', text: 'Send the invoice', done: true, at: NOW() - 9000, doneAt: NOW() - 500 }];
@@ -210,9 +225,10 @@ module.exports = async function uiTest(m) {
                 if (!now.reached) {
                     counts.covered.push(where);
                 }
+                const before = desk.foreground()?.hwnd;
                 await press(wc, now.x, now.y);
                 await wait(260);
-                await check(where, wc, { keyboard: KEYBOARD.has(now.act) });
+                await check(where, wc, { keyboard: KEYBOARD.has(now.act), before });
                 await othersStillWork(where, wc, view);
                 await appInFront();
             }
@@ -237,9 +253,10 @@ module.exports = async function uiTest(m) {
                 continue;
             }
             const where = `menu: ${b.act} ${b.v || b.text}`;
+            const before = desk.foreground()?.hwnd;
             await press(wc, now.x, now.y);
             await wait(320);
-            await check(where, wc);
+            await check(where, wc, { before });
             await othersStillWork(where, wc, view);
             await appInFront();
         }
@@ -261,20 +278,86 @@ module.exports = async function uiTest(m) {
         if (!box.chip) {
             problem('new task', 'it does not show the task goes to VS Code');
         }
-        const before = opened.length;
+        const inboxFiles = () => (fs.existsSync(m.FILES.inbox) ? fs.readdirSync(m.FILES.inbox) : []);
+        for (const f of inboxFiles()) {
+            fs.rmSync(path.join(m.FILES.inbox, f), { force: true });
+        }
+        // VS Code open with the project: to that window, at once.
+        setLive({ state: 'idle', task: undefined });
         await js(wc, "document.getElementById('ask').value = 'build a pricing page'; true");
         const send = (await buttonsIn(wc)).find((b) => b.act === 'send');
         await press(wc, send.x, send.y);
         await wait(500);
         await check('new task sent', wc, { keyboard: true });
-        if (!opened.slice(before).some((u) => u.startsWith('vscode://'))) {
-            problem('new task', 'the task did not go to VS Code');
+        const sent = inboxFiles();
+        if (sent.length !== 1 || !sent[0].startsWith(LIVE_ID)) {
+            problem('new task', `the task did not reach the window: ${sent.join(',') || 'nothing sent'}`);
+        } else {
+            const command = JSON.parse(fs.readFileSync(path.join(m.FILES.inbox, sent[0]), 'utf8'));
+            const secret = fs.readFileSync(m.FILES.key, 'utf8').trim();
+            if (command.action !== 'queue' || command.text !== 'build a pricing page' || command.sig !== require('../lib/inbox').signCommand(command, secret)) {
+                problem('new task', 'the task was not sent properly signed');
+            }
+        }
+        fs.rmSync(path.join(m.FILES.inbox, sent[0] || 'none'), { force: true });
+        // VS Code closed: left for the window that opens, and VS Code started.
+        setLive(null);
+        const startedBefore = m.started.length;
+        await js(wc, "state.toAgent = true; render(); document.getElementById('ask').value = 'build it later'; true");
+        await wait(150);
+        const send2 = (await buttonsIn(wc)).find((b) => b.act === 'send');
+        await press(wc, send2.x, send2.y);
+        await wait(500);
+        if (!inboxFiles().some((f) => f.startsWith('any.'))) {
+            problem('new task', 'with VS Code closed the task was lost');
+        }
+        if (m.started.length === startedBefore) {
+            problem('new task', 'with VS Code closed it was not started');
+        }
+        for (const f of inboxFiles()) {
+            fs.rmSync(path.join(m.FILES.inbox, f), { force: true });
         }
         await othersStillWork('after a new task', wc, view);
         // Back in the app: the keyboard goes back too, and nothing is left behind.
         await appInFront();
         await wait(200);
         await check('back in the app', wc);
+    };
+
+    /** What the agent did and said shows by itself, with where it is connected. */
+    const testResults = async () => {
+        counts.views++;
+        const view = { ...VIEWS[0], live: { state: 'idle', task: undefined, project: 'pack2', folder: 'C:\\Work\\pack2', recent: [{ task: 'hi', state: 'answered', reply: 'Hi! What should we work on in pack2?', at: NOW() - 60_000 }] } };
+        const wc = await resetWidget(view);
+        await wait(300);
+        const shown = await js(wc, "({ conn: document.querySelector('.bconn')?.textContent || '', title: document.querySelector('.recent .htitle')?.textContent || '', reply: document.querySelector('.recent .hreply')?.textContent || '', state: document.querySelector('.rstate')?.textContent || '' })");
+        if (!/Connected · pack2/.test(shown.conn)) {
+            problem('results', `the connection does not say the project: ${shown.conn}`);
+        }
+        if (shown.title !== 'hi' || !/What should we work on/.test(shown.reply) || !/Answered/.test(shown.state)) {
+            problem('results', `the last task did not show: ${JSON.stringify(shown)}`);
+        }
+        // And it changes by itself as the agent goes, without touching the box being typed in.
+        await js(wc, "document.getElementById('ask').value = 'half typed'; true");
+        setLive({ state: 'working', doing: 'Editing App.tsx', project: 'pack2', folder: 'C:\\Work\\pack2' });
+        await wait(2400);
+        const during = await js(wc, "({ working: !!document.querySelector('.hero.working'), busy: document.body.classList.contains('busy'), rib: getComputedStyle(document.querySelector('.sphere .rib')).animationPlayState, kept: document.getElementById('ask').value })");
+        if (!during.working || !during.busy || during.rib !== 'running' || during.kept !== 'half typed') {
+            problem('results', `a running task did not show by itself: ${JSON.stringify(during)}`);
+        }
+        setLive({ state: 'idle', task: undefined, project: 'pack2', folder: 'C:\\Work\\pack2', recent: [{ task: 'Build the page', state: 'done', reply: 'Added the page.', files: 3, preview: 'http://localhost:5173/', at: NOW() }] });
+        await wait(2400);
+        const after = await js(wc, "({ busy: document.body.classList.contains('busy'), rib: getComputedStyle(document.querySelector('.sphere .rib')).animationPlayState, title: document.querySelector('.recent .htitle')?.textContent, see: !!document.querySelector('[data-a=\"preview\"]') })");
+        if (after.busy || after.rib !== 'paused' || after.title !== 'Build the page' || !after.see) {
+            problem('results', `the finished task did not show: ${JSON.stringify(after)}`);
+        }
+        const see = (await buttonsIn(wc)).find((b) => b.a === 'preview');
+        const before = opened.length;
+        await press(wc, see.x, see.y);
+        await wait(300);
+        if (!opened.slice(before).includes('http://localhost:5173/')) {
+            problem('results', 'See it did not open the page');
+        }
     };
 
     /** Typing an answerable question: the reply shows with no voice and no key, and asking for a key opens the page. */
@@ -880,6 +963,7 @@ module.exports = async function uiTest(m) {
             return;
         }
         await testColours();
+        await testResults();
         await testNewTask();
         await testAsking();
         await testWidget();
@@ -891,6 +975,9 @@ module.exports = async function uiTest(m) {
         }
     } catch (error) {
         problem('the test itself', error.stack || error.message);
+    }
+    if (opened.some((u) => u.startsWith('vscode://'))) {
+        problem('permission', `a vscode:// link was opened, and VS Code would ask permission: ${[...new Set(opened.filter((u) => u.startsWith('vscode://')))].join(' ')}`);
     }
     console.log('UI-TEST', JSON.stringify({ ...counts, covered: [...new Set(counts.covered)].slice(0, 30), opened: [...new Set(opened)], problems: [...problems.entries()].map(([what, times]) => `${times}x ${what}`) }));
     appWin?.destroy();

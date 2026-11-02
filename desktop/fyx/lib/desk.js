@@ -50,6 +50,9 @@ function user32() {
             GetWindowLongPtrW: lib.func('intptr_t __stdcall GetWindowLongPtrW(intptr_t hwnd, int index)'),
             IsIconic: lib.func('bool __stdcall IsIconic(intptr_t hwnd)'),
             GetWindowTextLengthW: lib.func('int __stdcall GetWindowTextLengthW(intptr_t hwnd)'),
+            GetWindowTextW: lib.func('int __stdcall GetWindowTextW(intptr_t hwnd, _Out_ void *text, int max)'),
+            ShowWindow: lib.func('bool __stdcall ShowWindow(intptr_t hwnd, int cmd)'),
+            SetForegroundWindow: lib.func('bool __stdcall SetForegroundWindow(intptr_t hwnd)'),
             DwmGetWindowAttribute: koffi.load('dwmapi.dll').func('int __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ int *value, uint32_t size)'),
             GetAsyncKeyState: lib.func('short __stdcall GetAsyncKeyState(int key)'),
             IsWindowVisible: lib.func('bool __stdcall IsWindowVisible(intptr_t hwnd)'),
@@ -188,6 +191,28 @@ function appsShowing(except = []) {
     return false;
 }
 
+/** Brings the first app window whose title matches to the front, restored if minimised. False if there is none. */
+function bringToFront(pattern) {
+    const a = user32();
+    if (!a) {
+        return false;
+    }
+    const title = Buffer.alloc(1024);
+    for (let h = a.GetTopWindow(0); h; h = a.GetWindow(h, GW_HWNDNEXT)) {
+        if (a.IsWindowVisible(h) && a.GetWindowTextLengthW(h) > 0) {
+            const n = a.GetWindowTextW(h, title, 512);
+            if (pattern.test(title.toString('utf16le', 0, Math.max(0, n) * 2))) {
+                if (a.IsIconic(h)) {
+                    a.ShowWindow(h, 9);
+                }
+                a.SetForegroundWindow(h);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /** A mouse button is held down (for closing a menu with a click elsewhere, without taking the keyboard). */
 function mouseDown() {
     const a = user32();
@@ -289,4 +314,4 @@ function depth(hwnd) {
     return -1;
 }
 
-module.exports = { available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown };
+module.exports = { available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
