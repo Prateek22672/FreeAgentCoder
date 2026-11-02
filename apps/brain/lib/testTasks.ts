@@ -14,7 +14,7 @@
 
 export type TaskGroup = 'every-day' | 'regular' | 'hard';
 
-export type StarterId = 'todo-filter' | 'tasks-api' | 'csv-report' | 'old-bakery-site' | 'two-projects' | 'booking-app' | 'order-totals';
+export type StarterId = 'todo-filter' | 'tasks-api' | 'csv-report' | 'old-bakery-site' | 'two-projects' | 'booking-app' | 'order-totals' | 'worst-dashboard';
 
 export interface TestTask {
     id: string;
@@ -50,6 +50,7 @@ export const STARTERS: { id: StarterId; title: string; about: string }[] = [
     { id: 'old-bakery-site', title: 'Old bakery site', about: 'A static site from long ago: tables, a broken link and two different sets of opening hours.' },
     { id: 'two-projects', title: 'Two projects', about: 'One folder holding two separate projects, a recipe site and an expense script.' },
     { id: 'booking-app', title: 'Room bookings', about: 'A page and a small server where one bug lives on both sides.' },
+    { id: 'worst-dashboard', title: 'The worst dashboard', about: 'An invoices page with the worst look we could make: unreadable colours, a bar over the content, a dialog that never closes, and it does not fit a phone.' },
 ];
 
 export const starterUrl = (id: StarterId) => `/testing/${id}.zip`;
@@ -179,6 +180,39 @@ export const TEST_TASKS: TestTask[] = [
             'Adding, ticking and filtering still work.',
             'At phone width nothing is cut off and you do not scroll sideways.',
             'All text is easy to read against its background.',
+        ],
+    },
+    {
+        id: 'rescue-worst-ui',
+        title: 'Rescue the worst-looking page',
+        group: 'every-day',
+        minutes: 12,
+        starter: 'worst-dashboard',
+        clearPrompt: 'This invoices dashboard looks terrible and is hard to use. Redesign it so it looks clean and professional, works on a phone, and is easy to read. Keep every invoice and every button it has now.',
+        messyPrompt: 'this ui is the worst plz make it look proffesional n clean, also shld work on mobile',
+        unclearPrompt: 'fix this',
+        answerIfAsked: 'Make it look clean and professional and work on a phone. Keep everything it has.',
+        checks: [
+            'It looks like a real product now, not this page recoloured.',
+            'All four invoices and every button are still there.',
+            'All text is easy to read, and nothing is hidden under the top or bottom bar.',
+            'At phone width the table fits or scrolls inside its own box, and the page does not scroll sideways.',
+            'The agent looked at the page in a browser and pressed its buttons before saying it was done.',
+        ],
+    },
+    {
+        id: 'fix-ui-faults',
+        title: 'Fix the faults a person named',
+        group: 'every-day',
+        minutes: 8,
+        starter: 'worst-dashboard',
+        clearPrompt: 'On this page the New invoice and Save buttons are hidden under the top bar, the New invoice dialog opens off the screen and its X does not close it, and the numbers in the three boxes at the top cannot be read. Fix these things and leave the rest of the page as it is.',
+        messyPrompt: 'new invoice n save btns are behind the top bar, the popup goes off screen n x doesnt close it, cant read the numbers on top. fix only these',
+        checks: [
+            'New invoice and Save can be seen and pressed.',
+            'New invoice opens a dialog you can see in full, and its X closes it.',
+            'The numbers in the three boxes can be read.',
+            'The rest of the page was left alone: it did not redesign what you did not ask about.',
         ],
     },
     {

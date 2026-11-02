@@ -1,0 +1,44 @@
+<!doctype html>
+<html>
+<head>
+<title>dashboard</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="topbar">INVOICES 2000!!! <span class="ticker">*** welcome *** new invoices *** click everything *** welcome ***</span></div>
+
+<div class="stats">
+  <div class="stat one"><b>Unpaid</b><br>12</div>
+  <div class="stat two"><b>Paid</b><br>48</div>
+  <div class="stat three"><b>Overdue</b><br>5</div>
+</div>
+
+<h1 class="title">Your invoices</h1>
+<p class="tiny">Here are all of your invoices for this year, please check them carefully and send reminders to the customers who did not pay yet because the money is late.</p>
+
+<div class="actions">
+  <button id="new-invoice">New invoice</button>
+  <button id="save">Save</button>
+  <a href="#reports" class="plain">Reports</a>
+</div>
+
+<table class="invoices">
+  <tr><th>Number</th><th>Customer</th><th>Customer's address</th><th>Issued on</th><th>Due on</th><th>Amount</th><th>Status</th><th>Actions</th></tr>
+  <tr><td>INV-1041</td><td>Maya's Flowers</td><td>14 Lake Road, Pune</td><td>2026-09-02</td><td>2026-10-02</td><td>₹12,400</td><td class="late">Overdue</td><td><button class="remind">Remind</button></td></tr>
+  <tr><td>INV-1042</td><td>Joaquin Tiles</td><td>88 Station Street, Nashik</td><td>2026-09-10</td><td>2026-10-10</td><td>₹7,950</td><td class="paid">Paid</td><td><button class="remind">Remind</button></td></tr>
+  <tr><td>INV-1043</td><td>Sunrise Bakery</td><td>3 Market Lane, Pune</td><td>2026-09-18</td><td>2026-10-18</td><td>₹2,300</td><td class="late">Overdue</td><td><button class="remind">Remind</button></td></tr>
+  <tr><td>INV-1044</td><td>Green Leaf Cafe</td><td>27 Hill View, Satara</td><td>2026-10-01</td><td>2026-11-01</td><td>₹18,700</td><td class="open">Unpaid</td><td><button class="remind">Remind</button></td></tr>
+</table>
+
+<div class="overlay" id="overlay">
+  <div class="dialog">
+    <h2>New invoice</h2>
+    <input placeholder="name"><input placeholder="amount">
+    <button id="close-dialog">X</button>
+  </div>
+</div>
+
+<div class="footer-bar">© 2026 Invoices. All rights reserved. Terms. Privacy. Contact. Help. About.</div>
+<script src="app.js"></script>
+</body>
+</html>
