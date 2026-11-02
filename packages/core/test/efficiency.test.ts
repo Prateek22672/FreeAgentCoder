@@ -22,8 +22,42 @@ function setup(script: Step[], files: Record<string, string> = { '/src/app.ts': 
 }
 
 const sent = (provider: ScriptedProvider, n: number) => JSON.stringify(provider.requests[n]!.messages);
+const step0 = (id: string, name: string, args: Record<string, unknown>, content: string): Message[] => [
+  { role: 'assistant', content: '', toolCalls: [{ id, name, args }] },
+  { role: 'tool', toolCallId: id, name, content },
+];
 
 describe('what each request carries', () => {
+  it('stops resending the body of an old write, and keeps the latest two whole', () => {
+    const body = 'x'.repeat(20_000);
+    const write = (id: string, path: string): Message[] => [
+      { role: 'assistant', content: '', toolCalls: [{ id, name: 'write_file', args: { path, content: body } }], echo: { provider: 'gemini', model: 'm', data: {} } },
+      { role: 'tool', toolCallId: id, name: 'write_file', content: `Created ${path}.` },
+    ];
+    const view = requestView([...write('a', 'one.html'), ...write('b', 'two.html'), ...write('c', 'three.html')]);
+    const args = view.filter((m) => m.role === 'assistant').map((m) => (m as unknown as { toolCalls: { args: { path: string; content: string } }[] }).toolCalls[0]!.args);
+    expect(args[0]).toEqual({ path: 'one.html', content: '[20000 characters omitted]' });
+    expect(args[1]!.content).toBe(body);
+    expect(args[2]!.content).toBe(body);
+    // A signature belongs to the call as it was.
+    expect((view[0] as { echo?: unknown }).echo).toBeUndefined();
+    expect((view[2] as { echo?: unknown }).echo).toBeDefined();
+  });
+
+  it('cuts old command output harder than an old file, and leaves what was sent alone', () => {
+    const long = 'y'.repeat(9_000);
+    const messages: Message[] = [
+      ...step0('a', 'read_file', { path: 'app.ts' }, long),
+      ...step0('b', 'run_command', { command: 'npm run build' }, long),
+      ...step0('c', 'glob', { pattern: '*' }, 'x'),
+      ...step0('d', 'glob', { pattern: '*' }, 'x'),
+    ];
+    const sizes = requestView(messages).filter((m) => m.role === 'tool').map((m) => m.content.length);
+    expect(sizes[0]).toBeGreaterThan(3_900);
+    expect(sizes[1]).toBeLessThan(2_200);
+    expect((messages[3] as { content: string }).content.length).toBe(9_000);
+  });
+
   const step = (id: string, name: string, args: Record<string, unknown>, content: string): Message[] => [
     { role: 'assistant', content: '', toolCalls: [{ id, name, args }] },
     { role: 'tool', toolCallId: id, name, content },

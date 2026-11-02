@@ -16,6 +16,7 @@ export type SlashId =
     | 'new'
     | 'chats'
     | 'copy'
+    | 'export'
     | 'undo'
     | 'model'
     | 'mode'
@@ -46,6 +47,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     { id: 'new', group: 'This chat', label: 'New chat', description: 'Starts fresh; this one stays in your chats', icon: 'plus', also: 'clear reset' },
     { id: 'chats', group: 'This chat', label: 'All chats', description: 'Open an earlier conversation', icon: 'history', also: 'history previous' },
     { id: 'copy', group: 'This chat', label: 'Copy the conversation', description: 'All of it, as text', icon: 'copy' },
+    { id: 'export', group: 'This chat', label: 'Export this chat', description: 'Saves all of it as a file in the project, to share or zip', icon: 'download', also: 'save history share download' },
     { id: 'undo', group: 'This chat', label: 'Undo the last changes', description: 'Restores the files the last task changed', icon: 'undo', also: 'revert restore' },
     { id: 'model', group: 'Settings', label: 'Choose the model', description: 'Auto, Fyx or one you pick', icon: 'layers', also: 'ai provider' },
     { id: 'mode', group: 'Settings', label: 'Permissions', description: 'What it may do without asking', icon: 'shield', also: 'mode auto manual edit ask' },

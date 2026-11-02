@@ -9,6 +9,7 @@ import { asksForLogin, settleUnderstanding, tierFor, type Understanding } from '
 import { gradeTask } from './difficulty';
 
 const understood = (over: Partial<Understanding>): Understanding => ({
+    options: [],
     request: '',
     kind: 'change',
     newTopic: false,

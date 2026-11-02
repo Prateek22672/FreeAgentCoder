@@ -23,6 +23,7 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.window.registerWebviewPanelSerializer(ChatViewProvider.panelType, view),
         vscode.commands.registerCommand('freeagentcoder.openInEditor', () => view.openInEditor()),
         vscode.commands.registerCommand('freeagentcoder.open', () => view.show({ type: 'focusInput' })),
+        vscode.commands.registerCommand('freeagentcoder.exportChat', () => controller.handle({ type: 'exportChat' })),
         vscode.commands.registerCommand('freeagentcoder.newChat', async () => {
             await controller.handle({ type: 'newChat' });
             await view.show({ type: 'focusInput' });

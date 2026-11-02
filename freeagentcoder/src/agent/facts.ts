@@ -45,6 +45,15 @@ function visibleText(source: string): string {
         .replace(/[ \t]+/g, ' ');
 }
 
+/**
+ * Text without its marked placeholders: "[Years, e.g., 2022 — Present]" and "[your@email.com]" are what the guard itself
+ * asks for, and reading them as claims failed a site for following it. A bracket holding a quote is a list in code
+ * (['Stripe', 'Google']) and stays.
+ */
+export function withoutPlaceholders(text: string): string {
+    return text.replace(/\[(?:[^\]\n"`']|(?<=\w)'(?=\w))*\]/g, ' ');
+}
+
 const YEAR_RANGE = /\b((?:19|20)\d{2})\s*(?:[—–-]|to)\s*((?:19|20)\d{2}|present|now|today)\b/gi;
 // "Baking since 2009", "Est. 1998", "designing since 2015": a history nobody gave.
 const SINCE = /\b(?:since|est\.?|established(?:\s+in)?|founded(?:\s+in)?|started\s+in)\s+((?:19|20)\d{2})\b/gi;
@@ -90,7 +99,7 @@ export function inventedFacts(files: [path: string, text: string][], said: strin
     const found = new Set<string>();
     for (const [path, source] of files) {
         if (!readable(path)) {continue;}
-        const text = visibleText(source);
+        const text = withoutPlaceholders(visibleText(source));
         const taken: [number, number][] = [];
         const add = (m: RegExpMatchArray, fact = m[0]) => {
             const start = m.index ?? 0;
@@ -158,6 +167,6 @@ export function factFeedback(facts: string[]): string | undefined {
         "Not done yet: this is a real person's site, and these details appear nowhere in what the user said or attached, so they look made up:",
         ...facts.map((fact) => `- "${fact}"`),
         'They are examples: do the same for every detail like them anywhere in the site (each employer, school, year, number, project claim and quote nobody gave), not only these.',
-        'Replace each one with a clearly marked placeholder the owner fills in ([Your name], [Your role], [Company], [20XX – 20XX], [Your city], [Project name], [your@email]), in the same place. Keep every section, card and its design exactly as it is: change only the words. Do not invent replacements. If one of them came from the user\'s own files, keep it and say where it came from.',
+        'Replace each one with a clearly marked placeholder the owner fills in ([Your name], [Your role], [Company], [20XX – 20XX], [Your city], [Project name], [your@email]), in the same place. A placeholder is only for what the person did not say: everything they did say (their name, role, city, what they do) stays on the site in their words, never replaced by "[Your role]". Keep every section, card and its design exactly as it is: change only the words. Do not invent replacements. If one of them came from the user\'s own files, keep it and say where it came from.',
     ].join('\n');
 }

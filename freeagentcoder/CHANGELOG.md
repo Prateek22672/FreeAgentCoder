@@ -4,6 +4,8 @@
 
 ### Added
 
+- **It asks first when a wrong guess would waste your time.** "improve and run it" in a folder holding two projects used to start on both. Now it asks which one, then what to improve, with buttons, at once and for no tokens. A clear request, however short or badly typed, still starts straight away.
+- **Export this chat.** The new button at the top of the panel, or `/export`, saves the whole chat as a file in your project, from the first request to the last: every step, which models ran, command output, checks, the plan, files changed, tokens and time. It goes along when you zip the project.
 - **It presses every button before it says done.** The agentic test opens what it built in a real browser on your computer and presses every button and link, then says which ones did nothing, crashed, failed or sit under something else. It costs no tokens, runs by itself once a page loads cleanly, and shows its progress in the chat as it goes. Delete, pay, send and log out are never pressed, and it says which it left. Ask to watch and it opens a window with a pointer you can follow.
 - **Hard tasks get the strongest models from the first step.** Every task is now graded quick, standard or hard. Hard is sign-in, payments, real-time updates or a data migration, several demanding parts at once (a full-stack app, a database, security, performance, architecture, deployment), a long request or a list of four or more things, a build from a specification you attached, a second correction in a row, or asking it to think carefully. A hard task thinks harder on every step and starts on the strongest models, instead of reaching them only after an error comes back; it shows as **Hard**, with the reason, on the task. A short look-and-feel edit ("make the login button blue") stays standard, and a quick task is never made heavier.
 - **It learns which models do best on hard work.** A hard task's result is kept apart from the rest, so the order of models for hard tasks is learned from how they actually went.
@@ -13,11 +15,19 @@
 
 ### Changed
 
+- **Fewer tokens on every step of a build.** What the agent wrote several steps ago is no longer sent again with each new request, and old command output is cut shorter. On the same scripted build of six files, 37% fewer tokens, and the largest single request fell from 21K to 12K.
+- **Reading is followed by doing.** After about a dozen reads and searches with nothing changed, the agent is told once to stop exploring and make the change.
 - **Quick steps on Gemini Flash-Lite first.** Questions, explanations, chores and small edits go to Gemini Flash-Lite, which allows 500 requests a day per free key and finished 94% of quick tasks, then Groq, whose free tier takes only about 8,000 tokens a minute. A provider that has been slow for you lately still goes behind the quick ones.
 - **The free trial goes further.** A key that runs out on one model keeps its others (Gemini counts each model's day apart), the same key's next Flash model takes over when the first runs out, and hard tasks get the trial's strongest models.
 
 ### Fixed
 
+- **Continue always carries on.** If one earlier Continue happened to end on a single command, Fyx memorised it, and from then on Continue ran that command, even in another project, instead of resuming your paused task. Continue now always reaches the agent, and what was memorised is ignored.
+- **A dead button is never hidden behind "Done".** When the agentic test finds a problem in a running app, the agent is sent back once to fix it or name it, and whatever is left is told to you when the task ends. A running app it changed is now tested even if the agent did not ask.
+- **"Wait, are you doing both?" is a question.** A question about the work gets an answer, and no longer starts the work.
+- **Your details stay yours.** On a personal site, sending back made-up details could replace what you did say (your role, your city) with placeholders. What you said now stays, and marked placeholders no longer count as made-up.
+- **Built React apps are checked on their real home page.** They were opened at /index.html, which their router does not know, so the check looked at a "Page not found" screen and passed it.
+- **The design kit's stylesheets stay whole.** A rewrite of `css/sections.css` cut 605 lines to 190, and the page lost its look. A whole-file rewrite of the kit's own files is now refused, with where to put your changes instead.
 - **The page check says which CSS rule hides a page.** When most of a page's text stays invisible, the check now names the rule and its file ("hidden by css/style.css: [data-k-reveal].animate { opacity: 0 }"), so it is fixed in one edit instead of guessed at.
 - **Full-stack apps build first time with Express 5 and Mongoose.** The starter now has `idParam(req)` for a record's id in the address (Express 5 types it as text or a list, so `const { id } = req.params` does not compile) and says to shape records with a plain function, not a `toJSON` transform, which Mongoose's types refuse.
 - **Keys suggested for builders.** If your tasks are builds, Settings suggests an NVIDIA key even on a quiet week: one build can use a whole day of a free Gemini key.

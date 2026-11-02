@@ -19,6 +19,24 @@ describe('LearnedCommands', () => {
     });
 });
 
+describe('carrying on is never a chore', () => {
+    it('never learns Continue, so the button always reaches the agent', async () => {
+        const { worthLearning } = await import('./learned');
+        for (const prompt of ['Continue where you left off.', 'please continue with this', 'carry on now', 'keep going please', 'try again', 'go ahead with it']) {
+            expect(worthLearning(prompt, 'npm run build')).toBe(false);
+        }
+        expect(worthLearning('continuous integration status', 'gh run list')).toBe(true);
+    });
+
+    it('ignores what an earlier version already learned, and what the site shares', async () => {
+        const { sharedChore } = await import('./learned');
+        const saved = memento();
+        await saved.update('freeagentcoder.fyx.learned', { 'continue where you left off.': { command: 'cd client && npx tsc --noEmit', uses: 3, learnedAt: 1, lastUsed: 1 } });
+        expect(new LearnedCommands(saved).plan('Continue where you left off.')).toBeUndefined();
+        expect(sharedChore('Continue where you left off.', [{ pattern: 'continue where you left off.', command: 'npm start' }])).toBeUndefined();
+    });
+});
+
 describe('worthLearning', () => {
     it('learns a zip but never a forced or deleting command', async () => {
         const { worthLearning } = await import('./learned');

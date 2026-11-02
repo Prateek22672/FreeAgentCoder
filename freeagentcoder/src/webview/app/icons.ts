@@ -18,6 +18,7 @@ const PATHS = {
     back: '<path d="M10 3 5 8l5 5"/>',
     close: '<path d="M4 4l8 8M12 4l-8 8"/>',
     check: '<path d="M3 8.5 6.5 12 13 4.5"/>',
+    download: '<path d="M8 2v8.5M4.5 7 8 10.5 11.5 7"/><path d="M2.5 13.5h11"/>',
     chevron: '<path d="M6 4l4 4-4 4"/>',
     chevronDown: '<path d="M4 6l4 4 4-4"/>',
     file: '<path d="M4 1.5h5l3 3v10H4z"/><path d="M9 1.5v3h3"/>',

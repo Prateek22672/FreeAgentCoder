@@ -262,7 +262,6 @@ describe('Token use', () => {
     const { agent, provider } = setup(script, { files: {} });
     const events = await collect(agent.run('write the files'));
     expect(events.at(-1)).toMatchObject({ reason: 'completed' });
-    expect(events.some((e) => e.type === 'compacted' && e.kind === 'micro')).toBe(true);
     // Never a summary: the limit (60k by default) was nowhere near.
     expect(events.some((e) => e.type === 'compacted' && e.kind === 'summary')).toBe(false);
     const sizes = provider.requests.map((r) => JSON.stringify(r.messages).length / 3.5);

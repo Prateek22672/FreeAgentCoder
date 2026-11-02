@@ -1006,7 +1006,7 @@ export function landingHtml(kind: string, look: Look, name: string, description:
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body ${signatureAttributes(signature)}>
-    <!-- The sections of this page, in order: ${sections.join(', ')}. Each is one block: replace its words, and every element marked data-fill, with the owner's own (or remove it), and keep its tags and classes, which css/sections.css styles. This site's signature, from the attributes on <body>: ${describeSignature(signature)}. -->
+    <!-- The sections of this page, in order: ${sections.join(', ')}. Each is one block: replace its words, and every element marked data-fill, with the owner's own (or remove it), and keep its tags and classes, which css/sections.css styles (leave that file whole: this site's own look goes in css/style.css). This site's signature, from the attributes on <body>: ${describeSignature(signature)}. -->
     ${nav}
     <main>
       ${rest.filter((s) => !s.startsWith('<footer')).join('\n      ')}

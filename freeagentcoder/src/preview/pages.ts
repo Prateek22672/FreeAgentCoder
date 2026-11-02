@@ -21,7 +21,9 @@ export function previewLocation(workspace: string, target: string): { root: stri
     const nested = parts.length > 1;
     return {
         root: nested ? path.join(workspace, parts[0]!) : path.resolve(workspace),
-        urlPath: `/${(nested ? parts.slice(1) : parts).map(encodeURIComponent).join('/')}`,
+        // A site's home is its folder's address: at /index.html a router has no such route, so every built React app was
+        // checked and pressed on its "Page not found" screen, and that passed as clean.
+        urlPath: `/${(nested ? parts.slice(1) : parts).map(encodeURIComponent).join('/')}`.replace(/(^|\/)index\.html?$/i, '$1'),
     };
 }
 

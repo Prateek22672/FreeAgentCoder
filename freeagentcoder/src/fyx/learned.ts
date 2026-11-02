@@ -46,6 +46,13 @@ const RISKY = /\b(rm|del|rmdir|erase|remove-item|format|mkfs|dd|sudo|shutdown|re
  */
 const MAKES_SOMETHING =
     /\b(?:pptx?|power\s*point|presentation|slide\s*deck|slides|deck)\b|\b(?:create|make|build|generate|write|design|draft|prepare|produce|implement|develop)\b[\s\S]{0,60}?\b(?:report|document|docx?|pdf|essay|letter|resume|cv|website|site|web\s*page|page|app|application|game|api|component|feature|chart|dashboard|script|program|function|class|tests?|model|story|poem|article|blog)\b/i;
+/**
+ * "Continue where you left off" and the like carry on whatever is under way, so no one command ever stands for them.
+ * One Continue that happened to end on a single command taught Fyx "continue where you left off", and from then on the
+ * Continue button ran that command, in any project ("cd client && npx tsc" in a portfolio), and the paused task never
+ * came back. Bad entries already saved are ignored too, as plan() asks the same question.
+ */
+const CARRIES_ON = /^(?:continue|carry\s+on|keep\s+going|go\s+on|go\s+ahead|resume|proceed|retry|try\s+again|do\s+it|next)\b/i;
 /** Commands that never finish a request on their own: they only prepare or look. */
 const TRIVIAL = /^\s*(?:mkdir|md|cd|ls|dir|pwd|echo|cat|type|cls|clear|true)\b[^;&|]*$/i;
 
@@ -58,6 +65,7 @@ export function worthLearning(prompt: string, command: string): boolean {
         !command.includes('\n') &&
         !RISKY.test(command) &&
         !MAKES_SOMETHING.test(prompt) &&
+        !CARRIES_ON.test(normalise(prompt)) &&
         !TRIVIAL.test(command)
     );
 }
@@ -137,7 +145,7 @@ export class LearnedCommands {
  */
 export function sharedChore(prompt: string, patterns: { pattern: string; command: string }[]): FyxPlan | undefined {
     const request = normalise(prompt);
-    if (MAKES_SOMETHING.test(prompt)) {return undefined;}
+    if (MAKES_SOMETHING.test(prompt) || CARRIES_ON.test(request)) {return undefined;}
     for (const { pattern, command } of patterns) {
         const slots: string[] = [];
         const source = pattern

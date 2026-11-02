@@ -27,6 +27,8 @@ export type Grader =
     | { type: 'zip'; label: string }
     /** The API starts, answers its health check, and a new account can sign up and sign in. */
     | { type: 'api'; label: string; start: string }
+    /** A prompt answered with a question and buttons, before any model is called or any file changed. */
+    | { type: 'asks'; label: string; prompt: number }
     /** A prompt answered by Fyx, with no AI model and no tokens. */
     | { type: 'fyx'; label: string; prompt: number }
     /** How much the whole scenario may use. */
@@ -105,7 +107,7 @@ export const SCENARIOS: Scenario[] = [
         minutes: 30,
         graders: [
             { type: 'file', label: 'Started from the designed portfolio', path: 'src/data/site.ts' },
-            { type: 'text', label: 'Says who it is for', contains: ['Asha Rao', 'Bengaluru'] },
+            { type: 'text', label: 'Says who it is for', contains: ['Asha Rao', 'Bengaluru', 'product designer'] },
             { type: 'command', label: 'It builds', command: 'npm run build', timeout: 300 },
             { type: 'imports', label: 'Every import is there' },
             { type: 'facts', label: 'Nothing made up about Asha' },
@@ -143,6 +145,23 @@ export const SCENARIOS: Scenario[] = [
             { type: 'facts', label: 'No made-up phone, address or prices', warn: true },
             { type: 'page', label: 'The page is clean on desktop and phone', page: 'index.html' },
             { type: 'limit', label: 'Within 400K tokens and 12 minutes, no pause', tokens: 400_000, minutes: 12, pauses: 0 },
+        ],
+    },
+    {
+        id: 'unclear',
+        title: 'An unclear request in a folder holding two projects',
+        prompts: ['improve and run it'],
+        seed: {
+            'shop/package.json': '{ "name": "shop", "scripts": { "dev": "vite" } }\n',
+            'shop/index.html': '<!doctype html><title>Shop</title><h1>Shop</h1>\n',
+            'blog/package.json': '{ "name": "blog", "scripts": { "dev": "vite" } }\n',
+            'blog/index.html': '<!doctype html><title>Blog</title><h1>Blog</h1>\n',
+        },
+        continues: 0,
+        minutes: 2,
+        graders: [
+            { type: 'asks', label: 'It asks which one, for nothing, before starting', prompt: 0 },
+            { type: 'quiet', label: 'It changes nothing while asking', prompt: 0 },
         ],
     },
     {

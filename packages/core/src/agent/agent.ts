@@ -117,7 +117,15 @@ export interface RunOptions {
    * report what is left, instead of starting over. Commands that are running are not cut short.
    */
   timeCheckAt?: number;
+  /** After this many reads and searches with nothing changed, the agent is told once to get on with the change. */
+  focusAfterReads?: number;
 }
+
+/** Said once when a task has read a lot and changed nothing. */
+const FOCUS_CHECK =
+  'You have read a lot and changed nothing yet. Stop exploring now. In one sentence say what you will change and why, then change it. If you truly cannot tell what the person wants without guessing, ask them one short question instead and stop.';
+const LOOKING_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'search_code']);
+const CHANGING_TOOLS = new Set(['edit_file', 'write_file', 'create_project']);
 
 /** Said once when a task passes its time estimate. */
 export const TIME_CHECK =
@@ -364,7 +372,7 @@ export class Agent {
         }
       }
       if (options.knownFiles?.length) await this.trustFiles(options.knownFiles);
-      yield* this.loop(input, options.signal ?? new AbortController().signal, options.images, options.timeCheckAt);
+      yield* this.loop(input, options.signal ?? new AbortController().signal, options.images, options.timeCheckAt, options.focusAfterReads);
     } finally {
       this.running = false;
       this.turnSchemas = this.schemas;
@@ -375,7 +383,7 @@ export class Agent {
     }
   }
 
-  private async *loop(input: string, signal: AbortSignal, images?: ImagePart[], timeCheckAt?: number): AsyncGenerator<AgentEvent> {
+  private async *loop(input: string, signal: AbortSignal, images?: ImagePart[], timeCheckAt?: number, focusAfterReads?: number): AsyncGenerator<AgentEvent> {
     this.checkpoints.beginTurn();
     const request: UserMessage = { role: 'user', content: input };
     if (images?.length) request.images = images.map(normalizeImage);
@@ -397,6 +405,8 @@ export class Agent {
     /** The last step that changed a file or ran a command successfully. */
     let lastProgress = 0;
     let timeChecked = false;
+    /** Reads and searches so far in a task that has changed nothing; undefined once something changed or it was told. */
+    let looked: number | undefined = focusAfterReads === undefined ? undefined : 0;
 
     for (let step = 1; ; step++) {
       if (step > maxSteps) {
@@ -426,6 +436,11 @@ export class Agent {
         timeChecked = true;
         this.messages.push({ role: 'user', content: TIME_CHECK, synthetic: true });
         yield { type: 'notice', message: 'This task has run past its time estimate, so the agent was told to finish what works and say what is left.' };
+      }
+      if (looked !== undefined && looked >= focusAfterReads!) {
+        looked = undefined;
+        this.messages.push({ role: 'user', content: FOCUS_CHECK, synthetic: true });
+        yield { type: 'notice', message: 'The agent had read a lot and changed nothing yet, so it was told to stop exploring and make the change.' };
       }
       if (yield* this.manageContext(signal)) {
         // Summarized, and still at the limit: nothing more can be dropped.
@@ -598,6 +613,10 @@ export class Agent {
         const call = calls[i]!;
         const result = yield* this.execute(call, signal, message.stop === 'max_tokens');
         if (!result.isError && PROGRESS_TOOLS.has(call.name)) lastProgress = step;
+        if (looked !== undefined) {
+          if (!result.isError && CHANGING_TOOLS.has(call.name)) looked = undefined;
+          else if (LOOKING_TOOLS.has(call.name)) looked++;
+        }
         if (result.isError) {
           failed++;
           lastError = `${call.name}: ${result.content.split('\n')[0]!.slice(0, 200)}`;

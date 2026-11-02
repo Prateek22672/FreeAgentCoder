@@ -11,6 +11,12 @@ import type { Message, ToolCall } from '../types';
  * - A file read is replaced by a short note once the file has been read again
  *   or changed: the newer content is in the conversation, and the old copy
  *   would be paid for on every remaining step.
+ * - What older steps wrote (the body of a write_file or edit_file call) gives way
+ *   to a note: a model writing a 20,000-character page sent it again on every
+ *   step until the conversation was big enough to be trimmed, about 5,000 tokens
+ *   a step for each such file. It can read the file if it needs it again.
+ * - Older output that is not a file (commands, searches, listings) is cut harder
+ *   than older files: what a build printed five steps ago is rarely read again.
  *
  * Every step resends the whole conversation, so this is where most tokens on
  * small tasks are saved. Learned from Cline's message builder.
@@ -18,11 +24,15 @@ import type { Message, ToolCall } from '../types';
 
 export const RECENT_RESULT_CHARS = 8_000;
 export const OLD_RESULT_CHARS = 4_000;
+export const OLD_OUTPUT_CHARS = 2_000;
 /** Steps whose results count as recent. */
 const RECENT_STEPS = 2;
 
 const READS = new Set(['read_file']);
 const WRITES = new Set(['write_file', 'edit_file']);
+const BULKY_ARGS = ['content', 'new_string', 'old_string'];
+/** Below this, the note costs about as much as what it replaces. */
+const OLD_BODY_OVER = 160;
 
 function cut(text: string, max: number): string {
   if (text.length <= max) return text;
@@ -65,7 +75,26 @@ export function requestView(messages: Message[]): Message[] {
   }
 
   let changed = false;
+  let seen = 0;
   const out = messages.map((m) => {
+    if (m.role === 'assistant' && m.toolCalls?.length) {
+      seen++;
+      if (lastStep - seen < RECENT_STEPS) return m;
+      let trimmed = false;
+      const toolCalls = m.toolCalls.map((call) => {
+        const big = BULKY_ARGS.filter((key) => typeof call.args[key] === 'string' && (call.args[key] as string).length > OLD_BODY_OVER);
+        if (!big.length) return call;
+        trimmed = true;
+        const args = { ...call.args };
+        for (const key of big) args[key] = `[${(call.args[key] as string).length} characters omitted]`;
+        return { ...call, args };
+      });
+      if (!trimmed) return m;
+      changed = true;
+      // A provider's signature belongs to the call as it was: replaying it against an edited one is invalid.
+      const { echo: _signature, ...rest } = m;
+      return { ...rest, toolCalls };
+    }
     if (m.role !== 'tool') return m;
     const at = stepOf.get(m.toolCallId) ?? lastStep;
     const path = pathOf(calls.get(m.toolCallId));
@@ -73,7 +102,7 @@ export function requestView(messages: Message[]): Message[] {
       changed = true;
       return { ...m, content: `[Outdated: ${path} was read again or changed later; the newer content is further down.]` };
     }
-    const max = lastStep - at < RECENT_STEPS ? RECENT_RESULT_CHARS : OLD_RESULT_CHARS;
+    const max = lastStep - at < RECENT_STEPS ? RECENT_RESULT_CHARS : READS.has(m.name) ? OLD_RESULT_CHARS : OLD_OUTPUT_CHARS;
     if (m.content.length <= max) return m;
     changed = true;
     return { ...m, content: cut(m.content, max) };

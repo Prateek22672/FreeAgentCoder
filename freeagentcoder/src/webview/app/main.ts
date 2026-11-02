@@ -63,6 +63,7 @@ const header = h(
         { class: 'header-actions' },
         iconButton('plus', 'New chat', () => send({ type: 'newChat' })),
         iconButton('history', 'Chat history', () => openSettings('history')),
+        iconButton('download', 'Export this chat: saves all of it as a file in the project', () => send({ type: 'exportChat' })),
         iconButton('gear', 'Settings', () => openSettings()),
     ),
 );
@@ -844,6 +845,9 @@ function runSlash(id: SlashId): void {
             break;
         case 'chats':
             openSettings('history');
+            break;
+        case 'export':
+            send({ type: 'exportChat' });
             break;
         case 'copy':
             copyConversation();

@@ -512,6 +512,8 @@ export type ToWebview =
     | { type: 'resumeAt'; turnId: string; at: number; why: string }
     | { type: 'resumeCancelled'; turnId: string }
     | { type: 'todos'; turnId: string; todos: TodoView[] }
+    /** Answers to the question just asked, as buttons: each one sends its prompt. */
+    | { type: 'choices'; turnId: string; choices: { label: string; detail?: string; prompt: string }[] }
     /** The agentic test: every button and link pressed in a real browser, counted as it goes. */
     | { type: 'agenticTest'; turnId: string; state: 'running' | 'done' | 'stopped'; done: number; total: number; now?: string; page?: string; pages: number; problems: { where: string; what: string }[]; watching?: boolean }
     | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn' }
@@ -581,6 +583,7 @@ export type FromWebview =
     | { type: 'testProject' }
     | { type: 'stop' }
     | { type: 'continue' }
+    | { type: 'exportChat' }
     | { type: 'newChat' }
     | { type: 'updateAction'; action: 'update' | 'notes' | 'dismiss' | 'rate' }
     | { type: 'openMcp' }

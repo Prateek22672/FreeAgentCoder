@@ -160,6 +160,13 @@ describe('comparing with the last release', () => {
         expect(pickBaseline('0.6.5', [...other, ...earlier], ['portfolio'])?.startedAt).toBe('2026-10-01');
     });
 
+    it('compares with the run that covers the same scenarios, not one that happens to be an older version', () => {
+        const small = report('0.6.7', '2026-10-29', [scenario('fix-test')]);
+        const full = report('0.6.8', '2026-10-30', [scenario('portfolio'), scenario('landing'), scenario('fix-test')]);
+        expect(pickBaseline('0.6.8', [small, full], ['portfolio', 'landing', 'fix-test'])?.startedAt).toBe('2026-10-30');
+        expect(pickBaseline('0.6.8', [small, full], ['fix-test'])?.version).toBe('0.6.7');
+    });
+
     it('calls a check that now fails, far more tokens or time, or more pauses a regression', () => {
         const before = report('0.6.4', '2026-10-01', [scenario('portfolio'), scenario('landing', { passed: false, checks: [{ label: 'It builds', passed: false }] })]);
         const now = report('0.6.5', '2026-10-24', [

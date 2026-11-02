@@ -10,6 +10,22 @@ const PAGE = `<section class="about"><div class="about-block"><span class="about
 <li><p class="experience-desc">Delivered 15+ client projects: e-commerce, dashboards, marketing sites.</p></li></ul>
 <a href="mailto:raju.sansey@example.com">raju.sansey@example.com</a><footer><p>Raju Sansey.</p><p>© 2025</p></footer>`;
 
+describe('marked placeholders', () => {
+    it('are what the guard asks for, not claims', () => {
+        const site = `export const profile = { years: '[Years, e.g., 2022 — Present]', email: '[your@email.com]', company: "[Company Name]", tags: ['[Category]', '[Role]'], note: "[Your company's name, e.g. Stripe Labs]" };`;
+        expect(inventedFacts([['src/data/site.ts', site]], 'I am Asha Rao')).toEqual([]);
+    });
+
+    it('do not hide a claim written as plain text or a list in code', () => {
+        const site = `const jobs = ['Stripe Solutions', '2019 — 2022'];`;
+        expect(inventedFacts([['src/data/site.ts', site]], 'I am Asha Rao').join()).toContain('2019 — 2022');
+    });
+
+    it('tells the agent to keep what the person did say', () => {
+        expect(factFeedback(['2019 — 2022'])).toContain('everything they did say');
+    });
+});
+
 describe('made-up facts on a personal site', () => {
     it('knows a request about a real person', () => {
         expect(isPersonalSite('craete a portfolio website for me my name is raju sansey')).toBe(true);

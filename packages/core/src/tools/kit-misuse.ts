@@ -10,6 +10,17 @@ import type { Workspace } from '../workspace/types';
  * Read after every write, so the model hears it while the file is fresh.
  */
 
+/**
+ * A whole-file rewrite of the section library's stylesheet or the kit: a landing page rewrote css/sections.css from 605
+ * lines to 190, every section lost its rules, and the task spent 15 minutes and 884K tokens rewriting its way back.
+ */
+export function kitRewrite(shown: string, before: string): string | undefined {
+  const head = before.slice(0, 200);
+  if (!head.startsWith('/* The landing sections.') && !/^\/\*\s*\n?\s*\*?\s*Fyxable kit/.test(head)) return undefined;
+  const lines = before.split('\n').length;
+  return `Not written: ${shown} is the design kit's own file (${lines} lines), and every section's classes need its rules. Leave it whole. Put this site's colours, fonts and own rules in css/style.css, or change one rule with edit_file.`;
+}
+
 const STATIC_ATTRIBUTES = /\bdata-k-(?:reveal|stagger|lines|marquee|count|highlight|parallax|tilt|delay|nav[\w-]*|enquiry|frame)\b/g;
 const LUCIDE_ATTRIBUTE = /\bdata-lucide=/;
 const SVG_STRING = /\b(?:icon|svg|logo)\s*:\s*['"`]\s*<svg\b/i;

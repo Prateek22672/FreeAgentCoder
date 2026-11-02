@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { brokenImports } from '@agentic/core';
 import { LocalWorkspace } from '@agentic/core/node';
-import { inventedFacts, siteSources } from '../../agent/facts';
+import { inventedFacts, siteSources, withoutPlaceholders } from '../../agent/facts';
 import { SIGN_IN_ROUTES, SIGN_UP_ROUTES } from '../../agent/signInCheck';
 import { findBrowser, OBSERVER_SHIM, PHONE, phoneUrl } from '../../preview/checkPage';
 import { PagePreviews, pageProblem, previewLocation } from '../../preview/pages';
@@ -170,7 +170,8 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
             return { passed: !missing.length, detail: missing.length ? `${grader.path} does not say ${missing.join(', ')}` : undefined };
         }
         case 'text': {
-            const site = (await siteSources(root)).map(([, text]) => text).join('\n').toLowerCase();
+            // Words inside a placeholder ("[Your city, e.g., Bengaluru]") are not the site saying them.
+            const site = withoutPlaceholders((await siteSources(root)).map(([, text]) => text).join('\n')).toLowerCase();
             const missing = grader.contains.filter((words) => !site.includes(words.toLowerCase()));
             return { passed: !missing.length, detail: missing.length ? `the site never says ${missing.join(', ')}` : undefined };
         }
@@ -225,6 +226,15 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
         }
         case 'api':
             return apiCheck(root, grader.start);
+        case 'asks': {
+            const turns = answered[grader.prompt];
+            if (!turns) {
+                return { passed: false, detail: 'the prompt never ran' };
+            }
+            const tokens = turns.reduce((n, t) => n + t.tokens, 0);
+            const ok = tokens === 0 && turns.every((t) => t.requests === 0) && /\?\s*$/.test(turns[0]!.said ?? '');
+            return { passed: ok, detail: ok ? undefined : `${tokens} tokens, and it said: ${(turns[0]!.said ?? '').slice(0, 120)}` };
+        }
         case 'fyx': {
             const turns = answered[grader.prompt];
             if (!turns) {

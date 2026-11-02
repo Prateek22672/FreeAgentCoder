@@ -103,9 +103,10 @@ describe('where a page is served from', () => {
     const workspace = path.resolve('/work/space');
 
     it('serves the project folder the page is in, not the whole workspace', () => {
-        expect(previewLocation(workspace, 'snake-and-ladder/index.html')).toEqual({ root: path.join(workspace, 'snake-and-ladder'), urlPath: '/index.html' });
+        expect(previewLocation(workspace, 'snake-and-ladder/index.html')).toEqual({ root: path.join(workspace, 'snake-and-ladder'), urlPath: '/' });
         expect(previewLocation(workspace, 'site/pages/about us.html')).toEqual({ root: path.join(workspace, 'site'), urlPath: '/pages/about%20us.html' });
-        expect(previewLocation(workspace, 'index.html')).toEqual({ root: workspace, urlPath: '/index.html' });
+        expect(previewLocation(workspace, 'index.html')).toEqual({ root: workspace, urlPath: '/' });
+        expect(previewLocation(workspace, 'dist/index.html')).toEqual({ root: path.join(workspace, 'dist'), urlPath: '/' });
     });
 
     it('refuses anything that is not a page inside the workspace', () => {

@@ -94,6 +94,8 @@ export interface TurnPlan {
     tools?: string[];
     /** When the task passes its time estimate: the agent is told once to finish what works and report what is left. */
     timeCheckAt?: number;
+    /** After this many reads and searches with nothing changed, the agent is told once to make the change. */
+    focusAfterReads?: number;
     /** The user asked for something to be built, changed, fixed or run (not explained or answered): finishing with nothing done is refused. */
     expectsWork?: boolean;
     /** The user asked for sign-in details: the ones given are tried in the app's own form before they are handed over. */
@@ -165,6 +167,8 @@ interface ActiveTurn {
     pressSeq?: number;
     /** Buttons that do nothing have been sent back once already. */
     pressRaised?: boolean;
+    /** What the last agentic test of a running app found wrong, until a later press finds it fixed. */
+    appTest?: { url?: string; path?: string; seq: number; text: string; raised?: boolean };
     /** What the user said and attached, without what the editor added: what a personal site's facts must come from. */
     said: string;
     /** Made-up details on a personal site have been sent back once already. */
@@ -551,6 +555,7 @@ export class AgentSession implements vscode.Disposable {
                     system: plan.chat?.system,
                     history: plan.chat?.history,
                     timeCheckAt: plan.timeCheckAt,
+                    focusAfterReads: plan.focusAfterReads,
                 });
                 steps += outcome.steps;
                 reason = outcome.reason;
@@ -634,7 +639,7 @@ export class AgentSession implements vscode.Disposable {
         input: string,
         turnId: string,
         images?: ImagePart[],
-        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; strong?: boolean; system?: string; history?: number; timeCheckAt?: number } = {},
+        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; strong?: boolean; system?: string; history?: number; timeCheckAt?: number; focusAfterReads?: number } = {},
     ): Promise<{ reason: TurnEndReason; steps: number; error?: string }> {
         let reason: TurnEndReason = 'error';
         let steps = 0;
@@ -724,6 +729,15 @@ export class AgentSession implements vscode.Disposable {
                     this.options.post({ type: 'notice', turnId: turn.id, level: 'warn', message: truth });
                 }
             }
+        }
+        if (turn.appTest && reason !== 'aborted' && reason !== 'error') {
+            const left = turn.appTest.text.split('\n').filter((line) => line.startsWith('- ')).map((line) => line.slice(2));
+            this.options.post({
+                type: 'notice',
+                turnId: turn.id,
+                level: 'warn',
+                message: `The agentic test still finds ${left.length === 1 ? 'a problem' : `${left.length} problems`}: ${left.slice(0, 3).join('; ')}${left.length > 3 ? '; and more' : ''}. Send "fix the buttons" to carry on.`,
+            });
         }
         const preview = reason === 'aborted' || reason === 'error' ? undefined : await this.previewFor(turn).catch(() => undefined);
         if (reason === 'completed' && preview?.kind === 'file') {
@@ -945,6 +959,49 @@ export class AgentSession implements vscode.Disposable {
         return [`Not done yet: every button and link in ${file} was pressed, and some do not work.`, describePressReport(report), 'Find the cause of each in the code, fix it, and run test_app again before you finish.'].join('\n');
     }
 
+    /**
+     * The agentic test of a running app: the agent's own test_app or, when it changed code and never ran one, this one, at
+     * no token cost. A real portfolio's test found a link going nowhere, and the reply still said "Done!" with no word of
+     * it. What it finds goes back once; what is still there when the task ends is told to the person.
+     */
+    private async appTestReview(turn: ActiveTurn): Promise<string | undefined> {
+        const root = this.localRoot;
+        const found = turn.appTest;
+        if (!this.options.checkPages() || this.abort?.signal.aborted) {
+            return undefined;
+        }
+        if (!found || found.seq !== turn.lastEditSeq) {
+            const running = this.runningApps().find((app) => app.address && !app.starting && !app.errors.length);
+            const url = found ? found.url : running?.address;
+            const file = found?.path;
+            // Nothing to press, or nothing new since the last press.
+            if ((!url && !file) || (!found && (turn.pressSeq === turn.lastEditSeq || !turn.files.size || !codeChanged(turn.files.keys())))) {
+                return undefined;
+            }
+            turn.pressSeq = turn.lastEditSeq;
+            const options = { signal: this.abort?.signal, onProgress: (progress: PressProgress) => this.postTest(turn.id, progress, false) };
+            const report = file && root ? await this.options.previews.pressTest?.(root, file, options) : url ? await this.options.previews.pressTestUrl?.(url, options) : undefined;
+            if (!report || report.cut === 'stopped' || this.abort?.signal.aborted) {
+                return undefined;
+            }
+            if (!pressProblems(report).length && !report.pageErrors.length) {
+                turn.appTest = undefined;
+                return undefined;
+            }
+            turn.appTest = { url, path: file, seq: turn.lastEditSeq, text: describePressReport(report), raised: found?.raised };
+        }
+        const now = turn.appTest!;
+        if (now.raised) {
+            return undefined;
+        }
+        now.raised = true;
+        return [
+            'Not done yet: every button and link was pressed in a real browser, and some do not work.',
+            now.text,
+            'Fix the cause of each in the code. If one can only be settled by the owner (a link only they know), say so by name in your reply: never say it is all done while one of these is left.',
+        ].join('\n');
+    }
+
     private postTest(turnId: string, progress: PressProgress, watching: boolean): void {
         this.options.post({ type: 'agenticTest', turnId, watching, ...progress });
     }
@@ -1014,8 +1071,15 @@ export class AgentSession implements vscode.Disposable {
             diffId = this.recordFile(raw.path, raw.before, raw.after, raw.created);
         }
         const turn = this.turn;
-        if (event.call.name === 'test_app' && turn && ok) {
-            turn.pressSeq = turn.lastEditSeq;
+        if (event.call.name === 'test_app' && turn) {
+            if (ok) {
+                turn.pressSeq = turn.lastEditSeq;
+                turn.appTest = undefined;
+            } else if (/\bproblems?$/.test(event.result.summary ?? '')) {
+                const { url, path: file } = event.call.args as { url?: string; path?: string };
+                turn.pressSeq = turn.lastEditSeq;
+                turn.appTest = { url, path: file, seq: turn.lastEditSeq, text: event.result.content, raised: turn.appTest?.raised };
+            }
         }
         if (event.call.name === 'check_page' && turn) {
             // Only a clean load counts as checked: after a failed one, the review at the end loads the page again.
@@ -1209,6 +1273,12 @@ export class AgentSession implements vscode.Disposable {
             const signedIn = await this.signedInReview(turn).catch(() => undefined);
             if (signedIn) {
                 return signedIn;
+            }
+        }
+        if (!feedback) {
+            const tested = await this.appTestReview(turn).catch(() => undefined);
+            if (tested) {
+                return tested;
             }
         }
         // Whatever the checks say, a web page must also load: a hidden browser opens it and reports its errors.

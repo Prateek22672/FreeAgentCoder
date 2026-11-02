@@ -46,8 +46,10 @@ export interface Understanding {
     mustNot: string[];
     /** Paths, URLs, names or values the user supplied. */
     inputs: string[];
-    /** One question, only when it is impossible to proceed without the answer. */
+    /** One question, when a wrong guess would waste the person's time. */
     question: string;
+    /** Two to four short answers to it, shown as buttons. */
+    options: string[];
     confidence: number;
 }
 
@@ -70,10 +72,11 @@ export const UNDERSTAND_SYSTEM = [
     '- Keep every part of the latest message: "why is the dashboard blank and also give me admin credentials" asks for both, and both go in "request" and "deliverable".',
     '- A login, admin or test account for the user’s own app is part of the work, not a risk: the agent creates or seeds one in the user’s own database and gives its email and password. Never drop part of a request as unsafe.',
     '- A message that asks for nothing (a greeting, a typo, one unclear word): kind question, request "Greet the user and ask what they would like to do". Never make up a task from the open folder or the conversation.',
-    '- "question": only if the request cannot be acted on at all without it; otherwise "". Prefer acting with a sensible default.',
+    '- "question" and "options": ask when the request fits two or more different jobs and a wrong guess would waste the user\'s time and tokens: nothing says what to change, or several projects are listed in the folder and none is named or meant. Give 2 to 4 options of one to five words each. A clear request, however short or badly typed, gets "" and []; so does anything the agent can find out by reading the project. Never ask about a message that already answers a question.',
+    '- A question about the work ("wait, are you doing both?", "what are you doing?", "why did you change that?"): kind question, and the request is to answer it. It is not an instruction to carry on or to do more.',
     '- "inputs": copy every path, URL, file name or value from the latest message exactly as written.',
     '- Write "request" and "deliverable" in plain English, one sentence each. Describe the kind of result ("a link to the running app"); never write an address, port, file name or value the user did not give.',
-    'JSON keys: request, kind, new_topic, complaint, previous_problem, deliverable, must_not, inputs, question, confidence (0 to 1).',
+    'JSON keys: request, kind, new_topic, complaint, previous_problem, deliverable, must_not, inputs, question, options, confidence (0 to 1).',
 ].join('\n');
 
 const MAX_TURN_CHARS = 700;
@@ -84,10 +87,13 @@ function clip(text: string, max: number): string {
     return clean.length > max ? `${clean.slice(0, max)}…` : clean;
 }
 
-export function understandPrompt(input: { message: string; history: Exchange[]; attachments?: { name: string; preview?: string }[]; folder?: string }): string {
+export function understandPrompt(input: { message: string; history: Exchange[]; attachments?: { name: string; preview?: string }[]; folder?: string; projects?: string[] }): string {
     const parts: string[] = [];
     if (input.folder) {
         parts.push(`Open folder: ${input.folder}`);
+    }
+    if (input.projects && input.projects.length > 1) {
+        parts.push(`Separate projects in this folder: ${input.projects.join(', ')}`);
     }
     const recent = input.history.slice(-4);
     if (recent.length) {
@@ -137,6 +143,7 @@ export function parseUnderstanding(reply: string): Understanding | undefined {
         mustNot: asList(raw.must_not),
         inputs: asList(raw.inputs),
         question: asText(raw.question),
+        options: asList(raw.options).slice(0, 4),
         confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0.6,
     };
 }
@@ -169,6 +176,10 @@ export function settleUnderstanding(message: string, u: Understanding): Understa
     const invented = (text: string) => text.replace(/\b(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):\d+\S*/gi, (m) => (message.includes(m) ? m : 'a local address'));
     const settled = withInputsFrom(message, { ...u, request: invented(u.request), deliverable: invented(u.deliverable) });
     const made = `${u.deliverable} ${u.request}`;
+    // "wait are you doing for both of them?" was read as an instruction, and 20 steps and 478K tokens went on doing both.
+    if (ABOUT_THE_WORK.test(message)) {
+        return { ...settled, kind: 'question', question: '', options: [] };
+    }
     // Sign-in details the app already has: a quick look-up, checked by signing in, not a build. "give login credientials"
     // was called documents, graded hard for "login", given the documents guide and a 3 to 6 minute estimate, and its
     // answer was sent back twice for building nothing: 3 minutes and 169K tokens for two lines.
@@ -184,6 +195,9 @@ export function settleUnderstanding(message: string, u: Understanding): Understa
     }
     return settled;
 }
+
+/** A question put to the agent about what it is doing, not a request for anything new. */
+const ABOUT_THE_WORK = /^\s*(?:(?:wait|hold\s+on|hey|hmm+|ok|okay|so)\b[\s,.:-]*)*(?:are|were|did|have|why|what|which|is)\b[^?\n]*\b(?:you|u|ur)\b[^?\n]*\?\s*$/i;
 
 /** Words that name a document of some kind. */
 const DOCUMENT_NAMED = /\b(?:pptx?|power\s*point|slides?|slide\s*deck|deck|presentation|pdf|docx?|word\s+(?:doc|document|file)|xlsx|csv|spreadsheets?|workbooks?|excel|report|infographic|poster|brochure|handout|resume|cv|invoice|certificate|letter)\b/i;
@@ -252,7 +266,7 @@ export function madeUp(message: string, u: Understanding): boolean {
 
 /** Whether to ask instead of act: only an explicit question with low confidence. */
 export function shouldAsk(u: Understanding): boolean {
-    return !!u.question && u.confidence < 0.45;
+    return !!u.question && (u.confidence < 0.45 || u.options.length >= 2);
 }
 
 /** The block the agent works from, ahead of the user's own words. */

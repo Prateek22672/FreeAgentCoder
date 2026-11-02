@@ -60,8 +60,12 @@ export function compareVersions(a: string, b: string): number {
  * same scenarios (a run of only the zip scenario says nothing about a portfolio).
  */
 export function pickBaseline(version: string, earlier: ReleaseReport[], scenarios: string[]): ReleaseReport | undefined {
-    const comparable = earlier.filter((r) => r.scenarios.some((s) => scenarios.includes(s.id) && !s.error && !s.timedOut));
-    const newestFirst = comparable.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    const covered = (r: ReleaseReport) => r.scenarios.filter((s) => scenarios.includes(s.id) && !s.error && !s.timedOut).length;
+    const comparable = earlier.filter((r) => covered(r) > 0);
+    // The run that covers the most of this one: a last release checked on one scenario of five made "nothing got worse"
+    // true of one scenario, while a run of the same five, three days old, showed two that did.
+    const most = Math.max(0, ...comparable.map(covered));
+    const newestFirst = comparable.filter((r) => covered(r) === most).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     return newestFirst.find((r) => compareVersions(r.version, version) < 0) ?? newestFirst[0];
 }
 

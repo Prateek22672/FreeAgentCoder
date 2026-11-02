@@ -95,6 +95,11 @@
         "category": "FreeAgentCoder"
       },
       {
+        "command": "freeagentcoder.exportChat",
+        "title": "Export This Chat to a File",
+        "category": "FreeAgentCoder"
+      },
+      {
         "command": "freeagentcoder.manageKeys",
         "title": "Manage API Keys",
         "category": "FreeAgentCoder"

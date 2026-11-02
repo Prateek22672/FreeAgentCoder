@@ -20,6 +20,7 @@ import { pagesBlock, WEB_SYSTEM, webRequest } from './agent/webRequest';
 import { readInBrowser } from './preview/checkPage';
 import { serverViews } from './servers/view';
 import { siteImageSearch } from './attachments/stockImages';
+import { answerTo, firstQuestion, projectsIn, type Answer, type Choice, type Clarifying } from './agent/clarify';
 import { asksForTheLink, asksWhatIsRunning, planFyx, wantsChatExport, type FyxContext, type FyxPlan } from './fyx/plan';
 import { chatText, chatTurns } from './history/chatText';
 import { estimate, estimateKind, estimateNote, rememberTask, type PastTask } from './agent/estimate';
@@ -103,6 +104,7 @@ const TRANSCRIPT_TYPES = new Set<ToWebview['type']>([
     'approvalResolved',
     'todos',
     'agenticTest',
+    'choices',
     'notice',
     'error',
     'turnEnd',
@@ -222,6 +224,10 @@ export class Controller implements vscode.Disposable {
     private historyMode: HistoryMode;
     private features: Features;
     private chatId = newChatId();
+    /** The question this chat just asked before starting: the next message answers it. */
+    private pendingAsk?: Clarifying & { prompt: string };
+    /** The file this chat was last exported to: exporting again brings it up to date. */
+    private exportedChat?: { chat: string; file: string };
     private chatCreatedAt = Date.now();
     private turnRequests = 0;
     /** Set while a test-lab task runs. */
@@ -447,6 +453,8 @@ export class Controller implements vscode.Disposable {
                 return this.send(String(message.text ?? ''), sanitizeAttachments(message.attachments), message.correction === true);
             case 'continue':
                 return this.send(CONTINUE_PROMPT, [], false);
+            case 'exportChat':
+                return this.exportWholeChat();
             case 'testProject':
                 return this.send(TEST_PROMPT, [], false, { test: true });
             case 'findFiles':
@@ -772,13 +780,16 @@ export class Controller implements vscode.Disposable {
 
         // A greeting or thanks is answered here at once (a model took 18 to 25 seconds to say hello back); a yes or no to
         // what the agent just asked becomes the request it stands for.
+        let answered: Answer | undefined;
         if (!test && !explicitCorrection && !attachments.length) {
-            const quick = quickReply(typed, this.quickContext(cwd));
+            answered = this.pendingAsk && answerTo(typed, this.pendingAsk);
+            this.pendingAsk = undefined;
+            const quick = answered ? undefined : quickReply(typed, this.quickContext(cwd));
             if (quick && 'reply' in quick) {
                 await this.replyAtOnce(typed, quick.reply);
                 return;
             }
-            prompt = quick?.request ?? typed;
+            prompt = answered?.prompt ?? quick?.request ?? typed;
         }
         // The user asking for something takes over from a Continue the task meant to send itself (the chat drops its
         // card); a greeting does not.
@@ -822,8 +833,27 @@ export class Controller implements vscode.Disposable {
             return;
         }
 
+        // Which project, and what "improve" means: asked here, free and at once, before anything is spent on a guess.
+        const startingOut = !test && !explicitCorrection && !attachments.length && !this.resuming && typed !== CONTINUE_PROMPT && !this.session.hasHistory;
+        const folderProjects = await projectsIn(cwd).catch(() => [] as string[]);
+        if (startingOut && (!answered || answered.choice)) {
+            const question = firstQuestion(prompt, folderProjects);
+            if (question) {
+                this.pendingAsk = { ...question, prompt };
+                await this.replyAtOnce(typed, question.question, question.choices);
+                return;
+            }
+        }
+
         // Understand the request before deciding anything: misreading it is worse than a useless task.
-        const understood = test ? undefined : await this.understand(prompt, attachments, keys, cwd);
+        const understood = test ? undefined : await this.understand(prompt, attachments, keys, cwd, folderProjects);
+        if (understood && !answered && !this.resuming && shouldAsk(understood) && understood.options.length >= 2) {
+            const clean = prompt.trim().replace(/[.!?]+$/, '');
+            const choices = understood.options.map((label) => ({ label, prompt: `${clean} (${label})` }));
+            this.pendingAsk = { question: understood.question, choices, prompt };
+            await this.replyAtOnce(typed, understood.question, choices);
+            return;
+        }
         // A short first message read as something it never mentions ("ji" became "Open the folder" and ran `code .`): ask.
         if (understood && !this.session.hasHistory && madeUp(prompt, understood)) {
             await this.replyAtOnce(typed, unclearReply(typed, path.basename(cwd)));
@@ -1213,6 +1243,8 @@ export class Controller implements vscode.Disposable {
             knownFiles: [...mentioned.included, ...(overview?.included ?? []), ...(mainFiles?.included ?? [])],
             // Past the estimate's upper end (over every Continue so far), the agent is told once to wrap up.
             timeCheckAt: this.taskClock?.budgetMs ? Date.now() + Math.max(60_000, this.taskClock.budgetMs - this.taskClock.ms) : undefined,
+            // Work that should change something is told once to stop exploring. Explaining, answering and running are reading.
+            focusAfterReads: !general && !test && understood && !['explain', 'question', 'product', 'run', 'chore'].includes(understood.kind) ? FOCUS_AFTER_READS : undefined,
             // A web question needs only the web: the site's other pages, a fetch away.
             tools: webPages.length ? ['fetch_url'] : this.withMcp(toolsFor({
                 tier,
@@ -1251,7 +1283,7 @@ export class Controller implements vscode.Disposable {
      * message and the last few exchanges. Skipped for small talk and for a first message that is a plain
      * question; on any failure the old keyword rules decide, so it can only help.
      */
-    private async understand(prompt: string, attachments: AttachmentInput[], keys: RoutableKey[], cwd: string): Promise<Understanding | undefined> {
+    private async understand(prompt: string, attachments: AttachmentInput[], keys: RoutableKey[], cwd: string, projects: string[]): Promise<Understanding | undefined> {
         if (isSmallTalk(prompt) || isFollowUp(prompt) || (!this.session.hasHistory && !attachments.length && isGeneralQuestion(prompt))) {
             return undefined;
         }
@@ -1267,7 +1299,7 @@ export class Controller implements vscode.Disposable {
             const reply = await complete(
                 new ModelRouter(entries),
                 UNDERSTAND_SYSTEM,
-                understandPrompt({ message: prompt, history: exchangesFrom(this.transcript as never), attachments: pasted, folder: cwd }),
+                understandPrompt({ message: prompt, history: exchangesFrom(this.transcript as never), attachments: pasted, folder: cwd, projects }),
                 AbortSignal.timeout(10_000),
             );
             const parsed = parseUnderstanding(reply.text);
@@ -1300,11 +1332,14 @@ export class Controller implements vscode.Disposable {
      * A short message answered here at once: no model, no tokens, and not part of what the agent remembers, the
      * chat's title or its saving on its own (a chat of only "hi" is not kept).
      */
-    private async replyAtOnce(prompt: string, reply: string): Promise<void> {
+    private async replyAtOnce(prompt: string, reply: string, choices?: Choice[]): Promise<void> {
         const turnId = `turn-${Date.now().toString(36)}-quick${++this.quickTurns}`;
         const at = Date.now();
         this.post({ type: 'turnStart', turnId, prompt, tier: 'fast', tierReason: 'Answered at once on this computer, with no AI model', pinned: false, playbooks: [], at, quiet: true });
         this.post({ type: 'assistant', turnId, content: reply });
+        if (choices?.length) {
+            this.post({ type: 'choices', turnId, choices });
+        }
         this.post({ type: 'turnEnd', turnId, reason: 'completed', steps: 0, durationMs: Date.now() - at, tokens: 0, files: [], canUndo: false, quiet: true });
         await this.saveChat();
     }
@@ -1787,15 +1822,54 @@ export class Controller implements vscode.Disposable {
         }
     }
 
-    /** This chat as text, written to the first free chat-history name in `dir`: the file name. */
-    private async exportChat(dir: string, format: 'txt' | 'md'): Promise<string> {
+    /** The first chat-history name free in `dir`. */
+    private async freeChatFile(dir: string, format: 'txt' | 'md'): Promise<string> {
         const names = new Set(await readdir(dir).catch(() => [] as string[]));
         let file = `chat-history.${format}`;
         for (let n = 2; names.has(file); n++) {
             file = `chat-history-${n}.${format}`;
         }
+        return file;
+    }
+
+    /** This chat as text, written to the first free chat-history name in `dir`: the file name. */
+    private async exportChat(dir: string, format: 'txt' | 'md'): Promise<string> {
+        const file = await this.freeChatFile(dir, format);
         await writeFile(path.join(dir, file), redact(chatText(this.transcript, this.chatTitle())), 'utf8');
         return file;
+    }
+
+    /**
+     * The whole chat, top to bottom, saved in the project so it goes along when the project is zipped: every request,
+     * reply and step, the models that ran, command output, checks, plan, tokens and time. For sharing a run with a tester
+     * or anyone else, without selecting and copying. Exporting again brings the same file up to date.
+     */
+    private async exportWholeChat(): Promise<void> {
+        if (!chatTurns(this.transcript)) {
+            this.toast('Nothing to export yet: this chat has no messages.', 'info');
+            return;
+        }
+        const dir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        const version = String((this.context.extension.packageJSON as { version?: string }).version ?? 'unknown');
+        const about = `FreeAgentCoder ${version} · VS Code ${vscode.version} · ${process.platform}${dir ? ` · ${path.basename(dir)}` : ''}`;
+        const text = redact(chatText(this.transcript, this.chatTitle(), { about }));
+        let target: string;
+        if (dir) {
+            const file = this.exportedChat?.chat === this.chatId ? this.exportedChat.file : await this.freeChatFile(dir, 'md');
+            this.exportedChat = { chat: this.chatId, file };
+            target = path.join(dir, file);
+        } else {
+            const picked = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file('chat-history.md'), filters: { Markdown: ['md'] } });
+            if (!picked) {
+                return;
+            }
+            target = picked.fsPath;
+        }
+        await writeFile(target, text, 'utf8');
+        const open = await vscode.window.showInformationMessage(`Saved the whole chat as ${path.basename(target)}${dir ? ' in this project. It goes along when you zip the project.' : '.'}`, 'Open');
+        if (open) {
+            await vscode.window.showTextDocument(vscode.Uri.file(target));
+        }
     }
 
     private chatTitle(): string {
@@ -3223,6 +3297,9 @@ function sharedLessonsFor(text: string, lessons: { text: string; stack: string }
 function askSystem(question: string): string {
     return `You are FreeAgentCoder, a friendly AI coding agent in VS Code. Before starting this task you need one answer from the user. Ask exactly this, in one or two warm sentences in their language, and say what you will do once they answer: "${question.replace(/"/g, "'")}". Do not start the task.`;
 }
+
+/** How many reads and searches, with nothing changed, before the agent is told to get on with the change. A real "improve" read 24 files and 2 searches, 214K tokens, and changed nothing. */
+const FOCUS_AFTER_READS = 12;
 
 /** Tools that only read or check: a task that used just these and one command can be a Fyx chore. */
 const LOOK_ONLY_TOOLS = new Set([

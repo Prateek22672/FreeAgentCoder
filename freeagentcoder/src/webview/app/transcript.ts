@@ -334,6 +334,10 @@ export class Transcript {
                 this.turn(message.turnId).agenticTest(message);
                 this.scroll();
                 break;
+            case 'choices':
+                this.turn(message.turnId).choices(message.choices);
+                this.scroll();
+                break;
             case 'notice':
                 this.turn(message.turnId).notice(message.message, message.level);
                 break;
@@ -820,6 +824,30 @@ class TurnView {
     }
 
     /** The app this task started is ready now: its link answered, so it gets its buttons. */
+    /** Answers to the question just asked: one press sends it, and the row stays to show what was picked. */
+    choices(choices: Msg<'choices'>['choices']): void {
+        this.closeThinking();
+        this.closeGroup();
+        const row = h('div', { class: 'choices' });
+        const buttons = choices.map((choice) => {
+            const pick = button(
+                choice.label,
+                'secondary small',
+                () => {
+                    pick.classList.add('picked');
+                    row.classList.add('chosen');
+                    buttons.forEach((b) => (b.disabled = true));
+                    send({ type: 'send', text: choice.prompt });
+                },
+                undefined,
+                choice.detail,
+            );
+            return pick;
+        });
+        row.append(...buttons);
+        this.append(row);
+    }
+
     agenticTest(message: Msg<'agenticTest'>): void {
         this.closeThinking();
         if (!this.testCard || this.testCard.finished) {

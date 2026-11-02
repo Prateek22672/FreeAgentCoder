@@ -1,3 +1,4 @@
+import { kitRewrite } from './kit-misuse';
 import { displayPath } from '../workspace/types';
 import { countLines, plural } from '../util/text';
 import { checkFreshness, markWritten } from './common';
@@ -61,7 +62,7 @@ export const writeFileTool: Tool<Args> = {
     if (escaped >= 3) {
       return toolError(`Not written: ${shown} came as one line of ${content.length} characters with ${escaped} "\\n" in it, so its line breaks were escaped twice and the file would be a single line. Send the content again with real line breaks.`);
     }
-    const broken = (st ? bracketsBroken(abs, before, content, shown) : undefined) ?? ctx.guardWrite?.(abs, content);
+    const broken = (st ? (kitRewrite(shown, before) ?? bracketsBroken(abs, before, content, shown)) : undefined) ?? ctx.guardWrite?.(abs, content);
     if (broken) return toolError(broken);
     const display = { type: 'diff' as const, path: shown, before, after: content, created: !st };
     return {

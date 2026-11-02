@@ -16,12 +16,14 @@ export interface LabTurn {
     models: string[];
     filesChanged: string[];
     usedFyx: boolean;
+    /** The turn's last reply. */
+    said?: string;
 }
 
 export class LabRecorder {
     readonly turns: LabTurn[] = [];
     private readonly lines: string[] = [];
-    private current?: { prompt: string; models: Set<string>; text: string };
+    private current?: { prompt: string; models: Set<string>; text: string; said?: string };
     private ended = false;
 
     get transcript(): string {
@@ -59,6 +61,7 @@ export class LabRecorder {
                 turn.text = '';
                 break;
             case 'assistant':
+                turn.said = message.content || turn.said;
                 this.flushText(message.content);
                 break;
             case 'toolEnd':
@@ -87,6 +90,7 @@ export class LabRecorder {
                     models: [...turn.models],
                     filesChanged: message.files.map((f) => f.path),
                     usedFyx: live.fyx,
+                    said: turn.said,
                 });
                 this.lines.push(
                     '',
