@@ -2584,7 +2584,8 @@ async function realTap() {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     clearInterval(floatTimer);
     closeFloatMenu();
-    saveSettings({ floatPos: { edge: 'right', y: 0.4 } });
+    // Clear of a Fyx the person may have running, whose button sits at 0.4 unless they moved it.
+    saveSettings({ floatPos: { edge: 'right', y: 0.72 } });
     const home = floatHome();
     floater.setBounds(home);
     floater.showInactive();
