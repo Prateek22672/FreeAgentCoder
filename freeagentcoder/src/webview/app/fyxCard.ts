@@ -72,7 +72,7 @@ export function openFyx(): void {
               'div',
               { class: `fyx-status ${s.running ? 'on' : ''}` },
               h('span', { class: 'fyx-dot', attrs: { 'aria-hidden': 'true' } }),
-              h('span', { text: s.running ? 'Fyx is on your desktop and running.' : 'Fyx is on this computer, but not running now. Start it from the Start menu.' }),
+              h('span', { text: s.running ? 'Fyx is on your desktop and running.' : 'Fyx is on this computer, but not running now. Start it from its desktop shortcut.' }),
           )
         : null;
     const action = s.installed

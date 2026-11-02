@@ -43,7 +43,11 @@ const ocrCorePlugin = {
 const shared = {
 	bundle: true,
 	// When this build was made: shown beside the version in Settings, so a test install can be told from another.
-	define: { __FAC_BUILT__: JSON.stringify(new Date().toISOString()) },
+	define: {
+		__FAC_BUILT__: JSON.stringify(new Date().toISOString()),
+		// Only a test build sets this, to try "Get Fyx" with a local installer before Fyx has a store page.
+		__FYX_URL__: JSON.stringify(process.env.FYX_TEST_INSTALLER || ''),
+	},
 	minify: production,
 	sourcemap: !production,
 	sourcesContent: false,

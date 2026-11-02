@@ -1,7 +1,7 @@
 {
   "name": "fyx-desktop",
   "productName": "Fyx",
-  "version": "0.6.8",
+  "version": "0.6.9",
   "private": true,
   "description": "Fyx on the desktop: today's work and to-dos when the laptop opens, and a bar to tell FreeAgentCoder what to do, typed or spoken.",
   "main": "main.js",
@@ -9,13 +9,53 @@
   "scripts": {
     "start": "node scripts/run.js",
     "demo": "node scripts/run.js --demo",
-    "test": "node --test test/today.test.js test/brain.test.js test/greet.test.js test/say.test.js test/live.test.js"
+    "test": "node --test test/today.test.js test/brain.test.js test/greet.test.js test/say.test.js test/live.test.js",
+    "dist": "electron-builder --win --x64"
   },
   "devDependencies": {
-    "electron": "^45.2.1"
+    "electron": "^45.2.1",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "koffi": "^2.16.3",
     "kokoro-js": "^1.2.1"
+  },
+  "build": {
+    "appId": "com.codeloft.fyx",
+    "productName": "Fyx",
+    "asar": false,
+    "npmRebuild": false,
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "out",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**",
+      "ui/**",
+      "scripts/wake.ps1",
+      "scripts/foreground.ps1",
+      "package.json",
+      "!node_modules/onnxruntime-node/bin/napi-v*/darwin/**",
+      "!node_modules/onnxruntime-node/bin/napi-v*/linux/**",
+      "!node_modules/koffi/build/koffi/{darwin_*,freebsd_*,linux_*,musl_*,openbsd_*,win32_arm64,win32_ia32}/**"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "Fyx-Setup-${version}.${ext}",
+      "shortcutName": "Fyx"
+    }
   }
 }

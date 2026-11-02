@@ -99,6 +99,11 @@ export async function takeShot(id: string, dir = COMPANION_DIR): Promise<{ name:
     }
 }
 
+/** What is remembered when the person lets Fyx use their keys: tied to this Fyx's secret, so a new install asks again. */
+export function keysConsent(linkSecret: string): string {
+    return createHash('sha256').update(`fyx-consent:${linkSecret}`).digest('hex');
+}
+
 /** The secret the companion made on first run: only a link carrying it may send a request by itself. */
 export async function linkKey(dir = COMPANION_DIR): Promise<string | undefined> {
     const key = (await readFile(path.join(dir, 'link.key'), 'utf8').catch(() => '')).trim();

@@ -4,7 +4,7 @@ import { ASK_COMMAND, FIX_COMMAND, FixProvider, fixRequest, selectionReference }
 import { openFyxBar, FYX_BAR_COMMAND } from './fyx/bar';
 import { FYX_STORE_URL, GET_FYX_COMMAND, getFyx } from './fyx/offer';
 import { watchInbox } from './fyx/inbox';
-import { linkKey, PENDING_ASK, pendingFor, readAsk, readShareKeys, sameFolder, takeShot, writeSharedKeys, type PendingAsk } from './fyx/desktop';
+import { keysConsent, linkKey, PENDING_ASK, pendingFor, readAsk, readShareKeys, sameFolder, takeShot, writeSharedKeys, type PendingAsk } from './fyx/desktop';
 import { readHandoff } from './handoff/task';
 import { noteInstall } from './updates';
 import { ChatViewProvider } from './webview/chatView';
@@ -105,7 +105,7 @@ export function activate(context: vscode.ExtensionContext): void {
                     );
                     if (allow === 'Allow') {
                         await writeSharedKeys(keys, secret, Date.now());
-                        await context.globalState.update(FYX_KEYS, true);
+                        await context.globalState.update(FYX_KEYS, keysConsent(secret));
                         void vscode.window.showInformationMessage(`FreeAgentCoder: Fyx can use your keys now (${keys.length}).`);
                     }
                     return;
@@ -172,8 +172,8 @@ export function activate(context: vscode.ExtensionContext): void {
         .catch((error) => console.error('FreeAgentCoder: could not migrate saved keys', error))
         // This window was opened by Fyx for one of its requests: take it.
         .then(async () => {
-            const secret = context.globalState.get<boolean>(FYX_KEYS) ? await linkKey() : undefined;
-            if (secret) {
+            const secret = await linkKey();
+            if (secret && context.globalState.get(FYX_KEYS) === keysConsent(secret)) {
                 const keys = await controller.keysForFyx();
                 await writeSharedKeys(keys, secret, Date.now()).catch(() => undefined);
             }

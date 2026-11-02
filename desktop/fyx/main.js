@@ -534,7 +534,7 @@ function bestTodo(text) {
     return score >= 0.4 ? best : undefined;
 }
 
-const RECONNECT = 'VS Code is not connected yet: in VS Code press Ctrl+Shift+P, run "Developer: Reload Window" once, then try again.';
+const RECONNECT = 'Not connected to VS Code yet: open VS Code with FreeAgentCoder and they connect by themselves, then try again.';
 
 /** Does a checked plan, one action after another, and says how each went. */
 async function execute(plan, target = 'desktop') {
@@ -2004,7 +2004,15 @@ if (args.includes('--icon')) {
         }
         // Started at sign-in it counts as opening the laptop; started by hand it shows at once.
         // Started at sign-in it counts as opening the laptop (the widget greets, if it is up by then).
-        win.webContents.once('did-finish-load', () => setTimeout(() => void summon('today', args.includes('--login')), 1500));
+        win.webContents.once('did-finish-load', () => {
+            // The very first start, right after installing: the card itself, to say hello.
+            if (!settings().welcomed) {
+                saveSettings({ welcomed: true });
+                void show('today');
+                return;
+            }
+            setTimeout(() => void summon('today', args.includes('--login')), 1500);
+        });
         // For a quick check that it starts cleanly: --exit-after 8000.
         if (args.includes('--exit-after')) {
             setTimeout(() => app.quit(), Number(args[args.indexOf('--exit-after') + 1]) || 5000);

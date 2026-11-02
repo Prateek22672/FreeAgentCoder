@@ -316,6 +316,19 @@ export class Controller implements vscode.Disposable {
         this.fleet = new FleetSender(context, this.telemetry);
         this.liveFeed = new LiveFeed(vscode.window.state.focused, () => vscode.workspace.workspaceFolders?.[0]?.name);
         this.disposables.push(this.liveFeed, vscode.window.onDidChangeWindowState((state) => this.liveFeed.focus(state.focused)));
+        // Fyx installed, started or quit: the button and its card say so at once, and a new Fyx gets today's work
+        // without anyone reloading anything.
+        let fyxSeen = JSON.stringify(fyxState());
+        const followFyx = setInterval(() => {
+            const now = fyxState();
+            const seen = JSON.stringify(now);
+            if (seen !== fyxSeen) {
+                fyxSeen = seen;
+                this.sink?.post({ type: 'fyx', ...now });
+                void writeToday(this.habits.list(), Date.now()).catch(() => undefined);
+            }
+        }, 5_000);
+        this.disposables.push({ dispose: () => clearInterval(followFyx) });
         // Pictures for decks and documents: the site's stock-photo search first, then the free archives.
         useImageSearch(siteImageSearch(() => this.trialId()));
 

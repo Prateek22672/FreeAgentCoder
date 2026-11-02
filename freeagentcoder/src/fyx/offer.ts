@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -16,8 +17,13 @@ import { COMPANION_DIR } from './desktop';
  * now). Offered and taken are counted in the anonymous report.
  */
 
-/** The Microsoft Store page, once Fyx is listed (ms-windows-store://pdp/?ProductId=…). Empty: no offer anywhere. */
-export const FYX_STORE_URL = '';
+declare const __FYX_URL__: string | undefined;
+
+/**
+ * Where "Get Fyx" goes: the Microsoft Store page, once Fyx is listed (ms-windows-store://pdp/?ProductId=…). Empty: no
+ * offer anywhere. Until then only a test build has one, a local installer named when it is built (FYX_TEST_INSTALLER).
+ */
+export const FYX_STORE_URL = typeof __FYX_URL__ === 'string' ? __FYX_URL__ : '';
 export const GET_FYX_COMMAND = 'freeagentcoder.getFyx';
 
 export type OfferMoment = 'away' | 'browser' | 'screenshot' | 'tasks';
@@ -121,6 +127,11 @@ export async function getFyx(context: vscode.ExtensionContext): Promise<void> {
         return;
     }
     await context.globalState.update(CLICKED, true);
+    if (/^[a-z]:\\.*\.exe$/i.test(FYX_STORE_URL)) {
+        spawn(FYX_STORE_URL, [], { detached: true, stdio: 'ignore' }).unref();
+        void vscode.window.showInformationMessage('Installing Fyx. It starts by itself when it is ready.');
+        return;
+    }
     await vscode.env.openExternal(vscode.Uri.parse(FYX_STORE_URL));
 }
 

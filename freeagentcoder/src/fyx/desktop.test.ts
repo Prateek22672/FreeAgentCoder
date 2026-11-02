@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Habit } from '../welcome/suggest';
 import { barEntries } from './bar';
-import { linkKey, pendingFor, readAsk, readShareKeys, readSharedKeys, sameFolder, takeShot, todaySnapshot, writeSharedKeys, writeToday } from './desktop';
+import { keysConsent, linkKey, pendingFor, readAsk, readShareKeys, readSharedKeys, sameFolder, takeShot, todaySnapshot, writeSharedKeys, writeToday } from './desktop';
 
 const HOUR = 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 9, 31, 9);
@@ -113,5 +113,13 @@ describe('a screen grab from Fyx', () => {
         expect(await takeShot('ab12cd34ef', dir)).toEqual({ name: 'screen.png', kind: 'image', mimeType: 'image/png', size: 4, data: 'iVBORw==', thumb: 'data:image/jpeg;base64,AAAA' });
         expect(await takeShot('ab12cd34ef', dir)).toBeUndefined();
         expect(await takeShot('../secret', dir)).toBeUndefined();
+    });
+});
+
+describe('letting Fyx use the keys', () => {
+    it('is agreed with one Fyx: a new install has a new secret and is asked again', () => {
+        expect(keysConsent('a'.repeat(64))).toBe(keysConsent('a'.repeat(64)));
+        expect(keysConsent('a'.repeat(64))).not.toBe(keysConsent('b'.repeat(64)));
+        expect(keysConsent('a'.repeat(64))).not.toContain('aaaa');
     });
 });

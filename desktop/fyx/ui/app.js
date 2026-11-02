@@ -512,7 +512,7 @@ function toast() {
 
 function reconnectNote(d) {
     return d.linked === false
-        ? '<div class="toast warn rise">VS Code is not connected yet. In VS Code press <b>Ctrl+Shift+P</b> and run <b>Developer: Reload Window</b> once, so Fyx can send it work and show your projects.</div>'
+        ? '<div class="toast warn rise">Not connected to VS Code yet. Open VS Code with FreeAgentCoder and they connect by themselves, so Fyx can send it work and show your projects.</div>'
         : '';
 }
 
