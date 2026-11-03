@@ -161,20 +161,20 @@ test('"any new mail?" says how many came and the one that matters', () => {
     const exam = mail({ uid: 7, from: 'Exam Cell', subject: 'Your online assessment', text: 'Your assessment is today at 3 PM. Please join on time.' });
     const lunch = mail({ uid: 8, from: 'Maya Rao', subject: 'Lunch?', text: 'Shall we eat on Friday?' });
     const brief = mailBrief([lunch, exam], now);
-    assert.equal(brief.say, '2 new mails today. The main one: Exam today at 3 PM, from Exam Cell.');
+    assert.equal(brief.say, '1 important and 1 regular new today. First: Exam today at 3 PM, from Exam Cell.');
     assert.equal(brief.uid, 7);
     assert.equal(brief.point, 'Your assessment is today at 3 PM.');
 });
 
 test('with nothing pressing it says so, and the latest is still one press away', () => {
     const brief = mailBrief([mail({ uid: 8, from: 'Maya Rao', subject: 'Lunch?', text: 'Shall we eat on Friday?' })], now);
-    assert.equal(brief.say, 'One new mail today, nothing pressing. The latest is from Maya Rao: Lunch?');
+    assert.equal(brief.say, '1 regular new today, nothing that needs you. The latest is from Maya Rao: Lunch?');
     assert.equal(brief.uid, 8);
 });
 
 test('what is only noise when said aloud is left out', () => {
     const marked = mail({ uid: 5, from: 'The Office', subject: 'Fwd: IMP: fee receipts.', text: 'Collect yours from the office.' });
-    assert.equal(mailBrief([marked], now).say, 'One new mail today. The main one: fee receipts, from The Office.');
+    assert.equal(mailBrief([marked], now).say, '1 important new today. First: fee receipts, from The Office.');
 });
 
 test('nothing new, and something still waiting, are told apart', () => {

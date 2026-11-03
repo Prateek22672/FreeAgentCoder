@@ -484,9 +484,9 @@ function answerBlock() {
 /** The main point of a mail, worked out on this computer, with the whole mail one press away. */
 function mailPoint(m) {
     const point = m.point ? `<p class="mpoint">${esc(m.point)}</p>` : '';
-    const more = m.more ? `<p class="said mmore">And ${m.more} more that ${m.more === 1 ? 'matters' : 'matter'}.</p>` : '';
+    const rest = (m.items || []).slice(1, 3).map((x) => `<button class="mnextone" data-key="mnext-${x.uid}" data-act="mailmore" data-v="${x.uid}"><span class="blabel">${esc(x.label)}${x.when && x.when !== 'over' ? ` · ${esc(x.when)}` : ''}</span><b>${esc(x.what)}</b><small>${esc(x.from)}</small></button>`).join('');
     const read = m.uid ? bbtn('mailmore', m.hasLogin ? 'Read more · login inside' : 'Read more', 'on-tile', `data-v="${m.uid}"`) : '';
-    return `<div class="mailpoint">${point}${more}<span class="trow">${read}${bbtn('mailall', 'All mail', 'ghost')}</span></div>`;
+    return `<div class="mailpoint">${point}<span class="trow">${read}${bbtn('mailall', 'All mail', 'ghost')}</span>${rest ? `<div class="mnextlist">${rest}</div>` : ''}</div>`;
 }
 
 /** The ways to more voice and understanding: the keys the person already has, or a free one. */
@@ -574,10 +574,13 @@ function mailOnTop(d) {
  */
 function sideTiles(d) {
     const big = mailOnTop(d);
-    const mails = (d.mailTop || []).filter((m) => m !== big && m.uid !== big?.uid);
+    const mails = (d.mailTop || []).filter((m) => m !== big && m.uid !== big?.uid && m.urgent);
     const use = d.tileUse || {};
-    const usual = [['focus', use.focus || 0], ['today', (use.today || 0) + 0.5]].sort((a, b) => b[1] - a[1]).map(([name]) => (name === 'focus' ? focusTile(d) : todayTile(d)));
-    const tiles = [...(state.focus ? [focusTile(d)] : []), ...mails.map((m) => mailTile(m)), ...(state.focus ? [todayTile(d)] : usual)];
+    // A widget lives in one place: what is in the stack is not also beside it.
+    const inStack = new Set(stackCards(d));
+    const free = (name) => !inStack.has(name);
+    const usual = [['focus', use.focus || 0], ['today', (use.today || 0) + 0.5]].filter(([name]) => free(name)).sort((a, b) => b[1] - a[1]).map(([name]) => (name === 'focus' ? focusTile(d) : todayTile(d)));
+    const tiles = [...(state.focus && free('focus') ? [focusTile(d)] : []), ...mails.map((m) => mailTile(m)), ...(state.focus ? (free('today') ? [todayTile(d)] : []) : usual), ...(free('clock') ? [clockWidget(d)] : [])];
     return tiles.slice(0, 2).join('');
 }
 
@@ -759,6 +762,7 @@ function widgetMenu(d) {
         <div class="mhead">Your colour</div>${accentPicker(d.accent)}
         <div class="mrow"><span>Size</span>${seg('wsize', l.size, [['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
         <div class="mrow"><span>Floating button</span>${seg('floatset', d.float ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div>
+        <button class="mitem" data-act="wedit" role="menuitem">${ICONS.plus}Edit widgets</button>
         <button class="mitem" data-act="wlock" role="menuitem">${ICONS.lock}${l.locked ? 'Unlock its position' : 'Lock its position'}</button>
         <button class="mitem" data-act="wfree" role="menuitem">${ICONS.move}Find a free spot</button>
         <button class="mitem" data-act="openmail" role="menuitem" title="Reads Gmail if you connect it. What a mail says stays on this computer">${ICONS.chat}Mail and messages</button>
@@ -803,7 +807,11 @@ function widgetView(d) {
     // Small has room for one tile: what else is pressing gets a line above it.
     const other = d.mailTop?.find((m) => m.urgent && m.uid !== mailOnTop(d)?.uid);
     const strip = size === 's' && other ? `<button class="bstrip" data-act="mailtop" data-v="${other.uid}" title="${esc(other.subject)}"><b>${esc(other.headline || other.label)}</b><span>${esc(other.subject)}</span></button>` : '';
-    const tiles = size === 's' ? `${strip}<div class="bgrid one">${heroTile(d)}</div>` : `<div class="bgrid">${heroTile(d)}${sideTiles(d)}</div>${navPill(d)}`;
+    if (state.editing) {
+        return `${head}${editView(d)}`;
+    }
+    const sides = sideTiles(d);
+    const tiles = size === 's' ? `${strip}<div class="bgrid one">${stackHtml(d)}</div>` : `<div class="bgrid ${sides ? '' : 'one'}">${stackHtml(d)}${sides}</div>${navPill(d)}`;
     const later = next.length ? `<div class="bnext"><span class="blabel">Up next</span><div class="list wlist">${next.map(taskRow).join('')}</div></div>` : '';
     const breath = state.breathe ? `<div class="bbreath rise">${breatheStage()}</div>` : '';
     return `${head}${helloBlock(d)}${box}${tiles}${later}${breath}`;
@@ -979,6 +987,29 @@ function talkBlock(s) {
 }
 
 /** Said where people look at the app's size, and only what is true: asking goes to an AI; keeping and speaking do not. */
+/** Fyx's version, and getting a newer one: nothing to remove, nothing to download by hand. */
+function updateBlock(s) {
+    const u = state.update && state.update.version ? state.update : s.update || {};
+    const mb = u.size ? ` · ${u.size < 1048576 ? '1' : Math.round(u.size / 1048576)} MB` : '';
+    const ago = u.checkedAt ? `checked ${new Date(u.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
+    const stages = {
+        store: ['The Microsoft Store keeps it up to date', ''],
+        source: ['Running from its source, so updates come from there', ''],
+        idle: ['', `<button class="btn ghost small" data-act="updcheck">Check for updates</button>`],
+        checking: ['Looking…', `<button class="btn ghost small" disabled>Checking</button>`],
+        latest: [`You have the latest${ago ? `, ${ago}` : ''}`, `<button class="btn ghost small" data-act="updcheck">Check again</button>`],
+        available: [`${esc(u.to)} is here${mb}${u.notes ? `. ${esc(u.notes)}` : ''}`, `<button class="btn primary small" data-act="updgo">Update</button>`],
+        downloading: [`Getting ${esc(u.to)}${mb}…`, `<button class="btn ghost small" disabled>${u.percent || 0}%</button>`],
+        ready: [`${esc(u.to)} is ready. Your to-dos, mail and settings stay as they are`, `<button class="btn primary small" data-act="updrestart">Restart Fyx</button>`],
+        error: [esc(u.problem || 'That did not work.'), `<button class="btn ghost small" data-act="updcheck">Try again</button>`],
+    };
+    const [note, action] = stages[u.stage] || stages.idle;
+    const auto = !['store', 'source'].includes(u.stage);
+    return `<div class="field first"><span>Updates</span>
+        <div class="toggle"><span>Fyx ${esc(u.version || '')}${note ? `<small class="state">${note}</small>` : ''}</span>${action}</div>
+        ${auto ? `<label class="toggle"><span>Get small updates by itself<small class="state">They are ready the next time Fyx starts</small></span><input type="checkbox" id="t-updauto" ${s.updateAuto ? 'checked' : ''}></label>` : ''}</div>`;
+}
+
 const WHY_LARGER = '<small class="mfine">Why Fyx is larger than most apps: your to-dos and mail stay on this computer and its voice runs here too, where other assistants keep all this in their cloud. What you ask or say goes only to the AI you choose, to get an answer.</small>';
 
 function shortcutBlock(s) {
@@ -1083,11 +1114,20 @@ function mailConnectView() {
 
 function mailListView() {
     const m = state.mail;
-    const rows = (m.mails || []).map((x) => `<button class="mrowmail ${x.unread ? 'unread' : ''} ${x.sense?.urgent ? 'urgent' : ''}" data-act="mailopen" data-v="${x.uid}"><span class="mfrom"><i></i><b>${esc(x.from)}</b><time>${esc(mailWhen(x.at))}</time></span>${x.sense?.headline ? `<span class="mwhy">${esc(x.sense.headline)}${x.sense.hasLogin ? ' · login details inside' : ''}</span>` : ''}<span class="msubj">${esc(x.subject)}</span>${x.snippet ? `<small>${esc(x.snippet)}</small>` : ''}</button>`).join('');
+    const searching = !!m.words?.length;
+    const important = (m.mails || []).filter((x) => x.sense?.important);
+    const regular = (m.mails || []).filter((x) => !x.sense?.important);
+    // Where nothing matters, the tab with something in it is the one shown.
+    const tab = searching ? 'all' : m.tab || (important.length || !regular.length ? 'important' : 'regular');
+    const shown = tab === 'all' ? m.mails || [] : tab === 'important' ? important : regular;
+    const tabs = searching || !m.mails?.length ? '' : `<div class="mtabs" role="tablist">
+        <button class="mtab ${tab === 'important' ? 'on' : ''}" role="tab" data-act="mailtab" data-v="important">Important<i>${important.length}</i></button>
+        <button class="mtab ${tab === 'regular' ? 'on' : ''}" role="tab" data-act="mailtab" data-v="regular">Regular<i>${regular.length}</i></button></div>`;
+    const rows = shown.map((x) => `<button class="mrowmail ${x.unread ? 'unread' : ''} ${x.sense?.urgent ? 'urgent' : ''}" data-act="mailopen" data-v="${x.uid}"><span class="mfrom"><i></i><b>${esc(x.from)}</b><time>${esc(mailWhen(x.at))}</time></span>${x.sense?.headline ? `<span class="mwhy">${esc(x.sense.headline)}${x.sense.hasLogin ? ' · login details inside' : ''}</span>` : ''}<span class="msubj">${esc(x.subject)}</span>${x.snippet ? `<small>${esc(x.snippet)}</small>` : ''}</button>`).join('');
     return `<h1>${m.words?.length ? 'Found in your mail' : 'Your mail'}</h1><div class="msub">${m.words?.length ? `Looked for ${esc(m.words.join(', '))}` : esc(m.user || '')}</div>
         <div class="right left mwrite"><button class="btn primary small" data-act="maildraft" data-v="mail">New email</button><button class="btn ghost small" data-act="maildraft" data-v="whatsapp">WhatsApp</button><span class="spacer"></span><button class="mini" data-act="mailrefresh">Refresh</button></div>
-        ${mailNote()}
-        ${m.busy ? '<p class="said">Looking…</p>' : rows ? `<div class="mlist">${rows}</div>` : m.note ? '' : `<p class="said">${m.words?.length ? 'Nothing in your mail has those words.' : 'Your inbox is empty.'}</p>`}`;
+        ${mailNote()}${tabs}
+        ${m.busy && !m.mails ? '<p class="said">Looking…</p>' : rows ? `<div class="mlist">${rows}</div>` : m.note ? '' : `<p class="said">${searching ? 'Nothing in your mail has those words.' : m.mails?.length ? (tab === 'important' ? 'Nothing here needs you right now.' : 'Nothing else came in.') : 'Your inbox is empty.'}</p>`}`;
 }
 
 function mailReadView() {
@@ -1095,6 +1135,7 @@ function mailReadView() {
     const x = m.open;
     return `<button class="mini mback" data-act="mailback">${ICONS.arrow}Back</button>
         <h1 class="msubject">${esc(x.subject)}</h1><div class="msub">${esc(x.from)}${x.address && x.address !== x.from ? ` · ${esc(x.address)}` : ''} · ${esc(mailWhen(x.at))}</div>
+        ${mailFactsBlock(x.facts)}${mailNote()}
         ${mailDetails(x.details, m.showSecret)}
         <div class="mbody">${esc((x.details?.password && !m.showSecret ? x.text?.split(x.details.password).join('••••••••') : x.text) || 'This mail has no text to show. Open it in Gmail to see it.')}</div>
         ${x.cut ? '<small class="mfine">It’s long, so this is the first part. Gmail has the rest.</small>' : ''}
@@ -1165,6 +1206,19 @@ function keepDraft() {
     }
 }
 
+/** The brief at the top of a mail: where it landed and why that can be changed, in the mail's own words. */
+function mailFactsBlock(f) {
+    if (!f) {
+        return '';
+    }
+    const important = f.tier === 'important';
+    const chip = [important ? 'Important' : 'Regular', important && f.label && f.label !== 'Important' ? f.label : '', f.when].filter(Boolean).join(' · ');
+    const teach = f.taught
+        ? `<button class="mini" data-act="mailteach" data-v="0">Undo</button>`
+        : `<button class="mini" data-act="mailteach" data-v="${important ? -1 : 1}">${important ? 'Not important' : 'Mark as important'}</button>`;
+    return `<div class="mbrief ${important ? 'imp' : ''}"><div class="mbrieftop"><span class="mchip">${esc(chip)}</span>${teach}</div>${f.point ? `<p>${esc(f.point)}</p>` : ''}</div>`;
+}
+
 /** What the mail holds: the password hidden until asked for, nothing kept, and the address always shown before it opens. */
 function mailDetails(details, shown) {
     if (!details || (!details.id && !details.password && !details.links?.length)) {
@@ -1202,7 +1256,7 @@ function settingsView(s) {
             <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>`,
         look: () => lookBlock(s),
         voice: () => `${keysBlock(s)}${talkBlock(s)}${wakeRow(s)}`,
-        more: () => `${mailBlock(s)}${shortcutBlock(s)}${agentBlock(s)}${WHY_LARGER}
+        more: () => `${updateBlock(s)}${mailBlock(s)}${shortcutBlock(s)}${agentBlock(s)}${WHY_LARGER}
             <div class="right left smore"><button class="mini" data-act="setupagain">Run the setup again</button><button class="mini quit" data-act="quit" title="Stops Fyx: the widget, the shortcuts and “Hey Fyx”">Quit Fyx</button></div>`,
     };
     return `${header()}<h1>Settings <span class="ver">Fyx ${esc(s.version)}</span></h1>
@@ -1344,27 +1398,37 @@ async function render() {
     }
     const box = document.getElementById('ask');
     const typing = box ? { value: box.value, focused: document.activeElement === box } : null;
+    let html;
     if (state.mode === 'settings') {
         state.settings = await window.fyx.settings();
-        content.innerHTML = settingsView(state.settings);
+        html = settingsView(state.settings);
     } else if (state.mode === 'setup') {
-        content.innerHTML = setupView(d);
+        html = setupView(d);
     } else if (state.mode === 'wmenu') {
-        content.innerHTML = widgetMenu(d);
+        html = widgetMenu(d);
     } else if (state.mode === 'mail') {
-        content.innerHTML = mailView();
+        html = mailView();
     } else if (state.mode === 'waketest') {
-        content.innerHTML = wakeView();
+        html = wakeView();
     } else if (state.mode === 'show' && state.shot) {
-        content.innerHTML = showView(d);
+        html = showView(d);
     } else if (state.mode === 'agent' && !IS_WIDGET) {
-        content.innerHTML = agentView(d);
+        html = agentView(d);
     } else if (IS_WIDGET) {
         document.body.style.setProperty('--wop', String((d.widgetOpacity ?? 100) / 100));
-        content.innerHTML = widgetView(d);
+        stackRaise(d);
+        html = widgetView(d);
     } else {
-        content.innerHTML = state.mode === 'bar' ? barView(d) : todayView(d);
+        html = state.mode === 'bar' ? barView(d) : todayView(d);
     }
+    // The same screen changes in place. Another screen is carried over into it.
+    const screen = IS_WIDGET ? `widget:${state.editing ? 'edit' : state.layout?.size === 'mini' ? 'mini' : 'home'}` : `${state.mode}:${state.mode === 'mail' ? state.mail?.view : ''}`;
+    if (screen !== drawnScreen && drawnScreen) {
+        FyxOS.change(content, html);
+    } else {
+        FyxOS.draw(content, html);
+    }
+    drawnScreen = screen;
     // The page's security policy refuses inline style attributes, so sizes and delays are set here.
     content.querySelectorAll('[data-delay]').forEach((el) => (el.style.animationDelay = `${el.dataset.delay}ms`));
     content.querySelectorAll('[data-width]').forEach((el) => (el.style.width = `${el.dataset.width}%`));
@@ -1409,6 +1473,8 @@ async function refresh() {
     state.data = await window.fyx.today();
     await render();
 }
+
+let drawnScreen = '';
 
 /** Asks Fyx: the model (or the plain rules) decides, the actions run, and the answer shows what happened. */
 async function ask(text, spoken) {
@@ -1811,6 +1877,41 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'mailrefresh':
             return loadMail();
+        case 'stackto':
+            state.stackTop = el.dataset.v;
+            state.stackTouched = Date.now();
+            return render();
+        case 'wedit':
+            return window.fyx.editWidgets();
+        case 'wdone':
+            state.editing = false;
+            return render();
+        case 'wadd':
+            return saveWidgetChoice([...stackCards(state.data), el.dataset.v]);
+        case 'wremove':
+            return saveWidgetChoice(stackCards(state.data).filter((id) => id !== el.dataset.v));
+        case 'mailtab':
+            state.mail = { ...state.mail, tab: el.dataset.v };
+            return render();
+        case 'mailteach': {
+            const open = state.mail?.open;
+            if (!open) {
+                return undefined;
+            }
+            const value = Number(el.dataset.v);
+            await window.fyx.mail('teach', { address: open.address, value });
+            const tier = value > 0 ? 'important' : value < 0 ? 'regular' : open.facts?.tier;
+            state.mail = { ...state.mail, open: { ...open, facts: { ...open.facts, tier, taught: value } }, note: value ? { text: value > 0 ? `Mail from ${open.from} now counts as important.` : `Mail from ${open.from} now goes to Regular.` } : null, mails: null };
+            return render();
+        }
+        case 'updcheck':
+            state.update = await window.fyx.update('check');
+            return render();
+        case 'updgo':
+            state.update = await window.fyx.update('install');
+            return render();
+        case 'updrestart':
+            return window.fyx.update('restart');
         case 'mailmore':
             if (IS_WIDGET) {
                 return window.fyx.openMail(Number(el.dataset.v));
@@ -2295,6 +2396,10 @@ window.addEventListener('pointerup', () => {
 
 // Settings switches act at once.
 content.addEventListener('change', async (e) => {
+    if (e.target.id === 't-updauto') {
+        await window.fyx.update(e.target.checked ? 'auto-on' : 'auto-off');
+        return;
+    }
     if (['t-widget', 't-talk', 't-open', 't-login'].includes(e.target.id)) {
         void saveSwitches();
     }
@@ -2372,6 +2477,22 @@ window.fyx.onFade((on) => document.body.classList.toggle('faded', !!on));
 
 // Changing size: what is on the card fades while the card itself grows or shrinks.
 window.fyx.onMorph((on) => document.body.classList.toggle('morphing', !!on));
+window.fyx.onEditWidgets(() => {
+    state.editing = true;
+    void render();
+});
+// Going away, and coming back: the card leaves and arrives, rather than blinking.
+window.fyx.onLeave(() => {
+    const card = document.getElementById('card');
+    card.classList.remove('arrive');
+    card.classList.add('leaving');
+});
+window.fyx.onUpdate((update) => {
+    state.update = update;
+    if (state.mode === 'settings') {
+        void render();
+    }
+});
 window.fyx.onBreathe(() => void startBreather());
 
 window.fyx.onAgent((agent) => {
@@ -2398,6 +2519,12 @@ window.fyx.onWidgetLayout((layout) => {
 });
 
 window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail }) => {
+    const card = document.getElementById('card');
+    if (!IS_WIDGET && (card.classList.contains('leaving') || !card.classList.contains('arrive'))) {
+        card.classList.remove('leaving', 'arrive');
+        void card.offsetWidth;
+        card.classList.add('arrive');
+    }
     state.agent = agent || null;
     state.toAgent = !!newTask;
     // A greeting is shown as it is said, not before.

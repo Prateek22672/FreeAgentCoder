@@ -90,7 +90,7 @@ test('only reading: the inbox opened read-only, and no mail marked as read', asy
     await listMail(account, { connect: server.connect });
     await readMail(account, 12, { connect: server.connect });
     await searchMail(account, ['lunch'], { connect: server.connect });
-    const allowed = /^(LOGIN|EXAMINE "INBOX"|LOGOUT|UID SEARCH X-GM-RAW |(UID )?FETCH .*BODY\.PEEK\[\])/;
+    const allowed = /^(LOGIN|EXAMINE "INBOX"|LOGOUT|UID SEARCH (?:\d+:\d+ )?X-GM-RAW |(UID )?FETCH .*BODY\.PEEK\[\])/;
     for (const sent of server.commands) {
         assert.match(sent, allowed);
     }

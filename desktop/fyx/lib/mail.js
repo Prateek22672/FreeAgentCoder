@@ -188,6 +188,8 @@ function findText(raw, depth = 0) {
 }
 
 /** A whole mail, as bytes held in a latin1 string, into what is shown. */
+const isGroup = (head) => !!head['x-google-group-id'] || /googlegroups|\.groups\.|groups\.io/i.test(head['list-id'] || '') || /\svia\s/i.test(head.from || '');
+
 function parseMail(raw) {
     const split = /\r?\n\r?\n/.exec(raw);
     const head = parseHeaders(split ? raw.slice(0, split.index) : raw);
@@ -197,7 +199,9 @@ function parseMail(raw) {
         address: from.address,
         subject: decodeHeader(head.subject) || '(no subject)',
         messageId: (head['message-id'] || '').trim(),
-        bulk: !!head['list-unsubscribe'] || /^(?:bulk|list)$/i.test((head.precedence || '').trim()),
+        // A group's mail carries the same list headers as an advert, but a college or a team is writing to its people.
+        group: isGroup(head),
+        bulk: !isGroup(head) && (!!head['list-unsubscribe'] || /^(?:bulk|list)$/i.test((head.precedence || '').trim())),
         text: tidy(findText(raw)?.text || ''),
     };
 }
@@ -341,7 +345,7 @@ function listed(answers) {
         // A list can be looked at over a shoulder: a password in a mail's first words does not show in it.
         const { password } = findDetails(mail.text);
         const snippet = snippetOf(password ? mail.text.split(password).join('••••••••') : mail.text);
-        return { uid: f.uid, unread: f.unread, important: f.important, bulk: mail.bulk, at: f.at, gmailId: f.gmailId, from: mail.from, address: mail.address, subject: mail.subject, snippet, text: mail.text.slice(0, 4000) };
+        return { uid: f.uid, unread: f.unread, important: f.important, bulk: mail.bulk, group: mail.group, at: f.at, gmailId: f.gmailId, from: mail.from, address: mail.address, subject: mail.subject, snippet, text: mail.text.slice(0, 4000) };
     }).reverse();
 }
 
@@ -351,9 +355,28 @@ async function listMail(account, { limit = 8, ...options } = {}) {
         if (!exists) {
             return [];
         }
-        const out = await command(`FETCH ${Math.max(1, exists - limit + 1)}:${exists} (${LIST_FIELDS})`);
-        return listed(out.answers);
+        const range = `${Math.max(1, exists - limit + 1)}:${exists}`;
+        const out = await command(`FETCH ${range} (${LIST_FIELDS})`);
+        const mails = listed(out.answers);
+        const tabs = await gmailTabs(command, range);
+        return mails.map((mail) => ({ ...mail, tab: tabs.get(mail.uid) || '' }));
     }, options);
+}
+
+/**
+ * Which of Gmail's tabs each mail is in, as Gmail itself sorted them: its own judgement, for nothing. An account without
+ * tabs simply finds none.
+ */
+async function gmailTabs(command, range) {
+    const tabs = new Map();
+    for (const tab of ['promotions', 'social', 'forums']) {
+        const found = await command(`UID SEARCH ${range} X-GM-RAW ${quoted(`category:${tab}`)}`).catch(() => null);
+        const line = found?.answers.find((a) => /^\* SEARCH/i.test(a.words));
+        for (const uid of line?.words.match(/\d+/g) || []) {
+            tabs.set(Number(uid), tab);
+        }
+    }
+    return tabs;
 }
 
 /** Mail holding any of these words, newest first, searched by Gmail. Reading only. */

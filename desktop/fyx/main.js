@@ -21,7 +21,8 @@ const cloud = require('./lib/cloud-voice');
 const { helloLine } = require('./lib/greet');
 const { dueAt, messages, offlinePlan, parsePlan, plainMailQuestion, wantsTheMailItself } = require('./lib/brain');
 const { APP_PASSWORDS_PAGE, checkAccount, composeUrl, gmailLink, listMail, mailProblem, readMail, searchMail, validAddress, whatsappUrl } = require('./lib/mail');
-const { rankMails, mailBrief } = require('./lib/mailSense');
+const { rankMails, mailBrief, mailFacts, mainPoint, nameOf, senseMail } = require('./lib/mailSense');
+const { createUpdater } = require('./lib/update');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
@@ -302,7 +303,7 @@ async function today() {
     const user = s0.myName || fromGit || os.userInfo().username;
     knownName = firstName(user);
     const s = settings();
-    return { ...buildToday({ snapshot, todos, git, user, now }), voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    return { ...buildToday({ snapshot, todos, git, user, now }), voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
 }
 
 function todos() {
@@ -656,11 +657,34 @@ let lastReadLinks = new Set();
 // The mail the last answer was about, so "read more" means that one. Only its number is kept.
 let briefOf = { uid: 0, at: 0 };
 
-const mailRow = ({ mail, sense }) => ({ uid: mail.uid, from: mail.from, subject: mail.subject, unread: mail.unread, at: mail.at, gmailId: mail.gmailId, ...sense });
+const mailRow = ({ mail, sense }) => ({ uid: mail.uid, from: nameOf(mail), subject: mail.subject, unread: mail.unread, at: mail.at, gmailId: mail.gmailId, ...sense });
+
+/** What the person said about a sender is kept only as a scrambled mark: who writes to them is not written down anywhere. */
+function senderMark(address) {
+    let s = settings();
+    if (!s.mailSalt) {
+        saveSettings({ mailSalt: crypto.randomUUID() });
+        s = settings();
+    }
+    return crypto.createHash('sha256').update(`${s.mailSalt}:${String(address || '').toLowerCase()}`).digest('hex').slice(0, 24);
+}
+
+const taughtOf = (mail) => (settings().mailTaught || {})[senderMark(mail.address)] || 0;
+
+/** How much there is today: what matters, and the rest. */
+function mailCounts() {
+    if (!mailAccount()) {
+        return { connected: false, important: 0, regular: 0 };
+    }
+    const today = new Date().toDateString();
+    const fresh = mailKnown.filter((m) => m.unread && new Date(m.at || 0).toDateString() === today);
+    const important = fresh.filter((m) => senseMail(m, Date.now(), taughtOf(m)).important).length;
+    return { connected: true, important, regular: fresh.length - important };
+}
 
 /** The mails that matter right now, most pressing first. It changes as the day goes on, so it is worked out each time. */
 function mailTop() {
-    return rankMails(mailKnown).map(mailRow);
+    return rankMails(mailKnown, Date.now(), taughtOf).map(mailRow);
 }
 
 async function checkMail({ quiet = false } = {}) {
@@ -691,7 +715,7 @@ async function briefOfMail() {
     if (!(await checkMail({ quiet: true })) && !mailKnown.length) {
         return undefined;
     }
-    const brief = mailBrief(mailKnown);
+    const brief = mailBrief(mailKnown, Date.now(), taughtOf);
     briefOf = { uid: brief.uid, at: Date.now() };
     return brief;
 }
@@ -750,6 +774,19 @@ async function mailAct(what, value = {}) {
         case 'copy':
             clipboard.writeText(String(value.text || '').slice(0, 500));
             return { ok: true };
+        case 'teach': {
+            // 1: mail from them matters. -1: it does not. 0: back to working it out.
+            const mark = senderMark(value.address);
+            const taught = { ...(settings().mailTaught || {}) };
+            if (Number(value.value)) {
+                taught[mark] = Number(value.value) > 0 ? 1 : -1;
+            } else {
+                delete taught[mark];
+            }
+            saveSettings({ mailTaught: taught });
+            refreshSoon();
+            return { ok: true };
+        }
         case 'link': {
             // Only a link from the mail just opened, and only a web address.
             const url = String(value.url || '');
@@ -791,7 +828,10 @@ async function mailAct(what, value = {}) {
                 if (what === 'read') {
                     const mail = await readMail(account, Number(value.uid), mailOptions());
                     lastReadLinks = new Set(mail.details.links);
-                    return { ok: true, mail };
+                    // What the list already knew about it, which reading one mail does not say.
+                    const known = mailKnown.find((m) => m.uid === mail.uid);
+                    const whole = { ...mail, important: known?.important, tab: known?.tab, group: known?.group, bulk: known?.bulk };
+                    return { ok: true, mail: { ...mail, facts: mailFacts(whole, Date.now(), taughtOf(whole)) } };
                 }
                 const mails = what === 'list' ? await listMail(account, { limit: 20, ...mailOptions() }) : await searchMail(account, value.words, mailOptions());
                 if (what === 'list') {
@@ -799,9 +839,12 @@ async function mailAct(what, value = {}) {
                     tellAboutMail();
                     refreshSoon();
                 }
-                const ranked = new Map(rankMails(mails).map((m) => [m.mail.uid, m.sense]));
-                const rows = mails.map(({ text: _private, ...mail }) => ({ ...mail, sense: ranked.get(mail.uid) }));
-                rows.sort((a, b) => (b.sense?.score || 0) - (a.sense?.score || 0));
+                const rows = mails.map((whole) => {
+                    const { text: _private, ...mail } = whole;
+                    const sense = senseMail(whole, Date.now(), taughtOf(whole));
+                    return { ...mail, from: nameOf(whole), sense, point: sense.important ? mainPoint(whole) : '' };
+                });
+                rows.sort((a, b) => Number(b.sense.important) - Number(a.sense.important) || (a.sense.important ? b.sense.score - a.sense.score : 0) || b.at - a.at);
                 return { ok: true, mails: rows };
             } catch (error) {
                 return { ok: false, error: mailProblem(error) };
@@ -1297,6 +1340,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     }
     saveSettings({ lastShownAt: now });
     widgetMenuGone();
+    clearTimeout(leaving);
     winMode = mode;
     place(560);
     makeRoomForCard();
@@ -1359,6 +1403,7 @@ async function toggleWidgetMenu() {
         hide();
     }
     widgetMenuFront = desk.foreground();
+    clearTimeout(leaving);
     winMode = 'wmenu';
     desk.letKeyboard(win, false);
     placeWidgetMenu(470);
@@ -1428,11 +1473,47 @@ function hide() {
     widgetMenuGone();
     winMode = '';
     if (win && win.isVisible()) {
-        win.hide();
+        win.webContents.send('fyx:leave');
+        clearTimeout(leaving);
+        leaving = setTimeout(() => win && !win.isDestroyed() && !winMode && win.hide(), LEAVE_TIME);
     }
 }
 
 // ---- FreeAgentCoder's agent, followed while the person is in another app (see lib/live.js for when it shows) ----
+const LEAVE_TIME = 140;
+let leaving;
+let updater;
+
+function startUpdater(over = {}) {
+    updater = createUpdater({
+        how: process.windowsStore ? 'store' : app.isPackaged ? 'installed' : 'source',
+        version: app.getVersion(),
+        electron: process.versions.electron,
+        resources: process.resourcesPath,
+        exe: process.execPath,
+        folder: path.join(app.getPath('userData'), 'updates'),
+        // The swap waits for Fyx to be gone, so it must go, whatever is still closing.
+        onQuit: () => {
+            log.note('closing for an update');
+            app.quit();
+            setTimeout(() => app.exit(0), 2500);
+        },
+        onChange: (state) => {
+            for (const w of [win, widget]) {
+                if (w && !w.isDestroyed()) {
+                    w.webContents.send('fyx:updateState', state);
+                }
+            }
+            // The whole installer is large, so it asks; said once for each version.
+            if (state.stage === 'available' && state.kind === 'full' && settings().updateTold !== state.to && Notification.isSupported() && !TEST_HOME) {
+                saveSettings({ updateTold: state.to });
+                new Notification({ title: `Fyx ${state.to} is here`, body: 'Open Settings, then More, to update. Everything you have stays as it is.' }).show();
+            }
+        },
+        ...over,
+    });
+    return updater;
+}
 let winMode = '';
 let lastAgent = '';
 let following = false;
@@ -2875,6 +2956,30 @@ function wireIpc() {
     ipcMain.handle('fyx:agentAct', (_e, { action, key, value } = {}) => agentAct(String(action), String(key || ''), value));
     ipcMain.handle('fyx:saveAgentMode', (_e, mode) => (saveSettings({ agentCard: ['always', 'needs', 'never'].includes(mode) ? mode : 'always', agentCloses: 0 }), true));
     ipcMain.handle('fyx:isMailQuestion', (_e, text) => plainMailQuestion(text));
+    ipcMain.handle('fyx:saveWidgets', (_e, ids) => {
+        saveSettings({ widgets: (Array.isArray(ids) ? ids : []).map(String).filter((id, i, all) => /^[a-z]{1,16}$/.test(id) && all.indexOf(id) === i).slice(0, 12) });
+        refreshSoon();
+        return true;
+    });
+    ipcMain.on('fyx:editWidgets', () => {
+        hide();
+        widget?.webContents.send('fyx:editWidgets');
+    });
+    ipcMain.handle('fyx:update', (_e, what) => {
+        if (what === 'check') {
+            return updater.check();
+        }
+        if (what === 'install') {
+            return updater.install();
+        }
+        if (what === 'restart') {
+            return updater.restart();
+        }
+        if (what === 'auto-on' || what === 'auto-off') {
+            saveSettings({ updateAuto: what === 'auto-on' });
+        }
+        return updater.now();
+    });
     ipcMain.handle('fyx:ask', async (_e, text, opts = {}) => {
         const line = String(text || '').trim().slice(0, 1000);
         if (!line) {
@@ -2952,7 +3057,7 @@ function wireIpc() {
         return toVsCode(String(text), folder ? String(folder) : undefined) ? { ok: true } : { ok: false, text: RECONNECT };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -3182,6 +3287,15 @@ if (args.includes('--icon')) {
         log.start(path.join(DIR, 'fyx-log.txt'));
         log.note(`started ${VERSION}`);
         log.watchForStalls();
+        // A real packaged trial points at a little server instead; what it gets must still be signed.
+        startUpdater(TEST_HOME && process.env.FYX_TEST_FEED ? { feed: process.env.FYX_TEST_FEED, firstCheck: 1500 } : {});
+        // A small update fetched earlier goes in now, before anything opens.
+        if (settings().updateAuto !== false && updater.applyAtStart()) {
+            return;
+        }
+        updater.watch(() => settings().updateAuto !== false);
+        // Well after the windows: this is what tells a swapped-in update that it came up.
+        setTimeout(() => updater.started(), 4000);
         if (settings().mail) {
             startMailWatch();
         }
@@ -3423,6 +3537,8 @@ if (args.includes('--icon')) {
                     checkMail,
                     mailTop,
                     context,
+                    startUpdater,
+                    get updater() { return updater; },
                     get floatTucked() { return floatTucked; },
                     widgetBounds,
                     started: testStarted,

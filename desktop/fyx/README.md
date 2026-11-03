@@ -48,3 +48,11 @@ Tray menu: **Show when I open the laptop**, **Start with my computer**, **Quit F
 ## Not yet
 
 An installer and signing, and macOS testing. The voice and its model make the experiment large on disk (Electron plus the model); a Tauri build would be small.
+
+## Publishing a version
+
+`npm run dist`, then `node scripts/publish-update.js --built out --notes "What changed"`. That puts the installer and the small update on the public repository's releases, signed with the key in `~/.freeagentcoder-release` (keep a copy of it: without it installed copies accept no new update). Testers see it on /testers, marked Latest, and installed copies update themselves. `--dry <folder>` only writes the files.
+
+## How it is built
+
+`ui/os.js` and `ui/stack.js` are FyxOS, what every screen and widget runs on: drawing only what changed, the springs, the stack. `lib/update.js` is the updater. `lib/mailSense.js` sorts mail by rules on this computer, and `test/inbox.test.js` is a whole inbox it must get right: a new rule only stays if that still passes.

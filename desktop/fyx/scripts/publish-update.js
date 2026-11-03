@@ -1,0 +1,169 @@
+'use strict';
+
+/**
+ * Puts a new version where testers and installed copies find it: the installer and the small update go up to the public
+ * repository's releases, with a list signed by the key in ~/.freeagentcoder-release. builds.json is what the testers'
+ * page reads, and the newest of each product is what it calls Latest.
+ *
+ *   node scripts/publish-update.js --built <folder with win-unpacked and the installer> [--notes "..."] [--channel beta] [--dry <folder>] [--base <url>]
+ *   node scripts/publish-update.js --extension <file.vsix> --version 0.6.8 [--notes "..."] [--channel beta] [--dry <folder>]
+ *
+ * With --dry it only writes everything to that folder. It never prints the token.
+ */
+
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const { execFileSync } = require('node:child_process');
+const { partsPrint } = require('../lib/update');
+
+const REPO = 'Prateek22672/FreeAgentCoder-Codeloft';
+const API = `https://api.github.com/repos/${REPO}`;
+const FEED_TAG = 'fyx-updates';
+const KEY_FILE = path.join(os.homedir(), '.freeagentcoder-release', 'fyx-update-key.pem');
+const download = (tag, name) => `${arg('base') || `https://github.com/${REPO}/releases/download/${tag}`}/${encodeURIComponent(name)}`;
+
+function arg(name) {
+    return process.argv.includes(`--${name}`) ? process.argv[process.argv.indexOf(`--${name}`) + 1] : undefined;
+}
+const sha = (buffer) => crypto.createHash('sha256').update(buffer).digest('hex');
+
+function token() {
+    const out = execFileSync('git', ['credential', 'fill'], { input: 'protocol=https\nhost=github.com\n\n', encoding: 'utf8' });
+    const found = /^password=(.+)$/m.exec(out)?.[1];
+    if (!found) {
+        throw new Error('No GitHub sign-in on this computer.');
+    }
+    return found.trim();
+}
+
+async function github(url, options = {}) {
+    const res = await fetch(url, { ...options, headers: { Authorization: `Bearer ${token()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...options.headers } });
+    if (!res.ok && res.status !== 404) {
+        throw new Error(`GitHub said ${res.status} for ${url.replace(/\?.*/, '')}`);
+    }
+    return res;
+}
+
+/** A release, made if it is not there. */
+async function release(tag, name, body) {
+    const seen = await github(`${API}/releases/tags/${tag}`);
+    if (seen.status !== 404) {
+        return seen.json();
+    }
+    const made = await github(`${API}/releases`, { method: 'POST', body: JSON.stringify({ tag_name: tag, name, body, prerelease: true, make_latest: 'false' }) });
+    return made.json();
+}
+
+/** A file on a release, replacing one of the same name. */
+async function upload(rel, name, data, type = 'application/octet-stream') {
+    const old = (rel.assets || []).find((a) => a.name === name);
+    if (old) {
+        await github(`${API}/releases/assets/${old.id}`, { method: 'DELETE' });
+    }
+    const url = rel.upload_url.replace(/\{.*$/, `?name=${encodeURIComponent(name)}`);
+    await github(url, { method: 'POST', headers: { 'Content-Type': type, 'Content-Length': String(data.length) }, body: data, duplex: 'half' });
+    console.log(`up: ${name} (${(data.length / 1048576).toFixed(1)} MB)`);
+}
+
+function sign(payload) {
+    const key = fs.readFileSync(KEY_FILE);
+    return JSON.stringify({ payload, signature: crypto.sign(null, Buffer.from(payload), key).toString('base64') }, null, 2);
+}
+
+/** The small update and the installer for a version of Fyx, with the signed list that names them. */
+function fyxFiles(built, notes) {
+    const setupFile = fs.readdirSync(built).find((name) => /^Fyx-Setup-[\d.]+\.exe$/.test(name));
+    if (!setupFile) {
+        throw new Error(`No installer in ${built}. Run electron-builder first.`);
+    }
+    const pkg = { version: /^Fyx-Setup-([\d.]+)\.exe$/.exec(setupFile)[1] };
+    const tag = `fyx-${pkg.version}`;
+    const resources = path.join(built, 'win-unpacked', 'resources');
+    const asar = fs.readFileSync(path.join(resources, 'app.asar'));
+    const packed = zlib.brotliCompressSync(asar, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: asar.length } });
+    const setupName = `Fyx-Setup-${pkg.version}.exe`;
+    const setup = fs.readFileSync(path.join(built, setupName));
+    const patchName = `fyx-${pkg.version}.asar.br`;
+    const electron = require(path.join(__dirname, '..', 'node_modules', 'electron', 'package.json')).version;
+    const manifest = {
+        version: pkg.version,
+        notes: notes || '',
+        at: new Date().toISOString(),
+        patch: { url: download(tag, patchName), size: packed.length, sha256: sha(packed), unpackedSha256: sha(asar), electron, parts: partsPrint(path.join(resources, 'app.asar.unpacked')) },
+        full: { url: download(tag, setupName), size: setup.length, sha256: sha(setup) },
+    };
+    return { tag, version: pkg.version, setupName, setup, patchName, packed, feed: sign(JSON.stringify(manifest)), manifest };
+}
+
+async function addToList(rel, entry, dry) {
+    const url = download(FEED_TAG, 'builds.json');
+    let list = [];
+    if (!dry) {
+        const res = await fetch(url, { redirect: 'follow' });
+        if (res.ok) {
+            list = await res.json();
+        }
+    }
+    const next = [entry, ...list.filter((b) => !(b.product === entry.product && b.version === entry.version))];
+    const body = Buffer.from(JSON.stringify(next, null, 2));
+    if (dry) {
+        fs.writeFileSync(path.join(dry, 'builds.json'), body);
+        return;
+    }
+    await upload(rel, 'builds.json', body, 'application/json');
+}
+
+async function main() {
+    const dry = arg('dry');
+    const notes = arg('notes') || '';
+    const channel = arg('channel') === 'alpha' ? 'alpha' : 'beta';
+    const at = Date.now();
+    if (dry) {
+        fs.mkdirSync(dry, { recursive: true });
+    }
+    const feedRel = dry ? null : await release(FEED_TAG, 'Fyx updates and test builds', 'The list installed copies and testers read. The files themselves are on each version\'s own release.');
+    if (arg('extension')) {
+        const file = arg('extension');
+        const version = arg('version');
+        if (!version) {
+            throw new Error('Say which version with --version.');
+        }
+        const data = fs.readFileSync(file);
+        const tag = `extension-${version}-${at}`;
+        const name = path.basename(file);
+        if (dry) {
+            fs.writeFileSync(path.join(dry, name), data);
+        } else {
+            const rel = await release(tag, `FreeAgentCoder ${version} for testers`, notes);
+            await upload(rel, name, data);
+        }
+        await addToList(feedRel, { product: 'extension', version, channel, note: notes, at, bytes: data.length, sha256: sha(data), url: download(tag, name), id: tag }, dry);
+    } else {
+        const built = arg('built');
+        if (!built) {
+            throw new Error('Say which build with --built.');
+        }
+        const out = fyxFiles(built, notes);
+        if (dry) {
+            fs.writeFileSync(path.join(dry, out.setupName), out.setup);
+            fs.writeFileSync(path.join(dry, out.patchName), out.packed);
+            fs.writeFileSync(path.join(dry, 'fyx-latest.json'), out.feed);
+        } else {
+            const rel = await release(out.tag, `Fyx ${out.version}`, notes);
+            await upload(rel, out.patchName, out.packed);
+            await upload(rel, out.setupName, out.setup);
+            await upload(feedRel, 'fyx-latest.json', Buffer.from(out.feed), 'application/json');
+        }
+        console.log(`small update ${(out.packed.length / 1048576).toFixed(1)} MB, installer ${(out.setup.length / 1048576).toFixed(1)} MB`);
+        await addToList(feedRel, { product: 'fyx', version: out.version, channel, note: notes, at, bytes: out.setup.length, sha256: out.manifest.full.sha256, url: out.manifest.full.url, id: out.tag }, dry);
+    }
+    console.log(dry ? `written to ${dry}` : 'done: testers and installed copies can see it now');
+}
+
+main().catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+});

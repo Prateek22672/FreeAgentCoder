@@ -61,7 +61,8 @@ module.exports = async function uiTest(m) {
         return true; })()`);
 
     /** What can be pressed in this page now, and whether a press at its middle would really reach it. */
-    const buttonsIn = (wc, scope = 'body') => js(wc, `[...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].map((b, i) => {
+    // A card waiting behind the top of the stack cannot be pressed, and is not meant to be.
+    const buttonsIn = (wc, scope = 'body') => js(wc, `[...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].filter((b) => !b.closest('[inert]')).map((b, i) => {
         const r = b.getBoundingClientRect();
         const x = r.x + r.width / 2, y = r.y + r.height / 2;
         const at = document.elementFromPoint(x, y);
@@ -526,6 +527,268 @@ module.exports = async function uiTest(m) {
         ];
     };
 
+    /** The stack: going through it by wheel, by hand and by its dots; choosing its widgets; and that drawing keeps things in place. */
+    const testStack = async () => {
+        const where = 'stack';
+        counts.views++;
+        m.saveSettings({ widgets: undefined });
+        let wc = await resetWidget({ name: 'stack', size: 'm', live: null, todos: TODOS });
+        await js(wc, "state.stackTop = ''; state.editing = false; state.answer = null; render()");
+        await wait(200);
+        const top = () => js(wc, "document.querySelector('.ocard[data-d=\"0\"]')?.dataset.card || ''");
+        const cards = () => js(wc, "[...document.querySelectorAll('.ocard')].map((c) => c.dataset.card)");
+        const box = () => js(wc, "(() => { const r = document.getElementById('ostack')?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height } : null; })()");
+        const shown = await cards();
+        if (JSON.stringify(shown) !== JSON.stringify(['now', 'mail', 'next', 'projects'])) {
+            problem(where, `not the widgets it starts with: ${shown}`);
+        }
+        if (await top() !== 'now') {
+            problem(where, 'what is happening now is not on top');
+        }
+        if ((await js(wc, "document.querySelectorAll('.ocard:not([data-d=\"0\"])').length")) !== await js(wc, "document.querySelectorAll('.ocard[inert]').length")) {
+            problem(where, 'a card behind the top one can still be pressed');
+        }
+        if (!/linear\(/.test(await js(wc, "getComputedStyle(document.querySelector('.ocard')).transitionTimingFunction"))) {
+            problem(where, 'the cards do not move on the spring');
+        }
+        // Drawing again changes what changed, and nothing else.
+        const same = await js(wc, "(async () => { const stack = document.getElementById('ostack'); const input = document.getElementById('ask'); input.value = 'half a thought'; await render(); return { stack: stack === document.getElementById('ostack'), input: input === document.getElementById('ask'), typed: document.getElementById('ask').value }; })()");
+        if (!same.stack || !same.input || same.typed !== 'half a thought') {
+            problem(where, `drawing again threw things away: ${JSON.stringify(same)}`);
+        }
+        await js(wc, "document.getElementById('ask').value = ''");
+        const at = await box();
+        // By the wheel, one card for each turn however fast it spins.
+        wc.sendInputEvent({ type: 'mouseWheel', x: Math.round(at.x), y: Math.round(at.y), deltaX: 0, deltaY: -120 });
+        wc.sendInputEvent({ type: 'mouseWheel', x: Math.round(at.x), y: Math.round(at.y), deltaX: 0, deltaY: -120 });
+        await wait(450);
+        const afterWheel = await top();
+        if (afterWheel === 'now') {
+            problem(where, 'the wheel did not move the stack');
+        }
+        // By its dots.
+        const dot = (await buttonsIn(wc)).find((b) => b.act === 'stackto' && b.v === 'next');
+        if (!dot?.reached) {
+            problem(where, `the dot for a card cannot be pressed: ${JSON.stringify(dot)}`);
+        } else {
+            await press(wc, dot.x, dot.y);
+            await wait(300);
+            if (await top() !== 'next') {
+                problem(where, `its dot did not bring the card up: ${await top()}`);
+            }
+        }
+        // By hand: dragged up far enough it goes on, and what was under the finger is not pressed.
+        const dragFrom = await box();
+        const drag = async (by) => {
+            const x = Math.round(dragFrom.x);
+            const y = Math.round(dragFrom.y);
+            wc.sendInputEvent({ type: 'mouseMove', x, y });
+            wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+            for (let i = 1; i <= 6; i++) {
+                wc.sendInputEvent({ type: 'mouseMove', x, y: y + Math.round((by * i) / 6), button: 'left', modifiers: ['leftButtonDown'] });
+                await wait(16);
+            }
+            wc.sendInputEvent({ type: 'mouseUp', x, y: y + by, button: 'left', clickCount: 1 });
+            await wait(350);
+        };
+        await drag(-80);
+        if (await top() !== 'projects') {
+            problem(where, `dragging up did not go to the next card: ${await top()}`);
+        }
+        await drag(70);
+        if (await top() !== 'next') {
+            problem(where, `dragging down did not go back: ${await top()}`);
+        }
+        await drag(-8);
+        if (await top() !== 'next') {
+            problem(where, 'a small nudge moved the stack');
+        }
+        if ((m.settings().todos || []).some?.((t) => t.done)) {
+            problem(where, 'a drag pressed what was under it');
+        }
+        // Every card, on top, at every size: what it offers can be pressed.
+        for (const size of ['s', 'm', 'l']) {
+            wc = await resetWidget({ name: 'stack', size, live: null, todos: TODOS });
+            for (const id of shown) {
+                await js(wc, `state.stackTop = ${JSON.stringify(id)}; render()`);
+                await wait(120);
+                const inside = await js(wc, "[...document.querySelectorAll('.ocard[data-d=\"0\"] button')].map((b) => { const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { act: b.dataset.act, ok: !!at && (at === b || b.contains(at) || at.closest('button') === b), bottom: r.bottom }; })");
+                for (const b of inside) {
+                    if (!b.ok && b.bottom < (await js(wc, 'innerHeight')) - 50) {
+                        problem(where, `at size ${size}, ${id}: ${b.act} cannot be pressed`);
+                    }
+                }
+            }
+            if (process.env.FYX_SHOT) {
+                await js(wc, "state.stackTop = 'next'; render()");
+                await wait(800);
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, `stack-${size}.png`), (await wc.capturePage()).toPNG());
+            }
+        }
+        // Held: the widgets to choose from.
+        wc = await resetWidget({ name: 'stack', size: 'm', live: null, todos: TODOS });
+        const held = await box();
+        wc.sendInputEvent({ type: 'mouseMove', x: Math.round(held.x), y: Math.round(held.y) });
+        wc.sendInputEvent({ type: 'mouseDown', x: Math.round(held.x), y: Math.round(held.y), button: 'left', clickCount: 1 });
+        await wait(750);
+        wc.sendInputEvent({ type: 'mouseUp', x: Math.round(held.x), y: Math.round(held.y), button: 'left', clickCount: 1 });
+        await wait(500);
+        if (!(await js(wc, "!!document.querySelector('.oedit')"))) {
+            problem(where, 'holding the stack did not open its widgets');
+        }
+        if (process.env.FYX_SHOT) {
+            fs.writeFileSync(path.join(process.env.FYX_SHOT, 'stack-edit.png'), (await wc.capturePage()).toPNG());
+        }
+        const act = async (name, v) => {
+            await js(wc, `document.querySelector('.oedit [data-act=${JSON.stringify(name)}]${v ? `[data-v=${JSON.stringify(v)}]` : ''}')?.scrollIntoView({ block: 'center' })`);
+            await wait(120);
+            const b = (await buttonsIn(wc, '.oedit')).find((x) => x.act === name && (v === undefined || x.v === v));
+            if (!b?.reached) {
+                problem(where, `cannot press ${name} ${v}: ${JSON.stringify(b)}`);
+                return;
+            }
+            await press(wc, b.x, b.y);
+            await wait(350);
+        };
+        await act('wadd', 'clock');
+        if (!m.settings().widgets?.includes('clock')) {
+            problem(where, `adding a widget was not kept: ${m.settings().widgets}`);
+        }
+        await act('wremove', 'projects');
+        if (m.settings().widgets?.includes('projects')) {
+            problem(where, 'removing a widget was not kept');
+        }
+        // Dragged by its grip, a row changes place.
+        const before = [...m.settings().widgets];
+        const grip = await js(wc, "(() => { const r = document.querySelector('[data-grip=\"now\"]').getBoundingClientRect(); const row = document.querySelector('[data-row=\"now\"]').offsetHeight; return { x: r.x + r.width / 2, y: r.y + r.height / 2, row }; })()");
+        wc.sendInputEvent({ type: 'mouseMove', x: Math.round(grip.x), y: Math.round(grip.y) });
+        wc.sendInputEvent({ type: 'mouseDown', x: Math.round(grip.x), y: Math.round(grip.y), button: 'left', clickCount: 1 });
+        for (let i = 1; i <= 5; i++) {
+            wc.sendInputEvent({ type: 'mouseMove', x: Math.round(grip.x), y: Math.round(grip.y + ((grip.row + 8) * i) / 5), button: 'left', modifiers: ['leftButtonDown'] });
+            await wait(20);
+        }
+        wc.sendInputEvent({ type: 'mouseUp', x: Math.round(grip.x), y: Math.round(grip.y + grip.row + 8), button: 'left', clickCount: 1 });
+        await wait(400);
+        if (m.settings().widgets?.[1] !== 'now' || m.settings().widgets?.[0] !== before[1]) {
+            problem(where, `dragging by the grip did not change the order: ${before} -> ${m.settings().widgets}`);
+        }
+        await act('wdone', undefined);
+        if (await js(wc, "!!document.querySelector('.oedit')")) {
+            problem(where, 'Done did not close it');
+        }
+        if (!(await cards()).includes('clock')) {
+            problem(where, 'the widget added is not in the stack');
+        }
+        // A widget in the stack is not also beside it, and with a single card nothing shows behind it.
+        if (await js(wc, "document.querySelectorAll('.oclock').length") !== 1) {
+            problem(where, 'the clock is on it twice');
+        }
+        m.saveSettings({ widgets: ['now'] });
+        await m.refreshSoon?.();
+        wc = await resetWidget({ name: 'stack', size: 'm', live: null, todos: TODOS });
+        if (await js(wc, "document.querySelectorAll('.odot').length")) {
+            problem(where, 'dots with only one card');
+        }
+        m.saveSettings({ widgets: undefined });
+    };
+
+    /** Updates in Settings, against a little server: offered, fetched, ready, and refused when not signed. */
+    const testUpdates = async () => {
+        const crypto = require('node:crypto');
+        const http = require('node:http');
+        const os = require('node:os');
+        const zlib = require('node:zlib');
+        const where = 'updates';
+        counts.views++;
+        const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+        const code = Buffer.from('new code');
+        const packed = zlib.brotliCompressSync(code);
+        const sha = (x) => crypto.createHash('sha256').update(x).digest('hex');
+        // Electron treats a file called .asar as a folder, except through this.
+        const plainFs = require('original-fs');
+        const resources = fs.mkdtempSync(path.join(os.tmpdir(), 'fyx-res-'));
+        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'fyx-upd-'));
+        plainFs.writeFileSync(path.join(resources, 'app.asar'), 'old code');
+        const { partsPrint } = require('../lib/update');
+        const parts = partsPrint(path.join(resources, 'app.asar.unpacked'));
+        let feedBody = '';
+        const server = http.createServer((req, res) => {
+            res.end(req.url === '/feed' ? feedBody : packed);
+        });
+        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+        const base = `http://127.0.0.1:${server.address().port}`;
+        const sign = (manifest, key = privateKey) => {
+            const payload = JSON.stringify(manifest);
+            return JSON.stringify({ payload, signature: crypto.sign(null, Buffer.from(payload), key).toString('base64') });
+        };
+        const quits = [];
+        // These tests have no network, on purpose. This reaches the little server here and nothing else.
+        const fetcher = (url) => new Promise((resolve, reject) => {
+            http.get(url, (res) => {
+                const parts = [];
+                res.on('data', (part) => parts.push(part));
+                res.on('end', () => resolve(new Response(Buffer.concat(parts), { status: res.statusCode })));
+            }).on('error', reject);
+        });
+        m.startUpdater({ how: 'installed', version: '0.8.0', electron: 'test', resources, folder, feed: `${base}/feed`, key: publicKey.export({ type: 'spki', format: 'pem' }), fetcher, run: () => ({ unref() {} }), onQuit: () => quits.push(1) });
+        try {
+            await m.show('settings');
+            await wait(400);
+            const card = m.win.webContents;
+            watch(card, 'settings card');
+            await js(card, "state.settingsTab = 'more'; render()");
+            await wait(400);
+            const text = () => js(card, "document.querySelector('.field')?.textContent || ''");
+            const pressIt = async (name) => {
+                const b = (await buttonsIn(card)).find((x) => x.act === name);
+                if (!b?.reached) {
+                    problem(where, `cannot press ${name}: ${JSON.stringify(b)} in ${await text()}`);
+                    return false;
+                }
+                await press(card, b.x, b.y);
+                await wait(700);
+                return true;
+            };
+            feedBody = sign({ version: '0.8.0', full: { url: `${base}/x`, size: 1, sha256: 'x' } });
+            await pressIt('updcheck');
+            if (!/You have the latest/.test(await text())) {
+                problem(where, `nothing newer was not said: ${await text()} because ${m.updater.now().why}`);
+            }
+            const other = crypto.generateKeyPairSync('ed25519').privateKey;
+            feedBody = sign({ version: '9.0.0', full: { url: `${base}/x`, size: 1, sha256: 'x' } }, other);
+            await pressIt('updcheck');
+            if (!/not signed/.test(await text())) {
+                problem(where, `an unsigned update was not refused: ${await text()}`);
+            }
+            feedBody = sign({ version: '0.9.0', notes: 'Better things', patch: { url: `${base}/p`, size: packed.length, sha256: sha(packed), unpackedSha256: sha(code), electron: 'test', parts }, full: { url: `${base}/x`, size: 1, sha256: 'x' } });
+            await pressIt('updcheck');
+            if (!/0\.9\.0 is here/.test(await text()) || !/Better things/.test(await text())) {
+                problem(where, `a new version was not offered: ${await text()}`);
+            }
+            if (process.env.FYX_SHOT) {
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'update-offer.png'), (await m.win.webContents.capturePage()).toPNG());
+            }
+            await pressIt('updgo');
+            if (!/is ready/.test(await text())) {
+                problem(where, `it did not get ready: ${await text()}`);
+            }
+            if (plainFs.readFileSync(path.join(resources, 'app.asar'), 'utf8') !== 'old code' || fs.readFileSync(path.join(resources, 'app.asar.next'), 'utf8') !== 'new code') {
+                problem(where, 'the code was changed before the restart, or the new code is wrong');
+            }
+            await pressIt('updrestart');
+            if (!quits.length) {
+                problem(where, 'Restart did not close Fyx');
+            }
+        } finally {
+            server.close();
+            fs.rmSync(resources, { recursive: true, force: true });
+            fs.rmSync(folder, { recursive: true, force: true });
+            m.startUpdater();
+            m.hide();
+            await wait(250);
+        }
+    };
+
     const testSmartMail = async () => {
         const { fakeImap } = require('./fake-imap');
         const where = 'smart mail';
@@ -561,7 +824,7 @@ module.exports = async function uiTest(m) {
             await js(wc, "state.toAgent = false; ask('any new mails today?', false)");
             await wait(400);
             const told2 = await js(wc, "({ reply: document.querySelector('.bsheet .reply')?.textContent || '', point: document.querySelector('.mpoint')?.textContent || '', buttons: [...document.querySelectorAll('.mailpoint .bbtn')].map((b) => b.textContent), box: (() => { const r = document.querySelector('.bsheet')?.getBoundingClientRect(); return r ? [r.top, r.bottom, innerHeight] : []; })() })");
-            if (!/new mails today\. The main one: Exam today at 11:59 PM, from Exam Cell/.test(told2.reply)) {
+            if (!/new today\. First: Exam today at 11:59 PM, from Exam Cell/.test(told2.reply)) {
                 problem(where, `the answer is not the main point: ${told2.reply} ${await js(wc, "document.querySelector('.bsheet')?.textContent || ''")}`);
             }
             if (!/assessment/.test(told2.point) || /Xy7!pq42|CAND-7781/.test(JSON.stringify(told2))) {
@@ -581,7 +844,7 @@ module.exports = async function uiTest(m) {
                 const sized = await resetWidget({ name: 'mail', size, live: null, todos: TODOS });
                 await js(sized, "ask('any new mails today?', false)");
                 await wait(1600);
-                const more = (await buttonsIn(sized)).find((b) => b.act === 'mailmore');
+                const more = (await buttonsIn(sized)).find((b) => b.act === 'mailmore' && /^Read more/.test(b.text));
                 const box = await js(sized, "(() => { const r = document.querySelector('.bsheet')?.getBoundingClientRect(); return r ? [Math.round(r.top), Math.round(r.bottom), innerHeight] : []; })()");
                 if (!more?.reached || more.y > box[2] || box[1] > box[2]) {
                     problem(where, `Read more cannot be pressed at size ${size}: ${JSON.stringify({ more, box })}`);
@@ -604,7 +867,7 @@ module.exports = async function uiTest(m) {
             if (/assessment|Exam Cell|11:59|Xy7!pq42/.test(told3)) {
                 problem(where, `what a mail says is in the conversation a model sees: ${told3.slice(0, 240)}`);
             }
-            const pressMore = (await buttonsIn(wc)).find((b) => b.act === 'mailmore');
+            const pressMore = (await buttonsIn(wc)).find((b) => b.act === 'mailmore' && /^Read more/.test(b.text));
             if (!pressMore) {
                 problem(where, 'no Read more button to press');
             } else {
@@ -699,7 +962,7 @@ module.exports = async function uiTest(m) {
 
             // Asked for: looked for by the words and the site.
             await m.show('mail', false, false, { mail: { view: 'list', words: ['mhtechin', 'exam'] } });
-            await wait(900);
+            await wait(1400);
             const rows = await js(card, "[...document.querySelectorAll('.mrowmail')].map((r) => r.textContent)");
             if (rows.some((r) => /Xy7!pq42/.test(r))) {
                 problem(where, 'the password shows in the list');
@@ -791,13 +1054,21 @@ module.exports = async function uiTest(m) {
             if (!m.settings().mail?.secret || kept.includes('abcdefghijklmnop')) {
                 problem(where, 'the App Password was not kept encrypted');
             }
-            const rows = await js(wc, "[...document.querySelectorAll('.mrowmail')].map((r) => r.textContent.trim())");
+            // The mail is in two tabs: what matters, and the rest, with nothing lost between them.
+            const tabRows = async (tab) => {
+                await pressAct(wc, 'mailtab', tab);
+                await wait(300);
+                return js(wc, "[...document.querySelectorAll('.mrowmail')].map((r) => r.textContent.trim())");
+            };
+            const importantRows = await tabRows('important');
+            const rows = [...importantRows, ...(await tabRows('regular'))];
             if (rows.length !== 3 || !rows.some((r) => /Maya Rao/.test(r) && /Lunch on Friday/.test(r))) {
                 problem(where, `the list is wrong: ${JSON.stringify(rows).slice(0, 200)}`);
             }
             if (!(await js(wc, "[...document.querySelectorAll('.mrowmail')].some((r) => r.classList.contains('unread') && /Lunch on Friday/.test(r.textContent))"))) {
                 problem(where, 'an unread mail is not marked');
             }
+            await tabRows(importantRows.some((r) => /Invoice/.test(r)) ? 'important' : 'regular');
             await pressAct(wc, 'mailopen', 12);
             await wait(700);
             const body = await js(wc, "document.querySelector('.mbody')?.textContent || ''");
@@ -832,7 +1103,7 @@ module.exports = async function uiTest(m) {
                 await m.show('mail', false, false, { mail: { view: 'list' } });
                 await wait(500);
             });
-            const sent = server.commands.filter((c) => !/^(LOGIN|EXAMINE "INBOX"|LOGOUT|(UID )?FETCH .*BODY\.PEEK\[\])/.test(c));
+            const sent = server.commands.filter((c) => !/^(LOGIN|EXAMINE "INBOX"|LOGOUT|UID SEARCH \d+:\d+ X-GM-RAW "category:|(UID )?FETCH .*BODY\.PEEK\[\])/.test(c));
             if (sent.length) {
                 problem(where, `sent something other than reading: ${sent[0]}`);
             }
@@ -1849,6 +2120,18 @@ module.exports = async function uiTest(m) {
             // Clear of a Fyx the person may have running.
             m.saveSettings({ floatPos: { edge: 'right', y: 0.72 }, floatTuck: false });
         }
+        if (process.argv.includes('--stack')) {
+            await testSetup();
+            await prepare(m.widget.webContents);
+            await openApp();
+            await prepare(m.win.webContents);
+            await testStack();
+            await testUpdates();
+            console.log('UI-TEST', JSON.stringify({ ...counts, opened: [...new Set(opened)], problems: [...problems.entries()].map(([what, times]) => `${times}x ${what}`) }));
+            appWin?.destroy();
+            m.quit();
+            return;
+        }
         if (process.argv.includes('--mail')) {
             await testSetup();
             await prepare(m.widget.webContents);
@@ -1910,6 +2193,8 @@ module.exports = async function uiTest(m) {
         await testNewTask();
         await testAsking();
         await testWidget();
+        await testStack();
+        await testUpdates();
         await testMenu();
         await testFloat();
         await prepare(m.win.webContents);

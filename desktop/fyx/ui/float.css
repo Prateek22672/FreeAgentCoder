@@ -73,3 +73,12 @@ body.snap #fmenu { animation: none; }
 .ffoot { display: flex; justify-content: space-between; gap: 4px; padding: 0 4px; }
 .ffoot button { padding: 1px 4px; border: 0; border-radius: 6px; cursor: pointer; font-size: 10.5px; color: var(--t-soft); background: none; }
 .ffoot button:hover { color: var(--t-ink); background: var(--row); }
+
+/* The same springs as everything else in Fyx. */
+:root { --spring: linear(0, .052, .168, .301, .438, .566, .688, .781, .856, .914, .958, .987, 1.006, 1.017, 1.022, 1.024, 1.023, 1.02, 1.017, 1.014, 1.011, 1.008, 1.005, 1.004, 1.002, 1.001, 1, 1, 1); }
+#fmenu { animation-duration: .46s; animation-timing-function: var(--spring); }
+#fab { transition: transform .4s var(--spring); }
+#fab:active { transform: scale(.93); transition-duration: .07s; }
+.ft { transition: transform .4s var(--spring), background-color .2s ease; }
+.ft:active { transform: scale(.95); transition-duration: .07s; }
+@media (prefers-reduced-motion: reduce) { #fab, .ft { transition: none; } }

@@ -7,11 +7,12 @@
  */
 
 const DAY = 24 * 60 * 60 * 1000;
+const IMPORTANT_FROM = 40;
 
 const KINDS = [
-    { kind: 'exam', label: 'Exam', base: 70, re: /\b(?:exams?|examination|assessments?|aptitude test|online test|mock test|proctored|quiz|viva|mid-?terms?|hall ticket|admit card)\b/i },
+    { kind: 'exam', label: 'Exam', base: 70, re: /\b(?:exams?|examination|assessments?|aptitude test|online test|mock test|proctored|graded quiz|quiz (?:on|is|will)|viva|mid-?terms?|sessional (?:exam|test)s?|hall ticket|admit card)\b/i },
     { kind: 'interview', label: 'Interview', base: 70, re: /\b(?:interviews?|hiring round|coding round)\b/i },
-    { kind: 'placement', label: 'Placement', base: 65, re: /\b(?:placements?\s+(?:drive|cell|test|registration|process|office|updates?|opportunit(?:y|ies))\b|placements?\s*[:\-–]|campus\s+(?:drive|hiring|recruitment|placements?)\b|recruitment drive\b|hiring drive\b|off-?campus\b|walk-?in (?:drive|interview)\b|job fair\b|shortlisted\b|offer letter\b)/i },
+    { kind: 'placement', label: 'Placement', base: 65, re: /\b(?:placements?\s+(?:drive|cell|test|registration|process|office|updates?|opportunit(?:y|ies))\b|placements?\s*[:\-–]|campus\s+(?:drive|hiring|recruitment|placements?)\b|recruitment drive\b|hiring drive\b|off-?campus\b|walk-?in (?:drive|interview)\b|job fair\b|shortlisted\b|offer letter\b|career guidance\b|career services\b|training (?:and|&) placement\b|20\d\d\s*(?:batch|passing)\b|internship (?:drive|opportunit|registration)|capture the flag\b)/i },
     { kind: 'deadline', label: 'Deadline', base: 55, re: /\b(?:deadlines?|due (?:date|on|by|today|tomorrow)|last da(?:te|y)|submit by|expires? (?:on|today|tomorrow)|renew by|(?:apply|register) (?:by|before)|registrations? (?:closes?|ends?)|closes? on|(?:open|available|active|live|valid) (?:till|until|upto|up to))\b/i },
     { kind: 'bill', label: 'Bill', base: 50, re: /\b(?:invoice|bill (?:is )?due|payment (?:is )?due|overdue|emi|outstanding balance)\b/i },
     { kind: 'security', label: 'Security', base: 50, re: /\b(?:security alert|new sign-?in|suspicious|password (?:was )?changed|verification code|one[- ]time password|otp)\b/i },
@@ -142,7 +143,15 @@ function whenText(when, now) {
     return `${date.getDate()} ${date.toLocaleDateString('en-US', { month: 'short' })}${clock}`;
 }
 
-const PROMO = /\b(?:unsubscribe|% off|flat \d+|limited time|deal of the day|sale ends|newsletter|view (?:this email )?in (?:your )?browser)\b/i;
+const PROMO = /\b(?:unsubscribe|flat \d+|limited time|deal of the day|sale ends|newsletter|view (?:this email )?in (?:your )?browser)\b|\d+\s?% off\b/i;
+// Selling something. Whatever else such a mail mentions, an exam or a date, it is an advert.
+const SELLING = /\b(?:flat \d+|limited time|deal of the day|sale ends|discount|coupon|buy now|free trial)\b|\d+\s?% off\b/i;
+// What a group adds under every mail. Its "unsubscribe" says nothing about the mail.
+const GROUP_FOOTER = /You received this message because[\s\S]*$|To unsubscribe from this group[\s\S]*$/i;
+// A college's fest or a club's night is news, not something the person has to do.
+const JUST_NEWS = /\b(?:fest|cultural|carnival|club|movie|film|screening|celebrat\w+|contest|lights,? camera|fun|happy (?:birthday|diwali|new year|holi|independence)|wishes|greetings on|tickets? (?:are|now) (?:on sale|available)|come join us|talent show)\b/i;
+// Words that write to this person, rather than to everyone.
+const TO_YOU = /\b(?:your (?:application|exam|test|interview|account|payment|fee|registration|login|result|offer|slot)|you have been|you are (?:required|shortlisted|selected|invited)|you must|you need to|please (?:register|submit|complete|confirm|attend|fill|pay|respond|reply)|kindly (?:register|submit|complete|confirm|attend|fill|pay|respond|reply)|eligible students?|all students?|students? (?:are|must|should))\b/i;
 const AUTOMATED = /(?:no-?reply|newsletter|marketing|mailer|notifications?|updates?|promo|offers?)@/i;
 // "IMP:", "Urgent -", "Action required": whoever sent it says it matters, in the subject.
 const MARKED = /^(?:\s*(?:re|fwd?)\s*:)*\s*[[(*]*(?:imp|important|urgent|attention)[\])*]*\s*[:!\-–|]|\b(?:action required|immediate action|urgent)\b/i;
@@ -170,28 +179,55 @@ function findDetails(text) {
 /**
  * How much a mail matters now, and what to say about it. It depends on the time, so it is worked out again as the day
  * goes on: an exam this morning is on top until it is over, and then it goes.
+ *
+ * What is said must be true, so a word alone is never enough: an advert may say "exam", a newsletter may mention an
+ * interview, and a club may run a quiz. taught is what the person said about this sender, and it wins.
  */
-function senseMail(mail, now = Date.now()) {
+function senseMail(mail, now = Date.now(), taught = 0) {
     const subject = String(mail.subject || '');
-    const text = String(mail.text ?? mail.snippet ?? '').slice(0, 4000);
+    const text = String(mail.text ?? mail.snippet ?? '').replace(GROUP_FOOTER, '').slice(0, 4000);
     const all = `${subject}\n${text}`;
-    const named = KINDS.find((k) => k.re.test(subject)) || KINDS.find((k) => k.re.test(text));
-    const promo = !!mail.bulk || PROMO.test(all);
-    const person = !AUTOMATED.test(mail.address || '');
-    const marked = !promo && MARKED.test(subject);
-    // Nothing known in it, but the sender says it matters; or Gmail does, about a person's unread mail.
-    const found = named || (marked ? { kind: 'important', label: 'Important', base: 45 } : !promo && person && mail.important && mail.unread ? { kind: 'important', label: 'Important', base: 10 } : undefined);
-    const focus = found?.re ? Math.max(0, all.search(found.re)) : 0;
     const sentAt = mail.at || now;
-    const when = found ? findWhen(all, focus, sentAt, now) : undefined;
+
+    // Who is writing, and to whom.
+    const person = !AUTOMATED.test(mail.address || '');
+    const promo = !!mail.bulk || mail.tab === 'promotions' || (!mail.group && PROMO.test(all));
+    const selling = mail.tab === 'promotions' || (!mail.group && SELLING.test(all));
+    const news = JUST_NEWS.test(subject);
+    const toYou = TO_YOU.test(all);
+    const marked = !promo && MARKED.test(subject);
+
+    // What it is about.
+    const inSubject = KINDS.find((k) => k.re.test(subject));
+    const named = inSubject || KINDS.find((k) => k.re.test(text));
+    const focus = named ? Math.max(0, all.search(named.re)) : 0;
+    const dated = findWhen(all, focus, sentAt, now);
+    const daysTo = (w) => (w ? Math.round((startOfDay(w.at) - startOfDay(now)) / DAY) : undefined);
+    const passed = (w) => !!w && (w.hasTime ? w.at < now - 3 * 60 * 60 * 1000 : daysTo(w) < 0);
+    // Someone asks them to do something by a date, in words no kind knows: that still needs them.
+    const asked = !named && !marked && person && !promo && !JUST_NEWS.test(all) && toYou && !!dated && !passed(dated);
+    const flagged = !named && !marked && !promo && person && mail.important && mail.unread;
+    const found = named || (marked && { kind: 'important', label: 'Important', base: 45 }) || (asked && { kind: 'important', label: 'Needs you', base: 35 }) || (flagged && { kind: 'important', label: 'Important', base: 10 }) || undefined;
+    const when = found ? dated : undefined;
+    const days = daysTo(when);
+    const over = passed(when);
+
     let score = found ? found.base : 0;
     const why = [];
     if (marked && named) {
         score += 15;
         why.push('marked important');
     }
-    const days = when ? Math.round((startOfDay(when.at) - startOfDay(now)) / DAY) : undefined;
-    const over = when && (when.hasTime ? when.at < now - 3 * 60 * 60 * 1000 : days < 0);
+    // A mention somewhere in the text, not asked of them, is not the point of the mail.
+    if (named && !inSubject && !TO_YOU.test(text)) {
+        score -= when ? 25 : 45;
+    }
+    if (toYou) {
+        score += 5;
+    }
+    if (news || (JUST_NEWS.test(text) && !inSubject && !marked)) {
+        score -= 40;
+    }
     if (over) {
         score -= 80;
     } else if (days === 0) {
@@ -222,31 +258,54 @@ function senseMail(mail, now = Date.now()) {
     } else if (person && found) {
         score += 5;
     }
+    if (mail.tab === 'social' || mail.tab === 'promotions') {
+        score -= 40;
+    }
+    if (selling) {
+        score -= 100;
+    }
+    // Sent to a list: a code or a bill is still theirs, a talk or a day off is for everybody.
+    if (mail.bulk && (!inSubject || !['exam', 'interview', 'deadline', 'bill', 'security'].includes(found?.kind))) {
+        score -= 40;
+    }
+    // A parcel matters on the day it comes, and hardly before.
+    if (found?.kind === 'delivery') {
+        score = Math.min(score, days === 0 ? 45 : 30);
+    }
+    if (taught) {
+        score = taught > 0 ? Math.max(score, 50) + 15 : Math.min(score, 39) - 40;
+    }
+
+    const important = score >= IMPORTANT_FROM;
+    // Nothing is claimed about a mail that does not matter: an advert's "exam today" is not said at all.
+    const label = important ? found?.label || 'Important' : '';
+    const spoken = whenText(when, now);
     const details = found && ['exam', 'interview', 'placement', 'meeting', 'important'].includes(found.kind) ? findDetails(text) : { links: [] };
     const hasLogin = !!(details.id || details.password);
-    const spoken = whenText(when, now);
-    const headline = found ? (spoken && !over ? `${found.label} ${spoken}` : found.label) : '';
-    return { kind: found?.kind || 'other', label: found?.label || '', score, urgent: score >= 60, headline, when: over ? 'over' : spoken, at: when?.at || 0, hasLogin, why };
+    const headline = label ? (spoken && !over ? `${label} ${spoken}` : label) : '';
+    return { kind: important ? found?.kind || 'important' : 'other', label, score, urgent: score >= 60, important, taught, headline, when: over ? 'over' : important ? spoken : '', at: when?.at || 0, hasLogin, why };
 }
 
 /** The mails worth showing, most pressing first. */
-function rankMails(mails, now = Date.now()) {
+function rankMails(mails, now = Date.now(), taught = () => 0) {
     return (mails || [])
-        .map((mail) => ({ mail, sense: senseMail(mail, now) }))
-        .filter((m) => m.sense.score >= 40)
+        .map((mail) => ({ mail, sense: senseMail(mail, now, taught(mail)) }))
+        .filter((m) => m.sense.important)
         .sort((a, b) => b.sense.score - a.sense.score || (b.mail.at || 0) - (a.mail.at || 0));
 }
 
-const NOT_THE_POINT = /^(?:dear|hi|hello|hey|greetings|respected|good (?:morning|afternoon|evening)|regards|thanks|thank you|sincerely|best|warm|yours|sent from|from:|to:|subject:|date:|on .* wrote:)\b|unsubscribe|do not reply|no-?reply|confidential|disclaimer|click here|in (?:your )?browser|all rights reserved|copyright|privacy policy/i;
+const NOT_THE_POINT = /^[*_\s]*(?:dear|hi|hello|hey|greetings|respected|good (?:morning|afternoon|evening)|regards|thanks|thank you|sincerely|best|warm|yours|sent from|from:|to:|subject:|date:|on .* wrote:)\b|unsubscribe|do not reply|no-?reply|confidential|disclaimer|click here|in (?:your )?browser|all rights reserved|copyright|privacy policy/i;
 const ASKS_FOR = /\b(?:register|apply|submit|attend|join|complete|fill|pay|confirm|report|carry|bring|upload|reply|respond|must|required|mandatory|kindly|please|last da(?:te|y)|deadline|till|until|before)\b/i;
 const POINT_LENGTH = 170;
+// A letterhead: "CAREER GUIDANCE CENTER, VISAKHAPATNAM".
+const shouted = (line) => (line.match(/[A-Z]/g) || []).length > (line.match(/[a-z]/g) || []).length;
 
 /**
  * The one sentence of a mail that says what it wants: what it is about, when, and what to do. Worked out here, by rules,
  * so what a mail says still goes nowhere. It can be read aloud, so a line with a login or a code in it is never the one.
  */
 function mainPoint(mail, now = Date.now()) {
-    const text = String(mail.text ?? mail.snippet ?? '').slice(0, 4000);
+    const text = String(mail.text ?? mail.snippet ?? '').replace(GROUP_FOOTER, '').slice(0, 4000);
     const subject = String(mail.subject || '').trim().toLowerCase();
     const sense = senseMail(mail, now);
     const kind = KINDS.find((k) => k.kind === sense.kind);
@@ -254,8 +313,8 @@ function mainPoint(mail, now = Date.now()) {
     const secret = (line) => (password && line.includes(password)) || (id && line.includes(id)) || /\b(?:pass\s*(?:word|code|key)|pwd|otp|login|user\s*name)\b/i.test(line) || (sense.kind === 'security' && /\b\d{4,8}\b/.test(line));
     const lines = text
         .split(/(?<=[.!?])\s+|\s*\n+\s*/)
-        .map((line) => line.replace(/\s+/g, ' ').trim())
-        .filter((line) => line.length >= 12 && !NOT_THE_POINT.test(line) && !/^\S*https?:\/\/\S*$/i.test(line) && line.toLowerCase() !== subject && !secret(line));
+        .map((line) => line.replace(/[*_]{1,3}/g, '').replace(/\s+/g, ' ').trim())
+        .filter((line) => line.length >= 12 && !NOT_THE_POINT.test(line) && !/^\S*https?:\/\/\S*$/i.test(line) && line.toLowerCase() !== subject && !secret(line) && !shouted(line));
     let best = '';
     let top = -Infinity;
     lines.forEach((line, i) => {
@@ -272,25 +331,48 @@ function mainPoint(mail, now = Date.now()) {
  * The answer to "any new mail?": how many came today, and the one that matters, in a sentence or two. The mail it is
  * about is given with it, so "read more" can open that one.
  */
-function mailBrief(mails, now = Date.now()) {
+function mailBrief(mails, now = Date.now(), taught = () => 0) {
     const all = mails || [];
     const today = startOfDay(now);
     const fresh = all.filter((m) => m.unread && startOfDay(m.at || 0) === today).sort((a, b) => (b.at || 0) - (a.at || 0));
-    const count = fresh.length === 1 ? 'One new mail today' : fresh.length ? `${fresh.length} new mails today` : 'Nothing new today';
-    const ranked = rankMails(all, now);
-    const pick = ranked[0] || (fresh[0] && { mail: fresh[0], sense: senseMail(fresh[0], now) });
+    const ranked = rankMails(all, now, taught);
+    const isImportant = new Set(ranked.map((r) => r.mail));
+    const important = fresh.filter((m) => isImportant.has(m)).length;
+    const regular = fresh.length - important;
+    const count = !fresh.length
+        ? 'Nothing new today'
+        : `${[important ? `${important} important` : '', regular ? `${regular} regular` : ''].filter(Boolean).join(' and ')} new today`;
+    const item = ({ mail, sense }) => {
+        const what = sense.when && sense.when !== 'over' ? sense.headline : `${aboutOf(mail)}`;
+        return { uid: mail.uid, from: nameOf(mail), subject: mail.subject, what: what.replace(/[.!?…:;,]+$/, ''), label: sense.label, when: sense.when, urgent: sense.urgent, hasLogin: sense.hasLogin };
+    };
+    const pick = ranked[0];
     if (!pick) {
-        return { say: `${count}, and nothing waiting on you.`, uid: 0, count: fresh.length, more: 0 };
+        // Nothing to act on, and it says so; it never lifts an ordinary mail up to fill the silence.
+        const latest = fresh[0];
+        const say = latest ? `${count}, nothing that needs you. The latest is from ${nameOf(latest)}: ${/[.!?…]$/.test(aboutOf(latest)) ? aboutOf(latest) : `${aboutOf(latest)}.`}` : `${count}, and nothing waiting on you.`;
+        return { say, uid: latest?.uid || 0, count: fresh.length, important: 0, regular, more: 0, items: [], point: latest ? mainPoint(latest, now) : '' };
     }
-    const { mail, sense } = pick;
-    const who = String(mail.from || 'someone').trim();
-    // Said aloud, "Fwd: IMP:" is noise: what is left is what the mail is about.
-    const about = String(mail.subject || '').replace(/^(?:\s*(?:re|fwd?)\s*:)*\s*(?:[[(*]*(?:imp|important|urgent|attention)[\])*]*\s*[:!\-–|]\s*)?/i, '').trim() || 'no subject';
-    const what = sense.when && sense.when !== 'over' ? sense.headline : about;
-    const say = !ranked.length
-        ? `${count}, nothing pressing. The latest is from ${who}: ${/[.!?…]$/.test(what) ? what : `${what}.`}`
-        : `${count}. ${fresh.includes(mail) ? 'The main one' : 'Still waiting on you'}: ${what.replace(/[.!?…:;,]+$/, '')}, from ${who}.`;
-    return { say, uid: mail.uid, count: fresh.length, more: Math.max(0, ranked.length - 1), from: who, subject: mail.subject, label: sense.label, when: sense.when, urgent: sense.urgent, hasLogin: sense.hasLogin, point: mainPoint(mail, now) };
+    const first = item(pick);
+    const say = `${count}. ${fresh.includes(pick.mail) ? 'First' : 'Still waiting on you'}: ${first.what}, from ${first.from}.`;
+    return { say, uid: pick.mail.uid, count: fresh.length, important, regular, more: Math.max(0, ranked.length - 1), items: ranked.slice(0, 3).map(item), from: first.from, subject: pick.mail.subject, label: pick.sense.label, when: pick.sense.when, urgent: pick.sense.urgent, hasLogin: pick.sense.hasLogin, point: mainPoint(pick.mail, now) };
 }
 
-module.exports = { senseMail, rankMails, findDetails, whenText, datesIn, timesIn, mainPoint, mailBrief };
+/** A name to say: "'CGC Office' via 2027 batch" is the CGC Office. */
+const nameOf = (mail) => String(mail.from || 'someone').replace(/\s+via\s+.*$/i, '').replace(/^['"‘“]+|['"’”]+$/g, '').trim() || 'someone';
+
+/** What a mail is about, said aloud: "Fwd: IMP:" is noise. */
+const aboutOf = (mail) => String(mail.subject || '').replace(/^(?:\s*(?:re|fwd?)\s*:)*\s*(?:[[(*]*(?:imp|important|urgent|attention)[\])*]*\s*[:!\-–|]\s*)?/i, '').trim() || 'no subject';
+
+/**
+ * The brief at the top of an opened mail. Every line is the mail's own words or a date read from them; nothing is made
+ * up, so it can be short without being wrong.
+ */
+function mailFacts(mail, now = Date.now(), taught = 0) {
+    const sense = senseMail(mail, now, taught);
+    const text = String(mail.text ?? '').replace(GROUP_FOOTER, '');
+    const { links } = findDetails(text);
+    return { tier: sense.important ? 'important' : 'regular', label: sense.label, when: sense.when && sense.when !== 'over' ? sense.when : '', over: sense.when === 'over', point: mainPoint(mail, now), link: links[0] || '', taught };
+}
+
+module.exports = { senseMail, rankMails, findDetails, whenText, datesIn, timesIn, mainPoint, mailBrief, mailFacts, nameOf };

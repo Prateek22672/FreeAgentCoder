@@ -906,3 +906,121 @@ body.widget:focus-within .card { opacity: 1; }
 /* Studio's edges are as square as its blocks. */
 :root[data-theme="studio"] body.widget .card, :root[data-theme="studio"] .card { border-radius: 12px; }
 :root[data-theme="studio"] #fmenu { border-radius: 10px; }
+
+/* ---- FyxOS: how everything moves. The same few springs everywhere is what makes it feel like one thing. ---- */
+:root {
+  --spring: linear(0, .052, .168, .301, .438, .566, .688, .781, .856, .914, .958, .987, 1.006, 1.017, 1.022, 1.024, 1.023, 1.02, 1.017, 1.014, 1.011, 1.008, 1.005, 1.004, 1.002, 1.001, 1, 1, 1);
+  --glide: linear(0, .063, .181, .313, .439, .551, .645, .722, .78, .83, .869, .899, .923, .941, .955, .966, .974, .98, .985, .988, .991, .993, .995, .996, .997, .998, .998, .999, 1);
+  --snap: linear(0, .056, .176, .307, .458, .582, .705, .795, .874, .927, .97, .996, 1.014, 1.022, 1.026, 1.026, 1.024, 1.021, 1.017, 1.013, 1.01, 1.007, 1.005, 1.003, 1.002, 1.001, 1, 1, 1);
+  --ios: cubic-bezier(.32, .72, 0, 1);
+}
+@keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .52s var(--spring) both; }
+
+/* Pressed things give, and come back with a little life. */
+button { transition-property: transform, background-color, color, opacity, box-shadow, filter, border-color; transition-duration: .38s; transition-timing-function: var(--snap); }
+button:not(:disabled):active { transform: scale(.96) !important; transition-duration: .07s; transition-timing-function: ease-out; }
+.bt:is(button):not(:disabled):active { transform: scale(.98) !important; }
+
+/* The card arrives and leaves; it never just blinks. */
+@keyframes arrive { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
+.card { transform-origin: 90% 0; }
+.card.arrive { animation: arrive .46s var(--spring) both; }
+.card.leaving { opacity: 0; transform: translateY(-4px) scale(.975); transition: opacity .13s ease-in, transform .13s ease-in; animation: none; }
+body.widget .card.leaving { opacity: var(--wop, 1); transform: none; }
+
+/* One screen into another. */
+@keyframes os-in { from { opacity: 0; transform: translateY(6px) scale(.99); } to { opacity: 1; transform: none; } }
+.content.os-in { animation: os-in .42s var(--spring) both; }
+
+/* An answer never runs past the bottom of the widget; it scrolls within the room there is. */
+body.widget .bsheet { max-height: min(240px, calc(100vh - 186px)); }
+
+/* What goes away with data-leave. */
+.os-leaving { opacity: 0 !important; transform: translateY(4px) scale(.98) !important; transition: opacity .15s ease-in, transform .15s ease-in !important; pointer-events: none; }
+
+/* ---- The stack ---- */
+.ostack { position: relative; grid-row: span 2; min-width: 0; min-height: 0; touch-action: none; -webkit-app-region: no-drag; cursor: grab; }
+.ostack.many { margin-top: 11px; }
+.ostack.dragging { cursor: grabbing; user-select: none; }
+.bgrid.one .ostack { grid-row: auto; }
+.bgrid.one:not(:has(.bgrid)) { grid-template-columns: minmax(0, 1fr); }
+.ocard { position: absolute; inset: 0; display: flex; flex-direction: column; border-radius: var(--r); transform-origin: 50% 0; transition: transform .62s var(--spring), opacity .3s var(--ios), filter .3s var(--ios); }
+.ocard > .bt { flex: 1 1 auto; min-height: 0; width: 100%; grid-row: auto; }
+.ocard[data-d="0"] { z-index: 4; transform: translateY(var(--drag, 0px)); }
+.ocard[data-d="1"] { z-index: 3; transform: translateY(-6px) scale(.955); filter: brightness(.97); }
+.ocard[data-d="2"] { z-index: 2; transform: translateY(-11px) scale(.91); filter: brightness(.94); }
+.ocard[data-d="-1"] { z-index: 5; opacity: 0; transform: translateY(-112%) scale(.985); pointer-events: none; }
+.ocard:not([data-d="0"], [data-d="1"], [data-d="2"], [data-d="-1"]) { z-index: 1; opacity: 0; transform: translateY(-11px) scale(.9); pointer-events: none; }
+.ostack.dragging .ocard { transition: none; }
+.ostack.dragging .ocard[data-d="1"] { transform: translateY(calc(-6px + 6px * var(--p, 0) * 2)) scale(calc(.955 + .045 * var(--p, 0) * 2)); }
+.ostack.dragging .ocard[data-d="-1"] { opacity: calc(var(--p, 0) * 3); transform: translateY(calc(-112% + var(--pull, 0px) * 1.6)) scale(.985); }
+.odots { position: absolute; z-index: 6; top: 50%; right: 2px; transform: translateY(-50%); display: grid; pointer-events: auto; }
+.odot { display: grid; place-items: center; width: 12px; height: 12px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
+.odot::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .28; transition: opacity .3s var(--ios), transform .5s var(--spring); }
+.odot.on::before { opacity: .85; transform: scale(1.35); }
+.odot:hover::before { opacity: .6; }
+
+/* The widgets in it. */
+.owidget { gap: 5px; padding-right: 16px; }
+.owidget .spacer { flex: 1; min-height: 2px; }
+.owidget .otitle { font-size: 15px; font-weight: 550; line-height: 1.25; }
+/* Lighter than the tiles beside them, so two of a colour never sit together. */
+.bt.omail { background: color-mix(in srgb, var(--wait) 55%, var(--panel)); color: var(--wait-ink); }
+.bt.onext { background: color-mix(in srgb, var(--done) 50%, var(--panel)); color: var(--done-ink); }
+.bt.oproj { background: var(--h); color: var(--h-ink); }
+.bt.oclock { justify-content: center; background: var(--panel); color: var(--ink); }
+.bt.obreathe { background: var(--h); color: var(--h-ink); }
+.owidget .blabel { color: inherit; opacity: .72; }
+.otime { font-size: 40px; font-weight: 300; letter-spacing: -.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.bgrid > .oclock .otime { font-size: 26px; }
+.oclock small { font-size: 11.5px; opacity: .7; }
+.orows { display: grid; gap: 3px; min-height: 0; overflow: hidden; }
+.omailrow, .onextrow, .oprojrow { display: grid; gap: 0; width: 100%; padding: 6px 8px; border: 0; border-radius: 10px; text-align: left; font: inherit; color: inherit; background: color-mix(in srgb, currentColor 7%, transparent); cursor: pointer; }
+.omailrow:hover, .onextrow:hover, .oprojrow:hover { background: color-mix(in srgb, currentColor 13%, transparent); }
+.omailrow .blabel { font-size: 10.5px; }
+.omailrow b { font-size: 12.5px; font-weight: 550; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.onextrow { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.onextrow i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .55; }
+.onextrow span { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oprojrow b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oprojrow small { font-size: 10.5px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Choosing them. */
+.oedit { display: grid; gap: 8px; -webkit-app-region: no-drag; }
+.oedit .otop { display: flex; align-items: center; justify-content: space-between; }
+.oedit h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.oedit .said { margin: 0; }
+.olist { display: grid; gap: 6px; }
+.orow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 14px; background: var(--panel); color: var(--ink); text-align: left; font: inherit; transition: transform .42s var(--spring), box-shadow .25s var(--ios); }
+button.orow { cursor: pointer; }
+.orow.lifted { z-index: 3; position: relative; box-shadow: 0 10px 26px rgba(30, 20, 10, .2); transition: box-shadow .25s var(--ios); }
+.oname { display: grid; flex: 1; min-width: 0; }
+.oname b { font-size: 13px; font-weight: 600; }
+.oname small { font-size: 11px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oround { position: relative; flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
+.oround::before, .oround.plus::after { content: ''; position: absolute; top: 9px; left: 5px; width: 10px; height: 2px; border-radius: 2px; background: #fff; }
+.oround.plus::after { transform: rotate(90deg); }
+.oround.minus { background: var(--live); }
+.oround.minus:disabled { opacity: .3; cursor: default; }
+.oround.plus { background: #2c9a5b; }
+.ogrip { display: grid; gap: 3px; flex: none; padding: 8px 4px; border: 0; background: transparent; cursor: grab; touch-action: none; color: var(--soft); }
+.ogrip i { display: block; width: 16px; height: 2px; border-radius: 2px; background: currentColor; }
+
+/* Mail: what matters, and the rest. */
+.mtabs { display: flex; gap: 4px; margin: 8px 0 6px; padding: 3px; border-radius: 12px; background: var(--row); }
+.mtab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 8px; border: 0; border-radius: 9px; font: inherit; font-size: 12.5px; font-weight: 550; color: var(--soft); background: transparent; cursor: pointer; }
+.mtab.on { color: var(--ink); background: var(--panel); box-shadow: 0 1px 4px rgba(30, 20, 10, .1); }
+.mtab i { font-style: normal; font-size: 11px; opacity: .65; }
+.mbrief { display: grid; gap: 6px; margin: 8px 0; padding: 9px 11px; border-radius: 14px; background: var(--row); }
+.mbrief.imp { background: var(--wait); color: var(--wait-ink); }
+.mbrief p { margin: 0; font-size: 13px; line-height: 1.4; font-weight: 500; user-select: text; }
+.mbrieftop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mchip { font-size: 11.5px; font-weight: 600; opacity: .85; }
+.mnextlist { display: grid; gap: 3px; }
+.mnextone { display: grid; gap: 0; width: 100%; padding: 5px 8px; border: 0; border-radius: 10px; text-align: left; font: inherit; color: var(--ink); background: var(--row); cursor: pointer; }
+.mnextone:hover { background: var(--row-hover); }
+.mnextone .blabel { font-size: 10.5px; }
+.mnextone b { font-size: 12px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mnextone small { font-size: 10.5px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (prefers-reduced-motion: reduce) { .ocard, .odot::before, .orow, button { transition-duration: .01s !important; } .card.arrive { animation: none; } }
