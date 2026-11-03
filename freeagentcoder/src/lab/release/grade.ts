@@ -143,6 +143,9 @@ export interface GradeInput {
 export async function grade(input: GradeInput): Promise<{ checks: CheckOutcome[]; screenshots: string[] }> {
     const checks: CheckOutcome[] = [];
     const screenshots: string[] = [];
+    for (const [name, content] of Object.entries(input.scenario.graderFiles ?? {})) {
+        await fs.writeFile(path.join(input.root, name), content, 'utf8');
+    }
     for (const grader of input.scenario.graders) {
         const outcome = await gradeOne(grader, input, screenshots).catch((error: unknown) => ({
             passed: false,

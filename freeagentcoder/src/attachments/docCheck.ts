@@ -109,6 +109,116 @@ export function checkPptx(bytes: Uint8Array): DocReport {
     return { kind: 'pptx', summary: `${slides.length} slides, ${pictures} pictures, ${(width / 914_400).toFixed(2)} × ${(height / 914_400).toFixed(2)} in`, problems: dedupe(problems) };
 }
 
+const TEXT_DECODER = new TextDecoder();
+
+/** The name of every file in the package, pictures too: only the XML is unpacked for reading. */
+function namesIn(bytes: Uint8Array): Set<string> {
+    const names = new Set<string>();
+    unzipSync(bytes, { filter: (file) => (names.add(file.name), false) });
+    return names;
+}
+
+/**
+ * What makes Word or PowerPoint call a file corrupted: a part pointing at a relationship that is not there, or at a file
+ * the package does not hold. Moving XML from one document into another does this to every picture it carries, and python
+ * reads the result happily, so a real report was called finished for four rounds while Word refused to open it.
+ */
+export function brokenLinks(parts: Record<string, Uint8Array>, held: ReadonlySet<string> = new Set(Object.keys(parts))): string[] {
+    const problems: string[] = [];
+    for (const name of Object.keys(parts)) {
+        if (!/^(?:word\/(?:document|header\d*|footer\d*)|ppt\/slides\/slide\d+)\.xml$/i.test(name)) {continue;}
+        const folder = name.slice(0, name.lastIndexOf('/'));
+        const base = name.slice(name.lastIndexOf('/') + 1);
+        const relsBytes = parts[`${folder}/_rels/${base}.rels`];
+        const rels = new Map<string, { target: string; external: boolean }>();
+        for (const tag of relsBytes ? TEXT_DECODER.decode(relsBytes).match(/<Relationship\b[^>]*>/g) ?? [] : []) {
+            const id = /\bId="([^"]+)"/.exec(tag)?.[1];
+            const target = /\bTarget="([^"]+)"/.exec(tag)?.[1];
+            if (id && target) {rels.set(id, { target, external: /\bTargetMode="External"/.test(tag) });}
+        }
+        const used = new Set([...TEXT_DECODER.decode(parts[name]!).matchAll(/\br:(?:embed|id|link|pict)="([^"]+)"/g)].map((m) => m[1]!));
+        const missing = [...used].filter((id) => !rels.has(id));
+        if (missing.length) {
+            problems.push(`${name} uses ${missing.length} link${missing.length === 1 ? '' : 's'} that the file does not define (${missing.slice(0, 4).join(', ')}): Word or PowerPoint will say the file is corrupted. Copied content must bring its pictures with it, each registered in this document.`);
+        }
+        const gone = [...used]
+            .filter((id) => rels.has(id) && !rels.get(id)!.external)
+            .map((id) => rels.get(id)!.target)
+            .filter((target) => !held.has(target.startsWith('/') ? target.slice(1) : posixJoin(folder, target)));
+        if (gone.length) {
+            problems.push(`${name} points at ${gone.length} file${gone.length === 1 ? '' : 's'} missing from the package (${gone.slice(0, 3).join(', ')}): Word or PowerPoint will say the file is corrupted.`);
+        }
+    }
+    return problems;
+}
+
+function posixJoin(folder: string, target: string): string {
+    const parts = folder.split('/');
+    for (const piece of target.split('/')) {
+        if (piece === '..') {parts.pop();}
+        else if (piece !== '.') {parts.push(piece);}
+    }
+    return parts.join('/');
+}
+
+const MAX_PAGES_LISTED = 150;
+
+/** The text on each page of a PDF. */
+export async function pageTexts(bytes: Uint8Array): Promise<string[]> {
+    const pdfjs = await (await loadPdfJs()).getResolvedPDFJS();
+    const task = pdfjs.getDocument({ data: bytes.slice(), verbosity: 0, disableFontFace: true });
+    try {
+        const doc = await task.promise;
+        const texts: string[] = [];
+        for (let n = 1; n <= doc.numPages; n++) {
+            const page = await doc.getPage(n);
+            texts.push((await page.getTextContent()).items.map((i: any) => i.str ?? '').join(' '));
+            page.cleanup();
+        }
+        return texts;
+    } finally {
+        await task.destroy().catch(() => undefined);
+    }
+}
+
+/**
+ * Each page of a rendered document, in a line: how many pictures, and how it starts. This is what "the 2nd slide" and
+ * "the last 4 pages" are read from. Guessing them from paragraph counts took the wrong content ("approximating the last
+ * 4 pages") and swapped the wrong picture.
+ */
+export async function pageList(bytes: Uint8Array): Promise<string[]> {
+    const pdfjs = await (await loadPdfJs()).getResolvedPDFJS();
+    const task = pdfjs.getDocument({ data: bytes.slice(), verbosity: 0, disableFontFace: true });
+    try {
+        const doc = await task.promise;
+        const pictureOps = new Set<number>([pdfjs.OPS.paintImageXObject, pdfjs.OPS.paintInlineImageXObject, pdfjs.OPS.paintImageMaskXObject].filter((op) => op !== undefined));
+        const lines: string[] = [];
+        for (let n = 1; n <= Math.min(doc.numPages, MAX_PAGES_LISTED); n++) {
+            const page = await doc.getPage(n);
+            const text = (await page.getTextContent()).items.map((i: any) => i.str ?? '').join(' ').replace(/\s+/g, ' ').trim();
+            const pictures = (await page.getOperatorList()).fnArray.filter((op: number) => pictureOps.has(op)).length;
+            lines.push(`Page ${n}: ${pictures ? `${pictures} picture${pictures === 1 ? '' : 's'}, ` : ''}${text ? `"${text.slice(0, 80)}"` : 'no text'}`);
+            page.cleanup();
+        }
+        if (doc.numPages > MAX_PAGES_LISTED) {lines.push(`and ${doc.numPages - MAX_PAGES_LISTED} more pages`);}
+        return lines;
+    } finally {
+        await task.destroy().catch(() => undefined);
+    }
+}
+
+/** check_document while changing someone's file: is it whole, and what is on each page. Their style is theirs. */
+async function editingReport(file: string, ext: string, bytes: Uint8Array, shown: string, signal: AbortSignal): Promise<{ content: string; summary: string }> {
+    const broken = ext === '.docx' || ext === '.pptx' ? brokenLinks(partsOf(bytes), namesIn(bytes)) : [];
+    const rendered = await renderToPdf(file, signal);
+    const pages = 'error' in rendered ? undefined : await pageList(new Uint8Array(await readFile(rendered.pdf))).catch(() => undefined);
+    const lines = [
+        broken.length ? `${shown} is BROKEN, and will not open cleanly:\n${broken.map((p) => `- ${p}`).join('\n')}` : `${shown}: every picture and link in it resolves.`,
+        pages ? `What is on each page (${'via' in rendered ? rendered.via : ''}):\n${pages.join('\n')}` : `The pages could not be listed${'error' in rendered ? `: ${rendered.error}` : ''}.`,
+    ];
+    return { content: lines.join('\n\n'), summary: broken.length ? 'broken: will not open cleanly' : pages ? `${pages.length} pages listed` : 'whole' };
+}
+
 export function checkDocx(bytes: Uint8Array): DocReport {
     const parts = partsOf(bytes);
     const doc = xml(parts, 'word/document.xml');
@@ -137,6 +247,7 @@ export function checkDocx(bytes: Uint8Array): DocReport {
         words += text.split(/\s+/).filter(Boolean).length;
         if (PLACEHOLDER_TEXT.test(text)) {problems.push(`Placeholder text left in: "${text.slice(0, 60)}".`);}
     }
+    problems.push(...brokenLinks(parts, namesIn(bytes)));
     if (blankRuns) {problems.push(`${blankRuns} gap${blankRuns === 1 ? '' : 's'} made of empty paragraphs (up to ${longestBlank} in a row): set paragraph spacing or a page break instead.`);}
     if (words > 600 && headings === 0) {problems.push('A long document with no headings: add Heading 1 and 2 styles so it can be scanned (and gets a table of contents).');}
     for (const tbl of body ? findAll(body, 'tbl') : []) {
@@ -348,7 +459,7 @@ async function lookAt(file: string, look: VisualReview | undefined, signal: Abor
 export const checkDocumentTool: Tool<{ path: string }> = documentCheckTool();
 
 /** check_document; with `look`, the rendered pages are also reviewed by a vision model. */
-export function documentCheckTool(look?: VisualReview): Tool<{ path: string }> {
+export function documentCheckTool(look?: VisualReview, editing: () => boolean = () => false): Tool<{ path: string }> {
     return {
         name: 'check_document',
         description:
@@ -369,6 +480,9 @@ export function documentCheckTool(look?: VisualReview): Tool<{ path: string }> {
                 run: async () => {
                     try {
                         const bytes = new Uint8Array(await readFile(file));
+                        if (editing() && ext !== '.xlsx') {
+                            return await editingReport(file, ext, bytes, displayPath(ctx.workspace, file), ctx.signal);
+                        }
                         const report = ext === '.pptx' ? checkPptx(bytes) : ext === '.docx' ? checkDocx(bytes) : ext === '.xlsx' ? checkXlsx(bytes) : await checkPdf(bytes);
                         const shown = displayPath(ctx.workspace, file);
                         const structure = report.problems.length

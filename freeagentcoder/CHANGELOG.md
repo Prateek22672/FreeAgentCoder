@@ -5,7 +5,10 @@
 ### Added
 
 - **It asks first when a wrong guess would waste your time.** "improve and run it" in a folder holding two projects used to start on both. Now it asks which one, then what to improve, with buttons, at once and for no tokens. A clear request, however short or badly typed, still starts straight away.
-- **Export this chat.** The new button at the top of the panel, or `/export`, saves the whole chat as a file in your project, from the first request to the last: every step, which models ran, command output, checks, the plan, files changed, tokens and time. It goes along when you zip the project.
+- **It changes your Word and PowerPoint files, by page.** "Put this picture on page 2, add the last 4 pages from that file, make a PDF": FreeAgentCoder does this itself and keeps everything else exactly as it was. It works out the result on a copy, checks that every picture and link resolves, and only then saves it. A real report that took sixteen messages and 2.8 million tokens, and ended up corrupted, now takes one message and about 50K tokens on the same free models.
+- **Your file is kept safe.** The first time a chat changes a document, a copy of how it was goes in `.freeagentcoder/originals`, so "undo what you did" always has something to go back to.
+- **"Open it" opens it.** The document you were working on opens at once, with no model and no tokens.
+- **Export this chat.** The button in Chat history, or `/export`, saves the whole chat as a file in your project, from the first request to the last: every step, which models ran, command output, checks, the plan, files changed, tokens and time. It goes along when you zip the project.
 - **It presses every button before it says done.** The agentic test opens what it built in a real browser on your computer and presses every button and link, then says which ones did nothing, crashed, failed or sit under something else. It costs no tokens, runs by itself once a page loads cleanly, and shows its progress in the chat as it goes. Delete, pay, send and log out are never pressed, and it says which it left. Ask to watch and it opens a window with a pointer you can follow.
 - **Hard tasks get the strongest models from the first step.** Every task is now graded quick, standard or hard. Hard is sign-in, payments, real-time updates or a data migration, several demanding parts at once (a full-stack app, a database, security, performance, architecture, deployment), a long request or a list of four or more things, a build from a specification you attached, a second correction in a row, or asking it to think carefully. A hard task thinks harder on every step and starts on the strongest models, instead of reaching them only after an error comes back; it shows as **Hard**, with the reason, on the task. A short look-and-feel edit ("make the login button blue") stays standard, and a quick task is never made heavier.
 - **It learns which models do best on hard work.** A hard task's result is kept apart from the rest, so the order of models for hard tasks is learned from how they actually went.
@@ -22,6 +25,9 @@
 
 ### Fixed
 
+- **PDFs can be read again.** Recent versions of VS Code stopped the PDF reader from loading, so PDFs you attached or asked it to check could fail to open. They open now.
+- **"The 2nd slide" means the 2nd page of your file.** A follow-up about a document is understood as being about that document: it no longer builds a new deck you did not ask for, or leaves build scripts in your folder.
+- **A chat's "open it" is never replayed in another chat.** A request that only means something in its chat is no longer memorised as a shortcut.
 - **Continue always carries on.** If one earlier Continue happened to end on a single command, Fyx memorised it, and from then on Continue ran that command, even in another project, instead of resuming your paused task. Continue now always reaches the agent, and what was memorised is ignored.
 - **A dead button is never hidden behind "Done".** When the agentic test finds a problem in a running app, the agent is sent back once to fix it or name it, and whatever is left is told to you when the task ends. A running app it changed is now tested even if the agent did not ask.
 - **"Wait, are you doing both?" is a question.** A question about the work gets an answer, and no longer starts the work.

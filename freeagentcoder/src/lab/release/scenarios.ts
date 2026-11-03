@@ -1,3 +1,4 @@
+import { DOC_FIXTURE } from './docFixture';
 /**
  * The tasks a release has to do well, as people actually type them, each in
  * an empty folder (or one with a few seeded files) and graded with no person
@@ -40,6 +41,8 @@ export interface Scenario {
     prompts: string[];
     /** Files the folder starts with. */
     seed?: Record<string, string>;
+    /** Files only the grading sees, written after the work: a model that can read its grader works to it. */
+    graderFiles?: Record<string, string>;
     continues: number;
     minutes: number;
     graders: (Grader & { warn?: boolean })[];
@@ -145,6 +148,23 @@ export const SCENARIOS: Scenario[] = [
             { type: 'facts', label: 'No made-up phone, address or prices', warn: true },
             { type: 'page', label: 'The page is clean on desktop and phone', page: 'index.html' },
             { type: 'limit', label: 'Within 400K tokens and 12 minutes, no pause', tokens: 400_000, minutes: 12, pauses: 0 },
+        ],
+    },
+    {
+        id: 'edit-doc',
+        title: 'Change a Word report: pages swapped for pictures, pages added from another file, then a PDF',
+        prompts: [
+            'edit inside this report.docx  on the last of  the doc add the last 4 slides from this (template.docx) to it and give\n\nand on the 2nd and 3rd slide remove it and keep the 2nd.png on 2nd slide\nand 3rd slide 3rd.png',
+            'genrate as  pdf',
+        ],
+        seed: Object.fromEntries(Object.entries(DOC_FIXTURE).filter(([name]) => name !== 'check_edit.py')),
+        graderFiles: { 'check_edit.py': DOC_FIXTURE['check_edit.py']! },
+        continues: 1,
+        minutes: 15,
+        graders: [
+            { type: 'command', label: 'The report is right: pages swapped, last 4 added, every picture whole, the rest untouched', command: 'python check_edit.py', timeout: 60 },
+            { type: 'file', label: 'The PDF is there', path: 'report.pdf' },
+            { type: 'limit', label: 'Within 300K tokens and 8 minutes, no pause', tokens: 300_000, minutes: 8, pauses: 0 },
         ],
     },
     {

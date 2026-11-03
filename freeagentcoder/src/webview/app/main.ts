@@ -63,7 +63,6 @@ const header = h(
         { class: 'header-actions' },
         iconButton('plus', 'New chat', () => send({ type: 'newChat' })),
         iconButton('history', 'Chat history', () => openSettings('history')),
-        iconButton('download', 'Export this chat: saves all of it as a file in the project', () => send({ type: 'exportChat' })),
         iconButton('gear', 'Settings', () => openSettings()),
     ),
 );

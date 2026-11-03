@@ -151,7 +151,7 @@ async function runScenario(options: Options, runId: string, scenario: Scenario, 
     await fs.mkdir(folder, { recursive: true });
     for (const [file, content] of Object.entries(scenario.seed ?? {})) {
         await fs.mkdir(path.dirname(path.join(folder, file)), { recursive: true });
-        await fs.writeFile(path.join(folder, file), content, 'utf8');
+        await fs.writeFile(path.join(folder, file), content.startsWith('base64:') ? Buffer.from(content.slice(7), 'base64') : Buffer.from(content, 'utf8'));
     }
     const resultFile = path.join(reports, runId, `${scenario.id}.result.json`);
     await fs.mkdir(path.dirname(resultFile), { recursive: true });

@@ -26,7 +26,7 @@ import type { DiffDocuments } from './diffDocuments';
 import { editorProblemsAfterEdit, getProblemsTool } from './editorProblems';
 import { editorInstructions } from './instructions';
 import { completionReview, gateResults } from './gates';
-import type { GateResult, Playbook } from './playbooks';
+import { DOCUMENT_EDIT_ID, type GateResult, type Playbook } from './playbooks';
 import type { ProjectCheck } from './projectChecks';
 import { checkPageTool, pageCheckKey, pageFeedback, pageProblem, testAppTool, type PagePreviews } from '../preview/pages';
 import { describePressReport, pressProblems, type PressProgress } from '../preview/pressTest';
@@ -38,6 +38,7 @@ import { addressesIn, appAddress, appErrors, httpProbe, runProof, stillStarting,
 import { isBlank } from '../preview/pages';
 import { readInBrowser } from '../preview/checkPage';
 import { removeCookieJars } from './cookieJars';
+import { editDocumentTool } from '../attachments/docEditTool';
 import type { McpHub } from '../mcp/hub';
 import { mcpTool } from '../mcp/tool';
 import { skillTool, type Skill } from './skills';
@@ -1089,6 +1090,10 @@ export class AgentSession implements vscode.Disposable {
             const seen = turn.pageChecks.get(key);
             turn.pageChecks.set(key, { seq: turn.seq, ok, times: seen?.seq === turn.seq ? seen.times + 1 : 1 });
         }
+        if (ok && event.call.name === 'edit_document' && turn) {
+            // A file changed by page: work done, though no file tool wrote it.
+            turn.runs.push({ command: 'edit_document', exitCode: 0, background: false, seq: ++turn.seq });
+        }
         if (ok && event.call.name === 'create_project' && turn) {
             // The project was made and its build passed: that is work done, like a command that ran.
             turn.runs.push({ command: 'create_project', exitCode: 0, background: false, seq: ++turn.seq });
@@ -1616,7 +1621,8 @@ export class AgentSession implements vscode.Disposable {
                         }
                     }),
                     getProblemsTool(),
-                    documentCheckTool(this.options.reviewDocument),
+                    documentCheckTool(this.options.reviewDocument, () => !!this.turn?.playbooks.some((p) => p.id === DOCUMENT_EDIT_ID)),
+                    editDocumentTool,
                     webFetchTool(readInBrowser),
                     makeDeckTool(this.options.reviewDocument),
                     ...(this.options.mcp ? [mcpTool(this.options.mcp)] : []),

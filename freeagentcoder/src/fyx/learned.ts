@@ -53,6 +53,11 @@ const MAKES_SOMETHING =
  * came back. Bad entries already saved are ignored too, as plan() asks the same question.
  */
 const CARRIES_ON = /^(?:continue|carry\s+on|keep\s+going|go\s+on|go\s+ahead|resume|proceed|retry|try\s+again|do\s+it|next)\b/i;
+/**
+ * A request that only means something in its chat: "open it" was learned as opening one file, then opened that file from
+ * any chat, or failed on it. Only what says all it means is replayed.
+ */
+const DEPENDS_ON_CHAT = /\b(?:it|this|that|these|those|them|again|same|last\s+one)\b/i;
 /** Commands that never finish a request on their own: they only prepare or look. */
 const TRIVIAL = /^\s*(?:mkdir|md|cd|ls|dir|pwd|echo|cat|type|cls|clear|true)\b[^;&|]*$/i;
 
@@ -66,6 +71,7 @@ export function worthLearning(prompt: string, command: string): boolean {
         !RISKY.test(command) &&
         !MAKES_SOMETHING.test(prompt) &&
         !CARRIES_ON.test(normalise(prompt)) &&
+        !DEPENDS_ON_CHAT.test(prompt) &&
         !TRIVIAL.test(command)
     );
 }

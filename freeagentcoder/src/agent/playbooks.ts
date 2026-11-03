@@ -454,6 +454,33 @@ const DOCUMENTS: Playbook = {
     release: ['The script, its outputs and a short README on how to rebuild them.'],
 };
 
+export const DOCUMENT_EDIT_ID = 'document-edit';
+
+/**
+ * Changing a file that is there. No required check: a build gate made a PDF conversion "not finished" until a script ran,
+ * and at the end of a real chat the agent re-ran its scripts to satisfy it, adding a template to the person's report again.
+ */
+export const DOCUMENT_EDIT: Playbook = {
+    id: DOCUMENT_EDIT_ID,
+    name: 'Changing your document',
+    request: /$^/,
+    projectFiles: [],
+    toolchains: [],
+    manifests: [],
+    guide: [
+        'Change the file the person means. Never make a new deck or document instead, and never rebuild it from scratch.',
+        'First run check_document on each file: it lists what is on every page. "The 2nd slide" is page 2 of the file being changed, counted from its start as it is now, never the second of what is being added to it, unless the person says "of those". "The last 4 pages" of a named file are its last four. Never work them out from paragraph or image counts. If the note above read it differently, the person\'s own words win.',
+        'Then make every change in ONE call to edit_document: a page or slide that should show only a picture is replace_page_with_image (it takes the old page away itself), remove_pages takes pages away with nothing in their place, append_pages adds pages from another file, replace_image swaps one picture inside a page when the person says "the 2nd image", replace_text changes words, and export_pdf makes a PDF. It keeps everything else as it was, checks the result, saves it and lists the new pages. Do not write python-docx or python-pptx for these, and do not read the file with a script first.',
+        'Page numbers are those of the file as it is now, so several changes in one call cannot get in each other\'s way. Compare the list it returns with what was asked: if something is off, change only that, in another call.',
+        'If it says a file is open in another app, stop and ask the person in one line to close it. Never kill their app with taskkill or Stop-Process.',
+        'Only for what edit_document cannot do, write one script under .freeagentcoder/scripts/ that works on a copy under .freeagentcoder/work/, and run it once: it is not safe to run again on its own output. Nothing extra goes in the person\'s folder. Use python, not python3, and do not switch between them: on Windows they can be different installs. /tmp in Git Bash is not a path Windows Python can open.',
+        'When it is done, say in two to four plain lines what changed and where the file is, with what you could not check. No "Changes", "Verification" or "Security" headings.',
+    ],
+    gates: [],
+    security: [],
+    release: [],
+};
+
 /**
  * A script that does a chore on the user's files or data: rename and sort, convert, merge, clean, fetch, report. It
  * runs on real files, so it is safe by default and tried on a sample first.
@@ -540,7 +567,7 @@ const RUN: Playbook = {
 
 /** A playbook by its id: the understanding step names the kind of work, and some kinds have their own method. */
 export function playbookById(id: string): Playbook | undefined {
-    return [RUN, DOCUMENTS, GENERAL, ...PLAYBOOKS].find((p) => p.id === id);
+    return [RUN, DOCUMENTS, DOCUMENT_EDIT, GENERAL, ...PLAYBOOKS].find((p) => p.id === id);
 }
 
 const GENERAL: Playbook = {
@@ -712,20 +739,24 @@ export function buildBrief(playbooks: Playbook[], release: boolean, request: str
         '3. Work in few, full replies: every reply resends the whole conversation, so put all the tool calls that do not depend on each other in one reply. Write each file complete in a single write_file, and create the files of a small project together. After each milestone, run the matching gate and fix what it reports.',
         '4. Use only real packages, APIs and URLs you have checked. Never fake a feature with a placeholder.',
         '5. Do not finish until every required gate has passed, or you have clearly explained why one cannot run here. A gate applies only when the project has the build or test it names: do not add a build system or a test runner just to pass one.',
-        `6. End with the usual report plus a "### Security" section${release ? ' and a "### Before publishing" section' : ''}, saying what is done and what the user still has to do.`,
+        ...(playbooks.some((p) => p.security.length)
+            ? [`6. End with the usual report plus a "### Security" section${release ? ' and a "### Before publishing" section' : ''}, saying what is done and what the user still has to do.`]
+            : []),
     ];
     for (const playbook of playbooks) {
         const clientOnly = withFullstack && playbook === WEB;
         const guide = clientOnly ? playbook.guide.filter((item) => !SITE_ONLY.test(item)) : [...playbook.guide, ...partsFor(playbook, request)];
         lines.push('', `## ${playbook.name} playbook`, ...guide.map((item) => `- ${item}`));
-        if (!clientOnly) {
+        if (!clientOnly && playbook.gates.length) {
             lines.push('', '### Quality gates');
             for (const gate of playbook.gates) {
                 lines.push(`- ${gate.label}${isRequired(gate, release) ? ' (required)' : ''}: \`${gate.command}\``);
             }
         }
-        lines.push('', '### Security', ...playbook.security.map((item) => `- ${item}`));
-        if (release) {
+        if (playbook.security.length) {
+            lines.push('', '### Security', ...playbook.security.map((item) => `- ${item}`));
+        }
+        if (release && playbook.release.length) {
             lines.push('', '### Before publishing', ...playbook.release.map((item) => `- ${item}`));
         }
     }

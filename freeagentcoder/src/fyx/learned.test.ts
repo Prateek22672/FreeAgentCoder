@@ -37,6 +37,18 @@ describe('carrying on is never a chore', () => {
     });
 });
 
+describe('a request that only means something in its chat', () => {
+    it('is never replayed, including what an earlier version learned', async () => {
+        const { worthLearning } = await import('./learned');
+        for (const prompt of ['open it', 'open this file', 'run that again', 'zip them please']) {
+            expect(worthLearning(prompt, 'start report.docx'), prompt).toBe(false);
+        }
+        const saved = memento();
+        await saved.update('freeagentcoder.fyx.learned', { 'open it': { command: 'start "" "C:/a/old.docx"', uses: 2, learnedAt: 1, lastUsed: 1 } });
+        expect(new LearnedCommands(saved).plan('open it')).toBeUndefined();
+    });
+});
+
 describe('worthLearning', () => {
     it('learns a zip but never a forced or deleting command', async () => {
         const { worthLearning } = await import('./learned');

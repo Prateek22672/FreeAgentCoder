@@ -1468,6 +1468,12 @@ export class SettingsPanel {
         }
         const on = state.mode === 'on';
         const parts: HTMLElement[] = [
+            h(
+                'div',
+                { class: 'export-row' },
+                button('Export this chat', 'secondary small', () => send({ type: 'exportChat' }), 'download'),
+                h('span', { class: 'muted small', text: 'Saves all of it as a file in your project, so it goes along when you zip it.' }),
+            ),
             switchRow('Save chat history', on, "Chats are kept only on this computer, in VS Code's storage for this extension. Nothing is uploaded.", (value) =>
                 send({ type: 'setHistoryMode', mode: value ? 'on' : 'off' }),
             ),

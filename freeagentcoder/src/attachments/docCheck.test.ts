@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkDocx, checkPptx, checkXlsx } from './docCheck';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { brokenLinks, checkDocx, checkPptx, checkXlsx } from './docCheck';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(path.join(__dirname, 'fixtures', name)));
 
@@ -41,5 +42,27 @@ describe('check_document', () => {
         expect(problems).toMatch(/header scrolls away/);
         expect(problems).toMatch(/column D is at the default width/);
         expect(problems).toMatch(/Sheet "Notes" is empty/);
+    });
+});
+
+describe('a document that will not open', () => {
+    const parts = () => unzipSync(fixture('falcon.docx'));
+
+    it('finds a picture pointing at nothing, as content moved from another document does', () => {
+        expect(brokenLinks(parts())).toEqual([]);
+        const broken = parts();
+        const xml = strFromU8(broken['word/document.xml']!);
+        broken['word/document.xml'] = strToU8(xml.replace('</w:body>', '<w:p><w:r><w:drawing><a:blip xmlns:a="x" xmlns:r="y" r:embed="rId999"/></w:drawing></w:r></w:p></w:body>'));
+        expect(brokenLinks(broken).join()).toMatch(/rId999.*corrupted/);
+        expect(checkDocx(zipSync(broken)).problems.join()).toMatch(/corrupted/);
+    });
+
+    it('finds a link to a file the package does not hold', () => {
+        const broken = parts();
+        const rels = strFromU8(broken['word/_rels/document.xml.rels']!);
+        const xml = strFromU8(broken['word/document.xml']!);
+        broken['word/_rels/document.xml.rels'] = strToU8(rels.replace('</Relationships>', '<Relationship Id="rId998" Type="image" Target="media/nothing.png"/></Relationships>'));
+        broken['word/document.xml'] = strToU8(xml.replace('</w:body>', '<w:p xmlns:r="y"><w:r><w:drawing><a:blip xmlns:a="x" r:embed="rId998"/></w:drawing></w:r></w:p></w:body>'));
+        expect(brokenLinks(broken).join()).toMatch(/media\/nothing\.png/);
     });
 });

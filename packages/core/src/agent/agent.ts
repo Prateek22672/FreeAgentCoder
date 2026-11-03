@@ -125,7 +125,7 @@ export interface RunOptions {
 const FOCUS_CHECK =
   'You have read a lot and changed nothing yet. Stop exploring now. In one sentence say what you will change and why, then change it. If you truly cannot tell what the person wants without guessing, ask them one short question instead and stop.';
 const LOOKING_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'search_code']);
-const CHANGING_TOOLS = new Set(['edit_file', 'write_file', 'create_project']);
+const CHANGING_TOOLS = new Set(['edit_file', 'write_file', 'create_project', 'edit_document']);
 
 /** Said once when a task passes its time estimate. */
 export const TIME_CHECK =
@@ -177,7 +177,7 @@ const STRONG_STEPS = 2;
 /** Past the task token limit, a task that changed files or ran something successfully this recently runs on, up to this multiple. */
 const PROGRESS_WINDOW = 3;
 const BUDGET_STRETCH = 2;
-const PROGRESS_TOOLS = new Set(['write_file', 'edit_file', 'run_command']);
+const PROGRESS_TOOLS = new Set(['write_file', 'edit_file', 'run_command', 'edit_document']);
 /** Steps in a row where every call failed: guidance at the first, a stop at the second. */
 const FAILED_STEPS_GUIDE = 3;
 const FAILED_STEPS_STOP = 6;

@@ -25,6 +25,13 @@ describe.skipIf(!built)('the panel, pressed', () => {
         }
         return out.result?.value as T;
     };
+    const pressButton = async (label: string) => {
+        const aim = await evaluate<{ x: number; y: number } | null>(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+        expect(aim, `${label} is on the page`).not.toBeNull();
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: aim!.x, y: aim!.y, button: 'left', clickCount: 1 });
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: aim!.x, y: aim!.y, button: 'left', clickCount: 1 });
+        await new Promise((resolve) => setTimeout(resolve, 150));
+    };
     const press = async (selector: string) => {
         const aim = await evaluate<{ x: number; y: number } | null>(`(() => { const b = document.querySelector(${JSON.stringify(selector)}); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
         expect(aim, `${selector} is on the page`).not.toBeNull();
@@ -86,11 +93,14 @@ describe.skipIf(!built)('the panel, pressed', () => {
         expect((await sent()).filter((m) => m.type === 'send')).toHaveLength(1);
     }, 30_000);
 
-    it('exports the chat from the header', async () => {
+    it('exports the chat from Chat history, and not from the header', async () => {
         if (!browser) {
             return;
         }
-        await press('.header-actions button[title^="Export this chat"]');
+        expect(await evaluate<number>(`document.querySelectorAll('.header-actions button[title^="Export"]').length`)).toBe(0);
+        await press('.header-actions button[title="Chat history"]');
+        await post({ type: 'history', mode: 'on', chats: [], currentId: 'chat' });
+        await pressButton('Export this chat');
         expect((await sent()).some((m) => m.type === 'exportChat')).toBe(true);
     }, 30_000);
 });

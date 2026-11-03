@@ -58,6 +58,8 @@ export interface TaskShape {
     documents?: boolean;
     /** Making a presentation and nothing else. */
     deck?: boolean;
+    /** Changing a document that is there: commands and the check, and nothing that makes a new one. */
+    editing?: boolean;
     /** Making something people look at: a site, an app screen. */
     visual?: boolean;
 }
@@ -72,6 +74,9 @@ export function toolsFor(task: TaskShape): string[] | undefined {
     }
     if (task.explain) {
         return READ_TOOLS;
+    }
+    if (task.editing) {
+        return [...ALL_TOOLS, 'check_document', 'edit_document'];
     }
     if (task.deck) {
         return DECK_TOOLS;

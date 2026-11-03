@@ -73,6 +73,7 @@ export const UNDERSTAND_SYSTEM = [
     '- A login, admin or test account for the user’s own app is part of the work, not a risk: the agent creates or seeds one in the user’s own database and gives its email and password. Never drop part of a request as unsafe.',
     '- A message that asks for nothing (a greeting, a typo, one unclear word): kind question, request "Greet the user and ask what they would like to do". Never make up a task from the open folder or the conversation.',
     '- "question" and "options": ask when the request fits two or more different jobs and a wrong guess would waste the user\'s time and tokens: nothing says what to change, or several projects are listed in the folder and none is named or meant. Give 2 to 4 options of one to five words each. A clear request, however short or badly typed, gets "" and []; so does anything the agent can find out by reading the project. Never ask about a message that already answers a question.',
+    '- When files this chat is working on are listed, "it", "the doc", "the report", and a slide or page number mean those files unless the message names another; in a Word document a slide is a page. A slide or page number counts from the start of the file being changed, as it is now: "add the last 4 pages from B, and on the 2nd and 3rd slide put these pictures" means pages 2 and 3 of the file itself, never the 2nd and 3rd of what is being added, unless the message says "of those". Changing one of them is kind change, and the request names the file: never read it as making something new.',
     '- A question about the work ("wait, are you doing both?", "what are you doing?", "why did you change that?"): kind question, and the request is to answer it. It is not an instruction to carry on or to do more.',
     '- "inputs": copy every path, URL, file name or value from the latest message exactly as written.',
     '- Write "request" and "deliverable" in plain English, one sentence each. Describe the kind of result ("a link to the running app"); never write an address, port, file name or value the user did not give.',
@@ -87,13 +88,16 @@ function clip(text: string, max: number): string {
     return clean.length > max ? `${clean.slice(0, max)}…` : clean;
 }
 
-export function understandPrompt(input: { message: string; history: Exchange[]; attachments?: { name: string; preview?: string }[]; folder?: string; projects?: string[] }): string {
+export function understandPrompt(input: { message: string; history: Exchange[]; attachments?: { name: string; preview?: string }[]; folder?: string; projects?: string[]; files?: string[] }): string {
     const parts: string[] = [];
     if (input.folder) {
         parts.push(`Open folder: ${input.folder}`);
     }
     if (input.projects && input.projects.length > 1) {
         parts.push(`Separate projects in this folder: ${input.projects.join(', ')}`);
+    }
+    if (input.files?.length) {
+        parts.push(`Files this chat is working on, the most recent first: ${input.files.join('; ')}`);
     }
     const recent = input.history.slice(-4);
     if (recent.length) {

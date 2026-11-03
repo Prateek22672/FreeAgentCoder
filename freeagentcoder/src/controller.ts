@@ -21,6 +21,7 @@ import { readInBrowser } from './preview/checkPage';
 import { serverViews } from './servers/view';
 import { siteImageSearch } from './attachments/stockImages';
 import { answerTo, firstQuestion, projectsIn, type Answer, type Choice, type Clarifying } from './agent/clarify';
+import { documentsNamed, documentUnderstanding, editsADocument, keepOriginals, opensADocument, pickDocument, workingDocuments, workingFilesBlock } from './agent/documentEdit';
 import { asksForTheLink, asksWhatIsRunning, planFyx, wantsChatExport, type FyxContext, type FyxPlan } from './fyx/plan';
 import { chatText, chatTurns } from './history/chatText';
 import { estimate, estimateKind, estimateNote, rememberTask, type PastTask } from './agent/estimate';
@@ -39,7 +40,7 @@ import { gradeTask, type Grade } from './agent/difficulty';
 import { correctionBrief, isCorrection, learnPrompt, LEARN_SYSTEM, parseLessons, rememberCommand } from './agent/correction';
 import { DIFF_SCHEME, DiffDocuments } from './agent/diffDocuments';
 import { mentionBlock, mentionedPaths, rankFiles } from './agent/mentions';
-import { buildBrief, choosePlaybooks, playbookById, releaseIntent, runChecks } from './agent/playbooks';
+import { buildBrief, choosePlaybooks, DOCUMENT_EDIT, playbookById, releaseIntent, runChecks } from './agent/playbooks';
 import { detectChecks, structureMap, type ProjectCheck } from './agent/projectChecks';
 import { detectStack } from './agent/projectSnapshot';
 import { structureBlock, TEST_PROMPT, testBrief, testPlaybook } from './agent/testing';
@@ -793,6 +794,18 @@ export class Controller implements vscode.Disposable {
             answered = quick ? undefined : answer;
             prompt = answered?.prompt ?? quick?.request ?? typed;
         }
+        // "open it" after working on a document: opened now, with no model and no shell. It cost 77K tokens and a minute and a
+        // half, was then learned as a shortcut to one file, and ended on "the app is not running".
+        if (!test && !explicitCorrection && !attachments.length && !this.release && opensADocument(prompt)) {
+            const named = await documentsNamed(prompt, cwd);
+            const inChat = named.length ? named : await workingDocuments(this.transcript, cwd, { lastTurnOnly: true });
+            const document = pickDocument(prompt, inChat.length ? inChat : await workingDocuments(this.transcript, cwd));
+            if (document) {
+                const opened = await vscode.env.openExternal(vscode.Uri.file(document));
+                await this.replyAtOnce(typed, opened ? `Opened ${path.basename(document)}.` : `I could not open ${document}. Your computer may have no app set for this kind of file.`);
+                return;
+            }
+        }
         // The user asking for something takes over from a Continue the task meant to send itself (the chat drops its
         // card); a greeting does not.
         if (!this.resuming) {
@@ -848,7 +861,9 @@ export class Controller implements vscode.Disposable {
         }
 
         // Understand the request before deciding anything: misreading it is worse than a useless task.
-        const understood = test ? undefined : await this.understand(prompt, attachments, keys, cwd, folderProjects);
+        const namedDocuments = test ? [] : await documentsNamed(prompt, cwd);
+        const chatDocuments = test ? [] : [...new Set([...namedDocuments, ...(await workingDocuments(this.transcript, cwd))])];
+        const understood = test ? undefined : await this.understand(prompt, attachments, keys, cwd, folderProjects, chatDocuments);
         if (understood && !answered && !this.resuming && shouldAsk(understood) && understood.options.length >= 2) {
             const clean = prompt.trim().replace(/[.!?]+$/, '');
             const choices = understood.options.map((label) => ({ label, prompt: `${clean} (${label})` }));
@@ -879,6 +894,8 @@ export class Controller implements vscode.Disposable {
         const general =
             !webPages.length &&
             (product || (!test && !correction && !attachments.length && (asking || (understood ? understood.kind === 'question' : isSmallTalk(prompt) || isGeneralQuestion(prompt)))));
+        // Changing a file that is there is not building one: its own guide, its own tools, and the original kept.
+        const documentEdit = !test && !general && !webPages.length && understood?.kind !== 'explain' && editsADocument(prompt, namedDocuments, chatDocuments);
         const selected = parseModelChoice(this.model);
         // The kind of work sets the method. Follow-ups and corrections keep the method they already have.
         const enabled = enabledSpecialists(this.remoteConfig.current);
@@ -901,6 +918,8 @@ export class Controller implements vscode.Disposable {
                 ? { tier: 'deep' as Tier, reason: 'Request with attachments' }
                 : general
                   ? { tier: 'fast' as Tier, reason: asking ? 'One question before starting' : 'General question: answered directly' }
+                  : documentEdit
+                    ? { tier: 'deep' as Tier, reason: 'Changing your document' }
                   : understood
                     ? { tier: tierFor(understood.kind), reason: `Understood as ${understood.kind}` }
                     : classifyTask(prompt, this.session.lastTier);
@@ -975,6 +994,8 @@ export class Controller implements vscode.Disposable {
                 : []
             : !senior
               ? []
+              : documentEdit
+                ? [DOCUMENT_EDIT]
               : carryChecks
                 ? this.session.lastPlaybooks
                 : understood?.kind === 'documents'
@@ -990,7 +1011,10 @@ export class Controller implements vscode.Disposable {
         if (fyxHandover) {
             notes.unshift('This one needs an AI model, so it went to Auto. Fyx stays selected for zips, git, installs and runs.');
         }
-        if (understood && !asking) {
+        // Changing a document, what is known comes from the message itself: a model's rewrite stated a wrong page as fact.
+        if (documentEdit) {
+            notes.unshift(documentUnderstanding(prompt, chatDocuments));
+        } else if (understood && !asking) {
             notes.unshift(`Understood: ${understood.request}${understood.deliverable ? ` You will get: ${understood.deliverable}` : ''}`);
         }
         if (keys[0]?.provider === TRIAL_PROVIDER) {
@@ -1005,7 +1029,7 @@ export class Controller implements vscode.Disposable {
               : playbooks.length && !followUp
                 ? buildBrief(playbooks, release, prompt)
                 : prompt;
-        if (understood && !asking && !general) {
+        if (understood && !asking && !general && !documentEdit) {
             agentPrompt = `${understandingBlock(understood)}\n\n${agentPrompt}`;
         }
         if (loginAsk) {
@@ -1088,7 +1112,15 @@ export class Controller implements vscode.Disposable {
         }
 
         // Quick tasks get the likely files too: naming them up front saves exploring for them, step by resent step.
-        if (this.features.codeSearch && !general && !webPages.length && !followUp && !test && this.session.indexedFiles !== 0 && (!understood || wantsFileSearch(understood.kind))) {
+        if (documentEdit) {
+            const kept = await keepOriginals(cwd, this.chatId, chatDocuments.slice(0, 4)).catch(() => new Map<string, string>());
+            const earlier = this.transcript.flatMap((m) => (m.type === 'turnStart' ? [m.prompt] : [])).join('\n');
+            agentPrompt += `\n\n${workingFilesBlock(chatDocuments, kept, prompt, earlier)}`;
+            if (kept.size) {
+                notes.push(`Your ${kept.size === 1 ? 'file is' : 'files are'} safe: a copy of how ${kept.size === 1 ? 'it was' : 'they were'} is kept in .freeagentcoder/originals.`);
+            }
+        }
+        if (!documentEdit && this.features.codeSearch && !general && !webPages.length && !followUp && !test && this.session.indexedFiles !== 0 && (!understood || wantsFileSearch(understood.kind))) {
             const hits = (await this.relevantFiles(cwd, prompt)).slice(0, tier === 'fast' ? 4 : 8);
             if (hits.length) {
                 agentPrompt += `\n\n## Likely relevant files\nFound by a local search of this project for the words in the request. Read one only if it is clearly part of what the request is about.\n${hits
@@ -1241,7 +1273,7 @@ export class Controller implements vscode.Disposable {
             test,
             checks,
             // Earlier tool output is dropped only for a new topic: "you run it" continues the last task.
-            fresh: understood ? understood.newTopic && !correction : !followUp && !correction,
+            fresh: documentEdit ? false : understood ? understood.newTopic && !correction : !followUp && !correction,
             knownFiles: [...mentioned.included, ...(overview?.included ?? []), ...(mainFiles?.included ?? [])],
             // Past the estimate's upper end (over every Continue so far), the agent is told once to wrap up.
             timeCheckAt: this.taskClock?.budgetMs ? Date.now() + Math.max(60_000, this.taskClock.budgetMs - this.taskClock.ms) : undefined,
@@ -1254,6 +1286,7 @@ export class Controller implements vscode.Disposable {
                 explain: explaining,
                 newBuild,
                 test,
+                editing: documentEdit,
                 documents: playbooks.some((p) => p.id === 'documents'),
                 deck: playbooks.some((p) => p.id === 'documents') && onlyADeck(`${prompt}\n${understood?.request ?? ''}`),
                 visual: newBuild && wantsDesign(prompt),
@@ -1285,7 +1318,7 @@ export class Controller implements vscode.Disposable {
      * message and the last few exchanges. Skipped for small talk and for a first message that is a plain
      * question; on any failure the old keyword rules decide, so it can only help.
      */
-    private async understand(prompt: string, attachments: AttachmentInput[], keys: RoutableKey[], cwd: string, projects: string[]): Promise<Understanding | undefined> {
+    private async understand(prompt: string, attachments: AttachmentInput[], keys: RoutableKey[], cwd: string, projects: string[], files: string[]): Promise<Understanding | undefined> {
         if (isSmallTalk(prompt) || isFollowUp(prompt) || (!this.session.hasHistory && !attachments.length && isGeneralQuestion(prompt))) {
             return undefined;
         }
@@ -1301,7 +1334,7 @@ export class Controller implements vscode.Disposable {
             const reply = await complete(
                 new ModelRouter(entries),
                 UNDERSTAND_SYSTEM,
-                understandPrompt({ message: prompt, history: exchangesFrom(this.transcript as never), attachments: pasted, folder: cwd, projects }),
+                understandPrompt({ message: prompt, history: exchangesFrom(this.transcript as never), attachments: pasted, folder: cwd, projects, files }),
                 AbortSignal.timeout(10_000),
             );
             const parsed = parseUnderstanding(reply.text);

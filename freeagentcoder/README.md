@@ -163,7 +163,8 @@ Describe the change there and click **Work on this in VS Code**. FreeAgentCoder 
 ## Smart routing across all your keys
 
 - **It asks first when a wrong guess would waste your time.** "improve and run it" in a folder with two projects gets a question with buttons, at once and for no tokens, not 400K tokens of guessing.
-- **Export a whole chat.** One button saves every request, step, model, check, token count and time as a file in your project, so it goes along when you zip it.
+- **Changes your Word and PowerPoint files, by page.** Put a picture on page 2, add the last 4 pages from another file, make a PDF: the rest stays exactly as it was, and your original is kept.
+- **Export a whole chat.** One button in Chat history saves every request, step, model, check, token count and time as a file in your project, so it goes along when you zip it.
 - **It presses every button before it says done.** The agentic test opens what it built in a real browser and presses every button and link, then says which did nothing, crashed or are covered. No tokens, and it never presses delete, pay, send or log out.
 - **Auto mode grades every task quick, standard or hard.** Quick questions, explanations and small edits go to fast models (Gemini Flash-Lite, then Groq); building, debugging and multi-file work to the strongest (Gemini, NVIDIA). **Hard tasks** (sign-in, payments, a database, a migration, a full app, a specification) start on the strongest models with deeper thinking from the first step. Choosing costs no extra request.
 - **Several keys per provider.** Give each key a name, such as "Personal" or "College". When one is rate-limited, the next one continues the same task, starting with the key you've used least today.

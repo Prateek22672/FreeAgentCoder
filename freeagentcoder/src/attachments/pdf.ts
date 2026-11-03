@@ -14,10 +14,35 @@ type PdfJsModule = Pick<typeof import('unpdf'), 'getResolvedPDFJS'>;
  */
 export async function loadPdfJs(): Promise<PdfJsModule> {
     const bundled = path.join(__dirname, 'pdf.js');
-    if (existsSync(bundled)) {
-        return createRequire(__filename)(bundled) as PdfJsModule;
+    const module: PdfJsModule = existsSync(bundled) ? (createRequire(__filename)(bundled) as PdfJsModule) : await import('unpdf');
+    return { getResolvedPDFJS: () => withNavigator(() => module.getResolvedPDFJS()) };
+}
+
+/**
+ * VS Code's extension host defines navigator with a getter that returns undefined and no setter. pdf.js starts with
+ * `globalThis.navigator ??= {}`, which then throws "Cannot set property navigator", so no PDF could be read at all:
+ * neither one attached to a message nor one check_document was given. It gets a plain one while it loads, and the host's
+ * own goes back after, as other extensions share this global.
+ */
+async function withNavigator<T>(load: () => Promise<T>): Promise<T> {
+    const held = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    if (!held?.get || held.set || !held.configurable || readNavigator() !== undefined) {
+        return load();
     }
-    return import('unpdf');
+    Object.defineProperty(globalThis, 'navigator', { value: {}, writable: true, configurable: true });
+    try {
+        return await load();
+    } finally {
+        Object.defineProperty(globalThis, 'navigator', held);
+    }
+}
+
+function readNavigator(): unknown {
+    try {
+        return (globalThis as { navigator?: unknown }).navigator;
+    } catch {
+        return undefined;
+    }
 }
 
 export type PdfExtract =
