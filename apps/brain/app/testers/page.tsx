@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { adminPassword } from '@/lib/admin';
 import { publishedVersions } from '@/lib/marketplace';
-import { coverage, currentBuilds, currentTester, lastDownloaded, listBuilds, listSubmissions, versionRecord, type Submission } from '@/lib/testing';
+import { buildOfOffer, offerOfBuild, productLines, publicBuilds } from '@/lib/publicBuilds';
+import { coverage, currentTester, lastDownloaded, listBuilds, listSubmissions, liveBuilds, versionRecord, type Submission } from '@/lib/testing';
 import { GROUPS, PROMPT_NAMES, taskById, TEST_TASKS } from '@/lib/testTasks';
 import { Builds } from './builds';
 import { VersionRecord } from './version-record';
@@ -34,7 +35,9 @@ export default async function TestersPage({ searchParams }: { searchParams: Prom
     const { v } = await searchParams;
     const submissions = await listSubmissions();
     const { version, versions, published, testing } = await pickVersion(v, submissions);
-    const [allBuilds, released, got] = await Promise.all([listBuilds().catch(() => []), publishedVersions(), lastDownloaded(tester.id).catch(() => undefined)]);
+    const [uploaded, published_, released, gotExtension, gotFyx] = await Promise.all([listBuilds().catch(() => []), publicBuilds(), publishedVersions(), lastDownloaded(tester.id).catch(() => undefined), lastDownloaded(tester.id, 'fyx').catch(() => undefined)]);
+    const lines = productLines([...liveBuilds(uploaded).map(offerOfBuild), ...published_]);
+    const allBuilds = [...uploaded, ...published_.filter((o) => o.product === 'extension').map(buildOfOffer)];
     // Only counts per task leave this page's server part: never another tester's name, notes or files.
     const { rows, missing } = coverage(submissions, versions);
     const byTask = new Map(rows.map((row) => [row.task.id, row.cells[version]!.runs]));
@@ -49,7 +52,7 @@ export default async function TestersPage({ searchParams }: { searchParams: Prom
                 Thanks for testing. Pick a task, run it in FreeAgentCoder the way you normally would, then send back the zip and a few answers. The common everyday jobs matter most, so start there.
             </p>
 
-            <Builds builds={currentBuilds(allBuilds)} got={got} />
+            <Builds lines={lines} got={{ extension: gotExtension, fyx: gotFyx }} empty="There is no test version to download right now. As soon as one is published it shows up here, marked Latest." />
             <div className="mt-3">
                 <VersionRecord lines={versionRecord(allBuilds, released)} />
             </div>

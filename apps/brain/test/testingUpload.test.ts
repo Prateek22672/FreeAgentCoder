@@ -254,7 +254,7 @@ describe('after evaluating', () => {
 });
 
 describe('builds for testers', () => {
-    const { buildBytes, currentBuilds, finishBuildUpload, lastDownloaded, listBuilds, rememberDownload, removeBuild, signedBuildUrl, startBuildUpload, versionRecord } = testingModule;
+    const { buildBytes, liveBuilds, finishBuildUpload, lastDownloaded, listBuilds, rememberDownload, removeBuild, signedBuildUrl, startBuildUpload, versionRecord } = testingModule;
     const { versionFromBuildName, buildRefusal } = rulesModule;
     const VSIX = { version: '0.6.8', channel: 'alpha', note: 'Try the unclear prompt.', fileName: 'freeagentcoder-0.6.8.vsix', bytes: ZIP.length };
 
@@ -290,13 +290,12 @@ describe('builds for testers', () => {
         expect(await finishBuildUpload('../pb:keypool')).toEqual({ error: expect.stringContaining('not known') });
     });
 
-    it('gives testers the newest of each kind, as a link holding no key, under a name of ours', async () => {
+    it('gives testers everything still here, newest first, as a link holding no key, under a name of ours', async () => {
         const old = await upload({ version: '0.6.8' });
-        const beta = await upload({ version: '0.6.7', channel: 'beta' });
         const newest = await upload({ version: '0.6.9' });
-        const offered = currentBuilds(await listBuilds());
-        expect(offered.map((b) => b.id)).toEqual([newest.id, beta.id]);
-        expect((await listBuilds()).some((b) => b.id === old.id)).toBe(true);
+        const offered = liveBuilds(await listBuilds());
+        expect(offered[0]!.id).toBe(newest.id);
+        expect(offered.some((b) => b.id === old.id)).toBe(true);
         const link = await signedBuildUrl(offered[0]!);
         expect(link).toContain('download=freeagentcoder-0.6.9.vsix');
         expect(link).not.toContain('service-key');
@@ -311,12 +310,12 @@ describe('builds for testers', () => {
 
     it('frees a file when asked, and keeps its line in the record', async () => {
         const { id } = await upload({ version: '0.7.0', channel: 'alpha' });
-        expect(currentBuilds(await listBuilds()).some((b) => b.id === id)).toBe(true);
+        expect(liveBuilds(await listBuilds()).some((b) => b.id === id)).toBe(true);
         await removeBuild(id);
         expect(objects.has(`builds/${id}.vsix`)).toBe(false);
         const kept = (await listBuilds()).find((b) => b.id === id)!;
         expect(kept.removedAt).toBeGreaterThan(0);
-        expect(currentBuilds(await listBuilds()).some((b) => b.id === id)).toBe(false);
+        expect(liveBuilds(await listBuilds()).some((b) => b.id === id)).toBe(false);
     });
 
     it('lists every version: published, given to testers, or both, newest first', () => {
