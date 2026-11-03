@@ -25,9 +25,9 @@ let idleTimer;
 let recorder;
 
 const live = () => recorder && recorder.state === 'recording';
-/** The chosen look, on the whole page, with the person's accent. */
+/** The chosen design, on the whole page, with the person's accent. */
 function applyTheme(theme) {
-    applyLook(theme, state.data?.accent);
+    applyLook(theme, state.data?.accent, state.data?.wallPalette, state.data?.corners);
 }
 
 // ---- Liquid glass: the real wallpaper behind the card, blurred, lined up with where the window sits ----
@@ -524,9 +524,15 @@ function reconnectNote(d) {
 }
 
 // ---- The desktop widget: a bento of what is real right now. No tile ever shows a number that is not true. ----
-/** The look: Classic is the standard. */
+/** How corners look: a soft phone-like curve, or the small one Windows windows have. */
+function cornersPicker(current) {
+    const mine = current === 'regular' ? 'regular' : 'round';
+    return `<span class="seg" role="radiogroup" aria-label="Corners">${[['round', 'Rounded'], ['regular', 'Windows']].map(([v, label]) => `<button class="${mine === v ? 'on' : ''}" data-act="wcorners" data-v="${v}">${label}</button>`).join('')}</span>`;
+}
+
+/** The design: Classic is the standard, and Wallpaper takes its colours from the desktop. */
 function lookPicker(current) {
-    return `<div class="lookgrid" role="radiogroup" aria-label="The look">${LOOKS.map((l) => `<button class="lookbtn ${current === l.id ? 'on' : ''}" role="radio" aria-checked="${current === l.id}" data-act="wlook" data-v="${l.id}" title="${l.label}"><i class="lk lk-${l.id}" aria-hidden="true"><b></b><b></b><b></b></i><span>${l.label}</span></button>`).join('')}</div>`;
+    return `<div class="lookgrid" role="radiogroup" aria-label="The design">${LOOKS.map((l) => `<button class="lookbtn ${current === l.id ? 'on' : ''}" role="radio" aria-checked="${current === l.id}" data-act="wlook" data-v="${l.id}" title="${l.label}"><i class="lk lk-${l.id}" aria-hidden="true"><b></b><b></b><b></b></i><span>${l.label}</span></button>`).join('')}</div>`;
 }
 
 /** And a colour of the person's own for the main tile: any of these, or any at all. */
@@ -758,7 +764,8 @@ function widgetMenu(d) {
     const l = state.layout || {};
     const seg = (act, cur, opts) => `<span class="seg">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
     return `<div class="wmenu" role="menu"><div class="mtop"><b>Your widget</b><button class="icon" data-act="close" title="Close" aria-label="Close">${ICONS.close}</button></div>
-        <div class="mhead">Look</div>${lookPicker(d.widgetLook)}
+        <div class="mhead">Design</div>${lookPicker(d.widgetLook)}
+        <div class="mrow"><span>Corners</span>${cornersPicker(d.corners)}</div>
         <div class="mhead">Your colour</div>${accentPicker(d.accent)}
         <div class="mrow"><span>Size</span>${seg('wsize', l.size, [['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
         <div class="mrow"><span>Floating button</span>${seg('floatset', d.float ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div>
@@ -1064,7 +1071,8 @@ function floatBlock(s) {
 /** How the widget and the button look: the second tab, so that the first stays short. */
 function lookBlock(s) {
     const seg = (act, cur, opts) => `<span class="target">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
-    return `<div class="field"><span>Look</span>${lookPicker(s.widgetLook)}</div>
+    return `<div class="field"><span>Design<small class="state">Wallpaper takes its colours from your desktop, and follows it when it changes</small></span>${lookPicker(s.widgetLook)}</div>
+        <div class="toggle"><span>Corners<small class="state">Rounded, or the small curve Windows windows have</small></span>${cornersPicker(state.data?.corners)}</div>
         <div class="field"><span>Your colour<small class="state">For the main tile. Fyx keeps the words readable on it</small></span>${accentPicker(s.accent)}</div>
         <div class="toggle"><span>Fyx's face</span><span class="target">${[['sphere', 'Sphere'], ['logo', 'Logo'], ['none', 'None']].map(([v, label]) => `<button class="${(s.face || 'sphere') === v ? 'on' : ''}" data-act="face" data-v="${v}">${label}</button>`).join('')}</span></div>
         ${s.widget ? `<div class="toggle"><span>Widget see-through when idle</span>${seg('wop', String(s.widgetOpacity ?? 100), [['100', 'Off'], ['85', 'A little'], ['70', 'More']])}</div>` : ''}
@@ -1238,7 +1246,7 @@ function mailDetails(details, shown) {
         <small class="mfine">Read from the mail on this computer. Check it is from who you expect before you sign in.</small></div>`;
 }
 
-const SETTINGS_TABS = [['basics', 'Basics'], ['look', 'Look'], ['voice', 'Voice'], ['more', 'More']];
+const SETTINGS_TABS = [['basics', 'Basics'], ['look', 'Design'], ['voice', 'Voice'], ['more', 'More']];
 
 function mailBlock(s) {
     return `<div class="field first"><span>Mail and messages</span>
@@ -2104,9 +2112,14 @@ content.addEventListener('click', async (e) => {
             await window.fyx.widgetAction('size', el.dataset.v);
             state.layout = { ...state.layout, size: el.dataset.v };
             return render();
+        case 'wcorners':
+            state.data.corners = el.dataset.v;
+            applyTheme(IS_WIDGET ? state.data.widgetTheme : state.data.theme);
+            await window.fyx.saveLook({ corners: el.dataset.v });
+            return render();
         case 'wlook':
         case 'waccent':
-            // A new look shows at once, with the menu left open to try another. It is saved behind the scenes.
+            // A new design shows at once, with the menu left open to try another. It is saved behind the scenes.
             if (el.dataset.act === 'wlook') {
                 Object.assign(state.data, { widgetLook: el.dataset.v, widgetTheme: el.dataset.v, theme: el.dataset.v });
             } else {
@@ -2115,6 +2128,12 @@ content.addEventListener('click', async (e) => {
             applyTheme(state.data.widgetTheme);
             await render();
             await window.fyx.widgetAction(el.dataset.act === 'wlook' ? 'look' : 'accent', el.dataset.v);
+            // The wallpaper's colours are worked out over there, the first time.
+            if (el.dataset.v === 'wallpaper') {
+                state.data = await window.fyx.today();
+                applyTheme(state.data.widgetTheme);
+                await render();
+            }
             return undefined;
         case 'quit':
             return window.fyx.quit();

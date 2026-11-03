@@ -11,7 +11,7 @@
     "demo": "node scripts/run.js --demo",
     "test:ui": "node scripts/ui-test.js",
     "test:e2e": "node scripts/e2e-vscode.js",
-    "test": "node --test test/today.test.js test/brain.test.js test/greet.test.js test/say.test.js test/live.test.js test/float.test.js test/place.test.js test/mail.test.js test/mailSense.test.js test/inbox.test.js test/update.test.js",
+    "test": "node --test test/today.test.js test/brain.test.js test/greet.test.js test/say.test.js test/live.test.js test/float.test.js test/place.test.js test/mail.test.js test/mailSense.test.js test/inbox.test.js test/update.test.js test/wallColors.test.js",
     "dist": "electron-builder --win --x64"
   },
   "devDependencies": {

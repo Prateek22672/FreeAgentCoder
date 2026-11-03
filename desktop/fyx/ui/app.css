@@ -641,7 +641,7 @@ body.widget .card:hover, body.widget:is([data-mood="listening"], [data-mood="spe
   --menu: var(--panel); --sheet: var(--panel);
 }
 /* Warm paper and soft pastels: classic, neither plain nor heavy. */
-:root[data-theme="classic"] {
+:root[data-theme="classic"], :root[data-theme="wallpaper"] {
   color-scheme: light; --glass: #f7f2ec; --panel: #ffffff; --edge: rgba(70, 50, 30, .08); --ink: #23201c; --soft: rgba(35, 32, 28, .64); --faint: rgba(35, 32, 28, .46); --row: rgba(70, 50, 30, .055); --row-hover: rgba(70, 50, 30, .1);
   --a: #23201c; --a-ink: #ffffff; --h: #c6cef7; --h-ink: #23201c; --f: #f1df98; --f-ink: #23201c; --d: #cfe3da; --d-ink: #23201c;
   --wait: #f6dc8c; --wait-ink: #23201c; --done: #cfe3da; --done-ink: #23201c; --fail: #f6cfc8; --fail-ink: #23201c;
@@ -649,7 +649,7 @@ body.widget .card:hover, body.widget:is([data-mood="listening"], [data-mood="spe
 }
 /* Colour blocks and heavy type. */
 :root[data-theme="studio"] {
-  color-scheme: light; --font: "Bricolage Grotesque", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --r: 7px; --r-s: 6px;
+  color-scheme: light; --font: "Bricolage Grotesque", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --r: 18px; --r-s: 12px;
   --glass: #cda8e8; --panel: #fbf5e4; --edge: rgba(20, 15, 20, .14); --ink: #150f14; --soft: rgba(21, 15, 20, .74); --faint: rgba(21, 15, 20, .56); --row: rgba(21, 15, 20, .07); --row-hover: rgba(21, 15, 20, .13);
   --a: #111111; --a-ink: #f6ec4f; --h: #14563c; --h-ink: #fbf5e4; --f: #6e1523; --f-ink: #fbf5e4; --d: #f6ec4f; --d-ink: #111111;
   --wait: #f6ec4f; --wait-ink: #111111; --done: #14563c; --done-ink: #fbf5e4; --fail: #6e1523; --fail-ink: #fbf5e4;
@@ -904,8 +904,8 @@ body[data-mood="thinking"] .edge { animation-duration: 5s; }
 /* Slightly see-through until it is used: full under the pointer, while typing, and when it talks. */
 body.widget:focus-within .card { opacity: 1; }
 /* Studio's edges are as square as its blocks. */
-:root[data-theme="studio"] body.widget .card, :root[data-theme="studio"] .card { border-radius: 12px; }
-:root[data-theme="studio"] #fmenu { border-radius: 10px; }
+:root[data-theme="studio"] body.widget .card, :root[data-theme="studio"] .card { border-radius: 24px; }
+:root[data-theme="studio"] #fmenu { border-radius: 20px; }
 
 /* ---- FyxOS: how everything moves. The same few springs everywhere is what makes it feel like one thing. ---- */
 :root {
@@ -932,6 +932,13 @@ body.widget .card.leaving { opacity: var(--wop, 1); transform: none; }
 /* One screen into another. */
 @keyframes os-in { from { opacity: 0; transform: translateY(6px) scale(.99); } to { opacity: 1; transform: none; } }
 .content.os-in { animation: os-in .42s var(--spring) both; }
+
+/* Corners: the small curve Windows windows have. Round things stay round, and everything else follows. */
+:root[data-corners="regular"] { --r: 8px; --r-s: 6px; }
+:root[data-corners="regular"] .card, :root[data-corners="regular"] body.widget .card { border-radius: 8px; }
+:root[data-corners="regular"] :is(.bbtn, .btn, .mini, .ask, .bask .ask, .bnav, .bn, .bsend, .seg, .seg button, .target, .target button, .mtab, .mtabs, .lookbtn, .mitem, .orow, .omailrow, .onextrow, .oprojrow, .mnextone, .mrowmail, .bsheet, .bt, .ocard, .mbrief, .answer, .bstrip, .wmenu, input, textarea) { border-radius: 8px; }
+.lk-wallpaper { background: linear-gradient(135deg, #f28a5a, #7c5cf6 55%, #2fb5a0); }
+.lk-wallpaper b { opacity: .85; }
 
 /* An answer never runs past the bottom of the widget; it scrolls within the room there is. */
 body.widget .bsheet { max-height: min(240px, calc(100vh - 186px)); }

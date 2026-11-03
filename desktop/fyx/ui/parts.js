@@ -27,6 +27,7 @@ const LOOKS = [
     { id: 'classic', label: 'Classic', dark: false, panel: '#ffffff', mixWith: '#ffffff', strength: 0.42 },
     { id: 'studio', label: 'Studio', dark: false, panel: '#fbf5e4', strength: 1 },
     { id: 'night', label: 'Night', dark: true, panel: '#1f1f23', mixWith: '#1f1f23', strength: 0.36 },
+    { id: 'wallpaper', label: 'Wallpaper', dark: false, panel: '#ffffff', mixWith: '#ffffff', strength: 0.42 },
 ];
 const ACCENTS = [['#5b6ee1', 'Periwinkle'], ['#7c5cf6', 'Violet'], ['#ec4899', 'Pink'], ['#d97757', 'Terracotta'], ['#e0b400', 'Butter'], ['#2f9e6e', 'Sage'], ['#0ea5b7', 'Teal']];
 
@@ -57,16 +58,31 @@ function heroColour(hex, look) {
     return out;
 }
 
-/** The look on this page: the tokens are in app.css; only the person's own colour is set here. */
-function applyLook(id, accent) {
+let paletteKeys = [];
+
+/** The design on this page: the tokens are in app.css; the wallpaper's colours and the person's own are set here. */
+function applyLook(id, accent, palette, corners) {
     const look = LOOKS.find((l) => l.id === id) || LOOKS[0];
     const root = document.documentElement;
     root.dataset.theme = look.id;
+    root.dataset.corners = corners === 'regular' ? 'regular' : 'round';
+    for (const key of paletteKeys) {
+        root.style.removeProperty(key);
+    }
+    root.style.removeProperty('color-scheme');
+    paletteKeys = [];
+    if (look.id === 'wallpaper' && palette?.tokens) {
+        for (const [key, value] of Object.entries(palette.tokens)) {
+            root.style.setProperty(key, value);
+            paletteKeys.push(key);
+        }
+        root.style.setProperty('color-scheme', palette.dark ? 'dark' : 'light');
+    }
     if (/^#[0-9a-f]{6}$/i.test(accent || '')) {
         const hero = heroColour(accent, look);
         root.style.setProperty('--h', hero);
         root.style.setProperty('--h-ink', textOn(hero));
-    } else {
+    } else if (!paletteKeys.length) {
         root.style.removeProperty('--h');
         root.style.removeProperty('--h-ink');
     }

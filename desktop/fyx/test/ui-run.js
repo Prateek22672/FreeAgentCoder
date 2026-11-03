@@ -2120,6 +2120,54 @@ module.exports = async function uiTest(m) {
             // Clear of a Fyx the person may have running.
             m.saveSettings({ floatPos: { edge: 'right', y: 0.72 }, floatTuck: false });
         }
+        if (process.argv.includes('--design')) {
+            await testSetup();
+            await prepare(m.widget.webContents);
+            await openApp();
+            const where = 'design';
+            const wc = await resetWidget({ name: 'design', size: 'm', live: null, todos: TODOS });
+            const shot = async (name) => {
+                if (process.env.FYX_SHOT) {
+                    await wait(700);
+                    fs.writeFileSync(path.join(process.env.FYX_SHOT, `${name}.png`), (await wc.capturePage()).toPNG());
+                }
+            };
+            const read = () => js(wc, "({ theme: document.documentElement.dataset.theme, corners: document.documentElement.dataset.corners, glass: getComputedStyle(document.documentElement).getPropertyValue('--glass').trim(), radius: getComputedStyle(document.querySelector('.card')).borderTopLeftRadius, tile: getComputedStyle(document.querySelector('.bt')).borderTopLeftRadius })");
+            const pick = async (look, corners) => {
+                m.saveSettings({ widgetLook: look, corners });
+                await m.wallColors();
+                m.refreshSoon?.();
+                await js(wc, "(async () => { state.data = await window.fyx.today(); applyTheme(state.data.widgetTheme); await render(); })()");
+                await wait(300);
+                return read();
+            };
+            const studio = await pick('studio', 'round');
+            if (parseFloat(studio.tile) < 14) {
+                problem(where, `Studio is still blunt: ${JSON.stringify(studio)}`);
+            }
+            await shot('design-studio-round');
+            const windows = await pick('studio', 'regular');
+            if (parseFloat(windows.radius) > 9 || parseFloat(windows.tile) !== 8) {
+                problem(where, `Windows corners are not 8: ${JSON.stringify(windows)}`);
+            }
+            await shot('design-studio-windows');
+            const classicGlass = (await pick('classic', 'round')).glass;
+            const wall = await pick('wallpaper', 'round');
+            const palette = await m.wallColors();
+            if (wall.theme !== 'wallpaper' || (palette && wall.glass !== palette.tokens['--glass'])) {
+                problem(where, `the wallpaper's colours did not reach the page: ${JSON.stringify({ wall, glass: palette?.tokens['--glass'] })}`);
+            }
+            await shot('design-wallpaper');
+            // Going back takes every wallpaper colour off again.
+            const back = await pick('classic', 'round');
+            if (back.glass !== classicGlass) {
+                problem(where, `a wallpaper colour stayed behind: ${back.glass} not ${classicGlass}`);
+            }
+            console.log('UI-TEST', JSON.stringify({ ...counts, opened: [...new Set(opened)], palette: palette && { dark: palette.dark, swatch: palette.swatch }, problems: [...problems.entries()].map(([what, times]) => `${times}x ${what}`) }));
+            appWin?.destroy();
+            m.quit();
+            return;
+        }
         if (process.argv.includes('--stack')) {
             await testSetup();
             await prepare(m.widget.webContents);

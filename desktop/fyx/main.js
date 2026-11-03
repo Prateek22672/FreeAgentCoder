@@ -23,6 +23,7 @@ const { dueAt, messages, offlinePlan, parsePlan, plainMailQuestion, wantsTheMail
 const { APP_PASSWORDS_PAGE, checkAccount, composeUrl, gmailLink, listMail, mailProblem, readMail, searchMail, validAddress, whatsappUrl } = require('./lib/mail');
 const { rankMails, mailBrief, mailFacts, mainPoint, nameOf, senseMail } = require('./lib/mailSense');
 const { createUpdater } = require('./lib/update');
+const { paletteFromPixels } = require('./lib/wallColors');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
@@ -279,7 +280,7 @@ const DEMO_DATA = (now) => {
 /** The person's first name, as the card last found it (for how the voice says it). */
 let knownName = '';
 
-const WIDGET_LOOKS = new Set(['classic', 'studio', 'night']);
+const WIDGET_LOOKS = new Set(['classic', 'studio', 'night', 'wallpaper']);
 const widgetLook = (s = settings()) => (WIDGET_LOOKS.has(s.widgetLook) ? s.widgetLook : 'classic');
 const SNAP_ACCENT = args.includes('--accent') ? args[args.indexOf('--accent') + 1] : 'auto';
 
@@ -303,7 +304,7 @@ async function today() {
     const user = s0.myName || fromGit || os.userInfo().username;
     knownName = firstName(user);
     const s = settings();
-    return { ...buildToday({ snapshot, todos, git, user, now }), voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    return { ...buildToday({ snapshot, todos, git, user, now }), voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
 }
 
 function todos() {
@@ -2112,6 +2113,13 @@ function widgetAction(action, value) {
         saveSettings({ widgetLook: WIDGET_LOOKS.has(value) ? value : 'classic' });
         refreshSoon();
         sendFloat();
+        // Its colours take a moment the first time.
+        if (value === 'wallpaper') {
+            void wallColors().catch(() => undefined).then(() => {
+                refreshSoon();
+                sendFloat();
+            });
+        }
         return true;
     } else if (action === 'accent') {
         saveSettings({ accent: /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : 'auto' });
@@ -2212,7 +2220,7 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     const midnight = new Date().setHours(0, 0, 0, 0);
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
-        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), accent: s.accent || 'auto', color: s.floatColor, style: s.floatStyle, size: buttonBox(s.floatSize, 'icon').width - PAD * 2, barWidth: BAR, opacity: s.floatOpacity,
+        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: s.floatColor, style: s.floatStyle, size: buttonBox(s.floatSize, 'icon').width - PAD * 2, barWidth: BAR, opacity: s.floatOpacity,
         done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(),
     });
 }
@@ -2534,29 +2542,66 @@ async function floatAct(action) {
 // ---- Liquid glass: the wallpaper behind Fyx, blurred in the page ----
 let wallCache;
 
+/** The picture on the desktop, and the file it came from. */
+async function wallpaperPicture() {
+    if (process.platform !== 'win32') {
+        return {};
+    }
+    const reg = await run('reg', ['query', 'HKCU\\Control Panel\\Desktop', '/v', 'WallPaper']);
+    const file = /WallPaper\s+REG_SZ\s+(.+)/i.exec(reg)?.[1]?.trim();
+    const candidates = [file, path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper')].filter(Boolean);
+    for (const candidate of candidates) {
+        try {
+            const img = nativeImage.createFromBuffer(fs.readFileSync(candidate));
+            if (!img.isEmpty()) {
+                return { image: img, file: candidate };
+            }
+        } catch {
+            // The next place a wallpaper may be.
+        }
+    }
+    return {};
+}
+
+let wallPalette;
+let wallSeen = '';
+
+/** Colours for the Wallpaper design. Read again only when the picture changes, which also covers a slideshow. */
+async function wallColors() {
+    const { image, file } = await wallpaperPicture();
+    if (!image) {
+        return wallPalette;
+    }
+    const stamp = `${file}:${fs.statSync(file).mtimeMs}`;
+    if (stamp !== wallSeen) {
+        wallSeen = stamp;
+        wallPalette = paletteFromPixels(image.resize({ width: 64, height: 36, quality: 'good' }).toBitmap());
+    }
+    return wallPalette;
+}
+
+/** The wallpaper changed while Fyx is open: its colours follow, on everything. */
+function watchWallpaper() {
+    setInterval(async () => {
+        if (widgetLook() !== 'wallpaper') {
+            return;
+        }
+        const before = wallSeen;
+        await wallColors().catch(() => undefined);
+        if (wallSeen !== before) {
+            refreshSoon();
+            sendFloat();
+        }
+    }, 60 * 1000);
+}
+
 /** The desktop wallpaper, sized to the screen, and whether it is light (so the text over it stays readable). */
 async function wallpaper() {
     if (wallCache) {
         return wallCache;
     }
     const display = screen.getPrimaryDisplay();
-    let image;
-    if (process.platform === 'win32') {
-        const reg = await run('reg', ['query', 'HKCU\\Control Panel\\Desktop', '/v', 'WallPaper']);
-        const file = /WallPaper\s+REG_SZ\s+(.+)/i.exec(reg)?.[1]?.trim();
-        const candidates = [file, path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper')].filter(Boolean);
-        for (const candidate of candidates) {
-            try {
-                const img = nativeImage.createFromBuffer(fs.readFileSync(candidate));
-                if (!img.isEmpty()) {
-                    image = img;
-                    break;
-                }
-            } catch {
-                // The next place a wallpaper may be.
-            }
-        }
-    }
+    const { image } = await wallpaperPicture();
     if (!image) {
         return undefined;
     }
@@ -2941,6 +2986,9 @@ function wireIpc() {
         if (['sphere', 'logo', 'none'].includes(patch.face)) {
             next.face = patch.face;
         }
+        if (['round', 'regular'].includes(patch.corners)) {
+            next.corners = patch.corners;
+        }
         if ([70, 85, 100].includes(Number(patch.widgetOpacity))) {
             next.widgetOpacity = Number(patch.widgetOpacity);
         }
@@ -3294,6 +3342,7 @@ if (args.includes('--icon')) {
             return;
         }
         updater.watch(() => settings().updateAuto !== false);
+        watchWallpaper();
         // Well after the windows: this is what tells a swapped-in update that it came up.
         setTimeout(() => updater.started(), 4000);
         if (settings().mail) {
@@ -3539,6 +3588,7 @@ if (args.includes('--icon')) {
                     context,
                     startUpdater,
                     get updater() { return updater; },
+                    wallColors,
                     get floatTucked() { return floatTucked; },
                     widgetBounds,
                     started: testStarted,
