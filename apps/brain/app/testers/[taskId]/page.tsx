@@ -139,7 +139,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
 
                 <Step number={7} title="Export the chat">
                     <p>
-                        Press the <span className="font-medium text-fg">Export</span> button (the down arrow) at the top of the FreeAgentCoder panel, or type <span className="font-mono text-[13px] text-fg">/export</span>. On a version without it, type <span className="font-mono text-[13px] text-fg">export this chat as markdown</span>. Either way the whole chat lands in the project as a Markdown file, so it goes inside the zip.
+                        Open <span className="font-medium text-fg">Chat history</span> (the clock at the top of the FreeAgentCoder panel) and press <span className="font-medium text-fg">Export this chat</span>, or type <span className="font-mono text-[13px] text-fg">/export</span>. On a version without it, type <span className="font-mono text-[13px] text-fg">export this chat as markdown</span>. Either way the whole chat lands in the project as a Markdown file, so it goes inside the zip.
                     </p>
                 </Step>
 
