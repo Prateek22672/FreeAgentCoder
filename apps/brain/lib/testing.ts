@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { addressKey, adminPassword, isSignedIn, same, signedProof, type SignInResult } from './admin';
 import { NO_STORE_MESSAGE, settingsNeedStore, store, supabaseAvailable, supabaseStorage, supabaseStorageBase } from './kv';
 import { compareVersions } from './versionCharts';
-import { buildPath, buildRefusal, cleanText, cleanVersion, isBuildChannel, isDay, isEvaluationResult, MAX_BUILD_NOTE, MAX_NOTES, MAX_ZIP_BYTES, objectPath, parseAnswers, SUGGESTED_VERSIONS, uploadRefusal, BUILD_CHANNELS, type Answers, type BuildChannel, type EvaluationResult } from './testRules';
+import { buildPath, buildRefusal, cleanText, cleanVersion, isBuildChannel, isDay, isEvaluationResult, MAX_BUILD_NOTE, MAX_NOTES, MAX_ZIP_BYTES, objectPath, parseAnswers, SUGGESTED_VERSIONS, uploadRefusal, type Answers, type BuildChannel, type EvaluationResult } from './testRules';
 import { taskById, TEST_TASKS, type TaskGroup, type TestTask } from './testTasks';
 
 /**
@@ -587,10 +587,8 @@ export async function listBuilds(): Promise<Build[]> {
     return ((await readJson<Build[]>([K.builds]))[0] ?? []).sort((a, b) => b.at - a.at);
 }
 
-/** What testers are offered: the newest build of each kind. */
-export function currentBuilds(builds: Build[]): Build[] {
-    return BUILD_CHANNELS.flatMap((channel) => builds.find((build) => build.channel === channel && !build.removedAt) ?? []);
-}
+/** What testers can still download of what was uploaded by hand. */
+export const liveBuilds = (builds: Build[]): Build[] => builds.filter((build) => !build.removedAt);
 
 export interface VersionLine {
     version: string;
@@ -608,12 +606,14 @@ export function versionRecord(builds: Build[], published: { version: string; at:
     return [...lines.values()].sort((a, b) => compareVersions(b.version, a.version));
 }
 
+const gotKey = (testerId: string, product: 'extension' | 'fyx') => (product === 'fyx' ? `${K.gotBuild(testerId)}:fyx` : K.gotBuild(testerId));
+
 /** The version this tester last downloaded: after that they know how to install, and can be told when a newer one comes. */
-export async function lastDownloaded(testerId: string): Promise<string | undefined> {
-    return (await store.getMany([K.gotBuild(testerId)]))[0] || undefined;
+export async function lastDownloaded(testerId: string, product: 'extension' | 'fyx' = 'extension'): Promise<string | undefined> {
+    return (await store.getMany([gotKey(testerId, product)]))[0] || undefined;
 }
 
-export const rememberDownload = (testerId: string, version: string) => store.put(K.gotBuild(testerId), version, TEN_YEARS);
+export const rememberDownload = (testerId: string, version: string, product: 'extension' | 'fyx' = 'extension') => store.put(gotKey(testerId, product), version, TEN_YEARS);
 
 export const buildBytes = (builds: Build[]) => builds.reduce((sum, build) => sum + (build.removedAt ? 0 : build.bytes), 0);
 

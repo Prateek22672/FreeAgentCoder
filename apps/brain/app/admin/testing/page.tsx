@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import { RunForm } from '@/app/testers/run-form';
+import { Builds } from '@/app/testers/builds';
 import { VersionRecord } from '@/app/testers/version-record';
+import { CopyButton } from '@/app/testers/copy-button';
+import { buildOfOffer, offerOfBuild, productLines, publicBuilds } from '@/lib/publicBuilds';
 import { isSignedIn } from '@/lib/admin';
 import { labToken } from '@/lib/lab';
 import { publishedVersions } from '@/lib/marketplace';
@@ -181,7 +184,7 @@ export default async function TestingPage({ searchParams }: { searchParams: Prom
     }
     const filter = await searchParams;
     const now = Date.now();
-    const [testers, submissions, settings, builds] = await Promise.all([listTesters(), listSubmissions(), readTestingSettings(), listBuilds().catch(() => [])]);
+    const [testers, submissions, settings, builds, published_] = await Promise.all([listTesters(), listSubmissions(), readTestingSettings(), listBuilds().catch(() => []), publicBuilds()]);
     const released = await publishedVersions();
     const hidden = await hiddenSubmissions(submissions.length);
     const versions = versionsInUse(submissions);
@@ -247,20 +250,32 @@ export default async function TestingPage({ searchParams }: { searchParams: Prom
             </section>
 
             <section id="builds" className="mt-4">
-                <Card title="Builds for testers" subtitle="Upload a .vsix and testers get a Download button at the top of their page. Only signed-in testers can get it, and nothing goes on the Marketplace. Alpha is a first look that may break; Beta is nearly ready. They see the newest of each.">
-                    <BuildForm />
+                <Card title="Downloads for testers" subtitle="This is exactly what testers see at the top of their page. A new version shows up here by itself when it is published, marked Latest, and the one before it becomes Old. Files are on the public repository's releases, so anyone with a file's own link could get it.">
+                    <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted">
+                        <span>
+                            Send testers this link: <code className="select-all text-fg">{SITE_URL}/testers</code>
+                        </span>
+                        <CopyButton text={`${SITE_URL}/testers`} label="Copy link" />
+                    </div>
+                    <Builds lines={productLines([...builds.filter((b) => !b.removedAt).map(offerOfBuild), ...published_])} empty="Nothing published yet. The next version that is published shows up here by itself, or you can upload a .vsix below." />
+                    <details className="mt-4 text-[13px]">
+                        <summary className="cursor-pointer font-medium text-fg">Upload a .vsix by hand</summary>
+                        <div className="mt-2">
+                            <BuildForm />
+                        </div>
+                    </details>
                     <div className="mt-3">
                         <VersionRecord
-                            lines={versionRecord(builds, released)}
+                            lines={versionRecord([...builds, ...published_.filter((o) => o.product === 'extension').map(buildOfOffer)], released)}
                             open
-                            manage={(build) => (
+                            manage={(build) => build.path ? (
                                 <form action={removeBuildAction}>
                                     <input type="hidden" name="id" value={build.id} />
                                     <button type="submit" className="text-[12.5px] text-muted underline hover:text-bad">
                                         Remove file
                                     </button>
                                 </form>
-                            )}
+                            ) : null}
                         />
                     </div>
                 </Card>

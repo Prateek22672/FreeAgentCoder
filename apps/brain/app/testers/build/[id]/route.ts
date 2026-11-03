@@ -1,4 +1,5 @@
 import { isSignedIn } from '@/lib/admin';
+import { publicBuilds } from '@/lib/publicBuilds';
 import { currentTester, listBuilds, rememberDownload, signedBuildUrl } from '@/lib/testing';
 
 export const runtime = 'nodejs';
@@ -9,6 +10,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const tester = await currentTester();
     if (!tester && !(await isSignedIn())) return Response.redirect(new URL('/testers', _request.url), 303);
     const { id } = await params;
+    const offer = (await publicBuilds()).find((o) => o.id === id);
+    if (offer) {
+        if (tester) await rememberDownload(tester.id, offer.version, offer.product).catch(() => undefined);
+        return new Response(null, { status: 302, headers: { location: offer.url, 'cache-control': 'no-store' } });
+    }
     const build = (await listBuilds()).find((b) => b.id === id);
     if (!build || build.removedAt) return new Response('That build is no longer here. Go back to your testing page for the newest one.', { status: 404 });
     try {
