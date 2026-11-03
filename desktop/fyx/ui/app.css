@@ -706,6 +706,10 @@ body.widget:hover .bctl .round { opacity: 1; }
 .bsheet { position: absolute; z-index: 8; top: calc(100% + 6px); left: 0; right: 0; max-height: 240px; overflow-y: auto; scrollbar-width: none; padding: 12px 30px 12px 14px; border-radius: var(--r); background: var(--sheet); border: 1px solid var(--edge); color: var(--ink); box-shadow: var(--lift); display: grid; gap: 7px; }
 .bsheet .voice { margin: 0; padding: 0; border: 0; background: transparent; }
 .bsheet .answer { margin: 0; padding: 0; border: 0; background: transparent; }
+.mailpoint { margin-top: 6px; display: grid; gap: 7px; }
+.mailpoint .mpoint { margin: 0; color: var(--soft); font-size: 12.5px; line-height: 1.4; user-select: text; }
+.mailpoint .mmore { margin: 0; }
+.mailpoint .trow { display: flex; flex-wrap: wrap; gap: 5px; }
 .bsheet .reply { margin: 0; font-size: 13px; font-weight: 450; color: var(--ink); user-select: text; }
 .bsheet .said { margin: 0; }
 .bsheet .said.warn { color: var(--live); }

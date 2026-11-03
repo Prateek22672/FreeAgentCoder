@@ -33,7 +33,7 @@ Actions you may use (one for each thing asked, at most 6, in order):
 - {"type":"run_project","project":"<project>"}: start a project's app.
 - {"type":"open_project","project":"<project>"}: open a project in VS Code.
 - {"type":"suggest_vscode","text":"..."}: coding work, when the person has chosen Desktop (see below): offered to them as a button, not sent.
-- {"type":"read_mail"}: the person wants to see their email or Gmail. It is shown to them on screen; you never see what it says, so never describe or summarise it.
+- {"type":"read_mail"}: the person asks about their email or Gmail. Fyx tells them the main point itself, on this computer; you never see what any mail says, so never describe or summarise it.
 - {"type":"find_mail","words":["..."]}: the person wants something that is in a mail, such as the login for an exam. "words" are a few words the mail would hold, including the name of any site they gave. It is found and shown to them on screen; you never see it.
 - {"type":"compose_mail","to":"<email address or empty>","subject":"...","body":"..."}: write an email for them. They see it and press Send themselves. Write it as they would, ready to send. Use "to" only for an address they gave: never make one up, and leave it empty if they only gave a name.
 - {"type":"compose_message","to":"<phone number or empty>","body":"..."}: write a WhatsApp message the same way. Only a number they gave goes in "to".
@@ -198,10 +198,20 @@ const OPEN_APP = /^(?:open|launch|start|show me)\s+(?:the\s+|my\s+)?(.+?)$/i;
 const PLACE = /^(?:open|show)\s+(?:my\s+|the\s+)?(downloads|documents|desktop|pictures|music|videos)(?:\s+folder)?$/i;
 const MAIL = '(?:e-?mails?|g-?mail|mails?|inbox)';
 const WRITE_MAIL = new RegExp(`\\b(?:write|send|draft|compose|reply)\\b.*\\b${MAIL}\\b`, 'i');
-const READ_MAIL = new RegExp(`\\b(?:read|check|show|open|see|any|got|new)\\b.*\\b${MAIL}\\b`, 'i');
+const READ_MAIL = new RegExp(`\\b(?:read|check|show|open|see|any|got|new|have|how many|important|priority|unread|latest)\\b.*\\b${MAIL}\\b`, 'i');
+// "Open my mail" asks for the mail itself. Everything else about it is a question: the answer is the main point.
+const THE_MAIL_ITSELF = new RegExp(`\\bopen\\b.*\\b${MAIL}\\b|\\bshow\\b.*\\b(?:all|inbox|g-?mail)\\b`, 'i');
 const LOGIN_IN_MAIL = /\b(?:id|user\s?name|password|pass|login|credentials?)\b.*\b(?:e-?mails?|mails?|g-?mail|inbox|exams?|assessments?|tests?|interviews?)\b/i;
 const WRITE_MESSAGE = /\b(?:write|send|draft|compose)\b.*\b(?:whats\s?app|message|text)\b/i;
 const READ_MESSAGE = /\b(?:read|check|show|see|any|got|new)\b.*\b(?:whats\s?app|messages?|chats?|texts?)\b/i;
+
+/** A plain question about the mail needs no model: quicker, and nothing is used up. Anything more is for the model. */
+function plainMailQuestion(text) {
+    const line = String(text || '').trim();
+    return line.length <= 60 && READ_MAIL.test(line) && !LOGIN_IN_MAIL.test(line) && !WRITE_MAIL.test(line) && !/\b(?:and|then|from|about|for|with)\b/i.test(line);
+}
+
+const wantsTheMailItself = (text) => THE_MAIL_ITSELF.test(String(text || ''));
 
 /** The words to look for in the mail: the name of a site the person gave, and what the mail is about. */
 function mailWords(line) {
@@ -283,4 +293,4 @@ function dueAt(action, now) {
     return at.getTime() <= now ? at.getTime() + 24 * 60 * 60 * 1000 : at.getTime();
 }
 
-module.exports = { SYSTEM, messages, parsePlan, offlinePlan, dueAt, projectOf };
+module.exports = { SYSTEM, messages, parsePlan, offlinePlan, dueAt, projectOf, plainMailQuestion, wantsTheMailItself };

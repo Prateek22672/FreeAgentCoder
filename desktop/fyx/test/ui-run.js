@@ -556,8 +556,81 @@ module.exports = async function uiTest(m) {
                 problem(where, `told about the wrong mails: ${JSON.stringify(told)}`);
             }
 
-            // Nothing running: the exam is the main thing to see, and the holiday sits beside it.
+            // Asked about it: the main point first, with the mail one press away. Nothing opens by itself.
             let wc = await resetWidget({ name: 'mail', size: 'm', live: null, todos: TODOS });
+            await js(wc, "state.toAgent = false; ask('any new mails today?', false)");
+            await wait(400);
+            const told2 = await js(wc, "({ reply: document.querySelector('.bsheet .reply')?.textContent || '', point: document.querySelector('.mpoint')?.textContent || '', buttons: [...document.querySelectorAll('.mailpoint .bbtn')].map((b) => b.textContent), box: (() => { const r = document.querySelector('.bsheet')?.getBoundingClientRect(); return r ? [r.top, r.bottom, innerHeight] : []; })() })");
+            if (!/new mails today\. The main one: Exam today at 11:59 PM, from Exam Cell/.test(told2.reply)) {
+                problem(where, `the answer is not the main point: ${told2.reply} ${await js(wc, "document.querySelector('.bsheet')?.textContent || ''")}`);
+            }
+            if (!/assessment/.test(told2.point) || /Xy7!pq42|CAND-7781/.test(JSON.stringify(told2))) {
+                problem(where, `the main point is wrong, or shows the login: ${JSON.stringify(told2).slice(0, 240)}`);
+            }
+            if (!/^Read more/.test(told2.buttons[0] || '') || told2.buttons[1] !== 'All mail') {
+                problem(where, `no way to the mail under the point: ${JSON.stringify(told2.buttons)}`);
+            }
+            if (m.winMode === 'mail') {
+                problem(where, 'asking about the mail opened it by itself');
+            }
+            if (process.env.FYX_SHOT) {
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'mail-answer.png'), (await wc.capturePage()).toPNG());
+            }
+            // At every size the widget can ask at, the button under the point can be pressed.
+            for (const size of ['s', 'm', 'l']) {
+                const sized = await resetWidget({ name: 'mail', size, live: null, todos: TODOS });
+                await js(sized, "ask('any new mails today?', false)");
+                await wait(1600);
+                const more = (await buttonsIn(sized)).find((b) => b.act === 'mailmore');
+                const box = await js(sized, "(() => { const r = document.querySelector('.bsheet')?.getBoundingClientRect(); return r ? [Math.round(r.top), Math.round(r.bottom), innerHeight] : []; })()");
+                if (!more?.reached || more.y > box[2] || box[1] > box[2]) {
+                    problem(where, `Read more cannot be pressed at size ${size}: ${JSON.stringify({ more, box })}`);
+                }
+                if (process.env.FYX_SHOT) {
+                    fs.writeFileSync(path.join(process.env.FYX_SHOT, `mail-answer-${size}.png`), (await sized.capturePage()).toPNG());
+                }
+            }
+            wc = await resetWidget({ name: 'mail', size: 'm', live: null, todos: TODOS });
+            await js(wc, "ask('any new mails today?', false)");
+            await wait(400);
+            // With work set to go to VS Code, the question is still for Fyx.
+            await js(wc, "state.toAgent = true; ask('any new mails today?', false)");
+            await wait(600);
+            if (!(await js(wc, "!!document.querySelector('.mailpoint')"))) {
+                problem(where, `a question about the mail went to VS Code: ${await js(wc, "document.querySelector('.bsheet')?.textContent || ''")}`);
+            }
+            // None of it is in what a model would be told next.
+            const told3 = JSON.stringify(m.context().history);
+            if (/assessment|Exam Cell|11:59|Xy7!pq42/.test(told3)) {
+                problem(where, `what a mail says is in the conversation a model sees: ${told3.slice(0, 240)}`);
+            }
+            const pressMore = (await buttonsIn(wc)).find((b) => b.act === 'mailmore');
+            if (!pressMore) {
+                problem(where, 'no Read more button to press');
+            } else {
+                await press(wc, pressMore.x, pressMore.y);
+                await wait(700);
+                if (m.winMode !== 'mail') {
+                    problem(where, `Read more did not open the mail: ${m.winMode}`);
+                }
+                const opened = await js(m.win.webContents, "document.querySelector('.mail')?.textContent || ''");
+                if (!/assessment/i.test(opened)) {
+                    problem(where, `Read more opened something else: ${opened.slice(0, 160)}`);
+                }
+                await m.show('bar', false);
+                await wait(200);
+            }
+            // "Read more", said or typed, means that mail too.
+            await m.win.webContents.executeJavaScript("window.fyx.ask('read more', {})");
+            await wait(700);
+            if (m.winMode !== 'mail') {
+                problem(where, `"read more" did not open the mail: ${m.winMode}`);
+            }
+            await m.show('bar', false);
+            await wait(200);
+
+            // Nothing running: the exam is the main thing to see, and the holiday sits beside it.
+            wc = await resetWidget({ name: 'mail', size: 'm', live: null, todos: TODOS });
             await wait(200);
             const seen = await js(wc, "({ hero: document.querySelector('.bt.hero')?.textContent || '', mail: !!document.querySelector('.mailhero'), side: [...document.querySelectorAll('.bmail')].map((b) => b.textContent), hello: document.querySelector('.bhello h2')?.textContent || '' })");
             if (!seen.mail || !/Your online assessment/.test(seen.hero)) {

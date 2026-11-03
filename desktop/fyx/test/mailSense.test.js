@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { findDetails, rankMails, senseMail, whenText } = require('../lib/mailSense');
+const { findDetails, mailBrief, mainPoint, rankMails, senseMail, whenText } = require('../lib/mailSense');
 
 // A Monday morning.
 const now = new Date(2026, 10, 2, 9, 0).getTime();
@@ -116,4 +116,70 @@ test('a mail with an exam says it holds login details', () => {
 test('when is said in plain words', () => {
     assert.equal(whenText({ at: new Date(2026, 10, 2, 15, 30).getTime(), hasTime: true }, now), 'today at 3:30 PM');
     assert.equal(whenText({ at: new Date(2026, 10, 3).getTime(), hasTime: false }, now), 'tomorrow');
+});
+
+test('a placement drive, and what is only marked important, reach the top', () => {
+    const drive = senseMail(mail({ subject: 'Campus placement drive by Acme', text: 'Eligible students must register before 5 PM tomorrow.', address: 'cdc@college.example' }), now);
+    assert.equal(drive.kind, 'placement');
+    assert.equal(drive.urgent, true);
+    const marked = senseMail(mail({ subject: 'IMP: fee receipts', text: 'Collect yours from the office.' }), now);
+    assert.equal(marked.kind, 'important');
+    assert.equal(marked.urgent, true);
+    assert.equal(senseMail(mail({ subject: 'Important: fee receipts', text: 'Collect yours.', unread: false }), now).urgent, false);
+    assert.ok(senseMail(mail({ subject: 'Lunch?', text: 'Friday?', important: true }), now).score >= 40);
+    assert.equal(senseMail(mail({ subject: 'Lunch?', text: 'Friday?' }), now).score < 40, true);
+});
+
+test('a portal open until a date is a deadline, and the date is found', () => {
+    const s = senseMail(mail({ subject: 'IMP: portal details', text: 'The portal is available till 3 Nov 2026. Update your profile.' }), now);
+    assert.equal(s.kind, 'deadline');
+    assert.equal(s.headline, 'Deadline tomorrow');
+});
+
+test('shouting in an offer is still an offer', () => {
+    const s = senseMail(mail({ subject: 'URGENT: 50% off today', text: 'Sale ends today. Unsubscribe here.', address: 'offers@shop.example' }), now);
+    assert.equal(s.score < 40, true);
+});
+
+test('the main point is what the mail asks for, not its greeting, and never its login', () => {
+    const text = 'Dear student,\nGreetings from the placement cell.\nAcme is visiting the campus for a placement drive.\nEligible students must register on the portal before 5 PM on 3 Nov.\nLogin ID: CAND-7781\nPassword: Xy7!pq42\nRegards,\nThe Office';
+    const m = mail({ subject: 'Placement drive', text });
+    assert.equal(mainPoint(m, now), 'Eligible students must register on the portal before 5 PM on 3 Nov.');
+    const onlyLogin = mail({ subject: 'Your online test', text: 'Hi,\nLogin ID: CAND-7781\nPassword: Xy7!pq42\nRegards' });
+    assert.equal(mainPoint(onlyLogin, now), '');
+    const code = mail({ subject: 'Verification code', text: 'Your verification code is 482913.\nA new sign-in was noticed on your account today.' });
+    assert.equal(mainPoint(code, now), 'A new sign-in was noticed on your account today.');
+});
+
+test('a long sentence is cut at a word', () => {
+    const point = mainPoint(mail({ subject: 'x', text: `Please register ${'for the drive '.repeat(30)}now.` }), now);
+    assert.ok(point.length <= 171);
+    assert.match(point, /drive…$/);
+});
+
+test('"any new mail?" says how many came and the one that matters', () => {
+    const exam = mail({ uid: 7, from: 'Exam Cell', subject: 'Your online assessment', text: 'Your assessment is today at 3 PM. Please join on time.' });
+    const lunch = mail({ uid: 8, from: 'Maya Rao', subject: 'Lunch?', text: 'Shall we eat on Friday?' });
+    const brief = mailBrief([lunch, exam], now);
+    assert.equal(brief.say, '2 new mails today. The main one: Exam today at 3 PM, from Exam Cell.');
+    assert.equal(brief.uid, 7);
+    assert.equal(brief.point, 'Your assessment is today at 3 PM.');
+});
+
+test('with nothing pressing it says so, and the latest is still one press away', () => {
+    const brief = mailBrief([mail({ uid: 8, from: 'Maya Rao', subject: 'Lunch?', text: 'Shall we eat on Friday?' })], now);
+    assert.equal(brief.say, 'One new mail today, nothing pressing. The latest is from Maya Rao: Lunch?');
+    assert.equal(brief.uid, 8);
+});
+
+test('what is only noise when said aloud is left out', () => {
+    const marked = mail({ uid: 5, from: 'The Office', subject: 'Fwd: IMP: fee receipts.', text: 'Collect yours from the office.' });
+    assert.equal(mailBrief([marked], now).say, 'One new mail today. The main one: fee receipts, from The Office.');
+});
+
+test('nothing new, and something still waiting, are told apart', () => {
+    assert.equal(mailBrief([], now).say, 'Nothing new today, and nothing waiting on you.');
+    assert.equal(mailBrief([], now).uid, 0);
+    const old = mail({ uid: 9, from: 'Exam Cell', subject: 'Your exam', text: 'The exam is tomorrow at 10 AM.', at: hours(14), unread: false });
+    assert.equal(mailBrief([old], now).say, 'Nothing new today. Still waiting on you: Exam today at 10 AM, from Exam Cell.');
 });

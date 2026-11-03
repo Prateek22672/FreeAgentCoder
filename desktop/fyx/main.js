@@ -19,9 +19,9 @@ const voice = require('./lib/voice');
 const say = require('./lib/say');
 const cloud = require('./lib/cloud-voice');
 const { helloLine } = require('./lib/greet');
-const { dueAt, messages, offlinePlan, parsePlan } = require('./lib/brain');
+const { dueAt, messages, offlinePlan, parsePlan, plainMailQuestion, wantsTheMailItself } = require('./lib/brain');
 const { APP_PASSWORDS_PAGE, checkAccount, composeUrl, gmailLink, listMail, mailProblem, readMail, searchMail, validAddress, whatsappUrl } = require('./lib/mail');
-const { rankMails } = require('./lib/mailSense');
+const { rankMails, mailBrief } = require('./lib/mailSense');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
@@ -653,6 +653,8 @@ const MAIL_EVERY = 5 * 60 * 1000;
 let mailKnown = [];
 let mailWatcher;
 let lastReadLinks = new Set();
+// The mail the last answer was about, so "read more" means that one. Only its number is kept.
+let briefOf = { uid: 0, at: 0 };
 
 const mailRow = ({ mail, sense }) => ({ uid: mail.uid, from: mail.from, subject: mail.subject, unread: mail.unread, at: mail.at, gmailId: mail.gmailId, ...sense });
 
@@ -661,24 +663,41 @@ function mailTop() {
     return rankMails(mailKnown).map(mailRow);
 }
 
-async function checkMail() {
+async function checkMail({ quiet = false } = {}) {
     const account = mailAccount();
     if (!account) {
         mailKnown = [];
-        return;
+        return false;
     }
     try {
         mailKnown = await listMail(account, { limit: 20, ...mailOptions() });
     } catch (error) {
         log.note(`mail check failed: ${error?.code === 'login' ? 'login refused' : 'no answer'}`);
-        return;
+        return false;
     }
-    tellAboutMail();
+    tellAboutMail(quiet);
     refreshSoon();
+    return true;
+}
+
+/**
+ * "Any new mail?": it looks now, then says the main point. This stays between Fyx and the person: it is never in what a
+ * model is told, in the conversation or anywhere else. Without an answer from the mail, undefined.
+ */
+async function briefOfMail() {
+    if (!mailAccount()) {
+        return undefined;
+    }
+    if (!(await checkMail({ quiet: true })) && !mailKnown.length) {
+        return undefined;
+    }
+    const brief = mailBrief(mailKnown);
+    briefOf = { uid: brief.uid, at: Date.now() };
+    return brief;
 }
 
 /** Something pressing has arrived: said once, however Fyx is being used, and never for the same mail twice. */
-function tellAboutMail() {
+function tellAboutMail(quiet = false) {
     const told = new Set(settings().mailTold || []);
     const fresh = mailTop().filter((m) => m.urgent && !told.has(m.uid));
     if (!fresh.length) {
@@ -687,7 +706,7 @@ function tellAboutMail() {
     saveSettings({ mailTold: [...told, ...fresh.map((m) => m.uid)].slice(-200) });
     noteMailShown(fresh);
     const first = fresh[0];
-    if (Notification.isSupported() && !TEST_HOME) {
+    if (!quiet && Notification.isSupported() && !TEST_HOME) {
         const note = new Notification({ title: first.headline, body: `${first.subject}${fresh.length > 1 ? ` · and ${fresh.length - 1} more` : ''}` });
         note.on('click', () => void show('mail', false, false, { mail: { view: 'list' } }));
         note.show();
@@ -796,9 +815,10 @@ async function mailAct(what, value = {}) {
 const RECONNECT = 'Not connected to VS Code yet: open VS Code with FreeAgentCoder and they connect by themselves, then try again.';
 
 /** Does a checked plan, one action after another, and says how each went. */
-async function execute(plan, target = 'desktop') {
+async function execute(plan, target = 'desktop', said = '') {
     const results = [];
     let refresh = false;
+    let mail;
     for (const original of plan.actions) {
         const a = target === 'desktop' && (original.type === 'vscode_task' || original.type === 'run_project') ? { type: 'suggest_vscode', text: original.type === 'run_project' ? 'Run it' : original.text, project: original.project } : original;
         try {
@@ -848,8 +868,11 @@ async function execute(plan, target = 'desktop') {
                     break;
                 }
                 case 'read_mail':
-                    await show('mail', false, false, { mail: { view: 'list' } });
-                    results.push({ ok: true, text: 'Opened your mail' });
+                    mail = wantsTheMailItself(said) ? undefined : await briefOfMail();
+                    if (!mail) {
+                        await show('mail', false, false, { mail: { view: 'list' } });
+                        results.push({ ok: true, text: 'Opened your mail' });
+                    }
                     break;
                 case 'find_mail':
                     await show('mail', false, false, { mail: { view: 'list', words: a.words } });
@@ -878,7 +901,7 @@ async function execute(plan, target = 'desktop') {
             results.push({ ok: false, text: `That didn't work: ${error.message}` });
         }
     }
-    return { results, refresh };
+    return { results, refresh, mail };
 }
 
 /** A plan from the model, with the person's own free Groq key; undefined without a key or an answer. */
@@ -948,6 +971,8 @@ async function smartPlan(text, ctx, spoken = false) {
     }
     return undefined;
 }
+
+const READ_MORE = /^(?:please\s+)?(?:read more|read (?:it|that|that one|the mail)|open (?:it|that|that one|the mail)|show (?:it|me|me more|me that)|tell me more|more)[.!]?$/i;
 
 /** The last few exchanges, kept in memory only, so a follow-up ("yes, do that") is understood. */
 const turns = [];
@@ -2662,7 +2687,7 @@ function wireIpc() {
     // The widget's size is the person's: only the card sizes itself to what it shows.
     ipcMain.on('fyx:resize', (e, height) => win && e.sender === win.webContents && place(Math.ceil(height)));
     ipcMain.on('fyx:openCard', (_e, mode) => void show(['settings', 'setup', 'mail'].includes(mode) ? mode : 'today'));
-    ipcMain.on('fyx:openMail', (_e, uid) => void show('mail', false, false, { mail: { view: 'opening', uid: Number(uid) } }));
+    ipcMain.on('fyx:openMail', (_e, uid) => void show('mail', false, false, { mail: Number(uid) ? { view: 'opening', uid: Number(uid) } : { view: 'list' } }));
     ipcMain.handle('fyx:mail', (_e, what, value) => mailAct(String(what), value && typeof value === 'object' ? value : {}));
     ipcMain.handle('fyx:openKeysPage', () => shell.openExternal(GROQ_KEYS_PAGE));
     ipcMain.handle('fyx:setVoiceMode', (_e, mode) => (saveSettings({ voiceMode: ['auto', 'keys', 'free'].includes(mode) ? mode : 'auto' }), refreshSoon(), true));
@@ -2754,13 +2779,15 @@ function wireIpc() {
     // Groq's voice needs its terms accepted once by the person, signed in to Groq: Fyx opens that page, nothing else.
     ipcMain.handle('fyx:openTerms', async () => (refusedKeys.clear(), await shell.openExternal(cloud.GROQ_TERMS), true));
     // Each sentence goes to the page as soon as it is ready; a newer request stops an older one.
-    ipcMain.handle('fyx:speak', async (e, text) => {
+    ipcMain.handle('fyx:speak', async (e, text, opts = {}) => {
         const s = settings();
-        if (!canSpeak(s)) {
+        // What a mail says is only ever said by the voice on this computer: an online voice would hear it.
+        const local = !!opts?.local;
+        if (local ? !voice.downloaded() : !canSpeak(s)) {
             return { ok: false, reason: 'no-voice' };
         }
         const id = ++speechId;
-        const online = ['groq', 'gemini'].includes(s.speaker) ? s.speaker : '';
+        const online = !local && ['groq', 'gemini'].includes(s.speaker) ? s.speaker : '';
         // An online voice takes sentences together (fewer requests); the laptop's goes a sentence at a time.
         const parts = (online ? say.chunks(text, 190) : sentences(text)).slice(0, 8);
         void (async () => {
@@ -2847,6 +2874,7 @@ function wireIpc() {
     });
     ipcMain.handle('fyx:agentAct', (_e, { action, key, value } = {}) => agentAct(String(action), String(key || ''), value));
     ipcMain.handle('fyx:saveAgentMode', (_e, mode) => (saveSettings({ agentCard: ['always', 'needs', 'never'].includes(mode) ? mode : 'always', agentCloses: 0 }), true));
+    ipcMain.handle('fyx:isMailQuestion', (_e, text) => plainMailQuestion(text));
     ipcMain.handle('fyx:ask', async (_e, text, opts = {}) => {
         const line = String(text || '').trim().slice(0, 1000);
         if (!line) {
@@ -2857,13 +2885,21 @@ function wireIpc() {
             setTimeout(() => app.quit(), 600);
             return { reply: 'Closing Fyx. Start it again with npm start, or it starts with your computer.', results: [] };
         }
+        // After the main point of a mail, "read more" means that mail, and no model is asked what it means.
+        if (READ_MORE.test(line) && briefOf.uid && Date.now() - briefOf.at < 10 * 60 * 1000) {
+            void show('mail', false, false, { mail: { view: 'opening', uid: briefOf.uid } });
+            return { reply: '', results: [], smart: true };
+        }
         const ctx = context(opts);
-        const smart = await smartPlan(line, ctx, !!opts.spoken);
+        const smart = plainMailQuestion(line) ? undefined : await smartPlan(line, ctx, !!opts.spoken);
         const plan = smart || offlinePlan(line, ctx);
-        const done = await execute(plan, ctx.target);
+        // Anything else said since, and "open it" no longer means that mail.
+        briefOf = { uid: 0, at: 0 };
+        const done = await execute(plan, ctx.target, line);
+        // Never done.mail: this is what the model is told next time.
         turns.push({ said: line, reply: plan.reply || done.results.map((r) => r.text).join('; '), at: Date.now() });
         turns.splice(0, Math.max(0, turns.length - 6));
-        return { reply: plan.reply, results: done.results, refresh: done.refresh, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external), smart: !!smart };
+        return { reply: done.mail?.say ?? plan.reply, mail: done.mail, results: done.results, refresh: done.refresh, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external), smart: !!smart || !!done.mail };
     });
     ipcMain.handle('fyx:wakeTest', (_e, on) => {
         wakeTesting = !!on;
@@ -3386,6 +3422,7 @@ if (args.includes('--icon')) {
                     toggleWidgetMenu,
                     checkMail,
                     mailTop,
+                    context,
                     get floatTucked() { return floatTucked; },
                     widgetBounds,
                     started: testStarted,

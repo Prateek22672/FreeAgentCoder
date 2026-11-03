@@ -123,7 +123,7 @@ function finishLive() {
     }
 }
 
-async function speak(text) {
+async function speak(text, opts) {
     if (!text || !state.data?.talk) {
         return false;
     }
@@ -131,7 +131,7 @@ async function speak(text) {
     state.live = text;
     state.liveDone = '';
     state.liveShown = '';
-    const res = await window.fyx.speak(text);
+    const res = await window.fyx.speak(text, opts);
     if (!res.ok) {
         return speakWithWindows(text);
     }
@@ -470,15 +470,23 @@ function answerBlock() {
         return '';
     }
     const said = a.said ? `<div class="said">You said “${esc(a.said)}”</div>` : '';
-    // Spoken, it appears in step with the voice; with no voice it is simply there.
-    const speaking = a.reply && state.live === a.reply;
+    // Spoken, it appears in step with the voice; with no voice it is simply there. What a mail says is there at once.
+    const speaking = a.reply && state.live === a.reply && !a.mail;
     const reply = a.reply ? `<p class="reply" ${speaking ? 'data-live' : ''}>${esc(speaking ? state.liveShown || '…' : a.reply)}</p>` : '';
     const did = a.results?.length
         ? `<ul class="did">${a.results
               .map((r, i) => `<li class="${r.ok ? 'ok' : 'no'}"><span class="tick">${r.ok ? ICONS.check : ICONS.alert}</span><span>${esc(r.text)}${r.suggest ? ` <button class="mini send" data-act="suggest" data-i="${i}">Send to VS Code</button>` : ''}</span></li>`)
               .join('')}</ul>`
         : '';
-    return `<div class="answer rise">${said}${reply}${did}${a.smart === false ? smartNote() : ''}${a.limit ? voiceOutNote(a.down) : ''}${state.askTalk ? askTalkNote() : ''}</div>`;
+    return `<div class="answer rise">${said}${reply}${a.mail ? mailPoint(a.mail) : ''}${did}${a.smart === false ? smartNote() : ''}${a.limit ? voiceOutNote(a.down) : ''}${state.askTalk ? askTalkNote() : ''}</div>`;
+}
+
+/** The main point of a mail, worked out on this computer, with the whole mail one press away. */
+function mailPoint(m) {
+    const point = m.point ? `<p class="mpoint">${esc(m.point)}</p>` : '';
+    const more = m.more ? `<p class="said mmore">And ${m.more} more that ${m.more === 1 ? 'matters' : 'matter'}.</p>` : '';
+    const read = m.uid ? bbtn('mailmore', m.hasLogin ? 'Read more · login inside' : 'Read more', 'on-tile', `data-v="${m.uid}"`) : '';
+    return `<div class="mailpoint">${point}${more}<span class="trow">${read}${bbtn('mailall', 'All mail', 'ghost')}</span></div>`;
 }
 
 /** The ways to more voice and understanding: the keys the person already has, or a free one. */
@@ -1409,7 +1417,12 @@ async function ask(text, spoken) {
     state.toast = null;
     mood('thinking');
     await render();
-    if (toAgent()) {
+    // Even with work going to VS Code, a question about the mail is for Fyx: FreeAgentCoder cannot see it.
+    const aboutMail = await window.fyx.isMailQuestion(text);
+    if (aboutMail) {
+        state.toAgent = false;
+    }
+    if (toAgent() && !aboutMail) {
         const sent = await window.fyx.toVsCode(text);
         state.voice = null;
         state.toAgent = false;
@@ -1432,7 +1445,8 @@ async function ask(text, spoken) {
         return render();
     }
     state.voice = null;
-    state.answer = { said: spoken ? text : '', reply: out.reply, results: out.results, smart: out.smart };
+    // Nothing to say and nothing done here: "read more" opened the mail. No empty box is left behind.
+    state.answer = out.reply || out.results?.length ? { said: spoken ? text : '', reply: out.reply, results: out.results, smart: out.smart, mail: out.mail } : null;
     // Spoken to, it goes on listening after each answer, so a conversation needs no hands. Typed to, it never opens the mic.
     state.followUp = !!state.data?.voice && !!spoken;
     // The first spoken question: it asks whether to answer out loud, rather than deciding for everyone.
@@ -1451,14 +1465,15 @@ async function ask(text, spoken) {
     mood('');
     await render();
     // Said out loud when the person lets Fyx talk; without the voice, a question back opens the microphone at once.
-    if (!(await speak(out.reply)) && state.followUp) {
+    if (!(await speak(out.reply, { local: !!out.mail })) && state.followUp) {
         state.followUp = false;
         setTimeout(() => !live() && listen({ followUp: true }), 400);
     }
     // In the widget the answer makes way for the tiles again after a while, unless it asks for something.
     if (IS_WIDGET && out.smart !== false && !state.askTalk) {
         const shown = state.answer;
-        setTimeout(() => state.answer === shown && ((state.answer = null), render()), 14000);
+        // The main point of a mail has a button to press, so it stays longer.
+        setTimeout(() => state.answer === shown && ((state.answer = null), render()), out.mail ? 60000 : 14000);
     }
     // Something opened elsewhere: leave the answer up long enough to read, then get out of the way.
     if (out.close && !IS_WIDGET) {
@@ -1796,6 +1811,19 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'mailrefresh':
             return loadMail();
+        case 'mailmore':
+            if (IS_WIDGET) {
+                return window.fyx.openMail(Number(el.dataset.v));
+            }
+            state.answer = null;
+            return openMailNow(Number(el.dataset.v));
+        case 'mailall':
+            if (IS_WIDGET) {
+                return window.fyx.openMail(0);
+            }
+            state.answer = null;
+            state.mode = 'mail';
+            return loadMail();
         case 'mailtop':
             // From the widget, the card opens on this mail; on the card it just opens.
             if (IS_WIDGET) {
@@ -1900,7 +1928,7 @@ content.addEventListener('click', async (e) => {
             if (yes) {
                 void window.fyx.getVoice();
                 if (state.answer?.reply) {
-                    void speak(state.answer.reply);
+                    void speak(state.answer.reply, { local: !!state.answer.mail });
                 }
             }
             return undefined;

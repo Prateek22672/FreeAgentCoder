@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parsePlan, offlinePlan, dueAt, messages } = require('../lib/brain');
+const { parsePlan, offlinePlan, dueAt, messages, plainMailQuestion, wantsTheMailItself } = require('../lib/brain');
 const { findApp } = require('../lib/apps');
 
 const projects = [{ name: 'packlight', folder: 'C:\\Work\\packlight' }, { name: 'bakery-shop', folder: 'C:\\Work\\bakery-shop' }];
@@ -98,6 +98,19 @@ test('asking for a key opens the page to make one, with no key at all', () => {
         assert.equal(plan.actions[0].url, 'https://console.groq.com/keys');
     }
     assert.notEqual(offlinePlan('call the landlord about the key', ctx).actions[0]?.type, 'open_url');
+});
+
+test('a plain question about the mail asks no model, and only "open" opens it', () => {
+    for (const asked of ['any new mails today?', 'check my mail', 'do i have any mail', 'how many unread emails', 'important mails', 'read my mail']) {
+        assert.equal(plainMailQuestion(asked), true, asked);
+        assert.equal(wantsTheMailItself(asked), false, asked);
+    }
+    for (const asked of ['write a mail to maya', 'any mail from the college about fees', 'check my mail and remind me at 5', 'what is the password for the exam in my mail', 'add dark mode']) {
+        assert.equal(plainMailQuestion(asked), false, asked);
+    }
+    for (const asked of ['open my mail', 'open gmail', 'show my inbox', 'show all my mails']) {
+        assert.equal(wantsTheMailItself(asked), true, asked);
+    }
 });
 
 test('mail and messages: read on request, written for the person to send, and only addresses they gave', () => {
