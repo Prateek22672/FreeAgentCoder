@@ -84,3 +84,22 @@ body.snap #fmenu { animation: none; }
 .ft { transition: transform .4s var(--spring), background-color .2s ease; }
 .ft:active { transform: scale(.95); transition-duration: .07s; }
 @media (prefers-reduced-motion: reduce) { #fab, .ft { transition: none; } }
+
+/* The pill: open in full when it comes out, then it folds to the sphere at the edge of the screen. */
+body.float[data-style="bar"]:not(.tucked) { opacity: 1; }
+body[data-style="bar"][data-h="left"] #fab { flex-direction: row-reverse; padding: 0 0 0 14px; }
+body[data-style="bar"].tucked[data-h="right"] #fab { transform: translateX(calc(var(--fw) - var(--fsize))); }
+body[data-style="bar"].tucked[data-h="left"] #fab { transform: translateX(calc(var(--fsize) - var(--fw))); }
+body.in #fab { animation: float-in .46s var(--spring) backwards; }
+@keyframes float-in { from { opacity: 0; transform: scale(.84); } }
+.ftxt b { font-size: 13px; }
+.ftxt span { font-size: 11px; }
+
+/* Under the sphere: say it or type it. */
+.fask { display: grid; grid-template-columns: 1.25fr 1fr; gap: 6px; }
+.fsay { display: flex; align-items: center; justify-content: center; gap: 7px; height: 42px; border: 0; border-radius: 15px; font: 650 13px/1 inherit; color: var(--a-ink); background: var(--a); cursor: pointer; transition: transform .2s var(--snap); }
+.fsay.soft { color: var(--t-ink); background: var(--row); }
+.fsay:hover { transform: translateY(-1px); }
+.fsay:active { transform: scale(.96); }
+.fsay svg { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) { body.in #fab { animation: none; } }

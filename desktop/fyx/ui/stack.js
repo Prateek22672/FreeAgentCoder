@@ -99,7 +99,7 @@ function todayCard(d) {
     const filled = Math.round((done / total) * shown);
     const line = d.counts.open ? `${done} of ${total} done` : `All ${total} done`;
     // What is next, to tick off right here, instead of an empty middle.
-    const next = (d.todos || []).filter((t) => !t.done).slice(0, 2).map((t) => `<button class="otick" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><i>${ICONS.check}</i><span>${esc(t.text)}</span></button>`).join('');
+    const next = (d.todos || []).filter((t) => !t.done).slice(0, 4).map((t) => `<button class="otick" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><i>${ICONS.check}</i><span>${esc(t.text)}</span></button>`).join('');
     return `<div class="bt btoday otoday"><span class="blabel">Today</span><b>${esc(line)}</b>${d.counts.open ? '' : '<small>Nice work.</small>'}
         <span class="bsegs" aria-hidden="true">${Array.from({ length: shown }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')}</span>${next ? `<div class="oupnext">${next}</div>` : ''}<span class="spacer"></span><div class="hrow">${bbtn('addtodo', 'Add', '')}${bbtn('expand', 'See all', '')}</div></div>`;
 }
@@ -219,11 +219,16 @@ function deckHtml(name, d, draw) {
     const found = ids.indexOf(deck.top);
     const top = found >= 0 ? found : Math.min(deck.at, n - 1);
     deck.at = Math.max(0, top);
+    const drawn = document.querySelector(`[data-stack="${name}"]`);
     const cards = ids.map((id, i) => {
         const ahead = (i - top + n) % n;
         // The one before this has gone up, ready to come back down.
         const place = n > 2 && ahead === n - 1 ? -1 : ahead;
-        return `<div class="ocard" data-key="card-${esc(id)}" data-card="${esc(id)}" data-d="${place}" data-leave ${place === 0 ? '' : 'inert'}>${draw(id, d)}</div>`;
+        // A card going right round, from the top of the stack to its back or the other way, moves at once and unseen. It used
+        // to fly the length of the stack, in front of everything, and that was the glitch.
+        const was = drawn?.querySelector(`[data-card="${CSS.escape(id)}"]`)?.dataset.d;
+        const round = was !== undefined && Number(was) !== place && Number(was) !== 0 && place !== 0 && (Number(was) < 0 || place < 0);
+        return `<div class="ocard" data-key="card-${esc(id)}" data-card="${esc(id)}" data-d="${place}" ${round ? 'data-jump' : ''} data-leave ${place === 0 ? '' : 'inert'}>${draw(id, d)}</div>`;
     }).join('');
     const dots = n > 1
         ? `<div class="odots">${ids.map((id, i) => `<button class="odot ${i === top ? 'on' : ''}" data-key="dot-${esc(id)}" data-act="stackto" data-s="${name}" data-v="${esc(id)}" title="${esc(deckName(id, d))}" aria-label="${esc(deckName(id, d))}"></button>`).join('')}</div>`

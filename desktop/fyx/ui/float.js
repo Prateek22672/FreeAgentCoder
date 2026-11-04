@@ -28,16 +28,21 @@ function faceFor(p) {
     return p.color === 'fyx' ? sphere('small') : `<span class="disc" aria-hidden="true">${MARK}</span>`;
 }
 
-/** The bar's two lines: what the agent is on, else the day. */
+const clockNow = () => {
+    const now = new Date();
+    return `${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}`;
+};
+
+/** The pill's two lines: the time and date, then what matters now: what the agent is on, else what Fyx picked for today. */
 function barLines(p) {
     const st = p.now.status;
     if (!st) {
-        return ['Fyx', p.total ? `${p.done} of ${p.total} done today` : 'Tap for the menu'];
+        return [clockNow(), esc(p.line || (p.total ? `${p.done} of ${p.total} done today` : 'Tap to ask'))];
     }
     if (st.state === 'working') {
-        return [st.task, st.estimate ? `<span data-left>${esc(leftText(st))}</span>` : `Step ${st.steps + 1} · <span data-since="${st.startedAt}">${sinceText(st.startedAt)}</span>`];
+        return [clockNow(), esc(st.task)];
     }
-    return [AGENT_STATE[st.state] || '', esc(st.state === 'waiting' ? st.approval?.label || st.task : st.task)];
+    return [clockNow(), `${esc(AGENT_STATE[st.state] || '')}: ${esc(st.state === 'waiting' ? st.approval?.label || st.task : st.task)}`];
 }
 
 function drawButton(p) {
@@ -45,7 +50,7 @@ function drawButton(p) {
     let inner = `<span class="fface">${faceFor(p)}${ringFor(st)}${st?.state === 'waiting' ? '<span class="fbadge">1</span>' : ''}</span>`;
     if (p.style === 'bar') {
         const [title, line] = barLines(p);
-        inner += `<span class="ftxt"><b title="${esc(title)}">${esc(title)}</b><span>${line}</span></span>`;
+        inner += `<span class="ftxt"><b data-clock>${esc(title)}</b><span title="${esc(line.replace(/<[^>]*>/g, ''))}">${line}</span></span>`;
     }
     fab.innerHTML = inner;
     fab.setAttribute('aria-label', st ? `Fyx: ${AGENT_STATE[st.state] || ''}` : 'Fyx');
@@ -68,7 +73,8 @@ function drawMenu(p) {
     const st = p.now.status;
     const tile = (a, icon, label, sub = '') => `<button class="ft" data-do="${a}" role="menuitem"><span class="fti">${icon}</span><b>${label}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
     menu.innerHTML = `${st ? statusTile(st) : ''}
-        <div class="fgrid">${tile('ask', ICONS.chat, 'Ask')}${tile('show', ICONS.scan, 'Show it')}${tile('today', ICONS.list, 'Today', p.total ? `${p.done}/${p.total}` : '')}
+        <div class="fask"><button class="fsay" data-do="talk" role="menuitem">${ICONS.mic}Talk</button><button class="fsay soft" data-do="ask" role="menuitem">${ICONS.keys}Type</button></div>
+        <div class="fgrid">${tile('mail', ICONS.chat, 'Mail')}${tile('show', ICONS.scan, 'Show it')}${tile('today', ICONS.list, 'Today', p.total ? `${p.done}/${p.total}` : '')}
           ${tile('vscode', ICONS.code, 'VS Code')}${tile('newtask', ICONS.plus, 'New task')}${tile('settings', ICONS.gear, 'Settings')}</div>
         <div class="ffoot"><button data-do="hour">Hide for 1 hour</button><button data-do="off">Turn off</button></div>`;
 }
@@ -106,6 +112,13 @@ window.fyx.onFloatOver((over) => document.body.classList.toggle('over', !!over))
 
 // Not in use, it slides out past the edge of its own window, which is the edge of the screen: no window moves.
 window.fyx.onFloatTuck((on) => document.body.classList.toggle('tucked', !!on));
+
+// Coming out: it arrives, rather than just being there.
+window.fyx.onFloatIn(() => {
+    document.body.classList.remove('in');
+    void document.body.offsetWidth;
+    document.body.classList.add('in');
+});
 
 fab.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) {
@@ -163,6 +176,12 @@ menu.addEventListener('click', (e) => {
 });
 
 setInterval(() => {
+    document.querySelectorAll('[data-clock]').forEach((el) => {
+        const text = clockNow();
+        if (el.textContent !== text) {
+            el.textContent = text;
+        }
+    });
     const st = shown?.now.status;
     if (st?.state !== 'working') {
         return;

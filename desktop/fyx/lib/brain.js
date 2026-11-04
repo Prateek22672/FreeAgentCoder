@@ -55,7 +55,9 @@ Rules:
 Example. Open to-dos: "Study Disaster Management Unit 2". The person said: "add a to do i have to learn unit3 from software testing and disaster"
 {"reply":"Added two to-dos: Software Testing and Disaster Management, Unit 3.","actions":[{"type":"add_todo","text":"Learn Unit 3 of Software Testing"},{"type":"add_todo","text":"Learn Unit 3 of Disaster Management"}]}
 - If the person asks to get or add a key (a Groq key, an API key), open https://console.groq.com/keys with open_url and say that is where to create one, free.
-- Talk like a person in a conversation: answer what was actually said, in one or two short sentences, and never recite a script. Ask back only when you really need to. Use the person's language.`;
+- Talk like a person in a conversation: answer what was actually said, in one or two short sentences, and never recite a script. Ask back only when you really need to. Use the person's language.
+- "Just before" is this same conversation. A follow-up carries on from it: work out "it", "that" and "the second one" from there, and never start over or repeat yourself.
+- Be warm, cheerful and respectful, a friend on their side. Never say "that's a shame", "unfortunately" or "sorry to hear": if something did not work out, say so lightly and turn to what is next.`;
 
 /** The request with what Fyx knows about this moment: the time, the projects and the open to-dos. */
 function messages(text, ctx) {
@@ -207,6 +209,108 @@ const LOGIN_IN_MAIL = /\b(?:id|user\s?name|password|pass|login|credentials?)\b.*
 const WRITE_MESSAGE = /\b(?:write|send|draft|compose)\b.*\b(?:whats\s?app|message|text)\b/i;
 const READ_MESSAGE = /\b(?:read|check|show|see|any|got|new)\b.*\b(?:whats\s?app|messages?|chats?|texts?)\b/i;
 
+/** More than one job in a line: the model splits it. */
+const MANY_JOBS = /\b(?:and|then|also|after|before|plus|while|but)\b|[,;&]/i;
+const OPEN_NAME = /^(?:open|launch|start)\s+(?:up\s+)?(?:the\s+|my\s+)?([\p{L}\p{N}][\p{L}\p{N} .+#-]{0,30}?)(?:\s+app)?$/iu;
+/** Words that point at something said before, or need thought: not the name of an app. */
+const NOT_A_NAME = /\b(?:it|that|this|them|those|these|one|ones|file|files|page|link|last|first|next|new|project|mails?|e-?mails?|g-?mail|inbox)\b/i;
+const WHAT_TIME = /^(?:what(?:'s|\s+is)?\s+the\s+time(?:\s+now)?|what\s+time\s+is\s+it(?:\s+now)?|time\s+now)$/i;
+const WHAT_DATE = /^(?:what(?:'s|\s+is)?\s+(?:the\s+date|today'?s\s+date|the\s+day)(?:\s+today)?|what\s+day\s+is\s+(?:it|today)|today'?s\s+date)$/i;
+
+/**
+ * What the words alone make clear, done at once with no model and no tokens: a greeting, the time, opening one thing by
+ * name, a to-do or a search said outright. Anything else, or any doubt, is for the model. A free model took 8 to 17 seconds
+ * to say hello.
+ */
+function quickPlan(text, ctx, canOpen = () => false) {
+    const line = String(text || '').trim().replace(/[.!?]+$/, '').trim();
+    if (!line || line.length > 120) {
+        return undefined;
+    }
+    const now = new Date(ctx.now);
+    if (GREETING.test(line)) {
+        const hellos = ['Hey! What can I do for you?', 'Hi there! Anything I can help with?', 'Hello! What’s on your mind?'];
+        return { reply: /thank/i.test(line) ? 'Anytime! I’m right here.' : hellos[now.getMinutes() % hellos.length], actions: [] };
+    }
+    if (WHAT_TIME.test(line)) {
+        return { reply: `It's ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`, actions: [] };
+    }
+    if (WHAT_DATE.test(line)) {
+        return { reply: `It's ${now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}.`, actions: [] };
+    }
+    if (MANY_JOBS.test(line)) {
+        return undefined;
+    }
+    const place = PLACE.exec(line);
+    if (place) {
+        return { reply: `Opening your ${place[1].toLowerCase()}.`, actions: [{ type: 'open_folder', place: place[1].toLowerCase() }] };
+    }
+    const known = interpret(line, ctx.projects);
+    if (known.type === 'todo') {
+        return { reply: 'Added to your to-dos.', actions: [{ type: 'add_todo', text: known.text }] };
+    }
+    if (known.type === 'search') {
+        return { reply: 'Searching the web.', actions: [{ type: 'web_search', query: known.query }] };
+    }
+    if (known.type === 'open') {
+        return { reply: `Opening ${known.project.name}.`, actions: [{ type: 'open_project', project: known.project }] };
+    }
+    const named = OPEN_NAME.exec(line)?.[1];
+    if (named && !NOT_A_NAME.test(named) && canOpen(named)) {
+        return { reply: `Opening ${named}.`, actions: [{ type: 'open_app', name: named }] };
+    }
+    return undefined;
+}
+
+/**
+ * The first good answer from any of these. The first starts at once, and another each time `stagger` passes or all that are
+ * running have failed; the first to answer wins and the rest are stopped. Nothing here waits past `limit`, so one model that
+ * says nothing can never hold up a person sitting there.
+ */
+function firstGood(jobs, { stagger = 1500, limit = 8000 } = {}) {
+    return new Promise((resolve) => {
+        const stop = new AbortController();
+        let started = 0;
+        let ended = 0;
+        let finished = false;
+        let timer;
+        let cut;
+        const done = (value) => {
+            if (finished) {
+                return;
+            }
+            finished = true;
+            clearTimeout(timer);
+            clearTimeout(cut);
+            stop.abort();
+            resolve(value);
+        };
+        const next = () => {
+            clearTimeout(timer);
+            if (finished || started >= jobs.length) {
+                return;
+            }
+            const job = jobs[started++];
+            timer = setTimeout(next, stagger);
+            const failed = () => {
+                ended++;
+                if (ended >= jobs.length) {
+                    done(undefined);
+                } else if (ended === started) {
+                    next();
+                }
+            };
+            Promise.resolve().then(() => job(stop.signal)).then((value) => (value ? done(value) : failed()), failed);
+        };
+        if (!jobs.length) {
+            done(undefined);
+            return;
+        }
+        cut = setTimeout(() => done(undefined), limit);
+        next();
+    });
+}
+
 /** A plain question about the mail needs no model: quicker, and nothing is used up. Anything more is for the model. */
 function plainMailQuestion(text) {
     const line = String(text || '').trim();
@@ -295,4 +399,4 @@ function dueAt(action, now) {
     return at.getTime() <= now ? at.getTime() + 24 * 60 * 60 * 1000 : at.getTime();
 }
 
-module.exports = { SYSTEM, messages, parsePlan, offlinePlan, dueAt, projectOf, plainMailQuestion, wantsTheMailItself };
+module.exports = { SYSTEM, messages, parsePlan, offlinePlan, quickPlan, firstGood, dueAt, projectOf, plainMailQuestion, wantsTheMailItself };

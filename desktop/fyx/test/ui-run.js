@@ -2140,14 +2140,47 @@ module.exports = async function uiTest(m) {
                     fs.writeFileSync(path.join(process.env.FYX_SHOT, `cards-${size}.png`), (await wc.capturePage()).toPNG());
                 }
             }
+            const menuAt = Date.now();
             await m.toggleWidgetMenu();
+            seen.menuOpensIn = Date.now() - menuAt;
             await wait(700);
+            seen.menu = { win: m.win.getBounds(), widget: m.widget.getBounds() };
             if (process.env.FYX_SHOT) {
                 fs.writeFileSync(path.join(process.env.FYX_SHOT, 'cards-menu.png'), (await m.win.webContents.capturePage()).toPNG());
-                seen.menu = { win: m.win.getBounds(), widget: m.widget.getBounds() };
             }
             m.hide();
             await wait(300);
+            // Ask, and stepping away from the home screen.
+            const ww = m.widget.webContents;
+            await resetWidget({ name: 'cards', size: 'm', live: null, todos: TODOS });
+            await wait(500);
+            if (process.env.FYX_SHOT) {
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'home-m.png'), (await ww.capturePage()).toPNG());
+            }
+            await js(ww, "state.hello && (state.hello.n1 = state.hello.first.length, state.hello.n2 = state.hello.plain.length, state.hello.n3 = state.hello.bold.length); helloNext()");
+            await wait(1400);
+            seen.hello = await js(ww, "({ first: document.getElementById('hi1')?.textContent, said: document.getElementById('hi3')?.textContent, can: document.querySelector('.bhello h2')?.dataset.act, firsts: state.data.hello?.firsts })");
+            if (process.env.FYX_SHOT) {
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'hello-asks.png'), (await ww.capturePage()).toPNG());
+            }
+            await js(ww, "document.querySelector('[data-act=askopen]').click()");
+            await wait(800);
+            seen.ask = await js(ww, "({ sheet: !!document.querySelector('.asheet'), box: !!document.querySelector('.asheet #ask'), mic: !!document.querySelector('.asheet #mic'), focused: document.activeElement?.id })");
+            if (process.env.FYX_SHOT) {
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'ask-open.png'), (await ww.capturePage()).toPNG());
+            }
+            await js(ww, "document.querySelector('[data-act=askclose]').click()");
+            await wait(400);
+            seen.askClosed = await js(ww, "!document.querySelector('.asheet')");
+            m.setWidgetAway(true);
+            await wait(500);
+            seen.away = await js(ww, "({ away: document.body.classList.contains('away'), opacity: getComputedStyle(document.querySelector('.card')).opacity })");
+            if (process.env.FYX_SHOT) {
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'away.png'), (await ww.capturePage()).toPNG());
+            }
+            m.setWidgetAway(false);
+            await wait(900);
+            seen.back = await js(ww, "({ away: document.body.classList.contains('away'), opacity: getComputedStyle(document.querySelector('.card')).opacity })");
             await m.show('settings');
             await wait(400);
             await js(m.win.webContents, "state.settingsTab = 'look'; render()");

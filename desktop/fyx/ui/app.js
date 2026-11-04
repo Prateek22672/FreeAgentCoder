@@ -479,7 +479,7 @@ function answerBlock() {
               .join('')}</ul>`
         : '';
     const yesNo = a.confirm ? `<span class="trow ayesno">${bbtn('planyes', 'Yes', 'on-tile', `data-v="${esc(a.confirm)}"`)}${bbtn('planno', 'No', 'ghost', `data-v="${esc(a.confirm)}"`)}</span>` : '';
-    return `<div class="answer rise">${said}${reply}${yesNo}${a.mail ? mailPoint(a.mail) : ''}${did}${a.smart === false ? smartNote() : ''}${a.limit ? voiceOutNote(a.down) : ''}${state.askTalk ? askTalkNote() : ''}</div>`;
+    return `<div class="answer rise">${said}${reply}${yesNo}${a.mail ? mailPoint(a.mail) : ''}${did}${a.retry ? `<span class="trow">${bbtn('retry', 'Try again', 'on-tile', `data-v="${esc(a.retry)}"`)}</span>` : ''}${a.undoMail ? `<span class="trow">${bbtn('mailundo', 'Undo', 'ghost', `data-v="${a.undoMail}"`)}</span>` : ''}${a.smart === false ? smartNote() : ''}${a.limit ? voiceOutNote(a.down) : ''}${state.askTalk ? askTalkNote() : ''}</div>`;
 }
 
 /** The main point of a mail, worked out on this computer, with the whole mail one press away. */
@@ -628,25 +628,124 @@ function recentTile(r) {
 /** The top: connected to what, a hello, and in a line where things stand and what could come next. */
 const nowLine = (now = new Date()) => `${now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 
-function helloBlock(d) {
+/** The main point right now: what Fyx decided, otherwise what the agent is doing. */
+function mainMoment(d) {
     const n = agentNow(d);
     const s = n.status;
     const last = n.recent?.[0];
     const fresh = last && Date.now() - last.at < 30 * 60_000;
     const said = d.decision?.line;
-    const line = said ? `${said.plain ? `${esc(said.plain)} ` : ''}<b>${esc(said.bold)}</b>`
-        : s?.state === 'working' ? `Working on it, <b data-left>${esc(leftText(s) || `step ${s.steps + 1}`)}</b>`
-        : s?.state === 'waiting' ? 'It needs <b>your OK</b> to go on'
-            : s?.state === 'done' ? 'All done. <b>What’s next?</b>'
-                : s?.state === 'paused' ? 'Paused. <b>Carry on?</b>'
-                    : s?.state === 'failed' ? 'It hit a problem. <b>Take a look?</b>'
-                        : s?.state === 'stopped' ? 'Stopped. <b>What’s next?</b>'
-                            : fresh && last.state === 'answered' ? 'Answered. <b>What’s next?</b>'
-                                : fresh ? `${esc(RECENT_WORD[last.state] || 'Done')}. <b>What’s next?</b>`
-                                    : d.linked === false ? 'Let’s get you <b>connected</b>'
-                                        : 'Nothing running. <b>What’s next?</b>';
+    const of = (plain, bold, left = false) => ({ main: true, plain: plain ? `${plain} ` : '', bold, left });
+    return said ? of(said.plain, said.bold)
+        : s?.state === 'working' ? of('Working on it,', leftText(s) || `step ${s.steps + 1}`, true)
+        : s?.state === 'waiting' ? of('It needs', 'your OK')
+            : s?.state === 'done' ? of('All done.', 'What’s next?')
+                : s?.state === 'paused' ? of('Paused.', 'Carry on?')
+                    : s?.state === 'failed' ? of('It hit a problem.', 'Take a look?')
+                        : s?.state === 'stopped' ? of('Stopped.', 'What’s next?')
+                            : fresh && last.state === 'answered' ? of('Answered.', 'What’s next?')
+                                : fresh ? of(`${RECENT_WORD[last.state] || 'Done'}.`, 'What’s next?')
+                                    : d.linked === false ? of('Let’s get you', 'connected')
+                                        : of('', 'What shall we do today?');
+}
+
+// ---- The greeting, typed live ----
+// Each time someone comes back it says hello a new way, and then goes between what matters and asking something it can do.
+const HELLO_TYPES_EVERY = 26;
+const HELLO_MAIN_STAYS = 15000;
+const HELLO_ASK_STAYS = 9000;
+const STILL_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let helloTimer = 0;
+let helloSeen = 0;
+let helloAsked = 0;
+
+function helloSet(first, m, typeFirst) {
+    const plain = m.plain || '';
+    state.hello = { first, plain, bold: m.bold, main: !!m.main, left: !!m.left, act: m.act, id: m.id, min: m.min, n1: typeFirst && !STILL_MOTION ? 0 : first.length, n2: STILL_MOTION ? plain.length : 0, n3: STILL_MOTION ? m.bold.length : 0 };
+    clearTimeout(helloTimer);
+    helloTimer = setTimeout(helloTick, 60);
+}
+
+function helloPaint() {
+    const h = state.hello;
+    const put = (id, text) => {
+        const el = document.getElementById(id);
+        if (el && el.textContent !== text) {
+            el.textContent = text;
+        }
+    };
+    put('hi1', h.first.slice(0, h.n1));
+    put('hi1r', h.first.slice(h.n1));
+    put('hi2', h.plain.slice(0, h.n2));
+    put('hi2r', h.plain.slice(h.n2));
+    put('hi3', h.bold.slice(0, h.n3));
+    put('hi3r', h.bold.slice(h.n3));
+    const typing = h.n1 < h.first.length ? 'hi1' : h.n2 < h.plain.length ? 'hi2' : h.n3 < h.bold.length ? 'hi3' : '';
+    for (const id of ['hi1', 'hi2', 'hi3']) {
+        document.getElementById(id)?.classList.toggle('on', id === typing);
+    }
+}
+
+function helloTick() {
+    const h = state.hello;
+    if (!h) {
+        return;
+    }
+    if (h.n1 < h.first.length) {
+        h.n1++;
+    } else if (h.n2 < h.plain.length) {
+        h.n2++;
+    } else if (h.n3 < h.bold.length) {
+        h.n3++;
+    } else {
+        helloPaint();
+        helloTimer = setTimeout(helloNext, h.main ? HELLO_MAIN_STAYS : HELLO_ASK_STAYS);
+        return;
+    }
+    helloPaint();
+    helloTimer = setTimeout(helloTick, HELLO_TYPES_EVERY);
+}
+
+/** On to the next thing to say, unless they are busy with it, away, or in a call. */
+function helloNext() {
+    const d = state.data;
+    const h = state.hello;
+    if (!d || !h || state.mode !== 'widget' || document.body.classList.contains('away') || state.asking || document.querySelector('.asheet')) {
+        helloTimer = setTimeout(helloNext, 3000);
+        return;
+    }
+    const asks = d.hello?.moments || [];
+    if (d.decision?.quiet || !asks.length) {
+        helloTimer = setTimeout(helloNext, HELLO_MAIN_STAYS);
+        return;
+    }
+    helloSet(h.first, h.main ? asks[helloAsked++ % asks.length] : mainMoment(d), false);
+    const el = content.querySelector('[data-slot="hello"]');
+    if (el) {
+        el.outerHTML = helloBlock(d);
+    }
+}
+
+function helloBlock(d) {
+    const main = mainMoment(d);
+    if (!state.hello) {
+        const firsts = d.hello?.firsts?.length ? d.hello.firsts : [`${greetingWord()}${d.name ? `, ${d.name}` : ''}.`];
+        helloSet(firsts[helloSeen++ % firsts.length], main, true);
+    }
+    const h = state.hello;
+    // What matters changed, or a countdown moved: it says so straight away.
+    if (h.main && (h.plain !== main.plain || h.bold !== main.bold)) {
+        const typed = h.n2 >= h.plain.length && h.n3 >= h.bold.length;
+        Object.assign(h, { plain: main.plain, bold: main.bold, left: main.left });
+        h.n2 = typed ? h.plain.length : Math.min(h.n2, h.plain.length);
+        h.n3 = typed ? h.bold.length : Math.min(h.n3, h.bold.length);
+    }
+    const n = agentNow(d);
+    const press = h.act ? `data-act="${esc(h.act)}" ${h.id ? `data-id="${esc(h.id)}"` : ''} ${h.min ? `data-min="${h.min}"` : ''} title="${esc(h.bold)}"` : '';
+    const long = h.plain.length + h.bold.length > 30;
+    const bit = (id, text, at, tag, more = '') => `<${tag} id="${id}" ${more}>${esc(text.slice(0, at))}</${tag}><${tag} id="${id}r" class="hrest">${esc(text.slice(at))}</${tag}>`;
     return `<div class="bhello" data-drag data-slot="hello" title="${esc(d.date)}"><div class="bline"><small class="bconn ${n.connected ? 'on' : ''}"><i></i>${n.connected ? `Connected${n.project ? ` · ${esc(n.project)}` : ' to VS Code'}` : 'VS Code is not open'}</small><small class="bnow" id="wnow">${esc(nowLine())}</small></div>
-        <h2>${esc(greetingWord())}${d.name ? `, ${esc(d.name)}` : ''}.<br>${line}</h2></div>`;
+        <h2 class="${long ? 'long' : ''} ${h.act ? 'can' : ''}" ${press}><span class="hl">${bit('hi1', h.first, h.n1, 'span')}</span><span class="hl">${bit('hi2', h.plain, h.n2, 'span')}${bit('hi3', h.bold, h.n3, 'b', h.left ? 'data-left' : '')}</span></h2></div>`;
 }
 
 function focusTile(d) {
@@ -681,12 +780,61 @@ function vscodeButton(d) {
     return `<button class="bn" data-slot="vsc" data-act="vscode" title="${esc(`${n.connected ? 'Open FreeAgentCoder in VS Code' : 'Open VS Code'}${line ? `: ${line}` : ''}`)}">${ICONS.code}<i class="bdot ${n.connected ? 'on' : ''}"></i><small>VS Code</small></button>`;
 }
 
-/** The floating pill: VS Code, talking in the middle, and a new task. */
+/** The floating pill: VS Code, asking in the middle, and a new task for FreeAgentCoder. */
 function navPill(d) {
-    const on = live() || state.voice?.step === 'thinking';
     return `<div class="bnav">${vscodeButton(d)}
-        <button class="bn main ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Talk to Fyx'}">${on ? ICONS.stop : ICONS.mic}<small>${on ? 'Stop' : 'Talk'}</small></button>
+        <button class="bn main ask" data-act="askopen" title="Ask Fyx: type it or say it">${ICONS.spark}<small>Ask</small></button>
         <button class="bn" data-act="newtask" title="Give FreeAgentCoder a new task">${ICONS.plus}<small>New task</small></button></div>`;
+}
+
+/** The sheet Ask opens, and anything Fyx has to say while it is up: the sphere, the box, and talking one press away. */
+function askSheet(box) {
+    if (!state.asking && !widgetSheet()) {
+        return '';
+    }
+    const on = live();
+    const busy = !!state.voice;
+    // What was said before, so a follow-up has somewhere to follow from. The newest is already showing as the answer.
+    const earlier = (state.thread || []).slice(state.answer ? -3 : -2).slice(0, state.answer ? -1 : undefined);
+    const thread = earlier.length && !state.addingTodo && !toAgent() ? `<div class="athread" data-key="athread">${earlier.map((t) => `<p class="me">${esc(t.said)}</p><p class="fy">${esc(t.reply)}</p>`).join('')}</div>` : '';
+    const line = state.addingTodo ? 'What do you need to do?' : toAgent() ? 'What should FreeAgentCoder do?' : 'What can I do for you?';
+    return `<div class="asheet ${thread ? 'chat' : ''}" data-key="asheet">
+        <button class="round" data-act="askclose" title="Close" aria-label="Close">${ICONS.close}</button>
+        ${sphere('ask')}${busy || thread ? '' : `<p class="astep">${esc(line)}</p>`}
+        ${thread}${box}
+        <button class="atalk ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Talk to Fyx'}">${on ? ICONS.stop : ICONS.mic}${on ? 'Stop' : 'Talk'}</button></div>`;
+}
+
+/** Opens the sheet, with the box ready or the microphone on, whichever they used last. */
+async function openAsk({ agent = false, todo = false, hear = false } = {}) {
+    state.asking = true;
+    state.toAgent = agent;
+    state.addingTodo = todo;
+    state.answer = null;
+    state.thread = await window.fyx.chatRecent();
+    await render();
+    if (hear && state.data?.voice && !live()) {
+        return listen();
+    }
+    if (IS_WIDGET) {
+        window.fyx.widgetKeyboard(true);
+    }
+    return document.getElementById('ask')?.focus();
+}
+
+function closeAsk() {
+    state.asking = false;
+    state.toAgent = false;
+    state.addingTodo = false;
+    state.answer = null;
+    state.caption = null;
+    state.toast = null;
+    state.breakOffer = false;
+    askTurn++;
+    if (IS_WIDGET) {
+        window.fyx.widgetKeyboard(false);
+    }
+    return render();
 }
 
 /** What changes with the agent, redrawn by itself so typing in the box is never disturbed. */
@@ -768,7 +916,7 @@ function widgetView(d) {
     const on = live() || state.voice?.step === 'thinking';
     const agentTarget = toAgent();
     const locked = !!state.layout?.locked;
-    const placeholder = agentTarget ? 'What should FreeAgentCoder do?' : 'Ask Fyx, or give a task…';
+    const placeholder = state.addingTodo ? 'Call Maya tomorrow 5pm' : agentTarget ? 'What should FreeAgentCoder do?' : 'Ask Fyx, or give a task…';
     const head = `<div class="bhead" data-drag title="${locked ? 'Its position is locked' : 'Drag to move it'}">${face('mark')}<span class="spacer"></span>
           <div class="bctl">${locked ? `<span class="blocked" title="Its position is locked" aria-label="Position locked">${ICONS.lock}</span>` : ''}
           <button class="round" data-act="wsettings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
@@ -784,7 +932,8 @@ function widgetView(d) {
     }
     const tiles = size === 's' ? `<div class="bgrid one">${stackHtml(d)}</div>` : `<div class="bgrid">${stackHtml(d)}${sideStacks(d)}</div>${navPill(d)}`;
     const breath = state.breathe ? `<div class="bbreath rise">${breatheStage()}</div>` : '';
-    return `${head}${helloBlock(d)}${box}${tiles}${breath}`;
+    // Small has no room for a sheet, so its box stays where it is. The others have one way in: Ask.
+    return size === 's' ? `${head}${helloBlock(d)}${box}${tiles}${breath}` : `${head}${helloBlock(d)}${tiles}${breath}${askSheet(box)}`;
 }
 
 function todayView(d) {
@@ -1455,6 +1604,7 @@ let drawnScreen = '';
 
 /** Asks Fyx: the model (or the plain rules) decides, the actions run, and the answer shows what happened. */
 async function ask(text, spoken) {
+    state.asking = false;
     state.voice = { step: 'thinking', text: spoken ? 'Stopped listening. Understanding…' : 'Understanding…' };
     state.answer = null;
     state.toast = null;
@@ -1480,6 +1630,12 @@ async function ask(text, spoken) {
     }
     let out;
     const turn = ++askTurn;
+    setTimeout(() => {
+        if (turn === askTurn && state.voice?.step === 'thinking') {
+            state.voice = { ...state.voice, text: 'Still on it, one moment…' };
+            void render();
+        }
+    }, 4000);
     try {
         out = await window.fyx.ask(text, { spoken, fallback: state.mode === 'today' || IS_WIDGET ? 'todo' : 'vscode', target: 'desktop' });
         // Stopped while it was thinking: what it worked out is dropped.
@@ -1494,7 +1650,7 @@ async function ask(text, spoken) {
     }
     state.voice = null;
     // Nothing to say and nothing done here: "read more" opened the mail. No empty box is left behind.
-    state.answer = out.reply || out.results?.length ? { said: spoken ? text : '', reply: out.reply, results: out.results, smart: out.smart, mail: out.mail, confirm: out.confirm } : null;
+    state.answer = out.reply || out.results?.length ? { said: spoken ? text : '', reply: out.reply, results: out.results, smart: out.smart, mail: out.mail, retry: out.retry, undoMail: out.undoMail, confirm: out.confirm } : null;
     // It listens again only when it has just asked something back. Never after doing something, or by itself in a loop.
     state.followUp = !!state.data?.voice && shouldListenAgain({ spoken, reply: out.reply, results: out.results, confirm: out.confirm, times: listenedAgain });
     listenedAgain = state.followUp ? listenedAgain + 1 : 0;
@@ -1510,6 +1666,9 @@ async function ask(text, spoken) {
     }
     if (out.refresh) {
         state.data = await window.fyx.today();
+    }
+    if (IS_WIDGET) {
+        state.thread = await window.fyx.chatRecent();
     }
     mood('');
     await render();
@@ -1538,6 +1697,15 @@ async function submit(ctrl) {
     }
     // Sent: the box is ready for the next thing.
     input.value = '';
+    // Pressed Add on the list: it goes on the list, with no model asked.
+    if (state.addingTodo) {
+        state.addingTodo = false;
+        state.asking = false;
+        await window.fyx.addTodoNow(text);
+        state.data = await window.fyx.today();
+        blip(660);
+        return render();
+    }
     if (state.mode === 'agent') {
         return agentAct('queue', text);
     }
@@ -1927,6 +2095,16 @@ content.addEventListener('click', async (e) => {
             await window.fyx.toggleTodo(el.dataset.id);
             state.data = await window.fyx.today();
             return render();
+        case 'retry':
+            state.answer = null;
+            return ask(el.dataset.v);
+        case 'mailundo':
+            await window.fyx.mail('undone', { uid: Number(el.dataset.v) });
+            state.answer = null;
+            state.data = await window.fyx.today();
+            return render();
+        case 'hellomail':
+            return ask('check my mail', false);
         case 'mailgot':
             await window.fyx.mail('done', { uid: Number(el.dataset.v) });
             state.data = await window.fyx.today();
@@ -2301,8 +2479,14 @@ content.addEventListener('click', async (e) => {
         case 'vscode':
             return window.fyx.agentAct('open', agentNow(d).key);
         case 'addtodo':
-            window.fyx.widgetKeyboard(true);
-            return document.getElementById('ask')?.focus();
+            return openAsk({ todo: true });
+        case 'askopen':
+            return openAsk({ hear: d.askWay === 'voice' });
+        case 'askclose':
+            if (live()) {
+                document.getElementById('mic')?.click();
+            }
+            return closeAsk();
         case 'wlock':
             await window.fyx.widgetAction('lock');
             state.layout = { ...state.layout, locked: !state.layout?.locked };
@@ -2311,13 +2495,7 @@ content.addEventListener('click', async (e) => {
             await window.fyx.widgetAction('freespot');
             return render();
         case 'newtask':
-            state.toAgent = true;
-            state.answer = null;
-            await render();
-            if (IS_WIDGET) {
-                window.fyx.widgetKeyboard(true);
-            }
-            return document.getElementById('ask')?.focus();
+            return openAsk({ agent: true });
         case 'notoagent':
             state.toAgent = false;
             if (d.target === 'vscode') {
@@ -2545,12 +2723,46 @@ window.fyx.onSummon(({ listen: hear, focus, greet }) => {
     if (greet) {
         setTimeout(() => void speak(greet), 600);
     }
-    if (hear && !live()) {
+    if (state.layout?.size !== 's' && (hear || focus)) {
+        void openAsk({ hear: hear && !live() });
+    } else if (hear && !live()) {
         void listen();
     } else if (focus) {
         document.getElementById('ask')?.focus();
     }
 });
+
+// In an app the widget steps aside towards the pill, and comes back on the home screen.
+window.fyx.onAway(({ on, edge }) => {
+    const body = document.body;
+    body.dataset.awayEdge = edge;
+    body.classList.toggle('away', on);
+    body.classList.toggle('back', !on);
+    if (on && state.asking && !live()) {
+        void closeAsk();
+    }
+    if (on) {
+        clearTimeout(helloTimer);
+    } else {
+        setTimeout(() => !body.classList.contains('away') && body.classList.remove('back'), 700);
+        state.hello = null;
+        patchWidget();
+    }
+});
+
+// A press anywhere else, or Escape, puts the sheet away.
+if (IS_WIDGET) {
+    document.addEventListener('pointerdown', (e) => {
+        if (state.asking && !live() && !state.voice && !e.target.closest('.asheet, .bnav')) {
+            void closeAsk();
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.querySelector('.asheet')) {
+            void closeAsk();
+        }
+    });
+}
 
 // The popup is up in the same corner: the widget fades out of the way until it closes.
 window.fyx.onFade((on) => document.body.classList.toggle('faded', !!on));

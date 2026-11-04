@@ -953,11 +953,12 @@ body.widget .bsheet { max-height: min(240px, calc(100vh - 186px)); }
 .ostack.dragging { cursor: grabbing; user-select: none; }
 .bgrid.one .ostack { grid-row: auto; }
 .bgrid.one:not(:has(.bgrid)) { grid-template-columns: minmax(0, 1fr); }
-.ocard { position: absolute; inset: 0; display: flex; flex-direction: column; border-radius: var(--r); transform-origin: 50% 0; transition: transform .62s var(--spring), opacity .3s var(--ios), filter .3s var(--ios); }
+.ocard { position: absolute; inset: 0; display: flex; flex-direction: column; border-radius: var(--r); transform-origin: 50% 0; transition: transform .44s var(--glide), opacity .24s var(--ios); will-change: transform; }
+.ocard[data-jump] { transition: none; }
 .ocard > .bt { flex: 1 1 auto; min-height: 0; width: 100%; grid-row: auto; }
 .ocard[data-d="0"] { z-index: 4; transform: translateY(var(--drag, 0px)); }
-.ocard[data-d="1"] { z-index: 3; transform: translateY(-6px) scale(.955); filter: brightness(.97); }
-.ocard[data-d="2"] { z-index: 2; transform: translateY(-11px) scale(.91); filter: brightness(.94); }
+.ocard[data-d="1"] { z-index: 3; transform: translateY(-6px) scale(.955); }
+.ocard[data-d="2"] { z-index: 2; transform: translateY(-11px) scale(.91); }
 .ocard[data-d="-1"] { z-index: 5; opacity: 0; transform: translateY(-112%) scale(.985); pointer-events: none; }
 .ocard:not([data-d="0"], [data-d="1"], [data-d="2"], [data-d="-1"]) { z-index: 1; opacity: 0; transform: translateY(-11px) scale(.9); pointer-events: none; }
 .ostack.dragging .ocard { transition: none; }
@@ -1034,7 +1035,8 @@ button.orow { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .ocard, .odot::before, .orow, button { transition-duration: .01s !important; } .card.arrive { animation: none; } }
 
 /* The stack keeps to itself, so the pill below always sits on top of it. */
-.ostack { isolation: isolate; }
+/* Nothing leaves its stack: a card going up is cut off at the stack's top, and never crosses the header. */
+.ostack { isolation: isolate; clip-path: inset(-14px -4px -3px -4px); }
 .onew { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: var(--h); background: var(--h-ink); }
 .mailhero .htop { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
 .mailhero .htop .blabel { min-width: 0; white-space: normal; }
@@ -1130,16 +1132,64 @@ body.widget .bnav { margin-top: 0; }
 .otick.ticked span { opacity: .55; text-decoration: line-through; transition: opacity .16s ease; }
 .bsegs i { transition: background-color .4s var(--ios), transform .5s var(--spring); }
 
-/* The Today card shows what is next: one to tick off on the middle size, two on the large, and they give way before the buttons do. */
+/* The Today card shows what is next to tick off, and the rows give way before the buttons do. */
 .oupnext { flex: 0 1 auto; min-height: 0; overflow: hidden; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .oupnext .otick { margin-top: 0; flex: none; }
 .oupnext .otick i { width: 16px; height: 16px; margin-top: 1px; border-width: 1.5px; }
 .oupnext .otick i svg { width: 10px; height: 10px; }
 .oupnext .otick span { font-size: 12.5px; font-weight: 500; -webkit-line-clamp: 2; line-clamp: 2; }
-.oupnext .otick + .otick { display: none; }
-body[data-size="l"] .oupnext .otick + .otick { display: flex; }
+body[data-size="s"] .oupnext .otick + .otick { display: none; }
+.oupnext .otick span { -webkit-line-clamp: 1; line-clamp: 1; }
+body[data-size="l"] .oupnext .otick span { -webkit-line-clamp: 2; line-clamp: 2; }
 
 /* The title of a mail is the last thing to give way: on the small size it was squeezed to nothing. */
 .mailhero .htitle { flex: none; }
 .bgrid.one .mailhero .opoint { display: none; }
 .bgrid.one .mailhero { gap: 2px; }
+
+/* Ask: the one way in. The middle of the pill breathes a little, and opens the sheet. */
+.bn.ask { width: 76px; animation: ask-breathe 3.8s ease-in-out infinite; }
+.bn.ask svg { width: 19px; height: 19px; }
+@keyframes ask-breathe { 0%, 100% { box-shadow: 0 2px 8px color-mix(in srgb, var(--a) 26%, transparent); } 50% { box-shadow: 0 4px 18px color-mix(in srgb, var(--a) 58%, transparent); } }
+
+/* The sheet rises from the pill: the sphere, what it is doing, the box, and talking one press away. */
+.asheet { position: absolute; z-index: 9; left: 10px; right: 10px; bottom: 10px; max-height: calc(100% - 20px); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 10px; padding: 16px 14px 14px; border-radius: 22px; color: var(--ink); background: var(--menu); box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 0 0 1px var(--edge); transform-origin: 50% 100%; animation: ask-up .44s var(--spring) both; -webkit-app-region: no-drag; }
+@keyframes ask-up { from { opacity: 0; transform: translateY(18px) scale(.94); } }
+.asheet > .round { position: absolute; top: 10px; right: 10px; }
+.asheet .sphere.ask { align-self: center; width: 66px; height: 66px; margin-top: 2px; }
+.asheet .astep { margin: 0; text-align: center; font: 500 15px/1.3 var(--font-display); }
+.asheet .bask .ask { background: var(--row); }
+.asheet .bsheet { position: static; max-height: 210px; margin-top: 8px; padding: 2px; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
+.asheet .bsheet .sheetx { display: none; }
+.atalk { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; flex: none; border: 0; border-radius: 16px; font: 650 13.5px/1 inherit; color: var(--a-ink); background: var(--a); cursor: pointer; transition: transform .22s var(--snap); }
+.atalk:hover { transform: scale(1.02); }
+.atalk:active { transform: scale(.97); }
+.atalk svg { width: 17px; height: 17px; }
+.atalk.on { color: var(--on-live); background: var(--live); animation: pulse 1.1s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .bn.ask, .asheet { animation: none; } }
+
+/* Home and away: on the home screen it opens, in an app it steps aside towards the pill. */
+body[data-away-edge="right"] .card { transform-origin: 100% 45%; }
+body[data-away-edge="left"] .card { transform-origin: 0 45%; }
+body.away .card { animation: widget-out .26s var(--ios) both; pointer-events: none; }
+body.back .card { animation: widget-in .56s var(--spring) both; }
+@keyframes widget-out { to { opacity: 0; transform: scale(.9) translateY(10px); } }
+@keyframes widget-in { from { opacity: 0; transform: scale(.9) translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { body.away .card, body.back .card { animation-duration: .01s; } }
+
+/* The greeting. What is not typed yet holds its place, so nothing below moves, and it always takes two lines. */
+.bhello h2 .hl { display: block; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.bhello h2.long .hl + .hl { font-size: 17.5px; line-height: 25.6px; }
+.bhello .hrest { visibility: hidden; }
+.bhello h2 .on::after { content: ""; display: inline-block; width: 2px; height: .92em; margin-right: -2px; vertical-align: -.1em; border-radius: 1px; background: var(--a); }
+.bhello h2.can { cursor: pointer; }
+.bhello h2.can:hover b { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+
+/* The conversation so far, above the box. */
+.athread { display: flex; flex-direction: column; gap: 5px; max-height: 128px; overflow-y: auto; scrollbar-width: none; padding-right: 26px; font-size: 12.5px; line-height: 1.35; }
+.athread p { margin: 0; padding: 6px 10px; border-radius: 13px; user-select: text; }
+.athread .me { align-self: flex-end; max-width: 86%; background: var(--row); }
+.athread .fy { align-self: flex-start; max-width: 92%; padding-left: 2px; color: var(--soft); }
+.asheet.chat .sphere.ask { width: 42px; height: 42px; align-self: flex-start; margin: 0; }
+.oupnext .otick:nth-child(n+3) { display: none; }
+body[data-size="l"] .oupnext .otick:nth-child(n+3) { display: flex; }

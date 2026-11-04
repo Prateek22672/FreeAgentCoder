@@ -193,6 +193,10 @@ function pin(win) {
 const SHELL_CLASSES = /^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|Windows\.UI\.Core\.CoreWindow)$/;
 
 /** Whether any app window is in sight, other than these. On Show Desktop none is: they are minimised. */
+/** The taskbar, Start, the Alt+Tab switcher and the like: passing through, not somewhere to be. */
+const PASSING_CLASSES = /^(?:Shell_TrayWnd|Shell_SecondaryTrayWnd|Windows\.UI\.Core\.CoreWindow|XamlExplorerHostIslandWindow|TopLevelWindowForOverflowXamlIsland|NotifyIconOverflowWindow|TaskListThumbnailWnd|ForegroundStaging|#32768)$/;
+const isShell = (cls) => PASSING_CLASSES.test(String(cls || ''));
+
 function appsShowing(except = []) {
     const a = user32();
     if (!a) {
@@ -313,7 +317,7 @@ function foreground() {
     }
     const hwnd = a.GetForegroundWindow();
     const cls = className(hwnd);
-    return { hwnd, cls, desktop: cls === 'Progman' || cls === 'WorkerW' };
+    return { hwnd, cls, desktop: cls === 'Progman' || cls === 'WorkerW', visible: !!hwnd && !!a.IsWindowVisible(hwnd) };
 }
 
 /** The words on the window in front. Read only to tell what kind of app it is; never kept. */
@@ -376,4 +380,4 @@ function depth(hwnd) {
     return -1;
 }
 
-module.exports = { frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
+module.exports = { isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };

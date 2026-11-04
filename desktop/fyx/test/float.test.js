@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { PAD, SIZES, BAR, MENU_WIDTH, GAP, CLEAR, buttonBox, buttonBounds, snapPlace, openBounds } = require('../lib/float');
+const { awayFor, PAD, SIZES, BAR, MENU_WIDTH, GAP, CLEAR, buttonBox, buttonBounds, snapPlace, openBounds } = require('../lib/float');
 
 const area = { x: 0, y: 0, width: 1280, height: 672 };
 
@@ -55,4 +55,22 @@ test('the menu opens towards the screen, and the button does not move', () => {
     assert.equal(up.v, 'bottom');
     assert.equal(up.bounds.y + up.bounds.height, low.y + low.height);
     assert.ok(up.bounds.y >= 0);
+});
+
+test('the home screen in front always brings the widget back, whatever seems open', () => {
+    assert.equal(awayFor({ desktop: true, appsShowing: () => true }, true), false);
+    assert.equal(awayFor({ desktop: true, appsShowing: () => false }, true), false);
+});
+
+test('a real app in front sends it away', () => {
+    assert.equal(awayFor({ desktop: false, passing: false, appsShowing: () => true }, false), true);
+});
+
+test('the taskbar, Start and its own windows change nothing while apps are open', () => {
+    assert.equal(awayFor({ desktop: false, passing: true, appsShowing: () => true }, true), true);
+    assert.equal(awayFor({ desktop: false, passing: true, appsShowing: () => true }, false), false);
+});
+
+test('with the last app minimised from the taskbar, it comes back', () => {
+    assert.equal(awayFor({ desktop: false, passing: true, appsShowing: () => false }, true), false);
 });

@@ -10,7 +10,7 @@
 const PAD = 12;
 const SIZES = { s: 44, m: 52, l: 60 };
 /** The bar's length, without its room. */
-const BAR = 204;
+const BAR = 236;
 const GAP = 6;
 const MENU_WIDTH = 240;
 /** Top and bottom of the screen, where windows keep their tabs, window buttons and status bars: it settles between them. */
@@ -53,4 +53,19 @@ function openBounds(button, edge, menuHeight, area) {
     };
 }
 
-module.exports = { PAD, GAP, SIZES, BAR, MENU_WIDTH, CLEAR, buttonBox, buttonBounds, snapPlace, openBounds };
+/**
+ * Whether the widget should be away, from what is in front. The home screen in front always brings it back, whatever else
+ * seems to be open: an odd window that counts as an app must never leave someone without their widget. It only steps away
+ * for a real app in front. The taskbar, Start and Fyx's own windows say nothing, unless nothing else is left open.
+ */
+function awayFor({ desktop, passing, appsShowing }, was) {
+    if (desktop) {
+        return false;
+    }
+    if (passing) {
+        return appsShowing() ? was : false;
+    }
+    return true;
+}
+
+module.exports = { awayFor, PAD, GAP, SIZES, BAR, MENU_WIDTH, CLEAR, buttonBox, buttonBounds, snapPlace, openBounds };

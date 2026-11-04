@@ -19,7 +19,7 @@ const voice = require('./lib/voice');
 const say = require('./lib/say');
 const cloud = require('./lib/cloud-voice');
 const { helloLine } = require('./lib/greet');
-const { dueAt, messages, offlinePlan, parsePlan, plainMailQuestion, wantsTheMailItself } = require('./lib/brain');
+const { dueAt, firstGood, messages, offlinePlan, parsePlan, plainMailQuestion, quickPlan, wantsTheMailItself } = require('./lib/brain');
 const { APP_PASSWORDS_PAGE, checkAccount, composeUrl, gmailLink, listMail, mailProblem, readMail, searchMail, validAddress, whatsappUrl } = require('./lib/mail');
 const { rankMails, mailBrief, mailFacts, mainPoint, nameOf, senseMail } = require('./lib/mailSense');
 const { createUpdater } = require('./lib/update');
@@ -27,11 +27,13 @@ const { paletteFromPixels } = require('./lib/wallColors');
 const { appKind, decide, dueSoon } = require('./lib/decide');
 const { askLine, doneLine, heardNothing, needsYes } = require('./lib/agent');
 const { todoWhen } = require('./lib/todoWhen');
+const { helloWords } = require('./lib/hello');
+const { kindWords, mailMeant } = require('./lib/notForMe');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
 const { readLive, pickAgent, currentTask, lastWindow, taskKey } = require('./lib/live');
-const { BAR, PAD, buttonBox, buttonBounds, snapPlace, openBounds } = require('./lib/float');
+const { awayFor, BAR, PAD, buttonBox, buttonBounds, snapPlace, openBounds } = require('./lib/float');
 const place_ = require('./lib/place');
 const log = require('./lib/log');
 const { sendCommand, sweepOld } = require('./lib/inbox');
@@ -43,7 +45,7 @@ if (TEST_HOME) {
     app.setPath('userData', path.join(TEST_HOME, 'app'));
 }
 const DIR = TEST_HOME || path.join(os.homedir(), '.freeagentcoder');
-const FILES = { live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots') };
+const FILES = { chat: path.join(DIR, 'fyx-chat.json'), live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots') };
 const SHORTCUT = 'Control+Alt+Space';
 /** Show it: grab part of the screen for FreeAgentCoder. */
 const SHOW_SHORTCUT = 'Control+Alt+S';
@@ -146,7 +148,7 @@ function settings() {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
         agentCard: 'always', face: 'sphere', widgetOpacity: 85, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
         widget: true, widgetSize: 'm', widgetLook: 'classic', accent: 'auto', widgetMin: false, widgetHiddenUntil: 0,
-        float: true, floatStyle: 'icon', floatSize: 'm', floatColor: 'fyx', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 }, floatTuck: true,
+        float: true, floatStyle: 'bar', floatSize: 'm', floatColor: 'fyx', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 }, floatTuck: true,
         lastShownAt: 0, ...readJson(FILES.settings, {}),
     };
 }
@@ -243,17 +245,29 @@ function run(command, argv, cwd) {
     });
 }
 
+let gitNameAsked = false;
+/** The newest today(), for what has to open at once. */
+let lastToday = null;
+let lastTodayAt = 0;
+const GIT_KEEP = 30 * 1000;
+const gitSeen = new Map();
+
 async function gitState(folder) {
-    if (!fs.existsSync(path.join(folder, '.git'))) {
-        return undefined;
+    const seen = gitSeen.get(folder);
+    if (seen && Date.now() - seen.at < GIT_KEEP) {
+        return seen.state;
     }
-    const out = await run('git', ['status', '--porcelain=v1', '--branch'], folder);
-    if (!out) {
-        return undefined;
+    let state;
+    if (fs.existsSync(path.join(folder, '.git'))) {
+        const out = await run('git', ['status', '--porcelain=v1', '--branch'], folder);
+        if (out) {
+            const lines = out.split(/\r?\n/).filter(Boolean);
+            const branch = /^## (?:No commits yet on )?([^.\s]+)/.exec(lines[0] || '')?.[1] || '';
+            state = { folder, branch, changes: lines.filter((l) => !l.startsWith('##')).length };
+        }
     }
-    const lines = out.split(/\r?\n/).filter(Boolean);
-    const branch = /^## (?:No commits yet on )?([^.\s]+)/.exec(lines[0] || '')?.[1] || '';
-    return { folder, branch, changes: lines.filter((l) => !l.startsWith('##')).length };
+    gitSeen.set(folder, { at: Date.now(), state });
+    return state;
 }
 
 const DEMO_DATA = (now) => {
@@ -303,7 +317,9 @@ async function today() {
     const folders = (snapshot?.projects || []).slice(0, 3).map((p) => p.folder);
     const git = (await Promise.all(folders.map(gitState))).filter(Boolean);
     const s0 = settings();
-    let fromGit = s0.myName ? '' : (await run('git', ['config', '--global', 'user.name'])).trim();
+    // Their name in git hardly ever changes: asked once a session, and kept.
+    let fromGit = s0.myName || gitNameAsked ? '' : (await run('git', ['config', '--global', 'user.name'])).trim();
+    gitNameAsked = true;
     if (fromGit && fromGit !== s0.gitName) {
         saveSettings({ gitName: fromGit });
     }
@@ -315,7 +331,10 @@ async function today() {
     const agent = currentTask(readLive(FILES.live));
     const cards = mailCards();
     const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: skippedHints(), doneToday: base.counts.doneToday });
-    return { ...base, decision, mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    const hello = helloWords({ name: knownName, now, open: base.counts.open, done: base.counts.doneToday, newMail: cards.filter((c) => c.isNew).length, nextTodo: base.todos.find((t) => !t.done)?.id });
+    lastToday = { ...base, decision, hello, askWay: s.askWay || 'type', mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    lastTodayAt = Date.now();
+    return lastToday;
 }
 
 function todos() {
@@ -691,11 +710,19 @@ function senderMark(address) {
 const taughtOf = (mail) => (settings().mailTaught || {})[senderMark(mail.address)] || 0;
 
 /** Important mail with a card of its own: all of it until it is over or waved away, what came since they last looked marked new. */
+/** A reminder about the same thing comes with the same subject: once it is not for them, neither is that. Kept only as a salted hash. */
+function subjectMark(subject) {
+    const s = settings();
+    const clean = String(subject || '').toLowerCase().replace(/^(?:\s*(?:re|fwd?)\s*:\s*)+/, '').replace(/\s+/g, ' ').trim();
+    return crypto.createHash('sha256').update(`${s.mailSalt}:subject:${clean}`).digest('hex').slice(0, 24);
+}
+
 function mailCards(s = settings()) {
     const done = new Set(s.mailDone || []);
+    const notMine = new Set(s.mailNotMine || []);
     const opened = new Set(s.mailOpened || []);
     const since = s.mailLookedAt || Date.now() - 12 * 60 * 60 * 1000;
-    return rankMails(mailKnown, Date.now(), taughtOf).filter(({ mail, sense }) => !done.has(mail.uid) && sense.when !== 'over').slice(0, 5).map((row) => ({
+    return rankMails(mailKnown, Date.now(), taughtOf).filter(({ mail, sense }) => !done.has(mail.uid) && !notMine.has(subjectMark(mail.subject)) && sense.when !== 'over').slice(0, 5).map((row) => ({
         ...mailRow(row),
         point: mainPoint(row.mail),
         isNew: !!row.mail.unread && (row.mail.at || 0) > since && !opened.has(row.mail.uid),
@@ -827,7 +854,9 @@ async function briefOfMail() {
 /** Something pressing has arrived: said once, however Fyx is being used, and never for the same mail twice. */
 function tellAboutMail(quiet = false) {
     const told = new Set(settings().mailTold || []);
-    const fresh = mailTop().filter((m) => m.urgent && !told.has(m.uid));
+    const gone = new Set(settings().mailDone || []);
+    const notMine = new Set(settings().mailNotMine || []);
+    const fresh = mailTop().filter((m) => m.urgent && !told.has(m.uid) && !gone.has(m.uid) && !notMine.has(subjectMark(m.subject)));
     if (!fresh.length) {
         return;
     }
@@ -883,6 +912,15 @@ async function mailAct(what, value = {}) {
             saveSettings({ mailDone: [...(settings().mailDone || []), Number(value.uid)].slice(-200) });
             refreshSoon();
             return { ok: true };
+        case 'undone': {
+            // Taken off by mistake: it comes back.
+            const uid = Number(value.uid);
+            const mail = mailKnown.find((m) => m.uid === uid);
+            const s = settings();
+            saveSettings({ mailDone: (s.mailDone || []).filter((u) => u !== uid), mailNotMine: (s.mailNotMine || []).filter((mark) => !mail || mark !== subjectMark(mail.subject)) });
+            refreshSoon();
+            return { ok: true };
+        }
         case 'teach': {
             // 1: mail from them matters. -1: it does not. 0: back to working it out.
             const mark = senderMark(value.address);
@@ -1061,44 +1099,54 @@ async function execute(plan, target = 'desktop', said = '') {
     return { results, refresh, mail };
 }
 
-/** A plan from the model, with the person's own free Groq key; undefined without a key or an answer. */
+/** Nothing waits longer than this for a model: past it, the person is told and can try again. The page says "still on it" well before. */
+const ASK_LIMIT = 20000;
+/** When another model is started beside one that has not answered yet. */
+const ASK_STAGGER = 1500;
+
 /** Understanding on the free allowance: FreeAgentCoder's free trial, which answers as a stream. */
-async function trialPlan(text, ctx) {
-    try {
-        const res = await fetch(`${SITE_URL}/api/trial/v1/chat/completions`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${installToken()}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: 'fast', messages: messages(text, ctx), temperature: 0.2, response_format: { type: 'json_object' }, max_tokens: 900 }),
-            signal: AbortSignal.timeout(25000),
-        });
-        if (!res.ok) {
-            return undefined;
-        }
-        let content = '';
-        for (const line of (await res.text()).split('\n')) {
-            if (line.startsWith('data:') && !line.includes('[DONE]')) {
-                try {
-                    content += JSON.parse(line.slice(5)).choices?.[0]?.delta?.content || '';
-                } catch {
-                    // A line that is not an answer.
-                }
-            }
-        }
-        return parsePlan(content, ctx.projects, ctx.target) || undefined;
-    } catch {
+async function trialPlan(text, ctx, signal) {
+    const res = await fetch(`${SITE_URL}/api/trial/v1/chat/completions`, {
+        method: 'POST',
+        // Someone is sitting there: the server's quickest models first, and none of them waited on for long.
+        headers: { Authorization: `Bearer ${installToken()}`, 'Content-Type': 'application/json', 'X-FAC-Speed': 'instant' },
+        body: JSON.stringify({ model: 'fast', messages: messages(text, ctx), temperature: 0.2, response_format: { type: 'json_object' }, max_tokens: 900 }),
+        signal,
+    });
+    if (!res.ok) {
         return undefined;
     }
-}
-
-async function smartPlan(text, ctx, spoken = false) {
-    const s = settings();
-    const keysFirst = !!groqKey() || s.voiceMode === 'keys';
-    if (!keysFirst) {
-        const plan = await trialPlan(text, ctx);
-        if (plan || s.voiceMode === 'free') {
-            return plan;
+    let content = '';
+    for (const line of (await res.text()).split('\n')) {
+        if (line.startsWith('data:') && !line.includes('[DONE]')) {
+            try {
+                content += JSON.parse(line.slice(5)).choices?.[0]?.delta?.content || '';
+            } catch {
+                // A line that is not an answer.
+            }
         }
     }
+    return parsePlan(content, ctx.projects, ctx.target) || undefined;
+}
+
+/** A plan from one of the person's own keys. */
+async function keyPlan(t, text, ctx, signal) {
+    const res = await fetch(t.url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${t.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: t.model, messages: messages(text, ctx), temperature: 0.2, response_format: { type: 'json_object' }, ...t.extra }),
+        signal,
+    });
+    if (!res.ok) {
+        return undefined;
+    }
+    const body = await res.json();
+    return parsePlan(body.choices?.[0]?.message?.content, ctx.projects, ctx.target) || undefined;
+}
+
+/** A plan from whichever model answers first. Undefined when none could be asked or none answered in time. */
+async function smartPlan(text, ctx, spoken = false) {
+    const s = settings();
     // Written, the larger open model splits and completes requests better. Spoken, the quicker one goes first: a
     // conversation cannot wait. Gemini takes over when they are busy.
     const models = spoken ? ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'] : ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
@@ -1106,27 +1154,18 @@ async function smartPlan(text, ctx, spoken = false) {
         ...groqKeys().flatMap((key) => models.map((model) => ({ url: 'https://api.groq.com/openai/v1/chat/completions', key, model, extra: { reasoning_effort: 'low', max_completion_tokens: 900 } }))),
         ...geminiKeys().map((key) => ({ url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key, model: 'gemini-2.5-flash', extra: { max_tokens: 900 } })),
     ];
-    for (const t of tries) {
-        try {
-            const res = await fetch(t.url, {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${t.key}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ model: t.model, messages: messages(text, ctx), temperature: 0.2, response_format: { type: 'json_object' }, ...t.extra }),
-                signal: AbortSignal.timeout(20000),
-            });
-            if (!res.ok) {
-                continue;
-            }
-            const body = await res.json();
-            const plan = parsePlan(body.choices?.[0]?.message?.content, ctx.projects, ctx.target);
-            if (plan) {
-                return plan;
-            }
-        } catch {
-            // The next model, then the plain rules.
-        }
+    const own = tries.slice(0, 4).map((t) => (signal) => keyPlan(t, text, ctx, signal));
+    const free = (signal) => trialPlan(text, ctx, signal);
+    const keysFirst = !!groqKey() || s.voiceMode === 'keys';
+    const jobs = s.voiceMode === 'free' ? [free] : keysFirst ? [...own, ...(s.voiceMode === 'keys' ? [] : [free])] : [free, ...own];
+    return firstGood(jobs, { stagger: ASK_STAGGER, limit: ASK_LIMIT });
+}
+
+/** How they last asked: pressing Ask goes straight to it next time. */
+function saveAskWay(way) {
+    if (settings().askWay !== way) {
+        saveSettings({ askWay: way });
     }
-    return undefined;
 }
 
 const plansWaiting = new Map();
@@ -1134,13 +1173,34 @@ const PLAN_KEEPS = 2 * 60 * 1000;
 
 const READ_MORE = /^(?:please\s+)?(?:read more|read (?:it|that|that one|the mail)|open (?:it|that|that one|the mail)|show (?:it|me|me more|me that)|tell me more|more)[.!]?$/i;
 
-/** The last few exchanges, kept in memory only, so a follow-up ("yes, do that") is understood. */
-const turns = [];
+/** How long a conversation goes on after the last thing said, how much of it the model is told, and how much is kept. */
+const CHAT_FRESH = 2 * 60 * 60 * 1000;
+const CHAT_TOLD = 6;
+const CHAT_KEEPS = 40;
+const CHAT_DAYS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * The conversation so far, so a follow-up ("yes, do that", "and the second one?") is understood. It stays on this computer,
+ * beside the to-dos. What a mail says is never put here, because this is what the model is told next.
+ */
+const turns = DEMO || SNAPSHOT ? [] : readJson(FILES.chat, []).filter((t) => t && Date.now() - t.at < CHAT_DAYS);
+
+function noteTurn(said, reply) {
+    turns.push({ said: String(said).slice(0, 300), reply: String(reply || '').slice(0, 300), at: Date.now() });
+    turns.splice(0, Math.max(0, turns.length - CHAT_KEEPS));
+    if (!DEMO && !SNAPSHOT) {
+        writeJson(FILES.chat, turns);
+    }
+}
+
+const recentTurns = () => turns.filter((t) => Date.now() - t.at < CHAT_FRESH);
+
+const FORGET_CHAT = /^(?:forget (?:this|that|our|the) (?:chat|conversation)|new (?:chat|conversation)|start over|clear (?:the |our |this )?(?:chat|conversation))[.!]?$/i;
 
 function context(opts = {}) {
     const target = opts.target === 'vscode' ? 'vscode' : 'desktop';
-    // Ten minutes of quiet starts a new conversation.
-    const recent = turns.filter((t) => Date.now() - t.at < 10 * 60 * 1000).slice(-3);
+    // Two hours of quiet starts a new conversation.
+    const recent = recentTurns().slice(-CHAT_TOLD);
     return { now: Date.now(), projects: projectsList(), todos: todos().filter((t) => !t.done), spoken: !!opts.spoken, fallback: opts.fallback === 'todo' ? 'todo' : 'vscode', target, history: recent };
 }
 
@@ -1407,6 +1467,9 @@ function markIcon() {
     return nativeImage.createFromBitmap(px, { width: size, height: size });
 }
 
+/** Where the floating sphere was when it was asked to talk or type. */
+let barNear = null;
+
 function place(height) {
     if (winMode === 'wmenu') {
         placeWidgetMenu(height);
@@ -1419,6 +1482,14 @@ function place(height) {
     if (winMode === 'setup') {
         // The first thing a new person sees: in the middle, with nothing else around it.
         win.setBounds({ x: Math.round(area.x + (area.width - WIDTH) / 2), y: Math.round(area.y + (area.height - h) / 2), width: WIDTH, height: h });
+        tellGeometry(win);
+        return;
+    }
+    // Called from the floating sphere: it opens just under where the sphere is.
+    if (winMode === 'bar' && barNear) {
+        const x = barNear.edge === 'left' ? barNear.x + 8 : barNear.x + barNear.width - WIDTH - 8;
+        const under = Math.min(barNear.y + barNear.height, area.y + area.height - h - 6);
+        win.setBounds({ x: Math.max(x, area.x + 6), y: Math.max(under, area.y + 6), width: WIDTH, height: h });
         tellGeometry(win);
         return;
     }
@@ -1499,6 +1570,8 @@ let widgetMenuOutside;
 let widgetMenuClosedAt = 0;
 let widgetMenuFront = null;
 
+const MENU_GAP = 8;
+
 function placeWidgetMenu(height) {
     if (!widget || widget.isDestroyed()) {
         return;
@@ -1506,10 +1579,11 @@ function placeWidgetMenu(height) {
     const w = widget.getBounds();
     const area = screen.getDisplayMatching(w).workArea;
     const h = Math.min(Math.max(height, 120), area.height - 12);
-    // On top of the widget, in its middle, wherever the widget is.
-    const x = Math.min(Math.max(Math.round(w.x + (w.width - WIDGET_MENU_WIDTH) / 2), area.x + 6), area.x + area.width - WIDGET_MENU_WIDTH - 6);
-    // Below the widget's top row, so the three dots stay there to press again.
-    const y = Math.min(Math.max(w.y + 54, area.y + 6), area.y + area.height - h - 6);
+    // Beside the widget, never over it, so what changes on it stays in view: its right, or its left when there is no room.
+    const right = w.x + w.width + MENU_GAP;
+    const left = w.x - MENU_GAP - WIDGET_MENU_WIDTH;
+    const x = right + WIDGET_MENU_WIDTH <= area.x + area.width - 6 ? right : Math.max(left, area.x + 6);
+    const y = Math.min(Math.max(w.y, area.y + 6), area.y + area.height - h - 6);
     win.setBounds({ x, y, width: WIDGET_MENU_WIDTH, height: h });
     tellGeometry(win);
 }
@@ -1533,7 +1607,7 @@ async function toggleWidgetMenu() {
         return false;
     }
     // The press on the three dots that closed it, arriving just after.
-    if (Date.now() - widgetMenuClosedAt < 600 || !widget || widget.isDestroyed()) {
+    if (Date.now() - widgetMenuClosedAt < 600 || !widget || widget.isDestroyed() || widgetAway) {
         return false;
     }
     if (win.isVisible()) {
@@ -1545,7 +1619,9 @@ async function toggleWidgetMenu() {
     desk.letKeyboard(win, false);
     placeWidgetMenu(470);
     const drawn = cardDrawn();
-    win.webContents.send('fyx:open', { mode: 'wmenu', auto: false, data: await today(), layout: widgetLayout(), shortcut: barKeys() });
+    // What is on hand if it is recent: the menu shows looks and settings, and is not worth a wait.
+    const data = lastToday && Date.now() - lastTodayAt < 60 * 1000 ? lastToday : await today();
+    win.webContents.send('fyx:open', { mode: 'wmenu', auto: false, data, layout: widgetLayout(), shortcut: barKeys() });
     await drawn;
     if (winMode !== 'wmenu') {
         return false;
@@ -1557,7 +1633,17 @@ async function toggleWidgetMenu() {
     // The press that opened it is not a press outside it.
     desk.mouseDown();
     widgetMenuOutside = setInterval(() => {
-        if (desk.foreground()?.cls === '#32770' || !desk.mouseDown()) {
+        const front = desk.foreground();
+        if (front?.cls === '#32770') {
+            return;
+        }
+        // Another app came forward by any means: the menu belongs to the widget, and never stays over someone's app.
+        if (front && !front.desktop && front.hwnd !== widgetMenuFront?.hwnd && front.hwnd !== desk.handleOf(win) && front.hwnd !== desk.handleOf(widget)) {
+            widgetMenuClosedAt = Date.now();
+            hide();
+            return;
+        }
+        if (!desk.mouseDown()) {
             return;
         }
         const b = win.getBounds();
@@ -1602,6 +1688,7 @@ async function summon(mode, auto = false, listen = false) {
 }
 
 function hide() {
+    barNear = null;
     // A press in the widget's menu hands it the keyboard. It goes back to whatever had it before the menu goes: once the
     // menu is gone Windows would choose for itself, and Fyx could no longer put it right.
     if (winMode === 'wmenu' && widgetMenuFront && desk.foreground()?.hwnd === desk.handleOf(win)) {
@@ -2065,7 +2152,7 @@ const widgetUp = () => !!widget && !widget.isDestroyed() && widget.isVisible();
 
 /** Whether the person is looking at the desktop (where the widget is), rather than an app. */
 function onDesktop() {
-    if (!widgetReady || !widgetUp() || settings().widgetHiddenUntil > Date.now()) {
+    if (!widgetReady || !widgetUp() || widgetAway || settings().widgetHiddenUntil > Date.now()) {
         return false;
     }
     const front = desk.foreground();
@@ -2105,6 +2192,7 @@ function createWidget() {
         return;
     }
     widgetReady = false;
+    widgetAway = false;
     widget = new BrowserWindow({
         ...widgetBounds(s),
         show: false,
@@ -2175,6 +2263,57 @@ function reopenWidgetPage() {
  * desktop in sight (Win+D, or everything minimised), it is lifted so it stays in view. It never guesses: a click on the
  * wallpaper with apps still showing lifts nothing.
  */
+/** How long someone has to stay in an app, or on the home screen, before the widget follows: Alt+Tab passing through is not leaving. */
+const AWAY_HOLD = 280;
+// The test harness's own window is always in front: there the widget stays open unless a test moves it.
+const AWAY_WORKS = !TEST_HOME;
+let widgetAway = false;
+let awayWant = false;
+let awaySince = 0;
+
+/**
+ * On the home screen the widget is open. In an app it steps away, and the floating pill carries the time and what matters
+ * now. Fyx's own windows, the taskbar and the Start menu say nothing about where someone is.
+ */
+function noteHome(front, mine, except) {
+    if (!AWAY_WORKS) {
+        return;
+    }
+    const passing = mine || !front.hwnd || !front.visible || desk.isShell(front.cls);
+    const want = awayFor({ desktop: front.desktop, passing, appsShowing: () => desk.appsShowing(except) }, widgetAway);
+    if (want === widgetAway) {
+        awayWant = want;
+        awaySince = 0;
+    } else if (want !== awayWant || !awaySince) {
+        awayWant = want;
+        awaySince = Date.now();
+    } else if (Date.now() - awaySince >= AWAY_HOLD) {
+        setWidgetAway(want);
+    }
+}
+
+function setWidgetAway(on) {
+    widgetAway = on;
+    awayWant = on;
+    awaySince = 0;
+    if (!widget || widget.isDestroyed()) {
+        return;
+    }
+    if (on && winMode === 'wmenu' && win?.isVisible()) {
+        widgetMenuClosedAt = Date.now();
+        hide();
+    }
+    widget.setIgnoreMouseEvents(on);
+    widget.webContents.send('fyx:away', { on, edge: settings().floatPos?.edge === 'left' ? 'left' : 'right' });
+    // Leaving: the pill comes out in full, with today as it is now.
+    floatUsedAt = Date.now();
+    setFloatTuck(false);
+    followFloat();
+    if (on) {
+        void today().then(() => sendFloat());
+    }
+}
+
 function followDesk() {
     if (!widgetUp()) {
         return;
@@ -2185,6 +2324,7 @@ function followDesk() {
     }
     const me = desk.handleOf(widget);
     const own = [win, captureWin, floater].map((w) => (w && !w.isDestroyed() ? desk.handleOf(w) : 0));
+    noteHome(front, front.hwnd === me || own.includes(front.hwnd), [me, ...own]);
     if (front.hwnd === me || own.includes(front.hwnd)) {
         // Coming back from Fyx to the same app has to count too: being pressed can have raised it.
         lastFront = 0;
@@ -2312,7 +2452,7 @@ function makeRoomForCard() {
 
 function widgetBack() {
     if (widgetForCard && widget && !widget.isDestroyed()) {
-        widget.setIgnoreMouseEvents(false);
+        widget.setIgnoreMouseEvents(widgetAway);
         widget.webContents.send('fyx:fade', false);
         // While faded it missed the changes made on the card.
         widget.webContents.send('fyx:refresh');
@@ -2334,6 +2474,9 @@ let floatOver = false;
 const TUCK_AFTER = 7000;
 const TUCK_WAKE = 220;
 const TUCK_STRIP = 24;
+/** How long the pill stays open before it folds to the sphere, and how much of the edge wakes it. */
+const PILL_SHOWS = 12000;
+const PILL_STRIP = 64;
 let floatTucked = false;
 let floatUsedAt = Date.now();
 let floatAtEdgeSince = 0;
@@ -2353,12 +2496,18 @@ function floatHome() {
     return buttonBounds(s.floatPos, buttonBox(s.floatSize, s.floatStyle), floatDisplay().workArea);
 }
 
+/** What matters now, in a line: what Fyx decided if it has, otherwise the next to-do. */
+function floatLine(list) {
+    const said = lastToday?.decision?.line;
+    return said ? [said.plain, said.bold].filter(Boolean).join(' ') : list.find((t) => !t.done)?.text || '';
+}
+
 function sendFloat(now = currentTask(readLive(FILES.live))) {
     if (!floatUp()) {
         return;
     }
     const s = settings();
-    floatKeepOut = { tuck: s.floatTuck !== false, left: s.floatPos?.edge === 'left' };
+    floatKeepOut = { tuck: s.floatTuck !== false, left: s.floatPos?.edge === 'left', pill: s.floatStyle === 'bar' };
     // Something changed with the agent: it comes out to say so.
     const agentState = now.status?.state || '';
     if (agentState !== floatState) {
@@ -2371,7 +2520,7 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
         open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: s.floatColor, style: s.floatStyle, size: buttonBox(s.floatSize, 'icon').width - PAD * 2, barWidth: BAR, opacity: s.floatOpacity,
-        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(),
+        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list),
     });
 }
 
@@ -2414,13 +2563,13 @@ function followPointer() {
     if (floatTucked) {
         // The pointer rests on the sliver, not just passing, and not dragging a scrollbar there: it slides out.
         const fromEdge = floatKeepOut.left ? p.x - b.x : b.x + b.width - 1 - p.x;
-        const atEdge = fromEdge >= 0 && fromEdge < TUCK_STRIP && p.y >= b.y + PAD && p.y < b.y + b.height - PAD && !desk.mouseDown();
+        const atEdge = fromEdge >= 0 && fromEdge < (floatKeepOut.pill ? PILL_STRIP : TUCK_STRIP) && p.y >= b.y + PAD && p.y < b.y + b.height - PAD && !desk.mouseDown();
         floatAtEdgeSince = atEdge ? floatAtEdgeSince || now : 0;
         if (floatAtEdgeSince && now - floatAtEdgeSince >= TUCK_WAKE) {
             floatUsedAt = now;
             setFloatTuck(false);
         }
-    } else if (floatKeepOut.tuck && floatState !== 'waiting' && now - floatUsedAt >= TUCK_AFTER) {
+    } else if (floatKeepOut.tuck && floatState !== 'waiting' && now - floatUsedAt >= (floatKeepOut.pill ? PILL_SHOWS : TUCK_AFTER)) {
         setFloatTuck(true);
     }
 }
@@ -2443,6 +2592,7 @@ function followFloat() {
         floater.showInactive();
         floater.moveTop();
         desk.keepPressable(floater);
+        floater.webContents.send('fyx:floatIn');
     } else if (!want && floater.isVisible()) {
         floater.hide();
     }
@@ -2654,7 +2804,10 @@ function floatSet(patch = {}) {
 /** The menu's tiles: each does its one thing, and the menu gets out of the way. */
 async function floatAct(action) {
     const now = currentTask(readLive(FILES.live));
-    const leave = { ask: () => show('bar'), show: () => startCapture(), today: () => show('today'), settings: () => show('settings'), newtask: () => show('bar', false, false, { newTask: true }), vscode: () => agentAct('open', now.key) };
+    const nearSphere = () => {
+        barNear = { ...floatHome(), edge: settings().floatPos?.edge === 'left' ? 'left' : 'right' };
+    };
+    const leave = { talk: () => (nearSphere(), show('bar', false, true)), mail: () => show('mail'), ask: () => (nearSphere(), show('bar')), show: () => startCapture(), today: () => show('today'), settings: () => show('settings'), newtask: () => show('bar', false, false, { newTask: true }), vscode: () => agentAct('open', now.key) };
     if (action === 'toggle') {
         return floatOpen ? closeFloatMenu() : openFloatMenu();
     }
@@ -3176,7 +3329,7 @@ function wireIpc() {
         }
         const done = await execute(waiting.plan, waiting.target, waiting.line);
         const reply = doneLine(done.results);
-        turns.push({ said: 'yes', reply, at: Date.now() });
+        noteTurn('yes', reply);
         return { reply, results: done.results, refresh: done.refresh, smart: true, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external) };
     });
     ipcMain.handle('fyx:saveWidgets', (_e, ids) => {
@@ -3229,6 +3382,7 @@ function wireIpc() {
         }
         return updater.now();
     });
+    ipcMain.handle('fyx:chatRecent', () => recentTurns().slice(-3).map(({ said, reply }) => ({ said, reply })));
     ipcMain.handle('fyx:ask', async (_e, text, opts = {}) => {
         const line = String(text || '').trim().slice(0, 1000);
         if (!line) {
@@ -3245,7 +3399,31 @@ function wireIpc() {
             return { reply: '', results: [], smart: true };
         }
         const ctx = context(opts);
-        const smart = plainMailQuestion(line) ? undefined : await smartPlan(line, ctx, !!opts.spoken);
+        saveAskWay(opts.spoken ? 'voice' : 'type');
+        if (FORGET_CHAT.test(line)) {
+            turns.length = 0;
+            if (!DEMO && !SNAPSHOT) {
+                writeJson(FILES.chat, turns);
+            }
+            return { reply: 'Fresh start. What’s next?', results: [], smart: true };
+        }
+        // Worked out here, because a model never sees what a mail says.
+        const meant = mailMeant(line, mailCards());
+        if (meant) {
+            const s = settings();
+            saveSettings({ mailDone: [...(s.mailDone || []), meant.uid].slice(-200), mailNotMine: [...(s.mailNotMine || []), subjectMark(meant.subject)].slice(-100) });
+            const reply = kindWords(line);
+            noteTurn(line, reply);
+            refreshSoon();
+            return { reply, results: [], refresh: true, smart: true, undoMail: meant.uid };
+        }
+        const quick = plainMailQuestion(line) ? undefined : quickPlan(line, ctx, (name) => !!findApp(name, startApps));
+        const asked = !quick && !plainMailQuestion(line);
+        const smart = quick || (asked ? await smartPlan(line, ctx, !!opts.spoken) : undefined);
+        // Models were asked and none answered in time: said plainly, not guessed at. A question never becomes a to-do.
+        if (asked && !smart && voiceRoute() !== 'none') {
+            return { reply: 'The free models are slow right now, so I could not work that out. Try again in a moment.', results: [], retry: line, smart: true };
+        }
         const plan = smart || offlinePlan(line, ctx);
         // Anything else said since, and "open it" no longer means that mail.
         briefOf = { uid: 0, at: 0 };
@@ -3254,14 +3432,12 @@ function wireIpc() {
             const question = askLine(plan.actions);
             plansWaiting.clear();
             plansWaiting.set(id, { plan, target: ctx.target, line, at: Date.now() });
-            turns.push({ said: line, reply: question, at: Date.now() });
-            turns.splice(0, Math.max(0, turns.length - 6));
+            noteTurn(line, question);
             return { reply: question, confirm: id, results: [], smart: true };
         }
         const done = await execute(plan, ctx.target, line);
         // Never done.mail: this is what the model is told next time.
-        turns.push({ said: line, reply: plan.reply || done.results.map((r) => r.text).join('; '), at: Date.now() });
-        turns.splice(0, Math.max(0, turns.length - 6));
+        noteTurn(line, plan.reply || done.results.map((r) => r.text).join('; '));
         return { reply: done.mail?.say ?? plan.reply, mail: done.mail, results: done.results, refresh: done.refresh, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external), smart: !!smart || !!done.mail };
     });
     ipcMain.handle('fyx:wakeTest', (_e, on) => {
@@ -3751,6 +3927,10 @@ if (args.includes('--icon')) {
             startWake();
         }
         loadStartApps();
+        // Everyone who had the round button gets the pill once, so the time and today are there when the widget steps away.
+        if (!settings().floatPillSeen) {
+            saveSettings({ floatStyle: 'bar', floatPillSeen: true });
+        }
         watchExtension();
         if (settings().setupDone) {
             if (settings().widget) {
@@ -3799,6 +3979,8 @@ if (args.includes('--icon')) {
                     floatHome,
                     followFloat,
                     toggleWidgetMenu,
+                    setWidgetAway,
+                    get floaterWindow() { return floater; },
                     checkMail,
                     mailTop,
                     context,
