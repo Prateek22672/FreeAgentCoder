@@ -2131,10 +2131,13 @@ module.exports = async function uiTest(m) {
             await m.win.webContents.executeJavaScript("window.fyx.mail('connect', { user: 'maya@example.com', password: 'abcdefghijklmnop' })");
             await m.checkMail();
             const seen = {};
+            const LONG = [...TODOS, { id: 't9', text: 'TCS CodeVita Season 14 (Application deadline extended for all final year students of the campus)', done: false, at: NOW() - 1000 }];
             for (const size of ['m', 'l', 's']) {
-                const wc = await resetWidget({ name: 'cards', size, live: null, todos: TODOS });
+                const wc = await resetWidget({ name: 'cards', size, live: null, todos: LONG });
                 await js(wc, "(async () => { state.stackTouched = 0; state.stackDecided = ''; state.deckHeld = null; state.data = await window.fyx.today(); await render(); })()");
                 await wait(900);
+                // Every card, on top or waiting: nothing runs off it, and no word is cut.
+                seen[`cut-${size}`] = await js(wc, "[...document.querySelectorAll('.ocard > .bt')].filter((b) => !b.closest('.s-time')).flatMap((b) => { const out = []; if (b.scrollHeight > b.clientHeight + 1) out.push(['over', b.parentElement.dataset.card, b.scrollHeight, b.clientHeight]); for (const el of b.querySelectorAll('*')) { const c = getComputedStyle(el); if (c.display !== 'none' && c.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1 && el.children.length === 0) out.push(['ellipsis', b.parentElement.dataset.card, el.textContent.slice(0, 40)]); } return out; })");
                 seen[size] = await js(wc, "({ order: [...document.querySelectorAll('.ocard')].map((c) => c.dataset.card), top: document.querySelector('.ocard[data-d=\"0\"]')?.dataset.card, line: document.querySelector('.bhello h2')?.textContent, side: [...document.querySelectorAll('.bgrid > .bt')].map((t) => t.className), navOnTop: (() => { const n = document.querySelector('.bnav'); if (!n) return null; const r = n.getBoundingClientRect(); const at = document.elementFromPoint(r.x + r.width / 2, r.y + 6); return !!at && n.contains(at); })() })");
                 if (process.env.FYX_SHOT) {
                     fs.writeFileSync(path.join(process.env.FYX_SHOT, `cards-${size}.png`), (await wc.capturePage()).toPNG());
@@ -2174,13 +2177,13 @@ module.exports = async function uiTest(m) {
             seen.askClosed = await js(ww, "!document.querySelector('.asheet')");
             m.setWidgetAway(true);
             await wait(500);
-            seen.away = await js(ww, "({ away: document.body.classList.contains('away'), opacity: getComputedStyle(document.querySelector('.card')).opacity })");
+            seen.away = await js(ww, "({ away: document.body.classList.contains('away'), clip: getComputedStyle(document.querySelector('.card')).clipPath, pill: document.getElementById('awaypill').innerText })");
             if (process.env.FYX_SHOT) {
                 fs.writeFileSync(path.join(process.env.FYX_SHOT, 'away.png'), (await ww.capturePage()).toPNG());
             }
             m.setWidgetAway(false);
             await wait(900);
-            seen.back = await js(ww, "({ away: document.body.classList.contains('away'), opacity: getComputedStyle(document.querySelector('.card')).opacity })");
+            seen.back = await js(ww, "({ away: document.body.classList.contains('away'), clip: getComputedStyle(document.querySelector('.card')).clipPath })");
             await m.show('settings');
             await wait(400);
             await js(m.win.webContents, "state.settingsTab = 'look'; render()");

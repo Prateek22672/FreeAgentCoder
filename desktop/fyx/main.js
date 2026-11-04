@@ -148,7 +148,7 @@ function settings() {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
         agentCard: 'always', face: 'sphere', widgetOpacity: 85, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
         widget: true, widgetSize: 'm', widgetLook: 'classic', accent: 'auto', widgetMin: false, widgetHiddenUntil: 0,
-        float: true, floatStyle: 'bar', floatSize: 'm', floatColor: 'fyx', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 }, floatTuck: true,
+        float: true, floatStyle: 'icon', floatSize: 'm', floatColor: 'fyx', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 }, floatTuck: true,
         lastShownAt: 0, ...readJson(FILES.settings, {}),
     };
 }
@@ -1101,6 +1101,8 @@ async function execute(plan, target = 'desktop', said = '') {
 
 /** Nothing waits longer than this for a model: past it, the person is told and can try again. The page says "still on it" well before. */
 const ASK_LIMIT = 20000;
+/** When the free route last said today's answers are used up. */
+let askSpentAt = 0;
 /** When another model is started beside one that has not answered yet. */
 const ASK_STAGGER = 1500;
 
@@ -1113,6 +1115,9 @@ async function trialPlan(text, ctx, signal) {
         body: JSON.stringify({ model: 'fast', messages: messages(text, ctx), temperature: 0.2, response_format: { type: 'json_object' }, max_tokens: 900 }),
         signal,
     });
+    if (res.status === 429) {
+        askSpentAt = Date.now();
+    }
     if (!res.ok) {
         return undefined;
     }
@@ -1517,6 +1522,10 @@ function createWindow() {
     win.setAlwaysOnTop(true, 'floating');
     win.loadFile(path.join(__dirname, 'ui', SNAPSHOT && SNAP_MODE.startsWith('float') ? 'float.html' : 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '', ...(SNAPSHOT && SNAP_MODE.startsWith('widget') ? { widget: '1' } : {}) } });
     win.on('blur', () => win.webContents.send('fyx:blur'));
+    // Windows is shutting down or signing out: no notification about it.
+    win.on('session-end', () => {
+        quittingQuietly = true;
+    });
     win.on('hide', () => widgetBack());
 }
 
@@ -1722,6 +1731,7 @@ function startUpdater(over = {}) {
         // The swap waits for Fyx to be gone, so it must go, whatever is still closing.
         onQuit: () => {
             log.note('closing for an update');
+            quittingQuietly = true;
             app.quit();
             setTimeout(() => app.exit(0), 2500);
         },
@@ -1936,11 +1946,16 @@ let deskTimer;
 let deskLifted = false;
 let lastFront = 0;
 let widgetClosing = false;
+/** Closing for an update or with Windows, or the notification has gone out: nothing more to say. */
+let quittingQuietly = false;
+let fyxRunning = false;
+const OFF_TOAST = '<toast activationType="protocol" launch="fyx://start"><visual><binding template="ToastGeneric"><text>Fyx is off</text><text>Click here to turn it back on. You can also open Fyx from the Start menu.</text></binding></visual></toast>';
 let widgetForCard = false;
 const WIDGET_SIZES = { s: { width: 316, height: 352 }, m: { width: 356, height: 496 }, l: { width: 376, height: 640 }, mini: { width: 256, height: 68 } };
 
 function widgetLayout(s = settings()) {
-    return { size: s.widgetMin ? 'mini' : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', locked: !!s.widgetLocked };
+    const auto = s.widgetSize === 'auto';
+    return { size: s.widgetMin ? 'mini' : auto ? (s.widgetAutoNow === 'l' ? 'l' : 'm') : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', auto, locked: !!s.widgetLocked };
 }
 
 function widgetSizeNow(s = settings(), area = widgetDisplay(s).workArea) {
@@ -2248,10 +2263,63 @@ function createWidget() {
     deskTimer = setInterval(followDesk, 200);
 }
 
+/** Kept, because a notification that is collected no longer hears the press. */
+let offNote = null;
+
+/** Fyx or its widget has gone off: said on the laptop, with one press to turn it back on. */
+function tellOff(title, body, onPress) {
+    if (TEST_HOME || DEMO || SNAPSHOT || !Notification.isSupported()) {
+        return;
+    }
+    offNote = new Notification({ title, body });
+    offNote.on('click', onPress);
+    offNote.show();
+}
+
+const WIDGET_TRIES = [];
+const WIDGET_WATCH = 20 * 1000;
+const WIDGET_TRIES_WINDOW = 10 * 60 * 1000;
+let widgetFailTold = 0;
+
+/** The widget had to be brought back. Once is a hiccup nobody needs to hear about. Over and over, they are told. */
+function noteWidgetRevived(why) {
+    const now = Date.now();
+    log.note(`widget brought back: ${why}`);
+    WIDGET_TRIES.push(now);
+    while (WIDGET_TRIES.length && now - WIDGET_TRIES[0] > WIDGET_TRIES_WINDOW) {
+        WIDGET_TRIES.shift();
+    }
+    if (WIDGET_TRIES.length >= 3 && now - widgetFailTold > 60 * 60 * 1000) {
+        widgetFailTold = now;
+        tellOff('Your Fyx widget keeps stopping', 'Click here to turn it back on. You can also do it from the Fyx app.', () => (settings().widget ? createWidget() : widgetAction('back')));
+    }
+}
+
+/** It should be there and is not: it comes back by itself, so it never just vanishes. */
+function watchWidget() {
+    if (TEST_HOME || DEMO || SNAPSHOT) {
+        return;
+    }
+    setInterval(() => {
+        const s = settings();
+        if (!s.widget || s.widgetHiddenUntil > Date.now() || widgetClosing) {
+            return;
+        }
+        if (!widget || widget.isDestroyed()) {
+            noteWidgetRevived('it was gone');
+            createWidget();
+        } else if (widgetReady && !widget.isVisible()) {
+            noteWidgetRevived('it was hidden');
+            showWidget();
+        }
+    }, WIDGET_WATCH);
+}
+
 function reopenWidgetPage() {
     if (!widget || widget.isDestroyed()) {
         return;
     }
+    noteWidgetRevived('its page stopped');
     widget.webContents.once('did-finish-load', async () => {
         widget.webContents.send('fyx:open', { mode: 'widget', auto: false, data: await today(), layout: widgetLayout(), shortcut: barKeys() });
     });
@@ -2272,8 +2340,9 @@ let awayWant = false;
 let awaySince = 0;
 
 /**
- * On the home screen the widget is open. In an app it steps away, and the floating pill carries the time and what matters
- * now. Fyx's own windows, the taskbar and the Start menu say nothing about where someone is.
+ * On the home screen the widget is open. In an app it folds down in its own place, behind the apps: the widget never floats
+ * over anything. The floating button is its own thing, with its own switch. Fyx's own windows, the taskbar and the Start menu
+ * say nothing about where someone is.
  */
 function noteHome(front, mine, except) {
     if (!AWAY_WORKS) {
@@ -2303,14 +2372,27 @@ function setWidgetAway(on) {
         widgetMenuClosedAt = Date.now();
         hide();
     }
+    if (!on) {
+        applyAutoSize();
+    }
     widget.setIgnoreMouseEvents(on);
-    widget.webContents.send('fyx:away', { on, edge: settings().floatPos?.edge === 'left' ? 'left' : 'right' });
-    // Leaving: the pill comes out in full, with today as it is now.
-    floatUsedAt = Date.now();
-    setFloatTuck(false);
+    widget.webContents.send('fyx:away', { on });
     followFloat();
-    if (on) {
-        void today().then(() => sendFloat());
+}
+
+/** What the page last said about fitting: whether words had to be left out, and how much there is to show. */
+let fitWish = { tight: false, things: 0 };
+
+/** Auto: the size only ever changes as it opens on the home screen, never while someone is looking at it. */
+function applyAutoSize() {
+    const s = settings();
+    if (s.widgetSize !== 'auto' || s.widgetMin) {
+        return;
+    }
+    const want = fitWish.tight || fitWish.things >= 6 ? 'l' : 'm';
+    if (want !== (s.widgetAutoNow === 'l' ? 'l' : 'm')) {
+        saveSettings({ widgetAutoNow: want });
+        placeWidget();
     }
 }
 
@@ -2383,7 +2465,7 @@ function widgetAction(action, value) {
         saveSettings({ widgetMin: action === 'min' });
         morphWidget();
         return true;
-    } else if (action === 'size' && ['s', 'm', 'l'].includes(value)) {
+    } else if (action === 'size' && ['s', 'm', 'l', 'auto'].includes(value)) {
         saveSettings({ widgetSize: value, widgetMin: false, widgetSizeChosen: true });
         morphWidget(true);
         buildTrayMenuSoon();
@@ -2428,6 +2510,7 @@ function widgetAction(action, value) {
         saveSettings({ widget: false });
         destroyWidget();
         noteUsage();
+        tellOff('Your Fyx widget is off', 'Click here to turn it back on. You can also do it from the Fyx app or the tray icon.', () => widgetAction('back'));
         return true;
     } else {
         return false;
@@ -3382,6 +3465,9 @@ function wireIpc() {
         }
         return updater.now();
     });
+    ipcMain.on('fyx:widgetFit', (_e, wish) => {
+        fitWish = { tight: !!wish?.tight, things: Number(wish?.things) || 0 };
+    });
     ipcMain.handle('fyx:chatRecent', () => recentTurns().slice(-3).map(({ said, reply }) => ({ said, reply })));
     ipcMain.handle('fyx:ask', async (_e, text, opts = {}) => {
         const line = String(text || '').trim().slice(0, 1000);
@@ -3391,7 +3477,7 @@ function wireIpc() {
         noteUsage({ asks: 1, ...(opts.spoken ? { voice: 1 } : {}) });
         if (/^(quit|exit|close|stop)( the)? fyx[.!]?$/i.test(line)) {
             setTimeout(() => app.quit(), 600);
-            return { reply: 'Closing Fyx. Start it again with npm start, or it starts with your computer.', results: [] };
+            return { reply: 'Closing Fyx. The notification turns it back on, and it starts with your computer too.', results: [] };
         }
         // After the main point of a mail, "read more" means that mail, and no model is asked what it means.
         if (READ_MORE.test(line) && briefOf.uid && Date.now() - briefOf.at < 10 * 60 * 1000) {
@@ -3421,6 +3507,9 @@ function wireIpc() {
         const asked = !quick && !plainMailQuestion(line);
         const smart = quick || (asked ? await smartPlan(line, ctx, !!opts.spoken) : undefined);
         // Models were asked and none answered in time: said plainly, not guessed at. A question never becomes a to-do.
+        if (asked && !smart && Date.now() - askSpentAt < 60 * 1000) {
+            return { reply: 'You have used today’s free answers, and they’re back tomorrow. Opening apps, to-dos and your mail still work, and your own free Groq key has no limit.', results: [], smart: true };
+        }
         if (asked && !smart && voiceRoute() !== 'none') {
             return { reply: 'The free models are slow right now, so I could not work that out. Try again in a moment.', results: [], retry: line, smart: true };
         }
@@ -3721,7 +3810,25 @@ if (args.includes('--icon')) {
     app.quit();
 } else {
     app.on('second-instance', () => show('today'));
+    // Fyx closing: it says so on the laptop first, and a press on that starts it again, even with Fyx gone.
+    app.on('before-quit', (e) => {
+        if (quittingQuietly || !fyxRunning || TEST_HOME || DEMO || SNAPSHOT || !Notification.isSupported()) {
+            return;
+        }
+        quittingQuietly = true;
+        e.preventDefault();
+        offNote = new Notification({ toastXml: OFF_TOAST });
+        offNote.show();
+        // Long enough for Windows to take it: it stays there after Fyx has gone.
+        setTimeout(() => app.quit(), 350);
+    });
     app.whenReady().then(async () => {
+        fyxRunning = true;
+        watchWidget();
+        // What a press on the "Fyx is off" notification starts. Only an installed copy says where it lives.
+        if (app.isPackaged) {
+            app.setAsDefaultProtocolClient('fyx');
+        }
         log.start(path.join(DIR, 'fyx-log.txt'));
         log.note(`started ${VERSION}`);
         log.watchForStalls();
@@ -3927,9 +4034,9 @@ if (args.includes('--icon')) {
             startWake();
         }
         loadStartApps();
-        // Everyone who had the round button gets the pill once, so the time and today are there when the widget steps away.
-        if (!settings().floatPillSeen) {
-            saveSettings({ floatStyle: 'bar', floatPillSeen: true });
+        // A test build moved the floating button to the pill. The time and today belong to the widget, so it goes back once.
+        if (settings().floatPillSeen && !settings().floatRoundBack) {
+            saveSettings({ floatStyle: 'icon', floatRoundBack: true });
         }
         watchExtension();
         if (settings().setupDone) {

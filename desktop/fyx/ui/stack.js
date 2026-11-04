@@ -41,7 +41,7 @@ function nextWidget(d) {
     if (!open.length) {
         return `<div class="bt owidget onext"><span class="blabel">Up next</span><b class="otitle">Nothing on your list</b><span class="spacer"></span><div class="hrow">${bbtn('addtodo', 'Add a to-do', 'solid')}</div></div>`;
     }
-    const rows = open.slice(0, 5).map((t) => `<button class="onextrow" data-key="onext-${esc(t.id)}" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><i></i><span>${esc(t.text)}</span></button>`).join('');
+    const rows = open.slice(0, 5).map((t, i) => `<button class="onextrow" ${i ? `data-opt="${i + 1}"` : ''} data-key="onext-${esc(t.id)}" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><i></i><span>${esc(t.text)}</span></button>`).join('');
     return `<div class="bt owidget onext"><span class="blabel">Up next · ${open.length}</span><div class="orows">${rows}</div></div>`;
 }
 
@@ -49,7 +49,7 @@ function projectsWidget(d) {
     if (!d.projects.length) {
         return `<div class="bt owidget oproj"><span class="blabel">Projects</span><b class="otitle">Your projects show here once FreeAgentCoder has worked on them</b></div>`;
     }
-    const rows = d.projects.slice(0, 6).map((p, i) => `<button class="oprojrow" data-key="oproj-${i}" data-act="open" data-i="${i}" title="${esc([p.branch, p.note].filter(Boolean).join(' · ') || 'Open in VS Code')}"><b>${esc(p.name)}</b><small>${esc(p.changes ? `${p.changes} not committed` : p.branch || 'Open')}</small></button>`).join('');
+    const rows = d.projects.slice(0, 6).map((p, i) => `<button class="oprojrow" ${i ? `data-opt="${i + 1}"` : ''} data-key="oproj-${i}" data-act="open" data-i="${i}" title="${esc([p.branch, p.note].filter(Boolean).join(' · ') || 'Open in VS Code')}"><b>${esc(p.name)}</b><small>${esc(p.changes ? `${p.changes} not committed` : p.branch || 'Open')}</small></button>`).join('');
     return `<div class="bt owidget oproj"><span class="blabel">Projects</span><div class="orows">${rows}</div></div>`;
 }
 
@@ -59,7 +59,7 @@ function clockWidget(d) {
     const coming = [
         ...(d.mailCards || []).slice(0, 2).map((m) => `<button class="oagenda" data-key="oag-m${m.uid}" data-act="mailtop" data-v="${m.uid}"><b>${esc(m.when && m.when !== 'over' ? m.when : m.label)}</b><span>${esc(m.subject)}</span></button>`),
         ...d.todos.filter((t) => !t.done).slice(0, 2).map((t) => `<button class="oagenda" data-key="oag-t${esc(t.id)}" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><b>To do</b><span>${esc(t.text)}</span></button>`),
-    ].slice(0, 3).join('');
+    ].slice(0, 3).map((row, i) => (i ? row.replace('<button ', `<button data-opt="${i + 1}" `) : row)).join('');
     return `<div class="bt owidget oclock"><span class="blabel">${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</span><b class="otime" id="otime">${esc(now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</b>${coming ? `<div class="orows oagendas">${coming}</div>` : ''}</div>`;
 }
 
@@ -77,7 +77,7 @@ function mailCard(m, place, total) {
     const when = m.when && m.when !== 'over' ? ` · ${m.when}` : '';
     const soon = m.timed && m.at > Date.now() && m.at - Date.now() < 24 * 60 * 60 * 1000;
     return `<div class="bt hero mailhero ${m.urgent ? 'hot' : ''}"><div class="htop"><span class="blabel">${esc(m.label)}${esc(when)}</span>${m.isNew ? '<span class="onew">New</span>' : ''}</div>
-        <div class="htitle" title="${esc(m.subject)}">${esc(m.subject)}</div><div class="hmeta"><span>From ${esc(m.from)}${total > 1 ? ` · ${place} of ${total}` : ''}</span></div>${soon ? `<div class="ocount" data-until="${m.at}">${esc(untilText(m.at - Date.now()))}</div>` : ''}${m.point ? `<p class="opoint">${esc(m.point)}</p>` : ''}<span class="spacer"></span>
+        <div class="htitle" title="${esc(m.subject)}">${esc(m.subject)}</div><div class="hmeta" data-opt="2"><span>From ${esc(m.from)}${total > 1 ? ` · ${place} of ${total}` : ''}</span></div>${soon ? `<div class="ocount" data-until="${m.at}">${esc(untilText(m.at - Date.now()))}</div>` : ''}${m.point ? `<p class="opoint" data-opt="1">${esc(m.point)}</p>` : ''}<span class="spacer"></span>
         <div class="hrow">${bbtn('mailtop', m.hasLogin ? 'Login details' : 'Open it', 'solid', `data-v="${m.uid}"`)}${bbtn('mailgot', 'Got it', '', `data-v="${m.uid}" title="Take it off the stack. It stays in your mail"`)}</div></div>`;
 }
 
@@ -99,7 +99,7 @@ function todayCard(d) {
     const filled = Math.round((done / total) * shown);
     const line = d.counts.open ? `${done} of ${total} done` : `All ${total} done`;
     // What is next, to tick off right here, instead of an empty middle.
-    const next = (d.todos || []).filter((t) => !t.done).slice(0, 4).map((t) => `<button class="otick" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><i>${ICONS.check}</i><span>${esc(t.text)}</span></button>`).join('');
+    const next = (d.todos || []).filter((t) => !t.done).slice(0, 4).map((t, i) => `<button class="otick" ${i ? `data-opt="${i + 1}"` : ''} data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><i>${ICONS.check}</i><span>${esc(t.text)}</span></button>`).join('');
     return `<div class="bt btoday otoday"><span class="blabel">Today</span><b>${esc(line)}</b>${d.counts.open ? '' : '<small>Nice work.</small>'}
         <span class="bsegs" aria-hidden="true">${Array.from({ length: shown }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')}</span>${next ? `<div class="oupnext">${next}</div>` : ''}<span class="spacer"></span><div class="hrow">${bbtn('addtodo', 'Add', '')}${bbtn('expand', 'See all', '')}</div></div>`;
 }
@@ -107,9 +107,9 @@ function todayCard(d) {
 /** One to-do: press the circle and it is done, and the next one comes up. */
 function todoCard(t, place, total) {
     const due = t.dueAt ? `<small class="odue">${esc(dueLabel(t.dueAt))}</small>` : '';
-    return `<div class="bt btoday otodo"><span class="blabel">To-do ${place} of ${total}</span>
+    return `<div class="bt btoday otodo"><span class="blabel" data-opt="2">To-do ${place} of ${total}</span>
         <button class="otick" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><i>${ICONS.check}</i><span>${esc(t.text)}</span></button>${due}<span class="spacer"></span>
-        <div class="hrow">${bbtn('doit', 'Do it', '', `data-id="${esc(t.id)}" title="Hand it to FreeAgentCoder"`)}</div></div>`;
+        <div class="hrow" data-opt="1">${bbtn('doit', 'Do it', '', `data-id="${esc(t.id)}" title="Hand it to FreeAgentCoder"`)}</div></div>`;
 }
 
 /** A length of focus: small, and the whole of it is the button. */

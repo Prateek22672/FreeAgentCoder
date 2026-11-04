@@ -58,6 +58,7 @@ contextBridge.exposeInMainWorld('fyx', {
     onAway: (fn) => ipcRenderer.on('fyx:away', (_e, how) => fn(how)),
     addTodoNow: (text) => ipcRenderer.invoke('fyx:addTodo', text),
     chatRecent: () => ipcRenderer.invoke('fyx:chatRecent'),
+    widgetFit: (wish) => ipcRenderer.send('fyx:widgetFit', wish),
     floatHeight: (height) => ipcRenderer.send('fyx:floatHeight', height),
     floatSet: (patch) => ipcRenderer.invoke('fyx:floatSet', patch),
     agentAct: (action, key, value) => ipcRenderer.invoke('fyx:agentAct', { action, key, value }),

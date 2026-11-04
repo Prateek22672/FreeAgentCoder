@@ -10,6 +10,41 @@
  */
 const FyxOS = (() => {
     const LEAVE_TIME = 170;
+    const SIZES = [1.14, 1.07, 1, 0.96, 0.92];
+    const SMALLEST = [1, 0.96, 0.92];
+    const fitted = new WeakMap();
+
+    /**
+     * Words are never cut off. A card's words grow when it has room and shrink a little when it has not; past that, what matters
+     * least leaves whole (data-opt, highest first). Says how much it left out.
+     */
+    function fit(box, most = 1.14) {
+        const room = box.parentElement;
+        const key = `${room.clientWidth}x${room.clientHeight}:${box.textContent}`;
+        const seen = fitted.get(box);
+        if (seen?.key === key) {
+            return seen.left;
+        }
+        const optional = [...box.querySelectorAll('[data-opt]')].sort((a, b) => Number(b.dataset.opt) - Number(a.dataset.opt));
+        optional.forEach((el) => el.style.removeProperty('display'));
+        const fits = () => box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1;
+        const tryThese = (sizes) => sizes.some((size) => {
+            box.style.zoom = String(size);
+            return fits();
+        });
+        let left = 0;
+        if (!tryThese(SIZES.filter((size) => size <= most))) {
+            for (const el of optional) {
+                el.style.display = 'none';
+                left++;
+                if (tryThese(SMALLEST)) {
+                    break;
+                }
+            }
+        }
+        fitted.set(box, { key, left });
+        return left;
+    }
 
     const keyOf = (node) => (node.nodeType === 1 ? node.getAttribute('data-key') || node.id || '' : '');
     const sameKind = (a, b) => a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.tagName === b.tagName && keyOf(a) === keyOf(b)));
@@ -136,5 +171,5 @@ const FyxOS = (() => {
         }
     }, true);
 
-    return { draw, change };
+    return { fit, draw, change };
 })();

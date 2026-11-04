@@ -628,6 +628,71 @@ function recentTile(r) {
 /** The top: connected to what, a hello, and in a line where things stand and what could come next. */
 const nowLine = (now = new Date()) => `${now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 
+/** Every word on the cards stays whole, whatever the size of the widget. */
+function fitCards() {
+    if (!IS_WIDGET || state.mode !== 'widget') {
+        return;
+    }
+    let left = 0;
+    document.querySelectorAll('.ocard > .bt').forEach((box) => {
+        // The little strip of time is one size. The list beside the big stack does not grow past its neighbour.
+        if (box.closest('.s-time')) {
+            return;
+        }
+        const out = FyxOS.fit(box, box.closest('.small') ? 1.07 : 1.14);
+        if (box.parentElement.dataset.d === '0') {
+            left += out;
+        }
+    });
+    helloFit();
+    const d = state.data;
+    const wish = { tight: left > 0, things: (d?.mailCards?.length || 0) + (d?.counts?.open || 0) };
+    if (wish.tight !== lastFit.tight || wish.things !== lastFit.things) {
+        lastFit = wish;
+        window.fyx.widgetFit(wish);
+    }
+}
+let lastFit = {};
+
+/** The greeting stays on its lines: a long one gets smaller, and only then takes another line. */
+function helloFit() {
+    for (const line of document.querySelectorAll('.bhello .hl')) {
+        line.classList.remove('s1', 's2', 'wrap');
+        const over = () => line.scrollWidth > line.clientWidth + 1;
+        if (over()) {
+            line.classList.add('s1');
+            if (over()) {
+                line.classList.replace('s1', 's2');
+                if (over()) {
+                    line.classList.add('wrap');
+                }
+            }
+        }
+    }
+}
+
+const clockLine = () => {
+    const now = new Date();
+    return `${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}`;
+};
+
+/** What it shows folded: the time, the date and what matters now. As wide as that needs, then as tall, so nothing is cut. */
+function drawAwayPill(d) {
+    const pill = document.getElementById('awaypill');
+    const card = document.getElementById('card');
+    if (!pill || !d) {
+        return;
+    }
+    const main = mainMoment(d);
+    pill.innerHTML = `${sphere('tiny')}<span class="apt"><b data-clock>${esc(clockLine())}</b><small>${esc(`${main.plain}${main.bold}`)}</small></span>`;
+    pill.style.width = 'max-content';
+    pill.style.height = 'auto';
+    const width = Math.min(pill.offsetWidth, card.clientWidth);
+    pill.style.width = `${width}px`;
+    card.style.setProperty('--pill-w', `${width}px`);
+    card.style.setProperty('--pill-h', `${Math.max(60, pill.offsetHeight)}px`);
+}
+
 /** The main point right now: what Fyx decided, otherwise what the agent is doing. */
 function mainMoment(d) {
     const n = agentNow(d);
@@ -723,6 +788,7 @@ function helloNext() {
     const el = content.querySelector('[data-slot="hello"]');
     if (el) {
         el.outerHTML = helloBlock(d);
+        helloFit();
     }
 }
 
@@ -742,10 +808,9 @@ function helloBlock(d) {
     }
     const n = agentNow(d);
     const press = h.act ? `data-act="${esc(h.act)}" ${h.id ? `data-id="${esc(h.id)}"` : ''} ${h.min ? `data-min="${h.min}"` : ''} title="${esc(h.bold)}"` : '';
-    const long = h.plain.length + h.bold.length > 30;
     const bit = (id, text, at, tag, more = '') => `<${tag} id="${id}" ${more}>${esc(text.slice(0, at))}</${tag}><${tag} id="${id}r" class="hrest">${esc(text.slice(at))}</${tag}>`;
     return `<div class="bhello" data-drag data-slot="hello" title="${esc(d.date)}"><div class="bline"><small class="bconn ${n.connected ? 'on' : ''}"><i></i>${n.connected ? `Connected${n.project ? ` · ${esc(n.project)}` : ' to VS Code'}` : 'VS Code is not open'}</small><small class="bnow" id="wnow">${esc(nowLine())}</small></div>
-        <h2 class="${long ? 'long' : ''} ${h.act ? 'can' : ''}" ${press}><span class="hl">${bit('hi1', h.first, h.n1, 'span')}</span><span class="hl">${bit('hi2', h.plain, h.n2, 'span')}${bit('hi3', h.bold, h.n3, 'b', h.left ? 'data-left' : '')}</span></h2></div>`;
+        <h2 class="${h.act ? 'can' : ''}" ${press}><span class="hl">${bit('hi1', h.first, h.n1, 'span')}</span><span class="hl">${bit('hi2', h.plain, h.n2, 'span')}${bit('hi3', h.bold, h.n3, 'b', h.left ? 'data-left' : '')}</span></h2></div>`;
 }
 
 function focusTile(d) {
@@ -884,7 +949,7 @@ function widgetMenu(d) {
         <div class="mhead">Design</div>${lookPicker(d.widgetLook)}
         <div class="mrow"><span>Corners</span>${cornersPicker(d.corners)}</div>
         <div class="mhead">Your colour</div>${accentPicker(d.accent)}
-        <div class="mrow"><span>Size</span>${seg('wsize', l.size, [['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
+        <div class="mrow"><span>Size</span>${seg('wsize', l.auto ? 'auto' : l.size, [['auto', 'Auto'], ['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
         <div class="mrow"><span>Floating button</span>${seg('floatset', d.float ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div>
         <button class="mitem" data-act="wedit" role="menuitem">${ICONS.plus}Edit widgets</button>
         <button class="mitem" data-act="wlock" role="menuitem">${ICONS.lock}${l.locked ? 'Unlock its position' : 'Lock its position'}</button>
@@ -1569,6 +1634,7 @@ async function render() {
         // Without preventScroll, focusing the box scrolls the card before the window has grown to fit it.
         ask.focus({ preventScroll: true });
     }
+    fitCards();
     const afterDraw = document.hidden ? (fn) => setTimeout(fn, 0) : requestAnimationFrame;
     afterDraw(() => {
         // The card's whole height (its content may be scrolling inside a window still too short), plus the
@@ -2340,7 +2406,7 @@ content.addEventListener('click', async (e) => {
             return speak(greetWords());
         case 'wsize':
             await window.fyx.widgetAction('size', el.dataset.v);
-            state.layout = { ...state.layout, size: el.dataset.v };
+            state.layout = el.dataset.v === 'auto' ? { ...state.layout, auto: true } : { ...state.layout, size: el.dataset.v, auto: false };
             return render();
         case 'wcorners':
             state.data.corners = el.dataset.v;
@@ -2732,22 +2798,28 @@ window.fyx.onSummon(({ listen: hear, focus, greet }) => {
     }
 });
 
-// In an app the widget steps aside towards the pill, and comes back on the home screen.
-window.fyx.onAway(({ on, edge }) => {
-    const body = document.body;
-    body.dataset.awayEdge = edge;
-    body.classList.toggle('away', on);
-    body.classList.toggle('back', !on);
-    if (on && state.asking && !live()) {
-        void closeAsk();
-    }
+// In an app it folds down where it is, and opens again from there on the home screen.
+if (IS_WIDGET) {
+    document.body.classList.add('iswidget');
+    window.addEventListener('resize', () => fitCards());
+    setInterval(() => {
+        if (document.body.classList.contains('away')) {
+            document.querySelectorAll('#awaypill [data-clock]').forEach((el) => (el.textContent = clockLine()));
+        }
+    }, 15000);
+}
+window.fyx.onAway(({ on }) => {
     if (on) {
+        drawAwayPill(state.data);
+        if (state.asking && !live()) {
+            void closeAsk();
+        }
         clearTimeout(helloTimer);
     } else {
-        setTimeout(() => !body.classList.contains('away') && body.classList.remove('back'), 700);
         state.hello = null;
         patchWidget();
     }
+    document.body.classList.toggle('away', on);
 });
 
 // A press anywhere else, or Escape, puts the sheet away.
