@@ -1129,3 +1129,17 @@ body.widget .bnav { margin-top: 0; }
 .otick.ticked i svg { opacity: 1; }
 .otick.ticked span { opacity: .55; text-decoration: line-through; transition: opacity .16s ease; }
 .bsegs i { transition: background-color .4s var(--ios), transform .5s var(--spring); }
+
+/* The Today card shows what is next: one to tick off on the middle size, two on the large, and they give way before the buttons do. */
+.oupnext { flex: 0 1 auto; min-height: 0; overflow: hidden; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.oupnext .otick { margin-top: 0; flex: none; }
+.oupnext .otick i { width: 16px; height: 16px; margin-top: 1px; border-width: 1.5px; }
+.oupnext .otick i svg { width: 10px; height: 10px; }
+.oupnext .otick span { font-size: 12.5px; font-weight: 500; -webkit-line-clamp: 2; line-clamp: 2; }
+.oupnext .otick + .otick { display: none; }
+body[data-size="l"] .oupnext .otick + .otick { display: flex; }
+
+/* The title of a mail is the last thing to give way: on the small size it was squeezed to nothing. */
+.mailhero .htitle { flex: none; }
+.bgrid.one .mailhero .opoint { display: none; }
+.bgrid.one .mailhero { gap: 2px; }

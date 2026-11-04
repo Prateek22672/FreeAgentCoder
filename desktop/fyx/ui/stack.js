@@ -98,8 +98,10 @@ function todayCard(d) {
     const shown = Math.min(total, 8);
     const filled = Math.round((done / total) * shown);
     const line = d.counts.open ? `${done} of ${total} done` : `All ${total} done`;
+    // What is next, to tick off right here, instead of an empty middle.
+    const next = (d.todos || []).filter((t) => !t.done).slice(0, 2).map((t) => `<button class="otick" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><i>${ICONS.check}</i><span>${esc(t.text)}</span></button>`).join('');
     return `<div class="bt btoday otoday"><span class="blabel">Today</span><b>${esc(line)}</b>${d.counts.open ? '' : '<small>Nice work.</small>'}
-        <span class="bsegs" aria-hidden="true">${Array.from({ length: shown }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')}</span><span class="spacer"></span><div class="hrow">${bbtn('addtodo', 'Add', '')}${bbtn('expand', 'See all', '')}</div></div>`;
+        <span class="bsegs" aria-hidden="true">${Array.from({ length: shown }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')}</span>${next ? `<div class="oupnext">${next}</div>` : ''}<span class="spacer"></span><div class="hrow">${bbtn('addtodo', 'Add', '')}${bbtn('expand', 'See all', '')}</div></div>`;
 }
 
 /** One to-do: press the circle and it is done, and the next one comes up. */
