@@ -2,7 +2,7 @@ import { dailyQuota, noteKeyFull, poolTargets, recordPoolCall, restedModels, res
 import { logEvent } from '@/lib/events';
 import { zeroAllowance } from '@/lib/keyhealth';
 import { store } from '@/lib/kv';
-import { avoidBusy, BUSY_SECONDS, busyRef, groupOf, MODELS, modelsFor, plan, restRef, type TrialTier } from '@/lib/trialPlan';
+import { avoidBusy, BUSY_SECONDS, busyRef, groupOf, MODELS, modelsFor, plan, quickFirst, quickModel, restRef, type TrialTier } from '@/lib/trialPlan';
 import { liveTrialSettings } from '@/lib/trialCapacity';
 import { noteAttemptFailed, noteStay, readStay } from '@/lib/trialTask';
 import { addressFrom, allowance, charge, installFrom, note, noteTaskRunning, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
@@ -25,6 +25,8 @@ const MAX_OUTPUT = 8_192;
 const MAX_ATTEMPTS = 6;
 /** Longest wait for a model to start answering before the next key is tried. */
 const START_MS = 60_000;
+/** The same when someone is sitting there waiting (X-FAC-Speed: instant): a coding task can wait a minute, they cannot. */
+const QUICK_START_MS = 3_500;
 /**
  * Every answer must end inside the function's limit, with a margin to count it.
  * A strong thinking model (Qwen3.8 Max) can take a minute before its first word
@@ -39,8 +41,9 @@ function error(message: string, status: number, code: string): Response {
 }
 
 /** The request as this provider wants it: its own model, its own output-limit field, and no Gemini-only fields elsewhere. */
-function bodyFor(target: PoolTarget, body: Record<string, unknown>, model: string): string {
+function bodyFor(target: PoolTarget, body: Record<string, unknown>, model: string, quick = false): string {
     const out: Record<string, unknown> = { ...body, model, stream: true, stream_options: { include_usage: true } };
+    if (quick && target.provider === 'groq') out.reasoning_effort = 'low';
     const asked = Number(out.max_tokens ?? out.max_completion_tokens) || MAX_OUTPUT;
     delete out.max_tokens;
     delete out.max_completion_tokens;
@@ -98,7 +101,8 @@ export async function POST(request: Request): Promise<Response> {
     const size = Math.ceil(text.length / 4);
     // A task under way stays on the key and model that answered its last step, while they can answer.
     const [targets, stay] = await Promise.all([poolTargets(), readStay(install, task, tier)]);
-    const order = plan(targets, tier, size, stay);
+    const instant = tier === 'fast' && request.headers.get('x-fac-speed') === 'instant';
+    const order = instant ? quickFirst(plan(targets, tier, size, stay)) : plan(targets, tier, size, stay);
     if (!order.length) {
         void note('failed', install);
         // Keys exist, but the ones that take a request this size are used up or resting. Said as busy, not as
@@ -127,14 +131,16 @@ export async function POST(request: Request): Promise<Response> {
         // Planned afresh each try: a model found busy through one key is not waited on again through the next.
         const next = avoidBusy(order, tier, busy, rested).find((a) => !tried.has(a.target.id));
         if (!next) break;
-        const { target, model } = next;
+        const { target } = next;
+        const model = instant ? quickModel(target, next.model) : next.model;
         tried.add(target.id);
         const timeLeft = DEADLINE_MS - (Date.now() - begun);
         if (timeLeft < LAST_TRY_MS) break;
         // Two clocks: one for the model to start answering (then the next key is tried), one for the whole answer.
         const clock = new AbortController();
         const timeout = () => clock.abort(new DOMException('The model took too long', 'TimeoutError'));
-        const startTimer = setTimeout(timeout, Math.min(START_MS, timeLeft));
+        const startMs = instant ? QUICK_START_MS : START_MS;
+        const startTimer = setTimeout(timeout, Math.min(startMs, timeLeft));
         const deadline = setTimeout(timeout, timeLeft);
         deadline.unref?.();
         let upstream: Response;
@@ -142,7 +148,7 @@ export async function POST(request: Request): Promise<Response> {
             upstream = await fetch(`${target.baseURL}/chat/completions`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json', authorization: `Bearer ${target.apiKey}`, ...target.headers },
-                body: bodyFor(target, body, model),
+                body: bodyFor(target, body, model, instant),
                 signal: AbortSignal.any([request.signal, clock.signal]),
             });
             clearTimeout(startTimer);
@@ -153,7 +159,8 @@ export async function POST(request: Request): Promise<Response> {
             void recordPoolCall(target.id, false);
             noteAttemptFailed();
             if (clock.signal.aborted) {
-                markBusy(target, model, `sent nothing in ${Math.round(Math.min(START_MS, timeLeft) / 1000)}s`);
+                // Not answering in a few seconds says nothing about a model for everyone else: it may be fine for a coding task.
+                if (!instant) markBusy(target, model, `sent nothing in ${Math.round(Math.min(START_MS, timeLeft) / 1000)}s`);
                 last = { status: 504, text: `${model} sent nothing in time` };
             } else {
                 void logEvent(`trial:${target.provider}`, 'warn', `${target.provider} could not be reached`);
