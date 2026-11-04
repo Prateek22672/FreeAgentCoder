@@ -36,6 +36,23 @@ export const ORDER: Record<TrialTier, string[]> = {
 export const BACKUP: Record<string, Partial<Record<'fast' | 'deep', string>>> = {
     gemini: { deep: 'gemini-3.6-flash', fast: 'gemini-3.1-flash-lite' },
 };
+/** For someone sitting there waiting (the Fyx desktop assistant): the providers that answer fastest, in order. */
+const QUICK_ORDER = ['groq', 'cerebras', 'gemini', 'nvidia', 'openrouter', 'mistral', 'custom', 'openai'];
+
+/** The same keys, the fastest providers first. A plan for a coding task puts allowance first; this one puts time first. */
+export function quickFirst(order: PoolTarget[]): PoolTarget[] {
+    const rank = (t: PoolTarget) => {
+        const at = QUICK_ORDER.indexOf(t.provider);
+        return at < 0 ? QUICK_ORDER.length : at;
+    };
+    return order.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i).map(({ t }) => t);
+}
+
+/** Groq's smaller open model answers a short request in about a second. Everyone else runs what the plan says. */
+export function quickModel(target: PoolTarget, model: string): string {
+    return target.provider === 'groq' ? 'openai/gpt-oss-20b' : model;
+}
+
 /** How long a model that sent nothing in time, or said it is overloaded, is avoided by every request. */
 export const BUSY_SECONDS = 600;
 
