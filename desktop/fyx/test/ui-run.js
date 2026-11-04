@@ -2120,6 +2120,39 @@ module.exports = async function uiTest(m) {
             // Clear of a Fyx the person may have running.
             m.saveSettings({ floatPos: { edge: 'right', y: 0.72 }, floatTuck: false });
         }
+        if (process.argv.includes('--cards')) {
+            await testSetup();
+            await prepare(m.widget.webContents);
+            await openApp();
+            await prepare(m.win.webContents);
+            const { fakeImap } = require('./fake-imap');
+            const server = await fakeImap({ user: 'maya@example.com', password: 'abcdefghijklmnop', mails: smartInbox() });
+            process.env.FYX_TEST_IMAP = String(server.port);
+            await m.win.webContents.executeJavaScript("window.fyx.mail('connect', { user: 'maya@example.com', password: 'abcdefghijklmnop' })");
+            await m.checkMail();
+            const seen = {};
+            for (const size of ['m', 's']) {
+                const wc = await resetWidget({ name: 'cards', size, live: null, todos: TODOS });
+                await js(wc, "(async () => { state.stackTouched = 0; state.stackDecided = ''; state.deckHeld = null; state.data = await window.fyx.today(); await render(); })()");
+                await wait(900);
+                seen[size] = await js(wc, "({ order: [...document.querySelectorAll('.ocard')].map((c) => c.dataset.card), top: document.querySelector('.ocard[data-d=\"0\"]')?.dataset.card, line: document.querySelector('.bhello h2')?.textContent, side: [...document.querySelectorAll('.bgrid > .bt')].map((t) => t.className), navOnTop: (() => { const n = document.querySelector('.bnav'); if (!n) return null; const r = n.getBoundingClientRect(); const at = document.elementFromPoint(r.x + r.width / 2, r.y + 6); return !!at && n.contains(at); })() })");
+                if (process.env.FYX_SHOT) {
+                    fs.writeFileSync(path.join(process.env.FYX_SHOT, `cards-${size}.png`), (await wc.capturePage()).toPNG());
+                }
+            }
+            await m.show('settings');
+            await wait(400);
+            await js(m.win.webContents, "state.settingsTab = 'look'; render()");
+            await wait(600);
+            if (process.env.FYX_SHOT) {
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'cards-settings.png'), (await m.win.webContents.capturePage()).toPNG());
+            }
+            console.log('UI-TEST', JSON.stringify({ ...counts, seen, opened: [], problems: [...problems.entries()].map(([what, times]) => `${times}x ${what}`) }));
+            m.saveSettings({ mail: null });
+            appWin?.destroy();
+            m.quit();
+            return;
+        }
         if (process.argv.includes('--design')) {
             await testSetup();
             await prepare(m.widget.webContents);

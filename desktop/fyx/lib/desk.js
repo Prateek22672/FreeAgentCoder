@@ -316,6 +316,22 @@ function foreground() {
     return { hwnd, cls, desktop: cls === 'Progman' || cls === 'WorkerW' };
 }
 
+/** The words on the window in front. Read only to tell what kind of app it is; never kept. */
+function frontTitle() {
+    const a = user32();
+    if (!a) {
+        return '';
+    }
+    const hwnd = a.GetForegroundWindow();
+    const size = a.GetWindowTextLengthW(hwnd);
+    if (!size) {
+        return '';
+    }
+    const words = Buffer.alloc((size + 1) * 2);
+    a.GetWindowTextW(hwnd, words, size + 1);
+    return words.toString('utf16le').replace(/\0.*$/s, '');
+}
+
 /** The window in front, in screen pixels, and whether it is the desktop itself. */
 function frontRect() {
     const a = user32();
@@ -346,4 +362,4 @@ function depth(hwnd) {
     return -1;
 }
 
-module.exports = { available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
+module.exports = { frontTitle, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };

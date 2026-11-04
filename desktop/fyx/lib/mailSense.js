@@ -283,7 +283,7 @@ function senseMail(mail, now = Date.now(), taught = 0) {
     const details = found && ['exam', 'interview', 'placement', 'meeting', 'important'].includes(found.kind) ? findDetails(text) : { links: [] };
     const hasLogin = !!(details.id || details.password);
     const headline = label ? (spoken && !over ? `${label} ${spoken}` : label) : '';
-    return { kind: important ? found?.kind || 'important' : 'other', label, score, urgent: score >= 60, important, taught, headline, when: over ? 'over' : important ? spoken : '', at: when?.at || 0, hasLogin, why };
+    return { kind: important ? found?.kind || 'important' : 'other', label, score, urgent: score >= 60, important, taught, timed: !!when?.hasTime && !over, headline, when: over ? 'over' : important ? spoken : '', at: when?.at || 0, hasLogin, why };
 }
 
 /** The mails worth showing, most pressing first. */

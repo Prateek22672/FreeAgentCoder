@@ -65,19 +65,61 @@ function breatheWidget() {
     return `<div class="bt owidget obreathe"><span class="blabel">Breathe</span><b class="otitle">One calm minute</b><span class="spacer"></span><div class="hrow">${bbtn('breathe', 'Start', 'solid')}</div></div>`;
 }
 
+/** One important mail: what it is, when, what it wants, and the way to it. */
+function mailCard(m, place, total) {
+    const when = m.when && m.when !== 'over' ? ` · ${m.when}` : '';
+    return `<div class="bt hero mailhero ${m.urgent ? 'hot' : ''}"><div class="htop"><span class="blabel">${esc(m.label)}${esc(when)}</span>${m.isNew ? '<span class="onew">New</span>' : ''}</div>
+        <div class="htitle" title="${esc(m.subject)}">${esc(m.subject)}</div><div class="hmeta"><span>From ${esc(m.from)}${total > 1 ? ` · ${place} of ${total}` : ''}</span></div>${m.point ? `<p class="opoint">${esc(m.point)}</p>` : ''}<span class="spacer"></span>
+        <div class="hrow">${bbtn('mailtop', m.hasLogin ? 'Login details' : 'Open it', 'solid', `data-v="${m.uid}"`)}${bbtn('mailgot', 'Got it', '', `data-v="${m.uid}" title="Take it off the stack. It stays in your mail"`)}</div></div>`;
+}
+
+/** The one thing Fyx suggests right now, and the way to say not now. */
+function hintCard(h) {
+    const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(String(v))}"`).join(' ');
+    return `<div class="bt owidget ohint"><span class="blabel">A thought</span><b class="otitle">${esc(h.text)}</b><span class="spacer"></span><div class="hrow">${bbtn(h.act, h.label, 'solid', data)}${bbtn('hintskip', 'Not now', '', `data-v="${esc(h.id)}"`)}</div></div>`;
+}
+
+/** The cards, in the order Fyx decided. While the person is going through them, the order holds still under their hand. */
+function deckIds(d) {
+    const hint = d.decision?.hint;
+    const fresh = (d.decision?.order?.length ? d.decision.order : stackCards(d)).filter((id) => id !== 'hint' || (hint && !(state.focus && hint.act === 'focus')));
+    if (state.deckHeld && Date.now() - (state.stackTouched || 0) < STACK_HANDS_OFF) {
+        const kept = state.deckHeld.filter((id) => fresh.includes(id));
+        return [...kept, ...fresh.filter((id) => !kept.includes(id))];
+    }
+    state.deckHeld = fresh;
+    return fresh;
+}
+
+function deckName(id, d) {
+    if (id.startsWith('mail:')) {
+        return d.mailCards?.find((m) => `mail:${m.uid}` === id)?.subject || 'Mail';
+    }
+    return id === 'hint' ? 'A thought' : widgetNamed(id)?.name || id;
+}
+
+function deckCard(id, d) {
+    if (id.startsWith('mail:')) {
+        const mails = d.mailCards || [];
+        const at = mails.findIndex((m) => `mail:${m.uid}` === id);
+        return at < 0 ? '' : mailCard(mails[at], at + 1, mails.length);
+    }
+    return id === 'hint' ? hintCard(d.decision.hint) : widgetNamed(id)?.html(d) || '';
+}
+
 /** The stack as it stands. Everything about where a card sits is in what is drawn, and the CSS moves it there. */
 function stackHtml(d) {
-    const ids = stackCards(d);
+    const ids = deckIds(d);
     const top = Math.max(0, ids.indexOf(state.stackTop));
     const n = ids.length;
     const cards = ids.map((id, i) => {
         const ahead = (i - top + n) % n;
         // The one before this has gone up, ready to come back down.
         const place = n > 2 && ahead === n - 1 ? -1 : ahead;
-        return `<div class="ocard" data-key="card-${id}" data-card="${id}" data-d="${place}" ${place === 0 ? '' : 'inert'}>${widgetNamed(id).html(d)}</div>`;
+        return `<div class="ocard" data-key="card-${esc(id)}" data-card="${esc(id)}" data-d="${place}" ${place === 0 ? '' : 'inert'}>${deckCard(id, d)}</div>`;
     }).join('');
     const dots = n > 1
-        ? `<div class="odots">${ids.map((id, i) => `<button class="odot ${i === top ? 'on' : ''}" data-key="dot-${id}" data-act="stackto" data-v="${id}" title="${esc(widgetNamed(id).name)}" aria-label="${esc(widgetNamed(id).name)}"></button>`).join('')}</div>`
+        ? `<div class="odots">${ids.map((id, i) => `<button class="odot ${i === top ? 'on' : ''}" data-key="dot-${esc(id)}" data-act="stackto" data-v="${esc(id)}" title="${esc(deckName(id, d))}" aria-label="${esc(deckName(id, d))}"></button>`).join('')}</div>`
         : '';
     return `<div class="ostack ${n > 1 ? 'many' : ''}" id="ostack" data-stack>${cards}${dots}</div>`;
 }
@@ -106,7 +148,7 @@ async function saveWidgetChoice(ids) {
 
 /** Goes to the next card, or back. */
 function stackStep(by, d = state.data) {
-    const ids = stackCards(d);
+    const ids = deckIds(d);
     if (ids.length < 2) {
         return;
     }
@@ -117,17 +159,16 @@ function stackStep(by, d = state.data) {
 }
 
 /**
- * When something new needs the person, its card comes to the top, unless they were just going through the stack: a card
- * never moves from under a hand.
+ * What Fyx decided matters most comes to the top, unless the person was just going through the stack, or is in a call: a
+ * card never moves from under a hand.
  */
 function stackRaise(d) {
-    const status = agentNow(d).status?.state || '';
-    const urgent = d.mailTop?.find((m) => m.urgent)?.uid || 0;
-    const needs = status === 'waiting' || status === 'failed' || status === 'done' || urgent ? `${status}:${urgent}` : '';
-    if (needs && needs !== state.stackNeeds && Date.now() - (state.stackTouched || 0) > STACK_HANDS_OFF) {
-        state.stackTop = 'now';
+    const top = d.decision?.top;
+    if (!top || d.decision.quiet || top === state.stackDecided || Date.now() - (state.stackTouched || 0) <= STACK_HANDS_OFF) {
+        return;
     }
-    state.stackNeeds = needs;
+    state.stackDecided = top;
+    state.stackTop = top;
 }
 
 // ---- Going through it, by wheel or by hand ----

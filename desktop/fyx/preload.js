@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('fyx', {
     speak: (text, opts) => ipcRenderer.invoke('fyx:speak', text, opts),
     isMailQuestion: (text) => ipcRenderer.invoke('fyx:isMailQuestion', text),
     saveWidgets: (ids) => ipcRenderer.invoke('fyx:saveWidgets', ids),
+    skipHint: (id) => ipcRenderer.invoke('fyx:skipHint', id),
     editWidgets: () => ipcRenderer.send('fyx:editWidgets'),
     onEditWidgets: (fn) => ipcRenderer.on('fyx:editWidgets', () => fn()),
     onLeave: (fn) => ipcRenderer.on('fyx:leave', () => fn()),

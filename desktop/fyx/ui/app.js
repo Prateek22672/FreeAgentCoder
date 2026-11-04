@@ -563,43 +563,23 @@ const agentBtn = (a, label, kind = '') => bbtn('agent', label, kind, `data-a="${
 const hreply = (text) => (text ? `<div class="hreply" title="${esc(text)}">${esc(text)}</div>` : '');
 const openCorner = () => `<button class="barrow" data-act="vscode" title="Open in VS Code" aria-label="Open in VS Code">${ICONS.arrow}</button>`;
 
-/** A mail that matters now, as a tile. */
-function mailTile(m, big = false) {
-    const when = m.when && m.when !== 'over' ? m.when : '';
-    return `<button class="bt bmail ${m.urgent ? 'urgent' : ''} ${big ? 'big' : ''}" data-act="mailtop" data-v="${m.uid}" title="${esc(m.subject)}"><span class="blabel">${esc(m.label)}${when ? ` · ${esc(when)}` : ''}</span><b>${esc(m.subject)}</b><small>${esc(m.from)}</small>${m.hasLogin ? '<small class="mlogin">Login details inside</small>' : ''}</button>`;
-}
-
-/** Nothing else to do: the mail that matters most is the main thing to see. */
-function mailOnTop(d) {
-    return agentNow(d).status ? null : d.mailTop?.find((m) => m.urgent) || null;
-}
-
 /**
  * The tiles beside the main one, chosen for now: a running timer stays, then mail that matters, then whichever of the
  * person's tiles they really use. What is not useful right now makes way.
  */
 function sideTiles(d) {
-    const big = mailOnTop(d);
-    const mails = (d.mailTop || []).filter((m) => m !== big && m.uid !== big?.uid && m.urgent);
     const use = d.tileUse || {};
-    // A widget lives in one place: what is in the stack is not also beside it.
+    // A widget lives in one place: what is in the stack is not also beside it. Mail is in the stack, so these stay put.
     const inStack = new Set(stackCards(d));
     const free = (name) => !inStack.has(name);
     const usual = [['focus', use.focus || 0], ['today', (use.today || 0) + 0.5]].filter(([name]) => free(name)).sort((a, b) => b[1] - a[1]).map(([name]) => (name === 'focus' ? focusTile(d) : todayTile(d)));
-    const tiles = [...(state.focus && free('focus') ? [focusTile(d)] : []), ...mails.map((m) => mailTile(m)), ...(state.focus ? (free('today') ? [todayTile(d)] : []) : usual), ...(free('clock') ? [clockWidget(d)] : [])];
+    const tiles = [...(state.focus && free('focus') ? [focusTile(d)] : []), ...(state.focus ? (free('today') ? [todayTile(d)] : []) : usual), ...(free('clock') ? [clockWidget(d)] : [])];
     return tiles.slice(0, 2).join('');
 }
 
 /** The main tile: the OK the agent waits on, the task it is on, what it just did; else what is next. */
 function heroTile(d) {
     const s = agentNow(d).status;
-    const onTop = mailOnTop(d);
-    if (onTop) {
-        const when = onTop.when && onTop.when !== 'over' ? onTop.when : '';
-        return `<div class="bt hero mailhero" id="hero" data-slot="hero"><div class="htop"><span class="blabel">${esc(onTop.label)}${when ? ` · ${esc(when)}` : ''}</span></div>
-            <div class="htitle" title="${esc(onTop.subject)}">${esc(onTop.subject)}</div><div class="hmeta"><span>From ${esc(onTop.from)}</span></div><span class="spacer"></span>
-            <div class="hrow">${bbtn('mailtop', onTop.hasLogin ? 'See login details' : 'Open it', 'solid', `data-v="${onTop.uid}"`)}</div></div>`;
-    }
     if (s) {
         const body = {
             working: () => `${s.doing ? `<div class="hdoing" title="${esc(s.doing)}">${esc(s.doing)}</div>` : ''}${s.estimate ? `<div class="hbar"><i id="hbar" data-width="${estimatePct(s).toFixed(1)}"></i></div>` : ''}
@@ -664,10 +644,10 @@ function helloBlock(d) {
     const s = n.status;
     const last = n.recent?.[0];
     const fresh = last && Date.now() - last.at < 30 * 60_000;
-    const pressing = d.mailTop?.find((m) => m.urgent);
-    const line = s?.state === 'working' ? `Working on it, <b data-left>${esc(leftText(s) || `step ${s.steps + 1}`)}</b>`
+    const said = d.decision?.line;
+    const line = said ? `${said.plain ? `${esc(said.plain)} ` : ''}<b>${esc(said.bold)}</b>`
+        : s?.state === 'working' ? `Working on it, <b data-left>${esc(leftText(s) || `step ${s.steps + 1}`)}</b>`
         : s?.state === 'waiting' ? 'It needs <b>your OK</b> to go on'
-        : pressing && pressing.headline ? `<b>${esc(pressing.headline)}</b>`
             : s?.state === 'done' ? 'All done. <b>What’s next?</b>'
                 : s?.state === 'paused' ? 'Paused. <b>Carry on?</b>'
                     : s?.state === 'failed' ? 'It hit a problem. <b>Take a look?</b>'
@@ -811,14 +791,11 @@ function widgetView(d) {
     const box = `<div class="bask"><div class="ask">${agentTarget ? `<button class="bto" data-act="notoagent" title="Back to asking Fyx">VS Code${ICONS.close}</button>` : ''}<input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
           <button class="lens" data-act="capture" title="Show it: pick part of your screen" aria-label="Show part of your screen">${ICONS.scan}</button>${micInBox}
           <button class="bsend" data-act="send" title="Send (Enter)" aria-label="Send">${ICONS.arrow}</button></div>${widgetSheet()}</div>`;
-    // Small has room for one tile: what else is pressing gets a line above it.
-    const other = d.mailTop?.find((m) => m.urgent && m.uid !== mailOnTop(d)?.uid);
-    const strip = size === 's' && other ? `<button class="bstrip" data-act="mailtop" data-v="${other.uid}" title="${esc(other.subject)}"><b>${esc(other.headline || other.label)}</b><span>${esc(other.subject)}</span></button>` : '';
     if (state.editing) {
         return `${head}${editView(d)}`;
     }
     const sides = sideTiles(d);
-    const tiles = size === 's' ? `${strip}<div class="bgrid one">${stackHtml(d)}</div>` : `<div class="bgrid ${sides ? '' : 'one'}">${stackHtml(d)}${sides}</div>${navPill(d)}`;
+    const tiles = size === 's' ? `<div class="bgrid one">${stackHtml(d)}</div>` : `<div class="bgrid ${sides ? '' : 'one'}">${stackHtml(d)}${sides}</div>${navPill(d)}`;
     const later = next.length ? `<div class="bnext"><span class="blabel">Up next</span><div class="list wlist">${next.map(taskRow).join('')}</div></div>` : '';
     const breath = state.breathe ? `<div class="bbreath rise">${breatheStage()}</div>` : '';
     return `${head}${helloBlock(d)}${box}${tiles}${later}${breath}`;
@@ -1028,6 +1005,11 @@ function shortcutBlock(s) {
     return `<div class="field"><span>Shortcuts</span>${row('bar', 'Open Fyx, from any app')}${row('show', 'Show it: pick part of the screen')}</div>`;
 }
 
+function noticeBlock(s) {
+    return `<div class="field"><span>What Fyx notices</span>
+        <label class="toggle"><span>Which kind of app I am in<small class="state">So it stays quiet in a call and can suggest a break. Only the kind of app is used, and it stays on this computer</small></span><input type="checkbox" id="t-noticeapp" ${s.noticeApp ? 'checked' : ''}></label></div>`;
+}
+
 function agentBlock(s) {
     const mode = s.agentCard || 'always';
     const opts = [['always', 'Always'], ['needs', 'When needed'], ['never', 'Never']];
@@ -1056,7 +1038,6 @@ async function saveSwitches() {
 
 const greetWords = () => (state.data?.name ? `Hi ${state.data.name}, this is how I sound.` : 'Hi, this is how I sound.') + ' How was your day?';
 
-const FLOAT_COLORS = [['fyx', 'Fyx'], ['accent', 'Your colour'], ['black', 'Black'], ['white', 'White']];
 
 const floatSeg = (key, cur, opts) => `<span class="target">${opts.map(([v, label]) => `<button class="${String(cur) === v ? 'on' : ''}" data-act="floatlook" data-k="${key}" data-v="${v}">${label}</button>`).join('')}</span>`;
 
@@ -1078,7 +1059,7 @@ function lookBlock(s) {
         ${s.widget ? `<div class="toggle"><span>Widget see-through when idle</span>${seg('wop', String(s.widgetOpacity ?? 100), [['100', 'Off'], ['85', 'A little'], ['70', 'More']])}</div>` : ''}
         ${s.float
             ? `<div class="toggle"><span>Button size</span>${floatSeg('floatSize', s.floatSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
-               <div class="toggle stacked"><span>Button colour</span><div class="fcolors">${FLOAT_COLORS.map(([v, label]) => `<button class="fcolor ${s.floatColor === v ? 'on' : ''}" data-act="floatlook" data-k="floatColor" data-v="${v}" title="${label}" aria-label="${label}"><i class="fc-${v}"></i></button>`).join('')}</div></div>
+               <div class="toggle stacked"><span>Button icon<small class="state">The sphere, or the logo in a colour</small></span>${floatSeg('floatColor', s.floatColor, [['fyx', 'Sphere'], ['accent', 'Logo, your colour'], ['black', 'Logo, black'], ['white', 'Logo, white']])}</div>
                <div class="toggle"><span>Button see-through when idle</span>${floatSeg('floatOpacity', s.floatOpacity, [['100', 'Off'], ['70', 'A little'], ['45', 'More']])}</div>`
             : ''}`;
 }
@@ -1264,7 +1245,7 @@ function settingsView(s) {
             <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>`,
         look: () => lookBlock(s),
         voice: () => `${keysBlock(s)}${talkBlock(s)}${wakeRow(s)}`,
-        more: () => `${updateBlock(s)}${mailBlock(s)}${shortcutBlock(s)}${agentBlock(s)}${WHY_LARGER}
+        more: () => `${updateBlock(s)}${mailBlock(s)}${noticeBlock(s)}${shortcutBlock(s)}${agentBlock(s)}${WHY_LARGER}
             <div class="right left smore"><button class="mini" data-act="setupagain">Run the setup again</button><button class="mini quit" data-act="quit" title="Stops Fyx: the widget, the shortcuts and “Hey Fyx”">Quit Fyx</button></div>`,
     };
     return `${header()}<h1>Settings <span class="ver">Fyx ${esc(s.version)}</span></h1>
@@ -1885,6 +1866,14 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'mailrefresh':
             return loadMail();
+        case 'mailgot':
+            await window.fyx.mail('done', { uid: Number(el.dataset.v) });
+            state.data = await window.fyx.today();
+            return render();
+        case 'hintskip':
+            await window.fyx.skipHint(el.dataset.v);
+            state.data = await window.fyx.today();
+            return render();
         case 'stackto':
             state.stackTop = el.dataset.v;
             state.stackTouched = Date.now();
@@ -2415,6 +2404,10 @@ window.addEventListener('pointerup', () => {
 
 // Settings switches act at once.
 content.addEventListener('change', async (e) => {
+    if (e.target.id === 't-noticeapp') {
+        await window.fyx.saveLook({ noticeApp: e.target.checked });
+        return;
+    }
     if (e.target.id === 't-updauto') {
         await window.fyx.update(e.target.checked ? 'auto-on' : 'auto-off');
         return;

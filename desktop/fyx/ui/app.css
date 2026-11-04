@@ -203,7 +203,8 @@ h1 { font: 650 21px/1.2 var(--font-display); letter-spacing: -.01em; margin: 10p
 .bmail small { font-size: 10.5px; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bmail .mlogin { font-weight: 600; opacity: .9; }
 .bmail.urgent { color: var(--wait-ink); background: var(--wait); }
-.bt.hero.mailhero { --h: var(--wait); --h-ink: var(--wait-ink); }
+/* Important mail is the main tile's colour, and warm when it is pressing. */
+.bt.hero.mailhero.hot { --h: var(--fail); --h-ink: var(--fail-ink); }
 .bstrip { flex: none; display: flex; align-items: baseline; gap: 7px; width: 100%; box-sizing: border-box; padding: 6px 12px; border: 0; border-radius: var(--r-s); cursor: pointer; text-align: left; color: var(--wait-ink); background: var(--wait); overflow: hidden; white-space: nowrap; }
 /* Small, with the line above it: the tile keeps what matters, and the hello already says the step. */
 .bstrip + .bgrid.one { min-height: 0; }
@@ -1031,3 +1032,13 @@ button.orow { cursor: pointer; }
 .mnextone b { font-size: 12px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mnextone small { font-size: 10.5px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: reduce) { .ocard, .odot::before, .orow, button { transition-duration: .01s !important; } .card.arrive { animation: none; } }
+
+/* The stack keeps to itself, so the pill below always sits on top of it. */
+.ostack { isolation: isolate; }
+.onew { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: var(--h); background: var(--h-ink); }
+.mailhero .htop { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.mailhero .htop .blabel { min-width: 0; white-space: normal; }
+.opoint { margin: 4px 0 0; font-size: 12.5px; line-height: 1.35; opacity: .88; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.bgrid.one .opoint { -webkit-line-clamp: 1; line-clamp: 1; }
+.bt.ohint { background: var(--panel); color: var(--ink); }
+.ohint .bbtn.solid { color: var(--a-ink); background: var(--a); }
