@@ -77,7 +77,7 @@ function suggest({ now, status, todos, projects, front, codingFor, skipped }) {
  * The decision. widgets is what the person chose to have in the stack. Important mail takes a card each, so the new one
  * and the ones before it are all there, the most pressing in front.
  */
-function decide({ now = Date.now(), status, mails = [], todos = [], projects = [], front = 'other', codingFor = 0, widgets = [], skipped = new Set() }) {
+function decide({ now = Date.now(), status, mails = [], todos = [], projects = [], front = 'other', codingFor = 0, widgets = [], use = {}, skipped = new Set() }) {
     const cards = [];
     const open = todos.filter((t) => !t.done);
     const overdue = open.find((t) => t.dueAt && t.dueAt < now);
@@ -101,7 +101,8 @@ function decide({ now = Date.now(), status, mails = [], todos = [], projects = [
     cards.sort((a, b) => b.score - a.score);
     const dynamic = cards.map((c) => c.id);
     // With no important mail, the mail widget still says so.
-    const rest = widgets.filter((id) => id !== 'now' && (id !== 'mail' || !mails.length));
+    // The rest in the order the person actually goes to them.
+    const rest = widgets.filter((id) => id !== 'now' && (id !== 'mail' || !mails.length)).sort((a, b) => (use[b] || 0) - (use[a] || 0));
     const order = [...dynamic, ...rest];
     const top = order[0] || 'now';
     return {

@@ -48,6 +48,8 @@ Rules:
 - Never make a to-do out of a greeting, a question or a command.
 - Use only the projects listed; if the person names another, ask in the reply.
 - If the request is unclear, ask one short question in the reply and take no action.
+- If what was said is only names or a list of words with no request in it, it was not a request: take no action and ask what they would like. Speech-to-text invents such lists from silence.
+- Open or start only what was clearly asked for by name. Never open several projects unless each one was asked for.
 - When "Send coding work to" says Desktop, never use vscode_task or run_project: use suggest_vscode for coding work and say in the reply that it is for FreeAgentCoder in VS Code.
 
 Example. Open to-dos: "Study Disaster Management Unit 2". The person said: "add a to do i have to learn unit3 from software testing and disaster"

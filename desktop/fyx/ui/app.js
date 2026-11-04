@@ -442,7 +442,7 @@ function targetSwitch() {
 }
 
 function askBox(placeholder) {
-    const on = live();
+    const on = live() || state.voice?.step === 'thinking';
     if (toAgent()) {
         placeholder = 'What should FreeAgentCoder build or fix?';
     }
@@ -478,7 +478,8 @@ function answerBlock() {
               .map((r, i) => `<li class="${r.ok ? 'ok' : 'no'}"><span class="tick">${r.ok ? ICONS.check : ICONS.alert}</span><span>${esc(r.text)}${r.suggest ? ` <button class="mini send" data-act="suggest" data-i="${i}">Send to VS Code</button>` : ''}</span></li>`)
               .join('')}</ul>`
         : '';
-    return `<div class="answer rise">${said}${reply}${a.mail ? mailPoint(a.mail) : ''}${did}${a.smart === false ? smartNote() : ''}${a.limit ? voiceOutNote(a.down) : ''}${state.askTalk ? askTalkNote() : ''}</div>`;
+    const yesNo = a.confirm ? `<span class="trow ayesno">${bbtn('planyes', 'Yes', 'on-tile', `data-v="${esc(a.confirm)}"`)}${bbtn('planno', 'No', 'ghost', `data-v="${esc(a.confirm)}"`)}</span>` : '';
+    return `<div class="answer rise">${said}${reply}${yesNo}${a.mail ? mailPoint(a.mail) : ''}${did}${a.smart === false ? smartNote() : ''}${a.limit ? voiceOutNote(a.down) : ''}${state.askTalk ? askTalkNote() : ''}</div>`;
 }
 
 /** The main point of a mail, worked out on this computer, with the whole mail one press away. */
@@ -682,7 +683,7 @@ function vscodeButton(d) {
 
 /** The floating pill: VS Code, talking in the middle, and a new task. */
 function navPill(d) {
-    const on = live();
+    const on = live() || state.voice?.step === 'thinking';
     return `<div class="bnav">${vscodeButton(d)}
         <button class="bn main ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Talk to Fyx'}">${on ? ICONS.stop : ICONS.mic}<small>${on ? 'Stop' : 'Talk'}</small></button>
         <button class="bn" data-act="newtask" title="Give FreeAgentCoder a new task">${ICONS.plus}<small>New task</small></button></div>`;
@@ -764,7 +765,7 @@ function widgetView(d) {
     if (size === 'mini') {
         return miniView(d);
     }
-    const on = live();
+    const on = live() || state.voice?.step === 'thinking';
     const agentTarget = toAgent();
     const locked = !!state.layout?.locked;
     const placeholder = agentTarget ? 'What should FreeAgentCoder do?' : 'Ask Fyx, or give a task…';
@@ -874,7 +875,7 @@ async function agentAct(action, value) {
 function barView(d) {
     const done = d.counts.doneToday;
     const total = d.counts.open + done;
-    const on = live();
+    const on = live() || state.voice?.step === 'thinking';
     const placeholder = toAgent() ? 'What should FreeAgentCoder build or fix?' : 'Ask Fyx, or tell it what to do…';
     const open = d.todos.filter((t) => !t.done).slice(0, 6);
     const day = state.barToday
@@ -1478,8 +1479,13 @@ async function ask(text, spoken) {
         return sent.ok && setTimeout(() => window.fyx.hide(), 2200);
     }
     let out;
+    const turn = ++askTurn;
     try {
         out = await window.fyx.ask(text, { spoken, fallback: state.mode === 'today' || IS_WIDGET ? 'todo' : 'vscode', target: 'desktop' });
+        // Stopped while it was thinking: what it worked out is dropped.
+        if (turn !== askTurn) {
+            return undefined;
+        }
     } catch {
         state.voice = null;
         mood('');
@@ -1488,9 +1494,10 @@ async function ask(text, spoken) {
     }
     state.voice = null;
     // Nothing to say and nothing done here: "read more" opened the mail. No empty box is left behind.
-    state.answer = out.reply || out.results?.length ? { said: spoken ? text : '', reply: out.reply, results: out.results, smart: out.smart, mail: out.mail } : null;
-    // Spoken to, it goes on listening after each answer, so a conversation needs no hands. Typed to, it never opens the mic.
-    state.followUp = !!state.data?.voice && !!spoken;
+    state.answer = out.reply || out.results?.length ? { said: spoken ? text : '', reply: out.reply, results: out.results, smart: out.smart, mail: out.mail, confirm: out.confirm } : null;
+    // It listens again only when it has just asked something back. Never after doing something, or by itself in a loop.
+    state.followUp = !!state.data?.voice && shouldListenAgain({ spoken, reply: out.reply, results: out.results, confirm: out.confirm, times: listenedAgain });
+    listenedAgain = state.followUp ? listenedAgain + 1 : 0;
     // The first spoken question: it asks whether to answer out loud, rather than deciding for everyone.
     state.askTalk = !!spoken && !state.data?.talkAsked;
     if (state.askTalk) {
@@ -1512,7 +1519,7 @@ async function ask(text, spoken) {
         setTimeout(() => !live() && listen({ followUp: true }), 400);
     }
     // In the widget the answer makes way for the tiles again after a while, unless it asks for something.
-    if (IS_WIDGET && out.smart !== false && !state.askTalk) {
+    if (IS_WIDGET && out.smart !== false && !state.askTalk && !out.confirm) {
         const shown = state.answer;
         // The main point of a mail has a button to press, so it stays longer.
         setTimeout(() => state.answer === shown && ((state.answer = null), render()), out.mail ? 60000 : 14000);
@@ -1547,6 +1554,14 @@ async function submit(ctrl) {
  * measured first, so a fan or traffic does not count as talking (it did: listening never ended). It stops once the
  * person has spoken and paused, after five seconds of nothing, or at ten seconds whatever happens.
  */
+// How long a sound has to last to be someone speaking, in milliseconds.
+const SPEECH_LASTS = 220;
+/** The same rule as lib/agent.js: only after asking something, nothing waiting, and not over and over. */
+const shouldListenAgain = ({ spoken, reply, results = [], confirm, times = 0 }) => !!spoken && !confirm && !results.length && /\?\s*$/.test(reply || '') && times < 2;
+let stoppedByHand = false;
+let listenedAgain = 0;
+let askTurn = 0;
+
 function followVoice(stream, stop) {
     const audio = new AudioContext();
     const analyser = audio.createAnalyser();
@@ -1558,6 +1573,8 @@ function followVoice(stream, stop) {
     let floor = 0.01;
     let heard = false;
     let quietSince = started;
+    let loudFor = 0;
+    let lastTick = started;
     const tick = () => {
         if (!live()) {
             void audio.close();
@@ -1576,8 +1593,11 @@ function followVoice(stream, stop) {
             floor = room.slice().sort((a, b) => a - b)[Math.floor(room.length / 2)] || floor;
         }
         const threshold = Math.max(0.012, floor * 2.4 + 0.006);
+        const step = now - lastTick;
+        lastTick = now;
         if (elapsed >= 350 && rms > threshold) {
-            if (!heard) {
+            loudFor += step;
+            if (!heard && loudFor >= SPEECH_LASTS) {
                 heard = true;
                 state.voice.heard = true;
                 const hint = document.querySelector('.vhint');
@@ -1628,9 +1648,24 @@ function blip(hz) {
 
 async function listen(opts = {}) {
     if (live()) {
+        // Pressed to stop: it stops, and does not start again by itself.
+        state.followUp = false;
+        stoppedByHand = true;
         recorder.stop();
         return;
     }
+    // Still working out what was said: pressing it again drops that, and nothing happens.
+    if (state.voice?.step === 'thinking') {
+        askTurn++;
+        state.voice = null;
+        state.followUp = false;
+        mood('');
+        return render();
+    }
+    if (!opts.followUp) {
+        listenedAgain = 0;
+    }
+    stoppedByHand = false;
     quietEnd = false;
     if (!state.data?.voice) {
         document.getElementById('ask')?.focus();
@@ -1644,16 +1679,18 @@ async function listen(opts = {}) {
         return say("Fyx can't use the microphone. In Windows Settings → Privacy & security → Microphone, let desktop apps use it.", true);
     }
     const chunks = [];
-    let spoke = true;
     recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
+        // Only what the microphone really picked up counts. Silence is never sent to be turned into words.
+        const spoke = !!state.voice?.heard;
         if (!spoke || quietEnd) {
             state.voice = null;
+            state.followUp = false;
             mood('');
-            // Waiting for an answer that did not come is not a failure: it just stops listening.
-            if (!opts.followUp && !quietEnd) {
+            // Waiting for an answer that did not come is not a failure, and neither is pressing stop: it just stops.
+            if (!opts.followUp && !quietEnd && !stoppedByHand) {
                 state.answer = { results: [{ ok: false, text: "Stopped listening: I didn't hear anything. Click the microphone and try again." }] };
             }
             return render();
@@ -1663,7 +1700,19 @@ async function listen(opts = {}) {
         state.voice = { step: 'thinking', text: 'Got it…' };
         await render();
         const bytes = new Uint8Array(await new Blob(chunks, { type: 'audio/webm' }).arrayBuffer());
+        const turn = ++askTurn;
         const result = await window.fyx.transcribe(bytes);
+        if (turn !== askTurn) {
+            return undefined;
+        }
+        // It came back as nothing: nobody asked for anything, so nothing is done and it does not listen again.
+        if (result.nothing) {
+            state.voice = null;
+            state.followUp = false;
+            mood('');
+            state.answer = { results: [{ ok: false, text: "I didn't catch anything. Click the microphone when you are ready." }] };
+            return render();
+        }
         if (result.error || !result.text) {
             state.voice = null;
             state.answer = result.error === 'limit' || result.error === 'free-down' ? { limit: true, down: result.error === 'free-down' } : { results: [{ ok: false, text: result.error || "I couldn't make out any words. Try again a little closer to the microphone." }] };
@@ -1687,8 +1736,7 @@ async function listen(opts = {}) {
     }
     state.toast = null;
     await render();
-    followVoice(stream, (heard) => {
-        spoke = heard;
+    followVoice(stream, () => {
         if (live()) {
             recorder.stop();
         }
@@ -1853,6 +1901,18 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'mailrefresh':
             return loadMail();
+        case 'planyes':
+        case 'planno': {
+            const out = await window.fyx.answerPlan(el.dataset.v, el.dataset.act === 'planyes');
+            state.answer = { reply: out.reply, results: out.results, smart: true };
+            if (out.refresh) {
+                state.data = await window.fyx.today();
+            }
+            await render();
+            const shown = state.answer;
+            setTimeout(() => state.answer === shown && ((state.answer = null), render()), 5000);
+            return undefined;
+        }
         case 'mailgot':
             await window.fyx.mail('done', { uid: Number(el.dataset.v) });
             state.data = await window.fyx.today();

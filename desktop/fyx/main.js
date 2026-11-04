@@ -25,6 +25,7 @@ const { rankMails, mailBrief, mailFacts, mainPoint, nameOf, senseMail } = requir
 const { createUpdater } = require('./lib/update');
 const { paletteFromPixels } = require('./lib/wallColors');
 const { appKind, decide, dueSoon } = require('./lib/decide');
+const { askLine, doneLine, heardNothing, needsYes } = require('./lib/agent');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
@@ -312,7 +313,7 @@ async function today() {
     const base = buildToday({ snapshot, todos, git, user, now });
     const agent = currentTask(readLive(FILES.live));
     const cards = mailCards();
-    const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), skipped: skippedHints() });
+    const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: skippedHints() });
     return { ...base, decision, mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
 }
 
@@ -468,7 +469,7 @@ async function transcribeFree(bytes, type, name) {
     try {
         const form = new FormData();
         form.append('file', new Blob([Buffer.from(bytes)], { type }), name);
-        form.append('prompt', ['Fyx', 'FreeAgentCoder', 'VS Code', ...projectsList().map((p) => p.name)].join(', '));
+        form.append('prompt', speechHints().join(', '));
         const res = await fetch(`${SITE_URL}/api/trial/v1/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${installToken()}` }, body: form, signal: AbortSignal.timeout(20000) });
         const body = await res.json().catch(() => ({}));
         if (res.status === 429) {
@@ -510,20 +511,27 @@ async function transcribe(bytes, type = 'audio/webm', name = 'speech.webm') {
     return last;
 }
 
+const speechHints = () => ['Fyx', 'FreeAgentCoder', 'VS Code', ...projectsList().map((p) => p.name)];
+
 async function transcribeWith(key, bytes, type, name) {
     try {
         const form = new FormData();
         form.append('file', new Blob([Buffer.from(bytes)], { type }), name);
         form.append('model', 'whisper-large-v3-turbo');
-        form.append('response_format', 'json');
+        form.append('response_format', 'verbose_json');
         // Names it would otherwise spell its own way ("fix", "free agent coder", "pack light").
-        form.append('prompt', ['Fyx', 'FreeAgentCoder', 'VS Code', ...projectsList().map((p) => p.name)].join(', '));
+        form.append('prompt', speechHints().join(', '));
         const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(20000) });
         if (!res.ok) {
             const detail = (await res.text().catch(() => '')).slice(0, 200);
             return { error: res.status === 401 ? 'The Groq key was refused. Check it in Settings.' : res.status === 429 ? "Groq's free limit is reached for now. Try again soon." : `Groq answered ${res.status}. ${detail}` };
         }
         const body = await res.json();
+        // Its own word on whether anyone spoke.
+        const segments = Array.isArray(body.segments) ? body.segments : [];
+        if (segments.length && segments.every((s) => Number(s.no_speech_prob) > 0.6)) {
+            return { text: '' };
+        }
         return { text: String(body.text || '').trim() };
     } catch {
         return { error: "Couldn't reach Groq. Check the connection." };
@@ -1114,6 +1122,9 @@ async function smartPlan(text, ctx, spoken = false) {
     }
     return undefined;
 }
+
+const plansWaiting = new Map();
+const PLAN_KEEPS = 2 * 60 * 1000;
 
 const READ_MORE = /^(?:please\s+)?(?:read more|read (?:it|that|that one|the mail)|open (?:it|that|that one|the mail)|show (?:it|me|me more|me that)|tell me more|more)[.!]?$/i;
 
@@ -3146,10 +3157,32 @@ function wireIpc() {
     ipcMain.handle('fyx:agentAct', (_e, { action, key, value } = {}) => agentAct(String(action), String(key || ''), value));
     ipcMain.handle('fyx:saveAgentMode', (_e, mode) => (saveSettings({ agentCard: ['always', 'needs', 'never'].includes(mode) ? mode : 'always', agentCloses: 0 }), true));
     ipcMain.handle('fyx:isMailQuestion', (_e, text) => plainMailQuestion(text));
+    // The yes or no to what it asked. A plan left waiting does not keep for long, and only ever runs once.
+    ipcMain.handle('fyx:answerPlan', async (_e, id, yes) => {
+        const waiting = plansWaiting.get(String(id));
+        plansWaiting.clear();
+        if (!yes) {
+            return { reply: 'Okay, I left it.', results: [], smart: true };
+        }
+        if (!waiting || Date.now() - waiting.at > PLAN_KEEPS) {
+            return { reply: 'That was a while ago, so I left it. Ask again if you still want it.', results: [], smart: true };
+        }
+        const done = await execute(waiting.plan, waiting.target, waiting.line);
+        const reply = doneLine(done.results);
+        turns.push({ said: 'yes', reply, at: Date.now() });
+        return { reply, results: done.results, refresh: done.refresh, smart: true, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external) };
+    });
     ipcMain.handle('fyx:saveWidgets', (_e, ids) => {
         saveSettings({ widgets: (Array.isArray(ids) ? ids : []).map(String).filter((id, i, all) => /^[a-z]{1,16}$/.test(id) && all.indexOf(id) === i).slice(0, 12) });
         refreshSoon();
         return true;
+    });
+    // What the person keeps going to comes sooner in the stack. Only widget names are counted.
+    ipcMain.on('fyx:noteCard', (_e, id) => {
+        const use = settings().cardUse || {};
+        if (/^[a-z]{1,16}$/.test(String(id))) {
+            saveSettings({ cardUse: { ...use, [id]: (use[id] || 0) + 1 } });
+        }
     });
     ipcMain.handle('fyx:skipHint', (_e, id) => {
         hintsSkipped.set(String(id), Date.now() + HINT_REST);
@@ -3195,6 +3228,15 @@ function wireIpc() {
         const plan = smart || offlinePlan(line, ctx);
         // Anything else said since, and "open it" no longer means that mail.
         briefOf = { uid: 0, at: 0 };
+        if (needsYes(plan, { spoken: !!opts.spoken })) {
+            const id = crypto.randomUUID();
+            const question = askLine(plan.actions);
+            plansWaiting.clear();
+            plansWaiting.set(id, { plan, target: ctx.target, line, at: Date.now() });
+            turns.push({ said: line, reply: question, at: Date.now() });
+            turns.splice(0, Math.max(0, turns.length - 6));
+            return { reply: question, confirm: id, results: [], smart: true };
+        }
         const done = await execute(plan, ctx.target, line);
         // Never done.mail: this is what the model is told next time.
         turns.push({ said: line, reply: plan.reply || done.results.map((r) => r.text).join('; '), at: Date.now() });
@@ -3286,7 +3328,11 @@ function wireIpc() {
         }
         return true;
     });
-    ipcMain.handle('fyx:transcribe', (_e, bytes) => transcribe(bytes));
+    // Silence comes back as the names it was given as hints. That is nobody asking for anything.
+    ipcMain.handle('fyx:transcribe', async (_e, bytes) => {
+        const out = await transcribe(bytes);
+        return out.text && heardNothing(out.text, speechHints()) ? { text: '', nothing: true } : out;
+    });
     ipcMain.handle('fyx:capture', () => (void startCapture(), true));
     ipcMain.on('fyx:captured', (_e, rect) => {
         const ok = rect && [rect.x, rect.y, rect.w, rect.h].every((n) => Number.isFinite(n)) && rect.w >= 8 && rect.h >= 8;

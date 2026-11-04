@@ -49,14 +49,18 @@ function projectsWidget(d) {
     if (!d.projects.length) {
         return `<div class="bt owidget oproj"><span class="blabel">Projects</span><b class="otitle">Your projects show here once FreeAgentCoder has worked on them</b></div>`;
     }
-    const rows = d.projects.slice(0, 4).map((p, i) => `<button class="oprojrow" data-key="oproj-${i}" data-act="open" data-i="${i}" title="${esc([p.branch, p.note].filter(Boolean).join(' · ') || 'Open in VS Code')}"><b>${esc(p.name)}</b><small>${esc(p.changes ? `${p.changes} not committed` : p.branch || 'Open')}</small></button>`).join('');
+    const rows = d.projects.slice(0, 6).map((p, i) => `<button class="oprojrow" data-key="oproj-${i}" data-act="open" data-i="${i}" title="${esc([p.branch, p.note].filter(Boolean).join(' · ') || 'Open in VS Code')}"><b>${esc(p.name)}</b><small>${esc(p.changes ? `${p.changes} not committed` : p.branch || 'Open')}</small></button>`).join('');
     return `<div class="bt owidget oproj"><span class="blabel">Projects</span><div class="orows">${rows}</div></div>`;
 }
 
+/** The time, and what the rest of the day holds, so there is something to act on rather than a big empty card. */
 function clockWidget(d) {
     const now = new Date();
-    const left = d.counts.open;
-    return `<div class="bt owidget oclock"><span class="blabel">${esc(now.toLocaleDateString([], { weekday: 'long' }))}</span><b class="otime" id="otime">${esc(now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</b><small>${esc(now.toLocaleDateString([], { day: 'numeric', month: 'long' }))}${left ? ` · ${left} left to do` : ''}</small></div>`;
+    const coming = [
+        ...(d.mailCards || []).slice(0, 2).map((m) => `<button class="oagenda" data-key="oag-m${m.uid}" data-act="mailtop" data-v="${m.uid}"><b>${esc(m.when && m.when !== 'over' ? m.when : m.label)}</b><span>${esc(m.subject)}</span></button>`),
+        ...d.todos.filter((t) => !t.done).slice(0, 2).map((t) => `<button class="oagenda" data-key="oag-t${esc(t.id)}" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><b>To do</b><span>${esc(t.text)}</span></button>`),
+    ].slice(0, 3).join('');
+    return `<div class="bt owidget oclock"><span class="blabel">${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</span><b class="otime" id="otime">${esc(now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</b>${coming ? `<div class="orows oagendas">${coming}</div>` : ''}</div>`;
 }
 
 /** How long until something: "in 2 h 14 min", kept up to date on the card. */
@@ -212,6 +216,9 @@ function stackGoTo(name, id) {
     const deck = deckState(name);
     deck.top = id;
     deck.touched = Date.now();
+    if (name === 'main' && !id.includes(':') && id !== 'hint') {
+        window.fyx.noteCard(id);
+    }
     return render();
 }
 

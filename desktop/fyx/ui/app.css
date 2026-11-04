@@ -1108,3 +1108,18 @@ body.widget .bnav { margin-top: 0; }
 .wmenu .lookbtn span { font-size: 10.5px; }
 .wmenu .accents { flex-wrap: nowrap; gap: 3px; }
 .wmenu .adot { flex: 0 1 auto; }
+
+/* Asked first: the yes and the no are right under the question. */
+.ayesno { margin-top: 8px; }
+.ayesno .bbtn { padding: 6px 18px; font-size: 12.5px; font-weight: 650; }
+
+/* No big empty card: the clock holds what the rest of the day holds, and rows use the room there is. */
+.bt.oclock { justify-content: flex-start; }
+.ocard .otime { font-size: 34px; margin: 2px 0 6px; }
+.oagendas { flex: 1; align-content: start; gap: 4px; }
+.oagenda { display: grid; gap: 0; width: 100%; padding: 6px 9px; border: 0; border-radius: 10px; font: inherit; text-align: left; color: inherit; background: var(--row); cursor: pointer; }
+.oagenda:hover { background: var(--row-hover); }
+.oagenda b { font-size: 10.5px; font-weight: 600; opacity: .7; }
+.oagenda span { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.owidget .orows { flex: 1; grid-auto-rows: minmax(0, max-content); }
+.oproj .oprojrow, .onext .onextrow { padding: 8px 9px; }
