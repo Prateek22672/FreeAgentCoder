@@ -46,6 +46,12 @@ export interface ExtTrialSettings {
      * after the limits above (and the bonus) run out, so no task stops halfway.
      */
     finishRequests: number;
+    /** Fyx's own quota (lib/fyxAsk.ts), counted apart from everything above: what one person may ask it a day. 0 turns it off. */
+    fyxAsksPerPerson: number;
+    /** The same in tokens. One ask is about 1,900, so this is 30 asks, and stops one huge ask running on. */
+    fyxTokensPerPerson: number;
+    /** Fyx's asks for everyone together a day. 0: it follows the keys. */
+    fyxAsksForEveryone: number;
 }
 
 export const DEFAULT_EXT_TRIAL: ExtTrialSettings = {
@@ -61,6 +67,9 @@ export const DEFAULT_EXT_TRIAL: ExtTrialSettings = {
     bonusTokens: 300_000,
     bonusesPerDay: 300,
     finishRequests: 40,
+    fyxAsksPerPerson: 30,
+    fyxTokensPerPerson: 60_000,
+    fyxAsksForEveryone: 0,
 };
 
 const SETTINGS = 'pb:exttrial:settings';
@@ -93,7 +102,10 @@ export async function writeExtTrialSettings(input: ExtTrialSettings): Promise<st
         !whole(input.bonusTokens, 10_000_000) ||
         !whole(input.bonusesPerDay, 100_000) ||
         !whole(input.finishRequests, 10_000) ||
-        !whole(input.quietTimes, 10)
+        !whole(input.quietTimes, 10) ||
+        !whole(input.fyxAsksPerPerson, 10_000) ||
+        !whole(input.fyxTokensPerPerson, 100_000_000) ||
+        !whole(input.fyxAsksForEveryone, 10_000_000)
     ) {
         return 'Each limit must be a whole number, zero or more (a quiet day: 10 times at most).';
     }
@@ -108,6 +120,9 @@ export async function writeExtTrialSettings(input: ExtTrialSettings): Promise<st
         bonusTokens: Math.round(input.bonusTokens),
         bonusesPerDay: Math.round(input.bonusesPerDay),
         finishRequests: Math.round(input.finishRequests),
+        fyxAsksPerPerson: Math.round(input.fyxAsksPerPerson),
+        fyxTokensPerPerson: Math.round(input.fyxTokensPerPerson),
+        fyxAsksForEveryone: Math.round(input.fyxAsksForEveryone),
     };
     await store.put(SETTINGS, JSON.stringify(clean), TEN_YEARS);
     return undefined;

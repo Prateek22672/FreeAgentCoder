@@ -84,6 +84,9 @@ export async function saveExtTrialAction(_state: FormState | undefined, form: Fo
         bonusTokens: Number(form.get('bonusTokens')),
         bonusesPerDay: Number(form.get('bonusesPerDay')),
         finishRequests: Number(form.get('finishRequests')),
+        fyxAsksPerPerson: Number(form.get('fyxAsksPerPerson')),
+        fyxTokensPerPerson: Number(form.get('fyxTokensPerPerson')),
+        fyxAsksForEveryone: Number(form.get('fyxAsksForEveryone')),
     });
     if (error) return { error };
     revalidatePath('/admin', 'layout');

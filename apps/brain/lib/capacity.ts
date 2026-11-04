@@ -91,6 +91,17 @@ const QUICK_PER_KEY = 500;
 /** A measured day under this is a key shared with other work that day, not its allowance. */
 const MEASURED_FLOOR = 5;
 
+/** The share of Flash-Lite's day set aside for Fyx. Quick coding steps use the rest of it. */
+export const FYX_QUICK_SHARE = 0.4;
+/** Groq's smaller model counts its own day: about this many asks of 1,900 tokens fit a key's 200,000. */
+export const FYX_ASKS_PER_GROQ_KEY = 100;
+
+/** What Fyx may be asked in a day, for everyone together: the part of the keys set aside for it, which adding keys raises. */
+export function fyxCap(capacity: Pick<Capacity, 'providers' | 'quick'>): number {
+    const groq = capacity.providers.find((p) => p.provider === 'groq')?.keys ?? 0;
+    return Math.floor(capacity.quick.requests * FYX_QUICK_SHARE) + groq * FYX_ASKS_PER_GROQ_KEY;
+}
+
 export function planCapacity(keys: CapacityKey[], tokensPerRequest = TOKENS_PER_REQUEST): Capacity {
     const size = Math.max(1, tokensPerRequest);
     const groups = new Map<string, CapacityKey[]>();

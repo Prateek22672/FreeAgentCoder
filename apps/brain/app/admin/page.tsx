@@ -39,7 +39,7 @@ export default async function AdminPage() {
         );
     }
 
-    const [{ market, stats, score, trialDays, trialSettings, pool, models, actions }, keyLinks] = await Promise.all([adminData(), readKeyLinks()]);
+    const [{ market, stats, score, trialDays, trialSettings, pool, models, actions, fyxDays }, keyLinks] = await Promise.all([adminData(), readKeyLinks()]);
     const [marketChange, trialWeek, testing, uploaded, published] = await Promise.all([
         market ? marketTrend(market.installs) : null,
         extTrialPeople(7),
@@ -115,6 +115,7 @@ export default async function AdminPage() {
                     <Card title="Capacity today" subtitle="The free trial against its limits.">
                         <div className="grid gap-4">
                             <Meter label="Requests for everyone" value={today?.requests ?? 0} max={trialSettings.dailyCap} detail={today?.refusedClosed ? `${n(today.refusedClosed)} turned away by the cap today` : undefined} />
+                            <Meter label="Fyx asks for everyone" value={fyxDays[0]?.asks ?? 0} max={Math.max(1, trialSettings.fyxAsksForEveryone)} detail={`${n(trialSettings.fyxAsksPerPerson)} a person · ${n(fyxDays[0]?.people ?? 0)} people · ${n(fyxDays[0]?.tokens ?? 0)} tokens today`} />
                             <Meter label="Model keys ready" value={ready.length} max={Math.max(1, modelKeys.length)} detail={`${n(modelKeys.length - ready.length)} resting, benched, off or invalid`} />
                             <div className="grid grid-cols-2 gap-2 text-[12.5px]">
                                 <div className="rounded-lg border border-line bg-bg/40 p-2.5">
