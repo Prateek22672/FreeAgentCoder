@@ -27,7 +27,6 @@ const { paletteFromPixels } = require('./lib/wallColors');
 const { appKind, decide, dueSoon } = require('./lib/decide');
 const { askLine, doneLine, heardNothing, needsYes } = require('./lib/agent');
 const { todoWhen } = require('./lib/todoWhen');
-const { helloWords } = require('./lib/hello');
 const { kindWords, mailMeant } = require('./lib/notForMe');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
@@ -331,8 +330,7 @@ async function today() {
     const agent = currentTask(readLive(FILES.live));
     const cards = mailCards();
     const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: skippedHints(), doneToday: base.counts.doneToday });
-    const hello = helloWords({ name: knownName, now, open: base.counts.open, done: base.counts.doneToday, newMail: cards.filter((c) => c.isNew).length, nextTodo: base.todos.find((t) => !t.done)?.id });
-    lastToday = { ...base, decision, hello, askWay: s.askWay || 'type', mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    lastToday = { ...base, decision, widgetFolds: s.widgetFolds !== false, askWay: s.askWay || 'type', mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
     lastTodayAt = Date.now();
     return lastToday;
 }
@@ -2348,6 +2346,13 @@ function noteHome(front, mine, except) {
     if (!AWAY_WORKS) {
         return;
     }
+    // Turned off: it stays open where it is, behind the apps, as it always did.
+    if (settings().widgetFolds === false) {
+        if (widgetAway) {
+            setWidgetAway(false);
+        }
+        return;
+    }
     const passing = mine || !front.hwnd || !front.visible || desk.isShell(front.cls);
     const want = awayFor({ desktop: front.desktop, passing, appsShowing: () => desk.appsShowing(except) }, widgetAway);
     if (want === widgetAway) {
@@ -2469,6 +2474,9 @@ function widgetAction(action, value) {
         saveSettings({ widgetSize: value, widgetMin: false, widgetSizeChosen: true });
         morphWidget(true);
         buildTrayMenuSoon();
+        return true;
+    } else if (action === 'fold') {
+        saveSettings({ widgetFolds: value !== 'off' });
         return true;
     } else if (action === 'breathe') {
         hide();

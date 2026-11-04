@@ -2162,7 +2162,7 @@ module.exports = async function uiTest(m) {
             }
             await js(ww, "state.hello && (state.hello.n1 = state.hello.first.length, state.hello.n2 = state.hello.plain.length, state.hello.n3 = state.hello.bold.length); helloNext()");
             await wait(1400);
-            seen.hello = await js(ww, "({ first: document.getElementById('hi1')?.textContent, said: document.getElementById('hi3')?.textContent, can: document.querySelector('.bhello h2')?.dataset.act, firsts: state.data.hello?.firsts })");
+            seen.hello = await js(ww, "({ first: document.getElementById('hi1')?.textContent, said: document.getElementById('hi3')?.textContent, can: document.querySelector('.bhello h2')?.dataset.act, seen: helloSeen().length })");
             if (process.env.FYX_SHOT) {
                 fs.writeFileSync(path.join(process.env.FYX_SHOT, 'hello-asks.png'), (await ww.capturePage()).toPNG());
             }

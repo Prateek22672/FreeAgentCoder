@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { helloWords, firstLines, moments } = require('../lib/hello');
+const { HELLO_KIT, helloFill, helloPick, helloPools } = require('../ui/hello-kit');
 const { SYSTEM, messages } = require('../lib/brain');
 const { kindWords, mailMeant } = require('../lib/notForMe');
 
@@ -43,33 +43,71 @@ test('the model is told to be warm, and that the conversation carries on', () =>
     assert.match(said[said.length - 1].content, /list my options/);
 });
 
-const at = (h) => new Date(2026, 10, 4, h, 30).getTime();
+const at = (h, day = 4) => new Date(2026, 10, day, h, 30).getTime();
+const you = { name: 'Maya', now: at(19), open: 2, done: 3, newMail: 2, nextTodo: 't1' };
 
-test('it greets for the hour, the plain way first, and differently after that', () => {
-    assert.equal(firstLines({ name: 'Maya', now: at(9) })[0], 'Good morning, Maya.');
-    assert.equal(firstLines({ name: 'Maya', now: at(14) })[0], 'Good afternoon, Maya.');
-    assert.equal(firstLines({ name: 'Maya', now: at(19) })[0], 'Good evening, Maya.');
-    assert.equal(firstLines({ name: 'Maya', now: at(23) })[0], 'Still up, Maya?');
-    const lines = firstLines({ name: 'Maya', now: at(19) });
-    assert.equal(new Set(lines).size, lines.length);
-    assert.ok(lines.length >= 3);
-    assert.doesNotMatch(firstLines({ now: at(19) }).join(' '), /undefined|, \.|  /);
+test('the kit holds over 500 different things to say, with no line twice', () => {
+    const all = Object.values(HELLO_KIT).flatMap((group) => Object.values(group).flat());
+    assert.ok(all.length >= 500, `only ${all.length}`);
+    for (const group of Object.values(HELLO_KIT)) {
+        for (const [name, lines] of Object.entries(group)) {
+            assert.equal(new Set(lines).size, lines.length, `a line twice in ${name}`);
+        }
+    }
 });
 
-test('friday gets its own hello', () => {
-    assert.ok(firstLines({ name: 'Maya', now: new Date(2026, 10, 6, 19).getTime() }).includes('Happy Friday, Maya!'));
+test('every line reads properly, with a name, without one, and with the numbers', () => {
+    const all = Object.values(HELLO_KIT).flatMap((group) => Object.values(group).flat());
+    for (const line of all) {
+        for (const c of [you, { ...you, name: '' }]) {
+            const text = helloFill(line, c);
+            assert.doesNotMatch(text, /[{}]|undefined|, \.|, \?|, !|  |^\s|\s$/, line);
+        }
+        assert.ok(helloFill(line, { ...you, name: 'Alexandra' }).length <= 42, line);
+        assert.doesNotMatch(line, /shame|sorry|unfortunately|too bad/i);
+    }
 });
 
-test('it asks things it can act on, and every line fits on one line', () => {
-    const list = moments({ now: at(19), open: 2, done: 3, newMail: 2, nextTodo: 't1' });
-    assert.ok(list.every((m) => m.act && m.bold.length <= 30), JSON.stringify(list.filter((m) => m.bold.length > 30)));
-    assert.equal(list[0].bold, '2 new mails. Read them?');
-    assert.ok(list.some((m) => m.act === 'focus' && m.id === 't1'));
-    assert.ok(list.some((m) => m.bold === 'Anything special today?'));
+test('nothing comes round again until the rest have had their turn', () => {
+    const seen = [];
+    const said = [];
+    for (let i = 0; i < 40; i++) {
+        said.push(helloPick('ask', you, seen).bold);
+    }
+    assert.equal(new Set(said).size, said.length, 'a line came back too soon');
+    const firsts = [];
+    for (let i = 0; i < 30; i++) {
+        firsts.push(helloPick('first', you, seen));
+    }
+    assert.equal(new Set(firsts).size, firsts.length);
 });
 
-test('with everything done it says so, and late at night it does not push focus', () => {
-    assert.equal(moments({ now: at(19), open: 0, done: 3 })[0].bold, 'All done today. Well played!');
-    assert.ok(!moments({ now: at(23), open: 2, nextTodo: 't1' }).some((m) => m.act === 'focus'));
-    assert.ok(helloWords({ name: 'Maya', now: at(19) }).firsts.length);
+test('when a kind has all been said, it carries on rather than stopping', () => {
+    const seen = [...HELLO_KIT.ask.evening, ...HELLO_KIT.ask.note, ...HELLO_KIT.ask.open, ...HELLO_KIT.ask.mail, ...HELLO_KIT.ask.progress, ...HELLO_KIT.ask.focus];
+    assert.ok(helloPick('ask', you, seen).bold);
+});
+
+test('it greets for the hour, and for the day of the week', () => {
+    const kinds = (c) => helloPools('first', c).map(([path]) => path);
+    assert.ok(kinds({ now: at(9) }).includes('first.morning'));
+    assert.ok(kinds({ now: at(14) }).includes('first.midday'));
+    assert.ok(kinds({ now: at(19) }).includes('first.evening'));
+    assert.ok(kinds({ now: at(23) }).includes('first.late'));
+    assert.ok(kinds({ now: at(19, 6) }).includes('first.friday'));
+    assert.ok(kinds({ now: at(19, 2) }).includes('first.monday'));
+    assert.ok(kinds({ now: at(19, 7) }).includes('first.weekend'));
+});
+
+test('it asks what suits the moment, and pressing it does what it says', () => {
+    const asks = (c) => helloPools('ask', c).map(([path]) => path);
+    assert.ok(asks(you).includes('ask.mail'));
+    assert.ok(asks(you).includes('ask.progress'));
+    assert.ok(!asks({ ...you, newMail: 0 }).includes('ask.mail'));
+    assert.ok(asks({ ...you, open: 0 }).includes('ask.allDone'));
+    assert.ok(!asks({ ...you, now: at(23) }).includes('ask.focus'), 'no pushing focus late at night');
+    const always = (pool) => () => (pool === 0 ? 0 : 0);
+    const focus = helloPick('ask', { now: at(19), nextTodo: 't1' }, [], always(0));
+    assert.equal(focus.act, 'focus');
+    assert.equal(focus.id, 't1');
+    assert.equal(focus.min, 25);
 });

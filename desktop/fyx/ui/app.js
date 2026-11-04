@@ -721,12 +721,34 @@ const HELLO_MAIN_STAYS = 15000;
 const HELLO_ASK_STAYS = 9000;
 const STILL_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let helloTimer = 0;
-let helloSeen = 0;
-let helloAsked = 0;
+
+/** What was said lately, on this computer, so nothing comes round again until the rest have had their turn. */
+function helloSeen() {
+    try {
+        return JSON.parse(localStorage.getItem(HELLO_SEEN_KEY)) || [];
+    } catch {
+        return [];
+    }
+}
+
+/** The next line from the kit, for this moment. */
+function helloNew(kind, d) {
+    const seen = helloSeen();
+    const next = d.todos?.find((t) => !t.done)?.id;
+    const line = helloPick(kind, { name: d.name, now: Date.now(), open: d.counts?.open, done: d.counts?.doneToday, newMail: (d.mailCards || []).filter((m) => m.isNew).length, nextTodo: next }, seen);
+    try {
+        localStorage.setItem(HELLO_SEEN_KEY, JSON.stringify(seen));
+    } catch {
+        // It only means a line may come round sooner.
+    }
+    return line;
+}
 
 function helloSet(first, m, typeFirst) {
     const plain = m.plain || '';
-    state.hello = { first, plain, bold: m.bold, main: !!m.main, left: !!m.left, act: m.act, id: m.id, min: m.min, n1: typeFirst && !STILL_MOTION ? 0 : first.length, n2: STILL_MOTION ? plain.length : 0, n3: STILL_MOTION ? m.bold.length : 0 };
+    // A window nobody can see gets its timers once a second: typed there, the greeting would sit half empty.
+    const still = STILL_MOTION || document.hidden;
+    state.hello = { first, plain, bold: m.bold, main: !!m.main, left: !!m.left, act: m.act, id: m.id, min: m.min, n1: typeFirst && !still ? 0 : first.length, n2: still ? plain.length : 0, n3: still ? m.bold.length : 0 };
     clearTimeout(helloTimer);
     helloTimer = setTimeout(helloTick, 60);
 }
@@ -779,12 +801,11 @@ function helloNext() {
         helloTimer = setTimeout(helloNext, 3000);
         return;
     }
-    const asks = d.hello?.moments || [];
-    if (d.decision?.quiet || !asks.length) {
+    if (d.decision?.quiet) {
         helloTimer = setTimeout(helloNext, HELLO_MAIN_STAYS);
         return;
     }
-    helloSet(h.first, h.main ? asks[helloAsked++ % asks.length] : mainMoment(d), false);
+    helloSet(h.first, h.main ? helloNew('ask', d) : mainMoment(d), false);
     const el = content.querySelector('[data-slot="hello"]');
     if (el) {
         el.outerHTML = helloBlock(d);
@@ -795,8 +816,7 @@ function helloNext() {
 function helloBlock(d) {
     const main = mainMoment(d);
     if (!state.hello) {
-        const firsts = d.hello?.firsts?.length ? d.hello.firsts : [`${greetingWord()}${d.name ? `, ${d.name}` : ''}.`];
-        helloSet(firsts[helloSeen++ % firsts.length], main, true);
+        helloSet(helloNew('first', d), main, true);
     }
     const h = state.hello;
     // What matters changed, or a countdown moved: it says so straight away.
@@ -848,7 +868,7 @@ function vscodeButton(d) {
 /** The floating pill: VS Code, asking in the middle, and a new task for FreeAgentCoder. */
 function navPill(d) {
     return `<div class="bnav">${vscodeButton(d)}
-        <button class="bn main ask" data-act="askopen" title="Ask Fyx: type it or say it">${ICONS.spark}<small>Ask</small></button>
+        <button class="bn main" data-act="askopen" title="Ask Fyx: type it or say it">${ICONS.spark}<small>Ask</small></button>
         <button class="bn" data-act="newtask" title="Give FreeAgentCoder a new task">${ICONS.plus}<small>New task</small></button></div>`;
 }
 
@@ -950,6 +970,7 @@ function widgetMenu(d) {
         <div class="mrow"><span>Corners</span>${cornersPicker(d.corners)}</div>
         <div class="mhead">Your colour</div>${accentPicker(d.accent)}
         <div class="mrow"><span>Size</span>${seg('wsize', l.auto ? 'auto' : l.size, [['auto', 'Auto'], ['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
+        <div class="mrow"><span>Fold in apps</span>${seg('wfold', d.widgetFolds === false ? 'off' : 'on', [['on', 'On'], ['off', 'Off']])}</div>
         <div class="mrow"><span>Floating button</span>${seg('floatset', d.float ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div>
         <button class="mitem" data-act="wedit" role="menuitem">${ICONS.plus}Edit widgets</button>
         <button class="mitem" data-act="wlock" role="menuitem">${ICONS.lock}${l.locked ? 'Unlock its position' : 'Lock its position'}</button>
@@ -2407,6 +2428,10 @@ content.addEventListener('click', async (e) => {
         case 'wsize':
             await window.fyx.widgetAction('size', el.dataset.v);
             state.layout = el.dataset.v === 'auto' ? { ...state.layout, auto: true } : { ...state.layout, size: el.dataset.v, auto: false };
+            return render();
+        case 'wfold':
+            await window.fyx.widgetAction('fold', el.dataset.v);
+            state.data.widgetFolds = el.dataset.v !== 'off';
             return render();
         case 'wcorners':
             state.data.corners = el.dataset.v;
