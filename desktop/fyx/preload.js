@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('fyx', {
     answerPlan: (id, yes) => ipcRenderer.invoke('fyx:answerPlan', id, yes),
     saveWidgets: (ids) => ipcRenderer.invoke('fyx:saveWidgets', ids),
     skipHint: (id) => ipcRenderer.invoke('fyx:skipHint', id),
+    moveToTomorrow: () => ipcRenderer.invoke('fyx:moveToTomorrow'),
     noteCard: (id) => ipcRenderer.send('fyx:noteCard', id),
     editWidgets: () => ipcRenderer.send('fyx:editWidgets'),
     onEditWidgets: (fn) => ipcRenderer.on('fyx:editWidgets', () => fn()),

@@ -84,7 +84,8 @@ function mailCard(m, place, total) {
 /** The one thing Fyx suggests right now, and the way to say not now. */
 function hintCard(h) {
     const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(String(v))}"`).join(' ');
-    return `<div class="bt owidget ohint"><span class="blabel">A thought</span><b class="otitle">${esc(h.text)}</b><span class="spacer"></span><div class="hrow">${bbtn(h.act, h.label, 'solid', data)}${bbtn('hintskip', 'Not now', '', `data-v="${esc(h.id)}"`)}</div></div>`;
+    const title = { morning: 'Your day', evening: 'Your day so far' }[h.id] || 'A thought';
+    return `<div class="bt owidget ohint"><span class="blabel">${title}</span><b class="otitle">${esc(h.text)}</b><span class="spacer"></span><div class="hrow">${h.act ? bbtn(h.act, h.label, 'solid', data) : ''}${bbtn('hintskip', h.act ? 'Not now' : 'Got it', h.act ? '' : 'solid', `data-v="${esc(h.id)}"`)}</div></div>`;
 }
 
 /** The day at a glance: how far along it is. */
@@ -111,7 +112,28 @@ function todoCard(t, place, total) {
 
 /** A length of focus: small, and the whole of it is the button. */
 function focusStart(minutes, name, d) {
-    return `<button class="bt ostart" data-act="focus" data-id="${esc(d.focus?.id || 'free')}" data-min="${minutes}" title="Start ${minutes} minutes of ${esc(name.toLowerCase())}"><span class="oplay">${ICONS.play}</span><span class="ostartword"><b>${minutes} min</b><small>${esc(name)}</small></span></button>`;
+    const today = focusToday();
+    const on = d.focus?.text ? ` on ${d.focus.text}` : '';
+    return `<button class="bt ostart" data-act="focus" data-id="${esc(d.focus?.id || 'free')}" data-min="${minutes}" title="Start ${minutes} minutes${esc(on)}"><span class="oplay">${ICONS.play}</span><span class="ostartword"><b>${minutes} min</b><small>${esc(today ? `${name} · ${today} min today` : name)}</small></span></button>`;
+}
+
+const focusDayKey = () => `fyx-focus-day-${new Date().toDateString()}`;
+
+/** Minutes of focus finished today. Kept on this computer, only to show here. */
+function focusToday() {
+    try {
+        return Number(localStorage.getItem(focusDayKey())) || 0;
+    } catch {
+        return 0;
+    }
+}
+
+function addFocusToday(minutes) {
+    try {
+        localStorage.setItem(focusDayKey(), String(focusToday() + minutes));
+    } catch {
+        // Not worth stopping for.
+    }
 }
 
 function breatheStart() {

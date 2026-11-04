@@ -50,10 +50,24 @@ function weighMail(m, now) {
 }
 
 /** The one thing worth suggesting, if there is one. Only what can be done at once with a press. */
-function suggest({ now, status, todos, projects, front, codingFor, skipped }) {
+function suggest({ now, status, todos, projects, front, codingFor, skipped, mails, doneToday }) {
     const hour = new Date(now).getHours();
     const free = (id) => !skipped.has(id);
     const busy = status?.state === 'working' || status?.state === 'waiting';
+    const open = todos.filter((t) => !t.done);
+    // The start of the day: what it holds, said once.
+    if (free('morning') && hour >= 5 && hour < 12 && mails.length + open.length > 0) {
+        const count = mails.length + open.length;
+        const first = mails[0] ? (mails[0].when && mails[0].when !== 'over' ? mails[0].headline : mails[0].subject) : open[0].text;
+        return { id: 'morning', score: 62, text: `${count} thing${count === 1 ? '' : 's'} today. First: ${shortly(first)}.`, act: null, data: {} };
+    }
+    // The end of it: how it went, and the rest moved on if they like.
+    if (free('evening') && hour >= 18 && (doneToday > 0 || open.length > 0)) {
+        if (!open.length) {
+            return { id: 'evening', score: 42, text: `You finished all ${doneToday} today. Nice work.`, act: null, data: {} };
+        }
+        return { id: 'evening', score: 42, text: `You finished ${doneToday} today, and ${open.length} ${open.length === 1 ? 'is' : 'are'} left.`, act: 'tomorrow', label: 'Move to tomorrow', data: {} };
+    }
     if (free('break') && codingFor >= 90 * MINUTE) {
         const hours = Math.floor(codingFor / HOUR);
         const minutes = Math.round((codingFor % HOUR) / MINUTE);
@@ -77,7 +91,7 @@ function suggest({ now, status, todos, projects, front, codingFor, skipped }) {
  * The decision. widgets is what the person chose to have in the stack. Important mail takes a card each, so the new one
  * and the ones before it are all there, the most pressing in front.
  */
-function decide({ now = Date.now(), status, mails = [], todos = [], projects = [], front = 'other', codingFor = 0, widgets = [], use = {}, skipped = new Set() }) {
+function decide({ now = Date.now(), status, mails = [], todos = [], projects = [], front = 'other', codingFor = 0, widgets = [], use = {}, skipped = new Set(), doneToday = 0 }) {
     const cards = [];
     const open = todos.filter((t) => !t.done);
     const overdue = open.find((t) => t.dueAt && t.dueAt < now);
@@ -94,7 +108,7 @@ function decide({ now = Date.now(), status, mails = [], todos = [], projects = [
             cards.push({ id: `mail:${m.uid}`, score, line });
         }
     }
-    const hint = suggest({ now, status, todos, projects, front, codingFor, skipped });
+    const hint = suggest({ now, status, todos, projects, front, codingFor, skipped, mails, doneToday });
     if (hint) {
         cards.push({ id: 'hint', score: hint.score, line: null });
     }

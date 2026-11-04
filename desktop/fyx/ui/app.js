@@ -718,7 +718,7 @@ function showBusy() {
 function widgetSheet() {
     const a = state.answer;
     const voice = voiceStrip();
-    const offer = state.breakOffer ? `<p class="reply">${esc(state.caption || 'Focus done.')}</p><span class="trow">${bbtn('breathe', 'Breathe for a minute', 'on-tile')}${bbtn('breatheskip', 'Skip', 'ghost')}</span>` : '';
+    const offer = state.breakOffer ? `<p class="reply">${esc(state.caption || 'Focus done.')}</p><span class="trow">${state.focusTodo ? bbtn('focusdone', 'Mark it done', 'on-tile', `data-id="${esc(state.focusTodo)}"`) : ''}${bbtn('breathe', 'Breathe for a minute', state.focusTodo ? 'ghost' : 'on-tile')}${bbtn('breatheskip', 'Skip', 'ghost')}</span>` : '';
     const spoken = !a?.reply && state.live ? `<p class="reply" data-live>${esc(state.liveShown || '…')}</p>` : !a && !offer && state.caption ? `<p class="reply">${esc(state.caption)}</p>` : '';
     const note = state.toast ? `<p class="said ${state.toast.warn ? 'warn' : ''}">${esc(state.toast.text)}</p>` : '';
     const body = `${voice}${a ? answerBlock() : ''}${offer}${spoken}${note}`;
@@ -1832,6 +1832,8 @@ setInterval(() => {
         const left = f.endsAt - Date.now();
         if (left <= 0) {
             const todo = state.data.todos.find((t) => t.id === f.id);
+            addFocusToday(Math.round(f.total / 60_000));
+            state.focusTodo = todo && !todo.done ? todo.id : null;
             state.focus = null;
             state.breakOffer = true;
             state.caption = 'Focus done. Nice work. Take a minute to breathe?';
@@ -1913,6 +1915,18 @@ content.addEventListener('click', async (e) => {
             setTimeout(() => state.answer === shown && ((state.answer = null), render()), 5000);
             return undefined;
         }
+        case 'tomorrow':
+            await window.fyx.moveToTomorrow();
+            state.data = await window.fyx.today();
+            return render();
+        case 'focusdone':
+            state.focusTodo = null;
+            state.breakOffer = false;
+            state.caption = null;
+            blip(880);
+            await window.fyx.toggleTodo(el.dataset.id);
+            state.data = await window.fyx.today();
+            return render();
         case 'mailgot':
             await window.fyx.mail('done', { uid: Number(el.dataset.v) });
             state.data = await window.fyx.today();
@@ -2103,6 +2117,10 @@ content.addEventListener('click', async (e) => {
             const row = content.querySelector(`[data-row="${CSS.escape(el.dataset.id)}"]`) || el.closest('.now');
             const wasOpen = d.counts.open;
             row?.classList.add('ticking');
+            if (el.closest('.otick')) {
+                el.closest('.otick').classList.add('ticked');
+                blip(880);
+            }
             await new Promise((r) => setTimeout(r, 340));
             if (state.focus?.id === el.dataset.id) {
                 state.focus = null;

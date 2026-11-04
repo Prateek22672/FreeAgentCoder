@@ -26,6 +26,7 @@ const { createUpdater } = require('./lib/update');
 const { paletteFromPixels } = require('./lib/wallColors');
 const { appKind, decide, dueSoon } = require('./lib/decide');
 const { askLine, doneLine, heardNothing, needsYes } = require('./lib/agent');
+const { todoWhen } = require('./lib/todoWhen');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
@@ -313,7 +314,7 @@ async function today() {
     const base = buildToday({ snapshot, todos, git, user, now });
     const agent = currentTask(readLive(FILES.live));
     const cards = mailCards();
-    const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: skippedHints() });
+    const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: skippedHints(), doneToday: base.counts.doneToday });
     return { ...base, decision, mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
 }
 
@@ -716,7 +717,9 @@ const HINT_REST = 3 * 60 * 60 * 1000;
 
 function skippedHints() {
     const now = Date.now();
-    return new Set([...hintsSkipped].filter(([, until]) => until > now).map(([id]) => id));
+    const today = new Date(now).toDateString();
+    const onceADay = Object.entries(settings().hintDone || {}).filter(([, day]) => day === today).map(([id]) => id);
+    return new Set([...[...hintsSkipped].filter(([, until]) => until > now).map(([id]) => id), ...onceADay]);
 }
 
 function watchFront() {
@@ -994,11 +997,14 @@ async function execute(plan, target = 'desktop', said = '') {
                     await shell.openExternal(`https://www.google.com/search?q=${encodeURIComponent(a.query)}`);
                     results.push({ ok: true, text: `Searched the web for "${a.query}"`, external: true });
                     break;
-                case 'add_todo':
-                    saveTodos([...todos(), { id: crypto.randomUUID(), text: a.text, done: false, at: Date.now() }]);
-                    results.push({ ok: true, text: `Added to-do: ${a.text}` });
+                case 'add_todo': {
+                    // "call Maya tomorrow 5pm" sets its own due time and reminder.
+                    const { text, dueAt: due } = todoWhen(a.text);
+                    saveTodos([...todos(), { id: crypto.randomUUID(), text, done: false, at: Date.now(), ...(due ? { dueAt: due } : {}) }]);
+                    results.push({ ok: true, text: due ? `Added to-do: ${text}, ${new Date(due).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : `Added to-do: ${text}` });
                     refresh = true;
                     break;
+                }
                 case 'remind': {
                     const at = dueAt(a, Date.now());
                     saveTodos([...todos(), { id: crypto.randomUUID(), text: a.text, done: false, at: Date.now(), dueAt: at }]);
@@ -3092,7 +3098,8 @@ function wireIpc() {
     ipcMain.handle('fyx:todos', () => todos());
     ipcMain.handle('fyx:addTodo', (_e, text) => {
         const list = todos();
-        const item = { id: crypto.randomUUID(), text: String(text).trim().slice(0, 300), done: false, at: Date.now() };
+        const { text: words, dueAt: due } = todoWhen(String(text).slice(0, 300));
+        const item = { id: crypto.randomUUID(), text: words, done: false, at: Date.now(), ...(due ? { dueAt: due } : {}) };
         if (item.text) {
             saveTodos([...list, item]);
         }
@@ -3184,7 +3191,21 @@ function wireIpc() {
             saveSettings({ cardUse: { ...use, [id]: (use[id] || 0) + 1 } });
         }
     });
+    // The rest of today's list moves on to tomorrow morning, each keeping its place.
+    ipcMain.handle('fyx:moveToTomorrow', () => {
+        const morning = new Date();
+        morning.setDate(morning.getDate() + 1);
+        morning.setHours(9, 0, 0, 0);
+        saveTodos(todos().map((t) => (t.done || (t.dueAt && t.dueAt > morning.getTime()) ? t : { ...t, dueAt: morning.getTime(), reminded: false })));
+        saveSettings({ hintDone: { ...(settings().hintDone || {}), evening: new Date().toDateString() } });
+        refreshSoon();
+        return true;
+    });
     ipcMain.handle('fyx:skipHint', (_e, id) => {
+        // The morning and evening notes are once a day; anything else rests a while.
+        if (id === 'morning' || id === 'evening') {
+            saveSettings({ hintDone: { ...(settings().hintDone || {}), [id]: new Date().toDateString() } });
+        }
         hintsSkipped.set(String(id), Date.now() + HINT_REST);
         refreshSoon();
         return true;
