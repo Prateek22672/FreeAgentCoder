@@ -98,13 +98,18 @@ function fyxFiles(built, notes) {
     return { tag, version: pkg.version, setupName, setup, patchName, packed, feed: sign(JSON.stringify(manifest)), manifest };
 }
 
-async function addToList(rel, entry, dry) {
-    const url = download(FEED_TAG, 'builds.json');
+async function addToList(known, entry, dry) {
+    let rel = known;
     let list = [];
     if (!dry) {
-        const res = await fetch(url, { redirect: 'follow' });
-        if (res.ok) {
-            list = await res.json();
+        // From the release itself: the public address is cached, and an older copy would lose the last line added.
+        rel = await (await github(`${API}/releases/tags/${FEED_TAG}`)).json();
+        const asset = (rel.assets || []).find((a) => a.name === 'builds.json');
+        if (asset) {
+            const res = await github(`${API}/releases/assets/${asset.id}`, { headers: { Accept: 'application/octet-stream' } });
+            if (res.ok) {
+                list = await res.json();
+            }
         }
     }
     const next = [entry, ...list.filter((b) => !(b.product === entry.product && b.version === entry.version))];

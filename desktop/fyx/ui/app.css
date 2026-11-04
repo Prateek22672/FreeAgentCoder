@@ -1042,3 +1042,69 @@ button.orow { cursor: pointer; }
 .bgrid.one .opoint { -webkit-line-clamp: 1; line-clamp: 1; }
 .bt.ohint { background: var(--panel); color: var(--ink); }
 .ohint .bbtn.solid { color: var(--a-ink); background: var(--a); }
+
+/* ---- The widget as stacks ---- */
+/* The pill sits under the stacks now: nothing overlaps, and the tiles need no room kept for it. */
+body.widget .bnav { margin-top: 0; }
+.ocard .bt.hero { padding-bottom: 11px; }
+.bline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bnow { flex: none; font-size: 11.5px; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bside { grid-row: span 2; display: grid; grid-template-rows: minmax(0, 1fr) 62px; gap: 7px; min-width: 0; min-height: 0; }
+.ostack.small { grid-row: auto; }
+.ostack.small.many { margin-top: 0; }
+.ostack.small.s-list.many { margin-top: 8px; }
+.ostack.s-time.many { margin-top: 7px; }
+.ostack.small .ocard[data-d="1"] { transform: translateY(-4px) scale(.955); }
+.ostack.small .ocard[data-d="2"] { transform: translateY(-7px) scale(.91); }
+.ostack.small .ocard:not([data-d="0"], [data-d="1"], [data-d="2"], [data-d="-1"]) { transform: translateY(-7px) scale(.9); }
+.ostack.small .odots { right: 1px; }
+.ostack.small .odot { width: 9px; height: 9px; }
+.ostack.small .odot::before { width: 3px; height: 3px; }
+.ocard[data-leave].os-leaving { z-index: 6; }
+
+/* To-dos, one at a time. */
+.otoday, .otodo { justify-content: flex-start; gap: 3px; padding: 10px 14px 10px 12px; }
+.otoday b { font-size: 15px; font-weight: 600; }
+.otoday small { font-size: 11.5px; opacity: .72; }
+.otoday .bsegs { margin-top: 4px; }
+.otoday .spacer, .otodo .spacer { flex: 1; min-height: 2px; }
+.otoday .hrow, .otodo .hrow { gap: 4px; flex-wrap: wrap; }
+.otoday .bbtn, .otodo .bbtn { padding: 4px 10px; color: inherit; background: color-mix(in srgb, currentColor 11%, transparent); }
+.otoday .bbtn.solid { color: var(--d); background: var(--d-ink); }
+.otick { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin-top: 3px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.otick i { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 1.8px solid currentColor; opacity: .75; transition: transform .4s var(--snap), background-color .18s ease, opacity .18s ease; }
+.otick i svg { width: 12px; height: 12px; opacity: 0; color: var(--d); transition: opacity .15s ease; }
+.otick:hover i { background: var(--d-ink); opacity: 1; transform: scale(1.1); }
+.otick:hover i svg { opacity: 1; }
+.otick:active i { transform: scale(.88); }
+.otick span { font-size: 13.5px; font-weight: 550; line-height: 1.28; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.odue { margin-left: 28px; font-size: 11px; opacity: .72; }
+
+/* The time: small, and all of it is the button. */
+.bt.ostart { flex-direction: row; align-items: center; gap: 10px; width: 100%; height: 100%; padding: 8px 16px 8px 10px; border: 0; cursor: pointer; text-align: left; color: var(--f-ink); background: var(--f); transition: transform .38s var(--snap), filter .18s ease; }
+.bt.ostart:hover { filter: brightness(1.05); }
+.oplay { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--f); background: var(--f-ink); transition: transform .4s var(--spring); }
+.oplay svg { width: 15px; height: 15px; }
+.bt.ostart:hover .oplay { transform: scale(1.09); }
+.ostartword { display: grid; min-width: 0; }
+.ostartword b { font-size: 15px; font-weight: 650; line-height: 1.15; }
+.ostartword small { font-size: 11px; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.s-time .bfocus { height: 100%; gap: 8px; padding: 6px 14px 6px 8px; }
+.s-time .fdial { width: 44px; height: 44px; }
+.s-time .ftext { font-size: 10.5px; }
+.s-time .fside { display: flex; align-items: center; gap: 6px; }
+.s-time .fside .blabel { display: none; }
+
+/* Counting down on a mail. */
+.ocount { margin-top: 2px; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+/* The opacity slider. */
+.oslider { display: flex; align-items: center; gap: 8px; }
+.oslider input { width: 120px; accent-color: var(--a); cursor: pointer; }
+.oslider output { min-width: 34px; font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* The menu fits on the widget: four designs in a row, colours on one line. */
+.wmenu .lookgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+.wmenu .lookbtn span { font-size: 10.5px; }
+.wmenu .accents { flex-wrap: nowrap; gap: 3px; }
+.wmenu .adot { flex: 0 1 auto; }

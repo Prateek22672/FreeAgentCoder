@@ -121,7 +121,8 @@ const FyxOS = (() => {
      */
     function change(root, html) {
         draw(root, html);
-        if (document.body.classList.contains('snap')) {
+        // A window not showing yet arrives as a whole.
+        if (document.hidden || document.body.classList.contains('snap')) {
             return;
         }
         root.classList.remove('os-in');

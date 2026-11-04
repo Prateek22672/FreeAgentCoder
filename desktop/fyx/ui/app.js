@@ -563,20 +563,6 @@ const agentBtn = (a, label, kind = '') => bbtn('agent', label, kind, `data-a="${
 const hreply = (text) => (text ? `<div class="hreply" title="${esc(text)}">${esc(text)}</div>` : '');
 const openCorner = () => `<button class="barrow" data-act="vscode" title="Open in VS Code" aria-label="Open in VS Code">${ICONS.arrow}</button>`;
 
-/**
- * The tiles beside the main one, chosen for now: a running timer stays, then mail that matters, then whichever of the
- * person's tiles they really use. What is not useful right now makes way.
- */
-function sideTiles(d) {
-    const use = d.tileUse || {};
-    // A widget lives in one place: what is in the stack is not also beside it. Mail is in the stack, so these stay put.
-    const inStack = new Set(stackCards(d));
-    const free = (name) => !inStack.has(name);
-    const usual = [['focus', use.focus || 0], ['today', (use.today || 0) + 0.5]].filter(([name]) => free(name)).sort((a, b) => b[1] - a[1]).map(([name]) => (name === 'focus' ? focusTile(d) : todayTile(d)));
-    const tiles = [...(state.focus && free('focus') ? [focusTile(d)] : []), ...(state.focus ? (free('today') ? [todayTile(d)] : []) : usual), ...(free('clock') ? [clockWidget(d)] : [])];
-    return tiles.slice(0, 2).join('');
-}
-
 /** The main tile: the OK the agent waits on, the task it is on, what it just did; else what is next. */
 function heroTile(d) {
     const s = agentNow(d).status;
@@ -639,6 +625,8 @@ function recentTile(r) {
 }
 
 /** The top: connected to what, a hello, and in a line where things stand and what could come next. */
+const nowLine = (now = new Date()) => `${now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+
 function helloBlock(d) {
     const n = agentNow(d);
     const s = n.status;
@@ -656,7 +644,7 @@ function helloBlock(d) {
                                 : fresh ? `${esc(RECENT_WORD[last.state] || 'Done')}. <b>What’s next?</b>`
                                     : d.linked === false ? 'Let’s get you <b>connected</b>'
                                         : 'Nothing running. <b>What’s next?</b>';
-    return `<div class="bhello" data-drag data-slot="hello" title="${esc(d.date)}"><small class="bconn ${n.connected ? 'on' : ''}"><i></i>${n.connected ? `Connected${n.project ? ` · ${esc(n.project)}` : ' to VS Code'}` : 'VS Code is not open'}</small>
+    return `<div class="bhello" data-drag data-slot="hello" title="${esc(d.date)}"><div class="bline"><small class="bconn ${n.connected ? 'on' : ''}"><i></i>${n.connected ? `Connected${n.project ? ` · ${esc(n.project)}` : ' to VS Code'}` : 'VS Code is not open'}</small><small class="bnow" id="wnow">${esc(nowLine())}</small></div>
         <h2>${esc(greetingWord())}${d.name ? `, ${esc(d.name)}` : ''}.<br>${line}</h2></div>`;
 }
 
@@ -780,7 +768,6 @@ function widgetView(d) {
     const agentTarget = toAgent();
     const locked = !!state.layout?.locked;
     const placeholder = agentTarget ? 'What should FreeAgentCoder do?' : 'Ask Fyx, or give a task…';
-    const next = size === 'l' ? d.todos.filter((t) => !t.done && (!d.focus || t.id !== d.focus.id)).slice(0, 3) : [];
     const head = `<div class="bhead" data-drag title="${locked ? 'Its position is locked' : 'Drag to move it'}">${face('mark')}<span class="spacer"></span>
           <div class="bctl">${locked ? `<span class="blocked" title="Its position is locked" aria-label="Position locked">${ICONS.lock}</span>` : ''}
           <button class="round" data-act="wsettings" title="Settings" aria-label="Settings">${ICONS.gear}</button>
@@ -794,11 +781,9 @@ function widgetView(d) {
     if (state.editing) {
         return `${head}${editView(d)}`;
     }
-    const sides = sideTiles(d);
-    const tiles = size === 's' ? `<div class="bgrid one">${stackHtml(d)}</div>` : `<div class="bgrid ${sides ? '' : 'one'}">${stackHtml(d)}${sides}</div>${navPill(d)}`;
-    const later = next.length ? `<div class="bnext"><span class="blabel">Up next</span><div class="list wlist">${next.map(taskRow).join('')}</div></div>` : '';
+    const tiles = size === 's' ? `<div class="bgrid one">${stackHtml(d)}</div>` : `<div class="bgrid">${stackHtml(d)}${sideStacks(d)}</div>${navPill(d)}`;
     const breath = state.breathe ? `<div class="bbreath rise">${breatheStage()}</div>` : '';
-    return `${head}${helloBlock(d)}${box}${tiles}${later}${breath}`;
+    return `${head}${helloBlock(d)}${box}${tiles}${breath}`;
 }
 
 function todayView(d) {
@@ -1056,7 +1041,7 @@ function lookBlock(s) {
         <div class="toggle"><span>Corners<small class="state">Rounded, or the small curve Windows windows have</small></span>${cornersPicker(state.data?.corners)}</div>
         <div class="field"><span>Your colour<small class="state">For the main tile. Fyx keeps the words readable on it</small></span>${accentPicker(s.accent)}</div>
         <div class="toggle"><span>Fyx's face</span><span class="target">${[['sphere', 'Sphere'], ['logo', 'Logo'], ['none', 'None']].map(([v, label]) => `<button class="${(s.face || 'sphere') === v ? 'on' : ''}" data-act="face" data-v="${v}">${label}</button>`).join('')}</span></div>
-        ${s.widget ? `<div class="toggle"><span>Widget see-through when idle</span>${seg('wop', String(s.widgetOpacity ?? 100), [['100', 'Off'], ['85', 'A little'], ['70', 'More']])}</div>` : ''}
+        ${s.widget ? `<div class="toggle"><span>Widget opacity when idle<small class="state">100% is solid. It is always solid under the pointer</small></span><span class="oslider"><input type="range" id="t-wop" min="30" max="100" step="5" value="${esc(String(s.widgetOpacity ?? 100))}" aria-label="Widget opacity when idle"><output id="o-wop">${esc(String(s.widgetOpacity ?? 100))}%</output></span></div>` : ''}
         ${s.float
             ? `<div class="toggle"><span>Button size</span>${floatSeg('floatSize', s.floatSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
                <div class="toggle stacked"><span>Button icon<small class="state">The sphere, or the logo in a colour</small></span>${floatSeg('floatColor', s.floatColor, [['fyx', 'Sphere'], ['accent', 'Logo, your colour'], ['black', 'Logo, black'], ['white', 'Logo, white']])}</div>
@@ -1434,12 +1419,14 @@ async function render() {
         // Without preventScroll, focusing the box scrolls the card before the window has grown to fit it.
         ask.focus({ preventScroll: true });
     }
-    requestAnimationFrame(() => {
+    const afterDraw = document.hidden ? (fn) => setTimeout(fn, 0) : requestAnimationFrame;
+    afterDraw(() => {
         // The card's whole height (its content may be scrolling inside a window still too short), plus the
         // room for its shadow and border; the window grows to it, up to the screen's height.
         if (!IS_WIDGET) {
             // +2: at 150% scaling a rounded pixel otherwise shows a scrollbar on a card that fits.
             window.fyx.resize(content.scrollHeight + 12);
+            window.fyx.drawn();
         }
         content.querySelectorAll('circle.value[data-to]').forEach((c) => c.setAttribute('stroke-dashoffset', c.dataset.to));
         window.scrollTo(0, 0);
@@ -1875,9 +1862,7 @@ content.addEventListener('click', async (e) => {
             state.data = await window.fyx.today();
             return render();
         case 'stackto':
-            state.stackTop = el.dataset.v;
-            state.stackTouched = Date.now();
-            return render();
+            return stackGoTo(el.dataset.s || 'main', el.dataset.v);
         case 'wedit':
             return window.fyx.editWidgets();
         case 'wdone':
@@ -2222,7 +2207,7 @@ content.addEventListener('click', async (e) => {
             return setTimeout(() => window.fyx.hide(), 2200);
         }
         case 'focus': {
-            const length = IS_WIDGET ? focusMinutes() * 60_000 : FOCUS_MS;
+            const length = Number(el.dataset.min) * 60_000 || (IS_WIDGET ? focusMinutes() * 60_000 : FOCUS_MS);
             state.focus = { id: el.dataset.id, endsAt: Date.now() + length, total: length, paused: false };
             return render();
         }
@@ -2361,6 +2346,11 @@ document.addEventListener('keydown', (e) => {
 // Typing glows: the box's edge runs faster while keys are pressed.
 let typingTimer;
 content.addEventListener('input', (e) => {
+    if (e.target.id === 't-wop') {
+        document.getElementById('o-wop').textContent = `${e.target.value}%`;
+        void window.fyx.saveLook({ widgetOpacity: Number(e.target.value) });
+        return;
+    }
     if (e.target.id !== 'ask') {
         return;
     }
@@ -2499,6 +2489,12 @@ window.fyx.onLeave(() => {
     card.classList.remove('arrive');
     card.classList.add('leaving');
 });
+window.fyx.onArrive(() => {
+    const card = document.getElementById('card');
+    card.classList.remove('leaving', 'arrive');
+    void card.offsetWidth;
+    card.classList.add('arrive');
+});
 window.fyx.onUpdate((update) => {
     state.update = update;
     if (state.mode === 'settings') {
@@ -2531,12 +2527,7 @@ window.fyx.onWidgetLayout((layout) => {
 });
 
 window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail }) => {
-    const card = document.getElementById('card');
-    if (!IS_WIDGET && (card.classList.contains('leaving') || !card.classList.contains('arrive'))) {
-        card.classList.remove('leaving', 'arrive');
-        void card.offsetWidth;
-        card.classList.add('arrive');
-    }
+    document.getElementById('card').classList.remove('leaving');
     state.agent = agent || null;
     state.toAgent = !!newTask;
     // A greeting is shown as it is said, not before.

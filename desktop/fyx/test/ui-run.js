@@ -2131,7 +2131,7 @@ module.exports = async function uiTest(m) {
             await m.win.webContents.executeJavaScript("window.fyx.mail('connect', { user: 'maya@example.com', password: 'abcdefghijklmnop' })");
             await m.checkMail();
             const seen = {};
-            for (const size of ['m', 's']) {
+            for (const size of ['m', 'l', 's']) {
                 const wc = await resetWidget({ name: 'cards', size, live: null, todos: TODOS });
                 await js(wc, "(async () => { state.stackTouched = 0; state.stackDecided = ''; state.deckHeld = null; state.data = await window.fyx.today(); await render(); })()");
                 await wait(900);
@@ -2140,6 +2140,14 @@ module.exports = async function uiTest(m) {
                     fs.writeFileSync(path.join(process.env.FYX_SHOT, `cards-${size}.png`), (await wc.capturePage()).toPNG());
                 }
             }
+            await m.toggleWidgetMenu();
+            await wait(700);
+            if (process.env.FYX_SHOT) {
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'cards-menu.png'), (await m.win.webContents.capturePage()).toPNG());
+                seen.menu = { win: m.win.getBounds(), widget: m.widget.getBounds() };
+            }
+            m.hide();
+            await wait(300);
             await m.show('settings');
             await wait(400);
             await js(m.win.webContents, "state.settingsTab = 'look'; render()");

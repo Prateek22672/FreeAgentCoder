@@ -693,7 +693,11 @@ function mailCards(s = settings()) {
     }));
 }
 
-const chosenWidgets = (s = settings()) => (Array.isArray(s.widgets) && s.widgets.length ? s.widgets : ['now', 'mail', 'next', 'projects']);
+/** What is in the big stack. Focus and the day have their own stacks beside it now. */
+function chosenWidgets(s = settings()) {
+    const chosen = (Array.isArray(s.widgets) ? s.widgets : []).filter((id) => id !== 'focus' && id !== 'today' && id !== 'breathe');
+    return chosen.length ? chosen : ['now', 'mail', 'projects'];
+}
 
 // What the person is doing: only the kind of app in front, worked out here and kept nowhere.
 let frontKind = 'other';
@@ -1428,6 +1432,19 @@ function createWindow() {
     win.on('hide', () => widgetBack());
 }
 
+let cardWaiting;
+
+/** The card is shown only once it is drawn and the window fits it, so nothing old or half-sized is ever seen. */
+function cardDrawn() {
+    return new Promise((resolve) => {
+        const timer = setTimeout(resolve, 200);
+        cardWaiting = () => {
+            clearTimeout(timer);
+            resolve();
+        };
+    });
+}
+
 async function show(mode, auto = false, listen = false, extra = {}) {
     const now = Date.now();
     const s = settings();
@@ -1443,10 +1460,16 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     const data = await today();
     void learnName(data.name);
     const greet = auto && mode === 'today' ? greeting(data, now) : undefined;
+    const drawn = cardDrawn();
     win.webContents.send('fyx:open', { mode, auto, listen, ...extra, greet, data, shortcut: barKeys() });
     if (!win.isVisible()) {
+        await drawn;
+        if (winMode !== mode) {
+            return;
+        }
         win.showInactive();
         desk.keepPressable(win);
+        win.webContents.send('fyx:arrive');
     }
     if (mode === 'bar' || !auto) {
         win.focus();
@@ -1466,7 +1489,8 @@ function placeWidgetMenu(height) {
     const w = widget.getBounds();
     const area = screen.getDisplayMatching(w).workArea;
     const h = Math.min(Math.max(height, 120), area.height - 12);
-    const x = Math.min(Math.max(w.x + w.width - WIDGET_MENU_WIDTH - 6, area.x + 6), area.x + area.width - WIDGET_MENU_WIDTH - 6);
+    // On top of the widget, in its middle, wherever the widget is.
+    const x = Math.min(Math.max(Math.round(w.x + (w.width - WIDGET_MENU_WIDTH) / 2), area.x + 6), area.x + area.width - WIDGET_MENU_WIDTH - 6);
     // Below the widget's top row, so the three dots stay there to press again.
     const y = Math.min(Math.max(w.y + 54, area.y + 6), area.y + area.height - h - 6);
     win.setBounds({ x, y, width: WIDGET_MENU_WIDTH, height: h });
@@ -1503,12 +1527,15 @@ async function toggleWidgetMenu() {
     winMode = 'wmenu';
     desk.letKeyboard(win, false);
     placeWidgetMenu(470);
+    const drawn = cardDrawn();
     win.webContents.send('fyx:open', { mode: 'wmenu', auto: false, data: await today(), layout: widgetLayout(), shortcut: barKeys() });
+    await drawn;
     if (winMode !== 'wmenu') {
         return false;
     }
     win.showInactive();
     desk.keepPressable(win);
+    win.webContents.send('fyx:arrive');
     clearInterval(widgetMenuOutside);
     // The press that opened it is not a press outside it.
     desk.mouseDown();
@@ -1871,6 +1898,9 @@ function moveToFreeSpot(near = true) {
     const display = widgetDisplay(s);
     const size = widgetSizeNow(s, display.workArea);
     const from = widget.getBounds();
+    if (near && place_.iconsUnder({ x: from.x, y: from.y, ...size }, layout.icons, layout.cell) === 0) {
+        return true;
+    }
     const spot = place_.bestSpot(display.workArea, size, layout.icons, layout.cell, near ? from : undefined);
     saveSettings({ widgetPos: { x: spot.x, y: spot.y, display: display.id } });
     glideWidget(from, { x: spot.x, y: spot.y, ...size });
@@ -2139,17 +2169,25 @@ function followDesk() {
     const me = desk.handleOf(widget);
     const own = [win, captureWin, floater].map((w) => (w && !w.isDestroyed() ? desk.handleOf(w) : 0));
     if (front.hwnd === me || own.includes(front.hwnd)) {
+        // Coming back from Fyx to the same app has to count too: being pressed can have raised it.
+        lastFront = 0;
         return;
     }
     if (front.desktop) {
-        if (!deskLifted && !desk.appsShowing([me, ...own])) {
+        const apps = desk.appsShowing([me, ...own]);
+        if (!deskLifted && !apps) {
             desk.lift(widget);
             deskLifted = true;
+        } else if (deskLifted && apps) {
+            // An app opened without taking the focus.
+            desk.toBack(widget);
+            deskLifted = false;
         }
         lastFront = 0;
         return;
     }
-    if (deskLifted || front.hwnd !== lastFront) {
+    // Whatever raised it, it never stays above the app in use.
+    if (deskLifted || front.hwnd !== lastFront || desk.isAbove(widget, front.hwnd)) {
         desk.toBack(widget);
         deskLifted = false;
         lastFront = front.hwnd;
@@ -2202,7 +2240,7 @@ function widgetAction(action, value) {
         buildTrayMenuSoon();
         refreshSoon();
     } else if (action === 'freespot') {
-        moveToFreeSpot(false);
+        moveToFreeSpot(true);
         return true;
     } else if (action === 'look') {
         saveSettings({ widgetLook: WIDGET_LOOKS.has(value) ? value : 'classic' });
@@ -2907,6 +2945,12 @@ function wireIpc() {
     ipcMain.on('fyx:hide', (e) => !(widget && e.sender === widget.webContents) && hide());
     // The widget's size is the person's: only the card sizes itself to what it shows.
     ipcMain.on('fyx:resize', (e, height) => win && e.sender === win.webContents && place(Math.ceil(height)));
+    ipcMain.on('fyx:drawn', (e) => {
+        if (win && e.sender === win.webContents) {
+            cardWaiting?.();
+            cardWaiting = undefined;
+        }
+    });
     ipcMain.on('fyx:openCard', (_e, mode) => void show(['settings', 'setup', 'mail'].includes(mode) ? mode : 'today'));
     ipcMain.on('fyx:openMail', (_e, uid) => void show('mail', false, false, { mail: Number(uid) ? { view: 'opening', uid: Number(uid) } : { view: 'list' } }));
     ipcMain.handle('fyx:mail', (_e, what, value) => mailAct(String(what), value && typeof value === 'object' ? value : {}));
@@ -3087,8 +3131,8 @@ function wireIpc() {
         if (typeof patch.noticeApp === 'boolean') {
             next.noticeApp = patch.noticeApp;
         }
-        if ([70, 85, 100].includes(Number(patch.widgetOpacity))) {
-            next.widgetOpacity = Number(patch.widgetOpacity);
+        if (Number(patch.widgetOpacity) >= 30 && Number(patch.widgetOpacity) <= 100) {
+            next.widgetOpacity = Math.round(Number(patch.widgetOpacity));
         }
         if (typeof patch.myName === 'string') {
             const name = patch.myName.replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 40);

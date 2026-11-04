@@ -17,12 +17,21 @@ function iconsUnder(box, icons, cell) {
 }
 
 /** The places a box could go on the icon grid, right-hand side first, top first: where icons are least likely to be. */
-function gridSpots(area, size, cell) {
+function gridSpots(area, size, cell, icons = []) {
     const right = area.x + area.width - size.width - EDGE;
     const bottom = area.y + area.height - size.height - EDGE;
     const xs = [];
     for (let x = right; x >= area.x + EDGE; x -= cell.width) {
         xs.push(x);
+    }
+    if (xs[xs.length - 1] !== area.x + EDGE) {
+        xs.push(area.x + EDGE);
+    }
+    // Right beside a column of icons, as an icon would sit, rather than wherever the grid happens to land.
+    for (const x of new Set(icons.flatMap((p) => [p.x + cell.width + EDGE / 2, p.x - size.width - EDGE / 2]))) {
+        if (x >= area.x + EDGE && x <= right && !xs.includes(x)) {
+            xs.push(x);
+        }
     }
     const ys = [];
     for (let y = area.y + EDGE; y <= bottom; y += cell.height) {
@@ -45,7 +54,7 @@ function gridSpots(area, size, cell) {
 function bestSpot(area, size, icons, cell, near) {
     const distance = (s) => (near ? Math.hypot(s.x - near.x, s.y - near.y) : 0);
     let best;
-    for (const spot of gridSpots(area, size, cell)) {
+    for (const spot of gridSpots(area, size, cell, icons)) {
         const under = iconsUnder({ ...spot, ...size }, icons, cell);
         const d = distance(spot);
         if (!best || under < best.under || (under === best.under && d < best.d)) {

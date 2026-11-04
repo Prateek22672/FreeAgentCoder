@@ -1,41 +1,39 @@
 'use strict';
 
 /**
- * The stack: one place on the widget holding as many widgets as the person wants, with the next ones showing just behind
- * the one on top. Scroll or swipe to go through them. What needs the person comes to the top by itself, unless they were
- * just going through it. Hold it, or use the widget's menu, to choose which ones and in what order.
+ * Every place on the widget is a stack: one thing on top, the next ones showing just behind, and scroll or swipe goes
+ * through them. The big one is what Fyx decided matters now. Beside it are the to-dos and the time: to-dos one by one,
+ * focus in three lengths. Hold the big one, or use the widget's menu, to choose what is in it.
  */
 const WIDGETS = [
     { id: 'now', name: 'Right now', note: 'What the agent is doing, or what is next', html: (d) => heroTile(d) },
-    { id: 'mail', name: 'Important mail', note: 'Only what matters from your Gmail', html: (d) => mailWidget(d) },
-    { id: 'next', name: 'Up next', note: 'Your to-dos, ticked off right here', html: (d) => nextWidget(d) },
+    { id: 'mail', name: 'Important mail', note: 'A card for each mail that matters', html: (d) => mailWidget(d) },
     { id: 'projects', name: 'Projects', note: 'Open any of them in VS Code', html: (d) => projectsWidget(d) },
-    { id: 'focus', name: 'Focus', note: 'A timer for one thing at a time', html: (d) => focusTile(d) },
-    { id: 'today', name: 'Today', note: 'How much of the day is done', html: (d) => todayTile(d) },
-    { id: 'clock', name: 'Clock', note: 'The time, the date, what is left', html: (d) => clockWidget(d) },
-    { id: 'breathe', name: 'Breathe', note: 'A calm minute when you need one', html: () => breatheWidget() },
+    { id: 'next', name: 'Up next', note: 'All your to-dos at a glance', html: (d) => nextWidget(d) },
+    { id: 'clock', name: 'Clock', note: 'The time, large', html: (d) => clockWidget(d) },
+    // On the small widget there is no room beside the big stack, so these go in it.
+    { id: 'today', name: 'Today', hidden: true, html: (d) => todayCard(d) },
+    { id: 'focus', name: 'Focus', hidden: true, html: (d) => focusTile(d) },
 ];
-const DEFAULT_WIDGETS = ['now', 'mail', 'next', 'projects'];
+const DEFAULT_WIDGETS = ['now', 'mail', 'projects'];
 const widgetNamed = (id) => WIDGETS.find((w) => w.id === id);
-const STACK_HANDS_OFF = 45_000;
+const HANDS_OFF = 45_000;
 const HOLD_TO_EDIT = 550;
+const FOCUS_LENGTHS = [[25, 'Focus'], [45, 'Deep work'], [15, 'Quick sprint']];
 
 function stackCards(d) {
-    const chosen = (Array.isArray(d.widgets) ? d.widgets : DEFAULT_WIDGETS).filter(widgetNamed);
+    const chosen = (Array.isArray(d.widgets) ? d.widgets : DEFAULT_WIDGETS).filter((id) => widgetNamed(id) && !widgetNamed(id).hidden);
     return chosen.length ? chosen : ['now'];
 }
+
+// ---- What is on the cards ----
 
 function mailWidget(d) {
     const count = d.mailCount;
     if (!count?.connected) {
         return `<div class="bt owidget omail"><span class="blabel">Mail</span><b class="otitle">See only what matters in your Gmail</b><span class="spacer"></span><div class="hrow">${bbtn('openmail', 'Connect Gmail', 'solid')}</div></div>`;
     }
-    const rows = (d.mailTop || []).slice(0, 3).map((m) => {
-        const when = m.when && m.when !== 'over' ? ` · ${m.when}` : '';
-        return `<button class="omailrow ${m.urgent ? 'urgent' : ''}" data-key="omail-${m.uid}" data-act="mailtop" data-v="${m.uid}" title="${esc(m.subject)}"><span class="blabel">${esc(m.label)}${esc(when)}</span><b>${esc(m.subject)}</b></button>`;
-    }).join('');
-    const line = `${count.important} important · ${count.regular} regular`;
-    return `<div class="bt owidget omail"><span class="blabel">${esc(line)}</span>${rows ? `<div class="orows">${rows}</div>` : '<b class="otitle">Nothing needs you right now</b>'}<span class="spacer"></span><div class="hrow">${bbtn('openmail', 'All mail', rows ? '' : 'solid')}</div></div>`;
+    return `<div class="bt owidget omail"><span class="blabel">${esc(`${count.important} important · ${count.regular} regular`)}</span><b class="otitle">Nothing needs you right now</b><span class="spacer"></span><div class="hrow">${bbtn('openmail', 'All mail', 'solid')}</div></div>`;
 }
 
 function nextWidget(d) {
@@ -43,7 +41,7 @@ function nextWidget(d) {
     if (!open.length) {
         return `<div class="bt owidget onext"><span class="blabel">Up next</span><b class="otitle">Nothing on your list</b><span class="spacer"></span><div class="hrow">${bbtn('addtodo', 'Add a to-do', 'solid')}</div></div>`;
     }
-    const rows = open.slice(0, 4).map((t) => `<button class="onextrow" data-key="onext-${esc(t.id)}" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><i></i><span>${esc(t.text)}</span></button>`).join('');
+    const rows = open.slice(0, 5).map((t) => `<button class="onextrow" data-key="onext-${esc(t.id)}" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><i></i><span>${esc(t.text)}</span></button>`).join('');
     return `<div class="bt owidget onext"><span class="blabel">Up next · ${open.length}</span><div class="orows">${rows}</div></div>`;
 }
 
@@ -61,15 +59,21 @@ function clockWidget(d) {
     return `<div class="bt owidget oclock"><span class="blabel">${esc(now.toLocaleDateString([], { weekday: 'long' }))}</span><b class="otime" id="otime">${esc(now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</b><small>${esc(now.toLocaleDateString([], { day: 'numeric', month: 'long' }))}${left ? ` · ${left} left to do` : ''}</small></div>`;
 }
 
-function breatheWidget() {
-    return `<div class="bt owidget obreathe"><span class="blabel">Breathe</span><b class="otitle">One calm minute</b><span class="spacer"></span><div class="hrow">${bbtn('breathe', 'Start', 'solid')}</div></div>`;
+/** How long until something: "in 2 h 14 min", kept up to date on the card. */
+function untilText(ms) {
+    const minutes = Math.max(0, Math.round(ms / 60_000));
+    if (minutes < 60) {
+        return `in ${minutes} min`;
+    }
+    return `in ${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
 }
 
 /** One important mail: what it is, when, what it wants, and the way to it. */
 function mailCard(m, place, total) {
     const when = m.when && m.when !== 'over' ? ` · ${m.when}` : '';
+    const soon = m.timed && m.at > Date.now() && m.at - Date.now() < 24 * 60 * 60 * 1000;
     return `<div class="bt hero mailhero ${m.urgent ? 'hot' : ''}"><div class="htop"><span class="blabel">${esc(m.label)}${esc(when)}</span>${m.isNew ? '<span class="onew">New</span>' : ''}</div>
-        <div class="htitle" title="${esc(m.subject)}">${esc(m.subject)}</div><div class="hmeta"><span>From ${esc(m.from)}${total > 1 ? ` · ${place} of ${total}` : ''}</span></div>${m.point ? `<p class="opoint">${esc(m.point)}</p>` : ''}<span class="spacer"></span>
+        <div class="htitle" title="${esc(m.subject)}">${esc(m.subject)}</div><div class="hmeta"><span>From ${esc(m.from)}${total > 1 ? ` · ${place} of ${total}` : ''}</span></div>${soon ? `<div class="ocount" data-until="${m.at}">${esc(untilText(m.at - Date.now()))}</div>` : ''}${m.point ? `<p class="opoint">${esc(m.point)}</p>` : ''}<span class="spacer"></span>
         <div class="hrow">${bbtn('mailtop', m.hasLogin ? 'Login details' : 'Open it', 'solid', `data-v="${m.uid}"`)}${bbtn('mailgot', 'Got it', '', `data-v="${m.uid}" title="Take it off the stack. It stays in your mail"`)}</div></div>`;
 }
 
@@ -79,11 +83,47 @@ function hintCard(h) {
     return `<div class="bt owidget ohint"><span class="blabel">A thought</span><b class="otitle">${esc(h.text)}</b><span class="spacer"></span><div class="hrow">${bbtn(h.act, h.label, 'solid', data)}${bbtn('hintskip', 'Not now', '', `data-v="${esc(h.id)}"`)}</div></div>`;
 }
 
-/** The cards, in the order Fyx decided. While the person is going through them, the order holds still under their hand. */
-function deckIds(d) {
+/** The day at a glance: how far along it is. */
+function todayCard(d) {
+    const done = d.counts.doneToday;
+    const total = d.counts.open + done;
+    if (!total) {
+        return `<div class="bt btoday otoday"><span class="blabel">Today</span><b>Nothing yet</b><small>What is on your mind?</small><span class="spacer"></span><div class="hrow">${bbtn('addtodo', 'Add a to-do', 'solid')}</div></div>`;
+    }
+    const shown = Math.min(total, 8);
+    const filled = Math.round((done / total) * shown);
+    const line = d.counts.open ? `${done} of ${total} done` : `All ${total} done`;
+    return `<div class="bt btoday otoday"><span class="blabel">Today</span><b>${esc(line)}</b>${d.counts.open ? '' : '<small>Nice work.</small>'}
+        <span class="bsegs" aria-hidden="true">${Array.from({ length: shown }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')}</span><span class="spacer"></span><div class="hrow">${bbtn('addtodo', 'Add', '')}${bbtn('expand', 'See all', '')}</div></div>`;
+}
+
+/** One to-do: press the circle and it is done, and the next one comes up. */
+function todoCard(t, place, total) {
+    const due = t.dueAt ? `<small class="odue">${esc(dueLabel(t.dueAt))}</small>` : '';
+    return `<div class="bt btoday otodo"><span class="blabel">To-do ${place} of ${total}</span>
+        <button class="otick" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><i>${ICONS.check}</i><span>${esc(t.text)}</span></button>${due}<span class="spacer"></span>
+        <div class="hrow">${bbtn('doit', 'Do it', '', `data-id="${esc(t.id)}" title="Hand it to FreeAgentCoder"`)}</div></div>`;
+}
+
+/** A length of focus: small, and the whole of it is the button. */
+function focusStart(minutes, name, d) {
+    return `<button class="bt ostart" data-act="focus" data-id="${esc(d.focus?.id || 'free')}" data-min="${minutes}" title="Start ${minutes} minutes of ${esc(name.toLowerCase())}"><span class="oplay">${ICONS.play}</span><span class="ostartword"><b>${minutes} min</b><small>${esc(name)}</small></span></button>`;
+}
+
+function breatheStart() {
+    return `<button class="bt ostart" data-act="breathe" title="A calm minute"><span class="oplay">${ICONS.play}</span><span class="ostartword"><b>1 min</b><small>Breathe</small></span></button>`;
+}
+
+// ---- The stacks ----
+
+/** The big stack, in the order Fyx decided. While the person is going through it, the order holds still under their hand. */
+function mainIds(d) {
     const hint = d.decision?.hint;
     const fresh = (d.decision?.order?.length ? d.decision.order : stackCards(d)).filter((id) => id !== 'hint' || (hint && !(state.focus && hint.act === 'focus')));
-    if (state.deckHeld && Date.now() - (state.stackTouched || 0) < STACK_HANDS_OFF) {
+    if (state.layout?.size === 's') {
+        fresh.push('today', 'focus');
+    }
+    if (state.deckHeld && Date.now() - deckState('main').touched < HANDS_OFF) {
         const kept = state.deckHeld.filter((id) => fresh.includes(id));
         return [...kept, ...fresh.filter((id) => !kept.includes(id))];
     }
@@ -91,14 +131,16 @@ function deckIds(d) {
     return fresh;
 }
 
-function deckName(id, d) {
-    if (id.startsWith('mail:')) {
-        return d.mailCards?.find((m) => `mail:${m.uid}` === id)?.subject || 'Mail';
-    }
-    return id === 'hint' ? 'A thought' : widgetNamed(id)?.name || id;
+const listIds = (d) => ['today', ...d.todos.filter((t) => !t.done).slice(0, 8).map((t) => `todo:${t.id}`)];
+const timeIds = () => (state.focus ? ['running'] : [...FOCUS_LENGTHS.map(([minutes]) => `focus:${minutes}`), 'breathe']);
+const DECKS = { main: mainIds, list: listIds, time: timeIds };
+
+function deckState(name) {
+    state.decks ??= {};
+    return (state.decks[name] ??= { top: '', at: 0, touched: 0 });
 }
 
-function deckCard(id, d) {
+function mainCard(id, d) {
     if (id.startsWith('mail:')) {
         const mails = d.mailCards || [];
         const at = mails.findIndex((m) => `mail:${m.uid}` === id);
@@ -107,55 +149,80 @@ function deckCard(id, d) {
     return id === 'hint' ? hintCard(d.decision.hint) : widgetNamed(id)?.html(d) || '';
 }
 
-/** The stack as it stands. Everything about where a card sits is in what is drawn, and the CSS moves it there. */
-function stackHtml(d) {
-    const ids = deckIds(d);
-    const top = Math.max(0, ids.indexOf(state.stackTop));
+function listCard(id, d) {
+    if (id === 'today') {
+        return todayCard(d);
+    }
+    const open = d.todos.filter((t) => !t.done);
+    const at = open.findIndex((t) => `todo:${t.id}` === id);
+    return at < 0 ? '' : todoCard(open[at], at + 1, open.length);
+}
+
+function timeCard(id, d) {
+    if (id === 'running') {
+        return focusTile(d);
+    }
+    if (id === 'breathe') {
+        return breatheStart();
+    }
+    const length = FOCUS_LENGTHS.find(([minutes]) => `focus:${minutes}` === id);
+    return length ? focusStart(length[0], length[1], d) : '';
+}
+
+function deckName(id, d) {
+    if (id.startsWith('mail:')) {
+        return d.mailCards?.find((m) => `mail:${m.uid}` === id)?.subject || 'Mail';
+    }
+    if (id.startsWith('todo:')) {
+        return d.todos.find((t) => `todo:${t.id}` === id)?.text || 'To-do';
+    }
+    if (id.startsWith('focus:')) {
+        return `${id.slice(6)} minutes`;
+    }
+    return { hint: 'A thought', breathe: 'Breathe', running: 'Focus' }[id] || widgetNamed(id)?.name || id;
+}
+
+/** Everything about where a card sits is in what is drawn, and the CSS moves it there. */
+function deckHtml(name, d, draw) {
+    const ids = DECKS[name](d);
     const n = ids.length;
+    const deck = deckState(name);
+    // The card on top went away (a to-do done, a mail waved off): the next one comes up in its place.
+    const found = ids.indexOf(deck.top);
+    const top = found >= 0 ? found : Math.min(deck.at, n - 1);
+    deck.at = Math.max(0, top);
     const cards = ids.map((id, i) => {
         const ahead = (i - top + n) % n;
         // The one before this has gone up, ready to come back down.
         const place = n > 2 && ahead === n - 1 ? -1 : ahead;
-        return `<div class="ocard" data-key="card-${esc(id)}" data-card="${esc(id)}" data-d="${place}" ${place === 0 ? '' : 'inert'}>${deckCard(id, d)}</div>`;
+        return `<div class="ocard" data-key="card-${esc(id)}" data-card="${esc(id)}" data-d="${place}" data-leave ${place === 0 ? '' : 'inert'}>${draw(id, d)}</div>`;
     }).join('');
     const dots = n > 1
-        ? `<div class="odots">${ids.map((id, i) => `<button class="odot ${i === top ? 'on' : ''}" data-key="dot-${esc(id)}" data-act="stackto" data-v="${esc(id)}" title="${esc(deckName(id, d))}" aria-label="${esc(deckName(id, d))}"></button>`).join('')}</div>`
+        ? `<div class="odots">${ids.map((id, i) => `<button class="odot ${i === top ? 'on' : ''}" data-key="dot-${esc(id)}" data-act="stackto" data-s="${name}" data-v="${esc(id)}" title="${esc(deckName(id, d))}" aria-label="${esc(deckName(id, d))}"></button>`).join('')}</div>`
         : '';
-    return `<div class="ostack ${n > 1 ? 'many' : ''}" id="ostack" data-stack>${cards}${dots}</div>`;
+    return `<div class="ostack ${name === 'main' ? '' : `small s-${name}`} ${n > 1 ? 'many' : ''}" id="${name === 'main' ? 'ostack' : `ostack-${name}`}" data-stack="${name}">${cards}${dots}</div>`;
 }
 
-/** Choosing the widgets. */
-function editView(d) {
-    const ids = stackCards(d);
-    const rows = ids.map((id) => {
-        const w = widgetNamed(id);
-        return `<div class="orow" data-key="row-${id}" data-row="${id}"><button class="oround minus" data-act="wremove" data-v="${id}" title="Remove ${esc(w.name)}" aria-label="Remove ${esc(w.name)}" ${ids.length === 1 ? 'disabled' : ''}></button>
-            <span class="oname"><b>${esc(w.name)}</b><small>${esc(w.note)}</small></span>
-            <button class="ogrip" data-grip="${id}" title="Drag to put it in order" aria-label="Move ${esc(w.name)}"><i></i><i></i><i></i></button></div>`;
-    }).join('');
-    const more = WIDGETS.filter((w) => !ids.includes(w.id)).map((w) => `<button class="orow add" data-key="add-${w.id}" data-act="wadd" data-v="${w.id}"><span class="oround plus"></span><span class="oname"><b>${esc(w.name)}</b><small>${esc(w.note)}</small></span></button>`).join('');
-    return `<div class="oedit"><div class="otop"><h2>Your widgets</h2>${bbtn('wdone', 'Done', 'solid')}</div>
-        <p class="said">Scroll or swipe the stack to go through them. What needs you comes to the top by itself.</p>
-        <div class="olist" id="olist">${rows}</div>
-        ${more ? `<div class="mhead">Add a widget</div><div class="olist">${more}</div>` : ''}</div>`;
-}
+const stackHtml = (d) => deckHtml('main', d, mainCard);
 
-async function saveWidgetChoice(ids) {
-    state.data.widgets = ids;
-    await window.fyx.saveWidgets(ids);
+/** Beside the big stack: the to-dos, and the time in a small strip. */
+const sideStacks = (d) => `<div class="bside">${deckHtml('list', d, listCard)}${deckHtml('time', d, timeCard)}</div>`;
+
+function stackGoTo(name, id) {
+    const deck = deckState(name);
+    deck.top = id;
+    deck.touched = Date.now();
     return render();
 }
 
 /** Goes to the next card, or back. */
-function stackStep(by, d = state.data) {
-    const ids = deckIds(d);
+function stackStep(by, name = 'main', d = state.data) {
+    const ids = DECKS[name](d);
     if (ids.length < 2) {
         return;
     }
-    const at = Math.max(0, ids.indexOf(state.stackTop));
-    state.stackTop = ids[(at + by + ids.length) % ids.length];
-    state.stackTouched = Date.now();
-    void render();
+    const at = Math.max(0, ids.indexOf(deckState(name).top));
+    void stackGoTo(name, ids[(at + by + ids.length) % ids.length]);
 }
 
 /**
@@ -164,21 +231,47 @@ function stackStep(by, d = state.data) {
  */
 function stackRaise(d) {
     const top = d.decision?.top;
-    if (!top || d.decision.quiet || top === state.stackDecided || Date.now() - (state.stackTouched || 0) <= STACK_HANDS_OFF) {
+    const deck = deckState('main');
+    if (!top || d.decision.quiet || top === state.stackDecided || Date.now() - deck.touched <= HANDS_OFF) {
         return;
     }
     state.stackDecided = top;
-    state.stackTop = top;
+    deck.top = top;
 }
 
-// ---- Going through it, by wheel or by hand ----
+// ---- Choosing what is in the big stack ----
+
+function editView(d) {
+    const ids = stackCards(d);
+    const rows = ids.map((id) => {
+        const w = widgetNamed(id);
+        return `<div class="orow" data-key="row-${id}" data-row="${id}"><button class="oround minus" data-act="wremove" data-v="${id}" title="Remove ${esc(w.name)}" aria-label="Remove ${esc(w.name)}" ${ids.length === 1 ? 'disabled' : ''}></button>
+            <span class="oname"><b>${esc(w.name)}</b><small>${esc(w.note)}</small></span>
+            <button class="ogrip" data-grip="${id}" title="Drag to put it in order" aria-label="Move ${esc(w.name)}"><i></i><i></i><i></i></button></div>`;
+    }).join('');
+    const more = WIDGETS.filter((w) => !w.hidden && !ids.includes(w.id)).map((w) => `<button class="orow add" data-key="add-${w.id}" data-act="wadd" data-v="${w.id}"><span class="oround plus"></span><span class="oname"><b>${esc(w.name)}</b><small>${esc(w.note)}</small></span></button>`).join('');
+    return `<div class="oedit"><div class="otop"><h2>Your widgets</h2>${bbtn('wdone', 'Done', 'solid')}</div>
+        <p class="said">Scroll or swipe any stack to go through it. What needs you comes to the top by itself.</p>
+        <div class="olist" id="olist">${rows}</div>
+        ${more ? `<div class="mhead">Add a widget</div><div class="olist">${more}</div>` : ''}</div>`;
+}
+
+async function saveWidgetChoice(ids) {
+    state.data.widgets = ids;
+    await window.fyx.saveWidgets(ids);
+    state.data = await window.fyx.today();
+    return render();
+}
+
+// ---- Going through a stack, by wheel or by hand ----
 (() => {
     let wheel = 0;
     let wheelUntil = 0;
     let hold = null;
 
     document.addEventListener('wheel', (e) => {
-        if (!e.target.closest?.('#ostack')) {
+        const stack = e.target.closest?.('[data-stack]');
+        if (!stack) {
             return;
         }
         e.preventDefault();
@@ -187,7 +280,7 @@ function stackRaise(d) {
         if (now < wheelUntil) {
             wheel = 0;
         } else if (Math.abs(wheel) >= 40) {
-            stackStep(Math.sign(wheel));
+            stackStep(Math.sign(wheel), stack.dataset.stack);
             wheel = 0;
             wheelUntil = now + 320;
         }
@@ -201,12 +294,13 @@ function stackRaise(d) {
     };
 
     document.addEventListener('pointerdown', (e) => {
-        const stack = e.target.closest?.('#ostack');
+        const stack = e.target.closest?.('[data-stack]');
         if (!stack || e.button !== 0 || e.target.closest('.odots')) {
             return;
         }
+        const name = stack.dataset.stack;
         const started = { y: e.clientY, at: Date.now(), id: e.pointerId, moved: false };
-        const held = setTimeout(() => {
+        const held = name !== 'main' ? 0 : setTimeout(() => {
             if (!started.moved) {
                 started.moved = true;
                 started.done = true;
@@ -235,7 +329,7 @@ function stackRaise(d) {
             stack.style.setProperty('--pull', `${Math.max(0, dy)}px`);
             started.dy = dy;
         };
-        const up = (ev) => {
+        const up = () => {
             clearTimeout(held);
             window.removeEventListener('pointermove', move);
             window.removeEventListener('pointerup', up);
@@ -246,8 +340,8 @@ function stackRaise(d) {
             const dy = started.dy || 0;
             const speed = dy / Math.max(1, Date.now() - started.at);
             settle(stack);
-            if (Math.abs(dy) > 44 || Math.abs(speed) > 0.5) {
-                stackStep(dy < 0 ? 1 : -1);
+            if (Math.abs(dy) > Math.min(44, stack.offsetHeight * 0.4) || Math.abs(speed) > 0.5) {
+                stackStep(dy < 0 ? 1 : -1, name);
             }
             // What was under the finger when it let go is not pressed.
             const swallow = (click) => {
@@ -256,7 +350,6 @@ function stackRaise(d) {
             };
             window.addEventListener('click', swallow, { capture: true, once: true });
             setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 60);
-            void ev;
         };
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', up);
@@ -311,11 +404,20 @@ function stackRaise(d) {
         window.addEventListener('pointercancel', up);
     });
 
-    // The clock keeps time without drawing anything else.
+    // Time passing, without drawing anything else: the clock, the date and every countdown.
     setInterval(() => {
-        const shown = document.getElementById('otime');
-        if (shown) {
-            shown.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        const now = new Date();
+        const clock = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        const big = document.getElementById('otime');
+        if (big) {
+            big.textContent = clock;
         }
+        const line = document.getElementById('wnow');
+        if (line) {
+            line.textContent = `${now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${clock}`;
+        }
+        document.querySelectorAll('[data-until]').forEach((el) => {
+            el.textContent = untilText(Number(el.dataset.until) - now.getTime());
+        });
     }, 15_000);
 })();

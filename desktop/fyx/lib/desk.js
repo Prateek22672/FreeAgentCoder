@@ -332,6 +332,20 @@ function frontTitle() {
     return words.toString('utf16le').replace(/\0.*$/s, '');
 }
 
+/** Whether this window sits above that one. */
+function isAbove(win, hwnd) {
+    const a = user32();
+    if (!a || win.isDestroyed()) {
+        return false;
+    }
+    for (let h = a.GetWindow(handleOf(win), GW_HWNDNEXT); h; h = a.GetWindow(h, GW_HWNDNEXT)) {
+        if (h === hwnd) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /** The window in front, in screen pixels, and whether it is the desktop itself. */
 function frontRect() {
     const a = user32();
@@ -362,4 +376,4 @@ function depth(hwnd) {
     return -1;
 }
 
-module.exports = { frontTitle, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
+module.exports = { frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };

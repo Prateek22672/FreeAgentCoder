@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('fyx', {
     editWidgets: () => ipcRenderer.send('fyx:editWidgets'),
     onEditWidgets: (fn) => ipcRenderer.on('fyx:editWidgets', () => fn()),
     onLeave: (fn) => ipcRenderer.on('fyx:leave', () => fn()),
+    onArrive: (fn) => ipcRenderer.on('fyx:arrive', () => fn()),
+    drawn: () => ipcRenderer.send('fyx:drawn'),
     update: (what) => ipcRenderer.invoke('fyx:update', what),
     onUpdate: (fn) => ipcRenderer.on('fyx:updateState', (_e, state) => fn(state)),
     stopSpeech: () => ipcRenderer.send('fyx:stopSpeech'),
