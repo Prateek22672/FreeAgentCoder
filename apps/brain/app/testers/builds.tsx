@@ -1,4 +1,4 @@
-import { PRODUCT_NAME, sizeText, type Offer, type Product, type ProductLine } from '@/lib/publicBuilds';
+import { PRODUCT_NAME, PRODUCT_WORKS_ON, sizeText, type Offer, type Product, type ProductLine } from '@/lib/publicBuilds';
 import { CHANNEL_NAME } from '@/lib/testRules';
 import { compareVersions } from '@/lib/versionCharts';
 
@@ -50,6 +50,7 @@ function OfferCard({ line, got }: { line: ProductLine; got?: string }) {
                     Download {latest.version}
                 </a>
                 {sizeText(latest.bytes) ? <span className="text-[12.5px] tabular-nums text-muted">{sizeText(latest.bytes)}</span> : null}
+                <span className="text-[12.5px] text-muted">{PRODUCT_WORKS_ON[product]}</span>
                 {behind ? <span className="text-[13px] font-semibold text-accent">New: you have {got}</span> : null}
                 {current ? <span className="text-[13px] text-ok">You have this one</span> : null}
             </div>

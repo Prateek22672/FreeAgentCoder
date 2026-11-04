@@ -7,7 +7,9 @@ import { forecast, PROVIDER_NAMES, usable } from '@/lib/insights';
 import { readKeyLinks } from '@/lib/keylinks';
 import { kvConfigured } from '@/lib/kv';
 import { REGULAR_DAYS } from '@/lib/score';
-import { listSubmissions, waitingSummary } from '@/lib/testing';
+import { Builds } from '@/app/testers/builds';
+import { offerOfBuild, productLines, publicBuilds } from '@/lib/publicBuilds';
+import { listBuilds, listSubmissions, waitingSummary } from '@/lib/testing';
 import { BarList, Card, colorFor, Donut, Funnel, Kpi, Lines, Meter, StackedBars } from './charts';
 import { adminData } from './data';
 import { InsightList } from './insight-list';
@@ -38,12 +40,15 @@ export default async function AdminPage() {
     }
 
     const [{ market, stats, score, trialDays, trialSettings, pool, models, actions }, keyLinks] = await Promise.all([adminData(), readKeyLinks()]);
-    const [marketChange, trialWeek, testing] = await Promise.all([
+    const [marketChange, trialWeek, testing, uploaded, published] = await Promise.all([
         market ? marketTrend(market.installs) : null,
         extTrialPeople(7),
         // A testing problem must never take the Overview down.
         listSubmissions().then(waitingSummary).catch(() => null),
+        listBuilds().catch(() => []),
+        publicBuilds(),
     ]);
+    const downloads = productLines([...uploaded.filter((b) => !b.removedAt).map(offerOfBuild), ...published]);
     const oldestFirst = [...trialDays].reverse();
     const days = oldestFirst.map((d) => d.day);
     const today = trialDays[0];
@@ -98,6 +103,9 @@ export default async function AdminPage() {
                     tone={(today?.refusedClosed ?? 0) > 0 ? 'bad' : undefined}
                 />
             </section>
+
+            {/* The newest builds, where nobody has to look for them: the same card testers get. */}
+            <Builds lines={downloads} empty="Nothing published for testers yet. The next version that is published shows up here by itself." />
 
             <section className="mt-4 grid gap-4 lg:grid-cols-[1.7fr_1fr]">
                 <Card title="What to do next" subtitle="Worked out from the numbers below: fix the red ones first.">

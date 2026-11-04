@@ -35,6 +35,9 @@ const FRESH_SECONDS = 120;
 
 export const PRODUCT_NAME: Record<Product, string> = { extension: 'FreeAgentCoder for VS Code', fyx: 'Fyx for your desktop' };
 
+/** Which computers a build runs on. An extension is one file for all of them; Fyx is built for Windows only so far. */
+export const PRODUCT_WORKS_ON: Record<Product, string> = { extension: 'Windows, Mac and Linux: the same file', fyx: 'Windows only for now' };
+
 const isProduct = (value: unknown): value is Product => value === 'extension' || value === 'fyx';
 
 /** Only what looks right, and only files from our own releases: this list decides where a tester's download comes from. */
