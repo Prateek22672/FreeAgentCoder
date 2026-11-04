@@ -6,6 +6,7 @@ import { avoidBusy, BUSY_SECONDS, busyRef, groupOf, MODELS, modelsFor, plan, qui
 import { liveTrialSettings } from '@/lib/trialCapacity';
 import { noteAttemptFailed, noteStay, readStay } from '@/lib/trialTask';
 import { addressFrom, allowance, charge, installFrom, note, noteTaskRunning, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
+import { chargeFyxAsk, fyxAskAllowance, isFyxAsk, noteFyxAsk } from '@/lib/fyxAsk';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -80,14 +81,17 @@ export async function POST(request: Request): Promise<Response> {
     const settings = await liveTrialSettings();
     const address = addressFrom(request);
     const task = taskFrom(request);
-    const allowed = await allowance(install, address, settings, task);
+    // Fyx has its own daily allocation: it never uses up someone's coding requests, and coding never stops it.
+    const fyx = isFyxAsk(request);
+    const allowed = fyx ? await fyxAskAllowance(install, address, settings) : await allowance(install, address, settings, task);
     if (!allowed.ok) {
-        void note(allowed.code === 'trial_off' ? 'refused_off' : allowed.code === 'trial_closed' ? 'refused_closed' : 'refused_limit', install);
+        if (fyx) void noteFyxAsk(allowed.code === 'trial_closed' ? 'refused_closed' : 'refused_limit', install);
+        else void note(allowed.code === 'trial_off' ? 'refused_off' : allowed.code === 'trial_closed' ? 'refused_closed' : 'refused_limit', install);
         // 429 with "per day" in the message: the extension sets the trial aside until tomorrow instead of retrying.
         return error(allowed.reason!, 429, allowed.code!);
     }
 
-    void noteTaskRunning(install, task, !allowed.fromFinish);
+    if (!fyx) void noteTaskRunning(install, task, !allowed.fromFinish);
     const text = await request.text();
     if (text.length > MAX_BODY) return error('Request too large for the free trial.', 413, 'context_length_exceeded');
     let body: Record<string, unknown>;
@@ -101,10 +105,10 @@ export async function POST(request: Request): Promise<Response> {
     const size = Math.ceil(text.length / 4);
     // A task under way stays on the key and model that answered its last step, while they can answer.
     const [targets, stay] = await Promise.all([poolTargets(), readStay(install, task, tier)]);
-    const instant = tier === 'fast' && request.headers.get('x-fac-speed') === 'instant';
+    const instant = tier === 'fast' && fyx;
     const order = instant ? quickFirst(plan(targets, tier, size, stay)) : plan(targets, tier, size, stay);
     if (!order.length) {
-        void note('failed', install);
+        void (fyx ? noteFyxAsk('failed') : note('failed', install));
         // Keys exist, but the ones that take a request this size are used up or resting. Said as busy, not as
         // "too large": told that, the extension shrinks its limit to the small models' size for the whole session
         // and summarizes in circles, where waiting or another key is what helps.
@@ -214,10 +218,11 @@ export async function POST(request: Request): Promise<Response> {
             limit: allowed.fromFinish ? settings.finishRequests : allowed.fromBonus ? Math.max(1, Math.ceil(settings.bonusTokens / TOKENS_PER_REQUEST)) : allowed.limit,
             from: allowed.fromFinish ? 'finish' : allowed.fromBonus ? 'bonus' : 'allowance',
             tier,
+            fyx,
         });
     }
 
-    void note('failed', install);
+    void (fyx ? noteFyxAsk('failed') : note('failed', install));
     void logEvent('trial', 'error', `No model answered after ${MAX_ATTEMPTS} tries: ${last?.status ?? ''} ${last?.text ?? ''}`);
     const limited = last?.status === 429;
     return error(
@@ -230,7 +235,7 @@ export async function POST(request: Request): Promise<Response> {
 /** Streams the answer through unchanged, reading the token count on the way, and charges the install when it ends. */
 function relay(
     stream: ReadableStream<Uint8Array>,
-    ctx: { install: string; address: string; provider: string; id: string; promptTokens: number; left: number; limit: number; from: 'allowance' | 'bonus' | 'finish'; tier: TrialTier },
+    ctx: { install: string; address: string; provider: string; id: string; promptTokens: number; left: number; limit: number; from: 'allowance' | 'bonus' | 'finish'; tier: TrialTier; fyx: boolean },
 ): Response {
     const decoder = new TextDecoder();
     let tail = '';
@@ -241,7 +246,9 @@ function relay(
         if (settled) return;
         settled = true;
         void recordPoolCall(ctx.id, ok);
-        if (ok) void charge(ctx.install, ctx.address, reported || ctx.promptTokens + Math.ceil(chars / 4), ctx.provider, ctx.from, ctx.tier);
+        const tokens = reported || ctx.promptTokens + Math.ceil(chars / 4);
+        if (ctx.fyx) void (ok ? chargeFyxAsk(ctx.install, ctx.address, tokens, ctx.provider) : noteFyxAsk('failed'));
+        else if (ok) void charge(ctx.install, ctx.address, tokens, ctx.provider, ctx.from, ctx.tier);
         else void note('failed', ctx.install);
     };
     const counted = stream.pipeThrough(

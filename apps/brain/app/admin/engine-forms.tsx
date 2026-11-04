@@ -5,7 +5,8 @@ import type { PoolKeyView } from '@/lib/keypool';
 import type { SpecialistId, SpecialistSetting } from '@/lib/specialists';
 import { addKeyAction, checkKeysAction, removeKeyAction, renumberKeysAction, saveExtTrialAction, saveSpecialistsAction, toggleKeyAction, type FormState } from './engine-actions';
 import type { ExtTrialDay, ExtTrialSettings } from '@/lib/extTrial';
-import { CAP_SHARE, type TrialCapacity } from '@/lib/capacity';
+import type { FyxAskDay } from '@/lib/fyxAsk';
+import { CAP_SHARE, fyxCap, type TrialCapacity } from '@/lib/capacity';
 
 const field = 'h-10 w-full rounded-md border border-line-strong bg-panel px-3 text-[14px] text-fg outline-none placeholder:text-faint focus:border-accent';
 const label = 'block text-[11px] font-semibold uppercase tracking-wide text-muted';
@@ -376,9 +377,10 @@ export function SpecialistsForm({
 const n = (value: number) => value.toLocaleString('en-US');
 
 /** The extension's free trial: is it reaching people, how much it costs the pool, and its limits. */
-export function ExtTrial({ settings, days, poolKeys, capacity }: { settings: ExtTrialSettings; days: ExtTrialDay[]; poolKeys: number; capacity?: TrialCapacity }) {
+export function ExtTrial({ settings, days, poolKeys, capacity, fyxDays = [] }: { settings: ExtTrialSettings; days: ExtTrialDay[]; poolKeys: number; capacity?: TrialCapacity; fyxDays?: FyxAskDay[] }) {
     const [state, action, pending] = useActionState<FormState | undefined, FormData>(saveExtTrialAction, undefined);
     const keysCap = settings.autoCap && capacity?.requests ? capacity.cap : undefined;
+    const fyxFollows = capacity ? fyxCap(capacity) : 0;
     const cap = keysCap ?? settings.dailyCap;
     const day = days[0];
     const week = days.reduce((sum, d) => ({ requests: sum.requests + d.requests, newInstalls: sum.newInstalls + d.newInstalls }), { requests: 0, newInstalls: 0 });
@@ -416,6 +418,19 @@ export function ExtTrial({ settings, days, poolKeys, capacity }: { settings: Ext
         ['bonusTokens', 'Welcome bonus, tokens', settings.bonusTokens, 'One time per install; used when limits or keys run out. 0 turns it off'],
         ['bonusesPerDay', 'Bonuses given out, a day', settings.bonusesPerDay, 'Caps new claims across everyone'],
         ['finishRequests', 'Requests to finish a task, a day', settings.finishRequests, 'Past every limit, so a running task is not cut off halfway. 0 turns it off'],
+        ['fyxAsksPerPerson', 'Fyx asks per person, a day', settings.fyxAsksPerPerson, 'Its own quota, apart from all of the above. 0 turns it off'],
+        ['fyxTokensPerPerson', 'Fyx tokens per person, a day', settings.fyxTokensPerPerson, 'One ask is about 1,900, so 60,000 is 30 asks'],
+        ['fyxAsksForEveryone', 'Fyx asks for everyone, a day', settings.fyxAsksForEveryone, fyxFollows ? `0 follows the keys: ${n(fyxFollows)} today` : '0 follows the keys'],
+    ];
+    const fyxToday = fyxDays[0];
+    const fyxLimit = settings.fyxAsksForEveryone || fyxFollows;
+    const fyxTiles: [string, string, string][] = [
+        ['Each person gets', `${n(settings.fyxAsksPerPerson)} asks`, `${n(settings.fyxTokensPerPerson)} tokens a day, plus 20 voice`],
+        ['Asks today', n(fyxToday?.asks ?? 0), fyxLimit ? `${Math.min(100, Math.round(((fyxToday?.asks ?? 0) / fyxLimit) * 100))}% of ${n(fyxLimit)} for everyone` : 'For everyone'],
+        ['People today', n(fyxToday?.people ?? 0), fyxLimit ? `Room for ${n(Math.floor(fyxLimit / Math.max(1, settings.fyxAsksPerPerson)))} at the full ${n(settings.fyxAsksPerPerson)}` : ''],
+        ['Tokens today', n(fyxToday?.tokens ?? 0), fyxToday?.asks ? `About ${n(Math.round(fyxToday.tokens / fyxToday.asks))} an ask` : 'Prompts and replies'],
+        ['Hit their limit', n(fyxToday?.hitLimit ?? 0), `${n(fyxToday?.refused ?? 0)} asks turned away · ${n(fyxToday?.failed ?? 0)} failed`],
+        ['Last 7 days', n(fyxDays.reduce((sum, d) => sum + d.asks, 0)), `${n(fyxDays.reduce((sum, d) => sum + d.tokens, 0))} tokens`],
     ];
     return (
         <div className="col-span-full grid gap-4">
@@ -463,6 +478,19 @@ export function ExtTrial({ settings, days, poolKeys, capacity }: { settings: Ext
                         ))}
                     </tbody>
                 </table>
+            </div>
+            <div className="grid gap-2">
+                <h3 className="text-[14px] font-semibold text-fg">Fyx&rsquo;s own quota</h3>
+                <p className="text-[13px] text-muted">Counted apart from the free trial above: asking Fyx never uses up someone&rsquo;s coding requests, and coding never stops Fyx. Opening apps, to-dos, greetings and mail summaries use no tokens and are not counted.</p>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                    {fyxTiles.map(([title, value, hint]) => (
+                        <div key={title} className="rounded-lg border border-line bg-panel p-3">
+                            <div className="text-[11px] uppercase tracking-wide text-muted">{title}</div>
+                            <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
+                            {hint ? <div className="mt-0.5 text-[11px] text-muted">{hint}</div> : null}
+                        </div>
+                    ))}
+                </div>
             </div>
             <form action={action} className="grid gap-3 rounded-lg border border-line bg-panel p-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
                 <label className="flex items-center gap-2 text-[14px] text-fg sm:col-span-2 lg:col-span-5">
