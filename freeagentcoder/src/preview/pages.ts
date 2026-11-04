@@ -181,7 +181,7 @@ export function pageFeedback(file: string, report: PageReport, layout = false): 
  * a React client's index.html as a file five times, got "blank page" each time, and hunted a bug that was not there
  * until it was stopped for repeating itself.
  */
-const BUILT_BY_DEV_SERVER = /<script\b[^>]*\btype=["']module["'][^>]*\bsrc=["']\/?src\/[^"']+\.(?:t|j)sx?["']/i;
+export const BUILT_BY_DEV_SERVER = /<script\b[^>]*\btype=["']module["'][^>]*\bsrc=["']\/?src\/[^"']+\.(?:t|j)sx?["']/i;
 
 /** The agent's own way to load a page and read its errors, mid-task. */
 export function checkPageTool(
@@ -221,7 +221,7 @@ export function checkPageTool(
                 if (!isLocalAddress(url)) {
                     return toolError('Give path (a project HTML file) or url (a running app on this computer, such as http://localhost:5173/).');
                 }
-                return { run: async () => answer(url, await previews.checkUrl(url, ctx.signal, script)) };
+                return { run: async () => answer(url, await previews.checkUrl(url, ctx.signal, script), ctx.offered?.has('browser')) };
             }
             const file = workspace.resolve(args.path);
             const shown = workspace.relative(file);
@@ -236,7 +236,7 @@ export function checkPageTool(
                     `${shown} is the page of an app its dev server builds (it loads its code from /src/), so opened as a file it is always blank, whatever the code says. Start the app's dev server (npm run dev, with background=true) if it is not running, and check its address with url instead, e.g. http://localhost:5173/.`,
                 );
             }
-            return { run: async () => answer(shown, await previews.check(workspace.root, file, ctx.signal, script)) };
+            return { run: async () => answer(shown, await previews.check(workspace.root, file, ctx.signal, script), ctx.offered?.has('browser')) };
         },
     };
 }
@@ -293,7 +293,7 @@ function testAnswer(report: PressReport | undefined) {
     };
 }
 
-function answer(shown: string, report: PageReport | undefined) {
+function answer(shown: string, report: PageReport | undefined, browserOffered = false) {
     if (!report) {
         return toolError(
             'No Chrome, Edge, Brave or Chromium browser was found on this computer, so the page cannot be loaded here. Re-read your code for mistakes instead, and say in your reply that it was not run in a browser.',
@@ -301,7 +301,7 @@ function answer(shown: string, report: PageReport | undefined) {
     }
     const blank = isBlank(report);
     return {
-        content: `${describeReport(shown, report)}${blank ? '\nThe page is blank: nothing was drawn.' : ''}`,
+        content: `${describeReport(shown, report)}${blank ? '\nThe page is blank: nothing was drawn.' : ''}${report.scriptError !== undefined && browserOffered ? '\nTo go through this one step at a time and see the page after each press, use browser instead of another script.' : ''}`,
         isError: report.errors.length > 0 || blank || report.scriptError !== undefined,
         summary: report.errors.length
             ? `${report.errors.length} error${report.errors.length === 1 ? '' : 's'}`

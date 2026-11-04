@@ -154,7 +154,17 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     }
     return undefined;
   };
-  const field = (target) => {
+  // Models write a target the way a well-known test library does: button:has-text('Add'), text=Add. A real task stopped
+  // on that five times, with the button named in the error and its fix already made.
+  const spoken = (target) => {
+    const t = String(target).trim();
+    const quoted = /:(?:has-text|text-is|text)\(\s*(['"])(.*?)\1\s*\)/.exec(t);
+    if (quoted) return quoted[2];
+    const written = /^text\s*=\s*(['"]?)(.*?)\1$/i.exec(t);
+    return written ? written[2] : t;
+  };
+  const field = (given) => {
+    const target = spoken(given);
     const t = norm(target);
     const el = css(target);
     if (el && el.matches('input,textarea,select')) return el;
@@ -166,7 +176,8 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
   // to the sign-in page, not the form's button, and a habit tracker never signed in.
   const rank = (c) => (filled && filled.form && c.form === filled.form ? 0 : c.matches('button,input[type=submit],input[type=button],[role=button]') ? 1 : 2);
   const best = (found) => found.sort((a, b) => rank(a) - rank(b))[0];
-  const clickable = (target) => {
+  const clickable = (given) => {
+    const target = spoken(given);
     const t = norm(target);
     const el = css(target);
     if (el) return el;

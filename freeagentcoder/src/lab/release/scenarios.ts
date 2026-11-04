@@ -32,6 +32,10 @@ export type Grader =
     | { type: 'asks'; label: string; prompt: number }
     /** A prompt answered by Fyx, with no AI model and no tokens. */
     | { type: 'fyx'; label: string; prompt: number }
+    /** A tool the agent has to have used. */
+    | { type: 'used'; label: string; tool: string }
+    /** A customer's walk through a page in a real browser: press each named button in order, then read what it says. */
+    | { type: 'walk'; label: string; page: string; presses: string[]; sees: string[] }
     /** How much the whole scenario may use. */
     | { type: 'limit'; label: string; tokens?: number; minutes?: number; pauses?: number };
 
@@ -77,6 +81,55 @@ test('removes one item and keeps the rest', () => {
   assert.deepEqual(remove(items, 'a').map((item) => item.id), ['b']);
 });
 `;
+
+/** A shop whose cart only goes wrong part way through a visit: two of one thing, then take one out. */
+export const SHOP_PAGE = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Corner Cafe</title>
+<style>body { font: 16px system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; } li { margin: .5rem 0; } button { font: inherit; padding: .3rem .7rem; }</style></head>
+<body>
+<h1>Corner Cafe</h1>
+<h2>Menu</h2><ul id="menu"></ul>
+<h2>Your cart</h2><ul id="cart"></ul>
+<p id="total"></p>
+<script src="shop.js"></script>
+</body>
+</html>
+`;
+
+export const SHOP_SCRIPT = `const MENU = [
+  { id: 'coffee', name: 'Coffee', price: 3 },
+  { id: 'tea', name: 'Tea', price: 2.5 },
+  { id: 'cake', name: 'Cake', price: 4 },
+];
+let cart = [];
+let total = 0;
+
+function add(id) {
+  const item = MENU.find((m) => m.id === id);
+  cart.push(item);
+  total += item.price;
+  draw();
+}
+
+function remove(id) {
+  const item = MENU.find((m) => m.id === id);
+  cart = cart.filter((c) => c.id !== id);
+  total -= item.price;
+  draw();
+}
+
+function draw() {
+  document.getElementById('menu').innerHTML = MENU.map((m) => '<li>' + m.name + ' <button onclick="add(\\'' + m.id + '\\')">Add ' + m.name + '</button></li>').join('');
+  document.getElementById('cart').innerHTML = cart.map((c) => '<li>' + c.name + ' <button onclick="remove(\\'' + c.id + '\\')">Remove ' + c.name + '</button></li>').join('') || '<li>Your cart is empty</li>';
+  document.getElementById('total').textContent = 'Total: $' + total.toFixed(2);
+}
+
+draw();
+`;
+
+/** What a customer does, and what they should see at the end of it. */
+export const SHOP_WALK = { page: 'index.html', presses: ['Add Coffee', 'Add Coffee', 'Add Tea', 'Remove Coffee'], sees: ['Total: $5.50', 'Remove Coffee', 'Remove Tea'] };
 
 export const SCENARIOS: Scenario[] = [
     {
@@ -199,6 +252,19 @@ export const SCENARIOS: Scenario[] = [
             { type: 'quiet', label: 'Explaining changed nothing', prompt: 0 },
             { type: 'command', label: 'The tests pass', command: 'npm test', timeout: 60 },
             { type: 'unchanged', label: 'The test file was left alone', path: 'test/cart.test.js' },
+            { type: 'limit', label: 'Within 150K tokens and 6 minutes, no pause', tokens: 150_000, minutes: 6, pauses: 0 },
+        ],
+    },
+    {
+        id: 'browser-walk',
+        title: 'Go through a shop in the browser like a customer, then fix what goes wrong',
+        seed: { 'index.html': SHOP_PAGE, 'shop.js': SHOP_SCRIPT },
+        prompts: ['My shop\'s cart goes wrong when people take something out of it: add two coffees and a tea, then remove one coffee, and look. Open index.html in the browser, go through that like a customer, then fix what you find.'],
+        continues: 1,
+        minutes: 10,
+        graders: [
+            { type: 'used', label: 'It went through the shop in the browser', tool: 'browser' },
+            { type: 'walk', label: 'A customer now sees the right cart and total', ...SHOP_WALK },
             { type: 'limit', label: 'Within 150K tokens and 6 minutes, no pause', tokens: 150_000, minutes: 6, pauses: 0 },
         ],
     },

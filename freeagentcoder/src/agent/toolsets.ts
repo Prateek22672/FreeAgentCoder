@@ -46,6 +46,21 @@ const DOCUMENT_TOOLS = ['find_image', 'make_deck', 'check_document'];
  */
 export const DECK_TOOLS = ['read_file', 'list_dir', 'glob', 'todo_write', 'find_image', 'make_deck'];
 
+/** The person said to use a browser, or to do something on a page that only a browser can do. Reading a page takes fetch_url. */
+const DRIVES_A_BROWSER =
+    /\b(?:in|with|use|using|open(?:s|ing)?(?: it)?(?: up)?)\s+(?:a |an |the |my |your )?(?:browser|chrome|edge|new tab)\b|\b(?:click|press|tap|fill|sign ?up|sign ?in|log ?in|check ?out|go through|walk through)\b[^.\n]*\b(?:site|website|page|app|browser|tab|button|form|link|localhost)\b|\b(?:click|press|tap|fill|sign ?up|sign ?in|log ?in|check ?out|go through|walk through)\b[^.\n]*https?:\/\/|\b(?:new|other|another) tabs?\b/i;
+/** A task about something on a web page. */
+const ABOUT_A_PAGE = /\b(?:web ?sites?|web ?pages?|web ?apps?|landing pages?|sites?|pages?|localhost|front ?-?end|portfolio|dashboard|sign ?up|log ?in|check ?out)\b|https?:\/\//i;
+
+export function drivesABrowser(text: string): boolean {
+    return DRIVES_A_BROWSER.test(text);
+}
+
+/** Its definition goes out on every step, so only a task that may need it has it. */
+export function wantsBrowser(text: string): boolean {
+    return DRIVES_A_BROWSER.test(text) || ABOUT_A_PAGE.test(text);
+}
+
 export interface TaskShape {
     tier: Tier;
     /** A question about the world, not about this project: answered from knowledge, in one step. */
@@ -62,6 +77,14 @@ export interface TaskShape {
     editing?: boolean;
     /** Making something people look at: a site, an app screen. */
     visual?: boolean;
+    /** About a page: the browser is there if it helps. */
+    browser?: boolean;
+    /**
+     * Told to use a browser. A script in check_page is cheaper for a sequence it knows, and models take it out of habit
+     * even when asked for a browser, twice in two real runs, so here it is not on offer. A changed page is still checked
+     * before the task can end, by the session itself.
+     */
+    drives?: boolean;
 }
 
 /** The tool names for a task; undefined means all of them. */
@@ -72,8 +95,9 @@ export function toolsFor(task: TaskShape): string[] | undefined {
     if (task.general) {
         return [];
     }
+    const browser = task.browser || task.drives ? ['browser'] : [];
     if (task.explain) {
-        return READ_TOOLS;
+        return [...READ_TOOLS, ...browser];
     }
     if (task.editing) {
         return [...ALL_TOOLS, 'check_document', 'edit_document'];
@@ -83,7 +107,8 @@ export function toolsFor(task: TaskShape): string[] | undefined {
     }
     const extra = task.documents ? DOCUMENT_TOOLS : task.visual ? VISUAL_TOOLS : [];
     if (task.tier === 'fast') {
-        return [...QUICK_TOOLS, ...extra];
+        return [...QUICK_TOOLS, ...extra, ...browser];
     }
-    return [...(task.newBuild ? [...ALL_TOOLS.filter((t) => !NOT_FOR_NEW.has(t)), ...NEW_BUILD_TOOLS] : ALL_TOOLS), ...extra];
+    const tools = task.newBuild ? [...ALL_TOOLS.filter((t) => !NOT_FOR_NEW.has(t)), ...NEW_BUILD_TOOLS] : ALL_TOOLS;
+    return [...(task.drives ? tools.filter((t) => t !== 'check_page') : tools), ...extra, ...browser];
 }

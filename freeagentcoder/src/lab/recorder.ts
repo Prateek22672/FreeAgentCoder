@@ -16,6 +16,8 @@ export interface LabTurn {
     models: string[];
     filesChanged: string[];
     usedFyx: boolean;
+    /** The tools it used. */
+    tools?: string[];
     /** The turn's last reply. */
     said?: string;
 }
@@ -23,7 +25,7 @@ export interface LabTurn {
 export class LabRecorder {
     readonly turns: LabTurn[] = [];
     private readonly lines: string[] = [];
-    private current?: { prompt: string; models: Set<string>; text: string; said?: string };
+    private current?: { prompt: string; models: Set<string>; tools: Set<string>; text: string; said?: string };
     private ended = false;
 
     get transcript(): string {
@@ -32,7 +34,7 @@ export class LabRecorder {
 
     /** Called before each prompt is sent. */
     begin(prompt: string, index: number): void {
-        this.current = { prompt, models: new Set(), text: '' };
+        this.current = { prompt, models: new Set(), tools: new Set(), text: '' };
         this.ended = false;
         this.lines.push('', `## Prompt ${index + 1}`, `> ${prompt}`, '');
     }
@@ -65,6 +67,7 @@ export class LabRecorder {
                 this.flushText(message.content);
                 break;
             case 'toolEnd':
+                turn.tools.add(message.tool);
                 this.flushText();
                 this.lines.push(`- ${message.ok ? '✓' : message.denied ? '⊘ denied' : '✕'} ${message.label}${message.summary ? ` (${message.summary})` : ''}`);
                 if (!message.ok && message.error) {
@@ -90,6 +93,7 @@ export class LabRecorder {
                     models: [...turn.models],
                     filesChanged: message.files.map((f) => f.path),
                     usedFyx: live.fyx,
+                    tools: [...turn.tools],
                     said: turn.said,
                 });
                 this.lines.push(

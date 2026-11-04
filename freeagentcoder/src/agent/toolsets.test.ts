@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { QUICK_TOOLS, READ_TOOLS, toolsFor } from './toolsets';
+import { drivesABrowser, QUICK_TOOLS, READ_TOOLS, toolsFor, wantsBrowser } from './toolsets';
 
 describe('toolsFor', () => {
     it('gives each kind of task only the tools it uses', () => {
@@ -21,6 +21,50 @@ describe('toolsFor', () => {
         expect(toolsFor({ tier: 'deep', newBuild: true, visual: true })).toContain('find_image');
         expect(toolsFor({ tier: 'deep', newBuild: true, visual: true })).not.toContain('check_document');
         expect(toolsFor({ tier: 'fast' })).not.toContain('find_image');
+    });
+});
+
+describe('the browser', () => {
+    it('comes only with a task about a page, because its definition is paid for on every step', () => {
+        expect(toolsFor({ tier: 'deep' })).not.toContain('browser');
+        expect(toolsFor({ tier: 'fast' })).not.toContain('browser');
+        expect(toolsFor({ tier: 'deep', browser: true })).toContain('browser');
+        expect(toolsFor({ tier: 'fast', browser: true })).toContain('browser');
+        expect(toolsFor({ tier: 'fast', explain: true, browser: true })).toEqual([...READ_TOOLS, 'browser']);
+    });
+
+    it('takes the place of check_page when the person said to use a browser', () => {
+        const told = toolsFor({ tier: 'deep', drives: true })!;
+        expect(told).toContain('browser');
+        expect(told).not.toContain('check_page');
+        expect(toolsFor({ tier: 'deep', browser: true })).toContain('check_page');
+        expect(toolsFor({ tier: 'fast', drives: true })).toContain('browser');
+    });
+
+    it('is not offered for a document or a deck, whatever the words', () => {
+        expect(toolsFor({ tier: 'deep', newBuild: true, documents: true, deck: true, browser: true })).not.toContain('browser');
+        expect(toolsFor({ tier: 'deep', editing: true, browser: true })).not.toContain('browser');
+    });
+
+    it.each([
+        'open index.html in the browser and go through it',
+        'use a browser to check the sign up',
+        'click Sign up on https://example.com and tell me what happens',
+        'open it in a new tab',
+        'walk through the checkout on my site',
+    ])('knows "%s" takes a real browser', (text) => {
+        expect(drivesABrowser(text)).toBe(true);
+    });
+
+    it.each(['read this page: https://example.com', 'what does this project do?', 'npm test fails, fix it', 'who founded Stripe?'])('knows "%s" does not', (text) => {
+        expect(drivesABrowser(text)).toBe(false);
+    });
+
+    it('is left out of work with no page in it', () => {
+        expect(wantsBrowser('npm test fails, fix it')).toBe(false);
+        expect(wantsBrowser('rename this function everywhere')).toBe(false);
+        expect(wantsBrowser('build me a portfolio')).toBe(true);
+        expect(wantsBrowser('the login form on my site is broken')).toBe(true);
     });
 });
 

@@ -2,7 +2,7 @@ import { asksForSomethingNew, CHAT_SYSTEM, isGeneralQuestion, isSmallTalk, QUEST
 import { quickReply, unclearReply, type QuickContext } from './agent/quickReply';
 import { exchangesFrom, madeUp, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding, asksForLogin } from './agent/understand';
 import { answers, apiTargets } from './agent/apiTargets';
-import { toolsFor } from './agent/toolsets';
+import { drivesABrowser, toolsFor, wantsBrowser } from './agent/toolsets';
 import { isAboutFreeAgentCoder, productNotes, selfReport, selfSystem } from './agent/selfHelp';
 import { chorePattern, isShareableRule, type Outcome } from './learning/fleet';
 import { FleetSender } from './learning/fleetSender';
@@ -341,6 +341,7 @@ export class Controller implements vscode.Disposable {
             features: () => this.features,
             taskTokenLimit: () => Math.max(0, vscode.workspace.getConfiguration('freeagentcoder').get<number>('taskTokenLimit', 500_000)),
             previews: this.previews,
+            browserVisible: () => !this.release,
             checkPages: () => vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('checkPages', true),
             reviewDocument: (pdf, name, signal) => this.reviewDocument(pdf, name, signal),
         });
@@ -888,11 +889,14 @@ export class Controller implements vscode.Disposable {
         // A question about the world, not this project: answered from knowledge, with no tools and no project context.
         const asking = !!understood && shouldAsk(understood);
         // About a web page or site ("Read this page: …", then "who founded it?"): the page is read first and answered from.
-        const webPages = test || correction || asking ? [] : webRequest(prompt, understood);
+        // "Open it in the browser and press Sign up" takes a real browser, even though it names a page.
+        const drives = !test && !correction && !asking && drivesABrowser(`${prompt}\n${understood?.request ?? ''}`);
+        const webPages = test || correction || asking || drives ? [] : webRequest(prompt, understood);
         // About FreeAgentCoder itself or this user's setup: answered from their live numbers, not from general knowledge.
         const product = !webPages.length && !test && !correction && !attachments.length && !asking && (understood ? understood.kind === 'product' : isAboutFreeAgentCoder(prompt));
         const general =
             !webPages.length &&
+            !drives &&
             (product || (!test && !correction && !attachments.length && (asking || (understood ? understood.kind === 'question' : isSmallTalk(prompt) || isGeneralQuestion(prompt)))));
         // Changing a file that is there is not building one: its own guide, its own tools, and the original kept.
         const documentEdit = !test && !general && !webPages.length && understood?.kind !== 'explain' && editsADocument(prompt, namedDocuments, chatDocuments);
@@ -1031,6 +1035,9 @@ export class Controller implements vscode.Disposable {
                 : prompt;
         if (understood && !asking && !general && !documentEdit) {
             agentPrompt = `${understandingBlock(understood)}\n\n${agentPrompt}`;
+        }
+        if (drives && !documentEdit) {
+            agentPrompt += '\n\nThe person asked for a real browser: go through it with the browser tool: open it with steps, saying everything to press and type in that one call, and look at what comes back.';
         }
         if (loginAsk) {
             agentPrompt += [
@@ -1290,6 +1297,8 @@ export class Controller implements vscode.Disposable {
                 documents: playbooks.some((p) => p.id === 'documents'),
                 deck: playbooks.some((p) => p.id === 'documents') && onlyADeck(`${prompt}\n${understood?.request ?? ''}`),
                 visual: newBuild && wantsDesign(prompt),
+                browser: wantsBrowser(`${prompt}\n${understood?.request ?? ''}`),
+                drives,
             })),
             // A greeting or a general question: a tiny prompt and only the last couple of exchanges, not the coding agent's whole setup.
             chat: webPages.length
@@ -3348,6 +3357,7 @@ const LOOK_ONLY_TOOLS = new Set([
     'fetch_url',
     'check_page',
     'test_app',
+    'browser',
     'check_document',
     'get_problems',
     'process',

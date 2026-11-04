@@ -7,6 +7,7 @@ import { brokenImports } from '@agentic/core';
 import { LocalWorkspace } from '@agentic/core/node';
 import { inventedFacts, siteSources, withoutPlaceholders } from '../../agent/facts';
 import { SIGN_IN_ROUTES, SIGN_UP_ROUTES } from '../../agent/signInCheck';
+import { BrowserDriver } from '../../preview/browserDriver';
 import { findBrowser, OBSERVER_SHIM, PHONE, phoneUrl } from '../../preview/checkPage';
 import { PagePreviews, pageProblem, previewLocation } from '../../preview/pages';
 import { startStaticServer } from '../../preview/staticServer';
@@ -156,6 +157,34 @@ export async function grade(input: GradeInput): Promise<{ checks: CheckOutcome[]
     return { checks, screenshots };
 }
 
+/** Does what a customer does, in a real browser, on the page as the agent left it. */
+export async function walkCheck(root: string, walk: { page: string; presses: string[]; sees: string[] }): Promise<Omit<CheckOutcome, 'label'>> {
+    const previews = new PagePreviews();
+    const driver = new BrowserDriver();
+    try {
+        const url = await previews.urlFor(root, walk.page);
+        if (!url) {
+            return { passed: false, detail: `${walk.page} is not there` };
+        }
+        if ((await driver.open(url, { visible: false })) === undefined) {
+            return { passed: false, warn: true, detail: 'there is no Chrome, Edge or Brave on this computer to walk the page with' };
+        }
+        for (const name of walk.presses) {
+            const ref = new RegExp(`\\[(r\\d+)\\][^\\n]*"${name}"`).exec(await driver.read())?.[1];
+            if (!ref) {
+                return { passed: false, detail: `there is no "${name}" to press` };
+            }
+            await driver.press(ref);
+        }
+        const page = await driver.read();
+        const missing = walk.sees.filter((words) => !page.includes(words));
+        return { passed: !missing.length, detail: missing.length ? `after ${walk.presses.join(', ')} the page does not say ${missing.join(', ')}` : undefined };
+    } finally {
+        await driver.close();
+        previews.dispose();
+    }
+}
+
 async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]): Promise<Omit<CheckOutcome, 'label'>> {
     const { root, scenario, result } = input;
     const answered = promptTurns(result.turns);
@@ -213,6 +242,12 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
             const more = [...report.errors.slice(1, 3), ...report.phoneLayout.slice(0, 2).map((item) => `on a phone: ${item}`)];
             return { passed: !problem, detail: problem ? [problem, ...more].join('; ') : undefined };
         }
+        case 'used': {
+            const used = result.turns.some((t) => t.tools?.includes(grader.tool));
+            return { passed: used, detail: used ? undefined : `${grader.tool} was never used` };
+        }
+        case 'walk':
+            return walkCheck(root, grader);
         case 'zip': {
             const zips: { name: string; at: number }[] = [];
             for (const name of await fs.readdir(root).catch(() => [] as string[])) {

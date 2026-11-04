@@ -520,6 +520,11 @@ describe('loading a real page', async () => {
             // What is not there is said with what is.
             const missing = await previews.check(base, 'trips.html', undefined, "await page.click('Log out');");
             expect(missing?.scriptError).toBe('Nothing to click called "Log out". Buttons and links on the page: Sign in.');
+            // The way a well-known test library writes a target is understood too.
+            for (const target of ["button:has-text('Sign in')", 'button:has-text("Sign in")', 'text=Sign in', "text='Sign in'"]) {
+                const said = await previews.check(base, 'trips.html', undefined, `await page.click(${JSON.stringify(target)});`);
+                expect(said?.scriptError).toBeUndefined();
+            }
             const noField = await previews.check(base, 'trips.html', undefined, "await page.fill('Phone', '1');");
             expect(noField?.scriptError).toBe('No field "Phone". Fields on the page: Email, Password.');
             previews.dispose();

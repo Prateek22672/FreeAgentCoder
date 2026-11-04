@@ -28,6 +28,7 @@ import { editorInstructions } from './instructions';
 import { completionReview, gateResults } from './gates';
 import { DOCUMENT_EDIT_ID, type GateResult, type Playbook } from './playbooks';
 import type { ProjectCheck } from './projectChecks';
+import { BrowserDriver, browserTool } from '../preview/browserDriver';
 import { checkPageTool, pageCheckKey, pageFeedback, pageProblem, testAppTool, type PagePreviews } from '../preview/pages';
 import { describePressReport, pressProblems, type PressProgress } from '../preview/pressTest';
 import { factFeedback, inventedFacts, isPersonalSite, siteSources, usersWords } from './facts';
@@ -235,6 +236,8 @@ export interface SessionOptions {
     previews: PagePreviews;
     /** Whether a web page is loaded in a hidden browser before the agent may call it done. */
     checkPages(): boolean;
+    /** Whether the person sees the agent's browser working, which they do unless it is a test run. */
+    browserVisible?(): boolean;
     /** Has a vision model look at a rendered document, for check_document. */
     reviewDocument?: VisualReview;
     /** The MCP servers the person connected, offered through use_mcp. */
@@ -245,6 +248,10 @@ export interface SessionOptions {
 
 /** One conversation with the engine: runs turns and translates its events for the webview. */
 export class AgentSession implements vscode.Disposable {
+    /** Its own browser, opened when the agent first needs one and closed after a few idle minutes. */
+    private readonly browser = new BrowserDriver();
+    /** Files changed so far, over every turn: a page loaded before the last of them is running old code. */
+    private filesEdited = 0;
     /** Watches an app left starting at the end of a task, to show its Preview when it is ready. */
     private readyWatch?: ReturnType<typeof setInterval>;
     /** The test account the signed-in check made in this app, used again in later tasks. */
@@ -450,6 +457,7 @@ export class AgentSession implements vscode.Disposable {
         this.stop();
         clearInterval(this.readyWatch);
         this.local?.processes.killAll();
+        void this.browser.close();
     }
 
     private async execute(cwd: string, prompt: string, plan: TurnPlan): Promise<void> {
@@ -1167,6 +1175,7 @@ export class AgentSession implements vscode.Disposable {
         const file: TouchedFile = previous ? { ...previous, after } : { created, before, after, diffId: `${turn.id}-${turn.files.size + 1}` };
         turn.files.set(path, file);
         turn.lastEditSeq = ++turn.seq;
+        this.filesEdited++;
         this.options.diffs.set(file.diffId, file.before, file.after);
         return file.diffId;
     }
@@ -1620,6 +1629,7 @@ export class AgentSession implements vscode.Disposable {
                             this.postTest(this.turn.id, progress, watching);
                         }
                     }),
+                    browserTool(this.browser, () => this.options.browserVisible?.() ?? true, this.options.previews, () => this.filesEdited),
                     getProblemsTool(),
                     documentCheckTool(this.options.reviewDocument, () => !!this.turn?.playbooks.some((p) => p.id === DOCUMENT_EDIT_ID)),
                     editDocumentTool,
