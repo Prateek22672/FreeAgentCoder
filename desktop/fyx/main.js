@@ -1269,6 +1269,8 @@ function clearChat() {
 }
 
 const FORGET_CHAT = /^(?:forget (?:this|that|our|the) (?:chat|conversation)|new (?:chat|conversation)|start over|clear (?:the |our |this )?(?:chat|conversation))[.!]?$/i;
+/** "Can you see my screen?" and the like: Fyx shows the screen picker so the person draws the part they mean, which then goes to FreeAgentCoder. */
+const SEES_SCREEN = /\bscreen\s?shots?\b|\b(?:see|look(?:ing)? at|read|check|capture|grab|scan|analy[sz]e|view|show you)\b[^.\n]{0,24}\b(?:my |the |this )?screen\b|\bwhat(?:'?s| is)?\b[^.\n]{0,20}\bon (?:my |the )?screen\b/i;
 
 function context(opts = {}) {
     const target = opts.target === 'vscode' ? 'vscode' : 'desktop';
@@ -3706,6 +3708,12 @@ function wireIpc() {
         if (FORGET_CHAT.test(line)) {
             clearChat();
             return { reply: 'Fresh start. What’s next?', results: [], smart: true };
+        }
+        if (SEES_SCREEN.test(line)) {
+            // startCapture hides the box and opens the picker; after the region is drawn it goes to FreeAgentCoder in VS Code.
+            void startCapture();
+            noteTurn(line, 'Opened the screen picker so you could show me part of your screen.');
+            return { reply: '', results: [], smart: true };
         }
         const on = whatsOnQuestion(line);
         if (on) {
