@@ -1246,15 +1246,15 @@ body.issiri .card.leaving { transform: translateY(16px) scale(.97); }
 .spill .sphere, .spill .orb { flex: none; width: 40px; height: 40px; }
 .spill input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font: 400 16px/1 var(--font-display); }
 .spill input::placeholder { color: var(--soft); }
-.sbtn { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; color: var(--soft); background: none; cursor: pointer; transition: background-color .15s ease, color .15s ease, transform .2s var(--snap); }
-.sbtn:hover { color: var(--ink); background: var(--row); }
-.sbtn:active { transform: scale(.92); }
+.boxbtn { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; color: var(--soft); background: none; cursor: pointer; transition: background-color .15s ease, color .15s ease, transform .2s var(--snap); }
+.boxbtn:hover { color: var(--ink); background: var(--row); }
+.boxbtn:active { transform: scale(.92); }
 /* All the same weight and size, drawn on whole pixels, and no ring round the red one: it blurred at the edge. */
-.sbtn svg { display: block; width: 20px; height: 20px; stroke-width: 2; shape-rendering: geometricPrecision; }
-.sbtn.on { color: #fff; background: #e5484d; }
-.sbtn.on:hover { color: #fff; background: #d93d42; }
-.sbtn.send { color: var(--a-ink); background: var(--a); }
-.sbtn.send:hover { color: var(--a-ink); background: var(--a); transform: scale(1.05); }
+.boxbtn svg { display: block; width: 20px; height: 20px; stroke-width: 2; shape-rendering: geometricPrecision; }
+.boxbtn.on { color: #fff; background: #e5484d; }
+.boxbtn.on:hover { color: #fff; background: #d93d42; }
+.boxbtn.send { color: var(--a-ink); background: var(--a); }
+.boxbtn.send:hover { color: var(--a-ink); background: var(--a); transform: scale(1.05); }
 .sline { flex: none; width: 136px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #ffb86b, #fff, #8a7bff); box-shadow: 0 0 10px rgba(255, 255, 255, .55); transform: scaleX(calc(.82 + var(--lvl, 0) * .7)); transition: transform .09s linear; }
 @media (prefers-reduced-motion: reduce) { .spill::before, .sglow, .sbubble, body.issiri .card.arrive .spill, body.issiri .card.arrive .sline { animation: none; } }
 /* On the widget, only what Fyx has to say by itself is left: no box and no sphere. */

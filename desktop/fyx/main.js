@@ -1271,7 +1271,8 @@ function checkReminders() {
             note.show();
         }
     }
-    void show('today', false).then(() => win.webContents.send('fyx:toast', { text: `Reminder: ${due.map((t) => t.text).join(' · ')}` }));
+    // A reminder is for them to see, and never takes them away from what they are doing.
+    void show('today', false, false, { noFocus: true }).then(() => win.webContents.send('fyx:toast', { text: `Reminder: ${due.map((t) => t.text).join(' · ')}` }));
 }
 
 /** Hands a request to FreeAgentCoder in VS Code; with a folder, VS Code opens that project for it. */
@@ -1601,14 +1602,19 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     }
     saveSettings({ lastShownAt: now });
     widgetMenuGone();
+    const fromQuietBox = boxQuiet;
     endQuietBox();
     clearTimeout(leaving);
     winMode = mode;
     const quiet = mode === 'bar' && !!extra.quiet;
+    // A card opened from the box, or by Fyx itself such as a reminder, leaves the focus where it is as well.
+    const quietCard = mode !== 'bar' && (fromQuietBox || !!extra.noFocus);
     // Left without the focus: the app in use keeps it, and never hears a thing about it.
-    desk.letKeyboard(win, !quiet);
+    desk.letKeyboard(win, !(quiet || quietCard));
     if (quiet) {
         holdBoxKeys();
+    } else if (quietCard) {
+        holdCardKeys();
     }
     place(560);
     if (mode !== 'bar') {
@@ -1618,7 +1624,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     void learnName(data.name);
     const greet = auto && mode === 'today' ? greeting(data, now) : undefined;
     const drawn = cardDrawn();
-    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, thread: mode === 'bar' ? savedChat() : undefined, greet, data, shortcut: barKeys() });
+    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, noFocus: quietCard, thread: mode === 'bar' ? savedChat() : undefined, greet, data, shortcut: barKeys() });
     if (quiet) {
         passOnBoxKeys();
     }
@@ -1631,7 +1637,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
         desk.keepPressable(win);
         win.webContents.send('fyx:arrive');
     }
-    if (quiet) {
+    if (quiet || quietCard) {
         watchOutsideBox();
     } else if (mode === 'bar' || !auto) {
         win.focus();
@@ -1685,6 +1691,17 @@ function holdBoxKeys() {
         globalShortcut.register('Escape', () => hide());
     } catch {
         // Something else has Escape. A press elsewhere still closes it.
+    }
+}
+
+/** A card with no focus holds only Escape: there is nothing on it to type in until a field on it is pressed. */
+function holdCardKeys() {
+    boxQuiet = true;
+    boxKeysHeld = [];
+    try {
+        globalShortcut.register('Escape', () => hide());
+    } catch {
+        // A press elsewhere still closes it.
     }
 }
 
@@ -3682,15 +3699,19 @@ function wireIpc() {
     ipcMain.on('fyx:askOpen', (_e, how) => {
         void openBox({ newTask: !!how?.agent, addTodo: !!how?.todo, say: how?.say ? String(how.say).slice(0, 200) : undefined });
     });
+    ipcMain.on('fyx:cardKeyboard', () => {
+        endQuietBox();
+        win.focus();
+    });
     ipcMain.on('fyx:pillBox', (_e, box) => {
         pillBox = { width: Number(box?.width) || 0, height: Number(box?.height) || 0 };
     });
     // Pressing the pill opens what it was showing, as a card over the app in use: the widget itself stays where it is.
     ipcMain.on('fyx:pillAct', (_e, item) => {
         if (item?.kind === 'mail' && Number(item.uid)) {
-            void show('mail', false, false, { mail: { view: 'opening', uid: Number(item.uid) } });
+            void show('mail', false, false, { noFocus: true, mail: { view: 'opening', uid: Number(item.uid) } });
         } else if (item?.kind === 'today') {
-            void show('today');
+            void show('today', false, false, { noFocus: true });
         } else if (item?.kind === 'agent') {
             void agentAct('open', currentTask(readLive(FILES.live)).key);
         } else {
@@ -4325,6 +4346,7 @@ if (args.includes('--icon')) {
                     toggleWidgetMenu,
                     setWidgetAway,
                     shortcutPressed,
+                    checkReminders,
                     get boxQuiet() { return boxQuiet; },
                     get boxKeysHeld() { return boxKeysHeld; },
                     screen,

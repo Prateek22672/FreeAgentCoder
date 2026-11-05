@@ -2206,8 +2206,42 @@ module.exports = async function uiTest(m) {
             await m.shortcutPressed();
             await wait(500);
             seen.closed = { log: await logged(), visible: m.win.isVisible(), keysHeld: m.boxKeysHeld.length, boxQuiet: m.boxQuiet };
+            // What the person asked to be sure of: real to-dos typed over their work, done silently, with nothing disturbed.
             page.focus();
+            await wait(1500);
+            await logged();
+            const tasksFront = m.desk.foreground().hwnd;
+            await m.shortcutPressed();
+            await wait(700);
+            if (['A', 'D', 'O', '-', '5', 'P', 'M', 'Return'].every((k) => m.boxKeysHeld.includes(k))) {
+                await press('add a to-do call Maya tomorrow 5pm{ENTER}');
+                await wait(900);
+                const todoNow = await js(m.win.webContents, "window.fyx.today().then((d) => d.todos.find((t) => /call maya/i.test(t.text)))");
+                seen.todoDone = { log: await logged(), focused: m.win.isFocused(), sameFront: m.desk.foreground().hwnd === tasksFront, text: todoNow?.text, hasTime: !!todoNow?.dueAt, spoke: await js(m.win.webContents, 'playing || speakId !== -1') };
+                await wait(3000);
+                seen.todoGone = { log: await logged(), visible: m.win.isVisible(), keysHeld: m.boxKeysHeld.length };
+                await m.shortcutPressed();
+                await wait(700);
+                await press('remind me to stretch{ENTER}');
+                await wait(900);
+                seen.remindDone = { log: await logged(), focused: m.win.isFocused(), found: await js(m.win.webContents, "window.fyx.today().then((d) => !!d.todos.find((t) => /stretch/i.test(t.text)))") };
+                await wait(3000);
+            }
+            m.hide();
             await wait(400);
+            // A reminder coming due over their work.
+            page.focus();
+            await wait(1500);
+            await logged();
+            const dueNow = JSON.parse(fs.readFileSync(m.FILES.todos, 'utf8'));
+            fs.writeFileSync(m.FILES.todos, JSON.stringify([...dueNow, { id: 'due1', text: 'Stand up', done: false, at: Date.now(), dueAt: Date.now() - 1000 }]));
+            m.checkReminders();
+            await wait(1200);
+            seen.reminder = { log: await logged(), focused: m.win.isFocused(), cardUp: m.win.isVisible(), sameFront: m.desk.foreground().hwnd === tasksFront };
+            m.hide();
+            await wait(400);
+            page.focus();
+            await wait(1500);
             await logged();
             // Ask on the widget opens the same box.
             await js(ww, "document.querySelector('[data-act=askopen]').click()");
@@ -2222,6 +2256,11 @@ module.exports = async function uiTest(m) {
             if (process.env.FYX_SHOT) {
                 fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-answer.png'), (await m.win.webContents.capturePage()).toPNG());
             }
+            // Read more, pressed in the box: the mail opens, and the work below still has the focus.
+            await logged();
+            await js(m.win.webContents, "document.querySelector('[data-act=mailmore]').click()");
+            await wait(1000);
+            seen.readMore = { log: await logged(), focused: m.win.isFocused(), mode: await js(m.win.webContents, 'state.mode'), width: m.win.getBounds().width };
             m.hide();
             await wait(400);
             page.destroy();

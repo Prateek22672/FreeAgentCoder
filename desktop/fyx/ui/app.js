@@ -1278,9 +1278,9 @@ function barView(d) {
           ${face('small')}${toAgent() ? `<button class="bto" data-act="notoagent" title="Back to asking Fyx">VS Code${ICONS.close}</button>` : ''}
           ${state.quiet ? `<div class="stype" id="stype">${typedView(placeholder)}</div>` : ''}
           <input id="ask" class="${state.quiet ? 'sghost' : ''}" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
-          <button class="sbtn" data-act="capture" title="Show it: pick part of your screen (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
-          <button class="sbtn ${hearing ? 'on' : ''}" id="mic" title="${hearing ? 'Stop listening' : 'Talk'}" aria-label="${hearing ? 'Stop listening' : 'Talk'}">${hearing ? ICONS.stop : ICONS.mic}</button>
-          <button class="sbtn send" data-act="send" title="Send (Enter)" aria-label="Send">${ICONS.arrow}</button></div>
+          <button class="boxbtn" data-act="capture" title="Show it: pick part of your screen (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
+          <button class="boxbtn ${hearing ? 'on' : ''}" id="mic" title="${hearing ? 'Stop listening' : 'Talk'}" aria-label="${hearing ? 'Stop listening' : 'Talk'}">${hearing ? ICONS.stop : ICONS.mic}</button>
+          <button class="boxbtn send" data-act="send" title="Send (Enter)" aria-label="Send">${ICONS.arrow}</button></div>
         <span class="sline" aria-hidden="true"></span></div>`;
 }
 
@@ -1905,7 +1905,8 @@ async function ask(text, spoken) {
     if (state.askTalk) {
         state.followUp = false;
     }
-    if (out.reply && state.data?.talk) {
+    // Typed, it stays silent: only what was said out loud is answered out loud.
+    if (spoken && out.reply && state.data?.talk) {
         state.live = out.reply;
         state.liveShown = '';
         state.liveDone = '';
@@ -1919,9 +1920,14 @@ async function ask(text, spoken) {
     mood('');
     await render();
     // Said out loud when the person lets Fyx talk; without the voice, a question back opens the microphone at once.
-    if (!(await speak(out.reply, { local: !!out.mail })) && state.followUp) {
+    if (!(spoken && (await speak(out.reply, { local: !!out.mail }))) && state.followUp) {
         state.followUp = false;
         setTimeout(() => !live() && listen({ followUp: true }), 400);
+    }
+    // A job done: it says so for a moment and is gone, and whatever they were doing was never disturbed.
+    if (!IS_WIDGET && state.mode === 'bar' && state.quiet && out.results?.length && out.results.every((r) => r.ok) && !out.confirm && !out.mail) {
+        const shown = state.answer;
+        setTimeout(() => state.answer === shown && state.mode === 'bar' && !state.boxText && window.fyx.hide(), 2600);
     }
     // In the widget the answer makes way for the tiles again after a while, unless it asks for something.
     if (IS_WIDGET && out.smart !== false && !state.askTalk && !out.confirm) {
@@ -1952,7 +1958,6 @@ async function submit(ctrl) {
         state.addingTodo = false;
         await window.fyx.addTodoNow(text);
         state.data = await window.fyx.today();
-        blip(660);
         state.answer = { reply: 'Noted!', smart: true };
         await render();
         return setTimeout(() => state.mode === 'bar' && window.fyx.hide(), 1400);
@@ -2402,13 +2407,14 @@ content.addEventListener('click', async (e) => {
         case 'updrestart':
             return window.fyx.update('restart');
         case 'mailmore':
-            if (IS_WIDGET) {
+            // From the box too: a card needs its own place, not the box's.
+            if (IS_WIDGET || state.mode === 'bar') {
                 return window.fyx.openMail(Number(el.dataset.v));
             }
             state.answer = null;
             return openMailNow(Number(el.dataset.v));
         case 'mailall':
-            if (IS_WIDGET) {
+            if (IS_WIDGET || state.mode === 'bar') {
                 return window.fyx.openMail(0);
             }
             state.answer = null;
@@ -2884,6 +2890,13 @@ content.addEventListener('input', (e) => {
 
 let widgetPress = null;
 content.addEventListener('pointerdown', (e) => {
+    // A card opened without the focus: pressing into a field on it is asking to type, and only then does it take it.
+    if (!IS_WIDGET && state.noFocus && e.target.closest('input, textarea, select')) {
+        state.noFocus = false;
+        window.fyx.cardKeyboard();
+        setTimeout(() => e.target.focus?.(), 40);
+        return;
+    }
     // Pressing into the box is asking to type: only then does the widget take the keyboard.
     if (IS_WIDGET && e.target.closest('#ask')) {
         window.fyx.widgetKeyboard(true);
@@ -3142,7 +3155,7 @@ window.fyx.onWidgetLayout((layout) => {
     void render();
 });
 
-window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail, quiet, addTodo, say: sayNow, thread }) => {
+window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail, quiet, addTodo, say: sayNow, thread, noFocus }) => {
     document.getElementById('card').classList.remove('leaving');
     state.agent = agent || null;
     state.toAgent = !!newTask;
@@ -3175,6 +3188,7 @@ window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast
     document.body.classList.toggle('inmenu', mode === 'wmenu');
     document.body.classList.toggle('issiri', mode === 'bar');
     state.quiet = !!quiet;
+    state.noFocus = !!noFocus;
     state.addingTodo = !!addTodo;
     state.boxText = '';
     state.boxCaret = 0;

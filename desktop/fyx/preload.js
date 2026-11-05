@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld('fyx', {
     chatClear: () => ipcRenderer.invoke('fyx:chatClear'),
     widgetFit: (wish) => ipcRenderer.send('fyx:widgetFit', wish),
     askOpen: (how) => ipcRenderer.send('fyx:askOpen', how),
+    cardKeyboard: () => ipcRenderer.send('fyx:cardKeyboard'),
     onBoxKey: (fn) => ipcRenderer.on('fyx:boxKey', (_e, k) => fn(k)),
     pillBox: (box) => ipcRenderer.send('fyx:pillBox', box),
     pillAct: (item) => ipcRenderer.send('fyx:pillAct', item),
