@@ -26,7 +26,20 @@ export type PromptKind = 'clear' | 'messy' | 'unclear';
 export type WorkedAnswer = 'yes' | 'partly' | 'no';
 export type EvaluationResult = 'passed' | 'partly' | 'failed';
 
+/** The computers a run can be on. */
+export type Computer = 'windows' | 'mac' | 'linux';
+export const COMPUTER_NAMES: Record<Computer, string> = { windows: 'Windows', mac: 'Mac', linux: 'Linux' };
+
+/** How many runs were on each computer, so it shows when one of them is not being tested at all. */
+export function computerCounts(runs: { computer?: Computer }[]): string {
+    const count = (c: Computer) => runs.filter((r) => r.computer === c).length;
+    const notSaid = runs.filter((r) => !r.computer).length;
+    return [`Windows ${count('windows')}`, `Mac ${count('mac')}`, ...(count('linux') ? [`Linux ${count('linux')}`] : []), ...(notSaid ? [`not said ${notSaid}`] : [])].join(' · ');
+}
+
 export interface Answers {
+    /** Runs from before this was asked have none. */
+    computer?: Computer;
     prompt: PromptKind;
     worked: WorkedAnswer;
     /** 1 to 5. */
@@ -114,6 +127,8 @@ export const MAX_NOTES = 4_000;
 
 /** Every answer on the form, checked, or the first thing to put right. */
 export function parseAnswers(raw: Record<string, unknown>): { answers: Answers } | { error: string } {
+    const computer = raw.computer;
+    if (computer !== 'windows' && computer !== 'mac' && computer !== 'linux') return { error: 'Say which computer you tested on.' };
     const prompt = raw.prompt;
     if (prompt !== 'clear' && prompt !== 'messy' && prompt !== 'unclear') return { error: 'Say which prompt you used.' };
     const worked = raw.worked;
@@ -126,7 +141,7 @@ export function parseAnswers(raw: Record<string, unknown>): { answers: Answers }
     if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1_440) return { error: 'Say about how many minutes it took.' };
     const tokens = parseTokens(raw.tokens);
     if (tokens === undefined) return { error: 'Tokens should be a number like 41K, from the line at the end of the chat. Leave it empty if there is none.' };
-    return { answers: { prompt, worked, output, clarity, speed, minutes: Math.round(minutes * 10) / 10, tokens, notes: cleanText(raw.notes, MAX_NOTES) } };
+    return { answers: { computer, prompt, worked, output, clarity, speed, minutes: Math.round(minutes * 10) / 10, tokens, notes: cleanText(raw.notes, MAX_NOTES) } };
 }
 
 const EVALUATION_RESULTS: readonly string[] = ['passed', 'partly', 'failed'];

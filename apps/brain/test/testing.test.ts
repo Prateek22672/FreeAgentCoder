@@ -32,7 +32,7 @@ const submission = (over: Partial<Sub> = {}): Sub => ({
     fileName: 'todo-filter.zip',
     bytes: 2048,
     at: Date.parse('2026-11-01T10:00:00Z'),
-    prompt: 'clear',
+    computer: 'windows', prompt: 'clear',
     worked: 'yes',
     output: 4,
     clarity: 5,
@@ -227,7 +227,7 @@ describe('upload rules', () => {
 });
 
 describe('a tester\'s answers', () => {
-    const fine = { prompt: 'messy', worked: 'partly', output: '4', clarity: '5', speed: '3', minutes: '4.25', tokens: '41K', notes: '  The filter works now.  ' };
+    const fine = { computer: 'windows', prompt: 'messy', worked: 'partly', output: '4', clarity: '5', speed: '3', minutes: '4.25', tokens: '41K', notes: '  The filter works now.  ' };
 
     it('reads tokens the way the chat shows them', () => {
         expect(parseTokens('41K')).toBe(41_000);
@@ -242,10 +242,12 @@ describe('a tester\'s answers', () => {
     });
 
     it('reads a full form', () => {
-        expect(parseAnswers(fine)).toEqual({ answers: { prompt: 'messy', worked: 'partly', output: 4, clarity: 5, speed: 3, minutes: 4.3, tokens: 41_000, notes: 'The filter works now.' } });
+        expect(parseAnswers(fine)).toEqual({ answers: { computer: 'windows', prompt: 'messy', worked: 'partly', output: 4, clarity: 5, speed: 3, minutes: 4.3, tokens: 41_000, notes: 'The filter works now.' } });
     });
 
     it('says what is missing', () => {
+        expect(parseAnswers({ ...fine, computer: undefined })).toEqual({ error: expect.stringContaining('computer') });
+        expect(parseAnswers({ ...fine, computer: 'amiga' })).toEqual({ error: expect.stringContaining('computer') });
         expect(parseAnswers({ ...fine, prompt: null })).toEqual({ error: expect.stringContaining('prompt') });
         expect(parseAnswers({ ...fine, prompt: 'clever' })).toEqual({ error: expect.stringContaining('prompt') });
         expect(parseAnswers({ ...fine, worked: 'maybe' })).toEqual({ error: expect.stringContaining('worked') });
@@ -338,5 +340,13 @@ describe('coverage', () => {
 
     it('offers the known versions and any seen, newest first by number', () => {
         expect(versionsInUse([{ version: '0.6.10' }, { version: '0.6.9' }, { version: '0.6.7' }])).toEqual(['0.6.10', '0.6.9', '0.6.8', '0.6.7']);
+    });
+});
+
+describe('which computers a version has been tried on', () => {
+    it('counts them, so a computer nobody has tried shows up as 0', async () => {
+        const { computerCounts } = await import('../lib/testRules');
+        expect(computerCounts([{ computer: 'windows' }, { computer: 'windows' }])).toBe('Windows 2 · Mac 0');
+        expect(computerCounts([{ computer: 'mac' }, {}, { computer: 'linux' }])).toBe('Windows 0 · Mac 1 · Linux 1 · not said 1');
     });
 });

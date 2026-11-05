@@ -87,6 +87,7 @@ export function RunForm({
         setError('');
         const data = new FormData(event.currentTarget);
         const answers = {
+            computer: data.get('computer'),
             prompt: data.get('prompt'),
             worked: data.get('worked'),
             output: data.get('output'),
@@ -195,6 +196,17 @@ export function RunForm({
                     </div>
                 ))}
             </div>
+            <label className={LABEL}>
+                Which computer did you test on?
+                <select name="computer" defaultValue="" className={FIELD}>
+                    <option value="" disabled>
+                        Choose one
+                    </option>
+                    <option value="windows">Windows</option>
+                    <option value="mac">Mac</option>
+                    <option value="linux">Linux</option>
+                </select>
+            </label>
             <div className="grid gap-3 sm:grid-cols-2">
                 <label className={LABEL}>
                     Minutes it took

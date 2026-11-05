@@ -60,3 +60,29 @@ describe('uploads and the published list are one thing to a tester', () => {
         expect(sizeText(0)).toBe('');
     });
 });
+
+describe('Windows and Mac', () => {
+    const fyx = (version: string, mac?: 'arm64' | 'x64'): Offer => ({ id: `fyx-${version}-${mac ?? 'win'}`, product: 'fyx', version, channel: 'beta', note: '', at: 1, bytes: 1, url: 'https://x', ...(mac ? { platform: 'mac' as const, arch: mac } : {}) });
+
+    it('each computer has its own download, with its own Latest', () => {
+        const lines = productLines([fyx('0.8.12'), fyx('0.8.12', 'arm64'), fyx('0.8.12', 'x64'), fyx('0.8.11', 'arm64')]);
+        expect(lines.map((l) => l.name)).toEqual(['Fyx for Windows', 'Fyx for Mac, Apple chip', 'Fyx for Mac, Intel']);
+        expect(lines[1]!.latest.version).toBe('0.8.12');
+        expect(lines[1]!.older.map((o) => o.version)).toEqual(['0.8.11']);
+        expect(lines[0]!.older).toEqual([]);
+    });
+
+    it('a Windows build from before the Mac ones stays Windows', () => {
+        const [line] = productLines([fyx('0.8.1')]);
+        expect(line!.name).toBe('Fyx for Windows');
+        expect(line!.mac).toBe(false);
+    });
+
+    it('the list keeps which Mac a file is for, and nothing else it does not know', () => {
+        const [offer] = cleanList([{ id: 'fyx-mac-1', product: 'fyx', platform: 'mac', arch: 'x64', version: '0.8.12', url: `${RELEASES}a/Fyx.dmg`, at: 1, bytes: 1, channel: 'beta', note: '' }], RELEASES);
+        expect(offer!.platform).toBe('mac');
+        expect(offer!.arch).toBe('x64');
+        const [plain] = cleanList([{ id: 'fyx-1', product: 'fyx', platform: 'linux', version: '0.8.12', url: `${RELEASES}a/Fyx.exe`, at: 1, bytes: 1, channel: 'beta', note: '' }], RELEASES);
+        expect(plain!.platform).toBeUndefined();
+    });
+});
