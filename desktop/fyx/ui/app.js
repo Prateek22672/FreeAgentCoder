@@ -1365,9 +1365,10 @@ function updateBlock(s) {
         downloading: [`Getting ${esc(u.to)}${mb}…`, `<button class="btn ghost small" disabled>${u.percent || 0}%</button>`],
         ready: [`${esc(u.to)} is ready. Your to-dos, mail and settings stay as they are`, `<button class="btn primary small" data-act="updrestart">Restart Fyx</button>`],
         error: [esc(u.problem || 'That did not work.'), `<button class="btn ghost small" data-act="updcheck">Try again</button>`],
+        mac: ['On a Mac, new versions come from the testers’ page for now', ''],
     };
     const [note, action] = stages[u.stage] || stages.idle;
-    const auto = !['store', 'source'].includes(u.stage);
+    const auto = !['store', 'source', 'mac'].includes(u.stage);
     return `<div class="field first"><span>Updates</span>
         <div class="toggle"><span>Fyx ${esc(u.version || '')}${note ? `<small class="state">${note}</small>` : ''}</span>${action}</div>
         ${auto ? `<label class="toggle"><span>Get small updates by itself<small class="state">They are ready the next time Fyx starts</small></span><input type="checkbox" id="t-updauto" ${s.updateAuto ? 'checked' : ''}></label>` : ''}</div>`;
@@ -1386,7 +1387,7 @@ function shortcutBlock(s) {
 
 function noticeBlock(s) {
     return `<div class="field"><span>What Fyx notices</span>
-        <label class="toggle"><span>Type with full focus<small class="state">Off: the app you are in keeps its focus, even while you type in Fyx’s box. On: for other languages and typing tools, which need the box to have the focus, so your app loses it while the box is open</small></span><input type="checkbox" id="t-shortcuttypes" ${s.shortcutTypes ? 'checked' : ''}></label>
+        ${s.isMac ? '' : `<label class="toggle"><span>Type with full focus<small class="state">Off: the app you are in keeps its focus, even while you type in Fyx’s box. On: for other languages and typing tools, which need the box to have the focus, so your app loses it while the box is open</small></span><input type="checkbox" id="t-shortcuttypes" ${s.shortcutTypes ? 'checked' : ''}></label>`}
         <label class="toggle"><span>Which kind of app I am in<small class="state">So it stays quiet in a call and can suggest a break. Only the kind of app is used, and it stays on this computer</small></span><input type="checkbox" id="t-noticeapp" ${s.noticeApp ? 'checked' : ''}></label></div>`;
 }
 

@@ -1,0 +1,54 @@
+# Fyx for Mac can only be built on a Mac, so GitHub's Macs do it. A tag starts it: git tag fyx-mac-0.8.12, then push the tag.
+# The files are kept here for two weeks; publish-update.js --mac puts them where testers download.
+name: Fyx for Mac
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['fyx-mac-*']
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop/fyx
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: The tests, on a Mac (reported, but they do not stop the build)
+        run: npm test
+        continue-on-error: true
+      - name: Get ready to pack for both kinds of Mac
+        run: |
+          # Windows packs the Electron it has; here each kind of Mac gets its own.
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json'));delete p.build.electronDist;fs.writeFileSync('package.json',JSON.stringify(p,null,2))"
+          # A Mac icon has to be at least 512 pixels.
+          sips -z 1024 1024 build/icon.png --out build/icon-mac.png
+      - run: npx electron-builder --mac --publish never
+      - name: Does it start, and what does it look like
+        continue-on-error: true
+        run: |
+          mkdir -p shots
+          APP="out/mac-arm64/Fyx.app/Contents/MacOS/Fyx"
+          export FYX_TEST_HOME="$PWD/snap-home"
+          for mode in widget bar setup-3; do
+            perl -e 'alarm 45; exec @ARGV' "$APP" --snapshot "$PWD/shots/$mode.png" --mode "$mode" || echo "$mode did not finish"
+          done
+          ls -la shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fyx-mac
+          path: desktop/fyx/out/*.dmg
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fyx-mac-shots
+          path: desktop/fyx/shots
+          if-no-files-found: warn
+          retention-days: 14

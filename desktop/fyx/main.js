@@ -47,6 +47,7 @@ if (TEST_HOME) {
 }
 const DIR = TEST_HOME || path.join(os.homedir(), '.freeagentcoder');
 const FILES = { chat: path.join(DIR, 'fyx-chat.json'), live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots') };
+const IS_MAC = process.platform === 'darwin';
 const SHORTCUT = 'Control+Alt+Space';
 /** Show it: grab part of the screen for FreeAgentCoder. */
 const SHOW_SHORTCUT = 'Control+Alt+S';
@@ -610,7 +611,26 @@ function stopWake() {
     }
 }
 
+/** On a Mac, the apps are what is in the Applications folders. Finder is the file explorer people ask for. */
+function loadMacApps() {
+    const folders = ['/Applications', '/System/Applications', '/System/Applications/Utilities', path.join(os.homedir(), 'Applications')];
+    const found = folders.flatMap((folder) => {
+        try {
+            return fs.readdirSync(folder).filter((f) => f.endsWith('.app')).map((f) => ({ Name: f.slice(0, -4), AppID: path.join(folder, f) }));
+        } catch {
+            return [];
+        }
+    });
+    startApps = [...found, { Name: 'Finder', AppID: '/System/Library/CoreServices/Finder.app' }, { Name: 'File Explorer', AppID: '/System/Library/CoreServices/Finder.app' }];
+}
+
+const appNamed = (name) => findApp(name, startApps, { windowsApps: !IS_MAC });
+
 function loadStartApps() {
+    if (IS_MAC) {
+        loadMacApps();
+        return;
+    }
     if (process.platform !== 'win32') {
         return;
     }
@@ -641,12 +661,14 @@ function connected() {
 }
 
 async function launch(name) {
-    const target = findApp(name, startApps);
+    const target = appNamed(name);
     if (!target) {
         return { ok: false, text: `I couldn't find an app called ${name} on this computer.` };
     }
     if (target.kind === 'uri') {
         await shell.openExternal(target.value);
+    } else if (IS_MAC) {
+        spawn('open', ['-a', target.value], { detached: true, stdio: 'ignore' }).unref();
     } else if (target.kind === 'appid') {
         spawn('explorer.exe', [`shell:AppsFolder\\${target.value}`], { detached: true, stdio: 'ignore' }).unref();
     } else {
@@ -1414,6 +1436,12 @@ function startVsCode(folder) {
         testStarted.push({ folder: folder || '' });
         return true;
     }
+    if (IS_MAC) {
+        const open = spawn('open', ['-a', 'Visual Studio Code', ...args], { detached: true, stdio: 'ignore' });
+        open.on('error', () => undefined);
+        open.unref();
+        return true;
+    }
     const exe = vsCodeExe();
     if (!exe) {
         return false;
@@ -1608,7 +1636,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     winMode = mode;
     const quiet = mode === 'bar' && !!extra.quiet;
     // A card opened from the box, or by Fyx itself such as a reminder, leaves the focus where it is as well.
-    const quietCard = mode !== 'bar' && (fromQuietBox || !!extra.noFocus);
+    const quietCard = !IS_MAC && mode !== 'bar' && (fromQuietBox || !!extra.noFocus);
     // Left without the focus: the app in use keeps it, and never hears a thing about it.
     desk.letKeyboard(win, !(quiet || quietCard));
     if (quiet) {
@@ -1748,7 +1776,7 @@ function endQuietBox() {
  */
 function openBox({ hear = false, ...extra } = {}) {
     const s = settings();
-    return show('bar', false, hear && voiceRoute(s) !== 'none', { ...extra, quiet: s.shortcutTypes !== true || hear });
+    return show('bar', false, hear && voiceRoute(s) !== 'none', { ...extra, quiet: !IS_MAC && (s.shortcutTypes !== true || hear) });
 }
 
 function shortcutPressed() {
@@ -1909,7 +1937,8 @@ let updater;
 
 function startUpdater(over = {}) {
     updater = createUpdater({
-        how: process.windowsStore ? 'store' : app.isPackaged ? 'installed' : 'source',
+        // A Mac copy has no small updates yet: they are signed for Windows' files. New versions come from the testers' page.
+        how: IS_MAC ? 'mac' : process.windowsStore ? 'store' : app.isPackaged ? 'installed' : 'source',
         version: app.getVersion(),
         electron: process.versions.electron,
         resources: process.resourcesPath,
@@ -3380,7 +3409,8 @@ function setLogin(on) {
 let buildTrayMenuSoon = () => {};
 
 function buildTray() {
-    tray = new Tray(markIcon());
+    // A Mac's menu bar is smaller than Windows' tray.
+    tray = new Tray(IS_MAC ? markIcon().resize({ width: 18, height: 18 }) : markIcon());
     tray.setToolTip(barKeys() ? `Fyx · ${barKeys()}` : 'Fyx');
     const menu = () =>
         Menu.buildFromTemplate([
@@ -3760,7 +3790,7 @@ function wireIpc() {
             refreshSoon();
             return { reply, results: [], refresh: true, smart: true, undoMail: meant.uid };
         }
-        const quick = plainMailQuestion(line) ? undefined : quickPlan(line, ctx, (name) => !!findApp(name, startApps));
+        const quick = plainMailQuestion(line) ? undefined : quickPlan(line, ctx, (name) => !!appNamed(name));
         const asked = !quick && !plainMailQuestion(line);
         const smart = quick || (asked ? await smartPlan(line, ctx, !!opts.spoken) : undefined);
         // Models were asked and none answered in time: said plainly, not guessed at. A question never becomes a to-do.
@@ -3838,7 +3868,7 @@ function wireIpc() {
         return toVsCode(String(text), folder ? String(folder) : undefined) ? { ok: true } : { ok: false, text: RECONNECT };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), shortcutTypes: settings().shortcutTypes === true, noticeApp: settings().noticeApp !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, shortcutTypes: settings().shortcutTypes === true, noticeApp: settings().noticeApp !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -4075,13 +4105,16 @@ if (args.includes('--icon')) {
         }
         quittingQuietly = true;
         e.preventDefault();
-        offNote = new Notification({ toastXml: OFF_TOAST });
+        offNote = new Notification(IS_MAC ? { title: 'Fyx is off', body: 'Open Fyx from Applications to turn it back on.' } : { toastXml: OFF_TOAST });
         offNote.show();
         // Long enough for Windows to take it: it stays there after Fyx has gone.
         setTimeout(() => app.quit(), 350);
     });
     app.whenReady().then(async () => {
         fyxRunning = true;
+        if (IS_MAC) {
+            app.dock?.hide();
+        }
         watchWidget();
         // What a press on the "Fyx is off" notification starts. Only an installed copy says where it lives.
         if (app.isPackaged) {

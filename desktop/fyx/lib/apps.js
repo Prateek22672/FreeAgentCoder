@@ -25,15 +25,16 @@ const norm = (s) => String(s || '').toLowerCase().replace(/^(?:the|my)\s+/, '').
 
 /**
  * @param {string} name what the person called it
- * @param {{ Name: string, AppID: string }[]} startApps the Start menu's apps
+ * @param {{ Name: string, AppID: string }[]} startApps the Start menu's apps, or on a Mac what is in Applications
+ * @param {{ windowsApps?: boolean }} how whether Windows' own apps are there to be opened
  * @returns {{ kind: 'command', value: string, fallback?: string, label: string } | { kind: 'uri', value: string, label: string } | { kind: 'appid', value: string, label: string } | undefined}
  */
-function findApp(name, startApps = []) {
+function findApp(name, startApps = [], { windowsApps = true } = {}) {
     const wanted = norm(name);
     if (!wanted) {
         return undefined;
     }
-    const known = KNOWN.find((k) => k.names.includes(wanted));
+    const known = windowsApps && KNOWN.find((k) => k.names.includes(wanted));
     if (known) {
         return known.uri ? { kind: 'uri', value: known.uri, label: known.label } : { kind: 'command', value: known.command, ...(known.fallback ? { fallback: known.fallback } : {}), label: known.label };
     }

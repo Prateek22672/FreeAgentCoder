@@ -7,6 +7,7 @@
  *
  *   node scripts/publish-update.js --built <folder with win-unpacked and the installer> [--notes "..."] [--channel beta] [--dry <folder>] [--base <url>]
  *   node scripts/publish-update.js --extension <file.vsix> --version 0.6.8 [--notes "..."] [--channel beta] [--dry <folder>]
+ *   node scripts/publish-update.js --mac <folder with the .dmg files> --version 0.8.12 [--notes "..."] [--channel beta] [--dry <folder>]
  *
  * With --dry it only writes everything to that folder. It never prints the token.
  */
@@ -130,7 +131,29 @@ async function main() {
         fs.mkdirSync(dry, { recursive: true });
     }
     const feedRel = dry ? null : await release(FEED_TAG, 'Fyx updates and test builds', 'The list installed copies and testers read. The files themselves are on each version\'s own release.');
-    if (arg('extension')) {
+    if (arg('mac')) {
+        const folder = arg('mac');
+        const version = arg('version');
+        if (!version) {
+            throw new Error('Say which version with --version.');
+        }
+        const dmgs = fs.readdirSync(folder).filter((name) => name.endsWith('.dmg'));
+        if (!dmgs.length) {
+            throw new Error(`There is no .dmg in ${folder}.`);
+        }
+        for (const name of dmgs) {
+            const data = fs.readFileSync(path.join(folder, name));
+            const arch = /arm64/.test(name) ? 'arm64' : 'x64';
+            const tag = `fyx-mac-${version}-${arch}-${at}`;
+            if (dry) {
+                fs.writeFileSync(path.join(dry, name), data);
+            } else {
+                const rel = await release(tag, `Fyx ${version} for Mac (${arch === 'arm64' ? 'Apple chip' : 'Intel'}), for testers`, notes);
+                await upload(rel, name, data);
+            }
+            await addToList(feedRel, { product: 'fyx', platform: 'mac', arch, version, channel, note: notes, at, bytes: data.length, sha256: sha(data), url: download(tag, name), id: tag }, dry);
+        }
+    } else if (arg('extension')) {
         const file = arg('extension');
         const version = arg('version');
         if (!version) {

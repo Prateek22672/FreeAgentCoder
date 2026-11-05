@@ -1,7 +1,7 @@
 {
   "name": "fyx-desktop",
   "productName": "Fyx",
-  "version": "0.8.11",
+  "version": "0.8.12",
   "private": true,
   "description": "Fyx on the desktop: today's work and to-dos when the laptop opens, and a bar to tell FreeAgentCoder what to do, typed or spoken.",
   "main": "main.js",
@@ -71,16 +71,45 @@
       "!node_modules/kokoro-js/types/**",
       "!node_modules/kokoro-js/voices/!(af_heart|af_bella|af_nicole|am_michael|am_fenrir|am_puck).bin",
       "!**/*.{map,md,ts,flow}",
-      "!**/{test,tests,docs,example,examples}/**",
-      "!node_modules/onnxruntime-node/bin/napi-v*/darwin/**",
-      "!node_modules/onnxruntime-node/bin/napi-v*/linux/**",
-      "!node_modules/koffi/build/koffi/{darwin_*,freebsd_*,linux_*,musl_*,openbsd_*,win32_arm64,win32_ia32}/**"
+      "!**/{test,tests,docs,example,examples}/**"
     ],
     "win": {
       "target": [
         "nsis"
       ],
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "files": [
+        "!node_modules/onnxruntime-node/bin/napi-v*/darwin/**",
+        "!node_modules/onnxruntime-node/bin/napi-v*/linux/**",
+        "!node_modules/koffi/build/koffi/{darwin_*,freebsd_*,linux_*,musl_*,openbsd_*,win32_arm64,win32_ia32}/**"
+      ]
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon-mac.png",
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "Fyx-${version}-mac-${arch}.${ext}",
+      "extendInfo": {
+        "LSUIElement": true,
+        "NSMicrophoneUsageDescription": "Fyx listens only when you press the microphone, so you can talk to it."
+      },
+      "files": [
+        "!scripts/*.ps1",
+        "!node_modules/koffi/**",
+        "!node_modules/onnxruntime-node/bin/napi-v*/win32/**",
+        "!node_modules/onnxruntime-node/bin/napi-v*/linux/**"
+      ]
     },
     "nsis": {
       "oneClick": true,
