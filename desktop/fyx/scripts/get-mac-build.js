@@ -1,19 +1,28 @@
 'use strict';
 
 /**
- * Fetches the newest Mac build GitHub made, ready for publish-update.js --mac. It signs in the way git does on this computer,
- * so nothing else needs installing, and it never prints the sign-in.
+ * Puts the newest Mac build GitHub made into a folder, ready for publish-update.js --mac. It signs in the way git does on
+ * this computer, so nothing else needs installing, and it never prints the sign-in.
  *
- *   node scripts/get-mac-build.js <where to save the zip>
+ *   node scripts/get-mac-build.js <folder to put the .dmg files in>
  *
- * Exit 0: saved. Exit 2: there is no build to fetch yet, and it says why.
+ * It prefers the release the build attaches its .dmg to, which downloads from a fast CDN. If that is not there (an older
+ * build), it falls back to the Actions artifact, which is one big zip and much slower. The files stream to disk with a
+ * running count, so a slow download never looks stuck.
+ *
+ * Exit 0: the .dmg files are in the folder. Exit 2: there is no build to fetch yet, and it says why.
  */
 
 const fs = require('node:fs');
+const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { Readable, Transform } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
 
 const REPO = 'Prateek22672/FreeAgentCoder';
+const RELEASE_TAG = 'fyx-mac-dmg';
 const ARTIFACT = 'fyx-mac';
+const API = `https://api.github.com/repos/${REPO}`;
 
 function token() {
     const out = execFileSync('git', ['credential', 'fill'], { input: 'protocol=https\nhost=github.com\n\n', encoding: 'utf8' });
@@ -24,27 +33,99 @@ function token() {
     return found.trim();
 }
 
-async function main() {
-    const save = process.argv[2];
-    if (!save) {
-        throw new Error('Say where to save it.');
+const mb = (n) => (n / 1048576).toFixed(0);
+
+/** Streams one download to disk, showing how far it has got. */
+async function download(url, headers, save, label) {
+    const res = await fetch(url, { headers, redirect: 'follow' });
+    if (!res.ok || !res.body) {
+        throw new Error(`GitHub said ${res.status} downloading ${label}.`);
     }
-    const headers = { Authorization: `Bearer ${token()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
-    const res = await fetch(`https://api.github.com/repos/${REPO}/actions/artifacts?name=${ARTIFACT}&per_page=5`, { headers });
+    const total = Number(res.headers.get('content-length')) || 0;
+    let got = 0;
+    let shown = 0;
+    const count = new Transform({
+        transform(chunk, _enc, cb) {
+            got += chunk.length;
+            if (got - shown >= 12 * 1048576) {
+                shown = got;
+                process.stdout.write(`\r  ${label}: ${mb(got)}${total ? ` of ${mb(total)}` : ''} MB`);
+            }
+            cb(null, chunk);
+        },
+    });
+    await pipeline(Readable.fromWeb(res.body), count, fs.createWriteStream(save));
+    process.stdout.write(`\r  ${label}: ${mb(got)} MB, done.          \n`);
+}
+
+async function fromRelease(headers, folder) {
+    const res = await fetch(`${API}/releases/tags/${RELEASE_TAG}`, { headers });
+    if (res.status === 404) {
+        return false;
+    }
     if (!res.ok) {
-        throw new Error(`GitHub said ${res.status} when asked for the Mac build.`);
+        throw new Error(`GitHub said ${res.status} asking for the Mac release.`);
+    }
+    const dmgs = ((await res.json()).assets || []).filter((a) => a.name.endsWith('.dmg'));
+    if (!dmgs.length) {
+        return false;
+    }
+    console.log(`Found the Mac build (${dmgs.length} file${dmgs.length === 1 ? '' : 's'}, from the release). Downloading…`);
+    for (const asset of dmgs) {
+        await download(asset.url, { ...headers, Accept: 'application/octet-stream' }, path.join(folder, asset.name), asset.name);
+    }
+    return true;
+}
+
+async function fromArtifact(headers, folder) {
+    const res = await fetch(`${API}/actions/artifacts?name=${ARTIFACT}&per_page=5`, { headers });
+    if (!res.ok) {
+        throw new Error(`GitHub said ${res.status} asking for the Mac build.`);
     }
     const newest = (await res.json()).artifacts?.find((a) => !a.expired);
     if (!newest) {
-        console.log('There is no Mac build to publish yet. It is made on GitHub after the work is pushed, and takes about 10 minutes.');
-        process.exit(2);
+        return false;
     }
-    const file = await fetch(newest.archive_download_url, { headers, redirect: 'follow' });
-    if (!file.ok) {
-        throw new Error(`GitHub said ${file.status} when downloading the Mac build.`);
+    console.log(`Found the Mac build from ${String(newest.created_at).slice(0, 10)} (${mb(newest.size_in_bytes)} MB, as one zip — this is the slow way and can take many minutes).`);
+    const zip = path.join(folder, 'fyx-mac.zip');
+    await download(newest.archive_download_url, headers, zip, 'fyx-mac.zip');
+    // Unzip the .dmg files out with Node, so nothing else is needed.
+    const AdmZip = tryAdmZip();
+    if (AdmZip) {
+        new AdmZip(zip).getEntries().filter((e) => e.entryName.endsWith('.dmg')).forEach((e) => fs.writeFileSync(path.join(folder, path.basename(e.entryName)), e.getData()));
+        fs.rmSync(zip, { force: true });
+    } else {
+        // No unzip here: leave the zip for PowerShell's Expand-Archive (publish-mac.ps1 handles it).
+        console.log('  (left as a zip; publish-mac.ps1 will unpack it)');
     }
-    fs.writeFileSync(save, Buffer.from(await file.arrayBuffer()));
-    console.log(`Got the Mac build from ${String(newest.created_at).slice(0, 10)}.`);
+    return true;
+}
+
+function tryAdmZip() {
+    try {
+        return require('adm-zip');
+    } catch {
+        return null;
+    }
+}
+
+async function main() {
+    const folder = process.argv[2];
+    if (!folder) {
+        throw new Error('Say which folder to put the .dmg files in.');
+    }
+    fs.mkdirSync(folder, { recursive: true });
+    const headers = { Authorization: `Bearer ${token()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+    if (await fromRelease(headers, folder)) {
+        console.log('Got the Mac build.');
+        return;
+    }
+    if (await fromArtifact(headers, folder)) {
+        console.log('Got the Mac build.');
+        return;
+    }
+    console.log('There is no Mac build to publish yet. It is made on GitHub after the work is pushed, and takes about 10 minutes.');
+    process.exit(2);
 }
 
 main().catch((error) => {

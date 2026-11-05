@@ -11,6 +11,9 @@ jobs:
   build:
     runs-on: macos-latest
     timeout-minutes: 30
+    # So the build can attach the .dmg to a release on this (private) repo, which downloads far faster than an artifact.
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: desktop/fyx
@@ -40,6 +43,16 @@ jobs:
             perl -e 'alarm 45; exec @ARGV' "$APP" --snapshot "$PWD/shots/$mode.png" --mode "$mode" || echo "$mode did not finish"
           done
           ls -la shots
+      # The fast way to get it: a release on this private repo, served from a CDN. get-mac-build.js prefers this.
+      - name: Attach the .dmg to a release for a fast download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: fyx-mac-dmg
+          name: Fyx for Mac (latest build)
+          body: The newest Fyx for Mac, for testers. scripts/get-mac-build.js pulls these; the user publishes them with publish-mac.ps1.
+          prerelease: true
+          files: desktop/fyx/out/*.dmg
+      # Kept as well, as a fallback for an older build and for the screenshots.
       - uses: actions/upload-artifact@v4
         with:
           name: fyx-mac
