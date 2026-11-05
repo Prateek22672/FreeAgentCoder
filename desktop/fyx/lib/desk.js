@@ -56,9 +56,6 @@ function user32() {
             SetForegroundWindow: lib.func('bool __stdcall SetForegroundWindow(intptr_t hwnd)'),
             DwmGetWindowAttribute: koffi.load('dwmapi.dll').func('int __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ int *value, uint32_t size)'),
             GetAsyncKeyState: lib.func('short __stdcall GetAsyncKeyState(int key)'),
-            GetKeyState: lib.func('short __stdcall GetKeyState(int key)'),
-            MapVirtualKeyW: lib.func('uint32_t __stdcall MapVirtualKeyW(uint32_t code, uint32_t type)'),
-            ToUnicode: lib.func('int __stdcall ToUnicode(uint32_t vk, uint32_t scan, const uint8_t *state, _Out_ void *text, int size, uint32_t flags)'),
             IsWindowVisible: lib.func('bool __stdcall IsWindowVisible(intptr_t hwnd)'),
             GetWindowThreadProcessId: lib.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)'),
             SendMessageTimeoutW: lib.func('intptr_t __stdcall SendMessageTimeoutW(intptr_t hwnd, uint32_t msg, uintptr_t w, intptr_t l, uint32_t flags, uint32_t ms, _Out_ uintptr_t *result)'),
@@ -252,30 +249,6 @@ function mouseDown() {
     return !!a && (!!(a.GetAsyncKeyState(VK_LBUTTON) & 0x8001) || !!(a.GetAsyncKeyState(VK_RBUTTON) & 0x8001));
 }
 
-/** The letter a key makes on this keyboard's own layout, with Shift or Caps Lock as they are now. Empty when it makes none. */
-function charOf(vk, shift = false) {
-    const a = user32();
-    if (!a) {
-        return '';
-    }
-    try {
-        const held = Buffer.alloc(256);
-        if (shift) {
-            held[0x10] = 0x80;
-        }
-        if (a.GetKeyState(0x14) & 1) {
-            held[0x14] = 1;
-        }
-        const text = Buffer.alloc(16);
-        // 4: leaves the keyboard's own state alone, so a half-typed accent elsewhere is not lost.
-        const made = a.ToUnicode(vk, a.MapVirtualKeyW(vk, 0), held, text, 8, 4);
-        const ch = made > 0 ? text.toString('utf16le', 0, made * 2) : '';
-        return /^[\x20-\x7e\u00a0-\uffff]+$/.test(ch) ? ch : '';
-    } catch {
-        return '';
-    }
-}
-
 /** How tall the taskbar is, in screen pixels, even while it has hidden itself. */
 function taskbarHeight() {
     const a = user32();
@@ -422,4 +395,4 @@ function depth(hwnd) {
     return -1;
 }
 
-module.exports = { charOf, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
+module.exports = { taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };

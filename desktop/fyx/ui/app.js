@@ -1248,16 +1248,6 @@ function savedChatView() {
     return `<div class="sthread" data-key="sthread">${head}${rows ? `<div class="strows" id="strows">${rows}</div>` : ''}</div>`;
 }
 
-/** What has been typed, with a caret of its own: a window without the focus shows none. */
-function typedView(placeholder) {
-    const text = state.boxText || '';
-    const at = Math.min(state.boxCaret ?? text.length, text.length);
-    const caret = live() || state.voice ? '' : '<i class="scaret"></i>';
-    return text
-        ? `<span class="${state.boxAll ? 'sall' : ''}">${esc(text.slice(0, at))}</span>${caret}<span class="${state.boxAll ? 'sall' : ''}">${esc(text.slice(at))}</span>`
-        : `${caret}<span class="sph">${esc(placeholder)}</span>`;
-}
-
 function boxPlaceholder() {
     const thinking = state.voice?.step === 'thinking';
     return state.addingTodo ? 'What should I note? Call Maya tomorrow 5pm'
@@ -1276,8 +1266,7 @@ function barView(d) {
     return `<div class="siri">${savedChatView()}${said.trim() ? `<div class="sbubble" data-key="sbubble">${said}</div>` : ''}
         <div class="spill ${hearing ? 'hearing' : ''} ${thinking ? 'thinking' : ''}" data-key="spill"><span class="sglow" aria-hidden="true"></span>
           ${face('small')}${toAgent() ? `<button class="bto" data-act="notoagent" title="Back to asking Fyx">VS Code${ICONS.close}</button>` : ''}
-          ${state.quiet ? `<div class="stype" id="stype">${typedView(placeholder)}</div>` : ''}
-          <input id="ask" class="${state.quiet ? 'sghost' : ''}" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
+          <input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
           <button class="boxbtn" data-act="capture" title="Show it: pick part of your screen (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
           <button class="boxbtn ${hearing ? 'on' : ''}" id="mic" title="${hearing ? 'Stop listening' : 'Talk'}" aria-label="${hearing ? 'Stop listening' : 'Talk'}">${hearing ? ICONS.stop : ICONS.mic}</button>
           <button class="boxbtn send" data-act="send" title="Send (Enter)" aria-label="Send">${ICONS.arrow}</button></div>
@@ -1811,7 +1800,7 @@ async function render() {
     if (ask && IS_WIDGET && typing?.focused) {
         ask.focus({ preventScroll: true });
     }
-    if (ask && !IS_WIDGET && !state.quiet && (state.mode === 'bar' || !state.auto || typing?.focused)) {
+    if (ask && !IS_WIDGET && (state.mode === 'bar' || !state.auto || typing?.focused)) {
         // Without preventScroll, focusing the box scrolls the card before the window has grown to fit it.
         ask.focus({ preventScroll: true });
     }
@@ -1926,9 +1915,9 @@ async function ask(text, spoken) {
         setTimeout(() => !live() && listen({ followUp: true }), 400);
     }
     // A job done: it says so for a moment and is gone, and whatever they were doing was never disturbed.
-    if (!IS_WIDGET && state.mode === 'bar' && state.quiet && out.results?.length && out.results.every((r) => r.ok) && !out.confirm && !out.mail) {
+    if (!IS_WIDGET && state.mode === 'bar' && out.results?.length && out.results.every((r) => r.ok) && !out.confirm && !out.mail) {
         const shown = state.answer;
-        setTimeout(() => state.answer === shown && state.mode === 'bar' && !state.boxText && window.fyx.hide(), 2600);
+        setTimeout(() => state.answer === shown && state.mode === 'bar' && (document.getElementById('ask')?.value || '') === '' && window.fyx.hide(), 2600);
     }
     // In the widget the answer makes way for the tiles again after a while, unless it asks for something.
     if (IS_WIDGET && out.smart !== false && !state.askTalk && !out.confirm) {
@@ -1950,10 +1939,6 @@ async function submit(ctrl) {
     }
     // Sent: the box is ready for the next thing.
     input.value = '';
-    state.boxText = '';
-    state.boxCaret = 0;
-    state.boxAll = false;
-    showTyped();
     // Pressed Add on the list: it goes on the list, with no model asked.
     if (state.addingTodo) {
         state.addingTodo = false;
@@ -2115,7 +2100,7 @@ async function listen(opts = {}) {
             state.followUp = false;
             mood('');
             // Waiting for an answer that did not come is not a failure, and neither is pressing stop: it just stops.
-            if (!opts.followUp && !quietEnd && !stoppedByHand && !state.quiet) {
+            if (!opts.followUp && !quietEnd && !stoppedByHand) {
                 state.answer = { results: [{ ok: false, text: "Stopped listening: I didn't hear anything. Click the microphone and try again." }] };
             }
             return render();
@@ -2135,7 +2120,7 @@ async function listen(opts = {}) {
             state.voice = null;
             state.followUp = false;
             mood('');
-            state.answer = state.quiet ? null : { results: [{ ok: false, text: "I didn't catch anything. Click the microphone when you are ready." }] };
+            state.answer = { results: [{ ok: false, text: "I didn't catch anything. Click the microphone when you are ready." }] };
             return render();
         }
         if (result.error || !result.text) {
@@ -3037,61 +3022,7 @@ window.fyx.onAway(({ on }) => {
     }
 });
 
-/** Redraws only the words, so typing never disturbs the rest of the box. */
-function showTyped() {
-    const box = document.getElementById('stype');
-    if (!box) {
-        return;
-    }
-    box.innerHTML = typedView(boxPlaceholder());
-    const caret = box.querySelector('.scaret');
-    box.scrollLeft = caret ? Math.max(0, caret.offsetLeft - box.clientWidth + 24) : 0;
-}
-
-// The box goes by itself once there is nothing left to do with it: it cannot tell it lost a focus it never had.
-let boxIdleSince = 0;
-if (!IS_WIDGET) {
-    setInterval(() => {
-        if (state.mode !== 'bar' || !state.quiet) {
-            boxIdleSince = 0;
-            return;
-        }
-        if (live() || state.voice || state.answer?.confirm || playing || speakId !== -1 || document.querySelector('.siri :hover')) {
-            boxIdleSince = 0;
-            return;
-        }
-        boxIdleSince ||= Date.now();
-        // It holds the keyboard's keys while it is up, so it does not stay long once nothing is going on.
-        const stays = state.boxText ? 120000 : state.answer ? (state.answer.mail ? 45000 : 30000) : 30000;
-        if (Date.now() - boxIdleSince > stays) {
-            boxIdleSince = 0;
-            window.fyx.hide();
-        }
-    }, 500);
-    // Keys it holds while it is up: the app in use never sees them, and keeps its focus.
-    window.fyx.onBoxKey((k) => {
-        if (state.mode !== 'bar' || !state.quiet) {
-            return;
-        }
-        boxIdleSince = 0;
-        if (live()) {
-            stoppedByHand = true;
-            recorder.stop();
-        }
-        const input = document.getElementById('ask');
-        if (k.key === 'enter') {
-            input.value = state.boxText || '';
-            void submit(false);
-            return;
-        }
-        const next = editBox({ text: state.boxText || '', at: state.boxCaret, all: state.boxAll }, k);
-        state.boxText = next.text;
-        state.boxCaret = next.at;
-        state.boxAll = next.all;
-        input.value = next.text;
-        showTyped();
-    });
-}
+// The box is a normal window: clicking away from it, or Escape, closes it, the same as Spotlight or Windows Search.
 
 // The popup is up in the same corner: the widget fades out of the way until it closes.
 window.fyx.onFade((on) => document.body.classList.toggle('faded', !!on));
@@ -3156,7 +3087,7 @@ window.fyx.onWidgetLayout((layout) => {
     void render();
 });
 
-window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail, quiet, addTodo, say: sayNow, thread, noFocus }) => {
+window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail, addTodo, say: sayNow, thread, noFocus }) => {
     document.getElementById('card').classList.remove('leaving');
     state.agent = agent || null;
     state.toAgent = !!newTask;
@@ -3188,15 +3119,10 @@ window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast
     mood(document.body.classList.contains('snap') || mode === 'agent' ? state.mood || '' : IS_WIDGET || mode === 'wmenu' ? '' : 'awake');
     document.body.classList.toggle('inmenu', mode === 'wmenu');
     document.body.classList.toggle('issiri', mode === 'bar');
-    state.quiet = !!quiet;
     state.noFocus = !!noFocus;
     state.addingTodo = !!addTodo;
-    state.boxText = '';
-    state.boxCaret = 0;
-    state.boxAll = false;
     state.thread = thread || [];
     state.threadAll = false;
-    boxIdleSince = 0;
     if (greet) {
         setTimeout(() => void speak(greet), 700);
     }

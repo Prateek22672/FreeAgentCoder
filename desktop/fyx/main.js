@@ -28,7 +28,6 @@ const { paletteFromPixels } = require('./lib/wallColors');
 const { appKind, decide, dueSoon } = require('./lib/decide');
 const { askLine, doneLine, heardNothing, needsYes } = require('./lib/agent');
 const { todoWhen } = require('./lib/todoWhen');
-const { boxKeyTable, plainChar } = require('./lib/boxKeys');
 const { kindWords, mailMeant } = require('./lib/notForMe');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
@@ -1634,14 +1633,10 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     endQuietBox();
     clearTimeout(leaving);
     winMode = mode;
-    const quiet = mode === 'bar' && !!extra.quiet;
-    // A card opened from the box, or by Fyx itself such as a reminder, leaves the focus where it is as well.
-    const quietCard = !IS_MAC && mode !== 'bar' && (fromQuietBox || !!extra.noFocus);
-    // Left without the focus: the app in use keeps it, and never hears a thing about it.
-    desk.letKeyboard(win, !(quiet || quietCard));
-    if (quiet) {
-        holdBoxKeys();
-    } else if (quietCard) {
+    // A card Fyx raises by itself, such as a reminder, leaves the app in use in focus. The box and everything else takes focus.
+    const quietCard = !IS_MAC && mode !== 'bar' && !fromQuietBox && !!extra.noFocus;
+    desk.letKeyboard(win, !quietCard);
+    if (quietCard) {
         holdCardKeys();
     }
     place(560);
@@ -1653,9 +1648,6 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     const greet = auto && mode === 'today' ? greeting(data, now) : undefined;
     const drawn = cardDrawn();
     win.webContents.send('fyx:open', { mode, auto, listen, ...extra, noFocus: quietCard, thread: mode === 'bar' ? savedChat() : undefined, greet, data, shortcut: barKeys() });
-    if (quiet) {
-        passOnBoxKeys();
-    }
     if (!win.isVisible()) {
         await drawn;
         if (winMode !== mode) {
@@ -1665,79 +1657,27 @@ async function show(mode, auto = false, listen = false, extra = {}) {
         desk.keepPressable(win);
         win.webContents.send('fyx:arrive');
     }
-    if (quiet || quietCard) {
+    if (quietCard) {
         watchOutsideBox();
     } else if (mode === 'bar' || !auto) {
         win.focus();
     }
 }
 
-// ---- The box, used without ever taking the focus ----
-// The app in use keeps its focus the whole time, typing included. While the box is up it holds the keys it needs, as ordinary
-// shortcuts, and lets them all go when it closes (lib/boxKeys.js). A press anywhere else closes it, so they go back at once.
+// ---- The box ----
+// The box is an ordinary window: it takes the keyboard when it opens, so you type into it the normal way, and Windows hands
+// focus back to whatever you were in when it closes. A card Fyx raises by itself, such as a reminder, is the one exception:
+// it keeps your app in focus and holds only Escape, so it never interrupts you.
 let boxOutside = 0;
 let boxQuiet = false;
-let boxKeysHeld = [];
-let boxKeysWaiting = null;
 
-function sendBoxKey(k) {
-    if (boxKeysWaiting) {
-        boxKeysWaiting.push(k);
-    } else if (win && !win.isDestroyed()) {
-        win.webContents.send('fyx:boxKey', k);
-    }
-}
-
-function pressedBoxKey(what) {
-    if (what.vk) {
-        const ch = desk.charOf(what.vk, what.shift) || plainChar(what.vk, what.shift);
-        if (ch) {
-            sendBoxKey({ ch });
-        }
-    } else if (what.paste) {
-        const words = clipboard.readText().split(/\r?\n/)[0].slice(0, 1000);
-        if (words) {
-            sendBoxKey({ paste: words });
-        }
-    } else {
-        sendBoxKey(what);
-    }
-}
-
-/** Taken before anything else, so no key pressed while it opens lands in the app below. */
-function holdBoxKeys() {
-    boxQuiet = true;
-    boxKeysWaiting = [];
-    boxKeysHeld = boxKeyTable().filter(([keys, what]) => {
-        try {
-            return globalShortcut.register(keys, () => pressedBoxKey(what));
-        } catch {
-            return false;
-        }
-    }).map(([keys]) => keys);
-    try {
-        globalShortcut.register('Escape', () => hide());
-    } catch {
-        // Something else has Escape. A press elsewhere still closes it.
-    }
-}
-
-/** A card with no focus holds only Escape: there is nothing on it to type in until a field on it is pressed. */
 function holdCardKeys() {
     boxQuiet = true;
-    boxKeysHeld = [];
     try {
         globalShortcut.register('Escape', () => hide());
     } catch {
         // A press elsewhere still closes it.
     }
-}
-
-/** The page has been told it is open: what was typed in the meantime can go to it. */
-function passOnBoxKeys() {
-    const waiting = boxKeysWaiting || [];
-    boxKeysWaiting = null;
-    waiting.forEach(sendBoxKey);
 }
 
 function watchOutsideBox() {
@@ -1760,9 +1700,6 @@ function endQuietBox() {
     clearInterval(boxOutside);
     if (boxQuiet) {
         boxQuiet = false;
-        boxKeysWaiting = null;
-        boxKeysHeld.forEach((keys) => globalShortcut.unregister(keys));
-        boxKeysHeld = [];
         globalShortcut.unregister('Escape');
         if (win && !win.isDestroyed()) {
             desk.letKeyboard(win, true);
@@ -1770,17 +1707,14 @@ function endQuietBox() {
     }
 }
 
-/**
- * The one way the box opens. It listens only when asked to: not everyone can talk out loud where they are. The setting is for
- * other languages and typing tools, which need the box to have the real focus.
- */
+/** The one way the box opens. It listens only when the microphone is pressed: not everyone can talk out loud where they are. */
 function openBox({ hear = false, ...extra } = {}) {
     const s = settings();
-    return show('bar', false, hear && voiceRoute(s) !== 'none', { ...extra, quiet: !IS_MAC && (s.shortcutTypes !== true || hear) });
+    return show('bar', false, hear && voiceRoute(s) !== 'none', { ...extra });
 }
 
 function shortcutPressed() {
-    if (winMode === 'bar' && (win.isVisible() || boxQuiet)) {
+    if (winMode === 'bar' && win.isVisible()) {
         hide();
         return undefined;
     }
@@ -4381,7 +4315,6 @@ if (args.includes('--icon')) {
                     shortcutPressed,
                     checkReminders,
                     get boxQuiet() { return boxQuiet; },
-                    get boxKeysHeld() { return boxKeysHeld; },
                     screen,
                     get floaterWindow() { return floater; },
                     checkMail,

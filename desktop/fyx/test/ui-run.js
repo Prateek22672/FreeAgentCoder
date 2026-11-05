@@ -2166,104 +2166,72 @@ module.exports = async function uiTest(m) {
             if (process.env.FYX_SHOT) {
                 fs.writeFileSync(path.join(process.env.FYX_SHOT, 'hello-asks.png'), (await ww.capturePage()).toPNG());
             }
-            // The same test the person ran: a page logging its own focus and keys, with the box opened and typed in over it.
+            // The box: it opens focused, you type in it the normal way, and it does not listen until you press the mic.
             const { BrowserWindow: PageWindow } = require('electron');
-            const { execFile } = require('node:child_process');
-            const press = (keys) => new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(New-Object -ComObject WScript.Shell).SendKeys('${keys}')`], { timeout: 15000 }, () => resolve()));
             const page = new PageWindow({ width: 360, height: 220, x: 40, y: 40, show: true, webPreferences: { sandbox: true } });
-            await page.loadURL('data:text/html,<body><script>window.log=[];addEventListener("focus",()=>log.push("FOCUS"));addEventListener("blur",()=>log.push("BLUR"));addEventListener("keydown",(e)=>log.push("KEY "+e.key));</script>focus test</body>');
+            await page.loadURL('data:text/html,<body>focus test</body>');
             page.focus();
             await wait(500);
-            const logged = async () => page.webContents.executeJavaScript('window.log.splice(0)');
-            await logged();
-            const frontBefore = m.desk.foreground().hwnd;
             await m.shortcutPressed();
             await wait(900);
             const shape = m.win.getBounds();
             const display = m.screen.getDisplayMatching(shape);
-            seen.quiet = { log: await logged(), sameFront: m.desk.foreground().hwnd === frontBefore, focused: m.win.isFocused(), listening: await js(m.win.webContents, 'live()'), keysHeld: m.boxKeysHeld.length, placeholder: await js(m.win.webContents, "document.querySelector('.sph')?.textContent") };
-            seen.clearOfTaskbar = { windowBottom: shape.y + shape.height, displayBottom: display.bounds.y + display.bounds.height, workBottom: display.workArea.y + display.workArea.height, taskbar: m.desk.taskbarHeight() / display.scaleFactor };
+            seen.boxOpen = { visible: m.win.isVisible(), listening: await js(m.win.webContents, 'live()'), inputFocusable: await js(m.win.webContents, "(() => { const el = document.getElementById('ask'); el.focus(); return document.activeElement === el; })()"), placeholder: await js(m.win.webContents, "document.getElementById('ask').placeholder") };
+            seen.clearOfTaskbar = { windowBottom: shape.y + shape.height, displayBottom: display.bounds.y + display.bounds.height, taskbar: m.desk.taskbarHeight() / display.scaleFactor };
             if (process.env.FYX_SHOT) {
-                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-quiet.png'), (await m.win.webContents.capturePage()).toPNG());
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-open.png'), (await m.win.webContents.capturePage()).toPNG());
             }
-            // Real key presses, only if it really holds them: otherwise they would land wherever the person is working.
-            if (['H', 'Shift+H', 'I', 'T', 'E', 'R', 'Space'].every((k) => m.boxKeysHeld.includes(k))) {
-                await press('Hi there');
-                await wait(600);
-                seen.typed = { text: await js(m.win.webContents, 'state.boxText'), log: await logged(), focused: m.win.isFocused(), sameFront: m.desk.foreground().hwnd === frontBefore };
-                if (process.env.FYX_SHOT) {
-                    fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-typing.png'), (await m.win.webContents.capturePage()).toPNG());
-                }
-                await press('{ENTER}');
-                await wait(1200);
-                seen.sent = { reply: await js(m.win.webContents, "document.querySelector('.sbubble .reply')?.innerText"), left: await js(m.win.webContents, 'state.boxText'), log: await logged(), focused: m.win.isFocused() };
-                if (process.env.FYX_SHOT) {
-                    fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-reply.png'), (await m.win.webContents.capturePage()).toPNG());
-                }
-            } else {
-                seen.typed = 'some keys were not held, so none were pressed';
+            // Typing and sending, the ordinary way.
+            await js(m.win.webContents, "document.getElementById('ask').value = 'hi there'; submit(false)");
+            await wait(1300);
+            seen.sent = { reply: await js(m.win.webContents, "document.querySelector('.sbubble .reply')?.innerText"), left: await js(m.win.webContents, "document.getElementById('ask')?.value") };
+            if (process.env.FYX_SHOT) {
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-reply.png'), (await m.win.webContents.capturePage()).toPNG());
             }
             await m.shortcutPressed();
             await wait(500);
-            seen.closed = { log: await logged(), visible: m.win.isVisible(), keysHeld: m.boxKeysHeld.length, boxQuiet: m.boxQuiet };
-            // What the person asked to be sure of: real to-dos typed over their work, done silently, with nothing disturbed.
-            page.focus();
-            await wait(1500);
-            await logged();
-            const tasksFront = m.desk.foreground().hwnd;
+            seen.closed = { visible: m.win.isVisible() };
+            // A to-do typed in is done silently, with its time read out of the words, and the box clears itself.
             await m.shortcutPressed();
-            await wait(700);
-            if (['A', 'D', 'O', '-', '5', 'P', 'M', 'Return'].every((k) => m.boxKeysHeld.includes(k))) {
-                await press('add a to-do call Maya tomorrow 5pm{ENTER}');
-                await wait(900);
-                const todoNow = await js(m.win.webContents, "window.fyx.today().then((d) => d.todos.find((t) => /call maya/i.test(t.text)))");
-                seen.todoDone = { log: await logged(), focused: m.win.isFocused(), sameFront: m.desk.foreground().hwnd === tasksFront, text: todoNow?.text, hasTime: !!todoNow?.dueAt, spoke: await js(m.win.webContents, 'playing || speakId !== -1') };
-                await wait(3000);
-                seen.todoGone = { log: await logged(), visible: m.win.isVisible(), keysHeld: m.boxKeysHeld.length };
-                await m.shortcutPressed();
-                await wait(700);
-                await press('remind me to stretch{ENTER}');
-                await wait(900);
-                seen.remindDone = { log: await logged(), focused: m.win.isFocused(), found: await js(m.win.webContents, "window.fyx.today().then((d) => !!d.todos.find((t) => /stretch/i.test(t.text)))") };
-                await wait(3000);
-            }
+            await wait(600);
+            await js(m.win.webContents, "document.getElementById('ask').value = 'add a to-do call Maya tomorrow 5pm'; submit(false)");
+            await wait(900);
+            const todoNow = await js(m.win.webContents, "window.fyx.today().then((d) => d.todos.find((t) => /call maya/i.test(t.text)))");
+            seen.todoDone = { text: todoNow?.text, hasTime: !!todoNow?.dueAt, spoke: await js(m.win.webContents, 'playing || speakId !== -1') };
+            await wait(3000);
+            seen.todoGone = { visible: m.win.isVisible() };
             m.hide();
             await wait(400);
-            // A reminder coming due over their work.
+            // The one thing Fyx raises by itself, a reminder coming due, keeps the work in focus.
             page.focus();
-            await wait(1500);
-            await logged();
+            await wait(1200);
+            const tasksFront = m.desk.foreground().hwnd;
             const dueNow = JSON.parse(fs.readFileSync(m.FILES.todos, 'utf8'));
             fs.writeFileSync(m.FILES.todos, JSON.stringify([...dueNow, { id: 'due1', text: 'Stand up', done: false, at: Date.now(), dueAt: Date.now() - 1000 }]));
             m.checkReminders();
             await wait(1200);
-            seen.reminder = { log: await logged(), focused: m.win.isFocused(), cardUp: m.win.isVisible(), sameFront: m.desk.foreground().hwnd === tasksFront };
+            seen.reminder = { cardUp: m.win.isVisible(), sameFront: m.desk.foreground().hwnd === tasksFront };
             m.hide();
             await wait(400);
-            page.focus();
-            await wait(1500);
-            await logged();
+            page.destroy();
             // Ask on the widget opens the same box.
             await js(ww, "document.querySelector('[data-act=askopen]').click()");
             await wait(900);
             seen.ask = await js(m.win.webContents, "({ mode: state.mode, pill: !!document.querySelector('.spill'), box: !!document.querySelector('.spill #ask'), mic: !!document.querySelector('.spill #mic'), listening: live() })");
             seen.widgetSheet = await js(ww, "!!document.querySelector('.asheet')");
-            seen.askFocus = { log: await logged(), focused: m.win.isFocused() };
-            // The question from the person's screenshot, answered from the mail here.
+            // The exam question from the screenshot, answered from the mail here, with the saved chat above it.
             await js(m.win.webContents, "document.getElementById('ask').value = 'Which exam I am having today?'; submit(false)");
             await wait(1500);
             seen.examAnswer = await js(m.win.webContents, "({ reply: document.querySelector('.sbubble .reply')?.innerText, read: !!document.querySelector('.sbubble [data-act=mailmore]'), saved: document.querySelector('.sthead')?.innerText, rows: document.querySelectorAll('.strows p').length })");
             if (process.env.FYX_SHOT) {
                 fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-answer.png'), (await m.win.webContents.capturePage()).toPNG());
             }
-            // Read more, pressed in the box: the mail opens, and the work below still has the focus.
-            await logged();
+            // Read more opens the mail as its own card.
             await js(m.win.webContents, "document.querySelector('[data-act=mailmore]').click()");
             await wait(1000);
-            seen.readMore = { log: await logged(), focused: m.win.isFocused(), mode: await js(m.win.webContents, 'state.mode'), width: m.win.getBounds().width };
+            seen.readMore = { mode: await js(m.win.webContents, 'state.mode'), width: m.win.getBounds().width };
             m.hide();
             await wait(400);
-            page.destroy();
             m.setWidgetAway(true);
             await wait(500);
             seen.away = await js(ww, "({ away: document.body.classList.contains('away'), clip: getComputedStyle(document.querySelector('.card')).clipPath, pill: document.getElementById('awaypill').innerText })");
