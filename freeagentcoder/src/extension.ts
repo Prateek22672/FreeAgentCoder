@@ -3,7 +3,7 @@ import { Controller } from './controller';
 import { ASK_COMMAND, FIX_COMMAND, FixProvider, fixRequest, selectionReference } from './editorActions';
 import { openFyxBar, FYX_BAR_COMMAND } from './fyx/bar';
 import { FYX_STORE_URL, GET_FYX_COMMAND, getFyx } from './fyx/offer';
-import { watchInbox } from './fyx/inbox';
+import { sendAsk, watchInbox } from './fyx/inbox';
 import { keysConsent, linkKey, PENDING_ASK, pendingFor, readAsk, readShareKeys, sameFolder, takeShot, writeSharedKeys, type PendingAsk } from './fyx/desktop';
 import { readHandoff } from './handoff/task';
 import { noteInstall } from './updates';
@@ -60,6 +60,22 @@ export function activate(context: vscode.ExtensionContext): void {
         }
     };
 
+    // Fyx's shortcut while VS Code is in front and typing is on: VS Code's own box, so VS Code keeps the focus and nothing on
+    // the desktop takes the keyboard. What is typed goes to Fyx, which answers in its bar as if it had been typed there.
+    const askForFyx = async (): Promise<void> => {
+        const text = (
+            await vscode.window.showInputBox({
+                title: 'Ask Fyx',
+                placeHolder: 'A to-do, your day, your mail, or a task for the agent…',
+                prompt: 'Enter to send, Esc to close. Fyx answers in its bar.',
+            })
+        )?.trim();
+        const secret = text ? await linkKey() : undefined;
+        if (text && secret) {
+            await sendAsk(text, controller.liveWindow, secret);
+        }
+    };
+
     context.subscriptions.push(
         controller,
         // Fyx on the desktop answering this window's agent, without bringing VS Code to the front.
@@ -71,6 +87,8 @@ export function activate(context: vscode.ExtensionContext): void {
                     void askFromDesktop(command.text, true, command.id || undefined);
                 } else if (action === 'focus') {
                     void view.show({ type: 'focusInput' });
+                } else if (action === 'ask') {
+                    void askForFyx();
                 } else if (action === 'share-keys') {
                     void linkKey().then((secret) => {
                         if (secret) {

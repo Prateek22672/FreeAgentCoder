@@ -36,7 +36,7 @@ const { readLive, pickAgent, currentTask, lastWindow, taskKey } = require('./lib
 const { awayFor, BAR, PAD, buttonBox, buttonBounds, snapPlace, openBounds } = require('./lib/float');
 const place_ = require('./lib/place');
 const log = require('./lib/log');
-const { sendCommand, sweepOld } = require('./lib/inbox');
+const { sendCommand, sweepOld, takeAsks } = require('./lib/inbox');
 const { version: VERSION } = require('./package.json');
 
 /** Only `npm run test:ui` sets this: the real app, in a folder of its own. */
@@ -45,7 +45,7 @@ if (TEST_HOME) {
     app.setPath('userData', path.join(TEST_HOME, 'app'));
 }
 const DIR = TEST_HOME || path.join(os.homedir(), '.freeagentcoder');
-const FILES = { chat: path.join(DIR, 'fyx-chat.json'), live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots') };
+const FILES = { chat: path.join(DIR, 'fyx-chat.json'), live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots'), asks: path.join(DIR, 'asks') };
 const IS_MAC = process.platform === 'darwin';
 const SHORTCUT = 'Control+Alt+Space';
 /** Show it: grab part of the screen for FreeAgentCoder. */
@@ -1635,10 +1635,21 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     endQuietBox();
     clearTimeout(leaving);
     winMode = mode;
-    // A card Fyx raises by itself, such as a reminder, leaves the app in use in focus. The box and everything else takes focus.
+    // The app in front as the box opens, so if you click in to type and then close, focus goes straight back to it.
+    if (mode === 'bar' && !win.isVisible()) {
+        const f = desk.foreground();
+        const mine = [win, widget, floater, captureWin].map((w) => (w && !w.isDestroyed() ? desk.handleOf(w) : 0));
+        boxFront = f && !f.desktop && !mine.includes(f.hwnd) ? f : null;
+    }
+    // Calling the box never takes the focus on Windows: your app keeps it, with no blur (the user's one firm rule). With
+    // "Let me type in the bar" off you talk by pressing the mic; on, VS Code opens its own box ready to type (askInVsCode),
+    // and anywhere else a click into the field takes the keyboard for typing, and closing gives it back. Voice starts only
+    // when you press the mic. A card Fyx raises by itself is quiet the same way. On a Mac the box takes focus the normal
+    // way, since this rests on Windows-only window flags.
     const quietCard = !IS_MAC && mode !== 'bar' && !fromQuietBox && !!extra.noFocus;
-    desk.letKeyboard(win, !quietCard);
-    if (quietCard) {
+    const quiet = quietCard || (!IS_MAC && mode === 'bar');
+    desk.letKeyboard(win, !quiet);
+    if (quiet) {
         holdCardKeys();
     }
     place(560);
@@ -1649,7 +1660,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     void learnName(data.name);
     const greet = auto && mode === 'today' ? greeting(data, now) : undefined;
     const drawn = cardDrawn();
-    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, noFocus: quietCard, thread: mode === 'bar' ? savedChat() : undefined, greet, data, shortcut: barKeys() });
+    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, noFocus: quiet, canType: IS_MAC || settings().boxTyping === true, thread: mode === 'bar' ? savedChat() : undefined, greet, data, shortcut: barKeys() });
     if (!win.isVisible()) {
         await drawn;
         if (winMode !== mode) {
@@ -1659,7 +1670,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
         desk.keepPressable(win);
         win.webContents.send('fyx:arrive');
     }
-    if (quietCard) {
+    if (quiet) {
         watchOutsideBox();
     } else if (mode === 'bar' || !auto) {
         win.focus();
@@ -1716,11 +1727,59 @@ function openBox({ hear = false, ...extra } = {}) {
 }
 
 function shortcutPressed() {
-    if (winMode === 'bar' && win.isVisible()) {
+    const open = winMode === 'bar' && win.isVisible();
+    if (open) {
         hide();
+    }
+    // Typing on, in VS Code: VS Code's own box opens instead, so VS Code keeps the focus (each press, even over an answer).
+    if (askInVsCode()) {
         return undefined;
     }
-    return openBox();
+    return open ? undefined : openBox();
+}
+
+/**
+ * Typing while VS Code is in front: FreeAgentCoder opens VS Code's own "Ask Fyx" box instead of Fyx's bar. The box is
+ * VS Code's, so VS Code keeps the focus the whole time, with no blur; what is typed comes back through FILES.asks and
+ * Fyx answers in its bar without taking the focus. Only with "Let me type in the bar" on (talking needs no keyboard), on
+ * Windows, and only for a window whose FreeAgentCoder can do it (asks, in its live status): an older one would ignore it.
+ */
+function askInVsCode() {
+    if (IS_MAC || settings().boxTyping !== true || !/Visual Studio Code/.test(desk.frontTitle())) {
+        return false;
+    }
+    const secret = linkSecret();
+    // The window in front says it is focused; switched to a moment ago, it may not have said so yet: the latest one in front.
+    const here = readLive(FILES.live)
+        .filter((s) => s.asks)
+        .sort((a, b) => Number(!!b.focused) - Number(!!a.focused) || (b.focusedAt || 0) - (a.focusedAt || 0))[0];
+    if (!secret || !here) {
+        return false;
+    }
+    sendCommand(FILES.inbox, secret, { window: here.window, action: 'ask' });
+    return true;
+}
+
+/** What was typed into VS Code's own box comes back here; Fyx answers it in its bar without taking the focus. */
+const asksSeen = new Set();
+function pickUpAsks() {
+    const secret = linkSecret();
+    const asks = secret ? takeAsks(FILES.asks, secret, Date.now(), asksSeen) : [];
+    const last = asks[asks.length - 1];
+    if (last) {
+        void show('bar', false, false, { say: last.text });
+    }
+}
+
+function watchAsks() {
+    try {
+        fs.mkdirSync(FILES.asks, { recursive: true });
+        fs.watch(FILES.asks, () => pickUpAsks());
+    } catch {
+        // The slow look below still finds them.
+    }
+    setInterval(pickUpAsks, 3000);
+    pickUpAsks();
 }
 
 // ---- The widget's menu: always at its full size, whatever the size of the widget, in the card's window ----
@@ -1728,6 +1787,8 @@ const WIDGET_MENU_WIDTH = 272;
 let widgetMenuOutside;
 let widgetMenuClosedAt = 0;
 let widgetMenuFront = null;
+// The app in front when the box opened. If you click into the box to type, closing it hands the keyboard straight back here.
+let boxFront = null;
 
 const MENU_GAP = 8;
 
@@ -1857,6 +1918,12 @@ function hide() {
         }
         desk.giveKeyboard(widgetMenuFront.hwnd);
     }
+    // If you clicked into the box to type, it took the keyboard; closing it hands focus straight back to the app you were in,
+    // right where your cursor was. (Only if the box still holds focus — if you clicked another app, that app already has it.)
+    if (winMode === 'bar' && boxFront && desk.foreground()?.hwnd === desk.handleOf(win)) {
+        desk.giveKeyboard(boxFront.hwnd);
+    }
+    boxFront = null;
     widgetMenuGone();
     winMode = '';
     if (win && win.isVisible()) {
@@ -3575,11 +3642,11 @@ function wireIpc() {
         if (['round', 'regular'].includes(patch.corners)) {
             next.corners = patch.corners;
         }
-        if (typeof patch.shortcutTypes === 'boolean') {
-            next.shortcutTypes = patch.shortcutTypes;
-        }
         if (typeof patch.noticeApp === 'boolean') {
             next.noticeApp = patch.noticeApp;
+        }
+        if (typeof patch.boxTyping === 'boolean') {
+            next.boxTyping = patch.boxTyping;
         }
         if (Number(patch.widgetOpacity) >= 30 && Number(patch.widgetOpacity) <= 100) {
             next.widgetOpacity = Math.round(Number(patch.widgetOpacity));
@@ -3810,7 +3877,7 @@ function wireIpc() {
         return toVsCode(String(text), folder ? String(folder) : undefined) ? { ok: true } : { ok: false, text: RECONNECT };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, shortcutTypes: settings().shortcutTypes === true, noticeApp: settings().noticeApp !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -4285,6 +4352,7 @@ if (args.includes('--icon')) {
         }
         setInterval(checkReminders, 20000);
         checkReminders();
+        watchAsks();
         noteUsage();
         setInterval(() => noteUsage(), 60 * 60 * 1000);
         // Alive: FreeAgentCoder's Fyx card says "running" only while this is fresh (written every 30 s, removed on quit).

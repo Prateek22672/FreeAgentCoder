@@ -16,7 +16,7 @@ function signCommand(c, secret) {
     return crypto.createHmac('sha256', `fyx-inbox:${secret}`).update(JSON.stringify(signed)).digest('hex');
 }
 
-/** @param {{ action: 'allow'|'allow-rest'|'deny'|'stop'|'queue'|'focus'|'share-keys', window: string, id?: string, text?: string, folder?: string }} what */
+/** @param {{ action: 'allow'|'allow-rest'|'deny'|'stop'|'queue'|'focus'|'share-keys'|'ask', window: string, id?: string, text?: string, folder?: string }} what */
 function sendCommand(dir, secret, what, now = Date.now()) {
     const c = { action: what.action, window: what.window, id: what.id || '', text: String(what.text || '').slice(0, 2000), at: now, nonce: crypto.randomBytes(16).toString('hex'), ...(what.folder ? { folder: what.folder } : {}) };
     fs.mkdirSync(dir, { recursive: true });
@@ -47,4 +47,64 @@ function sweepOld(dir, now = Date.now(), maxAge = 6 * 60 * 1000) {
     }
 }
 
-module.exports = { signCommand, sendCommand, sweepOld };
+/**
+ * The other way: what the person typed into VS Code's own "Ask Fyx" box (freeagentcoder/src/fyx/inbox.ts sendAsk, the
+ * same format), written to ~/.freeagentcoder/asks/<nonce>.json and signed with link.key. Typing there keeps VS Code in
+ * front, with no blur, because the box is VS Code's own.
+ */
+function signAsk(a, secret) {
+    return crypto.createHmac('sha256', `fyx-ask:${secret}`).update(JSON.stringify([a.text, a.window, a.at, a.nonce])).digest('hex');
+}
+
+/** Takes what VS Code's box sent: each file read, removed and checked, so only a genuine, fresh, never-seen ask comes back. */
+function takeAsks(dir, secret, now = Date.now(), seen = new Set(), maxAge = 2 * 60 * 1000) {
+    let names = [];
+    try {
+        names = fs.readdirSync(dir).filter((n) => n.endsWith('.json'));
+    } catch {
+        return [];
+    }
+    const out = [];
+    for (const name of names) {
+        const file = path.join(dir, name);
+        let text;
+        try {
+            text = fs.readFileSync(file, 'utf8');
+            fs.rmSync(file, { force: true });
+        } catch {
+            // Busy for a moment: looked at again next time.
+            continue;
+        }
+        let raw;
+        try {
+            raw = JSON.parse(text);
+        } catch {
+            continue;
+        }
+        if (!raw || typeof raw !== 'object') {
+            continue;
+        }
+        const a = {
+            text: typeof raw.text === 'string' ? raw.text : '',
+            window: typeof raw.window === 'string' ? raw.window : '',
+            at: Number(raw.at),
+            nonce: typeof raw.nonce === 'string' ? raw.nonce : '',
+        };
+        if (!a.text.trim() || a.text.length > 2000 || !/^[a-f0-9]{16,64}$/i.test(a.nonce) || seen.has(a.nonce)) {
+            continue;
+        }
+        if (!Number.isFinite(a.at) || a.at < now - maxAge || a.at > now + 30_000) {
+            continue;
+        }
+        const sig = Buffer.from(typeof raw.sig === 'string' ? raw.sig : '', 'hex');
+        const want = Buffer.from(signAsk(a, secret), 'hex');
+        if (sig.length !== want.length || !crypto.timingSafeEqual(sig, want)) {
+            continue;
+        }
+        seen.add(a.nonce);
+        out.push(a);
+    }
+    return out;
+}
+
+module.exports = { signCommand, sendCommand, sweepOld, signAsk, takeAsks };

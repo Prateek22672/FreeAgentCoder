@@ -191,8 +191,9 @@ export class LiveFeed {
             }
             await fs.promises.mkdir(this.dir, { recursive: true });
             const temp = `${this.file()}.tmp`;
-            // Where it is, even with no task: "connected to pack2" holds from the moment the window opens.
-            await fs.promises.writeFile(temp, JSON.stringify({ ...this.status, project: this.status.project ?? this.project(), folder: this.folder() }));
+            // Where it is, even with no task: "connected to pack2" holds from the moment the window opens. asks: this window
+            // can open VS Code's own "Ask Fyx" box (the inbox "ask" command), so Fyx sends typing here instead of taking the focus.
+            await fs.promises.writeFile(temp, JSON.stringify({ ...this.status, project: this.status.project ?? this.project(), folder: this.folder(), asks: 1 }));
             await fs.promises.rename(temp, this.file());
         } catch {
             // Fyx is a nicety: the agent never waits on it.

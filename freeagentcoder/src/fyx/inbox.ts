@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { COMPANION_DIR, linkKey, sameFolder } from './desktop';
@@ -13,8 +13,9 @@ import { COMPANION_DIR, linkKey, sameFolder } from './desktop';
  * writes the same format.
  */
 
-export type InboxAction = 'allow' | 'allow-rest' | 'deny' | 'stop' | 'queue' | 'focus' | 'share-keys';
-const ACTIONS = new Set<InboxAction>(['allow', 'allow-rest', 'deny', 'stop', 'queue', 'focus', 'share-keys']);
+/** ask: open VS Code's own "Ask Fyx" box here (see sendAsk below). */
+export type InboxAction = 'allow' | 'allow-rest' | 'deny' | 'stop' | 'queue' | 'focus' | 'share-keys' | 'ask';
+const ACTIONS = new Set<InboxAction>(['allow', 'allow-rest', 'deny', 'stop', 'queue', 'focus', 'share-keys', 'ask']);
 export const ANY_WINDOW = 'any';
 
 export interface InboxCommand {
@@ -146,4 +147,31 @@ export function watchInbox(window: string, onCommand: (c: InboxCommand) => void,
             clearInterval(timer);
         },
     };
+}
+
+/**
+ * The other way: what the person typed into VS Code's own "Ask Fyx" box, for Fyx to answer. Fyx's shortcut opens that box
+ * (the "ask" command) while VS Code is in front and typing is on, so VS Code keeps the focus the whole time: the box is
+ * VS Code's own, and nothing on the desktop takes the keyboard. Written to ~/.freeagentcoder/asks/<nonce>.json and signed
+ * with link.key like the inbox; desktop/fyx/lib/inbox.js takeAsks reads the same format.
+ */
+export interface AskForFyx {
+    text: string;
+    window: string;
+    at: number;
+    nonce: string;
+}
+
+export function signAsk(a: AskForFyx, secret: string): string {
+    return createHmac('sha256', `fyx-ask:${secret}`).update(JSON.stringify([a.text, a.window, a.at, a.nonce])).digest('hex');
+}
+
+export async function sendAsk(text: string, window: string, secret: string, now = Date.now(), dir = path.join(COMPANION_DIR, 'asks')): Promise<AskForFyx> {
+    const a: AskForFyx = { text: text.trim().slice(0, 2000), window, at: now, nonce: randomBytes(16).toString('hex') };
+    await fs.promises.mkdir(dir, { recursive: true });
+    const file = path.join(dir, `${a.nonce}.json`);
+    await fs.promises.writeFile(`${file}.tmp`, JSON.stringify({ ...a, sig: signAsk(a, secret) }));
+    // Renamed into place whole, so Fyx never reads half a file.
+    await fs.promises.rename(`${file}.tmp`, file);
+    return a;
 }

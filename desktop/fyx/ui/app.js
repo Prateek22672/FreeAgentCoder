@@ -1254,7 +1254,7 @@ function boxPlaceholder() {
         : toAgent() ? 'What should FreeAgentCoder build or fix?'
             : thinking ? state.voice.text
                 : live() ? 'Listening…'
-                    : 'Ask Fyx anything…';
+                    : state.canType ? 'Click to type, or press the mic…' : 'Press the mic to talk…';
 }
 
 /** The one box, like Siri: it rises from the bottom of the screen, and what Fyx says floats above it. */
@@ -1266,7 +1266,7 @@ function barView(d) {
     return `<div class="siri">${savedChatView()}${said.trim() ? `<div class="sbubble" data-key="sbubble">${said}</div>` : ''}
         <div class="spill ${hearing ? 'hearing' : ''} ${thinking ? 'thinking' : ''}" data-key="spill"><span class="sglow" aria-hidden="true"></span>
           ${face('small')}${toAgent() ? `<button class="bto" data-act="notoagent" title="Back to asking Fyx">VS Code${ICONS.close}</button>` : ''}
-          <input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
+          <input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}" ${state.canType ? '' : 'readonly tabindex="-1"'}>
           <button class="boxbtn" data-act="capture" title="Show it: pick part of your screen (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
           <button class="boxbtn ${hearing ? 'on' : ''}" id="mic" title="${hearing ? 'Stop listening' : 'Talk'}" aria-label="${hearing ? 'Stop listening' : 'Talk'}">${hearing ? ICONS.stop : ICONS.mic}</button>
           <button class="boxbtn send" data-act="send" title="Send (Enter)" aria-label="Send">${ICONS.arrow}</button></div>
@@ -1376,8 +1376,15 @@ function shortcutBlock(s) {
 
 function noticeBlock(s) {
     return `<div class="field"><span>What Fyx notices</span>
-        ${s.isMac ? '' : `<label class="toggle"><span>Type with full focus<small class="state">Off: the app you are in keeps its focus, even while you type in Fyx’s box. On: for other languages and typing tools, which need the box to have the focus, so your app loses it while the box is open</small></span><input type="checkbox" id="t-shortcuttypes" ${s.shortcutTypes ? 'checked' : ''}></label>`}
         <label class="toggle"><span>Which kind of app I am in<small class="state">So it stays quiet in a call and can suggest a break. Only the kind of app is used, and it stays on this computer</small></span><input type="checkbox" id="t-noticeapp" ${s.noticeApp ? 'checked' : ''}></label></div>`;
+}
+
+function boxBlock(s) {
+    if (s.isMac) {
+        return '';
+    }
+    return `<div class="field"><span>The ask bar</span>
+        <label class="toggle"><span>Let me type in the bar<small class="state">Off: the bar never takes focus from the app you are in — no blur. You talk to it by pressing the mic, and click its buttons. On: you can type in it too — in VS Code its own box opens ready to type, with no blur; anywhere else, click into the bar to type, which takes the keyboard only while you type. Opening the bar never takes the focus, and voice starts only when you press the mic.</small></span><input type="checkbox" id="t-boxtyping" ${s.boxTyping ? 'checked' : ''}></label></div>`;
 }
 
 function agentBlock(s) {
@@ -1615,7 +1622,7 @@ function settingsView(s) {
             <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>`,
         look: () => lookBlock(s),
         voice: () => `${keysBlock(s)}${talkBlock(s)}${wakeRow(s)}`,
-        more: () => `${updateBlock(s)}${mailBlock(s)}${noticeBlock(s)}${shortcutBlock(s)}${agentBlock(s)}${WHY_LARGER}
+        more: () => `${updateBlock(s)}${mailBlock(s)}${noticeBlock(s)}${boxBlock(s)}${shortcutBlock(s)}${agentBlock(s)}${WHY_LARGER}
             <div class="right left smore"><button class="mini" data-act="setupagain">Run the setup again</button><button class="mini quit" data-act="quit" title="Stops Fyx: the widget, the shortcuts and “Hey Fyx”">Quit Fyx</button></div>`,
     };
     return `${header()}<h1>Settings <span class="ver">Fyx ${esc(s.version)}</span></h1>
@@ -1800,7 +1807,7 @@ async function render() {
     if (ask && IS_WIDGET && typing?.focused) {
         ask.focus({ preventScroll: true });
     }
-    if (ask && !IS_WIDGET && (state.mode === 'bar' || !state.auto || typing?.focused)) {
+    if (ask && !IS_WIDGET && !state.noFocus && (state.mode === 'bar' || !state.auto || typing?.focused)) {
         // Without preventScroll, focusing the box scrolls the card before the window has grown to fit it.
         ask.focus({ preventScroll: true });
     }
@@ -2270,6 +2277,9 @@ content.addEventListener('click', async (e) => {
     const el = e.target.closest('[data-act]');
     if (!el) {
         if (e.target.closest('#mic')) {
+            void listen();
+        } else if (!IS_WIDGET && state.mode === 'bar' && !state.canType && e.target.closest('.spill')) {
+            // Typing is off in the bar: tapping the pill talks instead of trying to type.
             void listen();
         }
         return;
@@ -2876,8 +2886,10 @@ content.addEventListener('input', (e) => {
 
 let widgetPress = null;
 content.addEventListener('pointerdown', (e) => {
-    // A card opened without the focus: pressing into a field on it is asking to type, and only then does it take it.
-    if (!IS_WIDGET && state.noFocus && e.target.closest('input, textarea, select')) {
+    // Opened without the focus (the box, or a card Fyx raised): pressing into a field is you asking to type, and only then
+    // does it take the keyboard. Opening alone never does, so your app is never blurred just by the box appearing. The box
+    // only allows this when the "Let me type in the bar" setting is on (state.canType); otherwise it stays voice-and-click.
+    if (!IS_WIDGET && state.noFocus && (state.mode !== 'bar' || state.canType) && e.target.closest('input, textarea, select')) {
         state.noFocus = false;
         window.fyx.cardKeyboard();
         setTimeout(() => e.target.focus?.(), 40);
@@ -2911,12 +2923,12 @@ window.addEventListener('pointerup', () => {
 
 // Settings switches act at once.
 content.addEventListener('change', async (e) => {
-    if (e.target.id === 't-shortcuttypes') {
-        await window.fyx.saveLook({ shortcutTypes: e.target.checked });
-        return;
-    }
     if (e.target.id === 't-noticeapp') {
         await window.fyx.saveLook({ noticeApp: e.target.checked });
+        return;
+    }
+    if (e.target.id === 't-boxtyping') {
+        await window.fyx.saveLook({ boxTyping: e.target.checked });
         return;
     }
     if (e.target.id === 't-updauto') {
@@ -3022,7 +3034,8 @@ window.fyx.onAway(({ on }) => {
     }
 });
 
-// The box is a normal window: clicking away from it, or Escape, closes it, the same as Spotlight or Windows Search.
+// Opening the box takes no focus (your app keeps it). Clicking away from it, or Escape, closes it. It takes the keyboard
+// only when you click into its field to type; pressing the mic to talk never does.
 
 // The popup is up in the same corner: the widget fades out of the way until it closes.
 window.fyx.onFade((on) => document.body.classList.toggle('faded', !!on));
@@ -3087,7 +3100,7 @@ window.fyx.onWidgetLayout((layout) => {
     void render();
 });
 
-window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail, addTodo, say: sayNow, thread, noFocus }) => {
+window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail, addTodo, say: sayNow, thread, noFocus, canType }) => {
     document.getElementById('card').classList.remove('leaving');
     state.agent = agent || null;
     state.toAgent = !!newTask;
@@ -3120,6 +3133,7 @@ window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast
     document.body.classList.toggle('inmenu', mode === 'wmenu');
     document.body.classList.toggle('issiri', mode === 'bar');
     state.noFocus = !!noFocus;
+    state.canType = !!canType;
     state.addingTodo = !!addTodo;
     state.thread = thread || [];
     state.threadAll = false;
