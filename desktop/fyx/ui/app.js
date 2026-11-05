@@ -651,6 +651,9 @@ function fitCards() {
         lastFit = wish;
         window.fyx.widgetFit(wish);
     }
+    if (d && document.body.classList.contains('away')) {
+        pillRefresh(d);
+    }
 }
 let lastFit = {};
 
@@ -676,21 +679,180 @@ const clockLine = () => {
     return `${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}`;
 };
 
-/** What it shows folded: the time, the date and what matters now. As wide as that needs, then as tall, so nothing is cut. */
-function drawAwayPill(d) {
-    const pill = document.getElementById('awaypill');
+// ---- The folded pill: a small stack of its own ----
+const PILL_STAYS = 5000;
+const PILL_URGENT_STAYS = 8000;
+const PILL_LEAVES = 320;
+const pill = { items: [], at: 0, known: new Set(), timer: 0, held: false, wheelAt: 0 };
+
+function pillFacts(d) {
+    const s = agentNow(d).status;
+    return {
+        status: s ? { state: s.state, word: AGENT_STATE[s.state] || '', task: s.task, label: s.approval?.label, left: s.state === 'working' ? leftText(s) : '' } : null,
+        mails: d.mailCards || [],
+        todos: (d.todos || []).filter((t) => !t.done).map((t) => ({ id: t.id, text: t.text, when: t.dueAt ? dueLabel(t.dueAt) : '' })),
+        done: d.counts?.doneToday || 0,
+        open: d.counts?.open || 0,
+        focusLeft: state.focus && !state.focus.paused ? mmss(state.focus.endsAt - Date.now()) : '',
+    };
+}
+
+/** Today's list, ending each round on something new from the kit. */
+function pillList(d) {
+    const ask = pill.items.find((i) => i.key === 'kit');
+    return [...pillItems(pillFacts(d)), ask || { key: 'kit', kind: 'ask', text: helloNew('ask', d).bold }];
+}
+
+/** Makes the pill as wide as its words need, then as tall, so none are cut. The size moves with the fold's own easing. */
+function pillSize(text) {
     const card = document.getElementById('card');
-    if (!pill || !d) {
+    const el = document.getElementById('awaypill');
+    let probe = document.getElementById('awayprobe');
+    if (!probe) {
+        probe = document.createElement('div');
+        probe.id = 'awayprobe';
+        probe.className = 'awaypill probe';
+        probe.setAttribute('aria-hidden', 'true');
+        card.append(probe);
+    }
+    const dots = pill.items.length > 1 ? '<span class="apdots"><i></i></span>' : '';
+    probe.innerHTML = `<span class="apface"></span><span class="apt"><b>${esc(clockLine())}</b><span class="apslot"><small>${esc(text)}</small></span></span>${dots}`;
+    probe.classList.remove('wrap');
+    probe.style.width = 'max-content';
+    const width = Math.min(probe.offsetWidth + 1, card.clientWidth);
+    probe.classList.add('wrap');
+    probe.style.width = `${width}px`;
+    const height = Math.max(60, probe.offsetHeight);
+    card.style.setProperty('--pill-w', `${width}px`);
+    card.style.setProperty('--pill-h', `${height}px`);
+    el.style.width = `${width}px`;
+    el.style.height = `${height}px`;
+    window.fyx.pillBox({ width, height });
+}
+
+/** Shows the item it is on: the old words go up, the new ones come up from below. */
+function pillShow(slide = true) {
+    const el = document.getElementById('awaypill');
+    const slot = document.getElementById('apslot');
+    const item = pill.items[pill.at];
+    if (!slot || !item) {
         return;
     }
-    const main = mainMoment(d);
-    pill.innerHTML = `${sphere('tiny')}<span class="apt"><b data-clock>${esc(clockLine())}</b><small>${esc(`${main.plain}${main.bold}`)}</small></span>`;
-    pill.style.width = 'max-content';
-    pill.style.height = 'auto';
-    const width = Math.min(pill.offsetWidth, card.clientWidth);
-    pill.style.width = `${width}px`;
-    card.style.setProperty('--pill-w', `${width}px`);
-    card.style.setProperty('--pill-h', `${Math.max(60, pill.offsetHeight)}px`);
+    const moving = slide && !STILL_MOTION && !document.hidden;
+    for (const old of [...slot.children]) {
+        if (moving) {
+            old.classList.remove('enter');
+            old.classList.add('leave');
+            setTimeout(() => old.remove(), PILL_LEAVES);
+        } else {
+            old.remove();
+        }
+    }
+    const line = document.createElement('small');
+    line.textContent = item.text;
+    if (moving) {
+        line.classList.add('enter');
+    }
+    slot.append(line);
+    const dots = document.getElementById('apdots');
+    if (dots) {
+        dots.innerHTML = pill.items.length > 1 ? pill.items.map((_, i) => `<i class="${i === pill.at ? 'on' : ''}"></i>`).join('') : '';
+    }
+    el.classList.toggle('urgent', !!item.urgent);
+    pillSize(item.text);
+}
+
+function pillPlan() {
+    clearTimeout(pill.timer);
+    if (pill.held || !document.body.classList.contains('away')) {
+        return;
+    }
+    pill.timer = setTimeout(() => pillStep(1), pill.items[pill.at]?.urgent ? PILL_URGENT_STAYS : PILL_STAYS);
+}
+
+function pillStep(by) {
+    const d = state.data;
+    if (!d || !pill.items.length) {
+        return;
+    }
+    let next = pill.at + by;
+    // Round again: what is true now, with a new line from the kit at the end.
+    if (next >= pill.items.length) {
+        pill.items = pill.items.filter((i) => i.key !== 'kit');
+        pill.items = pillList(d);
+        next = 0;
+    } else if (next < 0) {
+        next = pill.items.length - 1;
+    }
+    pill.at = next;
+    pillShow();
+    pillPlan();
+}
+
+/** Something new and pressing comes straight to the front, and the pill gives a little jump to say so. */
+function pillRefresh(d) {
+    const showing = pill.items[pill.at]?.key;
+    const shownText = pill.items[pill.at]?.text;
+    const items = pillList(d);
+    const fresh = items.find((i) => !pill.known.has(i.key) && (i.urgent || i.fresh));
+    items.forEach((i) => pill.known.add(i.key));
+    pill.items = items;
+    const el = document.getElementById('awaypill');
+    if (fresh) {
+        pill.at = items.indexOf(fresh);
+        pillShow();
+        el?.classList.remove('nudge');
+        void el?.offsetWidth;
+        el?.classList.add('nudge');
+        pillPlan();
+        return;
+    }
+    const still = items.findIndex((i) => i.key === showing);
+    pill.at = still >= 0 ? still : 0;
+    if (still < 0 || items[pill.at].text !== shownText) {
+        pillShow(still < 0);
+        pillPlan();
+    }
+}
+
+function pillOpen(d) {
+    const el = document.getElementById('awaypill');
+    if (!el || !d) {
+        return;
+    }
+    el.innerHTML = `${sphere('tiny')}<span class="apt"><b data-clock>${esc(clockLine())}</b><span class="apslot" id="apslot"></span></span><span class="apdots" id="apdots"></span>`;
+    pill.items = [];
+    pill.items = pillList(d);
+    pill.known = new Set(pill.items.map((i) => i.key));
+    pill.at = 0;
+    pill.held = false;
+    pillShow(false);
+    pillPlan();
+}
+
+if (IS_WIDGET) {
+    const el = document.getElementById('awaypill');
+    el.addEventListener('click', () => {
+        const item = pill.items[pill.at];
+        window.fyx.pillAct({ kind: item?.kind, uid: item?.uid });
+    });
+    el.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (Date.now() - pill.wheelAt > 260) {
+            pill.wheelAt = Date.now();
+            pillStep(Math.sign(e.deltaY) || 1);
+        }
+    }, { passive: false });
+    // Under the mouse it holds still, so it can be read and pressed.
+    window.fyx.onPillOver((over) => {
+        pill.held = !!over;
+        el.classList.toggle('over', !!over);
+        if (over) {
+            clearTimeout(pill.timer);
+        } else {
+            pillPlan();
+        }
+    });
 }
 
 /** The main point right now: what Fyx decided, otherwise what the agent is doing. */
@@ -880,7 +1042,7 @@ function askSheet(box) {
     const on = live();
     const busy = !!state.voice;
     // What was said before, so a follow-up has somewhere to follow from. The newest is already showing as the answer.
-    const earlier = (state.thread || []).slice(state.answer ? -3 : -2).slice(0, state.answer ? -1 : undefined);
+    const earlier = (state.thread || []).slice(-2).slice(0, state.answer ? -1 : undefined);
     const thread = earlier.length && !state.addingTodo && !toAgent() ? `<div class="athread" data-key="athread">${earlier.map((t) => `<p class="me">${esc(t.said)}</p><p class="fy">${esc(t.reply)}</p>`).join('')}</div>` : '';
     const line = state.addingTodo ? 'What do you need to do?' : toAgent() ? 'What should FreeAgentCoder do?' : 'What can I do for you?';
     return `<div class="asheet ${thread ? 'chat' : ''}" data-key="asheet">
@@ -2192,6 +2354,10 @@ content.addEventListener('click', async (e) => {
             return render();
         case 'hellomail':
             return ask('check my mail', false);
+        case 'helloday': {
+            const hour = new Date().getHours();
+            return ask(hour >= 20 || hour < 5 ? 'what do i have tomorrow' : 'what do i have today', false);
+        }
         case 'mailgot':
             await window.fyx.mail('done', { uid: Number(el.dataset.v) });
             state.data = await window.fyx.today();
@@ -2835,16 +3001,20 @@ if (IS_WIDGET) {
 }
 window.fyx.onAway(({ on }) => {
     if (on) {
-        drawAwayPill(state.data);
+        pillOpen(state.data);
         if (state.asking && !live()) {
             void closeAsk();
         }
         clearTimeout(helloTimer);
     } else {
+        clearTimeout(pill.timer);
         state.hello = null;
         patchWidget();
     }
     document.body.classList.toggle('away', on);
+    if (on) {
+        pillPlan();
+    }
 });
 
 // A press anywhere else, or Escape, puts the sheet away.

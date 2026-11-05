@@ -19,7 +19,8 @@ const voice = require('./lib/voice');
 const say = require('./lib/say');
 const cloud = require('./lib/cloud-voice');
 const { helloLine } = require('./lib/greet');
-const { dueAt, firstGood, messages, offlinePlan, parsePlan, plainMailQuestion, quickPlan, wantsTheMailItself } = require('./lib/brain');
+const { dueAt, firstGood, messages, offlinePlan, parsePlan, plainMailQuestion, quickPlan, wantsTheMailItself, withoutStrayCoding } = require('./lib/brain');
+const { whatsOn, whatsOnPlan, whatsOnQuestion } = require('./lib/whatsOn');
 const { APP_PASSWORDS_PAGE, checkAccount, composeUrl, gmailLink, listMail, mailProblem, readMail, searchMail, validAddress, whatsappUrl } = require('./lib/mail');
 const { rankMails, mailBrief, mailFacts, mainPoint, nameOf, senseMail } = require('./lib/mailSense');
 const { createUpdater } = require('./lib/update');
@@ -837,6 +838,47 @@ async function checkMail({ quiet = false } = {}) {
  * "Any new mail?": it looks now, then says the main point. This stays between Fyx and the person: it is never in what a
  * model is told, in the conversation or anywhere else. Without an answer from the mail, undefined.
  */
+/** How many mails to look back through for dates: an exam today was often announced a week ago. */
+const WIDE_MAILS = 60;
+const WIDE_KEEP = 10 * 60 * 1000;
+const WIDE_WAIT = 3500;
+let mailWide = [];
+let mailWideAt = 0;
+let mailWideGoing = null;
+
+/** Goes further back than the latest few, without keeping anyone waiting: what is not back in time is ready for next time. */
+async function mailForDates(account) {
+    if (Date.now() - mailWideAt > WIDE_KEEP && !mailWideGoing) {
+        mailWideGoing = listMail(account, { limit: WIDE_MAILS, ...mailOptions() }).then((list) => {
+            mailWide = list;
+            mailWideAt = Date.now();
+        }).catch(() => undefined).finally(() => {
+            mailWideGoing = null;
+        });
+    }
+    if (mailWideGoing) {
+        await Promise.race([mailWideGoing, new Promise((resolve) => setTimeout(resolve, WIDE_WAIT))]);
+    }
+    const seen = new Set();
+    return [...mailKnown, ...mailWide].filter((m) => !seen.has(m.uid) && seen.add(m.uid));
+}
+
+/** "Which exam today?": said from their mail and to-dos, here. No model hears any of it. */
+async function answerWhatsOn(query) {
+    const s = settings();
+    const account = mailAccount();
+    const gone = new Set(s.mailDone || []);
+    const notMine = new Set(s.mailNotMine || []);
+    const now = Date.now();
+    const mails = account ? await mailForDates(account).catch(() => mailKnown) : [];
+    const rows = mails.filter((m) => !gone.has(m.uid) && !notMine.has(subjectMark(m.subject))).map((mail) => ({ mail, sense: senseMail(mail, now, taughtOf(mail)) }));
+    const out = whatsOn(query, { rows, todos: todos(), now, connected: !!account });
+    if (out.mail?.uid) {
+        briefOf = { uid: out.mail.uid, at: Date.now() };
+    }
+    return out;
+}
+
 async function briefOfMail() {
     if (!mailAccount()) {
         return undefined;
@@ -1067,6 +1109,11 @@ async function execute(plan, target = 'desktop', said = '') {
                         results.push({ ok: true, text: 'Opened your mail' });
                     }
                     break;
+                case 'whats_on': {
+                    const on = await answerWhatsOn(whatsOnPlan(a.when, a.about));
+                    mail = { ...(on.mail || {}), say: on.say };
+                    break;
+                }
                 case 'find_mail':
                     await show('mail', false, false, { mail: { view: 'list', words: a.words } });
                     results.push({ ok: true, text: `Looked in your mail for ${a.words.join(', ')}` });
@@ -2381,8 +2428,41 @@ function setWidgetAway(on) {
         applyAutoSize();
     }
     widget.setIgnoreMouseEvents(on);
+    watchPill(on);
     widget.webContents.send('fyx:away', { on });
     followFloat();
+}
+
+/** The pill's size on the page, and how far in the page starts inside the window. */
+let pillBox = { width: 0, height: 0 };
+const SHELL_PAD = 4;
+const PILL_WATCH = 90;
+let pillOver = false;
+let pillWatch = 0;
+
+/**
+ * Folded, clicks go through the window to the desktop, except on the pill. Watched from here for the same reason as the
+ * floating button: mouse moves forwarded to a click-through window did not wake it.
+ */
+function watchPill(on) {
+    clearInterval(pillWatch);
+    pillOver = false;
+    if (!on) {
+        return;
+    }
+    pillWatch = setInterval(() => {
+        if (!widgetAway || !widgetUp()) {
+            return;
+        }
+        const b = widget.getBounds();
+        const p = screen.getCursorScreenPoint();
+        const over = p.x >= b.x + SHELL_PAD && p.x < b.x + SHELL_PAD + pillBox.width && p.y >= b.y + SHELL_PAD && p.y < b.y + SHELL_PAD + pillBox.height;
+        if (over !== pillOver) {
+            pillOver = over;
+            widget.setIgnoreMouseEvents(!over);
+            widget.webContents.send('fyx:pillOver', over);
+        }
+    }, PILL_WATCH);
 }
 
 /** What the page last said about fitting: whether words had to be left out, and how much there is to show. */
@@ -3407,7 +3487,7 @@ function wireIpc() {
     });
     ipcMain.handle('fyx:agentAct', (_e, { action, key, value } = {}) => agentAct(String(action), String(key || ''), value));
     ipcMain.handle('fyx:saveAgentMode', (_e, mode) => (saveSettings({ agentCard: ['always', 'needs', 'never'].includes(mode) ? mode : 'always', agentCloses: 0 }), true));
-    ipcMain.handle('fyx:isMailQuestion', (_e, text) => plainMailQuestion(text));
+    ipcMain.handle('fyx:isMailQuestion', (_e, text) => plainMailQuestion(text) || !!whatsOnQuestion(text));
     // The yes or no to what it asked. A plan left waiting does not keep for long, and only ever runs once.
     ipcMain.handle('fyx:answerPlan', async (_e, id, yes) => {
         const waiting = plansWaiting.get(String(id));
@@ -3473,6 +3553,21 @@ function wireIpc() {
         }
         return updater.now();
     });
+    ipcMain.on('fyx:pillBox', (_e, box) => {
+        pillBox = { width: Number(box?.width) || 0, height: Number(box?.height) || 0 };
+    });
+    // Pressing the pill opens what it was showing, as a card over the app in use: the widget itself stays where it is.
+    ipcMain.on('fyx:pillAct', (_e, item) => {
+        if (item?.kind === 'mail' && Number(item.uid)) {
+            void show('mail', false, false, { mail: { view: 'opening', uid: Number(item.uid) } });
+        } else if (item?.kind === 'today') {
+            void show('today');
+        } else if (item?.kind === 'agent') {
+            void agentAct('open', currentTask(readLive(FILES.live)).key);
+        } else {
+            void show('bar');
+        }
+    });
     ipcMain.on('fyx:widgetFit', (_e, wish) => {
         fitWish = { tight: !!wish?.tight, things: Number(wish?.things) || 0 };
     });
@@ -3501,6 +3596,13 @@ function wireIpc() {
             }
             return { reply: 'Fresh start. What’s next?', results: [], smart: true };
         }
+        const on = whatsOnQuestion(line);
+        if (on) {
+            const out = await answerWhatsOn(on);
+            // Never what it said: this is what the model is told next time.
+            noteTurn(line, 'I answered that from their mail and to-dos, on this computer.');
+            return { reply: out.say, mail: out.mail ? { ...out.mail, say: out.say } : undefined, results: [], smart: true };
+        }
         // Worked out here, because a model never sees what a mail says.
         const meant = mailMeant(line, mailCards());
         if (meant) {
@@ -3521,7 +3623,8 @@ function wireIpc() {
         if (asked && !smart && voiceRoute() !== 'none') {
             return { reply: 'The free models are slow right now, so I could not work that out. Try again in a moment.', results: [], retry: line, smart: true };
         }
-        const plan = smart || offlinePlan(line, ctx);
+        const planned = smart || offlinePlan(line, ctx);
+        const plan = ctx.target === 'vscode' ? planned : withoutStrayCoding(planned, line);
         // Anything else said since, and "open it" no longer means that mail.
         briefOf = { uid: 0, at: 0 };
         if (needsYes(plan, { spoken: !!opts.spoken })) {

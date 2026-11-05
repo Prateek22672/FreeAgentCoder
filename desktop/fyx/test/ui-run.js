@@ -2172,6 +2172,13 @@ module.exports = async function uiTest(m) {
             if (process.env.FYX_SHOT) {
                 fs.writeFileSync(path.join(process.env.FYX_SHOT, 'ask-open.png'), (await ww.capturePage()).toPNG());
             }
+            // The question from the screenshot, answered from the mail here, in the sheet.
+            await js(ww, "document.getElementById('ask').value = 'Which exam I am having today?'; submit(false)");
+            await wait(1500);
+            seen.examAnswer = await js(ww, "({ reply: document.querySelector('.asheet .reply')?.innerText, read: !!document.querySelector('.asheet [data-act=mailmore]') })");
+            if (process.env.FYX_SHOT) {
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'exam-answer.png'), (await ww.capturePage()).toPNG());
+            }
             await js(ww, "document.querySelector('[data-act=askclose]').click()");
             await wait(400);
             seen.askClosed = await js(ww, "!document.querySelector('.asheet')");
@@ -2180,6 +2187,16 @@ module.exports = async function uiTest(m) {
             seen.away = await js(ww, "({ away: document.body.classList.contains('away'), clip: getComputedStyle(document.querySelector('.card')).clipPath, pill: document.getElementById('awaypill').innerText })");
             if (process.env.FYX_SHOT) {
                 fs.writeFileSync(path.join(process.env.FYX_SHOT, 'away.png'), (await ww.capturePage()).toPNG());
+            }
+            // The pill goes through its stack, and its size follows the words.
+            seen.pill = [];
+            for (let i = 0; i < 3; i++) {
+                seen.pill.push(await js(ww, "({ at: pill.at, of: pill.items.length, keys: pill.items.map((x) => x.key), text: document.querySelector('#apslot small:last-child')?.textContent, w: document.getElementById('card').style.getPropertyValue('--pill-w'), h: document.getElementById('card').style.getPropertyValue('--pill-h') })"));
+                if (process.env.FYX_SHOT) {
+                    fs.writeFileSync(path.join(process.env.FYX_SHOT, `pill-${i}.png`), (await ww.capturePage()).toPNG());
+                }
+                await js(ww, 'pillStep(1)');
+                await wait(800);
             }
             m.setWidgetAway(false);
             await wait(900);

@@ -375,4 +375,4 @@ function mailFacts(mail, now = Date.now(), taught = 0) {
     return { tier: sense.important ? 'important' : 'regular', label: sense.label, when: sense.when && sense.when !== 'over' ? sense.when : '', over: sense.when === 'over', point: mainPoint(mail, now), link: links[0] || '', taught };
 }
 
-module.exports = { senseMail, rankMails, findDetails, whenText, datesIn, timesIn, mainPoint, mailBrief, mailFacts, nameOf };
+module.exports = { aboutOf, senseMail, rankMails, findDetails, whenText, datesIn, timesIn, mainPoint, mailBrief, mailFacts, nameOf };

@@ -23,8 +23,42 @@ function heardNothing(text, hints = []) {
     if (!words.length || MADE_UP.test(words.join(' '))) {
         return true;
     }
-    const known = new Set(hints.flatMap(wordsOf));
-    return words.every((word) => known.has(word) || FILLERS.has(word));
+    const known = [...new Set(hints.flatMap(wordsOf))];
+    // It does not say them back exactly: "FeeAgentCoder", "fpack6", "Free Agent Coder".
+    const glued = hints.map((h) => wordsOf(h).join(''));
+    const isHint = (word) => FILLERS.has(word) || known.some((k) => sameWord(word, k));
+    if (words.every(isHint)) {
+        return true;
+    }
+    if (glued.some((h) => h.length >= 5 && sameWord(words.join(''), h))) {
+        return true;
+    }
+    // A list of names with nothing asked: "FreeAgentCoder, VS Code, Python, pack6, agentic". A request has no such commas.
+    const commas = (String(text).match(/,/g) || []).length;
+    const parts = String(text).split(',').map(wordsOf).filter((p) => p.length);
+    const named = parts.filter((p) => isHint(p.join('')) || p.every(isHint) || glued.some((h) => h.length >= 5 && sameWord(p.join(''), h)));
+    return commas >= 2 && named.length / Math.max(1, parts.length) >= 0.6;
+}
+
+/** The same word, allowing for how speech models misspell a name: the longer it is, the more it may be off by. */
+function sameWord(a, b) {
+    if (a === b) {
+        return true;
+    }
+    const shortest = Math.min(a.length, b.length);
+    const allowed = shortest >= 5 ? 2 : shortest === 4 ? 1 : 0;
+    if (!allowed || Math.abs(a.length - b.length) > allowed) {
+        return false;
+    }
+    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+        const next = [i];
+        for (let j = 1; j <= b.length; j++) {
+            next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        }
+        row = next;
+    }
+    return row[b.length] <= allowed;
 }
 
 /** Whether to ask first. Anything said aloud that reaches outside Fyx; typed, only when it opens several things at once. */

@@ -1150,7 +1150,7 @@ body.widget .bnav { margin-top: 0; }
 .asheet .sphere.ask { align-self: center; width: 66px; height: 66px; margin-top: 2px; }
 .asheet .astep { margin: 0; text-align: center; font: 500 15px/1.3 var(--font-display); }
 .asheet .bask .ask { background: var(--row); }
-.asheet .bsheet { position: static; max-height: 210px; margin-top: 8px; padding: 2px; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
+.asheet .bsheet { position: static; max-height: 210px; margin-top: 8px; padding: 2px 2px 6px; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
 .asheet .bsheet .sheetx { display: none; }
 .atalk { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; flex: none; border: 0; border-radius: 16px; font: 650 13.5px/1 inherit; color: var(--a-ink); background: var(--a); cursor: pointer; transition: transform .22s var(--snap); }
 .atalk:hover { transform: scale(1.02); }
@@ -1165,13 +1165,34 @@ body.away .card { clip-path: inset(0 calc(100% - var(--pill-w)) calc(100% - var(
 /* One movement: what is on it is simply uncovered as it opens, and nothing fades in. */
 .iswidget .content { transition: opacity .08s linear; }
 body.away .content { opacity: 0; pointer-events: none; transition: opacity .1s linear; }
-.awaypill { position: absolute; z-index: 4; top: 0; left: 0; display: none; align-items: center; gap: 10px; box-sizing: border-box; min-height: 60px; padding: 8px 18px 8px 11px; color: var(--ink); opacity: 0; pointer-events: none; transition: opacity .14s ease; }
+.awaypill { position: absolute; z-index: 4; top: 0; left: 0; display: none; align-items: center; gap: 10px; box-sizing: border-box; min-height: 60px; padding: 8px 18px 8px 11px; color: var(--ink); opacity: 0; pointer-events: none; transition: opacity .14s ease, background-color .2s ease; border-radius: 30px; }
 .iswidget .awaypill { display: flex; }
-body.away .awaypill { opacity: 1; transition: opacity .16s linear .12s; }
+body.away .awaypill { opacity: 1; pointer-events: auto; cursor: pointer; transition: opacity .16s linear .12s, background-color .2s ease; }
+body.away .awaypill.over { background: var(--row); }
 .awaypill .sphere { width: 38px; height: 38px; pointer-events: none; }
 .awaypill .apt { display: grid; gap: 1px; min-width: 0; }
 .awaypill b { font: 600 14px/1.25 var(--font-display); white-space: nowrap; }
 .awaypill small { font-size: 12px; line-height: 1.3; color: var(--soft); overflow-wrap: anywhere; }
+/* The words go up and the next come up from below, in the same place. */
+.apslot { display: grid; overflow: hidden; }
+.apslot small { grid-area: 1 / 1; }
+.apslot small.enter { animation: ap-in .52s var(--spring) both; }
+.apslot small.leave { animation: ap-out .3s var(--ios) both; }
+@keyframes ap-in { from { opacity: 0; transform: translateY(90%); } }
+@keyframes ap-out { to { opacity: 0; transform: translateY(-90%); } }
+.apdots { flex: none; display: grid; gap: 3px; margin-left: auto; padding-left: 8px; }
+.apdots:empty { display: none; }
+.apdots i { display: block; width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .28; transition: opacity .3s ease, transform .4s var(--spring); }
+.apdots i.on { opacity: .9; transform: scale(1.4); }
+/* What needs them breathes, and something new and pressing gives a little jump. */
+.awaypill.urgent .sphere .halo { opacity: .85; animation: sph-breathe 1.2s ease-in-out infinite; }
+.awaypill.nudge .sphere { animation: ap-nudge .62s var(--spring); }
+@keyframes ap-nudge { 30% { transform: translateY(-5px) scale(1.12); } }
+/* Measures the next words without showing them. */
+.iswidget .awaypill.probe { display: flex; visibility: hidden; opacity: 0; pointer-events: none; height: auto; }
+.awaypill.probe:not(.wrap) small { white-space: nowrap; }
+.apface { flex: none; width: 38px; height: 38px; }
+@media (prefers-reduced-motion: reduce) { .apslot small, .awaypill.nudge .sphere, .awaypill.urgent .sphere .halo { animation: none !important; } }
 @media (prefers-reduced-motion: reduce) { .iswidget .card, .iswidget .content, .awaypill { transition-duration: .01s; transition-delay: 0s; } }
 
 /* The greeting. What is not typed yet holds its place, so nothing below moves, and it always takes two lines. */
@@ -1185,7 +1206,7 @@ body.away .awaypill { opacity: 1; transition: opacity .16s linear .12s; }
 .bhello h2.can:hover b { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 
 /* The conversation so far, above the box. */
-.athread { display: flex; flex-direction: column; gap: 5px; max-height: 128px; overflow-y: auto; scrollbar-width: none; padding-right: 26px; font-size: 12.5px; line-height: 1.35; }
+.athread { display: flex; flex-direction: column; gap: 5px; max-height: 104px; overflow-y: auto; scrollbar-width: none; padding-right: 26px; font-size: 12.5px; line-height: 1.35; }
 .athread p { margin: 0; padding: 6px 10px; border-radius: 13px; user-select: text; }
 .athread .me { align-self: flex-end; max-width: 86%; background: var(--row); }
 .athread .fy { align-self: flex-start; max-width: 92%; padding-left: 2px; color: var(--soft); }

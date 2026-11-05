@@ -127,6 +127,11 @@ const HELLO_KIT = {
             '25 minutes, phone away?', 'Fancy a focus round?', 'Knock one off your list?', 'Start with the next to-do?', 'Quiet time for your list?',
             'Shall I start the timer?', 'Timer on, distractions off?', 'A short sprint now?',
         ],
+        day: [
+            'Want today’s plan?', 'Shall I run through your day?', 'See what’s coming up?', 'Any exams soon? Ask me.', 'What’s on? I can check.',
+            'Anything due soon? Tap me.', 'Check your dates for you?', 'Shall I look at your dates?', 'Want the day in one line?', 'Curious what’s next?',
+            'Ask me which exam is next.', 'Ask me what’s on tomorrow.',
+        ],
         mail: [
             '{mails}. Read them?', '{mails}. Want the main point?', '{mails} waiting for you.', 'You’ve got {mails}.', '{mails}. Shall I check?',
             '{mails} came in.', 'Want to hear about {mails}?', '{mails}. Anything important?', 'I spotted {mails}.', 'Take a look at {mails}?',
@@ -179,6 +184,7 @@ function helloPools(kind, c) {
         ...(c.done && !c.open ? [['ask.allDone', 3]] : []),
         ...(c.nextTodo && !late ? [['ask.focus', 2]] : []),
         [`ask.${part}`, 4],
+        ['ask.day', 3],
         ['ask.note', 3],
         ['ask.open', 3],
         ...(week && !late ? [[`ask.${week}`, 2]] : []),
@@ -186,7 +192,7 @@ function helloPools(kind, c) {
 }
 
 /** What pressing a line does. */
-const HELLO_ACTS = { mail: 'hellomail', focus: 'focus', note: 'addtodo', late: 'addtodo', allDone: 'addtodo' };
+const HELLO_ACTS = { mail: 'hellomail', day: 'helloday', focus: 'focus', note: 'addtodo', late: 'addtodo', allDone: 'addtodo' };
 
 /**
  * The next thing to say: a kind that suits the moment, then a line of it not said lately. Only when every line of a kind has
@@ -213,6 +219,38 @@ function helloPick(kind, c, seen, roll = Math.random) {
     return { bold: text, act, ...(act === 'focus' ? { id: c.nextTodo, min: 25 } : {}) };
 }
 
+/**
+ * What the folded pill goes through, in order: what needs them first. A mail is named, never just "needs you today", because
+ * the point of the pill is to know at a glance. kind is what pressing it opens.
+ */
+function pillItems({ status, mails = [], todos = [], done = 0, open = 0, focusLeft = '' }) {
+    const mail = (m) => ({
+        key: `mail:${m.uid}`,
+        kind: 'mail',
+        uid: m.uid,
+        urgent: !!m.urgent,
+        fresh: !!m.isNew,
+        text: `${m.isNew ? 'New: ' : ''}${m.headline && m.headline !== m.subject ? `${m.headline}: ` : ''}${m.subject}`,
+    });
+    const items = [];
+    if (status?.state === 'waiting') {
+        items.push({ key: 'agent', kind: 'agent', urgent: true, text: `Needs your OK: ${status.label || status.task}` });
+    }
+    items.push(...mails.filter((m) => m.urgent).map(mail));
+    if (status && status.state !== 'waiting') {
+        items.push({ key: 'agent', kind: 'agent', text: `${status.word}${status.left ? ` (${status.left})` : ''}: ${status.task}` });
+    }
+    if (focusLeft) {
+        items.push({ key: 'focus', kind: 'today', text: `Focus: ${focusLeft} left` });
+    }
+    items.push(...mails.filter((m) => !m.urgent).map(mail));
+    items.push(...todos.slice(0, 3).map((t) => ({ key: `todo:${t.id}`, kind: 'today', text: t.when ? `To-do: ${t.text}, ${t.when}` : `To-do: ${t.text}` })));
+    if (done || open) {
+        items.push({ key: 'day', kind: 'today', text: open ? `${done} of ${done + open} done today` : `All ${done} done today. Well played!` });
+    }
+    return items;
+}
+
 if (typeof module !== 'undefined') {
-    module.exports = { HELLO_KIT, HELLO_SEEN_KEY, helloPick, helloFill, helloPools };
+    module.exports = { HELLO_KIT, HELLO_SEEN_KEY, helloPick, helloFill, helloPools, pillItems };
 }

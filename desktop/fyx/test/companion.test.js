@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { HELLO_KIT, helloFill, helloPick, helloPools } = require('../ui/hello-kit');
+const { HELLO_KIT, helloFill, helloPick, helloPools, pillItems } = require('../ui/hello-kit');
 const { SYSTEM, messages } = require('../lib/brain');
 const { kindWords, mailMeant } = require('../lib/notForMe');
 
@@ -110,4 +110,32 @@ test('it asks what suits the moment, and pressing it does what it says', () => {
     assert.equal(focus.act, 'focus');
     assert.equal(focus.id, 't1');
     assert.equal(focus.min, 25);
+});
+
+const exam = { uid: 1, subject: 'IBM online test', headline: 'Exam today at 3 PM', urgent: true, isNew: true };
+const quiet = { uid: 2, subject: 'Library notice', headline: 'Library notice' };
+
+test('the pill names what it means, and what needs them comes first', () => {
+    const items = pillItems({ status: { state: 'working', word: 'Working', task: 'Build the navbar', left: 'about 4 min left' }, mails: [quiet, exam], todos: [{ id: 'a', text: 'Call Maya', when: 'tomorrow' }], done: 1, open: 1, focusLeft: '12:00' });
+    assert.deepEqual(items.map((i) => i.key), ['mail:1', 'agent', 'focus', 'mail:2', 'todo:a', 'day']);
+    assert.equal(items[0].text, 'New: Exam today at 3 PM: IBM online test');
+    assert.equal(items[0].urgent, true);
+    assert.equal(items[1].text, 'Working (about 4 min left): Build the navbar');
+    assert.equal(items[3].text, 'Library notice');
+    assert.equal(items[4].text, 'To-do: Call Maya, tomorrow');
+    assert.equal(items[5].text, '1 of 2 done today');
+});
+
+test('the agent asking for an OK comes before anything', () => {
+    const items = pillItems({ status: { state: 'waiting', word: 'Needs your OK', task: 'Deploy', label: 'Run npm publish' }, mails: [exam] });
+    assert.equal(items[0].text, 'Needs your OK: Run npm publish');
+    assert.equal(items[0].urgent, true);
+});
+
+test('pressing each opens the right thing, and an empty day has nothing to go through', () => {
+    const items = pillItems({ mails: [quiet], todos: [{ id: 'a', text: 'x' }], open: 1 });
+    assert.deepEqual(items.map((i) => i.kind), ['mail', 'today', 'today']);
+    assert.equal(items[0].uid, 2);
+    assert.deepEqual(pillItems({}), []);
+    assert.equal(pillItems({ done: 3 })[0].text, 'All 3 done today. Well played!');
 });

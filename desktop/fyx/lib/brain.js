@@ -10,7 +10,7 @@
 const { interpret } = require('./commands');
 const { validAddress } = require('./mail');
 
-const ACTIONS = new Set(['open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project', 'suggest_vscode', 'read_mail', 'find_mail', 'compose_mail', 'compose_message']);
+const ACTIONS = new Set(['whats_on', 'open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project', 'suggest_vscode', 'read_mail', 'find_mail', 'compose_mail', 'compose_message']);
 /** Work that goes to FreeAgentCoder in VS Code: offered, not done, while the person has chosen Desktop. */
 const VSCODE_WORK = new Set(['vscode_task', 'run_project']);
 const PLACES = new Set(['downloads', 'documents', 'desktop', 'pictures', 'music', 'videos', 'home']);
@@ -33,6 +33,7 @@ Actions you may use (one for each thing asked, at most 6, in order):
 - {"type":"run_project","project":"<project>"}: start a project's app.
 - {"type":"open_project","project":"<project>"}: open a project in VS Code.
 - {"type":"suggest_vscode","text":"..."}: coding work, when the person has chosen Desktop (see below): offered to them as a button, not sent.
+- {"type":"whats_on","when":"today|tomorrow|week|any","about":"exam|interview|deadline|meeting|event|"}: the person asks what they have, or when something is: an exam, a test, an interview, a deadline, a meeting, or their day. Fyx answers from their mail and to-dos on this computer; you never see them, so never say you don't know: use this, even if the words came out oddly.
 - {"type":"read_mail"}: the person asks about their email or Gmail. Fyx tells them the main point itself, on this computer; you never see what any mail says, so never describe or summarise it.
 - {"type":"find_mail","words":["..."]}: the person wants something that is in a mail, such as the login for an exam. "words" are a few words the mail would hold, including the name of any site they gave. It is found and shown to them on screen; you never see it.
 - {"type":"compose_mail","to":"<email address or empty>","subject":"...","body":"..."}: write an email for them. They see it and press Send themselves. Write it as they would, ready to send. Use "to" only for an address they gave: never make one up, and leave it empty if they only gave a name.
@@ -51,6 +52,7 @@ Rules:
 - If what was said is only names or a list of words with no request in it, it was not a request: take no action and ask what they would like. Speech-to-text invents such lists from silence.
 - Open or start only what was clearly asked for by name. Never open several projects unless each one was asked for.
 - When "Send coding work to" says Desktop, never use vscode_task or run_project: use suggest_vscode for coding work and say in the reply that it is for FreeAgentCoder in VS Code.
+- Coding work means changing, building or running code in a project, and nothing else. Exams, study, to-dos, mail, plans, questions and small talk are never coding work: do not offer VS Code for them or mention it.
 
 Example. Open to-dos: "Study Disaster Management Unit 2". The person said: "add a to do i have to learn unit3 from software testing and disaster"
 {"reply":"Added two to-dos: Software Testing and Disaster Management, Unit 3.","actions":[{"type":"add_todo","text":"Learn Unit 3 of Software Testing"},{"type":"add_todo","text":"Learn Unit 3 of Disaster Management"}]}
@@ -179,6 +181,9 @@ function parsePlan(raw, projects = [], target = 'desktop') {
             case 'read_mail':
                 actions.push({ type: 'read_mail' });
                 break;
+            case 'whats_on':
+                actions.push({ type: 'whats_on', when: ['today', 'tomorrow', 'week', 'any'].includes(a.when) ? a.when : 'today', about: ['exam', 'interview', 'deadline', 'meeting', 'event'].includes(a.about) ? a.about : '' });
+                break;
             case 'find_mail': {
                 const words = (Array.isArray(a.words) ? a.words : []).map((w) => str(w, 40)).filter(Boolean).slice(0, 6);
                 if (words.length) {
@@ -202,12 +207,30 @@ const OPEN_APP = /^(?:open|launch|start|show me)\s+(?:the\s+|my\s+)?(.+?)$/i;
 const PLACE = /^(?:open|show)\s+(?:my\s+|the\s+)?(downloads|documents|desktop|pictures|music|videos)(?:\s+folder)?$/i;
 const MAIL = '(?:e-?mails?|g-?mail|mails?|inbox)';
 const WRITE_MAIL = new RegExp(`\\b(?:write|send|draft|compose|reply)\\b.*\\b${MAIL}\\b`, 'i');
-const READ_MAIL = new RegExp(`\\b(?:read|check|show|open|see|any|got|new|have|how many|important|priority|unread|latest)\\b.*\\b${MAIL}\\b`, 'i');
+const READ_MAIL = new RegExp(`\\b(?:read|check|show|open|see|any|got|new|have|how many|important|priority|unread|latest|recent|last|summari[sz]e|tell)\\b.*\\b${MAIL}\\b`, 'i');
 // "Open my mail" asks for the mail itself. Everything else about it is a question: the answer is the main point.
 const THE_MAIL_ITSELF = new RegExp(`\\bopen\\b.*\\b${MAIL}\\b|\\bshow\\b.*\\b(?:all|inbox|g-?mail)\\b`, 'i');
 const LOGIN_IN_MAIL = /\b(?:id|user\s?name|password|pass|login|credentials?)\b.*\b(?:e-?mails?|mails?|g-?mail|inbox|exams?|assessments?|tests?|interviews?)\b/i;
 const WRITE_MESSAGE = /\b(?:write|send|draft|compose)\b.*\b(?:whats\s?app|message|text)\b/i;
 const READ_MESSAGE = /\b(?:read|check|show|see|any|got|new)\b.*\b(?:whats\s?app|messages?|chats?|texts?)\b/i;
+
+/** Work that really is for FreeAgentCoder. Anything else offered to VS Code is a model reaching for the nearest thing it can do. */
+const CODING_WORK = /\b(?:code|coding|bug|bugs|fix|build|implement|refactor|function|api|repo|git|commit|deploy|npm|app|apps|website|site|web ?page|feature|script|component|project|debug|compile|python|java|javascript|typescript|react|html|css|landing page|dashboard|database|server|vs ?code|freeagentcoder|zip)\b/i;
+const TELL_ME_MORE = 'Tell me a little more? I can open apps, note things down, check your mail and dates, or look something up.';
+const NAMES_VSCODE = /\b(?:vs ?code|freeagentcoder|coding task)\b/i;
+
+/** Takes back an offer of VS Code for what is not coding, and the words that went with it. */
+function withoutStrayCoding(plan, line) {
+    if (CODING_WORK.test(line)) {
+        return plan;
+    }
+    const actions = plan.actions.filter((a) => a.type !== 'suggest_vscode' && a.type !== 'vscode_task');
+    if (actions.length === plan.actions.length && !NAMES_VSCODE.test(plan.reply)) {
+        return plan;
+    }
+    const reply = String(plan.reply || '').split(/(?<=[.!?])\s+/).filter((part) => !NAMES_VSCODE.test(part)).join(' ').trim();
+    return { ...plan, actions, reply: reply || (actions.length ? 'Done.' : TELL_ME_MORE) };
+}
 
 /** More than one job in a line: the model splits it. */
 const MANY_JOBS = /\b(?:and|then|also|after|before|plus|while|but)\b|[,;&]/i;
@@ -379,9 +402,11 @@ function offlinePlan(text, ctx) {
     if (app) {
         return { reply: `Opening ${app[1]}.`, actions: [{ type: 'open_app', name: app[1] }] };
     }
-    // Chosen Desktop, an unclear line is offered to FreeAgentCoder rather than sent there.
+    // Chosen Desktop, only what is really coding is offered to FreeAgentCoder, rather than sent there.
     if (ctx.target !== 'vscode' && ctx.fallback !== 'todo') {
-        return { reply: 'I could not tell what to do on the desktop. Is it work for FreeAgentCoder?', actions: [{ type: 'suggest_vscode', text: line }] };
+        return CODING_WORK.test(line)
+            ? { reply: 'That sounds like work for FreeAgentCoder. Shall I hand it over?', actions: [{ type: 'suggest_vscode', text: line }] }
+            : { reply: TELL_ME_MORE, actions: [] };
     }
     return ctx.fallback === 'todo'
         ? { reply: 'Added to your to-dos.', actions: [{ type: 'add_todo', text: line }] }
@@ -399,4 +424,4 @@ function dueAt(action, now) {
     return at.getTime() <= now ? at.getTime() + 24 * 60 * 60 * 1000 : at.getTime();
 }
 
-module.exports = { SYSTEM, messages, parsePlan, offlinePlan, quickPlan, firstGood, dueAt, projectOf, plainMailQuestion, wantsTheMailItself };
+module.exports = { SYSTEM, messages, parsePlan, offlinePlan, quickPlan, firstGood, withoutStrayCoding, dueAt, projectOf, plainMailQuestion, wantsTheMailItself };
