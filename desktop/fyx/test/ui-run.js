@@ -2166,22 +2166,53 @@ module.exports = async function uiTest(m) {
             if (process.env.FYX_SHOT) {
                 fs.writeFileSync(path.join(process.env.FYX_SHOT, 'hello-asks.png'), (await ww.capturePage()).toPNG());
             }
-            await js(ww, "document.querySelector('[data-act=askopen]').click()");
-            await wait(800);
-            seen.ask = await js(ww, "({ sheet: !!document.querySelector('.asheet'), box: !!document.querySelector('.asheet #ask'), mic: !!document.querySelector('.asheet #mic'), focused: document.activeElement?.id })");
+            // The same test the person ran: a page logging its own focus, with the shortcut pressed over it.
+            const { BrowserWindow: PageWindow } = require('electron');
+            const page = new PageWindow({ width: 360, height: 220, x: 40, y: 40, show: true, webPreferences: { sandbox: true } });
+            await page.loadURL('data:text/html,<body><script>window.log=[];addEventListener("focus",()=>log.push("FOCUS"));addEventListener("blur",()=>log.push("BLUR"));</script>focus test</body>');
+            page.focus();
+            await wait(500);
+            const logged = async () => page.webContents.executeJavaScript('window.log.splice(0)');
+            await logged();
+            const frontBefore = m.desk.foreground().hwnd;
+            await m.shortcutPressed();
+            await wait(900);
+            seen.quiet = { blur: await logged(), sameFront: m.desk.foreground().hwnd === frontBefore, boxQuiet: m.boxQuiet, bounds: m.win.getBounds(), visible: m.win.isVisible(), focused: m.win.isFocused(), holder: await js(m.win.webContents, "({ pill: !!document.querySelector('.spill'), said: document.getElementById('ask')?.placeholder, tiles: !!document.querySelector('.bfoot') })") };
             if (process.env.FYX_SHOT) {
-                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'ask-open.png'), (await ww.capturePage()).toPNG());
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-quiet.png'), (await m.win.webContents.capturePage()).toPNG());
             }
-            // The question from the screenshot, answered from the mail here, in the sheet.
-            await js(ww, "document.getElementById('ask').value = 'Which exam I am having today?'; submit(false)");
-            await wait(1500);
-            seen.examAnswer = await js(ww, "({ reply: document.querySelector('.asheet .reply')?.innerText, read: !!document.querySelector('.asheet [data-act=mailmore]') })");
-            if (process.env.FYX_SHOT) {
-                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'exam-answer.png'), (await ww.capturePage()).toPNG());
-            }
-            await js(ww, "document.querySelector('[data-act=askclose]').click()");
+            // Pressed again later, it closes, and the app below still has heard nothing.
+            await m.shortcutPressed();
+            await wait(500);
+            seen.closed = { blur: await logged(), visible: m.win.isVisible() };
+            // Pressed twice quickly, it takes the keyboard to type: the only time the app below hears of it.
+            await m.shortcutPressed();
+            await wait(300);
+            await m.shortcutPressed();
+            await wait(600);
+            seen.typing = { blur: await logged(), focused: m.win.isFocused(), boxQuiet: m.boxQuiet };
+            m.hide();
+            await wait(300);
+            page.focus();
             await wait(400);
-            seen.askClosed = await js(ww, "!document.querySelector('.asheet')");
+            await logged();
+            // Ask on the widget opens the same box.
+            await js(ww, "document.querySelector('[data-act=askopen]').click()");
+            await wait(900);
+            seen.ask = await js(m.win.webContents, "({ mode: state.mode, pill: !!document.querySelector('.spill'), box: !!document.querySelector('.spill #ask'), mic: !!document.querySelector('.spill #mic'), focused: document.activeElement?.id })");
+            seen.widgetSheet = await js(ww, "!!document.querySelector('.asheet')");
+            // The ordinary way of opening, as the thing to compare the second press with.
+            seen.askFocus = { blur: await logged(), focused: m.win.isFocused() };
+            // The question from the person's screenshot, answered from the mail here.
+            await js(m.win.webContents, "document.getElementById('ask').value = 'Which exam I am having today?'; submit(false)");
+            await wait(1500);
+            seen.examAnswer = await js(m.win.webContents, "({ reply: document.querySelector('.sbubble .reply')?.innerText, read: !!document.querySelector('.sbubble [data-act=mailmore]') })");
+            if (process.env.FYX_SHOT) {
+                fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-answer.png'), (await m.win.webContents.capturePage()).toPNG());
+            }
+            m.hide();
+            await wait(400);
+            page.destroy();
             m.setWidgetAway(true);
             await wait(500);
             seen.away = await js(ww, "({ away: document.body.classList.contains('away'), clip: getComputedStyle(document.querySelector('.card')).clipPath, pill: document.getElementById('awaypill').innerText })");

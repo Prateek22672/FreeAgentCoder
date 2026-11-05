@@ -432,7 +432,8 @@ function codingBlock(d) {
 }
 
 /** Desktop: Fyx does it on this computer and offers coding work as a button. VS Code: straight to FreeAgentCoder. */
-const toAgent = () => !!state.toAgent || state.data?.target === 'vscode';
+// The box only goes to VS Code when asked to, by New task: an old choice saved here sent everything there.
+const toAgent = () => !!state.toAgent || (state.mode !== 'bar' && state.data?.target === 'vscode');
 
 function targetSwitch() {
     const t = toAgent() ? 'vscode' : 'desktop';
@@ -959,7 +960,7 @@ function helloTick() {
 function helloNext() {
     const d = state.data;
     const h = state.hello;
-    if (!d || !h || state.mode !== 'widget' || document.body.classList.contains('away') || state.asking || document.querySelector('.asheet')) {
+    if (!d || !h || state.mode !== 'widget' || document.body.classList.contains('away') || document.querySelector('.asheet')) {
         helloTimer = setTimeout(helloNext, 3000);
         return;
     }
@@ -1034,54 +1035,15 @@ function navPill(d) {
         <button class="bn" data-act="newtask" title="Give FreeAgentCoder a new task">${ICONS.plus}<small>New task</small></button></div>`;
 }
 
-/** The sheet Ask opens, and anything Fyx has to say while it is up: the sphere, the box, and talking one press away. */
-function askSheet(box) {
-    if (!state.asking && !widgetSheet()) {
-        return '';
-    }
-    const on = live();
-    const busy = !!state.voice;
-    // What was said before, so a follow-up has somewhere to follow from. The newest is already showing as the answer.
-    const earlier = (state.thread || []).slice(-2).slice(0, state.answer ? -1 : undefined);
-    const thread = earlier.length && !state.addingTodo && !toAgent() ? `<div class="athread" data-key="athread">${earlier.map((t) => `<p class="me">${esc(t.said)}</p><p class="fy">${esc(t.reply)}</p>`).join('')}</div>` : '';
-    const line = state.addingTodo ? 'What do you need to do?' : toAgent() ? 'What should FreeAgentCoder do?' : 'What can I do for you?';
-    return `<div class="asheet ${thread ? 'chat' : ''}" data-key="asheet">
-        <button class="round" data-act="askclose" title="Close" aria-label="Close">${ICONS.close}</button>
-        ${sphere('ask')}${busy || thread ? '' : `<p class="astep">${esc(line)}</p>`}
-        ${thread}${box}
-        <button class="atalk ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Talk to Fyx'}">${on ? ICONS.stop : ICONS.mic}${on ? 'Stop' : 'Talk'}</button></div>`;
+/** What Fyx has to say on the widget itself, such as a focus finishing. Asking happens in the box. */
+function askSheet() {
+    const said = widgetSheet();
+    return said ? `<div class="asheet" data-key="asheet">${said}</div>` : '';
 }
 
-/** Opens the sheet, with the box ready or the microphone on, whichever they used last. */
-async function openAsk({ agent = false, todo = false, hear = false } = {}) {
-    state.asking = true;
-    state.toAgent = agent;
-    state.addingTodo = todo;
-    state.answer = null;
-    state.thread = await window.fyx.chatRecent();
-    await render();
-    if (hear && state.data?.voice && !live()) {
-        return listen();
-    }
-    if (IS_WIDGET) {
-        window.fyx.widgetKeyboard(true);
-    }
-    return document.getElementById('ask')?.focus();
-}
-
-function closeAsk() {
-    state.asking = false;
-    state.toAgent = false;
-    state.addingTodo = false;
-    state.answer = null;
-    state.caption = null;
-    state.toast = null;
-    state.breakOffer = false;
-    askTurn++;
-    if (IS_WIDGET) {
-        window.fyx.widgetKeyboard(false);
-    }
-    return render();
+/** Ask, New task, the sphere, a line pressed in the greeting: all the same box. */
+function openAsk({ agent = false, todo = false, hear = false, say } = {}) {
+    window.fyx.askOpen({ agent, todo, hear, say });
 }
 
 /** What changes with the agent, redrawn by itself so typing in the box is never disturbed. */
@@ -1181,7 +1143,7 @@ function widgetView(d) {
     const tiles = size === 's' ? `<div class="bgrid one">${stackHtml(d)}</div>` : `<div class="bgrid">${stackHtml(d)}${sideStacks(d)}</div>${navPill(d)}`;
     const breath = state.breathe ? `<div class="bbreath rise">${breatheStage()}</div>` : '';
     // Small has no room for a sheet, so its box stays where it is. The others have one way in: Ask.
-    return size === 's' ? `${head}${helloBlock(d)}${box}${tiles}${breath}` : `${head}${helloBlock(d)}${tiles}${breath}${askSheet(box)}`;
+    return size === 's' ? `${head}${helloBlock(d)}${box}${tiles}${breath}` : `${head}${helloBlock(d)}${tiles}${breath}${askSheet()}`;
 }
 
 function todayView(d) {
@@ -1269,23 +1231,25 @@ async function agentAct(action, value) {
 }
 
 /** The shortcut bar: one line to ask or tell, and the day's list one click away. */
+/** The one box, like Siri: it rises from the bottom of the screen, and what Fyx says floats above it. */
 function barView(d) {
-    const done = d.counts.doneToday;
-    const total = d.counts.open + done;
-    const on = live() || state.voice?.step === 'thinking';
-    const placeholder = toAgent() ? 'What should FreeAgentCoder build or fix?' : 'Ask Fyx, or tell it what to do…';
-    const open = d.todos.filter((t) => !t.done).slice(0, 6);
-    const day = state.barToday
-        ? `<div class="bday rise">${open.length ? `<div class="list">${open.map(taskRow).join('')}</div>` : '<p class="said">Nothing on today’s list yet: type it above.</p>'}<button class="mini more" data-act="today">Open the full day</button></div>`
-        : '';
-    return `<div class="bline">${face('small')}<div class="ask"><input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
-          <button class="lens" data-act="capture" title="Show it: pick part of your screen for FreeAgentCoder (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
-          <button class="mic ${on ? 'on' : ''}" id="mic" title="${on ? 'Stop listening' : 'Speak'}" aria-label="${on ? 'Stop listening' : 'Speak'}">${on ? ICONS.stop : ICONS.mic}</button></div></div>
-        ${voiceStrip()}${answerBlock()}${reconnectNote(d)}
-        <div class="bfoot">${targetSwitch()}<span class="spacer"></span>
-          <button class="daybtn ${state.barToday ? 'on' : ''}" data-act="bartoday" aria-expanded="${!!state.barToday}" title="Today's list">Today <b>${done}/${total}</b>${ICONS.chevron}</button>
-          <button class="icon" data-act="settings" title="Settings" aria-label="Settings">${ICONS.gear}</button><button class="icon" data-act="close" title="Close (Esc)" aria-label="Close">${ICONS.close}</button></div>
-        ${day}${toast()}`;
+    const hearing = live();
+    const thinking = state.voice?.step === 'thinking';
+    const agent = toAgent();
+    const placeholder = state.addingTodo ? 'What should I note? Call Maya tomorrow 5pm'
+        : agent ? 'What should FreeAgentCoder build or fix?'
+            : thinking ? state.voice.text
+                : hearing ? (state.quiet ? 'Listening… or click here to type' : 'Listening…')
+                    : state.quiet ? 'Click here to type, or talk' : 'Ask Fyx anything…';
+    const said = `${answerBlock()}${reconnectNote(d)}${toast()}`;
+    return `<div class="siri">${said.trim() ? `<div class="sbubble" data-key="sbubble">${said}</div>` : ''}
+        <div class="spill ${hearing ? 'hearing' : ''} ${thinking ? 'thinking' : ''}" data-key="spill"><span class="sglow" aria-hidden="true"></span>
+          ${face('small')}${agent ? `<button class="bto" data-act="notoagent" title="Back to asking Fyx">VS Code${ICONS.close}</button>` : ''}
+          <input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
+          <button class="sbtn" data-act="capture" title="Show it: pick part of your screen (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
+          <button class="sbtn ${hearing ? 'on' : ''}" id="mic" title="${hearing ? 'Stop listening' : 'Talk'}" aria-label="${hearing ? 'Stop listening' : 'Talk'}">${hearing ? ICONS.stop : ICONS.mic}</button>
+          <button class="sbtn send" data-act="send" title="Send (Enter)" aria-label="Send">${ICONS.arrow}</button></div>
+        <span class="sline" aria-hidden="true"></span></div>`;
 }
 
 function keysBlock(s) {
@@ -1390,6 +1354,7 @@ function shortcutBlock(s) {
 
 function noticeBlock(s) {
     return `<div class="field"><span>What Fyx notices</span>
+        <label class="toggle"><span>${esc(s.shortcut || 'The shortcut')} goes straight to typing<small class="state">Off: the app you are in keeps its focus and Fyx listens, and pressing it twice lets you type. On: you can type at once, but your app loses focus</small></span><input type="checkbox" id="t-shortcuttypes" ${s.shortcutTypes ? 'checked' : ''}></label>
         <label class="toggle"><span>Which kind of app I am in<small class="state">So it stays quiet in a call and can suggest a break. Only the kind of app is used, and it stays on this computer</small></span><input type="checkbox" id="t-noticeapp" ${s.noticeApp ? 'checked' : ''}></label></div>`;
 }
 
@@ -1813,7 +1778,7 @@ async function render() {
     if (ask && IS_WIDGET && typing?.focused) {
         ask.focus({ preventScroll: true });
     }
-    if (ask && !IS_WIDGET && (state.mode === 'bar' || !state.auto || typing?.focused)) {
+    if (ask && !IS_WIDGET && !state.quiet && (state.mode === 'bar' || !state.auto || typing?.focused)) {
         // Without preventScroll, focusing the box scrolls the card before the window has grown to fit it.
         ask.focus({ preventScroll: true });
     }
@@ -1824,7 +1789,7 @@ async function render() {
         // room for its shadow and border; the window grows to it, up to the screen's height.
         if (!IS_WIDGET) {
             // +2: at 150% scaling a rounded pixel otherwise shows a scrollbar on a card that fits.
-            window.fyx.resize(content.scrollHeight + 12);
+            window.fyx.resize(content.scrollHeight + (document.body.classList.contains('issiri') ? 44 : 12));
             window.fyx.drawn();
         }
         content.querySelectorAll('circle.value[data-to]').forEach((c) => c.setAttribute('stroke-dashoffset', c.dataset.to));
@@ -1853,7 +1818,6 @@ let drawnScreen = '';
 
 /** Asks Fyx: the model (or the plain rules) decides, the actions run, and the answer shows what happened. */
 async function ask(text, spoken) {
-    state.asking = false;
     state.voice = { step: 'thinking', text: spoken ? 'Stopped listening. Understanding…' : 'Understanding…' };
     state.answer = null;
     state.toast = null;
@@ -1949,11 +1913,12 @@ async function submit(ctrl) {
     // Pressed Add on the list: it goes on the list, with no model asked.
     if (state.addingTodo) {
         state.addingTodo = false;
-        state.asking = false;
         await window.fyx.addTodoNow(text);
         state.data = await window.fyx.today();
         blip(660);
-        return render();
+        state.answer = { reply: 'Noted!', smart: true };
+        await render();
+        return setTimeout(() => state.mode === 'bar' && window.fyx.hide(), 1400);
     }
     if (state.mode === 'agent') {
         return agentAct('queue', text);
@@ -2107,7 +2072,7 @@ async function listen(opts = {}) {
             state.followUp = false;
             mood('');
             // Waiting for an answer that did not come is not a failure, and neither is pressing stop: it just stops.
-            if (!opts.followUp && !quietEnd && !stoppedByHand) {
+            if (!opts.followUp && !quietEnd && !stoppedByHand && !state.quiet) {
                 state.answer = { results: [{ ok: false, text: "Stopped listening: I didn't hear anything. Click the microphone and try again." }] };
             }
             return render();
@@ -2127,7 +2092,7 @@ async function listen(opts = {}) {
             state.voice = null;
             state.followUp = false;
             mood('');
-            state.answer = { results: [{ ok: false, text: "I didn't catch anything. Click the microphone when you are ready." }] };
+            state.answer = state.quiet ? null : { results: [{ ok: false, text: "I didn't catch anything. Click the microphone when you are ready." }] };
             return render();
         }
         if (result.error || !result.text) {
@@ -2353,10 +2318,10 @@ content.addEventListener('click', async (e) => {
             state.data = await window.fyx.today();
             return render();
         case 'hellomail':
-            return ask('check my mail', false);
+            return openAsk({ say: 'check my mail' });
         case 'helloday': {
             const hour = new Date().getHours();
-            return ask(hour >= 20 || hour < 5 ? 'what do i have tomorrow' : 'what do i have today', false);
+            return openAsk({ say: hour >= 20 || hour < 5 ? 'what do i have tomorrow' : 'what do i have today' });
         }
         case 'mailgot':
             await window.fyx.mail('done', { uid: Number(el.dataset.v) });
@@ -2564,11 +2529,11 @@ content.addEventListener('click', async (e) => {
             return render();
         }
         case 'orb':
-            // Tap to talk; tap while Fyx speaks to stop it.
+            // Tap to talk; tap while Fyx speaks to stop it. On the widget it opens the box, as Ask does.
             if (playing || speakId !== -1) {
                 return stopSpeaking();
             }
-            return listen();
+            return IS_WIDGET ? openAsk({ hear: d.askWay === 'voice' }) : listen();
         case 'expand':
             return window.fyx.openCard();
         case 'getvoice': {
@@ -2739,11 +2704,6 @@ content.addEventListener('click', async (e) => {
             return openAsk({ todo: true });
         case 'askopen':
             return openAsk({ hear: d.askWay === 'voice' });
-        case 'askclose':
-            if (live()) {
-                document.getElementById('mic')?.click();
-            }
-            return closeAsk();
         case 'wlock':
             await window.fyx.widgetAction('lock');
             state.layout = { ...state.layout, locked: !state.layout?.locked };
@@ -2879,6 +2839,11 @@ content.addEventListener('input', (e) => {
 
 let widgetPress = null;
 content.addEventListener('pointerdown', (e) => {
+    // The box was left without the keyboard: pressing into it is asking to type, and only then does it take it.
+    if (!IS_WIDGET && state.mode === 'bar' && state.quiet && e.target.closest('#ask')) {
+        window.fyx.boxKeyboard();
+        return;
+    }
     // Pressing into the box is asking to type: only then does the widget take the keyboard.
     if (IS_WIDGET && e.target.closest('#ask')) {
         window.fyx.widgetKeyboard(true);
@@ -2907,6 +2872,10 @@ window.addEventListener('pointerup', () => {
 
 // Settings switches act at once.
 content.addEventListener('change', async (e) => {
+    if (e.target.id === 't-shortcuttypes') {
+        await window.fyx.saveLook({ shortcutTypes: e.target.checked });
+        return;
+    }
     if (e.target.id === 't-noticeapp') {
         await window.fyx.saveLook({ noticeApp: e.target.checked });
         return;
@@ -3002,9 +2971,6 @@ if (IS_WIDGET) {
 window.fyx.onAway(({ on }) => {
     if (on) {
         pillOpen(state.data);
-        if (state.asking && !live()) {
-            void closeAsk();
-        }
         clearTimeout(helloTimer);
     } else {
         clearTimeout(pill.timer);
@@ -3017,17 +2983,32 @@ window.fyx.onAway(({ on }) => {
     }
 });
 
-// A press anywhere else, or Escape, puts the sheet away.
-if (IS_WIDGET) {
-    document.addEventListener('pointerdown', (e) => {
-        if (state.asking && !live() && !state.voice && !e.target.closest('.asheet, .bnav')) {
-            void closeAsk();
+// The box without the keyboard goes by itself once there is nothing left to do with it: Fyx cannot tell it lost a focus it never had.
+let boxIdleSince = 0;
+if (!IS_WIDGET) {
+    setInterval(() => {
+        if (state.mode !== 'bar' || !state.quiet) {
+            boxIdleSince = 0;
+            return;
         }
-    });
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && document.querySelector('.asheet')) {
-            void closeAsk();
+        if (live() || state.voice || state.answer?.confirm || playing || speakId !== -1 || document.querySelector('.siri :hover')) {
+            boxIdleSince = 0;
+            return;
         }
+        boxIdleSince ||= Date.now();
+        const stays = state.answer ? (state.answer.mail ? 20000 : 10000) : 7000;
+        if (Date.now() - boxIdleSince > stays) {
+            boxIdleSince = 0;
+            window.fyx.hide();
+        }
+    }, 500);
+    window.fyx.onTypeNow(() => {
+        state.quiet = false;
+        if (live()) {
+            stoppedByHand = true;
+            recorder.stop();
+        }
+        void render().then(() => document.getElementById('ask')?.focus());
     });
 }
 
@@ -3042,6 +3023,17 @@ window.fyx.onEditWidgets(() => {
 });
 // Going away, and coming back: the card leaves and arrives, rather than blinking.
 window.fyx.onLeave(() => {
+    // Gone means gone: nothing goes on listening, or answers, behind it.
+    if (state.mode === 'bar' || !IS_WIDGET) {
+        if (live()) {
+            stoppedByHand = true;
+            recorder.stop();
+        } else if (state.voice?.step === 'thinking') {
+            askTurn++;
+            state.voice = null;
+            mood('');
+        }
+    }
     const card = document.getElementById('card');
     card.classList.remove('arrive');
     card.classList.add('leaving');
@@ -3083,7 +3075,7 @@ window.fyx.onWidgetLayout((layout) => {
     void render();
 });
 
-window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail }) => {
+window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail, quiet, addTodo, say: sayNow }) => {
     document.getElementById('card').classList.remove('leaving');
     state.agent = agent || null;
     state.toAgent = !!newTask;
@@ -3114,6 +3106,10 @@ window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast
     // The widget just being there is no reason to move: it wakes when it is called.
     mood(document.body.classList.contains('snap') || mode === 'agent' ? state.mood || '' : IS_WIDGET || mode === 'wmenu' ? '' : 'awake');
     document.body.classList.toggle('inmenu', mode === 'wmenu');
+    document.body.classList.toggle('issiri', mode === 'bar');
+    state.quiet = !!quiet;
+    state.addingTodo = !!addTodo;
+    boxIdleSince = 0;
     if (greet) {
         setTimeout(() => void speak(greet), 700);
     }
@@ -3122,5 +3118,10 @@ window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast
         idleTimer = setTimeout(() => window.fyx.hide(), 60000);
     }
     // Opened by "Hey Fyx": start listening for the request at once.
-    void render().then(() => hear && !live() && listen());
+    void render().then(() => {
+        if (sayNow) {
+            return ask(sayNow, false);
+        }
+        return hear && !live() && listen();
+    });
 });

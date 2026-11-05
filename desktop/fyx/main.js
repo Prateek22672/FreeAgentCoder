@@ -87,7 +87,7 @@ const showKeys = () => (showShortcutOk ? keyText(settings().keys?.show || SHOW_S
 function registerKeys() {
     globalShortcut.unregisterAll();
     const keys = settings().keys || {};
-    const onBar = () => (win.isVisible() && win.isFocused() ? hide() : summon('bar'));
+    const onBar = () => shortcutPressed();
     shortcutOk = globalShortcut.register(keys.bar || SHORTCUT, onBar) || (keys.bar !== SHORTCUT && globalShortcut.register(SHORTCUT, onBar) && (saveSettings({ keys: { ...keys, bar: SHORTCUT } }), true));
     showShortcutOk = globalShortcut.register(keys.show || SHOW_SHORTCUT, () => void startCapture());
 }
@@ -588,7 +588,7 @@ function startWake() {
                     tell({ type: word === 'WAKE' ? 'heard' : 'miss', confidence, text: rest.slice(1).join(' ') });
                 } else if (word === 'WAKE' && Date.now() - lastWake > 4000) {
                     lastWake = Date.now();
-                    void summon('bar', false, true);
+                    void show('bar', false, true, { quiet: true });
                 }
             }
         }
@@ -1517,8 +1517,8 @@ function markIcon() {
     return nativeImage.createFromBitmap(px, { width: size, height: size });
 }
 
-/** Where the floating sphere was when it was asked to talk or type. */
-let barNear = null;
+/** The box, with room round it for its glow. */
+const BOX_WIDTH = 640;
 
 function place(height) {
     if (winMode === 'wmenu') {
@@ -1535,11 +1535,9 @@ function place(height) {
         tellGeometry(win);
         return;
     }
-    // Called from the floating sphere: it opens just under where the sphere is.
-    if (winMode === 'bar' && barNear) {
-        const x = barNear.edge === 'left' ? barNear.x + 8 : barNear.x + barNear.width - WIDTH - 8;
-        const under = Math.min(barNear.y + barNear.height, area.y + area.height - h - 6);
-        win.setBounds({ x: Math.max(x, area.x + 6), y: Math.max(under, area.y + 6), width: WIDTH, height: h });
+    // The box rises from the bottom middle of the screen, and grows upwards as it answers.
+    if (winMode === 'bar') {
+        win.setBounds({ x: area.x + Math.round((area.width - BOX_WIDTH) / 2), y: area.y + area.height - h - 6, width: BOX_WIDTH, height: h });
         tellGeometry(win);
         return;
     }
@@ -1595,10 +1593,18 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     }
     saveSettings({ lastShownAt: now });
     widgetMenuGone();
+    const wanted = boxWantsKeyboard;
+    endQuietBox();
+    boxWantsKeyboard = wanted;
     clearTimeout(leaving);
     winMode = mode;
+    const quiet = mode === 'bar' && !!extra.quiet;
+    // Left without the keyboard: the app in use keeps its focus, and never hears a thing about it.
+    desk.letKeyboard(win, !quiet);
     place(560);
-    makeRoomForCard();
+    if (mode !== 'bar') {
+        makeRoomForCard();
+    }
     const data = await today();
     void learnName(data.name);
     const greet = auto && mode === 'today' ? greeting(data, now) : undefined;
@@ -1613,9 +1619,87 @@ async function show(mode, auto = false, listen = false, extra = {}) {
         desk.keepPressable(win);
         win.webContents.send('fyx:arrive');
     }
-    if (mode === 'bar' || !auto) {
+    if (quiet) {
+        startQuietBox();
+    } else if (mode === 'bar' || !auto) {
         win.focus();
     }
+}
+
+// ---- The box without the keyboard ----
+let boxOutside = 0;
+let boxQuiet = false;
+let boxPressedAt = 0;
+let boxWantsKeyboard = false;
+const SECOND_PRESS = 700;
+
+/** With no keyboard it cannot hear Escape or know it lost the focus, so these are watched for it, only while it is up. */
+function startQuietBox() {
+    boxQuiet = true;
+    try {
+        globalShortcut.register('Escape', () => hide());
+    } catch {
+        // Something else has Escape. Pressing elsewhere still closes it.
+    }
+    // The press that opened it is not a press outside it.
+    desk.mouseDown();
+    clearInterval(boxOutside);
+    boxOutside = setInterval(() => {
+        if (!desk.mouseDown()) {
+            return;
+        }
+        const b = win.getBounds();
+        const p = screen.getCursorScreenPoint();
+        if (p.x < b.x || p.x >= b.x + b.width || p.y < b.y || p.y >= b.y + b.height) {
+            hide();
+        }
+    }, 60);
+    // Pressed twice so quickly that the second came while it was still opening.
+    if (boxWantsKeyboard) {
+        boxTakesKeyboard();
+    }
+}
+
+function endQuietBox() {
+    boxWantsKeyboard = false;
+    clearInterval(boxOutside);
+    if (boxQuiet) {
+        boxQuiet = false;
+        globalShortcut.unregister('Escape');
+        if (win && !win.isDestroyed()) {
+            desk.letKeyboard(win, true);
+        }
+    }
+}
+
+/** They pressed into the box, or the shortcut twice: only now does it take the keyboard. */
+function boxTakesKeyboard() {
+    if (!boxQuiet || winMode !== 'bar') {
+        return;
+    }
+    endQuietBox();
+    win.focus();
+    win.webContents.send('fyx:typeNow');
+}
+
+/** The shortcut: the box, with the app in use left in focus. Pressed again at once, it takes the keyboard to type. */
+function shortcutPressed() {
+    const again = Date.now() - boxPressedAt < SECOND_PRESS;
+    if (again && winMode === 'bar' && !boxQuiet && !win.isVisible()) {
+        boxWantsKeyboard = true;
+        return undefined;
+    }
+    if (win.isVisible() && winMode === 'bar') {
+        if (boxQuiet && again) {
+            boxTakesKeyboard();
+        } else {
+            hide();
+        }
+        return undefined;
+    }
+    boxPressedAt = Date.now();
+    const s = settings();
+    return s.shortcutTypes === true ? show('bar') : show('bar', false, voiceRoute(s) !== 'none', { quiet: true });
 }
 
 // ---- The widget's menu: always at its full size, whatever the size of the widget, in the card's window ----
@@ -1719,7 +1803,8 @@ function greeting(data, now = Date.now()) {
  * of it on screen; over an app, the popup comes.
  */
 async function summon(mode, auto = false, listen = false) {
-    if (!onDesktop()) {
+    // Called on purpose: the same box everywhere.
+    if (!onDesktop() || !auto) {
         return show(mode, auto, listen);
     }
     const now = Date.now();
@@ -1742,7 +1827,7 @@ async function summon(mode, auto = false, listen = false) {
 }
 
 function hide() {
-    barNear = null;
+    endQuietBox();
     // A press in the widget's menu hands it the keyboard. It goes back to whatever had it before the menu goes: once the
     // menu is gone Windows would choose for itself, and Fyx could no longer put it right.
     if (winMode === 'wmenu' && widgetMenuFront && desk.foreground()?.hwnd === desk.handleOf(win)) {
@@ -2975,10 +3060,7 @@ function floatSet(patch = {}) {
 /** The menu's tiles: each does its one thing, and the menu gets out of the way. */
 async function floatAct(action) {
     const now = currentTask(readLive(FILES.live));
-    const nearSphere = () => {
-        barNear = { ...floatHome(), edge: settings().floatPos?.edge === 'left' ? 'left' : 'right' };
-    };
-    const leave = { talk: () => (nearSphere(), show('bar', false, true)), mail: () => show('mail'), ask: () => (nearSphere(), show('bar')), show: () => startCapture(), today: () => show('today'), settings: () => show('settings'), newtask: () => show('bar', false, false, { newTask: true }), vscode: () => agentAct('open', now.key) };
+    const leave = { talk: () => show('bar', false, true, { quiet: true }), mail: () => show('mail'), ask: () => show('bar'), siri: () => (settings().askWay === 'voice' && voiceRoute() !== 'none' ? show('bar', false, true, { quiet: true }) : show('bar')), show: () => startCapture(), today: () => show('today'), settings: () => show('settings'), newtask: () => show('bar', false, false, { newTask: true }), vscode: () => agentAct('open', now.key) };
     if (action === 'toggle') {
         return floatOpen ? closeFloatMenu() : openFloatMenu();
     }
@@ -3470,6 +3552,9 @@ function wireIpc() {
         if (['round', 'regular'].includes(patch.corners)) {
             next.corners = patch.corners;
         }
+        if (typeof patch.shortcutTypes === 'boolean') {
+            next.shortcutTypes = patch.shortcutTypes;
+        }
         if (typeof patch.noticeApp === 'boolean') {
             next.noticeApp = patch.noticeApp;
         }
@@ -3553,6 +3638,13 @@ function wireIpc() {
         }
         return updater.now();
     });
+    // Ask on the widget: the same box. Asked to listen or to say something, it leaves the keyboard alone.
+    ipcMain.on('fyx:askOpen', (_e, how) => {
+        const say = how?.say ? String(how.say).slice(0, 200) : undefined;
+        const hear = !!how?.hear && voiceRoute() !== 'none';
+        void show('bar', false, hear, { quiet: hear || !!say, newTask: !!how?.agent, addTodo: !!how?.todo, say });
+    });
+    ipcMain.on('fyx:boxKeyboard', () => boxTakesKeyboard());
     ipcMain.on('fyx:pillBox', (_e, box) => {
         pillBox = { width: Number(box?.width) || 0, height: Number(box?.height) || 0 };
     });
@@ -3691,7 +3783,7 @@ function wireIpc() {
         return toVsCode(String(text), folder ? String(folder) : undefined) ? { ok: true } : { ok: false, text: RECONNECT };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), noticeApp: settings().noticeApp !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), shortcutTypes: settings().shortcutTypes === true, noticeApp: settings().noticeApp !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -4198,6 +4290,8 @@ if (args.includes('--icon')) {
                     followFloat,
                     toggleWidgetMenu,
                     setWidgetAway,
+                    shortcutPressed,
+                    get boxQuiet() { return boxQuiet; },
                     get floaterWindow() { return floater; },
                     checkMail,
                     mailTop,

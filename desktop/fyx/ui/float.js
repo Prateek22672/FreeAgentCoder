@@ -148,7 +148,8 @@ const letGo = (cancelled) => {
     if (moved) {
         window.fyx.floatDrag('end');
     } else if (!cancelled) {
-        void window.fyx.floatAct('toggle');
+        // A press goes straight to asking. The menu is a right-click away.
+        void window.fyx.floatAct(shown?.open ? 'toggle' : 'siri');
     }
 };
 fab.addEventListener('pointerup', () => letGo(false));
