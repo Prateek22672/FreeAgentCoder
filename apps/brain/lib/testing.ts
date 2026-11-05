@@ -606,14 +606,15 @@ export function versionRecord(builds: Build[], published: { version: string; at:
     return [...lines.values()].sort((a, b) => compareVersions(b.version, a.version));
 }
 
-const gotKey = (testerId: string, product: 'extension' | 'fyx') => (product === 'fyx' ? `${K.gotBuild(testerId)}:fyx` : K.gotBuild(testerId));
+type GotKind = 'extension' | 'fyx' | 'fyx-mac';
+const gotKey = (testerId: string, product: GotKind) => (product === 'extension' ? K.gotBuild(testerId) : `${K.gotBuild(testerId)}:${product === 'fyx' ? 'fyx' : 'fyx-mac'}`);
 
 /** The version this tester last downloaded: after that they know how to install, and can be told when a newer one comes. */
-export async function lastDownloaded(testerId: string, product: 'extension' | 'fyx' = 'extension'): Promise<string | undefined> {
+export async function lastDownloaded(testerId: string, product: GotKind = 'extension'): Promise<string | undefined> {
     return (await store.getMany([gotKey(testerId, product)]))[0] || undefined;
 }
 
-export const rememberDownload = (testerId: string, version: string, product: 'extension' | 'fyx' = 'extension') => store.put(gotKey(testerId, product), version, TEN_YEARS);
+export const rememberDownload = (testerId: string, version: string, product: GotKind = 'extension') => store.put(gotKey(testerId, product), version, TEN_YEARS);
 
 export const buildBytes = (builds: Build[]) => builds.reduce((sum, build) => sum + (build.removedAt ? 0 : build.bytes), 0);
 

@@ -21,10 +21,18 @@ export interface Offer {
     bytes: number;
     /** Where the file is. Empty for one uploaded in the admin, which gets a fresh signed link when it is pressed. */
     url: string;
+    /** Only a Mac build says: anything else from before runs on Windows, or everywhere for the extension. */
+    platform?: 'mac';
+    arch?: 'arm64' | 'x64';
 }
 
 export interface ProductLine {
     product: Product;
+    /** Which download this is: each has its own Latest and Old. */
+    key: string;
+    name: string;
+    worksOn: string;
+    mac: boolean;
     latest: Offer;
     older: Offer[];
 }
@@ -33,10 +41,13 @@ const RELEASES = 'https://github.com/Prateek22672/FreeAgentCoder-Codeloft/releas
 const LIST_URL = process.env.PUBLIC_BUILDS_URL || `${RELEASES}fyx-updates/builds.json`;
 const FRESH_SECONDS = 120;
 
-export const PRODUCT_NAME: Record<Product, string> = { extension: 'FreeAgentCoder for VS Code', fyx: 'Fyx for your desktop' };
-
-/** Which computers a build runs on. An extension is one file for all of them; Fyx is built for Windows only so far. */
-export const PRODUCT_WORKS_ON: Record<Product, string> = { extension: 'Windows, Mac and Linux: the same file', fyx: 'Windows only for now' };
+/** The downloads, in order. An extension is one file for every computer; Fyx has its own for Windows and for each kind of Mac. */
+const LINES: (Pick<ProductLine, 'product' | 'key' | 'name' | 'worksOn' | 'mac'> & { holds: (offer: Offer) => boolean })[] = [
+    { key: 'extension', product: 'extension', name: 'FreeAgentCoder for VS Code', worksOn: 'Windows, Mac and Linux: the same file', mac: false, holds: (o) => o.product === 'extension' },
+    { key: 'fyx', product: 'fyx', name: 'Fyx for Windows', worksOn: 'Windows 10 and 11', mac: false, holds: (o) => o.product === 'fyx' && o.platform !== 'mac' },
+    { key: 'fyx-mac-arm64', product: 'fyx', name: 'Fyx for Mac, Apple chip', worksOn: 'Macs with an M1 chip or newer', mac: true, holds: (o) => o.product === 'fyx' && o.platform === 'mac' && o.arch !== 'x64' },
+    { key: 'fyx-mac-x64', product: 'fyx', name: 'Fyx for Mac, Intel', worksOn: 'Older Macs with an Intel chip', mac: true, holds: (o) => o.product === 'fyx' && o.platform === 'mac' && o.arch === 'x64' },
+];
 
 const isProduct = (value: unknown): value is Product => value === 'extension' || value === 'fyx';
 
@@ -47,7 +58,7 @@ export function cleanList(raw: unknown, allowed = process.env.PUBLIC_BUILDS_URL 
         const r = row as Partial<Offer> | null;
         if (!r || !isProduct(r.product) || typeof r.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(r.version)) return [];
         if (typeof r.url !== 'string' || !r.url.startsWith(allowed) || typeof r.id !== 'string' || !/^[\w.-]{1,80}$/.test(r.id)) return [];
-        return [{ id: r.id, product: r.product, version: r.version, channel: isBuildChannel(r.channel) ? r.channel : 'beta', note: typeof r.note === 'string' ? r.note.slice(0, 500) : '', at: Number(r.at) || 0, bytes: Number(r.bytes) || 0, url: r.url }];
+        return [{ id: r.id, product: r.product, version: r.version, channel: isBuildChannel(r.channel) ? r.channel : 'beta', note: typeof r.note === 'string' ? r.note.slice(0, 500) : '', at: Number(r.at) || 0, bytes: Number(r.bytes) || 0, url: r.url, ...(r.platform === 'mac' ? { platform: 'mac' as const, arch: r.arch === 'x64' ? ('x64' as const) : ('arm64' as const) } : {}) }];
     });
 }
 
@@ -67,13 +78,12 @@ export const offerOfBuild = (build: Build): Offer => ({ id: build.id, product: '
 /** Published builds, as lines in the record of every version. */
 export const buildOfOffer = (offer: Offer): Build => ({ id: offer.id, version: offer.version, channel: offer.channel, note: offer.note, path: '', bytes: offer.bytes, at: offer.at });
 
-/** One line for each product, with its Latest and its Old. An upload removed in the admin is gone from here. */
+/** One line for each download, with its Latest and its Old. An upload removed in the admin is gone from here. */
 export function productLines(offers: Offer[]): ProductLine[] {
     const lines: ProductLine[] = [];
-    for (const product of ['extension', 'fyx'] as const) {
-        const mine = offers.filter((o) => o.product === product).sort((a, b) => compareVersions(b.version, a.version) || b.at - a.at);
-        const [latest, ...older] = mine;
-        if (latest) lines.push({ product, latest, older });
+    for (const { holds, ...line } of LINES) {
+        const [latest, ...older] = offers.filter(holds).sort((a, b) => compareVersions(b.version, a.version) || b.at - a.at);
+        if (latest) lines.push({ ...line, latest, older });
     }
     return lines;
 }

@@ -83,7 +83,7 @@ const { latestOutcomes } = await import('../lib/learning');
 
 const maya = { id: 'tester-maya', name: 'Maya', owner: false };
 const joaquin = { id: 'tester-joaquin', name: 'Joaquin', owner: false };
-const answers = { prompt: 'clear', worked: 'yes', output: 4, clarity: 5, speed: 3, minutes: 4, tokens: '41K', notes: 'Worked.' };
+const answers = { computer: 'windows', prompt: 'clear', worked: 'yes', output: 4, clarity: 5, speed: 3, minutes: 4, tokens: '41K', notes: 'Worked.' };
 const ZIP = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);
 
 async function start(over: Record<string, unknown> = {}, actor = maya) {

@@ -24,7 +24,7 @@ import {
     waitingSummary,
     type Submission,
 } from '@/lib/testing';
-import { evaluationDay, EVALUATE_AFTER_DAYS, STORAGE_LIMIT_BYTES } from '@/lib/testRules';
+import { evaluationDay, EVALUATE_AFTER_DAYS, STORAGE_LIMIT_BYTES, COMPUTER_NAMES, computerCounts } from '@/lib/testRules';
 import { GROUPS, PROMPT_NAMES, taskById, TEST_TASKS } from '@/lib/testTasks';
 import { Card, Kpi, Meter } from '../charts';
 import { chooseDayAction, evaluateAction, removeBuildAction, removeZipAction, setTesterActiveAction } from './actions';
@@ -97,6 +97,7 @@ function SubmissionRow({ s }: { s: Submission }) {
                     <span className="min-w-0 flex-1 basis-56 font-medium text-fg">{task?.title ?? s.taskId}</span>
                     <span className="tabular-nums text-muted">{s.version}</span>
                     <span className="text-muted">{s.testerName}</span>
+                    {s.computer ? <span className="text-muted">{COMPUTER_NAMES[s.computer]}</span> : null}
                     <span className="capitalize text-muted">Worked: {s.worked}</span>
                     <span className="tabular-nums text-muted" title="Output, Clarity, Speed">
                         {s.output} · {s.clarity} · {s.speed}
@@ -375,7 +376,7 @@ export default async function TestingPage({ searchParams }: { searchParams: Prom
             </section>
 
             <section id="submissions" className="mt-4">
-                <Card title="Every submission" subtitle={`${filtered.length} of ${submissions.length}${filtered.length > SHOW_SUBMISSIONS ? `, showing the newest ${SHOW_SUBMISSIONS}` : ''}. ${submissions.filter(isWaiting).length} waiting. Open one to read it, download its zip and record the evaluation.`}>
+                <Card title="Every submission" subtitle={`By computer: ${computerCounts(submissions)}. ${filtered.length} of ${submissions.length}${filtered.length > SHOW_SUBMISSIONS ? `, showing the newest ${SHOW_SUBMISSIONS}` : ''}. ${submissions.filter(isWaiting).length} waiting. Open one to read it, download its zip and record the evaluation.`}>
                     <Filters filter={filter} versions={versions} />
                     {filtered.length ? (
                         <ul className="mt-3 grid gap-1.5">

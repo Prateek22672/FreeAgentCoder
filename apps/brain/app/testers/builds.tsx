@@ -1,4 +1,4 @@
-import { PRODUCT_NAME, PRODUCT_WORKS_ON, sizeText, type Offer, type Product, type ProductLine } from '@/lib/publicBuilds';
+import { sizeText, type Offer, type ProductLine } from '@/lib/publicBuilds';
 import { CHANNEL_NAME } from '@/lib/testRules';
 import { compareVersions } from '@/lib/versionCharts';
 
@@ -8,11 +8,24 @@ const Badge = ({ latest }: { latest: boolean }) => (
     <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${latest ? 'bg-ok/15 text-ok' : 'border border-line-strong text-muted'}`}>{latest ? 'Latest' : 'Old'}</span>
 );
 
-function HowToInstall({ product, open }: { product: Product; open: boolean }) {
+function HowToInstall({ line, open }: { line: ProductLine; open: boolean }) {
+    const { product, mac } = line;
     return (
         <details open={open} className="mt-2.5 text-[13px] text-muted">
             <summary className="cursor-pointer font-medium text-fg">How to install</summary>
-            {product === 'extension' ? (
+            {mac ? (
+                <ol className="mt-1.5 list-decimal space-y-1 pl-5 leading-relaxed">
+                    <li>Download the file, open it, and drag Fyx into Applications.</li>
+                    <li>
+                        Open Fyx. Your Mac warns that it cannot check who made it, because this test version is not signed with Apple yet. Go to <span className="font-medium text-fg">System Settings</span>, <span className="font-medium text-fg">Privacy &amp; Security</span>, scroll down and press <span className="font-medium text-fg">Open Anyway</span>.
+                    </li>
+                    <li>
+                        If it says the app is damaged, run this once in Terminal: <code className="select-all text-fg">xattr -cr /Applications/Fyx.app</code>
+                    </li>
+                    <li>Fyx sits in the menu bar at the top of your screen. New versions come from this page: on a Mac it does not update itself yet.</li>
+                    <li>Please tell us what looks wrong or does not work: the Mac version is new, and it does not yet stay on the desktop behind your apps as it does on Windows.</li>
+                </ol>
+            ) : product === 'extension' ? (
                 <ol className="mt-1.5 list-decimal space-y-1 pl-5 leading-relaxed">
                     <li>Download the file. There is nothing to unzip.</li>
                     <li>
@@ -34,13 +47,13 @@ function HowToInstall({ product, open }: { product: Product; open: boolean }) {
 }
 
 function OfferCard({ line, got }: { line: ProductLine; got?: string }) {
-    const { latest, older, product } = line;
+    const { latest, older } = line;
     const behind = got !== undefined && compareVersions(latest.version, got) > 0;
     const current = got !== undefined && compareVersions(latest.version, got) === 0;
     return (
         <li className="rounded-lg border border-line bg-bg/40 p-3.5">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <h3 className="text-[14px] font-semibold">{PRODUCT_NAME[product]}</h3>
+                <h3 className="text-[14px] font-semibold">{line.name}</h3>
                 <span className="tabular-nums text-[13.5px] font-medium">{latest.version}</span>
                 <Badge latest />
                 <span className="rounded border border-line-strong px-1.5 text-[11px] text-muted">{CHANNEL_NAME[latest.channel]}</span>
@@ -50,12 +63,12 @@ function OfferCard({ line, got }: { line: ProductLine; got?: string }) {
                     Download {latest.version}
                 </a>
                 {sizeText(latest.bytes) ? <span className="text-[12.5px] tabular-nums text-muted">{sizeText(latest.bytes)}</span> : null}
-                <span className="text-[12.5px] text-muted">{PRODUCT_WORKS_ON[product]}</span>
+                <span className="text-[12.5px] text-muted">{line.worksOn}</span>
                 {behind ? <span className="text-[13px] font-semibold text-accent">New: you have {got}</span> : null}
                 {current ? <span className="text-[13px] text-ok">You have this one</span> : null}
             </div>
             {latest.note ? <p className="mt-2 text-[13px] leading-relaxed text-muted">{latest.note}</p> : null}
-            <HowToInstall product={product} open={got === undefined} />
+            <HowToInstall line={line} open={got === undefined} />
             {older.length ? <OlderOnes older={older} /> : null}
         </li>
     );
@@ -87,17 +100,23 @@ function OlderOnes({ older }: { older: Offer[] }) {
  * it marked Old. The install steps are open until a tester has downloaded that product once. New versions appear here by
  * themselves when they are published. The admin sees this same card, so what it shows is what testers get.
  */
-export function Builds({ lines, got = {}, empty }: { lines: ProductLine[]; got?: Partial<Record<Product, string>>; empty?: string }) {
+export function Builds({ lines, got = {}, empty }: { lines: ProductLine[]; got?: Partial<Record<'extension' | 'fyx' | 'fyx-mac', string>>; empty?: string }) {
     if (!lines.length) {
         return empty ? <p className="mt-5 rounded-xl border border-line bg-panel p-4 text-[13.5px] text-muted">{empty}</p> : null;
     }
     return (
         <section id="build" className="mt-5 rounded-xl border border-accent/50 bg-panel p-4">
             <h2 className="text-[13.5px] font-semibold">Download the newest version</h2>
+            <p className="mt-1 text-[12.5px] text-muted">Fyx needs testing on both Windows and Mac, so please use the one for the computer you have.</p>
             <ul className="mt-3 grid gap-3">
                 {lines.map((line) => (
-                    <OfferCard key={line.product} line={line} got={got[line.product]} />
+                    <OfferCard key={line.key} line={line} got={got[line.mac ? 'fyx-mac' : line.product]} />
                 ))}
+                {lines.some((line) => line.mac) ? null : (
+                    <li className="rounded-lg border border-dashed border-line p-3.5 text-[13px] text-muted">
+                        <span className="font-semibold text-fg">Fyx for Mac</span> is on its way. It shows up here by itself as soon as the first build is ready.
+                    </li>
+                )}
             </ul>
         </section>
     );
