@@ -251,6 +251,43 @@ function pillItems({ status, mails = [], todos = [], done = 0, open = 0, focusLe
     return items;
 }
 
+/** One key's effect on what is typed. Pure, so all of it can be tested. */
+function editBox({ text = '', at = text.length, all = false }, k) {
+    const caret = Math.max(0, Math.min(at, text.length));
+    const put = (words) => (all ? { text: words, at: words.length, all: false } : { text: text.slice(0, caret) + words + text.slice(caret), at: caret + words.length, all: false });
+    if (k.ch) {
+        return put(k.ch);
+    }
+    if (k.paste !== undefined) {
+        return put(String(k.paste));
+    }
+    if (all && (k.key === 'back' || k.key === 'del' || k.key === 'wordback')) {
+        return { text: '', at: 0, all: false };
+    }
+    switch (k.key) {
+        case 'back':
+            return caret ? { text: text.slice(0, caret - 1) + text.slice(caret), at: caret - 1, all: false } : { text, at: caret, all: false };
+        case 'wordback': {
+            const before = text.slice(0, caret).replace(/\S*\s*$/, '');
+            return { text: before + text.slice(caret), at: before.length, all: false };
+        }
+        case 'del':
+            return { text: text.slice(0, caret) + text.slice(caret + 1), at: caret, all: false };
+        case 'left':
+            return { text, at: all ? 0 : Math.max(0, caret - 1), all: false };
+        case 'right':
+            return { text, at: all ? text.length : Math.min(text.length, caret + 1), all: false };
+        case 'home':
+            return { text, at: 0, all: false };
+        case 'end':
+            return { text, at: text.length, all: false };
+        case 'all':
+            return { text, at: text.length, all: !!text };
+        default:
+            return { text, at: caret, all };
+    }
+}
+
 if (typeof module !== 'undefined') {
-    module.exports = { HELLO_KIT, HELLO_SEEN_KEY, helloPick, helloFill, helloPools, pillItems };
+    module.exports = { HELLO_KIT, HELLO_SEEN_KEY, helloPick, helloFill, helloPools, pillItems, editBox };
 }

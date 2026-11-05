@@ -28,6 +28,7 @@ const { paletteFromPixels } = require('./lib/wallColors');
 const { appKind, decide, dueSoon } = require('./lib/decide');
 const { askLine, doneLine, heardNothing, needsYes } = require('./lib/agent');
 const { todoWhen } = require('./lib/todoWhen');
+const { boxKeyTable, plainChar } = require('./lib/boxKeys');
 const { kindWords, mailMeant } = require('./lib/notForMe');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
@@ -331,7 +332,7 @@ async function today() {
     const agent = currentTask(readLive(FILES.live));
     const cards = mailCards();
     const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: skippedHints(), doneToday: base.counts.doneToday });
-    lastToday = { ...base, decision, widgetFolds: s.widgetFolds !== false, askWay: s.askWay || 'type', mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    lastToday = { ...base, decision, widgetFolds: s.widgetFolds !== false, mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
     lastTodayAt = Date.now();
     return lastToday;
 }
@@ -588,7 +589,7 @@ function startWake() {
                     tell({ type: word === 'WAKE' ? 'heard' : 'miss', confidence, text: rest.slice(1).join(' ') });
                 } else if (word === 'WAKE' && Date.now() - lastWake > 4000) {
                     lastWake = Date.now();
-                    void show('bar', false, true, { quiet: true });
+                    void openBox({ hear: true });
                 }
             }
         }
@@ -1211,23 +1212,16 @@ async function smartPlan(text, ctx, spoken = false) {
     return firstGood(jobs, { stagger: ASK_STAGGER, limit: ASK_LIMIT });
 }
 
-/** How they last asked: pressing Ask goes straight to it next time. */
-function saveAskWay(way) {
-    if (settings().askWay !== way) {
-        saveSettings({ askWay: way });
-    }
-}
-
 const plansWaiting = new Map();
 const PLAN_KEEPS = 2 * 60 * 1000;
 
 const READ_MORE = /^(?:please\s+)?(?:read more|read (?:it|that|that one|the mail)|open (?:it|that|that one|the mail)|show (?:it|me|me more|me that)|tell me more|more)[.!]?$/i;
 
 /** How long a conversation goes on after the last thing said, how much of it the model is told, and how much is kept. */
-const CHAT_FRESH = 2 * 60 * 60 * 1000;
+const CHAT_FRESH = 6 * 60 * 60 * 1000;
 const CHAT_TOLD = 6;
-const CHAT_KEEPS = 40;
-const CHAT_DAYS = 7 * 24 * 60 * 60 * 1000;
+const CHAT_KEEPS = 200;
+const CHAT_DAYS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * The conversation so far, so a follow-up ("yes, do that", "and the second one?") is understood. It stays on this computer,
@@ -1244,12 +1238,20 @@ function noteTurn(said, reply) {
 }
 
 const recentTurns = () => turns.filter((t) => Date.now() - t.at < CHAT_FRESH);
+const savedChat = () => turns.map(({ said, reply, at }) => ({ said, reply, at }));
+
+function clearChat() {
+    turns.length = 0;
+    if (!DEMO && !SNAPSHOT) {
+        writeJson(FILES.chat, turns);
+    }
+}
 
 const FORGET_CHAT = /^(?:forget (?:this|that|our|the) (?:chat|conversation)|new (?:chat|conversation)|start over|clear (?:the |our |this )?(?:chat|conversation))[.!]?$/i;
 
 function context(opts = {}) {
     const target = opts.target === 'vscode' ? 'vscode' : 'desktop';
-    // Two hours of quiet starts a new conversation.
+    // Six hours of quiet starts a new conversation.
     const recent = recentTurns().slice(-CHAT_TOLD);
     return { now: Date.now(), projects: projectsList(), todos: todos().filter((t) => !t.done), spoken: !!opts.spoken, fallback: opts.fallback === 'todo' ? 'todo' : 'vscode', target, history: recent };
 }
@@ -1337,7 +1339,7 @@ async function startCapture() {
     }
     const source = sources.find((s) => s.display_id === String(display.id)) || sources[0];
     if (!source || source.thumbnail.isEmpty()) {
-        void show('bar', false, false, { toast: "Fyx couldn't take a picture of the screen. Try again, or check Windows privacy settings for screen capture." });
+        void openBox({ toast: "Fyx couldn't take a picture of the screen. Try again, or check Windows privacy settings for screen capture." });
         return;
     }
     grab = { image: source.thumbnail, bounds: display.bounds, from };
@@ -1519,6 +1521,8 @@ function markIcon() {
 
 /** The box, with room round it for its glow. */
 const BOX_WIDTH = 640;
+/** Air between the box and the taskbar. */
+const BOX_LIFT = 14;
 
 function place(height) {
     if (winMode === 'wmenu') {
@@ -1535,9 +1539,13 @@ function place(height) {
         tellGeometry(win);
         return;
     }
-    // The box rises from the bottom middle of the screen, and grows upwards as it answers.
+    // The box rises from the bottom middle of the screen, and grows upwards as it answers. It keeps clear of the taskbar by
+    // measuring it: a taskbar that hides itself is not counted out of the work area, yet comes up under the box.
     if (winMode === 'bar') {
-        win.setBounds({ x: area.x + Math.round((area.width - BOX_WIDTH) / 2), y: area.y + area.height - h - 6, width: BOX_WIDTH, height: h });
+        const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+        const taskbar = desk.taskbarHeight() / (display.scaleFactor || 1);
+        const floor = Math.min(area.y + area.height, display.bounds.y + display.bounds.height - taskbar);
+        win.setBounds({ x: area.x + Math.round((area.width - BOX_WIDTH) / 2), y: Math.round(floor - h - BOX_LIFT), width: BOX_WIDTH, height: h });
         tellGeometry(win);
         return;
     }
@@ -1593,14 +1601,15 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     }
     saveSettings({ lastShownAt: now });
     widgetMenuGone();
-    const wanted = boxWantsKeyboard;
     endQuietBox();
-    boxWantsKeyboard = wanted;
     clearTimeout(leaving);
     winMode = mode;
     const quiet = mode === 'bar' && !!extra.quiet;
-    // Left without the keyboard: the app in use keeps its focus, and never hears a thing about it.
+    // Left without the focus: the app in use keeps it, and never hears a thing about it.
     desk.letKeyboard(win, !quiet);
+    if (quiet) {
+        holdBoxKeys();
+    }
     place(560);
     if (mode !== 'bar') {
         makeRoomForCard();
@@ -1609,7 +1618,10 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     void learnName(data.name);
     const greet = auto && mode === 'today' ? greeting(data, now) : undefined;
     const drawn = cardDrawn();
-    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, greet, data, shortcut: barKeys() });
+    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, thread: mode === 'bar' ? savedChat() : undefined, greet, data, shortcut: barKeys() });
+    if (quiet) {
+        passOnBoxKeys();
+    }
     if (!win.isVisible()) {
         await drawn;
         if (winMode !== mode) {
@@ -1620,27 +1632,70 @@ async function show(mode, auto = false, listen = false, extra = {}) {
         win.webContents.send('fyx:arrive');
     }
     if (quiet) {
-        startQuietBox();
+        watchOutsideBox();
     } else if (mode === 'bar' || !auto) {
         win.focus();
     }
 }
 
-// ---- The box without the keyboard ----
+// ---- The box, used without ever taking the focus ----
+// The app in use keeps its focus the whole time, typing included. While the box is up it holds the keys it needs, as ordinary
+// shortcuts, and lets them all go when it closes (lib/boxKeys.js). A press anywhere else closes it, so they go back at once.
 let boxOutside = 0;
 let boxQuiet = false;
-let boxPressedAt = 0;
-let boxWantsKeyboard = false;
-const SECOND_PRESS = 700;
+let boxKeysHeld = [];
+let boxKeysWaiting = null;
 
-/** With no keyboard it cannot hear Escape or know it lost the focus, so these are watched for it, only while it is up. */
-function startQuietBox() {
+function sendBoxKey(k) {
+    if (boxKeysWaiting) {
+        boxKeysWaiting.push(k);
+    } else if (win && !win.isDestroyed()) {
+        win.webContents.send('fyx:boxKey', k);
+    }
+}
+
+function pressedBoxKey(what) {
+    if (what.vk) {
+        const ch = desk.charOf(what.vk, what.shift) || plainChar(what.vk, what.shift);
+        if (ch) {
+            sendBoxKey({ ch });
+        }
+    } else if (what.paste) {
+        const words = clipboard.readText().split(/\r?\n/)[0].slice(0, 1000);
+        if (words) {
+            sendBoxKey({ paste: words });
+        }
+    } else {
+        sendBoxKey(what);
+    }
+}
+
+/** Taken before anything else, so no key pressed while it opens lands in the app below. */
+function holdBoxKeys() {
     boxQuiet = true;
+    boxKeysWaiting = [];
+    boxKeysHeld = boxKeyTable().filter(([keys, what]) => {
+        try {
+            return globalShortcut.register(keys, () => pressedBoxKey(what));
+        } catch {
+            return false;
+        }
+    }).map(([keys]) => keys);
     try {
         globalShortcut.register('Escape', () => hide());
     } catch {
-        // Something else has Escape. Pressing elsewhere still closes it.
+        // Something else has Escape. A press elsewhere still closes it.
     }
+}
+
+/** The page has been told it is open: what was typed in the meantime can go to it. */
+function passOnBoxKeys() {
+    const waiting = boxKeysWaiting || [];
+    boxKeysWaiting = null;
+    waiting.forEach(sendBoxKey);
+}
+
+function watchOutsideBox() {
     // The press that opened it is not a press outside it.
     desk.mouseDown();
     clearInterval(boxOutside);
@@ -1654,17 +1709,15 @@ function startQuietBox() {
             hide();
         }
     }, 60);
-    // Pressed twice so quickly that the second came while it was still opening.
-    if (boxWantsKeyboard) {
-        boxTakesKeyboard();
-    }
 }
 
 function endQuietBox() {
-    boxWantsKeyboard = false;
     clearInterval(boxOutside);
     if (boxQuiet) {
         boxQuiet = false;
+        boxKeysWaiting = null;
+        boxKeysHeld.forEach((keys) => globalShortcut.unregister(keys));
+        boxKeysHeld = [];
         globalShortcut.unregister('Escape');
         if (win && !win.isDestroyed()) {
             desk.letKeyboard(win, true);
@@ -1672,34 +1725,21 @@ function endQuietBox() {
     }
 }
 
-/** They pressed into the box, or the shortcut twice: only now does it take the keyboard. */
-function boxTakesKeyboard() {
-    if (!boxQuiet || winMode !== 'bar') {
-        return;
-    }
-    endQuietBox();
-    win.focus();
-    win.webContents.send('fyx:typeNow');
+/**
+ * The one way the box opens. It listens only when asked to: not everyone can talk out loud where they are. The setting is for
+ * other languages and typing tools, which need the box to have the real focus.
+ */
+function openBox({ hear = false, ...extra } = {}) {
+    const s = settings();
+    return show('bar', false, hear && voiceRoute(s) !== 'none', { ...extra, quiet: s.shortcutTypes !== true || hear });
 }
 
-/** The shortcut: the box, with the app in use left in focus. Pressed again at once, it takes the keyboard to type. */
 function shortcutPressed() {
-    const again = Date.now() - boxPressedAt < SECOND_PRESS;
-    if (again && winMode === 'bar' && !boxQuiet && !win.isVisible()) {
-        boxWantsKeyboard = true;
+    if (winMode === 'bar' && (win.isVisible() || boxQuiet)) {
+        hide();
         return undefined;
     }
-    if (win.isVisible() && winMode === 'bar') {
-        if (boxQuiet && again) {
-            boxTakesKeyboard();
-        } else {
-            hide();
-        }
-        return undefined;
-    }
-    boxPressedAt = Date.now();
-    const s = settings();
-    return s.shortcutTypes === true ? show('bar') : show('bar', false, voiceRoute(s) !== 'none', { quiet: true });
+    return openBox();
 }
 
 // ---- The widget's menu: always at its full size, whatever the size of the widget, in the card's window ----
@@ -3060,7 +3100,7 @@ function floatSet(patch = {}) {
 /** The menu's tiles: each does its one thing, and the menu gets out of the way. */
 async function floatAct(action) {
     const now = currentTask(readLive(FILES.live));
-    const leave = { talk: () => show('bar', false, true, { quiet: true }), mail: () => show('mail'), ask: () => show('bar'), siri: () => (settings().askWay === 'voice' && voiceRoute() !== 'none' ? show('bar', false, true, { quiet: true }) : show('bar')), show: () => startCapture(), today: () => show('today'), settings: () => show('settings'), newtask: () => show('bar', false, false, { newTask: true }), vscode: () => agentAct('open', now.key) };
+    const leave = { talk: () => openBox({ hear: true }), mail: () => show('mail'), ask: () => openBox(), siri: () => openBox(), show: () => startCapture(), today: () => show('today'), settings: () => show('settings'), newtask: () => show('bar', false, false, { newTask: true }), vscode: () => agentAct('open', now.key) };
     if (action === 'toggle') {
         return floatOpen ? closeFloatMenu() : openFloatMenu();
     }
@@ -3329,7 +3369,7 @@ function buildTray() {
         Menu.buildFromTemplate([
             { label: "Today's card", click: () => show('today') },
             { label: 'Show it to FreeAgentCoder', accelerator: showKeys() || undefined, click: () => void startCapture() },
-            { label: 'Tell Fyx something', accelerator: barKeys() || undefined, click: () => show('bar') },
+            { label: 'Tell Fyx something', accelerator: barKeys() || undefined, click: () => openBox() },
             { type: 'separator' },
             { label: 'Show when I open the laptop', type: 'checkbox', checked: settings().showOnOpen, click: (item) => saveSettings({ showOnOpen: item.checked }) },
             {
@@ -3638,13 +3678,10 @@ function wireIpc() {
         }
         return updater.now();
     });
-    // Ask on the widget: the same box. Asked to listen or to say something, it leaves the keyboard alone.
+    // Ask on the widget: the same box.
     ipcMain.on('fyx:askOpen', (_e, how) => {
-        const say = how?.say ? String(how.say).slice(0, 200) : undefined;
-        const hear = !!how?.hear && voiceRoute() !== 'none';
-        void show('bar', false, hear, { quiet: hear || !!say, newTask: !!how?.agent, addTodo: !!how?.todo, say });
+        void openBox({ newTask: !!how?.agent, addTodo: !!how?.todo, say: how?.say ? String(how.say).slice(0, 200) : undefined });
     });
-    ipcMain.on('fyx:boxKeyboard', () => boxTakesKeyboard());
     ipcMain.on('fyx:pillBox', (_e, box) => {
         pillBox = { width: Number(box?.width) || 0, height: Number(box?.height) || 0 };
     });
@@ -3657,13 +3694,14 @@ function wireIpc() {
         } else if (item?.kind === 'agent') {
             void agentAct('open', currentTask(readLive(FILES.live)).key);
         } else {
-            void show('bar');
+            void openBox();
         }
     });
     ipcMain.on('fyx:widgetFit', (_e, wish) => {
         fitWish = { tight: !!wish?.tight, things: Number(wish?.things) || 0 };
     });
-    ipcMain.handle('fyx:chatRecent', () => recentTurns().slice(-3).map(({ said, reply }) => ({ said, reply })));
+    ipcMain.handle('fyx:chatSaved', () => savedChat());
+    ipcMain.handle('fyx:chatClear', () => (clearChat(), true));
     ipcMain.handle('fyx:ask', async (_e, text, opts = {}) => {
         const line = String(text || '').trim().slice(0, 1000);
         if (!line) {
@@ -3680,19 +3718,15 @@ function wireIpc() {
             return { reply: '', results: [], smart: true };
         }
         const ctx = context(opts);
-        saveAskWay(opts.spoken ? 'voice' : 'type');
         if (FORGET_CHAT.test(line)) {
-            turns.length = 0;
-            if (!DEMO && !SNAPSHOT) {
-                writeJson(FILES.chat, turns);
-            }
+            clearChat();
             return { reply: 'Fresh start. What’s next?', results: [], smart: true };
         }
         const on = whatsOnQuestion(line);
         if (on) {
             const out = await answerWhatsOn(on);
             // Never what it said: this is what the model is told next time.
-            noteTurn(line, 'I answered that from their mail and to-dos, on this computer.');
+            noteTurn(line, 'Answered from your mail and to-dos, on this computer.');
             return { reply: out.say, mail: out.mail ? { ...out.mail, say: out.say } : undefined, results: [], smart: true };
         }
         // Worked out here, because a model never sees what a mail says.
@@ -4292,6 +4326,8 @@ if (args.includes('--icon')) {
                     setWidgetAway,
                     shortcutPressed,
                     get boxQuiet() { return boxQuiet; },
+                    get boxKeysHeld() { return boxKeysHeld; },
+                    screen,
                     get floaterWindow() { return floater; },
                     checkMail,
                     mailTop,

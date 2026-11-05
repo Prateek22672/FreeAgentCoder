@@ -1221,7 +1221,7 @@ body.away .awaypill.over { background: var(--row); }
 .ocard :is(.oagenda span, .omailrow b, .onextrow span, .oprojrow b, .oprojrow small, .ostartword small, .hdoing) { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 
 /* The box, like Siri. No card round it: only a shining pill at the bottom of the screen, and what Fyx says floating above. */
-body.issiri .shell { padding: 26px 30px 10px; }
+body.issiri .shell { padding: 26px 30px 16px; }
 body.issiri .card { background: none; border: 0; box-shadow: none; overflow: visible; }
 body.issiri .card::before, body.issiri :is(.wall, .glow, .frost, .edge) { display: none; }
 body.issiri .content { padding: 0; overflow: visible; max-height: none; }
@@ -1249,8 +1249,10 @@ body.issiri .card.leaving { transform: translateY(16px) scale(.97); }
 .sbtn { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; color: var(--soft); background: none; cursor: pointer; transition: background-color .15s ease, color .15s ease, transform .2s var(--snap); }
 .sbtn:hover { color: var(--ink); background: var(--row); }
 .sbtn:active { transform: scale(.92); }
-.sbtn svg { width: 18px; height: 18px; }
-.sbtn.on { color: var(--on-live); background: var(--live); animation: pulse 1.1s ease-out infinite; }
+/* All the same weight and size, drawn on whole pixels, and no ring round the red one: it blurred at the edge. */
+.sbtn svg { display: block; width: 20px; height: 20px; stroke-width: 2; shape-rendering: geometricPrecision; }
+.sbtn.on { color: #fff; background: #e5484d; }
+.sbtn.on:hover { color: #fff; background: #d93d42; }
 .sbtn.send { color: var(--a-ink); background: var(--a); }
 .sbtn.send:hover { color: var(--a-ink); background: var(--a); transform: scale(1.05); }
 .sline { flex: none; width: 136px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #ffb86b, #fff, #8a7bff); box-shadow: 0 0 10px rgba(255, 255, 255, .55); transform: scaleX(calc(.82 + var(--lvl, 0) * .7)); transition: transform .09s linear; }
@@ -1259,3 +1261,24 @@ body.issiri .card.leaving { transform: translateY(16px) scale(.97); }
 .asheet { padding: 12px 34px 12px 14px; gap: 6px; }
 .asheet .bsheet { max-height: 240px; padding: 0; margin: 0; }
 .asheet .bsheet .sheetx { display: grid; top: 8px; right: 8px; }
+
+/* Typing with the focus left where it is: the words and a caret of its own, since a window without the focus shows none. */
+.stype { flex: 1; min-width: 0; display: flex; align-items: center; height: 100%; overflow: hidden; white-space: pre; color: var(--ink); font: 400 16px/1 var(--font-display); }
+.stype .sph { color: var(--soft); margin-left: -2px; }
+.stype .sall { background: color-mix(in srgb, var(--a) 28%, transparent); }
+.scaret { flex: none; display: inline-block; width: 2px; height: 20px; margin: 0 -1px; border-radius: 1px; background: var(--ink); animation: scaret 1.05s steps(2, jump-none) infinite; }
+@keyframes scaret { 50% { opacity: 0; } }
+.spill input.sghost { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .scaret { animation: none; } }
+
+/* The chat so far, kept on this computer. */
+.sthread { align-self: stretch; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px; border-radius: 22px; color: var(--ink); background: var(--panel); box-shadow: 0 8px 26px rgba(0, 0, 0, .24), 0 0 0 1px var(--edge); -webkit-app-region: no-drag; }
+.sthead { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--soft); }
+.ssafe { display: inline-flex; align-items: center; gap: 5px; }
+.ssafe svg { width: 12px; height: 12px; }
+.sthead button { padding: 2px 4px; border: 0; background: none; font: inherit; color: var(--soft); cursor: pointer; }
+.sthead button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.strows { display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto; scrollbar-width: none; font-size: 13.5px; line-height: 1.38; }
+.strows p { margin: 0; user-select: text; overflow-wrap: anywhere; }
+.strows .me { align-self: flex-end; max-width: 84%; padding: 6px 11px; border-radius: 14px; background: var(--row); }
+.strows .fy { align-self: flex-start; max-width: 92%; color: var(--soft); }

@@ -2166,10 +2166,12 @@ module.exports = async function uiTest(m) {
             if (process.env.FYX_SHOT) {
                 fs.writeFileSync(path.join(process.env.FYX_SHOT, 'hello-asks.png'), (await ww.capturePage()).toPNG());
             }
-            // The same test the person ran: a page logging its own focus, with the shortcut pressed over it.
+            // The same test the person ran: a page logging its own focus and keys, with the box opened and typed in over it.
             const { BrowserWindow: PageWindow } = require('electron');
+            const { execFile } = require('node:child_process');
+            const press = (keys) => new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(New-Object -ComObject WScript.Shell).SendKeys('${keys}')`], { timeout: 15000 }, () => resolve()));
             const page = new PageWindow({ width: 360, height: 220, x: 40, y: 40, show: true, webPreferences: { sandbox: true } });
-            await page.loadURL('data:text/html,<body><script>window.log=[];addEventListener("focus",()=>log.push("FOCUS"));addEventListener("blur",()=>log.push("BLUR"));</script>focus test</body>');
+            await page.loadURL('data:text/html,<body><script>window.log=[];addEventListener("focus",()=>log.push("FOCUS"));addEventListener("blur",()=>log.push("BLUR"));addEventListener("keydown",(e)=>log.push("KEY "+e.key));</script>focus test</body>');
             page.focus();
             await wait(500);
             const logged = async () => page.webContents.executeJavaScript('window.log.splice(0)');
@@ -2177,36 +2179,46 @@ module.exports = async function uiTest(m) {
             const frontBefore = m.desk.foreground().hwnd;
             await m.shortcutPressed();
             await wait(900);
-            seen.quiet = { blur: await logged(), sameFront: m.desk.foreground().hwnd === frontBefore, boxQuiet: m.boxQuiet, bounds: m.win.getBounds(), visible: m.win.isVisible(), focused: m.win.isFocused(), holder: await js(m.win.webContents, "({ pill: !!document.querySelector('.spill'), said: document.getElementById('ask')?.placeholder, tiles: !!document.querySelector('.bfoot') })") };
+            const shape = m.win.getBounds();
+            const display = m.screen.getDisplayMatching(shape);
+            seen.quiet = { log: await logged(), sameFront: m.desk.foreground().hwnd === frontBefore, focused: m.win.isFocused(), listening: await js(m.win.webContents, 'live()'), keysHeld: m.boxKeysHeld.length, placeholder: await js(m.win.webContents, "document.querySelector('.sph')?.textContent") };
+            seen.clearOfTaskbar = { windowBottom: shape.y + shape.height, displayBottom: display.bounds.y + display.bounds.height, workBottom: display.workArea.y + display.workArea.height, taskbar: m.desk.taskbarHeight() / display.scaleFactor };
             if (process.env.FYX_SHOT) {
                 fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-quiet.png'), (await m.win.webContents.capturePage()).toPNG());
             }
-            // Pressed again later, it closes, and the app below still has heard nothing.
+            // Real key presses, only if it really holds them: otherwise they would land wherever the person is working.
+            if (['H', 'Shift+H', 'I', 'T', 'E', 'R', 'Space'].every((k) => m.boxKeysHeld.includes(k))) {
+                await press('Hi there');
+                await wait(600);
+                seen.typed = { text: await js(m.win.webContents, 'state.boxText'), log: await logged(), focused: m.win.isFocused(), sameFront: m.desk.foreground().hwnd === frontBefore };
+                if (process.env.FYX_SHOT) {
+                    fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-typing.png'), (await m.win.webContents.capturePage()).toPNG());
+                }
+                await press('{ENTER}');
+                await wait(1200);
+                seen.sent = { reply: await js(m.win.webContents, "document.querySelector('.sbubble .reply')?.innerText"), left: await js(m.win.webContents, 'state.boxText'), log: await logged(), focused: m.win.isFocused() };
+                if (process.env.FYX_SHOT) {
+                    fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-reply.png'), (await m.win.webContents.capturePage()).toPNG());
+                }
+            } else {
+                seen.typed = 'some keys were not held, so none were pressed';
+            }
             await m.shortcutPressed();
             await wait(500);
-            seen.closed = { blur: await logged(), visible: m.win.isVisible() };
-            // Pressed twice quickly, it takes the keyboard to type: the only time the app below hears of it.
-            await m.shortcutPressed();
-            await wait(300);
-            await m.shortcutPressed();
-            await wait(600);
-            seen.typing = { blur: await logged(), focused: m.win.isFocused(), boxQuiet: m.boxQuiet };
-            m.hide();
-            await wait(300);
+            seen.closed = { log: await logged(), visible: m.win.isVisible(), keysHeld: m.boxKeysHeld.length, boxQuiet: m.boxQuiet };
             page.focus();
             await wait(400);
             await logged();
             // Ask on the widget opens the same box.
             await js(ww, "document.querySelector('[data-act=askopen]').click()");
             await wait(900);
-            seen.ask = await js(m.win.webContents, "({ mode: state.mode, pill: !!document.querySelector('.spill'), box: !!document.querySelector('.spill #ask'), mic: !!document.querySelector('.spill #mic'), focused: document.activeElement?.id })");
+            seen.ask = await js(m.win.webContents, "({ mode: state.mode, pill: !!document.querySelector('.spill'), box: !!document.querySelector('.spill #ask'), mic: !!document.querySelector('.spill #mic'), listening: live() })");
             seen.widgetSheet = await js(ww, "!!document.querySelector('.asheet')");
-            // The ordinary way of opening, as the thing to compare the second press with.
-            seen.askFocus = { blur: await logged(), focused: m.win.isFocused() };
+            seen.askFocus = { log: await logged(), focused: m.win.isFocused() };
             // The question from the person's screenshot, answered from the mail here.
             await js(m.win.webContents, "document.getElementById('ask').value = 'Which exam I am having today?'; submit(false)");
             await wait(1500);
-            seen.examAnswer = await js(m.win.webContents, "({ reply: document.querySelector('.sbubble .reply')?.innerText, read: !!document.querySelector('.sbubble [data-act=mailmore]') })");
+            seen.examAnswer = await js(m.win.webContents, "({ reply: document.querySelector('.sbubble .reply')?.innerText, read: !!document.querySelector('.sbubble [data-act=mailmore]'), saved: document.querySelector('.sthead')?.innerText, rows: document.querySelectorAll('.strows p').length })");
             if (process.env.FYX_SHOT) {
                 fs.writeFileSync(path.join(process.env.FYX_SHOT, 'box-answer.png'), (await m.win.webContents.capturePage()).toPNG());
             }

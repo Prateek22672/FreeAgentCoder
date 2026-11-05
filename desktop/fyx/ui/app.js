@@ -1042,8 +1042,8 @@ function askSheet() {
 }
 
 /** Ask, New task, the sphere, a line pressed in the greeting: all the same box. */
-function openAsk({ agent = false, todo = false, hear = false, say } = {}) {
-    window.fyx.askOpen({ agent, todo, hear, say });
+function openAsk({ agent = false, todo = false, say } = {}) {
+    window.fyx.askOpen({ agent, todo, say });
 }
 
 /** What changes with the agent, redrawn by itself so typing in the box is never disturbed. */
@@ -1231,21 +1231,53 @@ async function agentAct(action, value) {
 }
 
 /** The shortcut bar: one line to ask or tell, and the day's list one click away. */
+/** How long a chat counts as still going, so it shows by itself when the box opens. */
+const CHAT_SHOWS = 6 * 60 * 60 * 1000;
+
+/** The chat so far, kept on this computer, so a follow-up has somewhere to follow from. The newest is already the answer. */
+function savedChatView() {
+    const all = state.thread || [];
+    const earlier = state.answer ? all.slice(0, -1) : all;
+    if (!earlier.length) {
+        return '';
+    }
+    const list = state.threadAll ? earlier : earlier.filter((t) => Date.now() - t.at < CHAT_SHOWS).slice(-3);
+    const more = earlier.length > list.length ? `<button data-act="threadall">See all ${earlier.length}</button>` : '';
+    const head = `<div class="sthead"><span class="ssafe">${ICONS.lock}Saved on this computer</span><span class="spacer"></span>${more}<button data-act="threadclear">Clear</button></div>`;
+    const rows = list.map((t) => `<p class="me">${esc(t.said)}</p><p class="fy">${esc(t.reply)}</p>`).join('');
+    return `<div class="sthread" data-key="sthread">${head}${rows ? `<div class="strows" id="strows">${rows}</div>` : ''}</div>`;
+}
+
+/** What has been typed, with a caret of its own: a window without the focus shows none. */
+function typedView(placeholder) {
+    const text = state.boxText || '';
+    const at = Math.min(state.boxCaret ?? text.length, text.length);
+    const caret = live() || state.voice ? '' : '<i class="scaret"></i>';
+    return text
+        ? `<span class="${state.boxAll ? 'sall' : ''}">${esc(text.slice(0, at))}</span>${caret}<span class="${state.boxAll ? 'sall' : ''}">${esc(text.slice(at))}</span>`
+        : `${caret}<span class="sph">${esc(placeholder)}</span>`;
+}
+
+function boxPlaceholder() {
+    const thinking = state.voice?.step === 'thinking';
+    return state.addingTodo ? 'What should I note? Call Maya tomorrow 5pm'
+        : toAgent() ? 'What should FreeAgentCoder build or fix?'
+            : thinking ? state.voice.text
+                : live() ? 'Listening…'
+                    : 'Ask Fyx anything…';
+}
+
 /** The one box, like Siri: it rises from the bottom of the screen, and what Fyx says floats above it. */
 function barView(d) {
     const hearing = live();
     const thinking = state.voice?.step === 'thinking';
-    const agent = toAgent();
-    const placeholder = state.addingTodo ? 'What should I note? Call Maya tomorrow 5pm'
-        : agent ? 'What should FreeAgentCoder build or fix?'
-            : thinking ? state.voice.text
-                : hearing ? (state.quiet ? 'Listening… or click here to type' : 'Listening…')
-                    : state.quiet ? 'Click here to type, or talk' : 'Ask Fyx anything…';
+    const placeholder = boxPlaceholder();
     const said = `${answerBlock()}${reconnectNote(d)}${toast()}`;
-    return `<div class="siri">${said.trim() ? `<div class="sbubble" data-key="sbubble">${said}</div>` : ''}
+    return `<div class="siri">${savedChatView()}${said.trim() ? `<div class="sbubble" data-key="sbubble">${said}</div>` : ''}
         <div class="spill ${hearing ? 'hearing' : ''} ${thinking ? 'thinking' : ''}" data-key="spill"><span class="sglow" aria-hidden="true"></span>
-          ${face('small')}${agent ? `<button class="bto" data-act="notoagent" title="Back to asking Fyx">VS Code${ICONS.close}</button>` : ''}
-          <input id="ask" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
+          ${face('small')}${toAgent() ? `<button class="bto" data-act="notoagent" title="Back to asking Fyx">VS Code${ICONS.close}</button>` : ''}
+          ${state.quiet ? `<div class="stype" id="stype">${typedView(placeholder)}</div>` : ''}
+          <input id="ask" class="${state.quiet ? 'sghost' : ''}" type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" aria-label="${esc(placeholder)}">
           <button class="sbtn" data-act="capture" title="Show it: pick part of your screen (Ctrl+Alt+S)" aria-label="Show part of your screen">${ICONS.scan}</button>
           <button class="sbtn ${hearing ? 'on' : ''}" id="mic" title="${hearing ? 'Stop listening' : 'Talk'}" aria-label="${hearing ? 'Stop listening' : 'Talk'}">${hearing ? ICONS.stop : ICONS.mic}</button>
           <button class="sbtn send" data-act="send" title="Send (Enter)" aria-label="Send">${ICONS.arrow}</button></div>
@@ -1354,7 +1386,7 @@ function shortcutBlock(s) {
 
 function noticeBlock(s) {
     return `<div class="field"><span>What Fyx notices</span>
-        <label class="toggle"><span>${esc(s.shortcut || 'The shortcut')} goes straight to typing<small class="state">Off: the app you are in keeps its focus and Fyx listens, and pressing it twice lets you type. On: you can type at once, but your app loses focus</small></span><input type="checkbox" id="t-shortcuttypes" ${s.shortcutTypes ? 'checked' : ''}></label>
+        <label class="toggle"><span>Type with full focus<small class="state">Off: the app you are in keeps its focus, even while you type in Fyx’s box. On: for other languages and typing tools, which need the box to have the focus, so your app loses it while the box is open</small></span><input type="checkbox" id="t-shortcuttypes" ${s.shortcutTypes ? 'checked' : ''}></label>
         <label class="toggle"><span>Which kind of app I am in<small class="state">So it stays quiet in a call and can suggest a break. Only the kind of app is used, and it stays on this computer</small></span><input type="checkbox" id="t-noticeapp" ${s.noticeApp ? 'checked' : ''}></label></div>`;
 }
 
@@ -1783,6 +1815,7 @@ async function render() {
         ask.focus({ preventScroll: true });
     }
     fitCards();
+    document.getElementById('strows')?.scrollTo(0, 999999);
     const afterDraw = document.hidden ? (fn) => setTimeout(fn, 0) : requestAnimationFrame;
     afterDraw(() => {
         // The card's whole height (its content may be scrolling inside a window still too short), plus the
@@ -1880,8 +1913,8 @@ async function ask(text, spoken) {
     if (out.refresh) {
         state.data = await window.fyx.today();
     }
-    if (IS_WIDGET) {
-        state.thread = await window.fyx.chatRecent();
+    if (state.mode === 'bar') {
+        state.thread = await window.fyx.chatSaved();
     }
     mood('');
     await render();
@@ -1910,6 +1943,10 @@ async function submit(ctrl) {
     }
     // Sent: the box is ready for the next thing.
     input.value = '';
+    state.boxText = '';
+    state.boxCaret = 0;
+    state.boxAll = false;
+    showTyped();
     // Pressed Add on the list: it goes on the list, with no model asked.
     if (state.addingTodo) {
         state.addingTodo = false;
@@ -2533,7 +2570,7 @@ content.addEventListener('click', async (e) => {
             if (playing || speakId !== -1) {
                 return stopSpeaking();
             }
-            return IS_WIDGET ? openAsk({ hear: d.askWay === 'voice' }) : listen();
+            return IS_WIDGET ? openAsk() : listen();
         case 'expand':
             return window.fyx.openCard();
         case 'getvoice': {
@@ -2703,7 +2740,15 @@ content.addEventListener('click', async (e) => {
         case 'addtodo':
             return openAsk({ todo: true });
         case 'askopen':
-            return openAsk({ hear: d.askWay === 'voice' });
+            return openAsk();
+        case 'threadall':
+            state.threadAll = true;
+            return render();
+        case 'threadclear':
+            await window.fyx.chatClear();
+            state.thread = [];
+            state.threadAll = false;
+            return render();
         case 'wlock':
             await window.fyx.widgetAction('lock');
             state.layout = { ...state.layout, locked: !state.layout?.locked };
@@ -2839,11 +2884,6 @@ content.addEventListener('input', (e) => {
 
 let widgetPress = null;
 content.addEventListener('pointerdown', (e) => {
-    // The box was left without the keyboard: pressing into it is asking to type, and only then does it take it.
-    if (!IS_WIDGET && state.mode === 'bar' && state.quiet && e.target.closest('#ask')) {
-        window.fyx.boxKeyboard();
-        return;
-    }
     // Pressing into the box is asking to type: only then does the widget take the keyboard.
     if (IS_WIDGET && e.target.closest('#ask')) {
         window.fyx.widgetKeyboard(true);
@@ -2983,7 +3023,18 @@ window.fyx.onAway(({ on }) => {
     }
 });
 
-// The box without the keyboard goes by itself once there is nothing left to do with it: Fyx cannot tell it lost a focus it never had.
+/** Redraws only the words, so typing never disturbs the rest of the box. */
+function showTyped() {
+    const box = document.getElementById('stype');
+    if (!box) {
+        return;
+    }
+    box.innerHTML = typedView(boxPlaceholder());
+    const caret = box.querySelector('.scaret');
+    box.scrollLeft = caret ? Math.max(0, caret.offsetLeft - box.clientWidth + 24) : 0;
+}
+
+// The box goes by itself once there is nothing left to do with it: it cannot tell it lost a focus it never had.
 let boxIdleSince = 0;
 if (!IS_WIDGET) {
     setInterval(() => {
@@ -2996,19 +3047,35 @@ if (!IS_WIDGET) {
             return;
         }
         boxIdleSince ||= Date.now();
-        const stays = state.answer ? (state.answer.mail ? 20000 : 10000) : 7000;
+        // It holds the keyboard's keys while it is up, so it does not stay long once nothing is going on.
+        const stays = state.boxText ? 120000 : state.answer ? (state.answer.mail ? 45000 : 30000) : 30000;
         if (Date.now() - boxIdleSince > stays) {
             boxIdleSince = 0;
             window.fyx.hide();
         }
     }, 500);
-    window.fyx.onTypeNow(() => {
-        state.quiet = false;
+    // Keys it holds while it is up: the app in use never sees them, and keeps its focus.
+    window.fyx.onBoxKey((k) => {
+        if (state.mode !== 'bar' || !state.quiet) {
+            return;
+        }
+        boxIdleSince = 0;
         if (live()) {
             stoppedByHand = true;
             recorder.stop();
         }
-        void render().then(() => document.getElementById('ask')?.focus());
+        const input = document.getElementById('ask');
+        if (k.key === 'enter') {
+            input.value = state.boxText || '';
+            void submit(false);
+            return;
+        }
+        const next = editBox({ text: state.boxText || '', at: state.boxCaret, all: state.boxAll }, k);
+        state.boxText = next.text;
+        state.boxCaret = next.at;
+        state.boxAll = next.all;
+        input.value = next.text;
+        showTyped();
     });
 }
 
@@ -3075,7 +3142,7 @@ window.fyx.onWidgetLayout((layout) => {
     void render();
 });
 
-window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail, quiet, addTodo, say: sayNow }) => {
+window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail, quiet, addTodo, say: sayNow, thread }) => {
     document.getElementById('card').classList.remove('leaving');
     state.agent = agent || null;
     state.toAgent = !!newTask;
@@ -3109,6 +3176,11 @@ window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast
     document.body.classList.toggle('issiri', mode === 'bar');
     state.quiet = !!quiet;
     state.addingTodo = !!addTodo;
+    state.boxText = '';
+    state.boxCaret = 0;
+    state.boxAll = false;
+    state.thread = thread || [];
+    state.threadAll = false;
     boxIdleSince = 0;
     if (greet) {
         setTimeout(() => void speak(greet), 700);
