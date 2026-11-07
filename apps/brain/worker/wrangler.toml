@@ -1,0 +1,18 @@
+# The FreeAgentCoder free trial on Cloudflare Workers' free plan. Build first (node apps/brain/worker/build.mjs),
+# then deploy from this folder: npx wrangler deploy. Secrets are set once with npx wrangler secret put (README.md).
+name = "freeagentcoder-trial"
+main = "dist/worker.js"
+# Built by build.mjs: wrangler uploads it as it is.
+no_bundle = true
+compatibility_date = "2025-09-15"
+# node:crypto (the pool's key encryption) and process.env (the same settings as the site) come from here.
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[vars]
+# Never the local test model: the trial's stand-in upstream is read only outside production.
+NODE_ENV = "production"
+
+# CPU time and errors per request, in the Cloudflare dashboard (Workers, freeagentcoder-trial, Logs).
+[observability]
+enabled = true

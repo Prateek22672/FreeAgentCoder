@@ -1,4 +1,5 @@
 import 'server-only';
+import { cleanTrialUrl } from './trialAddress';
 import { createHash } from 'node:crypto';
 import { settingsNeedStore, store } from './kv';
 
@@ -52,7 +53,14 @@ export interface ExtTrialSettings {
     fyxTokensPerPerson: number;
     /** Fyx's asks for everyone together a day. 0: it follows the keys. */
     fyxAsksForEveryone: number;
+    /**
+     * Where extensions from 0.6.8 send the free trial ("" = this site), read from /api/config once a day: a Cloudflare
+     * Workers address takes the trial's waiting off this site's free hosting. The extension accepts only https and
+     * this site or a workers.dev address, and falls back to this site when the address fails.
+     */
+    trialUrl: string;
 }
+
 
 export const DEFAULT_EXT_TRIAL: ExtTrialSettings = {
     enabled: true,
@@ -70,6 +78,7 @@ export const DEFAULT_EXT_TRIAL: ExtTrialSettings = {
     fyxAsksPerPerson: 30,
     fyxTokensPerPerson: 60_000,
     fyxAsksForEveryone: 0,
+    trialUrl: '',
 };
 
 const SETTINGS = 'pb:exttrial:settings';
@@ -109,6 +118,10 @@ export async function writeExtTrialSettings(input: ExtTrialSettings): Promise<st
     ) {
         return 'Each limit must be a whole number, zero or more (a quiet day: 10 times at most).';
     }
+    const trialUrl = cleanTrialUrl(input.trialUrl ?? '');
+    if (trialUrl === undefined) {
+        return 'The free trial address must be blank, or an https Cloudflare Workers address ending in /v1 (https://name.account.workers.dev/v1).';
+    }
     const clean: ExtTrialSettings = {
         enabled: input.enabled,
         requestsPerInstall: Math.round(input.requestsPerInstall),
@@ -123,6 +136,7 @@ export async function writeExtTrialSettings(input: ExtTrialSettings): Promise<st
         fyxAsksPerPerson: Math.round(input.fyxAsksPerPerson),
         fyxTokensPerPerson: Math.round(input.fyxTokensPerPerson),
         fyxAsksForEveryone: Math.round(input.fyxAsksForEveryone),
+        trialUrl,
     };
     await store.put(SETTINGS, JSON.stringify(clean), TEN_YEARS);
     return undefined;

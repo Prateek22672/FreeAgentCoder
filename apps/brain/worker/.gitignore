@@ -1,0 +1,4 @@
+# Built by build.mjs, and wrangler's local files: never committed. Secrets live in Cloudflare, never here.
+dist/
+.wrangler/
+.dev.vars
