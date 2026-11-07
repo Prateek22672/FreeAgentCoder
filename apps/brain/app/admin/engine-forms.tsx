@@ -3,7 +3,7 @@
 import { Fragment, useActionState, useState } from 'react';
 import type { PoolKeyView } from '@/lib/keypool';
 import type { SpecialistId, SpecialistSetting } from '@/lib/specialists';
-import { addKeyAction, checkKeysAction, removeKeyAction, renumberKeysAction, saveExtTrialAction, saveSpecialistsAction, toggleKeyAction, type FormState } from './engine-actions';
+import { addKeyAction, checkKeysAction, removeKeyAction, renumberKeysAction, saveExtTrialAction, saveSpecialistsAction, sendWorkerSecretsAction, toggleKeyAction, type FormState } from './engine-actions';
 import type { ExtTrialDay, ExtTrialSettings } from '@/lib/extTrial';
 import type { FyxAskDay } from '@/lib/fyxAsk';
 import { CAP_SHARE, fyxCap, type TrialCapacity } from '@/lib/capacity';
@@ -509,6 +509,13 @@ export function ExtTrial({ settings, days, poolKeys, capacity, fyxDays = [] }: {
                         <span className="mt-1 block text-[11px] text-faint">{hint}</span>
                     </div>
                 ))}
+                <div className="sm:col-span-2 lg:col-span-3">
+                    <span className={label}>Free trial address</span>
+                    <input name="trialUrl" type="url" placeholder="Blank: this site" defaultValue={settings.trialUrl} className={`${field} mt-1`} />
+                    <span className="mt-1 block text-[11px] text-faint">
+                        A Cloudflare Workers address ending in /v1 moves the trial off this site&rsquo;s free hosting. Extensions from 0.6.8 switch within a day and fall back to this site if it fails. Blank moves it back.
+                    </span>
+                </div>
                 <div className="flex items-center gap-3">
                     <button type="submit" disabled={pending} className={saveButton}>
                         {pending ? 'Saving\u2026' : 'Save limits'}
@@ -516,6 +523,40 @@ export function ExtTrial({ settings, days, poolKeys, capacity, fyxDays = [] }: {
                     <Status state={state} savedText="Saved." />
                 </div>
             </form>
+            <TrialWorkerSettings />
         </div>
+    );
+}
+
+/**
+ * Sends this site's trial settings to the Cloudflare Worker (lib/workerSecrets.ts): Vercel keeps them as Sensitive, so
+ * they cannot be copied by hand, and they must match exactly. Nothing is shown; the token is used once and not kept.
+ */
+function TrialWorkerSettings() {
+    const [state, action, pending] = useActionState<FormState | undefined, FormData>(sendWorkerSecretsAction, undefined);
+    return (
+        <form action={action} className="grid gap-3 rounded-lg border border-line bg-panel p-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
+            <p className="text-[13.5px] text-muted sm:col-span-2 lg:col-span-4">
+                <span className="text-fg">Free trial on Cloudflare.</span> Sends this site&rsquo;s storage, key-pool and salt settings to the Worker, from server to server: nothing is shown, and the token is used for this once and not kept. Make the token in Cloudflare (My Profile, API Tokens, Create Token, Custom: Account, Workers Scripts, Edit) and delete it afterwards.
+            </p>
+            <div>
+                <span className={label}>Cloudflare account ID</span>
+                <input name="cfAccount" required autoComplete="off" spellCheck={false} placeholder="32 letters and digits" className={`${field} mt-1`} />
+            </div>
+            <div>
+                <span className={label}>Worker name</span>
+                <input name="cfWorker" required defaultValue="freeagentcoder-trial" autoComplete="off" spellCheck={false} className={`${field} mt-1`} />
+            </div>
+            <div>
+                <span className={label}>Cloudflare API token</span>
+                <input name="cfToken" type="password" required autoComplete="off" spellCheck={false} className={`${field} mt-1`} />
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+                <button type="submit" disabled={pending} className={saveButton}>
+                    {pending ? 'Sending\u2026' : 'Send to the Worker'}
+                </button>
+                {state?.note ? <span className="text-[13px] text-ok">{state.note}</span> : <Status state={state} savedText="Sent." />}
+            </div>
+        </form>
     );
 }

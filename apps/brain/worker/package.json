@@ -1,0 +1,6 @@
+{
+  "name": "freeagentcoder-trial-worker",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The free trial on Cloudflare Workers. Its own folder root, so wrangler runs here and not in the website's folder."
+}
