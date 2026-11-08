@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useActionState, useState } from 'react';
+import { Fragment, useActionState, useEffect, useState } from 'react';
 import type { PoolKeyView } from '@/lib/keypool';
 import type { SpecialistId, SpecialistSetting } from '@/lib/specialists';
 import { addKeyAction, checkKeysAction, removeKeyAction, renumberKeysAction, saveExtTrialAction, saveSpecialistsAction, sendWorkerSecretsAction, toggleKeyAction, type FormState } from './engine-actions';
@@ -552,11 +552,30 @@ const WORKER_WHY: Record<string, string> = {
     crash: 'an error in the code',
 };
 
-/** A time in the viewer's own clock (the page is drawn on a server in UTC first), with the day when it is not today. */
+/** Why a request fell back to this site, as the extension said it (x-fac-fallback-why, chain.ts fallbackWhy). */
+function fellBackWords(why: string): string {
+    if (why === 'set-aside') return 'Cloudflare set aside for 10 minutes after 3 failures in a row';
+    if (why === 'network') return 'Cloudflare not reached';
+    if (why === 'unknown') return 'no reason given';
+    if (why.startsWith('worker-')) return `the Worker: ${WORKER_WHY[why.slice(7)] ?? why.slice(7)}`;
+    const cf: Record<string, string> = { '1101': 'the Worker crashed', '1102': 'its CPU limit', '1027': 'its free daily limit' };
+    if (why.startsWith('cf-')) return `Cloudflare: ${cf[why.slice(3)] ?? 'error'} (${why.slice(3)})`;
+    if (why.startsWith('http-')) return `Cloudflare answered HTTP ${why.slice(5)}`;
+    return why;
+}
+
+/**
+ * A time in the viewer's own clock, with the day when it is not today. The page is drawn on a server in UTC first and
+ * the browser keeps that text, so the time is written in once the page is in the browser.
+ */
 function Clock({ at }: { at: number }) {
-    const when = new Date(at);
-    const today = when.toDateString() === new Date().toDateString();
-    return <span suppressHydrationWarning>{when.toLocaleString([], today ? { hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>;
+    const [text, setText] = useState('');
+    useEffect(() => {
+        const when = new Date(at);
+        const today = when.toDateString() === new Date().toDateString();
+        setText(when.toLocaleString([], today ? { hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }));
+    }, [at]);
+    return <span className="tabular-nums">{text || '…'}</span>;
 }
 
 /**
@@ -567,7 +586,7 @@ function Clock({ at }: { at: number }) {
  *  - the last error, and when the Worker's timer last worked out the shared daily cap.
  */
 function TrialServedBy({ monitor, today }: { monitor?: TrialMonitor; today?: ExtTrialDay }) {
-    const via = today?.via ?? { cloudflare: 0, vercel: today?.requests ?? 0, fallbacks: 0, errors: 0, why: {} };
+    const via = today?.via ?? { cloudflare: 0, vercel: today?.requests ?? 0, fallbacks: 0, fellBack: {}, errors: 0, why: {} };
     const state = monitor?.state ?? 'off';
     const healthy = monitor?.health?.state === 'live';
     const dot = state === 'off' ? 'bg-faint' : state === 'live' ? 'bg-ok' : healthy ? 'bg-warn' : 'bg-bad';
@@ -577,8 +596,9 @@ function TrialServedBy({ monitor, today }: { monitor?: TrialMonitor; today?: Ext
             : state === 'live'
               ? 'Live on Cloudflare: healthy (it answers, reaches the storage and unlocks the keys), and extensions are sent there.'
               : `Held back automatically: ${monitor?.why}. Extensions are sent to this site until it recovers, then back to Cloudflare by themselves.`;
+    // The extension's own reasons cover every fallback (0.6.8 sends them); the Worker's catch covers only what it saw.
+    const told = Object.entries(via.fellBack ?? {}).filter(([, count]) => count);
     const caught = Object.entries(via.why ?? {}).filter(([, count]) => count);
-    const uncaught = Math.max(0, via.fallbacks - via.errors);
     const recent = monitor?.window;
     return (
         <div className="mt-2 grid gap-1 rounded-md border border-line px-3 py-2 text-[12.5px]">
@@ -600,8 +620,12 @@ function TrialServedBy({ monitor, today }: { monitor?: TrialMonitor; today?: Ext
             </span>
             {via.fallbacks || via.errors ? (
                 <span className="text-muted">
-                    Why: {caught.length ? caught.map(([kind, count]) => `${WORKER_WHY[kind] ?? kind} ${n(count)}`).join(' · ') : 'nothing the Worker caught itself'}
-                    {uncaught ? ` · ${n(uncaught)} stopped by Cloudflare before the Worker could say (its CPU or daily limit, or not reachable: Cloudflare, Workers, freeagentcoder-trial, Logs)` : ''}
+                    Why:{' '}
+                    {told.length
+                        ? told.map(([why, count]) => `${fellBackWords(why)} ${n(count)}`).join(' · ')
+                        : caught.length
+                          ? caught.map(([kind, count]) => `the Worker: ${WORKER_WHY[kind] ?? kind} ${n(count)}`).join(' · ')
+                          : 'not given (details in Cloudflare, Workers, freeagentcoder-trial, Logs)'}
                 </span>
             ) : null}
             {recent ? (
@@ -619,7 +643,9 @@ function TrialServedBy({ monitor, today }: { monitor?: TrialMonitor; today?: Ext
             ) : null}
             {monitor?.capAt ? (
                 <span className="text-muted">
-                    Daily cap last worked out at <Clock at={monitor.capAt} /> (every 10 minutes, by Cloudflare&rsquo;s timer)
+                    Daily cap last worked out at <Clock at={monitor.capAt} />,{' '}
+                    {/* Unlabelled: the Worker deployed before the label (this site always labels its own). */}
+                    {monitor.capBy === 'vercel' ? 'by this site (Cloudflare’s timer takes over every 10 minutes)' : 'by Cloudflare’s timer (every 10 minutes)'}
                 </span>
             ) : null}
             <span className="text-[11px] text-faint">

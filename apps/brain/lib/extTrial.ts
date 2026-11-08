@@ -280,10 +280,14 @@ export async function allowance(install: string, address: string, settings: ExtT
 export const hourOf = (offset = 0) => new Date(Date.now() - offset * 3_600_000).toISOString().slice(0, 13);
 const HOUR_TTL = 3 * 60 * 60;
 
-/** A request the extension sent here because the Cloudflare trial address could not answer it (x-fac-fallback), counted for the admin. */
-export async function noteFallback(): Promise<void> {
+/**
+ * A request the extension sent here because the Cloudflare trial address could not answer it (x-fac-fallback), counted
+ * for the admin with the reason it gave (x-fac-fallback-why, from 0.6.8: cf-1101, worker-calls, network, set-aside...).
+ */
+export async function noteFallback(why?: string | null): Promise<void> {
+    const reason = why && /^[a-z0-9-]{1,24}$/.test(why) ? why : 'unknown';
     await Promise.all([
-        store.addCounts(`pb:exttrial:day:${today()}`, { fallbacks: 1 }, DAY_TTL),
+        store.addCounts(`pb:exttrial:day:${today()}`, { fallbacks: 1, [`fb:${reason}`]: 1 }, DAY_TTL),
         store.addCounts(`pb:exttrial:hour:${hourOf()}`, { fallbacks: 1 }, HOUR_TTL),
     ]);
 }
@@ -355,8 +359,11 @@ export interface ExtTrialDay {
     /** Requests by the extension's grade: quick steps, deep ones, and strong ones (hard tasks). Counted from 0.6.8's site on. */
     tiers: { fast: number; deep: number; strong: number };
     /** Requests answered on the Cloudflare Worker and on this site (every request before the Worker counted as this site's), and those the extension sent here because Cloudflare could not answer. */
-    /** Where requests were answered; errors are those the Worker caught itself, by reason (the rest of the fallbacks Cloudflare stopped first). */
-    via: { cloudflare: number; vercel: number; fallbacks: number; errors: number; why: Partial<Record<WorkerErrorKind, number>> };
+    /**
+     * Where requests were answered. fellBack: the fallbacks by the reason the extension gave; errors and why: those the
+     * Worker caught itself, by reason.
+     */
+    via: { cloudflare: number; vercel: number; fallbacks: number; fellBack: Record<string, number>; errors: number; why: Partial<Record<WorkerErrorKind, number>> };
     providers: Record<string, number>;
 }
 
@@ -401,6 +408,7 @@ export async function extTrialStats(days = 7): Promise<ExtTrialDay[]> {
                 cloudflare: counts['via:cloudflare'] ?? 0,
                 vercel: Math.max(0, (counts.requests ?? 0) - (counts['via:cloudflare'] ?? 0)),
                 fallbacks: counts.fallbacks ?? 0,
+                fellBack: Object.fromEntries(Object.entries(counts).filter(([field]) => field.startsWith('fb:')).map(([field, value]) => [field.slice(3), value])),
                 errors: counts.workerErrors ?? 0,
                 why: Object.fromEntries(Object.entries(counts).filter(([field]) => field.startsWith('werr:')).map(([field, value]) => [field.slice(5), value])),
             },
