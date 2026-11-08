@@ -12,6 +12,8 @@ workers_dev = true
 [vars]
 # Never the local test model: the trial's stand-in upstream is read only outside production.
 NODE_ENV = "production"
+# Counts each request it answers as Cloudflare's, so the admin shows how much of the trial runs here.
+TRIAL_RUNTIME = "cloudflare"
 
 # CPU time and errors per request, in the Cloudflare dashboard (Workers, freeagentcoder-trial, Logs).
 [observability]

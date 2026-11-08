@@ -5,7 +5,7 @@ import { store } from '@/lib/kv';
 import { avoidBusy, BUSY_SECONDS, busyRef, groupOf, MODELS, modelsFor, plan, quickFirst, quickModel, restRef, type TrialTier } from '@/lib/trialPlan';
 import { liveTrialSettings } from '@/lib/trialCapacity';
 import { noteAttemptFailed, noteStay, readStay } from '@/lib/trialTask';
-import { addressFrom, allowance, charge, installFrom, note, noteTaskRunning, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
+import { addressFrom, allowance, charge, installFrom, note, noteFallback, noteTaskRunning, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
 import { chargeFyxAsk, fyxAskAllowance, isFyxAsk, noteFyxAsk } from '@/lib/fyxAsk';
 
 /**
@@ -80,6 +80,8 @@ export async function handleTrial(request: Request, after: (task: Promise<unknow
     const install = installFrom(request);
     if (!install) return error('This endpoint is for the FreeAgentCoder extension’s free trial.', 401, 'invalid_api_key');
     const settings = await liveTrialSettings();
+    // Sent here because the Cloudflare trial address could not answer it: counted, so the admin shows how often.
+    if (request.headers.get('x-fac-fallback') === '1') after(noteFallback());
     const address = addressFrom(request);
     const task = taskFrom(request);
     // Fyx has its own daily allocation: it never uses up someone's coding requests, and coding never stops it.

@@ -1,4 +1,5 @@
-import { addressFrom, allowance, installFrom, readExtTrialSettings } from '@/lib/extTrial';
+import { addressFrom, allowance, installFrom } from '@/lib/extTrial';
+import { liveTrialSettings } from '@/lib/trialCapacity';
 
 export const runtime = 'nodejs';
 
@@ -9,7 +10,8 @@ export const runtime = 'nodejs';
 export async function GET(request: Request): Promise<Response> {
     const install = installFrom(request);
     if (!install) return new Response(JSON.stringify({ error: { message: 'Not a free-trial request.' } }), { status: 401, headers: { 'content-type': 'application/json' } });
-    const settings = await readExtTrialSettings();
+    // The cap the chat route uses: with it following the keys, the stored number is not the one in force.
+    const settings = await liveTrialSettings();
     const status = await allowance(install, addressFrom(request), settings);
     return new Response(
         JSON.stringify({
