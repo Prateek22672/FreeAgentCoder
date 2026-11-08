@@ -276,6 +276,14 @@ export async function allowance(install: string, address: string, settings: ExtT
     return { ...base, ok: true };
 }
 
+/** A request the extension sent here because the Cloudflare trial address could not answer it (x-fac-fallback), counted for the admin. */
+export function noteFallback(): Promise<void> {
+    return store.addCounts(`pb:exttrial:day:${today()}`, { fallbacks: 1 }, DAY_TTL);
+}
+
+/** Where this trial code runs: the Cloudflare Worker says so in its settings (worker/wrangler.toml); otherwise this site. */
+export const trialRuntime = (): 'cloudflare' | 'vercel' => (process.env.TRIAL_RUNTIME === 'cloudflare' ? 'cloudflare' : 'vercel');
+
 /** Counts one answered request against the install, the address and the day. */
 export async function charge(install: string, address: string, tokens: number, provider: string, from: 'allowance' | 'bonus' | 'finish' = 'allowance', tier: 'fast' | 'deep' | 'strong' = 'deep'): Promise<void> {
     const day = today();
@@ -287,7 +295,8 @@ export async function charge(install: string, address: string, tokens: number, p
               ? store.addCounts(`pb:exttrial:i:${day}:${who}`, { f: 1, t: tokens }, ONE_DAY).then(() => store.addCounts(`pb:exttrial:day:${day}`, { finish: 1 }, DAY_TTL))
               : store.addCounts(`pb:exttrial:i:${day}:${who}`, { r: 1, t: tokens }, ONE_DAY),
         store.addCounts(`pb:exttrial:a:${day}:${address}`, { r: 1 }, ONE_DAY),
-        store.addCounts(`pb:exttrial:day:${day}`, { requests: 1, tokens, [`p:${provider}`]: 1, [`t:${tier}`]: 1 }, DAY_TTL),
+        // Where it was answered (the Worker sets TRIAL_RUNTIME), so the admin shows how much of the trial each one carries.
+        store.addCounts(`pb:exttrial:day:${day}`, { requests: 1, tokens, [`p:${provider}`]: 1, [`t:${tier}`]: 1, [`via:${trialRuntime()}`]: 1 }, DAY_TTL),
         store.addMember(`pb:exttrial:users:${day}`, who, DAY_TTL),
         store.firstIn(`pb:exttrial:seen:${who}`, TEN_YEARS).then((first) => (first ? store.addCounts(`pb:exttrial:day:${day}`, { newInstalls: 1 }, DAY_TTL) : undefined)),
     ]);
@@ -323,6 +332,8 @@ export interface ExtTrialDay {
     attemptsFailed: number;
     /** Requests by the extension's grade: quick steps, deep ones, and strong ones (hard tasks). Counted from 0.6.8's site on. */
     tiers: { fast: number; deep: number; strong: number };
+    /** Requests answered on the Cloudflare Worker and on this site (every request before the Worker counted as this site's), and those the extension sent here because Cloudflare could not answer. */
+    via: { cloudflare: number; vercel: number; fallbacks: number };
     providers: Record<string, number>;
 }
 
@@ -363,6 +374,7 @@ export async function extTrialStats(days = 7): Promise<ExtTrialDay[]> {
             switches: counts.switches ?? 0,
             attemptsFailed: counts.attemptsFailed ?? 0,
             tiers: { fast: counts['t:fast'] ?? 0, deep: counts['t:deep'] ?? 0, strong: counts['t:strong'] ?? 0 },
+            via: { cloudflare: counts['via:cloudflare'] ?? 0, vercel: Math.max(0, (counts.requests ?? 0) - (counts['via:cloudflare'] ?? 0)), fallbacks: counts.fallbacks ?? 0 },
             providers,
         });
     }

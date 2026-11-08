@@ -68,6 +68,19 @@ describe('the free trial handler, end to end on a stand-in model', () => {
         const counts = await store.counts(`pb:exttrial:day:${day}`);
         expect(counts.requests).toBeGreaterThanOrEqual(1);
         expect(counts.tokens).toBeGreaterThanOrEqual(44_000);
+        // Counted as answered on this site: only the Worker sets TRIAL_RUNTIME to cloudflare.
+        expect(counts['via:vercel']).toBeGreaterThanOrEqual(1);
+        expect(counts['via:cloudflare']).toBeUndefined();
+    });
+
+    it('counts a request the extension sent here because the Cloudflare address could not answer it', async () => {
+        const request = trialRequest(agentStep());
+        const marked = new Request(request, { headers: { ...Object.fromEntries(request.headers), 'x-fac-fallback': '1' } });
+        const later: Promise<unknown>[] = [];
+        await (await handleTrial(marked, (task) => later.push(task))).text();
+        await Promise.all(later);
+        const counts = await store.counts(`pb:exttrial:day:${new Date().toISOString().slice(0, 10)}`);
+        expect(counts.fallbacks).toBeGreaterThanOrEqual(1);
     });
 
     it('stays cheap: a guard against a large regression in CPU per request', async () => {

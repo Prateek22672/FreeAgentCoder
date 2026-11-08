@@ -6,6 +6,7 @@ import type { SpecialistId, SpecialistSetting } from '@/lib/specialists';
 import { addKeyAction, checkKeysAction, removeKeyAction, renumberKeysAction, saveExtTrialAction, saveSpecialistsAction, sendWorkerSecretsAction, toggleKeyAction, type FormState } from './engine-actions';
 import type { ExtTrialDay, ExtTrialSettings } from '@/lib/extTrial';
 import type { FyxAskDay } from '@/lib/fyxAsk';
+import type { WorkerHealth } from '@/lib/trialHealth';
 import { CAP_SHARE, fyxCap, type TrialCapacity } from '@/lib/capacity';
 
 const field = 'h-10 w-full rounded-md border border-line-strong bg-panel px-3 text-[14px] text-fg outline-none placeholder:text-faint focus:border-accent';
@@ -377,7 +378,21 @@ export function SpecialistsForm({
 const n = (value: number) => value.toLocaleString('en-US');
 
 /** The extension's free trial: is it reaching people, how much it costs the pool, and its limits. */
-export function ExtTrial({ settings, days, poolKeys, capacity, fyxDays = [] }: { settings: ExtTrialSettings; days: ExtTrialDay[]; poolKeys: number; capacity?: TrialCapacity; fyxDays?: FyxAskDay[] }) {
+export function ExtTrial({
+    settings,
+    days,
+    poolKeys,
+    capacity,
+    fyxDays = [],
+    worker,
+}: {
+    settings: ExtTrialSettings;
+    days: ExtTrialDay[];
+    poolKeys: number;
+    capacity?: TrialCapacity;
+    fyxDays?: FyxAskDay[];
+    worker?: WorkerHealth;
+}) {
     const [state, action, pending] = useActionState<FormState | undefined, FormData>(saveExtTrialAction, undefined);
     const keysCap = settings.autoCap && capacity?.requests ? capacity.cap : undefined;
     const fyxFollows = capacity ? fyxCap(capacity) : 0;
@@ -515,6 +530,7 @@ export function ExtTrial({ settings, days, poolKeys, capacity, fyxDays = [] }: {
                     <span className="mt-1 block text-[11px] text-faint">
                         A Cloudflare Workers address ending in /v1 moves the trial off this site&rsquo;s free hosting. Extensions from 0.6.8 switch within a day and fall back to this site if it fails. Blank moves it back.
                     </span>
+                    <TrialServedBy url={settings.trialUrl} worker={worker} today={days[0]} />
                 </div>
                 <div className="flex items-center gap-3">
                     <button type="submit" disabled={pending} className={saveButton}>
@@ -524,6 +540,33 @@ export function ExtTrial({ settings, days, poolKeys, capacity, fyxDays = [] }: {
                 </div>
             </form>
             <TrialWorkerSettings />
+        </div>
+    );
+}
+
+/**
+ * Who answers the free trial now, with a dot: grey while it is all this site (no address), green while the Cloudflare
+ * Worker answers, reaches the storage and unlocks the keys, red when it does not (extensions then fall back here).
+ * Today's requests by where they were answered prove it either way.
+ */
+function TrialServedBy({ url, worker, today }: { url: string; worker?: WorkerHealth; today?: ExtTrialDay }) {
+    const via = today?.via ?? { cloudflare: 0, vercel: today?.requests ?? 0, fallbacks: 0 };
+    const dot = !url ? 'bg-faint' : worker?.state === 'live' ? 'bg-ok' : 'bg-bad';
+    const text = !url
+        ? 'Not switched on: every trial request is answered by this site (Vercel).'
+        : worker?.state === 'live'
+          ? 'Live on Cloudflare: it answers, reaches the storage and unlocks the keys.'
+          : `Cloudflare is not healthy: ${worker?.detail ?? 'not checked'}. Extensions fall back to this site, so the trial keeps working.`;
+    return (
+        <div className="mt-2 grid gap-1 rounded-md border border-line px-3 py-2 text-[12.5px]">
+            <span className="flex items-center gap-2 text-fg">
+                <span aria-hidden className={`inline-block size-2.5 shrink-0 rounded-full ${dot}`} />
+                {text}
+            </span>
+            <span className="text-muted tabular-nums">
+                Today: {n(via.cloudflare)} answered on Cloudflare · {n(via.vercel)} on this site (Vercel), of them {n(via.fallbacks)} sent here because Cloudflare could not answer
+                {worker ? ` · checked ${new Date(worker.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+            </span>
         </div>
     );
 }

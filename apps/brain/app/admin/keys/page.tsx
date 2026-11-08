@@ -6,6 +6,7 @@ import { CAP_SHARE, dayPlan, type ProviderCapacity, type TrialCapacity } from '@
 import type { ExtTrialDay } from '@/lib/extTrial';
 import { POOL_PROVIDERS } from '@/lib/keypool';
 import { settingsNeedStore, storeName } from '@/lib/kv';
+import { workerHealth } from '@/lib/trialHealth';
 import { Card, colorFor } from '../charts';
 import { adminData } from '../data';
 import { ExtTrial, KeyPool } from '../engine-forms';
@@ -131,6 +132,8 @@ export default async function KeysPage() {
         );
     }
     const { trialDays, trialSettings, trialStored, capacity, pool, actions, fyxDays } = await adminData();
+    // The Cloudflare Worker's health, asked only while the trial is sent there: its dot next to the address.
+    const worker = trialStored.trialUrl ? await workerHealth(trialStored.trialUrl) : undefined;
     const week = trialDays.slice(0, 7);
     const groups = new Map<string, { keys: typeof pool; answers: number }>();
     for (const k of pool) {
@@ -221,7 +224,7 @@ export default async function KeysPage() {
             </div>
             <div className="mt-4">
                 <Card title="Extension free trial" subtitle="For installs with no key of their own, and for the welcome bonus once their own keys are spent.">
-                    <ExtTrial settings={trialStored} days={trialDays.slice(0, 7)} poolKeys={trialKeys} capacity={capacity} fyxDays={fyxDays} />
+                    <ExtTrial settings={trialStored} days={trialDays.slice(0, 7)} poolKeys={trialKeys} capacity={capacity} fyxDays={fyxDays} worker={worker} />
                 </Card>
             </div>
         </main>

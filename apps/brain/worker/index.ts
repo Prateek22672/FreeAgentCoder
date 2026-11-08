@@ -7,6 +7,9 @@
  * and falls back to the site when it cannot answer. Built by build.mjs, deployed with wrangler (see README.md).
  */
 import { GET as trialModels } from '../app/api/trial/v1/models/route';
+import { readExtTrialSettings } from '../lib/extTrial';
+import { poolTargets } from '../lib/keypool';
+import { storeName } from '../lib/kv';
 import { handleTrial } from '../lib/trialHandler';
 
 interface WorkerContext {
@@ -24,9 +27,35 @@ export function withClientAddress(request: Request): Request {
     return new Request(request, { headers });
 }
 
+let checked: { at: number; body: string } | undefined;
+
+/**
+ * For the admin's green or red dot (lib/trialHealth.ts): it answers, it reaches the site's storage, and it can unlock
+ * the pool's keys. Yes or no only, nothing about the keys themselves, and worked out at most once a minute.
+ */
+export async function health(now = Date.now()): Promise<Response> {
+    if (!checked || now - checked.at > 60_000) {
+        const [store, keys] = await Promise.all([
+            readExtTrialSettings().then(
+                () => storeName !== 'memory',
+                () => false,
+            ),
+            poolTargets().then(
+                (targets) => targets.length > 0,
+                () => false,
+            ),
+        ]);
+        checked = { at: now, body: JSON.stringify({ ok: store && keys, runtime: 'cloudflare', store, keys }) };
+    }
+    return new Response(checked.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+}
+
 export default {
     async fetch(request: Request, _env: unknown, ctx: WorkerContext): Promise<Response> {
         const { pathname } = new URL(request.url);
+        if (pathname === '/health' && request.method === 'GET') {
+            return health();
+        }
         if (pathname === '/v1/chat/completions' && request.method === 'POST') {
             // The counting after an answer runs past the response: waitUntil keeps it alive, or it could be cut off.
             return handleTrial(withClientAddress(request), (task) => ctx.waitUntil(task.catch(() => undefined)));
