@@ -81,7 +81,7 @@ export async function handleTrial(request: Request, after: (task: Promise<unknow
     if (!install) return error('This endpoint is for the FreeAgentCoder extension’s free trial.', 401, 'invalid_api_key');
     const settings = await liveTrialSettings();
     // Sent here because the Cloudflare trial address could not answer it: counted, so the admin shows how often.
-    if (request.headers.get('x-fac-fallback') === '1') after(noteFallback());
+    if (request.headers.get('x-fac-fallback') === '1') after(noteFallback(request.headers.get('x-fac-fallback-why')));
     const address = addressFrom(request);
     const task = taskFrom(request);
     // Fyx has its own daily allocation: it never uses up someone's coding requests, and coding never stops it.

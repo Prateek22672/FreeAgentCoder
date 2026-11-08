@@ -43,7 +43,7 @@ export async function refreshSharedCapacity(): Promise<Capacity | undefined> {
     if (capacity) {
         shared.__trialCap = { at: Date.now(), capacity };
         // Not kept is no reason to lose it here: the next run tries again.
-        await store.put(SHARED_CAP, JSON.stringify({ at: Date.now(), capacity }), SHARED_TTL).catch(() => undefined);
+        await store.put(SHARED_CAP, JSON.stringify({ at: Date.now(), by: trialRuntime(), capacity }), SHARED_TTL).catch(() => undefined);
     }
     return capacity;
 }

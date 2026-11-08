@@ -75,12 +75,20 @@ describe('the free trial handler, end to end on a stand-in model', () => {
 
     it('counts a request the extension sent here because the Cloudflare address could not answer it', async () => {
         const request = trialRequest(agentStep());
-        const marked = new Request(request, { headers: { ...Object.fromEntries(request.headers), 'x-fac-fallback': '1' } });
+        const marked = new Request(request, { headers: { ...Object.fromEntries(request.headers), 'x-fac-fallback': '1', 'x-fac-fallback-why': 'cf-1101' } });
         const later: Promise<unknown>[] = [];
         await (await handleTrial(marked, (task) => later.push(task))).text();
         await Promise.all(later);
         const counts = await store.counts(`pb:exttrial:day:${new Date().toISOString().slice(0, 10)}`);
         expect(counts.fallbacks).toBeGreaterThanOrEqual(1);
+        // With the reason the extension gave (0.6.8), for the admin's "Why".
+        expect(counts['fb:cf-1101']).toBe(1);
+        // A reason that is not a plain word is not kept as one.
+        const fresh = trialRequest(agentStep());
+        const odd = new Request(fresh, { headers: { ...Object.fromEntries(fresh.headers), 'x-fac-fallback': '1', 'x-fac-fallback-why': '<script>' } });
+        await (await handleTrial(odd, (task) => later.push(task))).text();
+        await Promise.all(later);
+        expect((await store.counts(`pb:exttrial:day:${new Date().toISOString().slice(0, 10)}`))['fb:unknown']).toBeGreaterThanOrEqual(1);
     });
 
     it('stays cheap: a guard against a large regression in CPU per request', async () => {

@@ -35,8 +35,9 @@ export interface TrialMonitor {
     health?: WorkerHealth;
     window: TrialWindow;
     lastError?: { at: number; kind: WorkerErrorKind };
-    /** When the Worker's timer last worked out the shared daily cap. */
+    /** When the shared daily cap was last worked out, and where: the Worker's timer, or this site as it answered. */
     capAt?: number;
+    capBy?: 'cloudflare' | 'vercel';
 }
 
 /** Whether the self-healing holds the address back: the Worker is not healthy, or too much of the last hour fell back. */
@@ -77,8 +78,8 @@ export async function trialMonitor(check: (url: string) => Promise<WorkerHealth>
         errors: sum('workerErrors'),
     };
     const lastError = parse<{ at: number; kind: WorkerErrorKind }>(last);
-    const capAt = parse<{ at?: number }>(cap)?.at;
-    const base = { address, health, window, lastError, capAt };
+    const kept = parse<{ at?: number; by?: 'cloudflare' | 'vercel' }>(cap);
+    const base = { address, health, window, lastError, capAt: kept?.at, capBy: kept?.by };
     if (!address) return { ...base, state: 'off' };
     const why = holdReason(health, window);
     return why ? { ...base, state: 'held', why } : { ...base, state: 'live' };
