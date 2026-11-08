@@ -276,9 +276,29 @@ export async function allowance(install: string, address: string, settings: ExtT
     return { ...base, ok: true };
 }
 
+/** The clock hour (UTC) as YYYY-MM-DDTHH: the last hour or two of the trial, which the admin and the self-healing read. */
+export const hourOf = (offset = 0) => new Date(Date.now() - offset * 3_600_000).toISOString().slice(0, 13);
+const HOUR_TTL = 3 * 60 * 60;
+
 /** A request the extension sent here because the Cloudflare trial address could not answer it (x-fac-fallback), counted for the admin. */
-export function noteFallback(): Promise<void> {
-    return store.addCounts(`pb:exttrial:day:${today()}`, { fallbacks: 1 }, DAY_TTL);
+export async function noteFallback(): Promise<void> {
+    await Promise.all([
+        store.addCounts(`pb:exttrial:day:${today()}`, { fallbacks: 1 }, DAY_TTL),
+        store.addCounts(`pb:exttrial:hour:${hourOf()}`, { fallbacks: 1 }, HOUR_TTL),
+    ]);
+}
+
+/** Why the Worker could not answer a request it caught: each is answered by this site instead (the extension falls back). */
+export type WorkerErrorKind = 'calls' | 'cpu' | 'network' | 'crash';
+export const LAST_WORKER_ERROR = 'pb:trialworker:last';
+
+/** Counted on the Worker when it catches its own failure, with the reason, and kept as the last one for the admin. */
+export async function noteWorkerError(kind: WorkerErrorKind): Promise<void> {
+    await Promise.all([
+        store.addCounts(`pb:exttrial:day:${today()}`, { workerErrors: 1, [`werr:${kind}`]: 1 }, DAY_TTL),
+        store.addCounts(`pb:exttrial:hour:${hourOf()}`, { workerErrors: 1 }, HOUR_TTL),
+        store.put(LAST_WORKER_ERROR, JSON.stringify({ at: Date.now(), kind }), DAY_TTL),
+    ]);
 }
 
 /** Where this trial code runs: the Cloudflare Worker says so in its settings (worker/wrangler.toml); otherwise this site. */
@@ -297,6 +317,8 @@ export async function charge(install: string, address: string, tokens: number, p
         store.addCounts(`pb:exttrial:a:${day}:${address}`, { r: 1 }, ONE_DAY),
         // Where it was answered (the Worker sets TRIAL_RUNTIME), so the admin shows how much of the trial each one carries.
         store.addCounts(`pb:exttrial:day:${day}`, { requests: 1, tokens, [`p:${provider}`]: 1, [`t:${tier}`]: 1, [`via:${trialRuntime()}`]: 1 }, DAY_TTL),
+        // The same by the hour, for the self-healing (lib/trialRoute.ts): how much of the last hour fell back.
+        store.addCounts(`pb:exttrial:hour:${hourOf()}`, { requests: 1, [`via:${trialRuntime()}`]: 1 }, HOUR_TTL),
         store.addMember(`pb:exttrial:users:${day}`, who, DAY_TTL),
         store.firstIn(`pb:exttrial:seen:${who}`, TEN_YEARS).then((first) => (first ? store.addCounts(`pb:exttrial:day:${day}`, { newInstalls: 1 }, DAY_TTL) : undefined)),
     ]);
@@ -333,7 +355,8 @@ export interface ExtTrialDay {
     /** Requests by the extension's grade: quick steps, deep ones, and strong ones (hard tasks). Counted from 0.6.8's site on. */
     tiers: { fast: number; deep: number; strong: number };
     /** Requests answered on the Cloudflare Worker and on this site (every request before the Worker counted as this site's), and those the extension sent here because Cloudflare could not answer. */
-    via: { cloudflare: number; vercel: number; fallbacks: number };
+    /** Where requests were answered; errors are those the Worker caught itself, by reason (the rest of the fallbacks Cloudflare stopped first). */
+    via: { cloudflare: number; vercel: number; fallbacks: number; errors: number; why: Partial<Record<WorkerErrorKind, number>> };
     providers: Record<string, number>;
 }
 
@@ -374,7 +397,13 @@ export async function extTrialStats(days = 7): Promise<ExtTrialDay[]> {
             switches: counts.switches ?? 0,
             attemptsFailed: counts.attemptsFailed ?? 0,
             tiers: { fast: counts['t:fast'] ?? 0, deep: counts['t:deep'] ?? 0, strong: counts['t:strong'] ?? 0 },
-            via: { cloudflare: counts['via:cloudflare'] ?? 0, vercel: Math.max(0, (counts.requests ?? 0) - (counts['via:cloudflare'] ?? 0)), fallbacks: counts.fallbacks ?? 0 },
+            via: {
+                cloudflare: counts['via:cloudflare'] ?? 0,
+                vercel: Math.max(0, (counts.requests ?? 0) - (counts['via:cloudflare'] ?? 0)),
+                fallbacks: counts.fallbacks ?? 0,
+                errors: counts.workerErrors ?? 0,
+                why: Object.fromEntries(Object.entries(counts).filter(([field]) => field.startsWith('werr:')).map(([field, value]) => [field.slice(5), value])),
+            },
             providers,
         });
     }

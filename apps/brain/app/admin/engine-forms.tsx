@@ -6,7 +6,7 @@ import type { SpecialistId, SpecialistSetting } from '@/lib/specialists';
 import { addKeyAction, checkKeysAction, removeKeyAction, renumberKeysAction, saveExtTrialAction, saveSpecialistsAction, sendWorkerSecretsAction, toggleKeyAction, type FormState } from './engine-actions';
 import type { ExtTrialDay, ExtTrialSettings } from '@/lib/extTrial';
 import type { FyxAskDay } from '@/lib/fyxAsk';
-import type { WorkerHealth } from '@/lib/trialHealth';
+import type { TrialMonitor } from '@/lib/trialRoute';
 import { CAP_SHARE, fyxCap, type TrialCapacity } from '@/lib/capacity';
 
 const field = 'h-10 w-full rounded-md border border-line-strong bg-panel px-3 text-[14px] text-fg outline-none placeholder:text-faint focus:border-accent';
@@ -384,14 +384,14 @@ export function ExtTrial({
     poolKeys,
     capacity,
     fyxDays = [],
-    worker,
+    monitor,
 }: {
     settings: ExtTrialSettings;
     days: ExtTrialDay[];
     poolKeys: number;
     capacity?: TrialCapacity;
     fyxDays?: FyxAskDay[];
-    worker?: WorkerHealth;
+    monitor?: TrialMonitor;
 }) {
     const [state, action, pending] = useActionState<FormState | undefined, FormData>(saveExtTrialAction, undefined);
     const keysCap = settings.autoCap && capacity?.requests ? capacity.cap : undefined;
@@ -530,7 +530,7 @@ export function ExtTrial({
                     <span className="mt-1 block text-[11px] text-faint">
                         A Cloudflare Workers address ending in /v1 moves the trial off this site&rsquo;s free hosting. Extensions from 0.6.8 switch within a day and fall back to this site if it fails. Blank moves it back.
                     </span>
-                    <TrialServedBy url={settings.trialUrl} worker={worker} today={days[0]} />
+                    <TrialServedBy monitor={monitor} today={days[0]} />
                 </div>
                 <div className="flex items-center gap-3">
                     <button type="submit" disabled={pending} className={saveButton}>
@@ -544,28 +544,86 @@ export function ExtTrial({
     );
 }
 
+/** Why the Worker could not answer, as it reported it (worker/index.ts, workerErrorKind). */
+const WORKER_WHY: Record<string, string> = {
+    calls: 'too many calls in one request',
+    cpu: 'CPU time limit',
+    network: 'could not reach the storage or a model',
+    crash: 'an error in the code',
+};
+
+/** A time in the viewer's own clock (the page is drawn on a server in UTC first), with the day when it is not today. */
+function Clock({ at }: { at: number }) {
+    const when = new Date(at);
+    const today = when.toDateString() === new Date().toDateString();
+    return <span suppressHydrationWarning>{when.toLocaleString([], today ? { hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>;
+}
+
 /**
- * Who answers the free trial now, with a dot: grey while it is all this site (no address), green while the Cloudflare
- * Worker answers, reaches the storage and unlocks the keys, red when it does not (extensions then fall back here).
- * Today's requests by where they were answered prove it either way.
+ * Who answers the free trial and how it is going, to watch it at a glance (lib/trialRoute.ts):
+ *  - the dot: grey while it is all this site (no address); green while extensions are sent to Cloudflare and it is
+ *    healthy; amber while the self-healing holds it back because too much fell back; red while it is not healthy;
+ *  - today and the last hour or two: answered on Cloudflare, answered here, and fell back here, with why;
+ *  - the last error, and when the Worker's timer last worked out the shared daily cap.
  */
-function TrialServedBy({ url, worker, today }: { url: string; worker?: WorkerHealth; today?: ExtTrialDay }) {
-    const via = today?.via ?? { cloudflare: 0, vercel: today?.requests ?? 0, fallbacks: 0 };
-    const dot = !url ? 'bg-faint' : worker?.state === 'live' ? 'bg-ok' : 'bg-bad';
-    const text = !url
-        ? 'Not switched on: every trial request is answered by this site (Vercel).'
-        : worker?.state === 'live'
-          ? 'Live on Cloudflare: it answers, reaches the storage and unlocks the keys.'
-          : `Cloudflare is not healthy: ${worker?.detail ?? 'not checked'}. Extensions fall back to this site, so the trial keeps working.`;
+function TrialServedBy({ monitor, today }: { monitor?: TrialMonitor; today?: ExtTrialDay }) {
+    const via = today?.via ?? { cloudflare: 0, vercel: today?.requests ?? 0, fallbacks: 0, errors: 0, why: {} };
+    const state = monitor?.state ?? 'off';
+    const healthy = monitor?.health?.state === 'live';
+    const dot = state === 'off' ? 'bg-faint' : state === 'live' ? 'bg-ok' : healthy ? 'bg-warn' : 'bg-bad';
+    const head =
+        state === 'off'
+            ? 'Not switched on: every trial request is answered by this site (Vercel).'
+            : state === 'live'
+              ? 'Live on Cloudflare: healthy (it answers, reaches the storage and unlocks the keys), and extensions are sent there.'
+              : `Held back automatically: ${monitor?.why}. Extensions are sent to this site until it recovers, then back to Cloudflare by themselves.`;
+    const caught = Object.entries(via.why ?? {}).filter(([, count]) => count);
+    const uncaught = Math.max(0, via.fallbacks - via.errors);
+    const recent = monitor?.window;
     return (
         <div className="mt-2 grid gap-1 rounded-md border border-line px-3 py-2 text-[12.5px]">
-            <span className="flex items-center gap-2 text-fg">
-                <span aria-hidden className={`inline-block size-2.5 shrink-0 rounded-full ${dot}`} />
-                {text}
+            <span className="flex items-start gap-2 text-fg">
+                <span aria-hidden className={`mt-1 inline-block size-2.5 shrink-0 rounded-full ${dot}`} />
+                <span>
+                    {head}
+                    {monitor?.health ? (
+                        <span className="text-muted">
+                            {' '}
+                            · checked <Clock at={monitor.health.checkedAt} />
+                        </span>
+                    ) : null}
+                </span>
             </span>
             <span className="text-muted tabular-nums">
-                Today: {n(via.cloudflare)} answered on Cloudflare · {n(via.vercel)} on this site (Vercel), of them {n(via.fallbacks)} sent here because Cloudflare could not answer
-                {worker ? ` · checked ${new Date(worker.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+                Today: <span className="text-fg">{n(via.cloudflare)}</span> answered on Cloudflare · {n(via.vercel)} on this site (Vercel), of them{' '}
+                <span className={via.fallbacks ? 'text-warn' : 'text-fg'}>{n(via.fallbacks)}</span> because Cloudflare could not answer
+            </span>
+            {via.fallbacks || via.errors ? (
+                <span className="text-muted">
+                    Why: {caught.length ? caught.map(([kind, count]) => `${WORKER_WHY[kind] ?? kind} ${n(count)}`).join(' · ') : 'nothing the Worker caught itself'}
+                    {uncaught ? ` · ${n(uncaught)} stopped by Cloudflare before the Worker could say (its CPU or daily limit, or not reachable: Cloudflare, Workers, freeagentcoder-trial, Logs)` : ''}
+                </span>
+            ) : null}
+            {recent ? (
+                <span className="text-muted tabular-nums">
+                    Since <Clock at={recent.since} />: {n(recent.cloudflare)} on Cloudflare · {n(recent.vercel)} on this site · {n(recent.fallbacks)} fell back
+                    {monitor?.lastError ? (
+                        <>
+                            {' '}
+                            · last Worker error <Clock at={monitor.lastError.at} />, {WORKER_WHY[monitor.lastError.kind] ?? monitor.lastError.kind}
+                        </>
+                    ) : (
+                        ' · no Worker errors'
+                    )}
+                </span>
+            ) : null}
+            {monitor?.capAt ? (
+                <span className="text-muted">
+                    Daily cap last worked out at <Clock at={monitor.capAt} /> (every 10 minutes, by Cloudflare&rsquo;s timer)
+                </span>
+            ) : null}
+            <span className="text-[11px] text-faint">
+                Self-healing: a request Cloudflare cannot answer is answered here within seconds. If Cloudflare is unhealthy, or 10 or more and 1 in 4 of the last hour&rsquo;s requests fall back, extensions are told to use this site until it recovers (they check in once a day).
             </span>
         </div>
     );
