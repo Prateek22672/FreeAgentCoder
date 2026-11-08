@@ -5,6 +5,27 @@ import type { Workspace } from '../workspace/types';
 export class FileReadTracker implements FileTracker {
   private reads = new Map<string, number>();
   private moved = new Map<string, number>();
+  /** Files whose content is in the system prompt (a starter's files): always in view. */
+  private trusted = new Set<string>();
+
+  markTrusted(absPath: string): void {
+    this.trusted.add(absPath);
+  }
+
+  /**
+   * Forgets every file the model can no longer see: not read, edited or written in the messages still in context, and
+   * not in the system prompt. Folding earlier turns away kept their read marks, so the edit tool took edits written
+   * from memory of a file that was no longer in front of the model; 14 of them missed in four full-stack runs.
+   * Returns the files forgotten.
+   */
+  keepOnly(inView: ReadonlySet<string>): string[] {
+    const gone = [...this.reads.keys()].filter((p) => !inView.has(p) && !this.trusted.has(p));
+    for (const p of gone) {
+      this.reads.delete(p);
+      this.moved.delete(p);
+    }
+    return gone;
+  }
 
   markLinesFresh(absPath: string): void {
     this.moved.set(absPath, Infinity);
@@ -29,6 +50,7 @@ export class FileReadTracker implements FileTracker {
   clear(): void {
     this.reads.clear();
     this.moved.clear();
+    this.trusted.clear();
   }
 }
 
@@ -61,6 +83,11 @@ export class CheckpointStore implements Checkpointer {
   /** A file or folder a delete moved out of the way: undo calls `restore`, which puts it back as it was. */
   recordRemoval(absPath: string, restore: () => Promise<void>): void {
     this.keep(absPath, { restore });
+  }
+
+  before(absPath: string): string | null | undefined {
+    const was = this.current?.get(absPath);
+    return typeof was === 'object' && was !== null ? undefined : was;
   }
 
   private keep(absPath: string, before: Before): void {

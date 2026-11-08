@@ -33,6 +33,7 @@ export {
   KIT_STATIC,
   KIT_TSX,
   kitApi,
+  landingKind,
   LOOKS,
   lookFor,
   pickDirection,

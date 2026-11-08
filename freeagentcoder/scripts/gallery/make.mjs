@@ -100,34 +100,36 @@ const SCENES = {
   verified: {
     chip: 'Done means checked',
     title: 'Finished only<br>when it <em>works.</em>',
-    sub: 'It runs your tests and type checks, loads pages in a hidden browser, and signs in to your app as a test account before it says done.',
-    bullets: ['<b>Tests, builds and page checks</b> run automatically', '<b>Sign-in checked</b> the way a real user signs in', '<b>Undo any task</b> in one click'],
+    sub: 'It builds full-stack apps with sign-in and a database, starts them for real, checks every record over the API and uses each page in a browser before it says done.',
+    bullets: ['<b>A full-stack app in about 13 minutes</b> in our tests, on a third of a free day', '<b>Sign-in, records and pages</b> checked the way a person uses them', '<b>Undo any task</b> in one click'],
     panel: panelPage(SETTINGS(), [
       { type: 'state', running: false, hasWorkspace: true },
-      { type: 'turnStart', turnId: t, prompt: 'Build a notes app with sign-up and sign-in', tier: 'deep', tierReason: '', pinned: false, playbooks: ['Full-stack app'], ago: 552_000 },
+      { type: 'turnStart', turnId: t, prompt: 'Now add a monthly budget: I set a limit for the month, and the expenses page shows what is left.', tier: 'deep', tierReason: '', pinned: false, playbooks: ['Full-stack app'], ago: 365_000 },
       { type: 'toolStart', turnId: t, callId: 'c1', tool: 'check_page', label: 'Check http://localhost:5173/ in a browser' },
       { type: 'toolEnd', turnId: t, callId: 'c1', tool: 'check_page', label: 'Check http://localhost:5173/ in a browser', ok: true, denied: false, summary: 'no errors' },
       { type: 'notice', turnId: t, level: 'info', message: 'Email sign-in: verified. FreeAgentCoder signed up a test account and signed in through the app’s own form; the signed-in page loads with no errors.' },
-      { type: 'assistant', turnId: t, content: 'Done: a notes app with **sign-in**, private to each person.' },
+      { type: 'notice', turnId: t, level: 'info', message: 'Walked /expenses, /budgets in a browser as a person would: signed in, added a record through the form, changed it and saw it changed, with no errors.' },
+      { type: 'assistant', turnId: t, content: 'Done: a **monthly budget**, one for each month, and the expenses page shows what is left (500 set, 30 spent, **470 left**).' },
       { type: 'checks', turnId: t, playbooks: ['Full-stack app'], gates: [
         { label: 'Type check', command: 'npm run typecheck', required: true, status: 'passed' },
         { label: 'Production build', command: 'npm run build', required: true, status: 'passed' },
       ], security: [], release: [] },
-      { type: 'turnEnd', turnId: t, reason: 'completed', steps: 31, durationMs: 552_000, tokens: 412_000, canUndo: true, preview: { kind: 'url', target: 'http://localhost:5173/', auto: false }, files: [
-        { path: 'server/src/routes/notes.ts', created: true, added: 64, removed: 0, diffId: 'f1' },
-        { path: 'client/src/pages/Dashboard.tsx', created: false, added: 58, removed: 6, diffId: 'f3' },
-        { path: 'client/src/pages/NoteEditor.tsx', created: true, added: 71, removed: 0, diffId: 'f4' },
+      { type: 'turnEnd', turnId: t, reason: 'completed', steps: 15, durationMs: 365_000, tokens: 312_000, canUndo: true, preview: { kind: 'url', target: 'http://localhost:5173/', auto: false }, files: [
+        { path: 'server/src/models/budget.ts', created: true, added: 24, removed: 0, diffId: 'f1' },
+        { path: 'server/src/routes/budgets.ts', created: true, added: 61, removed: 0, diffId: 'f2' },
+        { path: 'client/src/pages/Budgets.tsx', created: true, added: 118, removed: 0, diffId: 'f3' },
+        { path: 'client/src/pages/Expenses.tsx', created: false, added: 34, removed: 3, diffId: 'f4' },
       ] },
     ]),
   },
   running: {
     chip: 'Always in sight',
     title: 'See what’s running.<br><em>Stop it</em> in one click.',
-    sub: 'Every dev server on your computer, with its address and project. Open it, stop it, or just ask “what’s running?”',
-    bullets: ['<b>One port per app</b>: the old server is stopped first', '<b>Open or Stop</b>, no terminal needed', '<b>“What’s running?”</b> answered with 0 tokens'],
+    sub: 'Every dev server on your computer, with its address and project. Open it, copy its address, stop it, or just ask “any ports open?”',
+    bullets: ['<b>Open, copy or Stop</b>, no terminal needed', '<b>Stopped by mistake?</b> One click starts it again', '<b>“Any ports open?”</b> answered at once, with no AI tokens'],
     panel: panelPage(
       SETTINGS({ welcome: { heading: 'Suggested for notes-app', project: { name: 'notes-app', branch: 'main', tech: ['React', 'Vite', 'Node', 'Prisma'] }, items: [
-        { id: 'run', label: 'Run notes-app locally', prompt: 'Run the website locally', icon: 'bolt', note: 'Fyx, 0 tokens', why: '' },
+        { id: 'run', label: 'Run notes-app locally', prompt: 'Run the website locally', icon: 'bolt', note: 'Instant · no AI tokens', why: '' },
         { id: 'test', label: 'Test my project and explain any failures', action: 'test', icon: 'shield', why: '' },
         { id: 'fix', label: 'Find and fix bugs in the current code', prompt: 'x', icon: 'spark', why: '' },
       ] } }),
@@ -178,8 +180,8 @@ const SCENES = {
   learns: {
     chip: 'Gets better with every task',
     title: 'Correct it once.<br>It <em>remembers.</em>',
-    sub: 'Your corrections become short lessons, and simple chores move to Fyx, which runs them with no AI model at all.',
-    bullets: ['<b>Lessons you can see</b> and forget with one click', '<b>Fyx</b> runs git, zip and dev-server chores for free', '<b>Week-by-week</b> proof that tasks go better'],
+    sub: 'Your corrections become short lessons, simple chores run instantly with no AI model at all, and the home screen follows what you do most.',
+    bullets: ['<b>Lessons you can see</b> and forget with one click', '<b>Instant chores</b>: git, zip and dev servers with no AI tokens', '<b>Week-by-week</b> proof that tasks go better'],
     capture: '5-learns.png',
   },
   'get-started': {

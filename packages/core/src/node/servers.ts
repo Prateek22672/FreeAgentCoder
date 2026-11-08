@@ -1,5 +1,6 @@
 import { execFile, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
@@ -174,18 +175,100 @@ function output(file: string, args: string[], timeout: number): Promise<string> 
   });
 }
 
-/** The listening TCP ports in the range dev servers use (1024 to 49151), with their processes, one entry per port. */
-export async function listeners(): Promise<Listener[]> {
+/** Ports dev tools use: tried directly when the system lists no listening socket. */
+export const DEV_PORTS = [3000, 3001, 3002, 3003, 4000, 4001, 4173, 4200, 4321, 5000, 5001, 5173, 5174, 5175, 5500, 6006, 8000, 8001, 8080, 8081, 8787, 8888, 9000];
+
+const addressPort = (address: string | undefined) => Number(/:(\d+)$/.exec(address ?? '')?.[1]);
+
+/**
+ * The listening lines of `netstat -ano` in the dev range, port to process, and whether it showed any listener with
+ * its process at all (on a usual Windows, svchost on 135 and others always are).
+ */
+export function netstatListening(out: string): { found: Map<number, number>; shown: boolean } {
+  const found = new Map<number, number>();
+  let shown = false;
+  for (const line of out.split(/\r?\n/)) {
+    const cols = line.trim().split(/\s+/);
+    if (cols[0] !== 'TCP' || cols[3] !== 'LISTENING') continue;
+    const port = addressPort(cols[1]);
+    const pid = Number(cols[4]);
+    if (pid > 4) shown = true;
+    if (port >= 1024 && port < 49_152 && pid > 4 && !found.has(port)) found.set(port, pid);
+  }
+  return { found, shown };
+}
+
+/** For each connection we hold to a port, the process at its other end: the one listening on that port. */
+export function ownersFromConnections(out: string, held: { port: number; localPort: number }[]): Map<number, number> {
+  const owners = new Map<number, number>();
+  for (const line of out.split(/\r?\n/)) {
+    const cols = line.trim().split(/\s+/);
+    // Any state that still names its process: a server may already be closing a connection that sent nothing.
+    if (cols[0] !== 'TCP' || cols[3] === 'LISTENING' || !(Number(cols[4]) > 4)) continue;
+    const ours = held.find((h) => addressPort(cols[1]) === h.port && addressPort(cols[2]) === h.localPort);
+    if (ours && !owners.has(ours.port)) owners.set(ours.port, Number(cols[4]));
+  }
+  return owners;
+}
+
+/** A connection to this port on this computer, or undefined when nothing answers within 1.5 seconds. */
+function connectTo(port: number): Promise<{ port: number; socket: Socket } | undefined> {
+  return new Promise((resolve) => {
+    const socket = connect({ port, host: 'localhost', autoSelectFamily: true, timeout: 1500 });
+    let settled = false;
+    const settle = (value: { port: number; socket: Socket } | undefined) => {
+      if (!settled) {
+        settled = true;
+        resolve(value);
+      }
+    };
+    // Kept for the socket's life: a reset after it connected must never be an unhandled error in the extension host.
+    socket.on('error', () => {
+      socket.destroy();
+      settle(undefined);
+    });
+    socket.once('timeout', () => {
+      socket.destroy();
+      settle(undefined);
+    });
+    socket.once('connect', () => {
+      socket.setTimeout(0);
+      settle({ port, socket });
+    });
+  });
+}
+
+/**
+ * The processes holding these ports, found by connecting: a Windows 11 preview build (26300) shows netstat,
+ * Get-NetTCPConnection and .NET almost no listening socket, not even one the asking process opened itself, so the
+ * running-servers list stayed empty while an app ran. It still shows connections with their process: each port that
+ * answers is held open while netstat runs once more, and the other end of the connection is the server.
+ */
+async function ownersByConnecting(ports: number[]): Promise<Map<number, number>> {
+  const held = (await Promise.all(ports.map(connectTo))).filter((h): h is { port: number; socket: Socket } => !!h);
+  if (!held.length) return new Map();
+  try {
+    const out = await output('netstat', ['-ano'], 4000);
+    return ownersFromConnections(out, held.flatMap(({ port, socket }) => (socket.localPort ? [{ port, localPort: socket.localPort }] : [])));
+  } finally {
+    for (const { socket } of held) socket.destroy();
+  }
+}
+
+/**
+ * The listening TCP ports in the range dev servers use (1024 to 49151), with their processes, one entry per port.
+ * `alsoTry`: ports worth connecting to when the system lists no listener (the ones FreeAgentCoder started servers on).
+ */
+export async function listeners(alsoTry: number[] = []): Promise<Listener[]> {
   const found = new Map<number, number>();
   try {
     if (process.platform === 'win32') {
-      const out = await output('netstat', ['-ano'], 4000);
-      for (const line of out.split(/\r?\n/)) {
-        const cols = line.trim().split(/\s+/);
-        const port = Number(/:(\d+)$/.exec(cols[1] ?? '')?.[1]);
-        const pid = Number(cols[4]);
-        if (cols[0] === 'TCP' && cols[3] === 'LISTENING' && port >= 1024 && port < 49_152 && pid > 4 && !found.has(port)) found.set(port, pid);
-      }
+      const listed = netstatListening(await output('netstat', ['-ano'], 4000));
+      for (const [port, pid] of listed.found) found.set(port, pid);
+      // Always, not only when nothing is listed: on that build a listener now and then is shown, and the rest are not.
+      // Where netstat lists them all, the unlisted dev ports are closed and refuse at once (about 80 ms for all).
+      const tryPorts = [...new Set([...DEV_PORTS, ...alsoTry])].filter((port) => port >= 1024 && port < 49_152 && !found.has(port));
+      for (const [port, pid] of await ownersByConnecting(tryPorts)) found.set(port, pid);
       // One look-up for the processes not seen before: their command lines barely change.
       const unknown = [...new Set(found.values())].filter((pid) => !commands.has(pid));
       if (unknown.length) {
@@ -217,11 +300,21 @@ export async function listeners(): Promise<Listener[]> {
   return [...found].map(([port, pid]) => ({ port, pid, ...commands.get(pid) }));
 }
 
-/** The dev servers listening on this computer, by port. */
-export async function devServers(): Promise<Listener[]> {
-  return (await listeners())
+/** The dev servers listening on this computer, by port. `alsoTry`: see listeners. */
+export async function devServers(alsoTry: number[] = []): Promise<Listener[]> {
+  return (await listeners(alsoTry))
     .filter((l) => DEV_PROGRAM.test(l.program ?? ''))
     .sort((a, b) => a.port - b.port);
+}
+
+/** Who holds a port: the system's listener list, else the other end of a connection to it (see ownersByConnecting). */
+export async function portOwner(port: number): Promise<{ pid: number; command?: string } | undefined> {
+  const listed = portHolder(port);
+  if (listed || process.platform !== 'win32') return listed;
+  const pid = (await ownersByConnecting([port])).get(port);
+  if (!pid) return undefined;
+  const command = (await output('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], 4000)).trim();
+  return { pid, command: command || undefined };
 }
 
 /** What listens on a port: its process id and, when the system says, its command line. Best effort, a few seconds at most. */

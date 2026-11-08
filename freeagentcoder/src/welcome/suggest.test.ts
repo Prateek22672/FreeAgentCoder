@@ -23,7 +23,7 @@ describe('the welcome screen', () => {
     it('gives a project what fits it: run it, check it, fix it, its own stack’s next step', () => {
         const items = welcomeSuggestions({ project: SITE, habits: [], now: NOW, fyx: true, canTest: true, workspace: '/w/new2' });
         expect(ids(items)).toEqual(['run', 'test', 'fix', 'explain', 'design', 'api-tests']);
-        expect(items[0]).toMatchObject({ label: 'Run new2 locally', note: 'Fyx, 0 tokens' });
+        expect(items[0]).toMatchObject({ label: 'Run new2 locally', note: 'Instant · no AI tokens' });
         expect(welcomeHeading(SITE, [], '/w/new2')).toBe('Suggested for new2');
         // No dev script, no Fyx, no checks: none of those.
         expect(ids(welcomeSuggestions({ project: { ...SITE, scripts: [] }, habits: [], now: NOW, fyx: false, canTest: false }))).not.toEqual(expect.arrayContaining(['run', 'test']));
@@ -50,7 +50,16 @@ describe('the welcome screen', () => {
         expect(ids(items)).toContain('zip');
         expect(ids(items).indexOf('design')).toBeLessThan(ids(items).indexOf('explain') === -1 ? 99 : ids(items).indexOf('explain'));
         expect(items.find((s) => s.id.startsWith('again-'))).toMatchObject({ label: 'Make the dashboard cards prettier', prompt: 'make the dashboard cards prettier', note: 'you ask this often' });
-        expect(welcomeHeading(SITE, habits, '/w/new2')).toBe('For new2, the way you work');
+        expect(welcomeHeading(SITE, habits, '/w/new2')).toBe('Suggested for new2');
+    });
+
+    it('never offers a frequent request that only makes sense inside its chat ("Open it")', () => {
+        const habits = ['open it', 'run it again', 'fix that', 'please check this'].flatMap((p) => [1, 2, 3].map((i) => habit('chore', p, i)));
+        const offered = welcomeSuggestions({ project: SITE, habits, now: NOW, fyx: true, canTest: true, workspace: '/w/new2' }).filter((s) => s.id.startsWith('again-'));
+        expect(offered).toEqual([]);
+        // A concrete one is still offered.
+        const concrete = [1, 2, 3].map((i) => habit('chore', 'open the app in the browser', i));
+        expect(welcomeSuggestions({ project: SITE, habits: concrete, now: NOW, fyx: true, canTest: true, workspace: '/w/new2' }).some((s) => s.id.startsWith('again-'))).toBe(true);
     });
 
     it('leads an empty folder with the kind of thing the person builds', () => {

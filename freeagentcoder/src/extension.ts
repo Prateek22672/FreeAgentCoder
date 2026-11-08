@@ -32,6 +32,7 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.commands.registerCommand('freeagentcoder.showUsage', () => view.show({ type: 'showSettings', section: 'usage' })),
         vscode.commands.registerCommand('freeagentcoder.plans', () => view.show({ type: 'showSettings', section: 'plans' })),
         vscode.commands.registerCommand('freeagentcoder.stop', () => controller.handle({ type: 'stop' })),
+        vscode.commands.registerCommand('freeagentcoder.restoreCheckpoint', () => controller.restoreCheckpoint()),
         vscode.commands.registerCommand('freeagentcoder.telemetry', () => controller.chooseTelemetry()),
         vscode.commands.registerCommand('freeagentcoder.crocs', () => controller.showCrocs()),
         vscode.commands.registerCommand('freeagentcoder.runLabTask', () => controller.runLabTask()),
@@ -80,7 +81,8 @@ export function activate(context: vscode.ExtensionContext): void {
     // Always on screen, bottom right, like the other agents: one click opens the chat wherever it was last.
     const status = vscode.window.createStatusBarItem('freeagentcoder.status', vscode.StatusBarAlignment.Right, 100);
     status.name = 'FreeAgentCoder';
-    status.text = '$(hubot) FreeAgentCoder';
+    // Our own mark (an icon font contributed in package.json), not the generic robot every other extension can use.
+    status.text = '$(freeagentcoder-logo) FreeAgentCoder';
     status.tooltip = 'Open the FreeAgentCoder chat';
     status.command = 'freeagentcoder.open';
     status.show();

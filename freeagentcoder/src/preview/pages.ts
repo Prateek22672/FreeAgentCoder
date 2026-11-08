@@ -188,11 +188,19 @@ export function checkPageTool(
     previews: PagePreviews,
     /** Says so when this exact check already ran with nothing done since, instead of loading it again. */
     repeated?: (key: string) => boolean,
+    /** Why no more scripts run in this task, when too many have failed. */
+    scriptsSpent?: () => string | undefined,
+    /**
+     * When a script for a running app throws: the scripts made for that app with its own labels (add_resource's), to
+     * run instead of another guess. A real run guessed four in a row (getByRole, /signin, the wrong "Notes") with
+     * the right one in hand.
+     */
+    madeScripts?: (script: string) => string | undefined,
 ): Tool<{ path?: string; url?: string; script?: string }> {
     return {
         name: 'check_page',
         description:
-            'Load a page in a real browser, at a desktop window and at a phone width: errors with file and line, files that failed to load, layout that is cut off or runs off the screen, a heading below the first screen, quality issues (title, description, alt text), visible text. Give path for a project HTML file, or url for a running app (its local dev-server address). Each check starts in a new browser, signed out. With script, use the app like a person and return what it shows: `page.fill(label, value)`, `page.click(text)`, `page.waitFor(text)`, `page.text()`. Run it before calling a web page or app done: once plain, and once with a script that does the main thing the app is for (sign in if needed, create the main item, see it listed).',
+            'Load a page in a real browser, at a desktop window and at a phone width: errors with file and line, files that failed to load, layout that is cut off or runs off the screen, a heading below the first screen, quality issues (title, description, alt text), visible text. Give path for a project HTML file, or url for a running app (its local dev-server address). Each check starts in a new browser, signed out. With script, use the app like a person and return what it shows: `page.fill(label, value)`, `page.click(text)`, `page.waitFor(text)`, `page.text()`. Run it before calling a web page or app done: once plain, and once with a script that does the main thing the app is for (sign in if needed, create the main item, see it listed). Pages add_resource made are walked by FreeAgentCoder itself when the task ends: script only the other screens.',
         parameters: {
             type: 'object',
             properties: {
@@ -216,12 +224,22 @@ export function checkPageTool(
             if (repeated?.(pageCheckKey(args))) {
                 return toolError(repeatedCheckNote(args.url ?? args.path ?? 'the page'));
             }
+            const spent = script ? scriptsSpent?.() : undefined;
+            if (spent) {
+                return toolError(spent);
+            }
             if (!args.path) {
                 const url = args.url?.trim() ?? '';
                 if (!isLocalAddress(url)) {
                     return toolError('Give path (a project HTML file) or url (a running app on this computer, such as http://localhost:5173/).');
                 }
-                return { run: async () => answer(url, await previews.checkUrl(url, ctx.signal, script), ctx.offered?.has('browser')) };
+                return {
+                    run: async () => {
+                        const report = await previews.checkUrl(url, ctx.signal, script);
+                        const made = script && report?.scriptError !== undefined ? madeScripts?.(script) : undefined;
+                        return answer(url, report, ctx.offered?.has('browser'), made);
+                    },
+                };
             }
             const file = workspace.resolve(args.path);
             const shown = workspace.relative(file);
@@ -293,7 +311,7 @@ function testAnswer(report: PressReport | undefined) {
     };
 }
 
-function answer(shown: string, report: PageReport | undefined, browserOffered = false) {
+function answer(shown: string, report: PageReport | undefined, browserOffered = false, madeScripts?: string) {
     if (!report) {
         return toolError(
             'No Chrome, Edge, Brave or Chromium browser was found on this computer, so the page cannot be loaded here. Re-read your code for mistakes instead, and say in your reply that it was not run in a browser.',
@@ -301,7 +319,7 @@ function answer(shown: string, report: PageReport | undefined, browserOffered = 
     }
     const blank = isBlank(report);
     return {
-        content: `${describeReport(shown, report)}${blank ? '\nThe page is blank: nothing was drawn.' : ''}${report.scriptError !== undefined && browserOffered ? '\nTo go through this one step at a time and see the page after each press, use browser instead of another script.' : ''}`,
+        content: `${describeReport(shown, report)}${blank ? '\nThe page is blank: nothing was drawn.' : ''}${madeScripts ? `\n${madeScripts}` : ''}${report.scriptError !== undefined && browserOffered && !madeScripts ? '\nTo go through this one step at a time and see the page after each press, use browser instead of another script.' : ''}`,
         isError: report.errors.length > 0 || blank || report.scriptError !== undefined,
         summary: report.errors.length
             ? `${report.errors.length} error${report.errors.length === 1 ? '' : 's'}`

@@ -39,7 +39,7 @@ export function validateArgs(schema: JsonSchema, input: Record<string, unknown>)
   for (const [key, raw] of Object.entries(args)) {
     const prop = props[key];
     if (!prop) continue; // unknown keys are ignored
-    const result = coerce(raw, prop, key);
+    const result = coerce(withoutCallMarkup(key, raw), prop, key);
     if (result.error) errors.push(result.error);
     else if (result.value !== undefined) value[key] = result.value;
   }
@@ -49,6 +49,16 @@ export function validateArgs(schema: JsonSchema, input: Record<string, unknown>)
     }
   }
   return { value, errors };
+}
+
+/**
+ * A model's own call markup left inside a value: read_file got '<parameter name="path">client/src/components/AuthProvider.tsx'
+ * in a real run and failed with "File not found". Only the tag naming this very key is taken off.
+ */
+export function withoutCallMarkup(key: string, raw: unknown): unknown {
+  if (typeof raw !== 'string' || !raw.includes('<parameter') || !/^\w+$/.test(key)) return raw;
+  const open = new RegExp(`^\\s*<parameter\\s+name=["']?${key}["']?\\s*>\\s*`);
+  return open.test(raw) ? raw.replace(open, '').replace(/\s*<\/parameter>\s*$/, '') : raw;
 }
 
 function types(schema: JsonSchema): string[] {
@@ -64,6 +74,12 @@ function coerce(raw: unknown, schema: JsonSchema, key: string): { value?: unknow
   if (allowed.length && !allowed.some((t) => matches(value, t))) {
     const converted = convert(value, allowed);
     if (converted === undefined) {
+      // Text where a list or an object belongs: say what is wrong with it, or the same text is sent again and again.
+      const structured = allowed.find((t) => t === 'array' || t === 'object');
+      if (structured && typeof raw === 'string' && /^\s*(?:```\w*\s*)?[[{]/.test(raw)) {
+        const why = parseLoose(raw).error ?? 'it is not the right kind of value';
+        return { error: `"${key}" should be ${structured === 'array' ? 'an array' : 'an object'} itself, not text; the text sent cannot be read as JSON: ${why}. Send ${key} as ${structured === 'array' ? 'an array' : 'an object'} (no quotes around it)` };
+      }
       return { error: `"${key}" should be ${allowed.join(' or ')}, got ${describe(raw)}` };
     }
     value = converted;
@@ -132,17 +148,74 @@ function convert(value: unknown, allowed: string[]): unknown {
       case 'array':
       case 'object':
         if (typeof value === 'string') {
-          try {
-            const parsed = JSON.parse(value) as unknown;
-            if (matches(parsed, type)) return parsed;
-          } catch {
-            // not JSON
-          }
+          const parsed = parseLoose(value).value;
+          if (matches(parsed, type)) return parsed;
         }
         break;
     }
   }
   return undefined;
+}
+
+/**
+ * JSON as models actually write it inside a string argument: trailing commas, 'single quotes', Python's True, False
+ * and None, raw line breaks inside strings, \' escapes, a ```json fence. A real deck's slides came as such a string
+ * eight times in a row; each was refused as "should be array" and the task spent 2M tokens trying to get round it.
+ */
+export function parseLoose(text: string): { value?: unknown; error?: string } {
+  const body = text.trim().replace(/^```(?:json|javascript|js|python)?\s*\n?/i, '').replace(/\n?```\s*$/, '');
+  try {
+    return { value: JSON.parse(body) };
+  } catch (first) {
+    let out = '';
+    let quote = '';
+    for (let i = 0; i < body.length; i++) {
+      const c = body[i]!;
+      if (quote) {
+        if (c === '\\') {
+          const next = body[i + 1] ?? '';
+          // \' is not a JSON escape; inside a "string" it is just the quote.
+          out += next === "'" ? "'" : c + next;
+          i++;
+        } else if (c === quote) {
+          out += '"';
+          quote = '';
+        } else if (c === '"') {
+          out += '\\"';
+        } else if (c === '\n') {
+          out += '\\n';
+        } else if (c === '\r') {
+          out += '\\r';
+        } else if (c === '\t') {
+          out += '\\t';
+        } else {
+          out += c;
+        }
+        continue;
+      }
+      if (c === '"' || c === "'") {
+        quote = c;
+        out += '"';
+      } else if (c === ',' && /^\s*[\]}]/.test(body.slice(i + 1))) {
+        // a trailing comma
+      } else if (/[A-Za-z]/.test(c) && !/[A-Za-z0-9_]/.test(body[i - 1] ?? '')) {
+        const word = /^[A-Za-z_]\w*/.exec(body.slice(i))![0];
+        out += word === 'True' ? 'true' : word === 'False' ? 'false' : word === 'None' ? 'null' : word;
+        i += word.length - 1;
+      } else {
+        out += c;
+      }
+    }
+    try {
+      return { value: JSON.parse(out) };
+    } catch {
+      const message = (first as Error).message;
+      const at = /position (\d+)/.exec(message);
+      const near = at ? ` near "${body.slice(Math.max(0, Number(at[1]) - 30), Number(at[1]) + 30).replace(/\s+/g, ' ')}"` : '';
+      const opened = (body.match(/[[{]/g) ?? []).length - (body.match(/[\]}]/g) ?? []).length;
+      return { error: opened > 0 ? `it is cut off before its end (${opened} bracket${opened === 1 ? '' : 's'} never closed)` : `${message}${near}` };
+    }
+  }
 }
 
 function describe(value: unknown): string {

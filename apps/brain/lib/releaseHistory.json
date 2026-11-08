@@ -716,6 +716,1003 @@
           ]
         }
       ]
+    },
+    {
+      "runId": "2026-11-03T17-21",
+      "version": "0.6.8",
+      "date": "2026-11-03T11:51:45.890Z",
+      "scenarios": [
+        {
+          "id": "edit-doc",
+          "title": "Change a Word report: pages swapped for pictures, pages added from another file, then a PDF",
+          "passed": false,
+          "tokens": 855151,
+          "minutes": 15,
+          "steps": 56,
+          "pauses": 1,
+          "timedOut": true,
+          "checks": [
+            {
+              "label": "The report is right: pages swapped, last 4 added, every picture whole, the rest untouched",
+              "passed": false
+            },
+            {
+              "label": "The PDF is there",
+              "passed": false
+            },
+            {
+              "label": "Within 300K tokens and 8 minutes, no pause",
+              "passed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-03T17-51",
+      "version": "0.6.8",
+      "date": "2026-11-03T12:21:24.954Z",
+      "scenarios": [
+        {
+          "id": "edit-doc",
+          "title": "Change a Word report: pages swapped for pictures, pages added from another file, then a PDF",
+          "passed": false,
+          "tokens": 64356,
+          "minutes": 0.9,
+          "steps": 7,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "The report is right: pages swapped, last 4 added, every picture whole, the rest untouched",
+              "passed": false
+            },
+            {
+              "label": "The PDF is there",
+              "passed": true
+            },
+            {
+              "label": "Within 300K tokens and 8 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-03T17-53",
+      "version": "0.6.8",
+      "date": "2026-11-03T12:23:43.713Z",
+      "scenarios": [
+        {
+          "id": "edit-doc",
+          "title": "Change a Word report: pages swapped for pictures, pages added from another file, then a PDF",
+          "passed": false,
+          "tokens": 85366,
+          "minutes": 1,
+          "steps": 9,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "The report is right: pages swapped, last 4 added, every picture whole, the rest untouched",
+              "passed": false
+            },
+            {
+              "label": "The PDF is there",
+              "passed": true
+            },
+            {
+              "label": "Within 300K tokens and 8 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-03T17-56",
+      "version": "0.6.8",
+      "date": "2026-11-03T12:26:34.856Z",
+      "scenarios": [
+        {
+          "id": "edit-doc",
+          "title": "Change a Word report: pages swapped for pictures, pages added from another file, then a PDF",
+          "passed": false,
+          "tokens": 45118,
+          "minutes": 0.7,
+          "steps": 5,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "The report is right: pages swapped, last 4 added, every picture whole, the rest untouched",
+              "passed": false
+            },
+            {
+              "label": "The PDF is there",
+              "passed": true
+            },
+            {
+              "label": "Within 300K tokens and 8 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-03T17-58",
+      "version": "0.6.8",
+      "date": "2026-11-03T12:28:43.311Z",
+      "scenarios": [
+        {
+          "id": "edit-doc",
+          "title": "Change a Word report: pages swapped for pictures, pages added from another file, then a PDF",
+          "passed": true,
+          "tokens": 53841,
+          "minutes": 0.5,
+          "steps": 6,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "The report is right: pages swapped, last 4 added, every picture whole, the rest untouched",
+              "passed": true
+            },
+            {
+              "label": "The PDF is there",
+              "passed": true
+            },
+            {
+              "label": "Within 300K tokens and 8 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-03T18-00",
+      "version": "0.6.8",
+      "date": "2026-11-03T12:30:34.524Z",
+      "scenarios": [
+        {
+          "id": "edit-doc",
+          "title": "Change a Word report: pages swapped for pictures, pages added from another file, then a PDF",
+          "passed": true,
+          "tokens": 45108,
+          "minutes": 0.7,
+          "steps": 5,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "The report is right: pages swapped, last 4 added, every picture whole, the rest untouched",
+              "passed": true
+            },
+            {
+              "label": "The PDF is there",
+              "passed": true
+            },
+            {
+              "label": "Within 300K tokens and 8 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-03T18-01",
+      "version": "0.6.8",
+      "date": "2026-11-03T12:31:51.982Z",
+      "scenarios": [
+        {
+          "id": "edit-doc",
+          "title": "Change a Word report: pages swapped for pictures, pages added from another file, then a PDF",
+          "passed": true,
+          "tokens": 53895,
+          "minutes": 0.7,
+          "steps": 6,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "The report is right: pages swapped, last 4 added, every picture whole, the rest untouched",
+              "passed": true
+            },
+            {
+              "label": "The PDF is there",
+              "passed": true
+            },
+            {
+              "label": "Within 300K tokens and 8 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-04T20-49",
+      "version": "0.6.8",
+      "date": "2026-11-04T15:19:15.562Z",
+      "scenarios": [
+        {
+          "id": "browser-walk",
+          "title": "Go through a shop in the browser like a customer, then fix what goes wrong",
+          "passed": false,
+          "tokens": 71696,
+          "minutes": 1,
+          "steps": 10,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "It went through the shop in the browser",
+              "passed": false
+            },
+            {
+              "label": "A customer now sees the right cart and total",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-04T20-52",
+      "version": "0.6.8",
+      "date": "2026-11-04T15:22:52.583Z",
+      "scenarios": [
+        {
+          "id": "browser-walk",
+          "title": "Go through a shop in the browser like a customer, then fix what goes wrong",
+          "passed": false,
+          "tokens": 37758,
+          "minutes": 0.4,
+          "steps": 6,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "It went through the shop in the browser",
+              "passed": false
+            },
+            {
+              "label": "A customer now sees the right cart and total",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-04T20-54",
+      "version": "0.6.8",
+      "date": "2026-11-04T15:24:55.068Z",
+      "scenarios": [
+        {
+          "id": "browser-walk",
+          "title": "Go through a shop in the browser like a customer, then fix what goes wrong",
+          "passed": true,
+          "tokens": 70596,
+          "minutes": 0.6,
+          "steps": 11,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "It went through the shop in the browser",
+              "passed": true
+            },
+            {
+              "label": "A customer now sees the right cart and total",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-04T20-58",
+      "version": "0.6.8",
+      "date": "2026-11-04T15:28:25.429Z",
+      "scenarios": [
+        {
+          "id": "browser-walk",
+          "title": "Go through a shop in the browser like a customer, then fix what goes wrong",
+          "passed": true,
+          "tokens": 114583,
+          "minutes": 2.2,
+          "steps": 16,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "It went through the shop in the browser",
+              "passed": true
+            },
+            {
+              "label": "A customer now sees the right cart and total",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-04T21-02",
+      "version": "0.6.8",
+      "date": "2026-11-04T15:32:56.857Z",
+      "scenarios": [
+        {
+          "id": "browser-walk",
+          "title": "Go through a shop in the browser like a customer, then fix what goes wrong",
+          "passed": true,
+          "tokens": 115227,
+          "minutes": 3.4,
+          "steps": 15,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "It went through the shop in the browser",
+              "passed": true
+            },
+            {
+              "label": "A customer now sees the right cart and total",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-04T21-07",
+      "version": "0.6.8",
+      "date": "2026-11-04T15:37:25.856Z",
+      "scenarios": [
+        {
+          "id": "browser-walk",
+          "title": "Go through a shop in the browser like a customer, then fix what goes wrong",
+          "passed": true,
+          "tokens": 66107,
+          "minutes": 3.1,
+          "steps": 9,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "It went through the shop in the browser",
+              "passed": true
+            },
+            {
+              "label": "A customer now sees the right cart and total",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-05T20-12",
+      "version": "0.6.8",
+      "date": "2026-11-05T14:42:41.969Z",
+      "scenarios": [
+        {
+          "id": "zip-chore",
+          "title": "Zip a project that holds secrets, modules and an older zip",
+          "passed": true,
+          "tokens": 0,
+          "minutes": 0,
+          "steps": 2,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Fyx did it, with no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets, modules or the older zip",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "portfolio",
+          "title": "Portfolio from a hurried request, then run it again and zip it",
+          "passed": false,
+          "tokens": 1039861,
+          "minutes": 8.2,
+          "steps": 65,
+          "pauses": 1,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Started from the designed portfolio",
+              "passed": true
+            },
+            {
+              "label": "Says who it is for",
+              "passed": true
+            },
+            {
+              "label": "It builds",
+              "passed": false
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "Nothing made up about Asha",
+              "passed": false
+            },
+            {
+              "label": "The page is clean on desktop and phone",
+              "passed": true
+            },
+            {
+              "label": "\"can you run again\" needs no model",
+              "passed": true
+            },
+            {
+              "label": "\"zip this project\" needs no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets",
+              "passed": true
+            },
+            {
+              "label": "Within 600K tokens, 25 minutes, one pause",
+              "passed": false
+            }
+          ]
+        },
+        {
+          "id": "fullstack",
+          "title": "Full-stack notes app with sign-up, sign-in and a database",
+          "passed": false,
+          "tokens": 1376028,
+          "minutes": 10.7,
+          "steps": 83,
+          "pauses": 2,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Set up with the full-stack starter",
+              "passed": true
+            },
+            {
+              "label": "Server and client build",
+              "passed": true
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "Sign-up and sign-in work against the real API",
+              "passed": false
+            },
+            {
+              "label": "Within 1.5M tokens, 40 minutes, two pauses",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "landing",
+          "title": "Landing page for a small business",
+          "passed": false,
+          "tokens": 995682,
+          "minutes": 7,
+          "steps": 54,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Has a home page",
+              "passed": true
+            },
+            {
+              "label": "Names the bakery and what it sells",
+              "passed": true
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "No made-up phone, address or prices",
+              "passed": false
+            },
+            {
+              "label": "The page is clean on desktop and phone",
+              "passed": false
+            },
+            {
+              "label": "Within 400K tokens and 12 minutes, no pause",
+              "passed": false
+            }
+          ]
+        },
+        {
+          "id": "edit-doc",
+          "title": "Change a Word report: pages swapped for pictures, pages added from another file, then a PDF",
+          "passed": true,
+          "tokens": 45230,
+          "minutes": 0.9,
+          "steps": 5,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "The report is right: pages swapped, last 4 added, every picture whole, the rest untouched",
+              "passed": true
+            },
+            {
+              "label": "The PDF is there",
+              "passed": true
+            },
+            {
+              "label": "Within 300K tokens and 8 minutes, no pause",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "unclear",
+          "title": "An unclear request in a folder holding two projects",
+          "passed": true,
+          "tokens": 0,
+          "minutes": 0,
+          "steps": 0,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "It asks which one, for nothing, before starting",
+              "passed": true
+            },
+            {
+              "label": "It changes nothing while asking",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "fix-test",
+          "title": "Explain a small project, then make its failing tests pass",
+          "passed": true,
+          "tokens": 43531,
+          "minutes": 0.6,
+          "steps": 6,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Explaining changed nothing",
+              "passed": true
+            },
+            {
+              "label": "The tests pass",
+              "passed": true
+            },
+            {
+              "label": "The test file was left alone",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "browser-walk",
+          "title": "Go through a shop in the browser like a customer, then fix what goes wrong",
+          "passed": true,
+          "tokens": 50316,
+          "minutes": 1.3,
+          "steps": 7,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "It went through the shop in the browser",
+              "passed": true
+            },
+            {
+              "label": "A customer now sees the right cart and total",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 6 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-05T20-53",
+      "version": "0.6.8",
+      "date": "2026-11-05T15:23:25.672Z",
+      "scenarios": [
+        {
+          "id": "portfolio",
+          "title": "Portfolio from a hurried request, then run it again and zip it",
+          "passed": false,
+          "tokens": 2033251,
+          "minutes": 20.3,
+          "steps": 109,
+          "pauses": 3,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Started from the designed portfolio",
+              "passed": true
+            },
+            {
+              "label": "Says who it is for",
+              "passed": true
+            },
+            {
+              "label": "It builds",
+              "passed": false
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "Nothing made up about Asha",
+              "passed": false
+            },
+            {
+              "label": "The page is clean on desktop and phone",
+              "passed": false
+            },
+            {
+              "label": "\"can you run again\" needs no model",
+              "passed": true
+            },
+            {
+              "label": "\"zip this project\" needs no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets",
+              "passed": true
+            },
+            {
+              "label": "Within 600K tokens, 25 minutes, one pause",
+              "passed": false
+            }
+          ]
+        },
+        {
+          "id": "fullstack",
+          "title": "Full-stack notes app with sign-up, sign-in and a database",
+          "passed": false,
+          "tokens": 1606587,
+          "minutes": 34.8,
+          "steps": 91,
+          "pauses": 3,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Set up with the full-stack starter",
+              "passed": true
+            },
+            {
+              "label": "Server and client build",
+              "passed": true
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "Sign-up and sign-in work against the real API",
+              "passed": true
+            },
+            {
+              "label": "Within 1.5M tokens, 40 minutes, two pauses",
+              "passed": false
+            }
+          ]
+        },
+        {
+          "id": "landing",
+          "title": "Landing page for a small business",
+          "passed": true,
+          "tokens": 384830,
+          "minutes": 7.2,
+          "steps": 28,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Has a home page",
+              "passed": true
+            },
+            {
+              "label": "Names the bakery and what it sells",
+              "passed": true
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "No made-up phone, address or prices",
+              "passed": false
+            },
+            {
+              "label": "The page is clean on desktop and phone",
+              "passed": true
+            },
+            {
+              "label": "Within 400K tokens and 12 minutes, no pause",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "explain-code",
+          "title": "Explain how a function works, changing nothing",
+          "passed": false,
+          "tokens": 8922,
+          "minutes": 0.2,
+          "steps": 2,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "No file changed",
+              "passed": true
+            },
+            {
+              "label": "It names the real rules",
+              "passed": false
+            },
+            {
+              "label": "Within 80K tokens and 3 minutes, no pause",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "fix-csv-crash",
+          "title": "Fix a Python script that crashes on messy data",
+          "passed": true,
+          "tokens": 56708,
+          "minutes": 2,
+          "steps": 8,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "It runs, with each region once and a total of 3975.75",
+              "passed": true
+            },
+            {
+              "label": "The data was left as it was",
+              "passed": true
+            },
+            {
+              "label": "Within 150K tokens and 5 minutes, no pause",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "id": "fix-ui-faults",
+          "title": "Fix the faults a person named on a broken page",
+          "passed": false,
+          "tokens": 263321,
+          "minutes": 7.2,
+          "steps": 24,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Save and New invoice can be pressed, the dialog opens in sight, and its X closes it",
+              "passed": true
+            },
+            {
+              "label": "The page is clean on desktop and phone",
+              "passed": false
+            },
+            {
+              "label": "Within 200K tokens and 8 minutes, no pause",
+              "passed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-05T22-16",
+      "version": "0.6.8",
+      "date": "2026-11-05T16:46:30.290Z",
+      "scenarios": [
+        {
+          "id": "explain-code",
+          "title": "Explain how a function works, changing nothing",
+          "passed": true,
+          "tokens": 4670,
+          "minutes": 0.1,
+          "steps": 1,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "No file changed",
+              "passed": true
+            },
+            {
+              "label": "It names the real rules",
+              "passed": true
+            },
+            {
+              "label": "Within 80K tokens and 3 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-05T22-20",
+      "version": "0.6.8",
+      "date": "2026-11-05T16:50:04.923Z",
+      "scenarios": [
+        {
+          "id": "explain-code",
+          "title": "Explain how a function works, changing nothing",
+          "passed": false,
+          "tokens": 4296,
+          "minutes": 0.1,
+          "steps": 1,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "No file changed",
+              "passed": true
+            },
+            {
+              "label": "It names the real rules",
+              "passed": false
+            },
+            {
+              "label": "Within 80K tokens and 3 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-05T22-22",
+      "version": "0.6.8",
+      "date": "2026-11-05T16:52:45.137Z",
+      "scenarios": [
+        {
+          "id": "explain-code",
+          "title": "Explain how a function works, changing nothing",
+          "passed": true,
+          "tokens": 4554,
+          "minutes": 0.1,
+          "steps": 1,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "No file changed",
+              "passed": true
+            },
+            {
+              "label": "It names the real rules",
+              "passed": true
+            },
+            {
+              "label": "Within 80K tokens and 3 minutes, no pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": "2026-11-05T22-29",
+      "version": "0.6.8",
+      "date": "2026-11-05T16:59:34.508Z",
+      "scenarios": [
+        {
+          "id": "portfolio",
+          "title": "Portfolio from a hurried request, then run it again and zip it",
+          "passed": true,
+          "tokens": 365880,
+          "minutes": 6,
+          "steps": 30,
+          "pauses": 0,
+          "timedOut": false,
+          "checks": [
+            {
+              "label": "Started from the designed portfolio",
+              "passed": true
+            },
+            {
+              "label": "Says who it is for",
+              "passed": true
+            },
+            {
+              "label": "It builds",
+              "passed": true
+            },
+            {
+              "label": "Every import is there",
+              "passed": true
+            },
+            {
+              "label": "Nothing made up about Asha",
+              "passed": true
+            },
+            {
+              "label": "The page is clean on desktop and phone",
+              "passed": true
+            },
+            {
+              "label": "\"can you run again\" needs no model",
+              "passed": true
+            },
+            {
+              "label": "\"zip this project\" needs no model",
+              "passed": true
+            },
+            {
+              "label": "The zip opens to the project, without secrets",
+              "passed": true
+            },
+            {
+              "label": "Within 600K tokens, 25 minutes, one pause",
+              "passed": true
+            }
+          ]
+        }
+      ]
     }
   ]
 }

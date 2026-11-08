@@ -1474,7 +1474,7 @@ export class SettingsPanel {
                 button('Export this chat', 'secondary small', () => send({ type: 'exportChat' }), 'download'),
                 h('span', { class: 'muted small', text: 'Saves all of it as a file in your project, so it goes along when you zip it.' }),
             ),
-            switchRow('Save chat history', on, "Chats are kept only on this computer, in VS Code's storage for this extension. Nothing is uploaded.", (value) =>
+            switchRow('Save chat history', on, 'Your chat history is saved only on this computer, in VS Code. When the agent works, your prompts and the code it reads still go to the AI provider in use. Turning this off keeps the chats already saved until you delete them.', (value) =>
                 send({ type: 'setHistoryMode', mode: value ? 'on' : 'off' }),
             ),
         ];

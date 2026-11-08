@@ -1,5 +1,7 @@
 import { promises as fs } from 'node:fs';
-import { documentCheckTool, type VisualReview } from '../attachments/docCheck';
+import { documentCheckTool, pageTexts, type VisualReview } from '../attachments/docCheck';
+import { checkApi, checkApiTool } from './apiContract';
+import { PLAN_FILE } from './planMode';
 import { makeDeckTool } from '../attachments/deck';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -19,7 +21,7 @@ import {
     type SearchHit,
     type Todo,
 } from '@agentic/core';
-import { createLocalAgent, loadConfig, webFetchTool, type AgenticConfig, type LocalAgent } from '@agentic/core/node';
+import { createLocalAgent, loadConfig, madeScriptIn, ShadowCheckpoints, webFetchTool, webSearchTool, type AgenticConfig, type Checkpoint, type LocalAgent } from '@agentic/core/node';
 import { compactNumber, errorMessage } from '../shared/format';
 import type { ApprovalView, AttachmentView, ChangedFile, PermissionMode, PreviewView, Tier, ToolDisplayView, ToWebview, TurnEndReason } from '../shared/protocol';
 import type { DiffDocuments } from './diffDocuments';
@@ -50,6 +52,13 @@ type ToolEndEvent = Extract<AgentEvent, { type: 'tool_end' }>;
 type RawDisplay = NonNullable<ToolEndEvent['result']['display']>;
 
 const MAX_STEPS = 150;
+/**
+ * Browser scripts that may fail in one task before no more run. A real task wrote eleven by guess after its checks had
+ * passed, each failing on a label it imagined, then went looking for a database that was never there, and ran out.
+ */
+const MAX_FAILED_SCRIPTS = 4;
+const SCRIPTS_SPENT =
+    'Not run: four browser scripts have failed in this task, and scripts written by guess cost the most and prove the least. Prove the logic over the API instead (check_api, and diagnose, which starts the server and signs a test user up), use the exact check_page script add_resource gave for its pages, or check_page without a script to see the page load. If it all works, finish, and say which screens were not walked in a browser.';
 const DIFF_LINES = 400;
 const OUTPUT_CHARS = 8_000;
 const RESUME_PROMPT = 'Continue the task from where you stopped. (The editor resumed it automatically after a temporary problem reaching the AI providers.)';
@@ -100,6 +109,8 @@ export interface TurnPlan {
     focusAfterReads?: number;
     /** The user asked for something to be built, changed, fixed or run (not explained or answered): finishing with nothing done is refused. */
     expectsWork?: boolean;
+    /** Plan mode: it reads and writes the plan to .freeagentcoder/plan.md, and changes nothing else. */
+    planOnly?: boolean;
     /** The user asked for sign-in details: the ones given are tried in the app's own form before they are handed over. */
     verifyLogin?: boolean;
     /** Small talk or a general question: this system prompt and only the last few exchanges. */
@@ -141,6 +152,13 @@ interface ActiveTurn {
     apiRaised?: boolean;
     /** The user asked for a script or for Python itself, so writing one is what they want. */
     askedForScript: boolean;
+    /** Plan mode: writes go to the plan file only. */
+    planOnly?: boolean;
+    /** Sent back because the file the user asked for (a PDF, a deck) was never made: at most twice. */
+    deliverableRaised?: number;
+    /** Pages fetched in this task, and the last thing searched for (what a page is read for when the model does not say). */
+    fetches?: number;
+    lastSearch?: string;
     /** Ask for a rating at the end. */
     rate?: boolean;
     startedAt: number;
@@ -163,6 +181,10 @@ interface ActiveTurn {
     pageCheckClean?: boolean;
     /** Each page check the agent made (page and script), at the `seq` it ran at and whether it came back clean. */
     pageChecks: Map<string, { seq: number; ok: boolean; times: number }>;
+    /** Browser scripts that failed in this task: guessed ones cost the most and prove the least. */
+    failedScripts?: number;
+    /** Whether a failed guessed script was shown the ones add_resource made (once a task). */
+    madeScriptsShown?: boolean;
     /** Content that does not fit has been sent back once already. */
     layoutRaised?: boolean;
     /** `lastEditSeq` as it was when everything was last pressed, so the same files are not pressed twice. */
@@ -177,6 +199,8 @@ interface ActiveTurn {
     factsRaised?: boolean;
     /** The app was used signed in, as a person would, once this task. */
     signInChecked?: boolean;
+    /** A walk of a page add_resource made failed and was sent back (once a task). */
+    walksRaised?: boolean;
     /** Imports of missing files have been sent back once already. */
     importsRaised?: boolean;
     /** Open the running app's preview when the task ends. */
@@ -224,6 +248,8 @@ function evidenceGates(evidence: RunEvidence | undefined): GateResult[] {
 }
 
 export interface SessionOptions {
+    /** Record the whole project when each task starts and ends, restorable (off unless the host turns it on). */
+    checkpoints?: boolean;
     router: ModelRouter;
     diffs: DiffDocuments;
     post(message: ToWebview): void;
@@ -259,7 +285,11 @@ export class AgentSession implements vscode.Disposable {
     /** Normalised errors seen in the current task, for fleet learning: signature → tool and how often. */
     private errorsThisTurn = new Map<string, { tool: string; count: number }>();
     private local?: LocalAgent;
+    /** The id of the task that ran last. */
+    private endedTurnId?: string;
     private localRoot?: string;
+    /** Snapshots of the whole project at the start and end of each task, restorable (see ShadowCheckpoints). */
+    private shadow?: ShadowCheckpoints;
     private creating?: Promise<LocalAgent>;
     private abort?: AbortController;
     private turn?: ActiveTurn;
@@ -271,6 +301,11 @@ export class AgentSession implements vscode.Disposable {
     private undoableTurn?: string;
     /** What the user said in the earlier turns of this chat (see userWords). */
     private chatWords: string[] = [];
+    /**
+     * The check_page scripts add_resource made in this chat, one a page: a later task in the same chat (adding a budget
+     * to the expenses app) guessed three scripts with the expenses page's own one made a task earlier.
+     */
+    private chatScripts: { url: string; script: string }[] = [];
     lastTier?: Tier;
     /** Carried into follow-ups like "continue", so the same checks still apply. */
     lastPlaybooks: Playbook[] = [];
@@ -284,6 +319,11 @@ export class AgentSession implements vscode.Disposable {
 
     get turnId(): string | undefined {
         return this.turn?.id;
+    }
+
+    /** The newest task's id, running or ended: buttons offered after it (plan mode's "Build this") go under it. */
+    get lastTurnId(): string | undefined {
+        return this.turn?.id ?? this.endedTurnId;
     }
 
     /** Whether the running task carries on by itself, giving routine approvals without asking. */
@@ -389,6 +429,16 @@ export class AgentSession implements vscode.Disposable {
         return [...this.errorsThisTurn].map(([signature, e]) => ({ signature, tool: e.tool, count: e.count, repeats: Math.max(0, e.count - 1) }));
     }
 
+    /** A note for the running task, read at its next step without stopping it; false when no task is running. */
+    steer(text: string): boolean {
+        return !!this.turn && !this.turn.stopRequested && !!this.local?.agent.steer(text);
+    }
+
+    /** Notes the task ended before reading, for the next message. */
+    unreadNotes(): string[] {
+        return this.local?.agent.unreadSteering() ?? [];
+    }
+
     stop(): void {
         if (!this.turn) {
             return;
@@ -418,6 +468,7 @@ export class AgentSession implements vscode.Disposable {
         this.pendingRestore = undefined;
         this.undoableTurn = undefined;
         this.chatWords = [];
+        this.chatScripts = [];
         this.lastTier = undefined;
         this.lastPlaybooks = [];
         this.lastRelease = false;
@@ -461,9 +512,12 @@ export class AgentSession implements vscode.Disposable {
     }
 
     private async execute(cwd: string, prompt: string, plan: TurnPlan): Promise<void> {
+        const turnId = `turn-${Date.now().toString(36)}-${++this.turnCount}`;
+        this.endedTurnId = turnId;
         const turn: ActiveTurn = {
-            id: `turn-${Date.now().toString(36)}-${++this.turnCount}`,
+            id: turnId,
             askedForScript: /\b(?:python|script|\.py\b|python-pptx|code\s+(?:to|that)\s+(?:makes?|generates?|builds?))\b/i.test(prompt),
+            planOnly: plan.planOnly,
             said: prompt,
             openPreview: plan.openPreview,
             startedAt: Date.now(),
@@ -653,6 +707,51 @@ export class AgentSession implements vscode.Disposable {
         let reason: TurnEndReason = 'error';
         let steps = 0;
         let error: string | undefined;
+        // The project before the task touches it, and after: any of these can be restored, whatever changed it.
+        // The request's own first line: `said` also carries the text of attached files.
+        const task = (this.turn?.said ?? input).split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 90);
+        await this.shadow?.snapshot(`Before: ${task}`).catch(() => undefined);
+        try {
+            return await this.runAgentSteps(agent, input, turnId, images, turnOptions, reason, steps, error);
+        } finally {
+            void this.shadow?.snapshot(`After: ${task}`).catch(() => undefined);
+        }
+    }
+
+    /** The project's checkpoints, newest first (empty when checkpoints cannot work here). */
+    async checkpoints(): Promise<Checkpoint[]> {
+        return (await this.shadow?.list().catch(() => [])) ?? [];
+    }
+
+    /** Puts the whole project back as it was at a checkpoint; the present is recorded first, so it can be undone. */
+    async restoreCheckpoint(sha: string, label: string): Promise<{ ok: boolean; message: string }> {
+        const local = this.local;
+        if (this.running || !local || !this.shadow) {
+            return { ok: false, message: this.running ? 'Wait for the task to finish, or stop it, then restore.' : 'There are no checkpoints for this project yet.' };
+        }
+        const result = await this.shadow.restore(sha, label);
+        if (!result.restored) {
+            return { ok: false, message: 'The checkpoint could not be restored. Nothing was changed.' };
+        }
+        local.agent.messages.push({
+            role: 'user',
+            synthetic: true,
+            content: `[The user restored the whole project to the checkpoint "${label}". Files may differ from what you saw earlier; read them again before editing.]`,
+        });
+        const removed = result.removed.length ? ` ${result.removed.length} file${result.removed.length === 1 ? '' : 's'} added since were removed.` : '';
+        return { ok: true, message: `Restored to "${label}".${removed} The state before the restore is kept as a checkpoint, so this can be undone.` };
+    }
+
+    private async runAgentSteps(
+        agent: LocalAgent['agent'],
+        input: string,
+        turnId: string,
+        images: ImagePart[] | undefined,
+        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; strong?: boolean; system?: string; history?: number; timeCheckAt?: number; focusAfterReads?: number },
+        reason: TurnEndReason,
+        steps: number,
+        error: string | undefined,
+    ): Promise<{ reason: TurnEndReason; steps: number; error?: string }> {
         for await (const event of agent.run(input, { signal: this.abort?.signal, images, ...turnOptions })) {
             if (event.type === 'done') {
                 reason = event.reason;
@@ -1097,6 +1196,15 @@ export class AgentSession implements vscode.Disposable {
             const key = pageCheckKey(event.call.args as { path?: string; url?: string; script?: string });
             const seen = turn.pageChecks.get(key);
             turn.pageChecks.set(key, { seq: turn.seq, ok, times: seen?.seq === turn.seq ? seen.times + 1 : 1 });
+            if (!ok && (event.call.args as { script?: string }).script?.trim()) {
+                turn.failedScripts = (turn.failedScripts ?? 0) + 1;
+            }
+        }
+        if (ok && event.call.name === 'add_resource' && turn) {
+            const made = madeScriptIn(event.result.content ?? '');
+            if (made) {
+                this.chatScripts = [...this.chatScripts.filter((m) => m.url !== made.url), made];
+            }
         }
         if (ok && event.call.name === 'edit_document' && turn) {
             // A file changed by page: work done, though no file tool wrote it.
@@ -1105,6 +1213,24 @@ export class AgentSession implements vscode.Disposable {
         if (ok && event.call.name === 'create_project' && turn) {
             // The project was made and its build passed: that is work done, like a command that ran.
             turn.runs.push({ command: 'create_project', exitCode: 0, background: false, seq: ++turn.seq });
+        }
+        if (event.call.name === 'check_api' && turn) {
+            // The API used as the app uses it: evidence that sign-in and each resource really work, or that they do not.
+            turn.runs.push({ command: 'check_api', exitCode: ok && !/ failed$/.test(event.result.summary ?? '') ? 0 : 1, background: false, seq: ++turn.seq });
+        }
+        if (event.call.name === 'diagnose' && turn) {
+            // diagnose ran the type check and the build itself: they count as run, passed only when it found nothing.
+            const passed = /No problems: every check passed/.test(event.result.content);
+            if (/: type check\b/.test(event.result.content)) {
+                turn.runs.push({ command: 'npx tsc --noEmit', exitCode: passed ? 0 : 1, background: false, seq: ++turn.seq });
+            }
+            if (/: build\b/.test(event.result.content)) {
+                turn.runs.push({ command: 'npm run build', exitCode: passed ? 0 : 1, background: false, seq: ++turn.seq });
+            }
+            if (/^DIAGNOSE [^\n]*: start\b/.test(event.result.content)) {
+                // It started the server and used it: the evidence the full-stack "server starts" gate asks for.
+                turn.runs.push({ command: 'diagnose: server start', exitCode: passed ? 0 : 1, background: false, seq: ++turn.seq });
+            }
         }
         if (ok && event.call.name === 'make_deck' && turn) {
             // A deck built from its outline is the build: it counts like running a build script.
@@ -1210,6 +1336,19 @@ export class AgentSession implements vscode.Disposable {
                     'Nothing has been done yet: no file was written and no command ran in this task. The user asked you to do it, not to be told how. Start now with the tools (run_command to create or install, write_file for each file) and keep going until it is built and checked. Do not write the plan again and do not ask the user to do any step.',
                 notice: 'Nothing was built yet, so FreeAgentCoder sent the task back to do the work.',
             };
+        }
+        // Asked for a PDF, a deck, a Word file or a workbook: the script that makes it, or a description of it, is not the answer.
+        if (turn.playbooks.some((p) => p.id === 'documents') && !turn.askedForScript && (turn.deliverableRaised ?? 0) < 2 && this.localRoot) {
+            const missing = await missingDeliverables(this.localRoot, wantedFiles(turn.said), turn.startedAt).catch(() => []);
+            if (missing.length) {
+                turn.deliverableRaised = (turn.deliverableRaised ?? 0) + 1;
+                const names = missing.map((w) => w.name).join(' and ');
+                const endings = [...new Set(missing.flatMap((w) => w.endings))].join(' or ');
+                return {
+                    feedback: `Not done yet: the user asked for ${names}, and no ${endings} file was made in this task. A script, a draft or a description is not what they asked for. Make the file itself now (make_deck for a presentation, which also writes its PDF; otherwise run the build script so it writes the file into the project folder), check it, then finish by saying where it is.`,
+                    notice: `${names.charAt(0).toUpperCase()}${names.slice(1)} was asked for and not made yet, so FreeAgentCoder sent the task back to make it.`,
+                };
+            }
         }
         // Sign-in details are tried in the app's own form before they are handed over.
         if (turn.verifyLogin && (turn.loginTries ?? 0) < 2 && this.local) {
@@ -1405,7 +1544,7 @@ export class AgentSession implements vscode.Disposable {
                 level: 'info',
                 message: `Email sign-in: verified. FreeAgentCoder signed up a test account (${account.email}) and signed in through the app's own form; the signed-in page loads with no errors.${googleLine}`,
             });
-            return undefined;
+            return this.walkMadePages(turn, address, account);
         }
         return {
             feedback: [
@@ -1416,6 +1555,48 @@ export class AgentSession implements vscode.Disposable {
             ].join('\n'),
             notice: `Signed in as a test account and found a problem: ${problem.slice(0, 160)}. Still working on it.`,
         };
+    }
+
+    /**
+     * The pages add_resource made, walked as a person uses them (signed in, a record added, changed and seen changed)
+     * at no token cost, as the test account so the demo account's records stay as they were. A model ignored the walk
+     * it was handed and spent 17 steps reading files to write its own; now no model writes one for these pages.
+     */
+    private async walkMadePages(turn: ActiveTurn, address: string, account: Account): Promise<Verdict | undefined> {
+        if (turn.walksRaised || !this.chatScripts.length) {
+            return undefined;
+        }
+        const origin = new URL(address).origin;
+        const walked: string[] = [];
+        for (const made of this.chatScripts) {
+            const page = new URL(made.url).pathname;
+            const script = made.script.replace("'demo@example.com'", JSON.stringify(account.email)).replace("'Demo-pass-123'", JSON.stringify(account.password));
+            const report = await this.options.previews.checkUrl(origin + page, this.abort?.signal, script).catch(() => undefined);
+            if (!report) {
+                return undefined;
+            }
+            const problem = report.scriptError ?? report.errors[0];
+            if (problem !== undefined) {
+                turn.walksRaised = true;
+                return {
+                    feedback: [
+                        `Not done yet: FreeAgentCoder walked ${page} in a browser as a person would (signed in as ${account.email}, added a record through the form, changed it) and it failed: ${problem}.`,
+                        'Find the cause in that page or its route (read them first), fix it, then walk it yourself the same way: check_page with this url and this script, and finish when it reports no errors.',
+                        `url: ${origin + page}`,
+                        `script: ${script}`,
+                    ].join('\n'),
+                    notice: `Walked ${page} in a browser and it failed: ${String(problem).slice(0, 160)}. Still working on it.`,
+                };
+            }
+            walked.push(page);
+        }
+        this.options.post({
+            type: 'notice',
+            turnId: turn.id,
+            level: 'info',
+            message: `Walked ${walked.join(', ')} in a browser as a person would: signed in, added a record through the form, changed it and saw it changed, with no errors.`,
+        });
+        return undefined;
     }
 
     /**
@@ -1483,6 +1664,9 @@ export class AgentSession implements vscode.Disposable {
      */
     private guardWrite(abs: string, content: string): string | undefined {
         const turn = this.turn;
+        if (turn?.planOnly && path.resolve(abs).toLowerCase() !== path.resolve(this.localRoot ?? '', PLAN_FILE).toLowerCase()) {
+            return `Not written: this is plan mode, which changes nothing in the project. Write the plan to ${PLAN_FILE} only; the building comes after the person says "Build this".`;
+        }
         if (!turn || turn.askedForScript || !turn.playbooks.some((p) => p.id === 'documents')) {
             return undefined;
         }
@@ -1555,6 +1739,20 @@ export class AgentSession implements vscode.Disposable {
         return !!turn && !!seen && seen.seq === turn.seq && (seen.ok || seen.times >= 3);
     }
 
+    /** Once in a task, after a guessed script throws: the scripts add_resource made, to run as they are. */
+    private madeScripts(script: string): string | undefined {
+        const turn = this.turn;
+        const made = this.chatScripts;
+        if (!turn || turn.madeScriptsShown || !made.length || made.some((m) => m.script === script.trim())) {
+            return undefined;
+        }
+        turn.madeScriptsShown = true;
+        return [
+            `add_resource made ${made.length === 1 ? 'a script' : 'scripts'} for this app with its pages' own labels and buttons. Run ${made.length === 1 ? 'it' : 'them'} as written instead of another guess:`,
+            ...made.map((m) => `check_page with url ${m.url} and script: ${m.script}`),
+        ].join('\n');
+    }
+
     private readonly approve = (request: ApprovalRequest): Promise<ApprovalDecision> => {
         const turnId = this.turn?.id;
         if (!turnId) {
@@ -1622,8 +1820,15 @@ export class AgentSession implements vscode.Disposable {
                     return [editorInstructions({ python: /\bPython\b|Jupyter/.test(snapshot) }), snapshot].filter(Boolean).join('\n\n');
                 })(),
                 maxSteps: MAX_STEPS,
+                // diagnose starts the server and uses its API as the app does: sign up, read each list, sign out.
+                apiContract: (base, lists, signal) => checkApi(base, [], signal, Date.now(), lists),
                 extraTools: [
-                    checkPageTool(this.options.previews, (key) => this.repeatedCheck(key)),
+                    checkPageTool(
+                        this.options.previews,
+                        (key) => this.repeatedCheck(key),
+                        () => ((this.turn?.failedScripts ?? 0) >= MAX_FAILED_SCRIPTS ? SCRIPTS_SPENT : undefined),
+                        (script) => this.madeScripts(script),
+                    ),
                     testAppTool(this.options.previews, (progress, watching) => {
                         if (this.turn) {
                             this.postTest(this.turn.id, progress, watching);
@@ -1631,9 +1836,31 @@ export class AgentSession implements vscode.Disposable {
                     }),
                     browserTool(this.browser, () => this.options.browserVisible?.() ?? true, this.options.previews, () => this.filesEdited),
                     getProblemsTool(),
+                    checkApiTool,
                     documentCheckTool(this.options.reviewDocument, () => !!this.turn?.playbooks.some((p) => p.id === DOCUMENT_EDIT_ID)),
                     editDocumentTool,
-                    webFetchTool(readInBrowser),
+                    // A PDF on the web (an official rate table, a report) is read like a page.
+                    webFetchTool(readInBrowser, async (bytes) => (await pageTexts(bytes)).map((text, i) => `[page ${i + 1}] ${text}`).join('\n'), {
+                        // A documents task reads pages for figures: the passages about what it searched for, and eight pages at most.
+                        focus: () => (this.turn?.playbooks.some((p) => p.id === 'documents') ? this.turn.lastSearch : undefined),
+                        stop: () => {
+                            const turn = this.turn;
+                            if (!turn || !turn.playbooks.some((p) => p.id === 'documents')) {
+                                return undefined;
+                            }
+                            turn.fetches = (turn.fetches ?? 0) + 1;
+                            return turn.fetches > 8 ? 'Not fetched: eight pages are already read in this task, which is enough. Work out the figures with what you have, and list anything uncertain as an assumption with its range.' : undefined;
+                        },
+                    }),
+                    {
+                        ...webSearchTool,
+                        prepare: async (args, ctx) => {
+                            if (this.turn) {
+                                this.turn.lastSearch = args.query;
+                            }
+                            return webSearchTool.prepare(args, ctx);
+                        },
+                    },
                     makeDeckTool(this.options.reviewDocument),
                     ...(this.options.mcp ? [mcpTool(this.options.mcp)] : []),
                     skillTool(() => this.options.skills?.() ?? []),
@@ -1643,6 +1870,7 @@ export class AgentSession implements vscode.Disposable {
             });
             this.local = local;
             this.localRoot = cwd;
+            this.shadow = this.options.checkpoints ? new ShadowCheckpoints(cwd) : undefined;
             return local;
         })().finally(() => {
             this.creating = undefined;
@@ -1659,6 +1887,49 @@ export class AgentSession implements vscode.Disposable {
 /** Which page to show first: a new index.html nearest the top of the project. */
 function rank(file: string, created: boolean): number {
     return (created ? 0 : 100) + (/(^|\/)index\.html?$/i.test(file) ? 0 : 10) + file.split('/').length;
+}
+
+/** A kind of file a documents request asks for, and the endings that deliver it: a deck is delivered by its .pptx or its PDF copy. */
+export interface WantedFile {
+    name: string;
+    endings: string[];
+}
+
+/** What a documents request asks to be handed: "need pdf" a PDF, "a presentation" a deck, "in Excel" a workbook. */
+export function wantedFiles(request: string): WantedFile[] {
+    const wanted: WantedFile[] = [];
+    if (/\bpdf\b/i.test(request)) {wanted.push({ name: 'a PDF', endings: ['.pdf'] });}
+    if (/\b(?:pptx?|power\s*point|slides?|slide\s*deck|deck|presentation)\b/i.test(request)) {wanted.push({ name: 'a presentation', endings: ['.pptx', '.pdf'] });}
+    if (/\b(?:docx|word\s+(?:doc|document|file))\b/i.test(request)) {wanted.push({ name: 'a Word document', endings: ['.docx'] });}
+    if (/\b(?:xlsx|excel|spreadsheets?|workbooks?)\b/i.test(request)) {wanted.push({ name: 'an Excel workbook', endings: ['.xlsx'] });}
+    return wanted;
+}
+
+/**
+ * The asked-for files not made since `since`: none of their endings written in the project (FreeAgentCoder's own
+ * folder, dependencies and git left out). A task that ended on its build script, or on a description of the PDF,
+ * handed the person a .py file instead of what they asked for.
+ */
+export async function missingDeliverables(root: string, wanted: WantedFile[], since: number): Promise<WantedFile[]> {
+    if (!wanted.length) {
+        return [];
+    }
+    const made = new Set<string>();
+    const walk = async (dir: string, depth: number): Promise<void> => {
+        for (const entry of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                if (depth < 4 && !['node_modules', '.git', '.freeagentcoder', '.venv', 'venv', '__pycache__'].includes(entry.name)) {await walk(full, depth + 1);}
+                continue;
+            }
+            const ending = path.extname(entry.name).toLowerCase();
+            if (made.has(ending) || !wanted.some((w) => w.endings.includes(ending))) {continue;}
+            const stat = await fs.stat(full).catch(() => undefined);
+            if (stat && stat.mtimeMs >= since - 2_000) {made.add(ending);}
+        }
+    };
+    await walk(root, 0);
+    return wanted.filter((w) => !w.endings.some((ending) => made.has(ending)));
 }
 
 /** A task that should build, change or run something, not explain or answer: the controller decides from the kind of request. */

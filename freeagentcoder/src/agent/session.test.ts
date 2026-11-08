@@ -1,4 +1,4 @@
-import { unlinkSync } from 'node:fs';
+import { existsSync, unlinkSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -40,6 +40,7 @@ function start(
         onPost?: (message: ToWebview, session: AgentSession) => void;
         playbooks?: TurnPlan['playbooks'];
         expectsWork?: boolean;
+        planOnly?: boolean;
     } = {},
 ) {
     const posted: ToWebview[] = [];
@@ -72,6 +73,7 @@ function start(
         lessons: 0,
         onItsOwn: options.onItsOwn,
         expectsWork: options.expectsWork,
+        planOnly: options.planOnly,
     };
     const notices = () => posted.filter((m): m is Extract<ToWebview, { type: 'notice' }> => m.type === 'notice').map((m) => m.message);
     const end = () => posted.find((m): m is Extract<ToWebview, { type: 'turnEnd' }> => m.type === 'turnEnd');
@@ -324,4 +326,47 @@ describe('a task through the session', async () => {
         expect(task.notices().some((n) => n.startsWith('Paused after '))).toBe(true);
         expect(task.provider.remaining).toBe(1);
     });
+});
+
+describe('a note sent while it works', () => {
+    it('reaches the running task at its next step, and nothing is left over', async () => {
+        let session: AgentSession | undefined;
+        const listing = call('list_dir', {});
+        const task = start(
+            [
+                (req) => {
+                    expect(session!.steer('Make the board 8 by 8, not 10 by 10')).toBe(true);
+                    return listing(req);
+                },
+                say('Here is the plan for an 8 by 8 board.'),
+            ],
+            { request: 'what would a snake and ladder game need?', playbooks: [] },
+        );
+        session = task.session;
+        await task.run();
+        expect(task.provider.requests[1]!.messages.at(-1)).toMatchObject({ role: 'user', content: expect.stringContaining('- Make the board 8 by 8, not 10 by 10') });
+        expect(task.notices().some((n) => /Your note reached the agent/.test(n))).toBe(true);
+        expect(session.unreadNotes()).toEqual([]);
+        // With no task running, a note is refused: the extension sends it as the next message instead.
+        expect(session.steer('anything')).toBe(false);
+    }, 120_000);
+});
+
+describe('plan mode', () => {
+    it('writes the plan and nothing else', async () => {
+        const task = start(
+            [
+                call('write_file', { path: 'habits/index.html', content: '<!doctype html><title>Habits</title>' }),
+                call('write_file', { path: '.freeagentcoder/plan.md', content: '# Habit tracker\n\n1. What it does: track daily habits.\n' }),
+                say('The plan is in .freeagentcoder/plan.md.'),
+            ],
+            { request: 'a habit tracker with streaks', playbooks: [], planOnly: true },
+        );
+        await task.run();
+        const refused = task.provider.requests[1]!.messages.at(-1)!.content;
+        expect(refused).toMatch(/^Not written: this is plan mode, which changes nothing in the project\. Write the plan to \.freeagentcoder\/plan\.md only/);
+        expect(existsSync(path.join(root, 'habits', 'index.html'))).toBe(false);
+        expect(await readFile(path.join(root, '.freeagentcoder', 'plan.md'), 'utf8')).toContain('# Habit tracker');
+        expect(task.session.lastTurnId).toBe(task.end()!.turnId);
+    }, 120_000);
 });

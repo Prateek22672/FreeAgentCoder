@@ -103,7 +103,7 @@ const SETTINGS = {
     heading: 'For pricing-site, the way you work',
     project: { name: 'pricing-site', branch: 'main', tech: ['React', 'Vite', 'TypeScript'] },
     items: [
-      { id: 'run', label: 'Run pricing-site locally', prompt: 'Run the website locally', icon: 'bolt', note: 'Fyx, 0 tokens', why: '' },
+      { id: 'run', label: 'Run pricing-site locally', prompt: 'Run the website locally', icon: 'bolt', note: 'Instant · no AI tokens', why: '' },
       { id: 'test', label: 'Test my project and explain any failures', action: 'test', icon: 'shield', why: '' },
       { id: 'fix', label: 'Find and fix bugs in the current code', prompt: 'x', icon: 'spark', why: '' },
     ],

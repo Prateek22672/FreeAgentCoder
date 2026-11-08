@@ -173,6 +173,8 @@ export interface SettingsView {
     model: string;
     /** Fyx, the built-in chore engine, is on. */
     fyx: boolean;
+    /** The "Coming soon" note about Fyx on the home screen: its first five days, where Fyx will run, until dismissed. */
+    fyxTeaser?: boolean;
     providers: ProviderView[];
     keys: KeyView[];
     usage: UsageView;
@@ -552,11 +554,14 @@ export type ToWebview =
     | { type: 'history'; mode: HistoryMode; chats: ChatSummary[]; currentId: string }
     | { type: 'historyConsent' }
     /** The welcome card: share what the agent learns, or close it. */
-    | { type: 'welcome'; update: boolean; version: string; sharing: LearningView['sharing']; bonus: { offered: number; claimed: boolean; left: number } }
+    /** news: after an update, the release's headline then a few points; empty on a fresh install. */
+    | { type: 'welcome'; update: boolean; version: string; news: string[]; sharing: LearningView['sharing']; bonus: { offered: number; claimed: boolean; left: number } }
     | { type: 'bonus'; ok: boolean; tokens: number; reason?: string }
     | { type: 'bonusOffer'; tokens: number }
     | { type: 'crocs' }
     | { type: 'servers'; servers: ServerView[] }
+    /** The messages waiting for the running task to finish. */
+    | { type: 'queue'; items: string[] }
     | { type: 'mcp'; loading: boolean; servers: McpServerView[]; catalog: McpCatalogView[] }
     /** How a connect from the panel went, said beside the server. */
     | { type: 'mcpResult'; id: string; ok: boolean; message: string }
@@ -582,6 +587,11 @@ export type FromWebview =
     | { type: 'findFiles'; id: number; query: string }
     | { type: 'testProject' }
     | { type: 'stop' }
+    /** A message typed while a task runs: kept, and sent when the task finishes. */
+    | { type: 'queue'; text: string }
+    | { type: 'unqueue'; index: number }
+    /** A queued message sent into the running task now, as a note it reads at its next step. */
+    | { type: 'steer'; index: number }
     | { type: 'continue' }
     | { type: 'exportChat' }
     | { type: 'newChat' }
@@ -628,6 +638,10 @@ export type FromWebview =
     | { type: 'deleteLesson'; id: string }
     | { type: 'forgetShortcut'; prompt: string }
     | { type: 'welcomeChoice'; share: boolean }
+    | { type: 'openChangelog' }
+    | { type: 'dismissFyxTeaser' }
+    /** The teaser was shown on a visit to the home screen: today is noted, so it goes after five days. */
+    | { type: 'fyxTeaserShown' }
     | { type: 'claimBonus' }
     | { type: 'setSharing'; on: boolean }
     | { type: 'showShared' }

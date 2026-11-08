@@ -44,7 +44,7 @@ export interface WelcomeSuggestion {
     action?: 'test' | 'openChat';
     chatId?: string;
     icon: 'spark' | 'bolt' | 'shield' | 'history';
-    /** A short tag beside it: "Fyx, 0 tokens", "designed start". */
+    /** A short tag beside it: "Instant · no AI tokens", "designed start". */
     note?: string;
     /** Why it is offered, as its tooltip. */
     why: string;
@@ -173,8 +173,8 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
                 label: `Run ${project.name} locally`,
                 prompt: 'Run the website locally',
                 icon: 'bolt',
-                note: 'Fyx, 0 tokens',
-                why: 'Fyx starts the dev server on your machine with no AI model, on the same port each time.',
+                note: 'Instant · no AI tokens',
+                why: 'Starts the dev server on your computer straight away, with no AI model, on the same port each time.',
             });
         }
         if (input.canTest) {
@@ -213,7 +213,7 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
             label: 'Zip this project',
             prompt: 'Zip this project',
             icon: 'bolt',
-            note: 'Fyx, 0 tokens',
+            note: 'Instant · no AI tokens',
             why: 'An archive that opens to the project folder, without node_modules, .env secrets or older zips.',
         });
         if (project.git) {
@@ -226,7 +226,8 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
     const asked = new Map<string, { prompt: string; n: number }>();
     for (const habit of habits.filter((h) => now - h.at < 30 * DAY && h.outcome === 'completed' && h.prompt.length <= 60)) {
         const key = normal(habit.prompt);
-        if (key.split(' ').length < 2 || /^continue\b/.test(key)) {continue;}
+        // "open it", "run it again", "fix that": clear in the chat they were typed in, meaningless as a suggestion.
+        if (key.split(' ').length < 2 || /^continue\b/.test(key) || VAGUE.test(key)) {continue;}
         asked.set(key, { prompt: asked.get(key)?.prompt ?? habit.prompt.trim(), n: (asked.get(key)?.n ?? 0) + 1 });
     }
     for (const [key, { prompt, n }] of asked) {
@@ -242,10 +243,14 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
         .map(({ score: _score, ...suggestion }) => suggestion);
 }
 
+/** A request whose object is only "it" or "that": it needs the chat it was typed in to mean anything. */
+const VAGUE = /^(?:please\s+)?(?:\w+\s+){1,2}(?:it|this|that|them|these|those)(?:\s+(?:again|now|please|up|out|here|for\s+me))*$/;
+
 /** The heading over the suggestions. */
 export function welcomeHeading(project: ProjectFacts | undefined, habits: Habit[], workspace?: string): string {
     if (!project || project.empty) {
         return habits.length ? 'Start something new' : 'What would you like to make?';
     }
-    return habits.some((h) => h.workspace === workspace) ? `For ${project.name}, the way you work` : `Suggested for ${project.name}`;
+    // "For fullstack-extend, the way you work" read oddly; the order already follows how this person works.
+    return `Suggested for ${project.name}`;
 }

@@ -12,6 +12,8 @@ import type { Tier } from '../shared/protocol';
  * server in the background had no way to stop it, and killed every Node.js program on the computer instead.
  */
 export const QUICK_TOOLS = ['read_file', 'edit_file', 'write_file', 'list_dir', 'glob', 'grep', 'search_code', 'run_command', 'process'];
+/** A question about this computer: it looks (commands and files) and changes nothing; no edits, no process control. */
+export const MACHINE_TOOLS = ['run_command', 'read_file', 'list_dir'];
 /** Understanding a project: it reads, searches and checks docs; it changes nothing. */
 export const READ_TOOLS = ['read_file', 'list_dir', 'glob', 'grep', 'search_code', 'library_docs'];
 /** A new project has nothing to search or diagnose yet. */
@@ -29,6 +31,8 @@ export const ALL_TOOLS = [
     'search_code',
     'run_command',
     'process',
+    'diagnose',
+    'check_api',
     'fetch_url',
     'library_docs',
     'inspect_environment',
@@ -45,6 +49,31 @@ const DOCUMENT_TOOLS = ['find_image', 'make_deck', 'check_document'];
  * Python check, mkdir, docs lookups and hand-written scripts besides it.
  */
 export const DECK_TOOLS = ['read_file', 'list_dir', 'glob', 'todo_write', 'find_image', 'make_deck'];
+/**
+ * A deck that answers a question with numbers (a house or a fund, returns, tax, costs): it looks up the real rates
+ * and figures, works every number out in a script, then builds. Without these an analysis deck guessed a 6.5%
+ * registration rate (Andhra Pradesh charges 7.5%) and a "₹27-35 L" gap it never computed.
+ */
+export const ANALYSIS_DECK_TOOLS = ['read_file', 'write_file', 'list_dir', 'glob', 'todo_write', 'inspect_environment', 'run_command', 'web_search', 'fetch_url', 'make_deck'];
+/** Searching the web goes with research: a report or analysis with figures to check. */
+const RESEARCH_TOOLS = ['web_search'];
+
+/**
+ * A question answered with numbers: money, returns, tax, costs, a comparison of options, data. Such a document is
+ * researched and computed before it is laid out.
+ */
+const ANALYSIS =
+    /\b(?:vs\.?|versus|compar(?:e|ed|ing|ison)|returns?|invest(?:ing|ment|ments)?|mutual funds?|sips?|stocks?|shares|bonds?|fixed deposits?|fds?|loans?|emis?|mortgage|interest|tax(?:es|ed)?|gst|stamp duty|registration charges|rent(?:al)?|cagr|roi|break[ -]?even|profit|revenue|margins?|budget|costs?|prices?|salary|pension|inflation|forecast|market size|statistics|survey|data ?set|analy[sz](?:e|is|ing))\b|[₹$€£]\s?\d|\b\d+(?:\.\d+)?\s?(?:%|percent|lakhs?|crores?|cr|million|billion)\b/i;
+
+/** A request for a presentation and no other kind of document (a report or spreadsheet needs a build script). A PDF copy of the deck is still just a deck. */
+export function onlyADeck(text: string): boolean {
+    return /\b(?:pptx?|power\s*point|presentation|slides?|slide\s*deck|deck)\b/i.test(text) && !/\b(?:docx|word\s+(?:doc|document|file)|report|spreadsheet|xlsx|excel|script|python)\b/i.test(text);
+}
+
+/** Whether a document request is an analysis: at least two signs of figures to find and work out. */
+export function wantsAnalysis(text: string): boolean {
+    return (text.match(new RegExp(ANALYSIS.source, 'gi')) ?? []).length >= 2;
+}
 
 /** The person said to use a browser, or to do something on a page that only a browser can do. Reading a page takes fetch_url. */
 const DRIVES_A_BROWSER =
@@ -65,6 +94,8 @@ export interface TaskShape {
     tier: Tier;
     /** A question about the world, not about this project: answered from knowledge, in one step. */
     general?: boolean;
+    /** A question about this computer (ports, what runs, what is installed): looked up, nothing changed. */
+    machine?: boolean;
     explain?: boolean;
     /** Making something new rather than changing what is there. */
     newBuild?: boolean;
@@ -73,6 +104,8 @@ export interface TaskShape {
     documents?: boolean;
     /** Making a presentation and nothing else. */
     deck?: boolean;
+    /** A document that answers a question with numbers: research, a model in code, then the build. */
+    analysis?: boolean;
     /** Changing a document that is there: commands and the check, and nothing that makes a new one. */
     editing?: boolean;
     /** Making something people look at: a site, an app screen. */
@@ -85,6 +118,8 @@ export interface TaskShape {
      * before the task can end, by the session itself.
      */
     drives?: boolean;
+    /** A full-stack app (client, server, database): each kind of record comes from add_resource's tested templates. */
+    fullstack?: boolean;
 }
 
 /** The tool names for a task; undefined means all of them. */
@@ -95,6 +130,9 @@ export function toolsFor(task: TaskShape): string[] | undefined {
     if (task.general) {
         return [];
     }
+    if (task.machine) {
+        return MACHINE_TOOLS;
+    }
     const browser = task.browser || task.drives ? ['browser'] : [];
     if (task.explain) {
         return [...READ_TOOLS, ...browser];
@@ -103,12 +141,13 @@ export function toolsFor(task: TaskShape): string[] | undefined {
         return [...ALL_TOOLS, 'check_document', 'edit_document'];
     }
     if (task.deck) {
-        return DECK_TOOLS;
+        return task.analysis ? ANALYSIS_DECK_TOOLS : DECK_TOOLS;
     }
-    const extra = task.documents ? DOCUMENT_TOOLS : task.visual ? VISUAL_TOOLS : [];
+    const extra = task.documents ? [...DOCUMENT_TOOLS, ...(task.analysis ? RESEARCH_TOOLS : [])] : task.visual ? VISUAL_TOOLS : [];
     if (task.tier === 'fast') {
         return [...QUICK_TOOLS, ...extra, ...browser];
     }
     const tools = task.newBuild ? [...ALL_TOOLS.filter((t) => !NOT_FOR_NEW.has(t)), ...NEW_BUILD_TOOLS] : ALL_TOOLS;
-    return [...(task.drives ? tools.filter((t) => t !== 'check_page') : tools), ...extra, ...browser];
+    const app = task.fullstack ? ['add_resource'] : [];
+    return [...(task.drives ? tools.filter((t) => t !== 'check_page') : tools), ...app, ...extra, ...browser];
 }

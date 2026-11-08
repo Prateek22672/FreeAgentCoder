@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('vscode', () => ({}));
-import { availableCard, installedCard, installKind, isNewer, rateCard } from './updates';
+import { availableCard, installedCard, installKind, isNewer, rateCard, welcomeNews } from './updates';
 
 describe('installKind', () => {
     it('is new on the first install and on a reinstall of the same version', () => {
@@ -74,8 +74,26 @@ describe('the rating card', () => {
 });
 
 describe('what is new in 0.6.8', () => {
-    it('leads with asking first, then what it fixes', () => {
-        expect(installedCard({ version: '0.6.8', at: 1_000 }, '0.6.8', undefined, 2_000)?.text).toMatch(/^It asks first when a request is unclear/);
+    it('leads with one headline, then a short list the card shows under it', () => {
+        const lines = installedCard({ version: '0.6.8', at: 1_000 }, '0.6.8', undefined, 2_000)!.text.split('\n');
+        expect(lines[0]).toMatch(/^Our biggest upgrade yet\. A full-stack app with sign-in and a database/);
+        expect(lines.length).toBeLessThanOrEqual(8);
+        expect(lines.at(-1)).toBe('Your keys, chats and settings are kept.');
+        // Short enough to read in a side bar at a glance.
+        for (const line of lines) {
+            expect(line.length, line).toBeLessThanOrEqual(200);
+        }
+    });
+});
+
+describe('the welcome popup after an update', () => {
+    it('shows the same news as the card: its headline, then three points at most, without the line about keys', () => {
+        const news = welcomeNews('0.6.8');
+        expect(news[0]).toMatch(/^Our biggest upgrade yet\./);
+        expect(news.length).toBe(4);
+        expect(news).not.toContain('Your keys, chats and settings are kept.');
+        expect(welcomeNews('0.6.7')).toEqual([expect.stringMatching(/^A bigger free trial/)]);
+        expect(welcomeNews('9.9.9')).toEqual([]);
     });
 });
 

@@ -14,6 +14,7 @@ import { SCENARIOS, type Scenario } from './scenarios';
  *
  *   npm run release-check                        build, then run every scenario
  *   npm run release-check -- --only landing      one scenario (comma-separate more)
+ *   npm run release-check -- --pool              on the shared free-trial pool only, not this computer's own keys
  *   node dist/release-check.js --vsix freeagentcoder-0.6.5.vsix   the packaged extension
  *   node dist/release-check.js --installed       the extension installed in VS Code
  *   node dist/release-check.js --schedule 02:30  every night at 02:30 (Windows)
@@ -37,6 +38,8 @@ interface Options {
     runs: string;
     baseline?: string;
     keep: boolean;
+    /** Only the shared free-trial pool: the person's own keys stay out of the measurement. */
+    pool: boolean;
 }
 
 function parse(argv: string[]): Options & { schedule?: string; unschedule: boolean } {
@@ -55,6 +58,7 @@ function parse(argv: string[]): Options & { schedule?: string; unschedule: boole
         runs: value('--runs') ?? runs,
         baseline: value('--baseline'),
         keep: argv.includes('--keep'),
+        pool: argv.includes('--pool'),
         schedule: value('--schedule'),
         unschedule: argv.includes('--unschedule'),
     };
@@ -155,7 +159,7 @@ async function runScenario(options: Options, runId: string, scenario: Scenario, 
     }
     const resultFile = path.join(reports, runId, `${scenario.id}.result.json`);
     await fs.mkdir(path.dirname(resultFile), { recursive: true });
-    await writeJob({ runId, scenario: scenario.id, title: scenario.title, folder, prompts: scenario.prompts, continues: scenario.continues, minutes: scenario.minutes, resultFile });
+    await writeJob({ runId, scenario: scenario.id, title: scenario.title, folder, prompts: scenario.prompts, continues: scenario.continues, minutes: scenario.minutes, resultFile, ...(options.pool ? { keys: 'pool' as const } : {}) });
     console.log(`\n▶ ${scenario.title}\n  ${folder}`);
     const extension = options.installed ? undefined : await prepareHost(options, path.join(options.out, 'hosts', runId), scenario.id);
     // A window takes its job within seconds of opening. One once closed before it did, so a second window is opened.

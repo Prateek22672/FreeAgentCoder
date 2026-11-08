@@ -201,3 +201,36 @@ describe('the time check', () => {
     expect(agent.messages.some((m) => m.role === 'user' && m.synthetic && m.content.startsWith('Time check:'))).toBe(false);
   });
 });
+
+describe('a second opinion on a repeated error', () => {
+  it('comes from another provider with fresh context, and the working model carries on', async () => {
+    const steps = [
+      call('read_file', { path: 'src/missing.ts' }),
+      call('read_file', { path: 'src/app.ts' }),
+      call('read_file', { path: 'src/missing.ts' }),
+      say('Found it.'),
+    ];
+    const working = new ScriptedProvider(steps, 'working');
+    const other = new ScriptedProvider([say('1. The file is src/app.ts, not src/missing.ts.\n2. Read src/app.ts.\n3. Do not read src/missing.ts again.')], 'other');
+    const agent = new Agent({
+      router: new ModelRouter([
+        { provider: working, model: 'a', contextWindow: 200_000 },
+        { provider: other, model: 'b', contextWindow: 200_000 },
+      ]),
+      workspace: new MemoryWorkspace({ '/src/app.ts': 'const a = 1;\n' }),
+      tools: fileTools(),
+      systemPrompt: 'test',
+      permissions: new PermissionPolicy('auto'),
+    });
+    const events = await collect(agent.run('fix it'));
+    // One small request to the other model: no tools, no history, just the brief.
+    expect(other.requests).toHaveLength(1);
+    expect(other.requests[0]!.tools).toEqual([]);
+    expect(other.requests[0]!.messages[0]!.content).toContain('src/missing.ts');
+    // The working model did every step, and was never pushed onto the strongest-model path.
+    expect(working.requests.every((r) => !r.strong)).toBe(true);
+    expect(events.some((e) => e.type === 'notice' && /second opinion/.test(e.message))).toBe(true);
+    expect(agent.messages.some((m) => m.role === 'user' && m.synthetic && m.content.includes('Do not read src/missing.ts again.'))).toBe(true);
+    expect(events.at(-1)).toMatchObject({ reason: 'completed' });
+  });
+});

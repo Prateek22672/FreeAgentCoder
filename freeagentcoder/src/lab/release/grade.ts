@@ -11,6 +11,7 @@ import { BrowserDriver } from '../../preview/browserDriver';
 import { findBrowser, OBSERVER_SHIM, PHONE, phoneUrl } from '../../preview/checkPage';
 import { PagePreviews, pageProblem, previewLocation } from '../../preview/pages';
 import { startStaticServer } from '../../preview/staticServer';
+import { pageTexts, textClashes } from '../../attachments/docCheck';
 import { runCommandGraders } from '../graders';
 import type { LabTurn } from '../recorder';
 import { CONTINUE_PROMPT, PAUSED, type ReleaseResult } from './job';
@@ -169,20 +170,50 @@ export async function walkCheck(root: string, walk: { page: string; presses: str
         if ((await driver.open(url, { visible: false })) === undefined) {
             return { passed: false, warn: true, detail: 'there is no Chrome, Edge or Brave on this computer to walk the page with' };
         }
-        for (const name of walk.presses) {
-            const ref = new RegExp(`\\[(r\\d+)\\][^\\n]*"${name}"`).exec(await driver.read())?.[1];
-            if (!ref) {
-                return { passed: false, detail: `there is no "${name}" to press` };
+        // Each step as a person does it: "Add Coffee" presses, "Email = maya@example.com" types, and "X|Close" takes whichever the
+        // fixed page calls it. A press the page refuses (covered by a bar, off the screen, not there) fails the walk: before, the
+        // refusal was skipped and the walk went on as if the button had worked.
+        for (const step of walk.presses) {
+            let stopped = '';
+            for (const choice of step.split('|')) {
+                const out = await driver.walk([choice.trim()]);
+                stopped = /^Did 1 of 1 steps/.test(out) ? '' : (/Stopped at [^\n]*/.exec(out)?.[0] ?? `could not do "${choice.trim()}"`);
+                if (!stopped) {
+                    break;
+                }
             }
-            await driver.press(ref);
+            if (stopped) {
+                return { passed: false, detail: stopped };
+            }
         }
         const page = await driver.read();
-        const missing = walk.sees.filter((words) => !page.includes(words));
-        return { passed: !missing.length, detail: missing.length ? `after ${walk.presses.join(', ')} the page does not say ${missing.join(', ')}` : undefined };
+        // "!words" must be gone from the page (a dialog that closed), in any case.
+        const missing = walk.sees.filter((words) => !words.startsWith('!') && !page.includes(words));
+        const still = walk.sees.filter((words) => words.startsWith('!') && page.toLowerCase().includes(words.slice(1).toLowerCase())).map((words) => words.slice(1));
+        const problems = [...(missing.length ? [`the page does not say ${missing.join(', ')}`] : []), ...(still.length ? [`the page still shows ${still.join(', ')}`] : [])];
+        return { passed: !problems.length, detail: problems.length ? `after ${walk.presses.join(', ')}, ${problems.join('; ')}` : undefined };
     } finally {
         await driver.close();
         previews.dispose();
     }
+}
+
+/** The newest file with this ending that the task made, outside node_modules and FreeAgentCoder's own folder. */
+async function newestFile(root: string, ext: string): Promise<string | undefined> {
+    let best: { file: string; at: number } | undefined;
+    const walk = async (dir: string, depth: number): Promise<void> => {
+        for (const entry of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                if (depth < 4 && !['node_modules', '.git', '.freeagentcoder'].includes(entry.name)) {await walk(full, depth + 1);}
+            } else if (entry.name.toLowerCase().endsWith(ext)) {
+                const at = (await fs.stat(full)).mtimeMs;
+                if (!best || at > best.at) {best = { file: full, at };}
+            }
+        }
+    };
+    await walk(root, 0);
+    return best?.file;
 }
 
 async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]): Promise<Omit<CheckOutcome, 'label'>> {
@@ -241,6 +272,30 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
             const problem = pageProblem(report, true);
             const more = [...report.errors.slice(1, 3), ...report.phoneLayout.slice(0, 2).map((item) => `on a phone: ${item}`)];
             return { passed: !problem, detail: problem ? [problem, ...more].join('; ') : undefined };
+        }
+        case 'says': {
+            const turns = answered[grader.prompt];
+            if (!turns) {
+                return { passed: false, detail: 'the prompt never ran' };
+            }
+            // Its answer in its own words: each item may be said a few ways ("10%|10 percent"), and any of them counts.
+            const said = turns.map((t) => t.said ?? '').join('\n').toLowerCase();
+            const missing = grader.contains.filter((item) => !item.split('|').some((form) => said.includes(form.toLowerCase())));
+            return { passed: !missing.length, detail: missing.length ? `it never said ${missing.map((item) => item.split('|')[0]).join(', ')}` : undefined };
+        }
+        case 'document': {
+            const pdf = await newestFile(root, '.pdf');
+            if (!pdf) {
+                return { passed: false, detail: 'no PDF in the project folder' };
+            }
+            const bytes = new Uint8Array(await fs.readFile(pdf));
+            const pages = await pageTexts(bytes);
+            const text = pages.join('\n').toLowerCase();
+            const missing = grader.contains.filter((item) => !item.split('|').some((form) => text.includes(form.toLowerCase())));
+            const clashes = await textClashes(bytes);
+            const short = grader.pages && pages.length < grader.pages ? [`${pages.length} pages, under ${grader.pages}`] : [];
+            const problems = [...(missing.length ? [`it never says ${missing.map((item) => item.split('|')[0]).join(', ')}`] : []), ...short, ...clashes.slice(0, 3)];
+            return { passed: !problems.length, detail: problems.length ? `${path.relative(root, pdf)}: ${problems.join('; ')}` : undefined };
         }
         case 'used': {
             const used = result.turns.some((t) => t.tools?.includes(grader.tool));

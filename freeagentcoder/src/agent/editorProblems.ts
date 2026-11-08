@@ -2,7 +2,6 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { toolError, type Tool } from '@agentic/core';
 import { CHECKED_FILES, editNote, introduced, listProblems, type Problem } from './problems';
-import { besideChat } from '../webview/columns';
 
 /**
  * Waiting for a language server: for its first report (longer when the file has
@@ -65,15 +64,14 @@ function inTab(uri: vscode.Uri): boolean {
 }
 
 /**
- * Puts a file in a preview tab without taking focus. Language servers (the
- * TypeScript one among them) only check files shown in a tab; a preview tab is
- * reused by the next one, so tabs do not pile up. It opens beside the chat
- * when the chat is an editor tab, so the chat stays in view while the agent works.
+ * Opens a file for the language servers without showing it. Putting each file the agent wrote in a tab took over the
+ * person's editor ("why is it opening every file in front of me?"): the chat already says which file is being written.
+ * Servers that check open documents (Python, ESLint and most others) still check it; VS Code's TypeScript server checks
+ * only files in tabs, so its errors come from the project's type check instead.
  */
-async function showQuietly(uri: vscode.Uri): Promise<boolean> {
+async function openUnseen(uri: vscode.Uri): Promise<boolean> {
     try {
-        const document = await vscode.workspace.openTextDocument(uri);
-        await vscode.window.showTextDocument(document, { preview: true, preserveFocus: true, viewColumn: besideChat() });
+        await vscode.workspace.openTextDocument(uri);
         return true;
     } catch {
         return false;
@@ -99,7 +97,7 @@ export function editorProblemsAfterEdit(root: string, enabled: () => boolean = (
             .filter((p) => CHECKED_FILES.test(p))
             .map((p) => vscode.Uri.file(p))
             .filter((u) => (misses.get(typeOf(u)) ?? 0) < MAX_MISSES);
-        // Files already in a tab are checked as they are; of the rest, the first is shown (a second would replace it).
+        // Files already in a tab are checked as they are; of the rest, the first is opened unseen.
         const tabbed = candidates.filter(inTab);
         const shown = candidates.find((u) => !inTab(u));
         const uris = shown ? [...tabbed, shown] : tabbed;
@@ -110,7 +108,7 @@ export function editorProblemsAfterEdit(root: string, enabled: () => boolean = (
         const before = tabbed.flatMap((u) => problemsOf(root, u, vscode.languages.getDiagnostics(u), false));
         const baseline = !shown;
         const waiting = settled(uris, signal, shown ? FIRST_REPORT_SHOWN_MS : FIRST_REPORT_MS);
-        if (shown && !(await showQuietly(shown))) {
+        if (shown && !(await openUnseen(shown))) {
             uris.pop();
         }
         const reported = await waiting;
@@ -154,7 +152,7 @@ export function getProblemsTool(): Tool<{ path?: string; warnings?: boolean }> {
                         const uri = vscode.Uri.file(file);
                         const waiting = settled([uri], ctx.signal, FIRST_REPORT_SHOWN_MS);
                         if (!inTab(uri)) {
-                            await showQuietly(uri);
+                            await openUnseen(uri);
                             await waiting;
                         } else if (!vscode.languages.getDiagnostics(uri).length) {
                             await waiting;

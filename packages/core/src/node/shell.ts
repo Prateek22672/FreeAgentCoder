@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
-import { commandFolder, expectedPort, forgetServer, knownServers, portHolder, portOf, rememberServer, stopPid, withoutFolderFlag } from './servers';
+import { commandFolder, expectedPort, forgetServer, knownServers, portOf, portOwner, rememberServer, stopPid, withoutFolderFlag } from './servers';
 import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake } from './toolchain-mistakes';
 import { moveToTrash, plainDelete } from './trash';
 import { collapseCarriageReturns, stripAnsi, truncateMiddle } from '../util/text';
@@ -110,13 +110,14 @@ export function msysGroupWinPids(table: string, group: string): string[] {
     .map((m) => m[4]!);
 }
 
-function spawnShell(shell: ShellInfo, command: string, cwd: string): ChildProcess {
+/** Starts a command in the agent's shell; `env` adds to the agent's environment (diagnose's boot check gives PORT). */
+export function spawnShell(shell: ShellInfo, command: string, cwd: string, env?: Record<string, string>): ChildProcess {
   const ps = gitBashPs(shell);
   const marker = ps ? path.join(tmpdir(), `fac-${process.pid}-${++markers}.pid`) : undefined;
   const line = marker ? `echo $$ > "${marker.replace(/\\/g, '/').replace(/["$`]/g, '\\$&')}"; ${command}` : command;
   const child = spawn(shell.path, shellArgs(shell, line), {
     cwd,
-    env: commandEnv(),
+    env: env ? { ...commandEnv(), ...env } : commandEnv(),
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
     // Own process group on POSIX so the whole tree can be killed.
@@ -408,7 +409,7 @@ export async function makeRoom(registry: ProcessRegistry, command: string, cwd: 
     await untilFree(port);
     return `Stopped the dev server FreeAgentCoder started earlier for ${path.basename(earlier.cwd)} on port ${port}, so this one can use it.`;
   }
-  const holder = portHolder(port);
+  const holder = await portOwner(port);
   const who = holder ? ` (process ${holder.pid}${holder.command ? `: ${holder.command.replace(/\s+/g, ' ').slice(0, 140)}` : ''})` : '';
   return `Port ${port} is held by another program${who} that FreeAgentCoder did not start, so it was left running and this server takes the next free port. Tell the user its real address below, and that saying "stop the server on port ${port}" frees ${port}.`;
 }
@@ -534,12 +535,12 @@ function takenPort(output: string): number | undefined {
 }
 
 /** Who holds the port a start crashed on, and what to do about it. */
-function whoHolds(registry: ProcessRegistry, port: number): string {
+async function whoHolds(registry: ProcessRegistry, port: number): Promise<string> {
   const mine = registry.list().find((p) => !p.exited && p.port === port);
   if (mine) return `Port ${port} is held by ${mine.id} (${mine.command}), which you started earlier: stop it with the process tool, then start this again. Do not kill it by its PID.`;
   const earlier = knownServers().find((r) => r.port === port);
   if (earlier) return `Port ${port} is held by a server FreeAgentCoder started earlier for ${path.basename(earlier.cwd)} (${earlier.command}). Tell the user that saying "stop the server on port ${port}" frees it, or use another port.`;
-  const holder = portHolder(port);
+  const holder = await portOwner(port);
   return `Port ${port} is held by another program${holder ? ` (process ${holder.pid}${holder.command ? `: ${holder.command.replace(/\s+/g, ' ').slice(0, 140)}` : ''})` : ''}. If it is this app's own earlier run, its output above or the process tool says so; otherwise use another port and do not stop a program you did not start.`;
 }
 
@@ -686,7 +687,7 @@ async function runBackground(
   const out = truncateMiddle(cleanOutput(proc.output), 4000, 0.3) || '(no output yet)';
   const taken = takenPort(proc.output);
   const state = taken
-    ? whoHolds(registry, taken)
+    ? await whoHolds(registry, taken)
     : proc.exited
       ? `It already exited with code ${proc.exitCode}.`
       : 'It is still running. Use the process tool to read more output or stop it.';

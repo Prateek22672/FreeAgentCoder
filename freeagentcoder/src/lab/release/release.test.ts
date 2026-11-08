@@ -26,7 +26,7 @@ describe('the release check scenarios', () => {
         expect(new Set(SCENARIOS.map((s) => s.id)).size).toBe(SCENARIOS.length);
         for (const scenario of SCENARIOS) {
             for (const grader of scenario.graders) {
-                if (grader.type === 'fyx' || grader.type === 'quiet') {
+                if (grader.type === 'fyx' || grader.type === 'quiet' || grader.type === 'says') {
                     expect(grader.prompt).toBeLessThan(scenario.prompts.length);
                 }
                 if (grader.type === 'unchanged') {
@@ -83,6 +83,8 @@ describe('grading the turns', () => {
                 { type: 'command', label: 'node runs', command: 'node -e "process.exit(0)"' },
                 { type: 'command', label: 'a failing command fails', command: 'node -e "console.log(\'boom\'); process.exit(3)"' },
                 { type: 'fyx', label: 'zip by Fyx', prompt: 2 },
+                { type: 'says', label: 'names the rules', prompt: 0, contains: ['10%|10 percent', '6.5'] },
+                { type: 'says', label: 'misses a rule', prompt: 0, contains: ['8%|8 percent'] },
                 { type: 'limit', label: 'small', tokens: 100_000 },
             ],
         };
@@ -95,7 +97,11 @@ describe('grading the turns', () => {
             runId: 'r',
             scenario: 'demo',
             version: '0.6.5',
-            turns: [turn('what does this do?', { filesChanged: ['notes.md'] }), turn('fix the test'), turn('zip this project', { usedFyx: true, tokens: 0 })],
+            turns: [
+                turn('what does this do?', { filesChanged: ['notes.md'], said: 'Members get 10 percent off the goods, and delivery is 6.50.' }),
+                turn('fix the test'),
+                turn('zip this project', { usedFyx: true, tokens: 0 }),
+            ],
             transcript: '',
             approvals: [],
             timedOut: false,
@@ -112,6 +118,8 @@ describe('grading the turns', () => {
         expect(by['node runs']).toMatchObject({ passed: true });
         expect(by['a failing command fails']).toMatchObject({ passed: false, detail: 'boom' });
         expect(by['zip by Fyx']).toMatchObject({ passed: true });
+        expect(by['names the rules']).toMatchObject({ passed: true });
+        expect(by['misses a rule']).toMatchObject({ passed: false, detail: 'it never said 8%' });
         expect(by['small']).toMatchObject({ passed: true });
     });
 });

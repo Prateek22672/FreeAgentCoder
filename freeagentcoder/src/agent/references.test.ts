@@ -147,6 +147,16 @@ describe('built-in domain know-how', () => {
         expect(block).toContain('Not the generic AI look');
     });
 
+    it('tells a full-stack app its direction is composed by create_project, not to be restyled by hand', () => {
+        const prompt = 'build a playground site for web ideas with a get started button';
+        const block = referenceBlock(prompt, '', [], { app: true });
+        expect(block).toMatch(/The design direction for this project: .+, made for .+\. Pass direction "[\w-]+" to create_project/);
+        expect(block).toContain('never restyle src/index.css or src/styles/look.css');
+        // Shorter than the whole spec it replaces: no fonts, palette and avoid lines for the model to redo.
+        expect(block).not.toMatch(/- Fonts: /);
+        expect(block.length).toBeLessThan(referenceBlock(prompt).length);
+    });
+
     it('fits the domain: a dashboard, a store, a game, a mobile app', () => {
         expect(referenceBlock('create an analytics dashboard for sales')).toMatch(/Admin or analytics dashboard[\s\S]*data-dense dashboard/i);
         expect(referenceBlock('build an online store for shoes with a cart')).toContain('Online store');

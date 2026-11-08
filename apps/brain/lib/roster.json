@@ -463,7 +463,7 @@
       "note": "Long installs and first builds run in the background and are checked on."
     },
     "tools": {
-      "count": 16,
+      "count": 18,
       "names": [
         "read_file",
         "write_file",
@@ -475,6 +475,8 @@
         "search_code",
         "run_command",
         "process",
+        "diagnose",
+        "check_api",
         "fetch_url",
         "library_docs",
         "inspect_environment",
@@ -835,7 +837,7 @@
       "note": "Plans with a todo list, writes whole files, then checks them."
     },
     "tools": {
-      "count": 14,
+      "count": 16,
       "names": [
         "read_file",
         "write_file",
@@ -845,6 +847,8 @@
         "todo_write",
         "run_command",
         "process",
+        "diagnose",
+        "check_api",
         "fetch_url",
         "library_docs",
         "inspect_environment",
@@ -972,7 +976,7 @@
       "note": "Explore, plan, edit, verify."
     },
     "tools": {
-      "count": 16,
+      "count": 18,
       "names": [
         "read_file",
         "write_file",
@@ -984,6 +988,8 @@
         "search_code",
         "run_command",
         "process",
+        "diagnose",
+        "check_api",
         "fetch_url",
         "library_docs",
         "inspect_environment",
@@ -1103,7 +1109,7 @@
       "note": "After an error repeats twice (even with other steps between), 2 steps run on the strongest model; after 5 repeats it stops instead of burning tokens."
     },
     "tools": {
-      "count": 16,
+      "count": 18,
       "names": [
         "read_file",
         "write_file",
@@ -1115,6 +1121,8 @@
         "search_code",
         "run_command",
         "process",
+        "diagnose",
+        "check_api",
         "fetch_url",
         "library_docs",
         "inspect_environment",
@@ -1236,7 +1244,7 @@
       "note": "Design system first, then screens, then the page check."
     },
     "tools": {
-      "count": 16,
+      "count": 18,
       "names": [
         "read_file",
         "write_file",
@@ -1248,6 +1256,8 @@
         "search_code",
         "run_command",
         "process",
+        "diagnose",
+        "check_api",
         "fetch_url",
         "library_docs",
         "inspect_environment",
@@ -1369,7 +1379,7 @@
       "note": "Tests before and after."
     },
     "tools": {
-      "count": 16,
+      "count": 18,
       "names": [
         "read_file",
         "write_file",
@@ -1381,6 +1391,8 @@
         "search_code",
         "run_command",
         "process",
+        "diagnose",
+        "check_api",
         "fetch_url",
         "library_docs",
         "inspect_environment",
@@ -1499,7 +1511,7 @@
       "note": "Baseline first, then the real model, with real metrics."
     },
     "tools": {
-      "count": 16,
+      "count": 18,
       "names": [
         "read_file",
         "write_file",
@@ -1511,6 +1523,8 @@
         "search_code",
         "run_command",
         "process",
+        "diagnose",
+        "check_api",
         "fetch_url",
         "library_docs",
         "inspect_environment",
@@ -1630,7 +1644,7 @@
       "note": "One build script, then check_document and fixes, at most three rounds."
     },
     "tools": {
-      "count": 17,
+      "count": 19,
       "names": [
         "read_file",
         "write_file",
@@ -1640,6 +1654,8 @@
         "todo_write",
         "run_command",
         "process",
+        "diagnose",
+        "check_api",
         "fetch_url",
         "library_docs",
         "inspect_environment",
@@ -1761,7 +1777,7 @@
       "note": "Each point becomes its own item."
     },
     "tools": {
-      "count": 16,
+      "count": 18,
       "names": [
         "read_file",
         "write_file",
@@ -1773,6 +1789,8 @@
         "search_code",
         "run_command",
         "process",
+        "diagnose",
+        "check_api",
         "fetch_url",
         "library_docs",
         "inspect_environment",

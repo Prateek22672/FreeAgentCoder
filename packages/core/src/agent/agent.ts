@@ -170,6 +170,9 @@ const MAX_NUDGES = 3;
 const REPEAT_WARN = 3;
 const REPEAT_STOP = 5;
 /** The same error, however many steps apart: diagnosis on a strong model at the first number, a stop at the second. */
+/** For the second opinion on a repeated error: a short, concrete diagnosis from a model that has not been going round in circles. */
+const SECOND_OPINION_SYSTEM =
+  'You are a senior engineer giving a second opinion to a coding agent that keeps hitting the same error. You see only the brief below, not the project. Reply in at most 120 words, in three numbered lines: 1. the most likely root cause, in one sentence; 2. the fix: which file and what to change, concretely; 3. what not to try again. If the brief is not enough to tell, say which one file or command to look at first and why.';
 const SAME_ERROR_DIAGNOSE = 2;
 const SAME_ERROR_STOP = 5;
 /** Steps sent to a strong model after an error repeats. */
@@ -286,6 +289,8 @@ export class Agent {
   private readonly checkpoints = new CheckpointStore();
   private approve?: AgentOptions['approve'];
   private running = false;
+  /** Notes the person sent while it worked, read at the start of its next step. */
+  private steering: string[] = [];
   /** Reported input tokens over estimated ones, so the estimate tracks the real tokenizer. */
   private calibration = 1;
   /** Context size right after the last masking, so masking happens in batches, not on every step. */
@@ -359,6 +364,7 @@ export class Agent {
         if (folded > 0) {
           dropEchoes(this.messages);
           if (options.fresh) this.files.clear();
+          else this.files.keepOnly(this.filesInView());
           this.maskedAt = this.contextTokens();
           yield { type: 'compacted', kind: 'micro', before, after: this.maskedAt };
         } else if (options.fresh && before > FRESH_START_AT) {
@@ -383,6 +389,31 @@ export class Agent {
     }
   }
 
+  /**
+   * A note from the person while the task runs ("use Postgres, not Mongo", "skip the tests for now"): read at the start
+   * of the next step, and before the task may finish, without stopping it. Returns false when no task is running.
+   */
+  steer(text: string): boolean {
+    if (!this.running || !text.trim()) return false;
+    this.steering.push(text.trim());
+    return true;
+  }
+
+  /** Notes not read yet (the task ended first), for the host to send as the next message. */
+  unreadSteering(): string[] {
+    return this.steering.splice(0);
+  }
+
+  /** The waiting notes, as the person's own words in the conversation: kept, not a passing nudge. */
+  private *takeSteering(): Generator<AgentEvent> {
+    const notes = this.steering.splice(0);
+    this.messages.push({
+      role: 'user',
+      content: `${notes.length === 1 ? 'A note' : 'Notes'} from me while you work, to take into account from now on:\n${notes.map((n) => `- ${n}`).join('\n')}`,
+    });
+    yield { type: 'notice', message: `Your note${notes.length === 1 ? '' : 's'} reached the agent: it reads ${notes.length === 1 ? 'it' : 'them'} before its next step.` };
+  }
+
   private async *loop(input: string, signal: AbortSignal, images?: ImagePart[], timeCheckAt?: number, focusAfterReads?: number): AsyncGenerator<AgentEvent> {
     this.checkpoints.beginTurn();
     const request: UserMessage = { role: 'user', content: input };
@@ -400,6 +431,8 @@ export class Agent {
     let forcedCompaction = false;
     let futile = 0;
     const errorsSeen = new Map<string, number>();
+    /** Per error: the calls that hit it and what came back, newest last (for the second opinion's brief). */
+    const errorTries = new Map<string, { call: string; result: string }[]>();
     let strongSteps = 0;
     let overBudget = false;
     /** The last step that changed a file or ran a command successfully. */
@@ -432,6 +465,7 @@ export class Agent {
           return;
         }
       }
+      if (this.steering.length) yield* this.takeSteering();
       if (timeCheckAt !== undefined && !timeChecked && step > 1 && Date.now() >= timeCheckAt) {
         timeChecked = true;
         this.messages.push({ role: 'user', content: TIME_CHECK, synthetic: true });
@@ -579,6 +613,11 @@ export class Agent {
             continue;
           }
         }
+        // A note the person sent while it worked arrived after its last step: it reads it before it may finish.
+        if (this.steering.length) {
+          yield* this.takeSteering();
+          continue;
+        }
         if (reviews < 2 && this.opts.reviewCompletion && message.stop !== 'max_tokens') {
           const review = await this.opts.reviewCompletion(message);
           const feedback = typeof review === 'string' ? review : review?.feedback;
@@ -625,6 +664,9 @@ export class Agent {
             seenThisStep.add(signature);
             const count = (errorsSeen.get(signature) ?? 0) + 1;
             errorsSeen.set(signature, count);
+            const tries = errorTries.get(signature) ?? [];
+            tries.push({ call: `${call.name} ${JSON.stringify(call.args).slice(0, 700)}`, result: result.content.slice(0, 1_200) });
+            errorTries.set(signature, tries.slice(-3));
             if (!repeated || count > repeated.count) repeated = { signature, count };
           }
         }
@@ -647,14 +689,23 @@ export class Agent {
         return;
       }
       if (repeated && repeated.count === SAME_ERROR_DIAGNOSE) {
-        // The same mistake twice means the fix is aimed at a symptom: one step of diagnosis on the best model available costs less than more guesses.
-        strongSteps = STRONG_STEPS;
+        // The same mistake twice means the fix is aimed at a symptom. First a second opinion: another model, fresh
+        // context, a short brief. It costs one small request, and it does not queue the work behind the one strongest
+        // model, which under free-tier rate limits switched models 47 times in one full-stack run.
+        const opinion = this.router.otherReady() ? await this.secondOpinion(repeated.signature, errorTries.get(repeated.signature) ?? [], signal).catch(() => undefined) : undefined;
+        if (!opinion) strongSteps = STRONG_STEPS;
+        const diagnose = this.turnSchemas.some((t) => t.name === 'diagnose') ? ' If the project has checks, call diagnose to see every problem at once with the lines they are on.' : '';
         this.messages.push({
           role: 'user',
           synthetic: true,
-          content: `The same error has now happened twice: ${repeated.signature}\nStop patching it line by line. Before changing anything: (1) read the code that produces it, (2) state its root cause in one sentence (if a library rejected a value or call, check its real API with library_docs), (3) fix every place with that cause in one change, not just the line in the traceback, then (4) run it again. If an edit keeps failing to match, read those lines again and edit by line numbers (start_line, end_line).`,
+          content: `The same error has now happened twice: ${repeated.signature}\n${opinion ? `A second opinion from another model, which saw a short brief of it:\n${opinion}\nWeigh it against what you can see; it has not seen the project.\n` : ''}Stop patching it line by line. Before changing anything: (1) read the code that produces it, (2) state its root cause in one sentence (if a library rejected a value or call, check its real API with library_docs), (3) fix every place with that cause in one change, not just the line in the traceback, then (4) run it again. If an edit keeps failing to match, read those lines again and edit by line numbers (start_line, end_line).${diagnose}`,
         });
-        yield { type: 'notice', message: 'The same error came back, so the next steps go to the strongest model available to find its cause.' };
+        yield {
+          type: 'notice',
+          message: opinion
+            ? 'The same error came back, so another model gave a second opinion on its cause.'
+            : 'The same error came back, so the next steps go to the strongest model available to find its cause.',
+        };
       }
 
       // Polling a background process is meant to repeat.
@@ -952,6 +1003,24 @@ export class Agent {
     return text;
   }
 
+  /**
+   * A short diagnosis of a repeated error from another model: the goal, the error, the last tries. Its own request
+   * with no tools and no history, so it costs a few hundred tokens and brings fresh eyes.
+   */
+  private async secondOpinion(signature: string, tries: { call: string; result: string }[], signal?: AbortSignal): Promise<string | undefined> {
+    const goal = [...this.messages].reverse().find((m) => m.role === 'user' && !m.synthetic)?.content ?? '';
+    const brief = [
+      `The task: ${goal.slice(0, 1_200)}`,
+      `The error that came back: ${signature}`,
+      ...tries.map((t, i) => `Try ${i + 1}: ${t.call}\nWhat came back:\n${t.result}`),
+    ].join('\n\n');
+    const stream = this.router.stream({ system: SECOND_OPINION_SYSTEM, messages: [{ role: 'user', content: brief }], tools: [], signal, otherModel: true });
+    let next = await stream.next();
+    while (!next.done) next = await stream.next();
+    const text = cleanModelText(next.value.content).trim();
+    return text ? text.slice(0, 1_200) : undefined;
+  }
+
   /** Revert the file changes from the agent's most recent turn that changed files. */
   async undo(): Promise<UndoResult | null> {
     const result = await this.checkpoints.undo(this.workspace);
@@ -979,10 +1048,30 @@ export class Agent {
       const st = await this.workspace.stat(abs);
       if (st?.type === 'file') {
         this.files.markRead(abs, st.mtimeMs);
+        this.files.markTrusted(abs);
         // Included with numbered lines, so the numbers are as good as a read.
         this.files.markLinesFresh(abs);
       }
     }
+  }
+
+  /** The files whose content the model can still see: read, edited or written in the messages kept in context. */
+  private filesInView(): Set<string> {
+    const seen = new Set<string>();
+    for (const m of this.messages) {
+      if (m.role !== 'assistant' || !m.toolCalls) continue;
+      for (const call of m.toolCalls) {
+        const where = call.args?.path;
+        if (typeof where === 'string' && ['read_file', 'edit_file', 'write_file'].includes(call.name)) {
+          try {
+            seen.add(this.workspace.resolve(where));
+          } catch {
+            // a path outside the workspace was refused when it was used
+          }
+        }
+      }
+    }
+    return seen;
   }
 
   /** Forget the conversation (files on disk are untouched). */

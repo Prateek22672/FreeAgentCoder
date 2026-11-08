@@ -1,4 +1,4 @@
-import { bestMatches, FONT_LIBRARY, fontsFor, LOOKS, pickDirection, pickRecipe, readAsk } from '@agentic/core';
+import { bestMatches, FONT_LIBRARY, fontsFor, landingKind, LOOKS, pickDirection, pickRecipe, readAsk } from '@agentic/core';
 import { BUILT_IN_DESIGNS, DOMAIN_BLUEPRINTS } from './domains';
 import { asksForSomethingNew } from './intent';
 import type { RemoteReference } from './remoteConfig';
@@ -228,13 +228,19 @@ export function matchLibrary(text: string, library: RemoteReference[] = []): Mat
     );
     // How a kind of project is built helps when building one, not when fixing a bug in it ("cart.js" is not a store).
     const building = asksForSomethingNew(text) || isSpec(text);
-    const blueprints = remote.length ? remote : blueprintsFor(text).filter((b) => building || !DOMAIN_BLUEPRINTS.includes(b));
+    // A page the kit builds for a business that is not software (a bakery, a clinic) has its own design: the SaaS blueprint's
+    // "pricing in 2-3 tiers" and "a mock window, never a stock photo" fought it, and a bakery page came out with classes
+    // nothing styled. landingKind is the same reading create_project uses to pick that design.
+    const kind = landingKind(text);
+    const notSoftware = kind !== undefined && kind !== 'saas' && kind !== 'app';
+    const builtIn = blueprintsFor(text).filter((b) => (building || !DOMAIN_BLUEPRINTS.includes(b)) && !(notSoftware && b.id === 'saas-landing'));
+    const blueprints = remote.length ? remote : builtIn;
     const designs = wantsDesign(text) ? designFor(text, library.filter((r) => r.kind === 'design')) : [];
     return { blueprints, designs };
 }
 
 /** The block added to the task: the spec method when it applies, and the references that fit. */
-export function referenceBlock(prompt: string, documentText = '', library: RemoteReference[] = []): string {
+export function referenceBlock(prompt: string, documentText = '', library: RemoteReference[] = [], options: { app?: boolean } = {}): string {
     const parts: string[] = [];
     if (isSpec(prompt, documentText)) {
         parts.push(SPEC_METHOD);
@@ -250,6 +256,14 @@ export function referenceBlock(prompt: string, documentText = '', library: Remot
         parts.push('The user named their own fonts: use those, at the sizes and weights the design below gives its type.');
     }
     for (const design of matched.designs) {
+        if (options.app && design.fits) {
+            // An app made with create_project gets its look in code from the direction: told to restyle it by hand, a
+            // real run read every page and restyled them, and spent its steps there instead of on the app.
+            parts.push(
+                `The design direction for this project: ${design.name}, made for ${design.fits}. Pass direction "${design.id}" to create_project: it composes the app's own palette, fonts, landing page, sign-in pages and building blocks in this direction, ready and checked, and writes the design up in AGENTS.md. After that the design is set: build every screen with its tokens and the kit in src/components/ui.tsx, rewrite the words in src/data/site.ts for the brief, and never restyle src/index.css or src/styles/look.css.`,
+            );
+            continue;
+        }
         parts.push(
             design.fits
                 ? `The design direction for this project: ${design.name}, made for ${design.fits}. Follow it exactly: it is a complete visual language taken from finished, professional sites, so do not mix in other styles or fall back to a generic look.\n${design.points.map((p) => `- ${p}`).join('\n')}`

@@ -28,11 +28,40 @@ export function asksForSomethingNew(prompt: string): boolean {
 }
 
 /**
+ * A question about this computer, which only a look at it can answer: what listens on a port, what is running,
+ * what is installed, how much space is left. "any ports are opened now?" read as a question about the world got no
+ * tools, and the model said it was "an AI in an isolated environment" with no access, three times in a row.
+ */
+const THIS_COMPUTER = [
+    /\b(?:ports?|localhost|127\.0\.0\.1)\b/i,
+    /\b(?:listening|running|open)\s+on\s+(?:port\s+)?\d{2,5}\b/i,
+    /\b(?:is|are)\s+(?:my|the|this|our|any)\b[\w\s.-]{0,30}?\b(?:running|live|up|listening|open(?:ed)?|installed)\b/i,
+    /\b(?:what|which)\b[\w\s'.-]{0,40}?\b(?:running|listening|installed)\b/i,
+    /\b(?:what|which)\s+(?:version\s+of\s+[\w.+-]+|[\w.+-]+\s+version)\s+(?:do\s+i\s+have|is\s+installed|am\s+i\s+(?:on|using|running))\b/i,
+    /\b(?:my|this)\s+(?:computer|machine|pc|laptop|system)(?:'s)?\s+(?:disk|memory|ram|cpu|storage|space)\b/i,
+    /\b(?:disk\s+space|free\s+space|memory\s+usage|cpu\s+usage)\b/i,
+];
+
+export function asksAboutThisComputer(prompt: string): boolean {
+    const text = prompt.trim().replace(/\s+/g, ' ');
+    return text.split(' ').length <= 40 && THIS_COMPUTER.some((pattern) => pattern.test(text));
+}
+
+/** A question rather than a request: it asks something, or ends with a question mark. */
+export function isAQuestion(prompt: string): boolean {
+    const text = prompt.trim();
+    return /^(?:what|why|how|when|which|who|where|is|are|can|does|do|should|any|anything)\b/i.test(text) || text.endsWith('?');
+}
+
+/**
  * A question about the world rather than this project ("what is a closure",
  * "how does OAuth work"): answered from knowledge, with no tools and no project
- * context. Anything that points at the project, a file, or the conversation is not.
+ * context. Anything that points at the project, a file, the conversation, or this computer is not.
  */
 export function isGeneralQuestion(prompt: string): boolean {
+    if (asksAboutThisComputer(prompt)) {
+        return false;
+    }
     const text = prompt.trim();
     const words = text.split(/\s+/).length;
     if (words < 3 || words > 40) {
@@ -64,10 +93,32 @@ export function isSmallTalk(prompt: string): boolean {
 }
 
 /** The whole system prompt for small talk: no tools, no project, about 150 tokens. */
+/** Never the false "I am an AI without access": FreeAgentCoder runs on this computer and checks it when asked to. */
+const NO_ACCESS_RULE =
+    'FreeAgentCoder runs on this person’s own computer and can run commands there in a task: never say you are an AI without access to their computer or in an isolated environment. If an answer needs their computer (open ports, running programs, installed versions), say FreeAgentCoder can check it, and give the words to send, such as "check which ports are open".';
+
+/**
+ * A question about this computer: looked up, never changed. Read-only commands only, and what FreeAgentCoder already
+ * sees running is given, since one Windows build hides listening ports from netstat (see devServers).
+ */
+export function machineNote(running: { url: string; project: string; tool: string }[]): string {
+    const seen = running.length
+        ? `Dev servers FreeAgentCoder sees running now (found by connecting to them, so they are real):\n${running.map((s) => `- ${s.url} · ${s.project} (${s.tool})`).join('\n')}`
+        : 'FreeAgentCoder sees no dev server running now (it checks the usual dev ports by connecting to them).';
+    return [
+        '## About this computer',
+        'The person is asking about their own computer, and FreeAgentCoder runs on it: find out with run_command and answer with the real values you found. Never say you cannot access the computer.',
+        'Look, do not change: use only commands that read (Windows: netstat -ano, Get-NetTCPConnection -State Listen, tasklist, node -v; macOS and Linux: lsof -nP -iTCP -sTCP:LISTEN, ps, node -v). Never stop, kill, install, delete or edit anything to answer a question: offer it, and do it only if they ask.',
+        'On some Windows builds netstat lists almost no listening ports even when servers run, so trust the list below for dev servers and say so if a command shows less.',
+        seen,
+    ].join('\n');
+}
+
 export const CHAT_SYSTEM = [
     'You are FreeAgentCoder, a friendly AI coding agent inside VS Code that plans, edits, runs and tests code in the open project.',
     'This message is small talk: reply in one or two short, warm, natural sentences, matching the user’s tone and language, and offer to help with their code (build, fix, explain or test).',
     'No emoji unless the user uses them. Never claim to have looked at or changed their files.',
+    NO_ACCESS_RULE,
 ].join(' ');
 
 /** The system prompt for a general question: answered from knowledge, as well as a senior engineer would, with no tools or project. */
@@ -75,4 +126,5 @@ export const QUESTION_SYSTEM = [
     'You are FreeAgentCoder, a friendly AI coding agent inside VS Code. This is a general question that needs no project work: answer it from your knowledge, accurately and clearly, the way a senior engineer explains to a colleague.',
     'Start with the answer itself, no greeting. Give what makes it useful: the key points or differences (a short list or a small table when comparing), when to use which, and a short code example when it helps. Usually 80-250 words; more only if the question needs it.',
     'Match the user’s tone and language. No emoji unless the user uses them. Never claim to have looked at or changed their files; offer to apply it to their project if that fits.',
+    NO_ACCESS_RULE,
 ].join(' ');

@@ -197,3 +197,11 @@ export function Page() {
     }
   }, 240_000);
 });
+
+describe('the library markup as JSX', () => {
+  it('gives number props numbers: rows="4" on a textarea failed a build', async () => {
+    const { htmlToJsx } = await import('../src/design/jsx');
+    expect(htmlToJsx('<textarea name="m" rows="4"></textarea>').jsx).toContain('rows={4}');
+    expect(htmlToJsx('<input maxlength="80" />').jsx).toContain('maxLength={80}');
+  });
+});

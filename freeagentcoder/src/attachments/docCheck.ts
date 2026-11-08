@@ -207,6 +207,63 @@ export async function pageList(bytes: Uint8Array): Promise<string[]> {
     }
 }
 
+/** A run of text on a rendered page, in points from the bottom left. */
+interface Run {
+    text: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
+
+const clip = (text: string) => (text.length > 40 ? `${text.slice(0, 40)}…` : text);
+
+/** Where two runs of text cross: drawn over each other, not merely close (the lines of one paragraph sit a line apart). */
+export function clashing(a: Run, b: Run): boolean {
+    const across = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+    if (across <= 4 || across < 0.3 * Math.min(a.w, b.w)) {return false;}
+    const dy = Math.abs(a.y - b.y);
+    // On one line, side by side is fine; on top of each other is not.
+    if (dy < 0.5) {return across > 0.5 * Math.min(a.w, b.w) && a.text !== b.text;}
+    return dy < 0.7 * Math.min(a.h, b.h);
+}
+
+/**
+ * What a reader sees on the rendered pages that an outline or a script cannot show: text printed over other text, and
+ * text that runs off the page. Claude checks its own decks this way after rendering them; ours went out with a figure
+ * printed across its label and the lines of a list through each other.
+ */
+export async function textClashes(bytes: Uint8Array): Promise<string[]> {
+    const pdfjs = await (await loadPdfJs()).getResolvedPDFJS();
+    const task = pdfjs.getDocument({ data: bytes.slice(), verbosity: 0, disableFontFace: true });
+    const found: string[] = [];
+    try {
+        const doc = await task.promise;
+        for (let n = 1; n <= Math.min(doc.numPages, MAX_PAGES_LISTED); n++) {
+            const page = await doc.getPage(n);
+            const { width, height } = page.getViewport({ scale: 1 });
+            const runs: Run[] = (await page.getTextContent()).items
+                .filter((i: any) => typeof i.str === 'string' && i.str.trim() && Array.isArray(i.transform))
+                .map((i: any) => ({ text: i.str.trim(), x: i.transform[4], y: i.transform[5], w: i.width, h: i.height || Math.hypot(i.transform[2], i.transform[3]) }));
+            const off = runs.find((r) => r.x < -2 || r.x + r.w > width + 2 || r.y < -2 || r.y + r.h > height + 2);
+            if (off) {found.push(`Page ${n}: "${clip(off.text)}" runs off the page.`);}
+            let shown = 0;
+            for (let i = 0; i < runs.length && shown < 2; i++) {
+                for (let j = i + 1; j < runs.length && shown < 2; j++) {
+                    if (clashing(runs[i]!, runs[j]!)) {
+                        found.push(`Page ${n}: "${clip(runs[i]!.text)}" is printed over "${clip(runs[j]!.text)}".`);
+                        shown++;
+                    }
+                }
+            }
+            page.cleanup();
+        }
+    } finally {
+        await task.destroy().catch(() => undefined);
+    }
+    return found;
+}
+
 /** check_document while changing someone's file: is it whole, and what is on each page. Their style is theirs. */
 async function editingReport(file: string, ext: string, bytes: Uint8Array, shown: string, signal: AbortSignal): Promise<{ content: string; summary: string }> {
     const broken = ext === '.docx' || ext === '.pptx' ? brokenLinks(partsOf(bytes), namesIn(bytes)) : [];
@@ -455,6 +512,13 @@ async function lookAt(file: string, look: VisualReview | undefined, signal: Abor
     }
 }
 
+/** The clashes on a document's rendered pages; none when it cannot be rendered. */
+async function renderedClashes(file: string, signal: AbortSignal): Promise<string[]> {
+    const rendered = await renderToPdf(file, signal);
+    if ('error' in rendered) {return [];}
+    return textClashes(new Uint8Array(await readFile(rendered.pdf))).catch(() => []);
+}
+
 /** check_document without a visual review: the file structure only. */
 export const checkDocumentTool: Tool<{ path: string }> = documentCheckTool();
 
@@ -484,6 +548,9 @@ export function documentCheckTool(look?: VisualReview, editing: () => boolean = 
                             return await editingReport(file, ext, bytes, displayPath(ctx.workspace, file), ctx.signal);
                         }
                         const report = ext === '.pptx' ? checkPptx(bytes) : ext === '.docx' ? checkDocx(bytes) : ext === '.xlsx' ? checkXlsx(bytes) : await checkPdf(bytes);
+                        if (ext !== '.xlsx') {
+                            report.problems.push(...(await renderedClashes(file, ctx.signal)).map((c) => `${c} Shorten it, give it more room or move it, then rebuild.`));
+                        }
                         const shown = displayPath(ctx.workspace, file);
                         const structure = report.problems.length
                             ? `${shown}: ${report.summary}.\nNot done yet: fix these, rebuild, and check again:\n${report.problems.map((p) => `- ${p}`).join('\n')}`

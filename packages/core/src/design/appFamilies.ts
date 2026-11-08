@@ -1,0 +1,417 @@
+import { contrast, hexOklch, oklchHex, readable, type Oklch } from './color';
+import { LOOKS_FOR, type LookStyle } from './appLook';
+import { fontHas } from './fonts';
+
+/**
+ * Looks for the inside of an app (dashboards, bookings, trackers, shops), distilled from twelve app screens a person
+ * chose as the standard (Nexus AI, CampaignIQ, Novéra, Triprise, Voyage, TripNest, Wandrly, Nestia, Hibeur, Travelo…).
+ * Each family is rules, not a copy: a hue range, a page tint, surfaces, corners, density, font pairs, the components
+ * that make it recognisable, and what it never does. composeScheme turns one into the colours, fonts and shapes of one
+ * project, varied by its name, so two apps in a family do not look alike and none looks like the screen it came from.
+ * Every app used to start with the same palette (Inter, near-black ink, one orange accent).
+ */
+
+export type AppFamilyId = 'soft-saas' | 'editorial-luxe' | 'airy' | 'night' | 'warm-playful' | 'corporate';
+
+export interface AppFamily {
+  id: AppFamilyId;
+  name: string;
+  fits: string;
+  /** Words in a brief that point here. */
+  tags: string[];
+  theme: 'light' | 'dark';
+  /** The page: its lightness and chroma, tinted by the accent's hue or a fixed one. */
+  page: { l: number; c: number; hue?: number };
+  /** Cards: white and lifted, outlined on the page, a tint of it, or (dark) a lighter step. */
+  surface: 'raised' | 'outlined' | 'tinted';
+  /** Accent hue ranges, one picked per project, with its lightness and chroma. */
+  accent: { hues: [number, number][]; l: number; c: number };
+  radius: number[];
+  density: 'airy' | 'regular' | 'compact';
+  nav: 'sidebar' | 'top' | 'pill';
+  /** Heading and text families, from the font library; one pair per project. */
+  fonts: [display: string, body: string][];
+  displayWeight: number;
+  displayCase: 'none' | 'uppercase';
+  signature: string[];
+  avoid: string[];
+}
+
+export const APP_FAMILIES: AppFamily[] = [
+  {
+    id: 'soft-saas',
+    name: 'Soft SaaS',
+    fits: 'dashboards, analytics, CRMs, admin panels, marketing and AI tools',
+    tags: ['dashboard', 'analytics', 'saas', 'crm', 'admin', 'metrics', 'campaign', 'marketing', 'insight', 'kpi', 'report', 'startup', 'ai', 'leads', 'sales', 'pipeline', 'team', 'project management', 'okr'],
+    theme: 'light',
+    page: { l: 0.975, c: 0.012 },
+    surface: 'raised',
+    accent: { hues: [[262, 292], [200, 222]], l: 0.56, c: 0.2 },
+    radius: [14, 16, 18],
+    density: 'regular',
+    nav: 'sidebar',
+    fonts: [['Plus Jakarta Sans', 'Plus Jakarta Sans'], ['Manrope', 'Inter'], ['Onest', 'Onest'], ['Geist', 'Geist'], ['Figtree', 'Figtree'], ['Instrument Sans', 'Inter']],
+    displayWeight: 700,
+    displayCase: 'none',
+    signature: [
+      'KPI cards: a label, the figure large, a delta chip (green up, red down) and a row of mini bars in the accent',
+      'time-range pills (7d, 30d, 90d) above the charts, the current one filled',
+      'a right rail: live events as chips, quick actions, and one insight card in the solid accent',
+      'tables with status pills on a soft tint of their colour',
+    ],
+    avoid: ['a dark page', 'serif headings', 'more than one gradient', 'a border and a shadow on the same card'],
+  },
+  {
+    id: 'editorial-luxe',
+    name: 'Editorial luxe',
+    fits: 'fashion and lifestyle shops, boutiques, jewellery, beauty products, galleries, premium brands',
+    tags: ['fashion', 'boutique', 'clothing', 'apparel', 'jewellery', 'jewelry', 'luxury', 'collection', 'perfume', 'cosmetics', 'skincare', 'wine', 'gallery', 'atelier', 'designer', 'store', 'shop', 'ecommerce', 'e-commerce'],
+    theme: 'light',
+    page: { l: 0.968, c: 0.01, hue: 80 },
+    surface: 'outlined',
+    accent: { hues: [[18, 32], [352, 360]], l: 0.5, c: 0.17 },
+    radius: [0, 2, 4],
+    density: 'airy',
+    nav: 'top',
+    fonts: [['Instrument Serif', 'Inter'], ['Playfair Display', 'DM Sans'], ['Cormorant Garamond', 'Manrope'], ['Bodoni Moda', 'Jost'], ['Gloock', 'Instrument Sans'], ['Fraunces', 'Figtree']],
+    displayWeight: 400,
+    displayCase: 'none',
+    signature: [
+      'an oversized serif wordmark or headline, one word in italic',
+      'image cards with the name and price in a line under the picture, not on it',
+      'badges ("New", "Best seller") as small capitals in the accent, never as bubbles',
+      'a promo band in ink with one accent word, and a row of value props with thin icons',
+    ],
+    avoid: ['rounded pill cards', 'gradients', 'emoji', 'more than one accent', 'heavy shadows'],
+  },
+  {
+    id: 'airy',
+    name: 'Airy travel',
+    fits: 'travel, trips, flights, holidays, tours and booking',
+    tags: ['travel', 'trip', 'flight', 'holiday', 'vacation', 'tour', 'itinerary', 'explore', 'destination', 'journey', 'airline', 'getaway', 'trek', 'adventure'],
+    theme: 'light',
+    page: { l: 0.972, c: 0.022, hue: 228 },
+    surface: 'tinted',
+    accent: { hues: [[206, 236]], l: 0.6, c: 0.15 },
+    radius: [20, 24, 28],
+    density: 'airy',
+    nav: 'pill',
+    fonts: [['Outfit', 'Outfit'], ['Urbanist', 'Inter'], ['Sora', 'Inter'], ['Lexend', 'Lexend'], ['Red Hat Display', 'Red Hat Text']],
+    displayWeight: 300,
+    displayCase: 'uppercase',
+    signature: [
+      'a search card as the hero: from, to, dates and people as fields in one rounded card, with one round search button',
+      'the current nav item as an ink pill, the others plain text',
+      'category pills, and result rows with a dotted route line between two places',
+      'a timeline rail beside the results: the trip day by day',
+    ],
+    avoid: ['a dark page', 'heavy headings', 'square corners', 'dense tables'],
+  },
+  {
+    id: 'night',
+    name: 'Night',
+    fits: 'dashboards used for hours, music, games, streaming, crypto, developer tools, travel apps with photos',
+    tags: ['music', 'game', 'gaming', 'streaming', 'crypto', 'wallet', 'nightlife', 'movie', 'cinema', 'podcast', 'developer', 'dark', 'night', 'focus', 'trading', 'esports'],
+    theme: 'dark',
+    page: { l: 0.17, c: 0.03 },
+    surface: 'raised',
+    accent: { hues: [[268, 292], [196, 214]], l: 0.7, c: 0.16 },
+    radius: [14, 16, 20],
+    density: 'regular',
+    nav: 'sidebar',
+    fonts: [['Sora', 'Inter'], ['Manrope', 'Manrope'], ['Space Grotesk', 'DM Sans'], ['General Sans', 'General Sans'], ['Outfit', 'Inter']],
+    displayWeight: 600,
+    displayCase: 'none',
+    signature: [
+      'a greeting header ("Good evening, Asha") with today in one line',
+      'quick-action tiles in a row, each an icon and a word',
+      'photo cards with their text on a dark scrim, and one promo card in the sidebar',
+      'on phones a bottom tab bar instead of the sidebar',
+    ],
+    avoid: ['pure black', 'white cards', 'glows on everything', 'more than one accent'],
+  },
+  {
+    id: 'warm-playful',
+    name: 'Warm playful',
+    fits: 'habits, hobbies, food and recipes, pets, kids and families, students, communities, planners',
+    tags: ['habit', 'hobby', 'recipe', 'food', 'cook', 'pet', 'kid', 'family', 'student', 'school', 'learn', 'community', 'club', 'planner', 'journal', 'garden', 'plant', 'fitness', 'workout', 'reading', 'book'],
+    theme: 'light',
+    page: { l: 0.972, c: 0.028, hue: 88 },
+    surface: 'outlined',
+    accent: { hues: [[86, 100], [28, 42]], l: 0.8, c: 0.17 },
+    radius: [18, 22, 26],
+    density: 'regular',
+    nav: 'pill',
+    fonts: [['Bricolage Grotesque', 'DM Sans'], ['Cabinet Grotesk', 'Figtree'], ['Fraunces', 'Figtree'], ['Chillax', 'Chillax'], ['Rethink Sans', 'Rethink Sans']],
+    displayWeight: 700,
+    displayCase: 'none',
+    signature: [
+      'a black pill nav with the current item in the accent',
+      'filter chips, and cards with a round arrow button in a corner',
+      'one featured card with two big stats',
+      'simple line-art icons drawn in ink at one stroke width',
+    ],
+    avoid: ['grey on grey', 'thin weights', 'a cold blue as the main colour'],
+  },
+  {
+    id: 'corporate',
+    name: 'Clean corporate',
+    fits: 'finance, expenses and invoices, bookings and appointments, hotels, logistics, HR, health, legal, insurance',
+    tags: ['finance', 'bank', 'invoice', 'expense', 'budget', 'accounting', 'payroll', 'logistics', 'shipment', 'inventory', 'hr', 'employee', 'hospital', 'clinic', 'appointment', 'booking', 'schedule', 'hotel', 'reservation', 'legal', 'insurance', 'enterprise', 'b2b', 'warehouse'],
+    theme: 'light',
+    page: { l: 0.985, c: 0.005, hue: 250 },
+    surface: 'outlined',
+    accent: { hues: [[246, 262], [180, 194]], l: 0.52, c: 0.15 },
+    radius: [6, 8, 10],
+    density: 'compact',
+    nav: 'top',
+    fonts: [['Inter', 'Inter'], ['IBM Plex Sans', 'IBM Plex Sans'], ['Public Sans', 'Public Sans'], ['Libre Franklin', 'Libre Franklin'], ['Albert Sans', 'Albert Sans'], ['Hanken Grotesk', 'Hanken Grotesk']],
+    displayWeight: 600,
+    displayCase: 'none',
+    signature: [
+      'search fields as one row of boxes with one clear button',
+      'a filter column with counts, and result cards with the price and one button',
+      'a date strip of days to pick from',
+      'a detail panel or map beside the list, and tables with status pills',
+    ],
+    avoid: ['gradients', 'playful shapes', 'decorative fonts', 'low-contrast greys'],
+  },
+];
+
+export interface AppScheme {
+  family: AppFamilyId;
+  theme: 'light' | 'dark';
+  /** serif: the italic serif some headlines end in (Pyko, GroundAI, VineWinner). */
+  fonts: { display: string; body: string; mono: string; serif: string };
+  /** The style of its landing page, frame and sign-in pages (src/styles/look.css). */
+  look: LookStyle;
+  displayWeight: number;
+  displayCase: 'none' | 'uppercase';
+  colors: {
+    paper: string;
+    surface: string;
+    surface2: string;
+    ink: string;
+    muted: string;
+    line: string;
+    lineStrong: string;
+    accent: string;
+    onAccent: string;
+    accentText: string;
+    accentSoft: string;
+    success: string;
+    warning: string;
+    danger: string;
+    chart: string[];
+  };
+  radius: number;
+  density: AppFamily['density'];
+  nav: AppFamily['nav'];
+  shadow: string;
+}
+
+/** FNV-1a: the same words, the same choice, every time. */
+function hash(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
+
+const pick = <T>(list: T[], seed: string) => list[hash(seed) % list.length]!;
+
+export function appFamily(id: string): AppFamily | undefined {
+  return APP_FAMILIES.find((f) => f.id === id);
+}
+
+/** The family a brief points to by its words, or one of the everyday four by its name. */
+export function pickAppFamily(brief: string, seed = brief): AppFamily {
+  const text = ` ${brief.toLowerCase()} `;
+  let best: { family: AppFamily; score: number } | undefined;
+  for (const family of APP_FAMILIES) {
+    const score = family.tags.filter((tag) => new RegExp(`\\b${tag.replace(/[-]/g, '[- ]?')}(?:s|es)?\\b`).test(text)).length;
+    if (score && (!best || score > best.score)) best = { family, score };
+  }
+  return best?.family ?? pick(APP_FAMILIES.filter((f) => ['soft-saas', 'corporate', 'warm-playful', 'airy'].includes(f.id)), `family:${seed}`);
+}
+
+/** A colour the brief names (#1a73e8), to start the accent from. */
+export function briefColour(brief: string): string | undefined {
+  return /#([0-9a-f]{6}|[0-9a-f]{3})\b/i.exec(brief)?.[0];
+}
+
+/**
+ * One project's scheme: the accent hue from its name inside the family's range (or the brand colour), the page tinted
+ * to it, text colours moved until they read (ink 7:1, quiet text and the accent as words 4.5:1 on the page and on
+ * cards, text on the accent 4.5:1, chart series and input borders 3:1), a font pair and corners from the family's.
+ */
+export function composeScheme(family: AppFamily, seed: string, brand?: string): AppScheme {
+  const range = pick(family.accent.hues, `range:${seed}`);
+  const along = (hash(`hue:${seed}`) % 1000) / 1000;
+  const fromBrand = brand ? hexOklch(brand) : undefined;
+  const hue = fromBrand && fromBrand.c > 0.03 ? fromBrand.h : range[0] + (range[1] - range[0]) * along;
+  const dark = family.theme === 'dark';
+  const accentColour: Oklch = fromBrand && fromBrand.c > 0.03 ? { l: dark ? Math.max(0.62, fromBrand.l) : fromBrand.l, c: fromBrand.c, h: hue } : { l: family.accent.l, c: family.accent.c, h: hue };
+  const tint = family.page.hue ?? hue;
+
+  const paper = oklchHex({ l: family.page.l, c: family.page.c, h: tint });
+  const surface =
+    family.surface === 'raised' && !dark
+      ? '#FFFFFF'
+      : family.surface === 'tinted'
+        ? oklchHex({ l: Math.min(0.995, family.page.l + 0.018), c: family.page.c * 0.5, h: tint })
+        : dark
+          ? oklchHex({ l: family.page.l + 0.055, c: family.page.c, h: tint })
+          : oklchHex({ l: Math.min(0.997, family.page.l + 0.012), c: family.page.c * 0.6, h: tint });
+  const surface2 = dark ? oklchHex({ l: family.page.l + 0.1, c: family.page.c, h: tint }) : oklchHex({ l: family.page.l - 0.035, c: family.page.c * 1.4, h: tint });
+  // Text must read on the page, the cards and the wells: checked against the one it reads worst on.
+  const worst = (grounds: string[]) => grounds.reduce((a, b) => (contrast(b, dark ? '#FFFFFF' : '#000000') < contrast(a, dark ? '#FFFFFF' : '#000000') ? b : a));
+  const worse = worst([paper, surface, surface2]);
+  const ink = readable({ l: dark ? 0.94 : 0.22, c: 0.02, h: tint }, worse, 7);
+  const muted = readable({ l: dark ? 0.72 : 0.5, c: 0.025, h: tint }, worse, 4.6);
+  const line = oklchHex({ l: dark ? family.page.l + 0.12 : family.page.l - 0.085, c: family.page.c, h: tint });
+  const lineStrong = readable({ l: dark ? family.page.l + 0.25 : family.page.l - 0.3, c: family.page.c, h: tint }, worse, 3);
+
+  let accent = oklchHex(accentColour);
+  // Text on the accent: white, or the near-black ink for a light accent (a yellow), whichever reads. A blue or a teal
+  // a little too light for white is darkened a step first: white on blue is what people expect of a button.
+  const darkText = oklchHex({ l: 0.2, c: 0.02, h: hue });
+  const yellowish = hue >= 60 && hue <= 112;
+  if (!yellowish && contrast(accent, '#FFFFFF') < 4.5) {
+    for (let l = accentColour.l - 0.01; l >= accentColour.l - 0.1; l -= 0.01) {
+      const darker = oklchHex({ ...accentColour, l });
+      if (contrast(darker, '#FFFFFF') >= 4.5) {
+        accent = darker;
+        accentColour.l = l;
+        break;
+      }
+    }
+  }
+  let onAccent = contrast(accent, '#FFFFFF') >= contrast(accent, darkText) ? '#FFFFFF' : darkText;
+  if (contrast(accent, onAccent) < 4.5) {
+    // Neither reads well enough: the accent moves away from the text colour until one does.
+    accent = readable(accentColour, onAccent, 4.5);
+  }
+  const accentSoft = oklchHex({ l: dark ? family.page.l + 0.09 : 0.94, c: Math.min(0.06, accentColour.c * 0.35), h: hue });
+  // Links and chip words: on the page, the cards, the wells and the chips' own tint.
+  const accentText = readable(accentColour, worst([paper, surface, surface2, accentSoft]), 4.6);
+
+  const status = (h: number) => readable({ l: dark ? 0.75 : 0.52, c: 0.15, h }, worse, 4.6);
+  const offsets = [0, 150, 215, 60, 300];
+  const chart = offsets.map((o) => readable({ l: dark ? 0.72 : 0.6, c: 0.15, h: (hue + o) % 360 }, worse, 3));
+
+  const pair = family.fonts.filter(([display, body]) => fontHas(display, { weights: [family.displayWeight] }) && fontHas(body, { weights: [400, 500, 600] }));
+  const [display, body] = pick(pair.length ? pair : family.fonts, `fonts:${seed}`);
+  return {
+    family: family.id,
+    theme: family.theme,
+    fonts: { display, body, mono: 'JetBrains Mono', serif: pick(['Instrument Serif', 'Playfair Display', 'Fraunces'], `serif:${seed}`) },
+    look: pick(LOOKS_FOR[family.id], `look:${seed}`),
+    displayWeight: family.displayWeight,
+    displayCase: family.displayCase,
+    colors: { paper, surface, surface2, ink, muted, line, lineStrong, accent, onAccent, accentText, accentSoft, success: status(150), warning: status(70), danger: status(25), chart },
+    radius: pick(family.radius, `radius:${seed}`),
+    density: family.density,
+    nav: family.nav,
+    shadow:
+      family.surface === 'raised' && !dark
+        ? '0 1px 2px rgb(16 24 40 / 0.05), 0 10px 28px -14px rgb(16 24 40 / 0.16)'
+        : dark
+          ? 'inset 0 1px 0 rgb(255 255 255 / 0.05)'
+          : 'none',
+  };
+}
+
+/** The project's src/index.css: Tailwind's theme and the kit's tokens, from its scheme. */
+export function schemeCss(s: AppScheme, family: AppFamily): string {
+  const c = s.colors;
+  const space = s.density === 'compact' ? 0.875 : s.density === 'airy' ? 1.125 : 1;
+  return `@import "tailwindcss";
+
+/*
+ * This app's design: ${family.name} (${family.fits}). Change the look here, nowhere else: every page reads these.
+ * paper is the page, surface the cards, surface-2 hover and wells; ink is text, muted quieter text; line divides,
+ * line-strong outlines fields; accent is the one main action and the current item, accent-text the accent as words,
+ * accent-soft behind chips; chart-1 to chart-5 are the series of a chart, in order.
+ */
+@theme {
+  --font-sans: "${s.fonts.body}", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "${s.fonts.display}", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "${s.fonts.mono}", ui-monospace, monospace;
+  --font-serif: "${s.fonts.serif}", Georgia, serif;
+  --color-paper: ${c.paper};
+  --color-surface: ${c.surface};
+  --color-surface-2: ${c.surface2};
+  --color-ink: ${c.ink};
+  --color-muted: ${c.muted};
+  --color-line: ${c.line};
+  --color-line-strong: ${c.lineStrong};
+  --color-accent: ${c.accent};
+  --color-on-accent: ${c.onAccent};
+  --color-accent-text: ${c.accentText};
+  --color-accent-soft: ${c.accentSoft};
+  --color-success: ${c.success};
+  --color-warning: ${c.warning};
+  --color-danger: ${c.danger};
+${c.chart.map((hex, i) => `  --color-chart-${i + 1}: ${hex};`).join('\n')}
+  /* A card's outline: none where cards are lifted by a shadow (never both on one card). */
+  --color-card-line: ${s.shadow === 'none' ? c.line : 'transparent'};
+  --radius-card: ${s.radius}px;
+  --shadow-card: ${s.shadow};
+}
+
+/* The tokens the kit (src/kit) reads. */
+:root {
+  color-scheme: ${s.theme};
+  --bg: var(--color-paper);
+  --ink: var(--color-ink);
+  --accent: var(--color-accent);
+  --on-accent: var(--color-on-accent);
+  --accent-text: var(--color-accent-text);
+  --line: var(--color-line);
+  --muted: var(--color-muted);
+  --surface: var(--color-surface);
+  --radius: ${s.radius}px;
+  --space: ${space};
+  /* The darkest colour of this app, for the deep bands of its look: the page in a dark theme, the ink in a light one. */
+  --look-deep-base: ${s.theme === 'dark' ? `color-mix(in oklab, ${c.paper} 80%, black)` : `color-mix(in oklab, ${c.ink} 70%, black)`};
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer base {
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: ${s.displayWeight};
+  }${s.displayCase === 'uppercase' ? '\n  /* Capitals for the big headings only: on card titles they shouted. */\n  h1, h2 {\n    text-transform: uppercase;\n    letter-spacing: 0.02em;\n  }' : ''}
+}
+
+/*
+ * Your own styles go in a layer: element rules (h1, a, button) in @layer base { },
+ * your classes (.card) in @layer components { }. Outside a layer, CSS beats every
+ * Tailwind class in the markup. Tailwind already resets margins and padding.
+ */
+`;
+}
+
+/** The scheme in words, for the project's AGENTS.md: what each colour is for, the fonts, and the family's rules. */
+export function schemeNotes(s: AppScheme, family: AppFamily, prefix = ''): string {
+  return [
+    `## Design: ${family.name}`,
+    `For ${family.fits}. Its tokens are in ${prefix}src/index.css and its fonts are linked in ${prefix}index.html; use them as Tailwind classes, never a raw colour, font or arbitrary value.`,
+    `- Colours: bg-paper for the page, bg-surface for cards (rounded-card shadow-card${s.shadow === 'none' ? ' border border-line' : ''}), bg-surface-2 for hover and wells; text-ink for text, text-muted for quieter text; border-line to divide, border-line-strong around fields; bg-accent text-on-accent for the one main action and the current item, text-accent-text for links, bg-accent-soft behind chips; text-success, text-warning, text-danger for status; chart-1 to chart-5 for chart series, in order.`,
+    `- Type: ${s.fonts.display} ${s.displayWeight} for headings${s.displayCase === 'uppercase' ? ' (uppercase, tracked)' : ''}, ${s.fonts.body} for text (font-display, font-sans).`,
+    `- Building blocks in ${prefix}src/components/ui.tsx: Card, PageHeader, Button, Pill (status), StatCard (a figure with its change and trend), MiniBars, Chips (filters with counts), Segmented (7d/30d/90d), DateStrip, SearchCard (the search as the hero), RouteRow (a result from one place or time to another), EmptyState. Compose screens from them; add a variant there rather than restyling one in a page.`,
+    `- Shape: corners ${s.radius}px, ${s.density} spacing, navigation as ${s.nav === 'sidebar' ? 'a sidebar (a bottom tab bar on phones)' : s.nav === 'pill' ? 'a pill bar with the current item filled' : 'a top bar'}.`,
+    `- What makes it this family: ${family.signature.join('; ')}.`,
+    `- Never: ${family.avoid.join(', ')}.`,
+  ].join('\n');
+}

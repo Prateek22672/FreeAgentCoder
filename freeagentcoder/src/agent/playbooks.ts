@@ -1,4 +1,5 @@
 import type { Tier } from '../shared/protocol';
+import { onlyADeck, wantsAnalysis } from './toolsets';
 
 /**
  * Senior-engineer playbooks: what a production-quality project in a given
@@ -36,7 +37,7 @@ export interface Playbook {
     onlyAfterEdits?: boolean;
     guide: string[];
     /** More guide, sent only when the request names what it is for; with none named, all of it. */
-    parts?: { when: RegExp; guide: string[] }[];
+    parts?: { when: RegExp | ((request: string) => boolean); guide: string[] }[];
     gates: QualityGate[];
     security: string[];
     release: string[];
@@ -218,6 +219,9 @@ const FULLSTACK: Playbook = {
         'Start with create_project kind fullstack: it sets up everything below, wired and building, in one step. The layout it makes (and, without that tool, what to build by hand): one project folder with client/ (Vite + React + TypeScript + Tailwind CSS) and server/ (Express + TypeScript), each with its own package.json, plus a root package.json with concurrently and the scripts "dev" (`npm run dev --prefix server` and `npm run dev --prefix client` together), "build" and "start".',
         "The product first. Before any screen, write the app's main jobs from the brief as the plan (PackLight: create a trip with dates and a weight limit, add items with weights, see the total against the limit), and build each one end to end, form, API route, model and list, before any polish. Sign-in comes ready with create_project: build on it, never rewrite it. Extras the brief did not ask for (Google sign-in, emails, payments) wait for the offer at the end.",
         'Server: src/index.ts (reads the config, connects the database, starts listening on PORT, default 4000), src/app.ts (express(), express.json() with a size limit, the routes, one error handler), src/routes/, src/controllers/, src/models/ (Mongoose schemas with TypeScript types), src/middleware/ (auth, validation, errors), src/config.ts (reads and checks every environment variable). Develop with `tsx watch src/index.ts`; build with tsc to dist/.',
+        "Each kind of record a user owns (notes, trips, expenses, habits; a budget a month with a month field and onePer \"month\") starts with add_resource, also when adding a feature to an app that is there: name it and its fields, and it writes the model with an owner, the routes behind sign-in that only touch the user's own records, the shared types and the page with list, add, edit and delete, wired into app.ts and the router. Then change those files for what is special (a total, a filter, a relation), keeping their patterns. Seed records use the model's field names exactly (owner, never userId).",
+        'Check with diagnose: after each feature, and whenever a type check or build fails, call diagnose (it checks client and server together, fixes Node ES module imports itself, and lists every problem at once with the lines it is on). Once those pass it starts the server on a port of its own with a fresh database, so the seed runs as on a first start, signs a test user up, reads each list and signs out: a crash comes back with the line that threw. Fix the first problems it lists, then diagnose again; never fix one error, re-run, fix the next. The task is not done until diagnose passes after the last change.',
+        'Check each resource with check_api once the server is running (process tool, background): give its address and, for each resource, its list route and a valid body to create one and a change. It signs a test user up, creates, lists, changes and deletes each record, and checks a second user cannot see or touch them. Fix what it marks ✕ and run it again; that, not a browser script, is how each resource is proven.',
         'API: every route under /api, every body and query validated with zod, errors passed to the one error handler, which answers { "error": message } with the right status (400, 401, 404, 409, 500), and GET /api/health. Lists are paginated.',
         "The client calls relative /api/... URLs through one src/lib/api.ts (JSON in and out, throws with the server's error message; it reads the body as text and parses it only when it is JSON, so a plain-text answer such as a rate limit shows its own words, never an Unexpected token error; every page calls it, none calls fetch itself), and vite.config.ts proxies /api to http://localhost:4000, so development needs no CORS and no host written into the code. In production the server serves client/dist, or CORS allows only the client's address.",
         'MongoDB: the address comes from MONGODB_URI in server/.env, with server/.env.example. Use the one the user gave, or a local MongoDB if inspect_environment finds mongod; otherwise a development MongoDB (mongodb-memory-server), so the app runs with nothing to install. Its first start downloads MongoDB once for the computer (about 800 MB on Windows, a few minutes): start the server in the background, wait for "API listening" with the process tool, and never restart it while it says Downloading. Say in the report how to switch to a free MongoDB Atlas cluster. Never write a real connection string or password into code.',
@@ -242,6 +246,14 @@ const FULLSTACK: Playbook = {
         },
         { id: 'test', label: 'Tests', command: 'npm test', matches: new RegExp(String.raw`\b${PM}\s+(?:run\s+)?test\b|\bvitest\b|\bjest\b|\bnode\s+--test\b`), required: 'optional' },
         { id: 'build', label: 'Production build', command: 'npm run build', matches: new RegExp(String.raw`\b${PM}\s+(?:run\s+)?build\b|\bvite\s+build\b`), required: 'always' },
+        {
+            // Types and builds passed while the server stopped at its first start (a seed the model refused): only starting it shows that.
+            id: 'start',
+            label: 'Server starts and answers',
+            command: 'diagnose (it starts the server on a port of its own, signs a test user up, reads each list and signs out)',
+            matches: /^(?:diagnose: server start|check_api)$/,
+            required: 'always',
+        },
     ],
     security: [
         'Every input validated with zod before it reaches the database, so no query operators ({ "$gt": "" }) from a request reach MongoDB.',
@@ -373,6 +385,31 @@ const ML: Playbook = {
     ],
 };
 
+/**
+ * An analysis answers a question with numbers (a house or a fund, a loan, a price, a market), so it is made the way
+ * an analyst makes one: the real rates and figures looked up, every number worked out in a script, the model checked,
+ * then laid out. A deck made from memory used a 6.5% registration rate where Andhra Pradesh charges 7.5%, guessed the
+ * growth, showed a "₹27-35 L" gap it never computed, and said nothing of when the answer would be different.
+ */
+const ANALYSIS_WORK = [
+    'This is an analysis: the user wants a question answered with numbers they can rely on. Work as an analyst does, in this order, and plan it with todo_write: research, a model in code, a check of the model, then the document, then an honest summary.',
+    'Research first, and lean: every page read is sent again with each later step, so read about five in all (a documents task stops reading at eight). web_search, then fetch_url with look_for set to what you need from the page (e.g. "stamp duty registration transfer duty %"): only those passages come back. Official PDFs (a rate table, a notification) are read too, and are the best source. Look up the current official rates and rules (taxes, duties, fees, interest, limits), every one the answer uses, including the tax on selling or redeeming each option, since these change with each budget and memory is often a year out of date, and the local or market figures the answer depends on (prices, growth, rents, costs), each with its source and date. Prefer government and regulator pages for rates and rules. Where sources disagree, say so, take a base case and a range around it. The user\'s own figures (a 12% return, a five-year horizon) are inputs as given. Never use a figure you have not read in a source or been given.',
+    'Model in code: one script, .freeagentcoder/scripts/model_<name>.py, computes every figure the document shows from those inputs, year by year: what is paid on day one, what each option is worth each year, income and the tax on it, costs while holding, tax and costs on exit, what each option leaves the person with, and the return a year on the money put in. Add a weak, a base and a strong case, the break-even (the rate at which the losing option would catch up) and one stress test (a bad year at the worst time). It prints everything as JSON, ending with a "deck" section: every figure the slides will show, already formatted as they show it ("₹1.54 Cr", "12.5%", "MF by ₹10.7 L"), for every case and every difference, so nothing is rounded or worked out by hand. Run it with run_command, saving its output to .freeagentcoder/scripts/<name>.json, and copy figures only from that deck section.',
+    'Get the rates right, they decide the answer: a charge often has several parts (buying property in India is stamp duty, a registration fee and a transfer duty or surcharge that differs by state; Andhra Pradesh charges 5% + 1% + 1.5%), so find every part. Check each rate in two independent sources, preferring the government\'s own page; where they disagree, say so on the assumptions slide. Tax rules change by date, so use the rule for something bought now: since 23 July 2024 a property\'s long-term gain in India is taxed at 12.5% without indexation (20% with indexation was the old rule), and equity funds at 12.5% above ₹1.25 lakh a year; confirm these still hold for the current year.',
+    'Check the model before building: each side\'s costs add up to its total, both sides put in the same money when the comparison is meant to be fair, nothing is counted twice (a fee paid on day one is not deducted again at the end), and the answer moves the right way when an input changes. Fix the script and run it again if not.',
+];
+
+const ANALYSIS_DECK = [
+    ...ANALYSIS_WORK,
+    'Build the deck with make_deck (never python-pptx or matplotlib for slides; the script is only for the numbers), theme "analysis". entities lists the things compared, e.g. ["Person A: House", "Person B: Mutual fund"]: each keeps one colour on every chart, bar, card and column, so name them the same way on every slide. footer is a one-line disclaimer, e.g. "Illustrative comparison for education, not investment or tax advice. Assumptions are on the last slide." No pictures: the charts and figures are the pictures, so no find_image.',
+    'Every title is the finding as a full sentence ("After all costs and taxes, the fund leaves you ₹32 lakh ahead"), with subtitle as the small label above it ("AFTER 5 YEARS"). Plain words for someone with no finance background.',
+    'Ten to twelve slides, in about this order: title (label: the place, horizon and audience; the question as the title; subtitle one line; cards, one per side, heading "Person A", label what they do, text the money); the set-up (two_columns, what each side does, callout: why the test is fair); day one (comparison of what is paid at the start, with a total row); year by year (chart, type line, one series per side, the weak and strong cases as more series named after their side, prefix "₹" and suffix " Cr" or the unit, kpis beside it with each side\'s figure at the end); the result after every cost and tax (bars, the money put in as reference, kpis beside it with each side\'s return a year and the break-even); where the money goes (comparison of taxes and costs by stage, total rows); the data behind the inputs (kpis, sources in the notes); a variation that matters to this reader (comparison); daily life with each choice (comparison); why the winner wins (steps); the honest risks, where the answer flips (bars or kpis: the break-even and the stress test); assumptions with sources (assumptions, items as the sources).',
+    'make_deck is a tool you call directly: never import it in Python, never write test decks. With a long outline, write it as JSON to .freeagentcoder/decks/<name>.json and call make_deck with path, outline_file and figures_file (the model\'s saved output): it checks every figure on the slides against the model. If it says Not built or lists figures, call make_deck again with the same path, outline_file and figures_file plus changes for only those, by slide number ([{ "slide": 12, "field": "callout", "value": "…" }]); never read, edit or rewrite the outline file yourself.',
+    'When make_deck has built the deck and lists nothing to fix (a note is not a fix), stop working on it: write the final message. Each extra round re-reads long files and costs the user tokens.',
+    'Keep the folder clean: the script and the outline stay in .freeagentcoder/; only the .pptx and its PDF go where the user asked.',
+    'The final message, in plain words: the answer in two sentences with the key figures; where it does not hold (the break-even, the bad case); what to check before acting (the official calculator for the charges, a chartered accountant or an adviser for tax); the sources; then where the files are.',
+];
+
 /** What a documents request is for, to send only the part of the guide it needs. */
 const DECK_WORDS = /\b(?:pptx?|power\s*point|slides?|slide\s*deck|deck|presentation)\b/i;
 const WORKBOOK_WORDS = /\b(?:excel|xlsx|spreadsheets?|workbooks?)\b/i;
@@ -397,7 +434,7 @@ const DOCUMENTS: Playbook = {
     // Only what the request is for: a deck does not need the Word rules, and a report does not need the slide rules.
     parts: [
         {
-            when: DECK_WORDS,
+            when: (request) => DECK_WORDS.test(request) && !wantsAnalysis(request),
             guide: [
                 'A presentation, deck or slides means a real .pptx file (and a PDF copy), not an HTML page, unless the user asks for web slides. Build every deck with make_deck: never write python-pptx or matplotlib code for slides.',
                 'Make it look like a deck made with Gamma, the standard people now expect. Plan the story first: a title slide with a picture, an opening that frames the question, sections in a logical order, a close with the takeaways, then a closing statement and sources. Ten to twelve slides for a talk.',
@@ -409,12 +446,22 @@ const DOCUMENTS: Playbook = {
                 'Pictures: find_image with concrete, photographable subjects ("radiologist reading a scan on screen", "robot arms in a car factory"), for the title slide and two or three others; pass the saved file as image with its credit, and it fills one side of the slide. Check each result fits the point: a picture that does not clearly show it (an old print, an unrelated landscape) is worse than none, so drop it and use imageNote or another layout.',
                 'Theme: workshop (white, bold, blue title slide) for business, school and training; editorial (dark charcoal, serif, copper) for culture, history and stories; terminal (black, mono) for technology; or midnight, ember, ivory, forest, ocean. Keep one theme for the whole deck.',
                 'Steps cost the user tokens, so keep a deck to a few: get every picture in one find_image call (images: a list of query and save_as), then one make_deck call. make_deck creates the folder, checks the file and exports the PDF itself: no mkdir, no Python, no check_document after it.',
+            ],
+        },
+        {
+            when: (request) => DECK_WORDS.test(request) && wantsAnalysis(request),
+            guide: ANALYSIS_DECK,
+        },
+        {
+            when: DECK_WORDS,
+            guide: [
                 'If make_deck says Not built, change only the fields it lists (it shows how each slide is written) and call it again with the same path; never switch to writing a script, and never make a second deck file. To change a deck later, call make_deck again on the same path with the edited outline.',
                 'make_deck returns the file check and a review of the rendered slides. Fix what it lists by changing the outline and calling make_deck again, at most three rounds, and tell the user what the last review still noted. Never edit the .pptx by hand.',
             ],
         },
         {
-            when: SCRIPT_WORDS,
+            // "A presentation in PDF format" is a deck with its PDF copy, not a report.
+            when: (request) => SCRIPT_WORDS.test(request) && !onlyADeck(request),
             guide: [
                 'A report or a workbook is made by one build script kept out of sight in .freeagentcoder/scripts/build_<name>.py (the user sees only the file it makes), unless the script itself is what was asked for. After any change, run that script again; never edit an output by hand, and edit the one script instead of writing a new one.',
                 'Paths from the script itself: HERE = os.path.dirname(os.path.abspath(__file__)), and every figure and output joined to HERE, so it runs from any folder. Write each figure to the exact name the document reads.',
@@ -423,9 +470,14 @@ const DOCUMENTS: Playbook = {
             ],
         },
         {
-            when: REPORT_WORDS,
+            when: (request) => wantsAnalysis(request) && SCRIPT_WORDS.test(request) && !onlyADeck(request),
+            guide: ANALYSIS_WORK,
+        },
+        {
+            when: (request) => REPORT_WORDS.test(request) && !onlyADeck(request),
             guide: [
                 'Word documents (python-docx): built-in Heading 1-3 styles, a title page, paragraph spacing instead of empty paragraphs, tables with a header row and the same style throughout, images with captions, page numbers in the footer. PDF reports (reportlab platypus): the same structure, with a header and page numbers, and no page left blank.',
+                'Make it look designed, like a good analyst\'s report: one colour for each thing compared, the same in every chart and table; headings that state the finding ("Rent covers only 3.5% a year"); a summary box near the top with the three figures that matter; tables with a filled header row, figures aligned right and the total row in bold; matplotlib charts in the same colours, axes labelled with units, no 3D or chart junk, a one-line caption under each; a short disclaimer and the page number in the footer. No stock photos in a report about numbers.',
                 'Facts: only figures you are sure of, with their source; never invent figures to fill a table or a chart.',
                 'Then run check_document on every .docx and .pdf you made: it checks the file and looks at the rendered pages. Fix what it lists, rebuild and check again (at most three rounds).',
             ],
@@ -720,7 +772,7 @@ const SITE_ONLY = /^(?:A portfolio, CV|If no stack is named|Next\.js when|Vue, S
 
 function partsFor(playbook: Playbook, request: string): string[] {
     const parts = playbook.parts ?? [];
-    const named = parts.filter((part) => part.when.test(request));
+    const named = parts.filter((part) => (typeof part.when === 'function' ? part.when(request) : part.when.test(request)));
     return (named.length ? named : parts).flatMap((part) => part.guide);
 }
 

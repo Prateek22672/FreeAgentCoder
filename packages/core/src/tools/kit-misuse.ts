@@ -21,7 +21,23 @@ export function kitRewrite(shown: string, before: string): string | undefined {
   return `Not written: ${shown} is the design kit's own file (${lines} lines), and every section's classes need its rules. Leave it whole. Put this site's colours, fonts and own rules in css/style.css, or change one rule with edit_file.`;
 }
 
-const STATIC_ATTRIBUTES = /\bdata-k-(?:reveal|stagger|lines|marquee|count|highlight|parallax|tilt|delay|nav[\w-]*|enquiry|frame)\b/g;
+const PASS_ON = /^export type \* from ['"](?:\.\.\/)+server\/src\/shared\/api(?:\.js)?['"];?[ \t]*$/m;
+/** Content refused once for dropping the line, per file: sent again unchanged, it is let through. */
+const passOnRefused = new Set<string>();
+
+/**
+ * The full-stack starter's client/src/shared/api.ts passes every server type on in one line. A model rewrote it as a
+ * list of names, which dropped the ones sign-in used, and spent 15 steps of builds and rewrites putting them back.
+ */
+export function passOnDropped(shown: string, before: string, after: string): string | undefined {
+  if (!PASS_ON.test(before) || PASS_ON.test(after)) return undefined;
+  const key = `${shown}\n${after}`;
+  if (passOnRefused.has(key)) return undefined;
+  passOnRefused.add(key);
+  return `Not changed: ${shown} passes every type in server/src/shared/api.ts on to the client with its "export type * from" line, so a type added there can already be imported from here. Keep that line; add or change types in server/src/shared/api.ts only.`;
+}
+
+const STATIC_ATTRIBUTES =/\bdata-k-(?:reveal|stagger|lines|marquee|count|highlight|parallax|tilt|delay|nav[\w-]*|enquiry|frame)\b/g;
 const LUCIDE_ATTRIBUTE = /\bdata-lucide=/;
 const SVG_STRING = /\b(?:icon|svg|logo)\s*:\s*['"`]\s*<svg\b/i;
 const KIT_CLASS = /(?:^|[\s,}])(\.k-[\w-]+)\s*(?=[{,:.\s[>])/gm;

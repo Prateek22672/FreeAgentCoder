@@ -483,12 +483,29 @@ const PLANNERS = [deletePlan, zipPlan, unzipPlan, gitPlan, stopPortPlan, package
 const RUNNING_REQUEST =
     /^(?:(?:can|could)\s+you\s+)?(?:show|list|see|check|give\s+me|tell\s+me|what(?:'s|\s+is|\s+are)|which)?\s*(?:me\s+)?(?:the\s+|all\s+(?:the\s+)?|my\s+)?(?:running|open|active|current|live)\s+(?:ports?|servers?|dev\s+servers?|apps?|links?|urls?|sites?)(?:\s+(?:and|with)\s+(?:their\s+)?(?:links?|ports?|urls?))?(?:\s+(?:now|here|locally))?\s*[?.!]*$|^(?:what(?:'s|\s+is|\s+are)|which\s+(?:ports?|servers?|apps?)\s+(?:are|is))\s+(?:running|open|live)(?:\s+(?:now|here|locally|on\s+(?:my|this)\s+(?:computer|machine|pc|laptop)))?\s*[?.!]*$/i;
 
+/**
+ * The same question asked as people ask it: "any ports are opened now?" and "any ports are live?" went to a model,
+ * which said it could not see the computer, while the app ran on 5173 and 4000.
+ */
+const RUNNING_QUESTION = [
+    /^(?:are\s+)?(?:there\s+)?any\s+(?:ports?|servers?|dev\s+servers?|apps?)\s+(?:are\s+|is\s+)?(?:open(?:ed)?|running|live|active|up|listening|in\s+use)(?:\s+(?:now|right\s+now|here|locally|on\s+(?:my|this)\s+(?:computer|machine|pc|laptop)))?\s*[?.!]*$/i,
+    /^(?:any|are\s+there\s+any)\s+(?:open|live|running|active)\s+(?:ports?|servers?)(?:\s+(?:now|right\s+now))?\s*[?.!]*$/i,
+    /^(?:is|are)\s+(?:my|the|this|our)\s+(?:app|server|site|website|project|dev\s+server|backend|frontend|api|client)s?\s+(?:running|live|up|open|still\s+running)(?:\s+(?:now|right\s+now|locally))?\s*[?.!]*$/i,
+    /^what(?:'s|\s+is)\s+(?:running|open|live)\s+on\s+(?:localhost|(?:my|this)\s+(?:computer|machine|pc|laptop))\s*[?.!]*$/i,
+    /^which\s+ports?\s+(?:are|is)\s+(?:open(?:ed)?|in\s+use|running|live|used|being\s+used|listening)(?:\s+(?:now|right\s+now))?\s*[?.!]*$/i,
+];
+
+function isRunningAsk(text: string): boolean {
+    const asked = text.trim().replace(/\s+/g, ' ');
+    return RUNNING_REQUEST.test(asked) || RUNNING_QUESTION.some((pattern) => pattern.test(asked));
+}
+
 export function asksWhatIsRunning(prompt: string): boolean {
-    return RUNNING_REQUEST.test(prompt.trim().replace(/\s+/g, ' '));
+    return isRunningAsk(prompt);
 }
 
 function runningPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
-    if (!ctx.running || !RUNNING_REQUEST.test(text)) {return undefined;}
+    if (!ctx.running || !isRunningAsk(text)) {return undefined;}
     const done = ctx.running.length
         ? `Running on this computer:\n${ctx.running.map((server) => `- ${server.url} · ${server.project} (${server.tool})`).join('\n')}\n\nOpen or stop each one from the green "running" button at the top of the chat.`
         : 'No dev server is running on this computer.';

@@ -35,8 +35,12 @@ export const PENDING = 'freeagentcoder.updateNotice';
 /** The card dismissed last: "available:0.6.6" or "installed:0.6.5". */
 export const DISMISSED = 'freeagentcoder.updateDismissed';
 const WEEK = 7 * 24 * 60 * 60 * 1000;
+const KEPT = 'Your keys, chats and settings are kept.';
 
-/** One line per release, in plain words. Only the current version's is shown. */
+/**
+ * One note per release, in plain words. Only the current version's is shown. A note may have more lines: the first is
+ * the headline (all the corner notification shows), and the card on the panel lists the rest under it.
+ */
 const WHATS_NEW: Record<string, string> = {
     '0.4.0':
         'FreeAgentCoder 0.4.0: Fyx does everyday chores (zip, git, install, run your project) in seconds with zero tokens, tasks work with no key on the free trial, and the free keys that work are listed plainly.',
@@ -44,8 +48,16 @@ const WHATS_NEW: Record<string, string> = {
         'FreeAgentCoder 0.4.2: small builds stay small (a browser game is plain HTML, not a framework set-up), web pages are run in a hidden browser before they are called done, a preview opens when a task ends, and a task pauses at 500K tokens before it can use up your day.',
     '0.5.0':
         'FreeAgentCoder 0.5.0: edits come back with the errors your editor finds, so they are fixed at once; Fix with FreeAgentCoder on any error; @-mention files in the chat; and small builds stay small, with web pages run in a hidden browser before they are called done.',
-    '0.6.8':
-        'FreeAgentCoder 0.6.8: it asks first when a request is unclear, changes your Word and PowerPoint files by page and keeps the original, reads PDFs again, Continue always carries on, builds use fewer tokens, you can export a whole chat to a file, it presses every button in what it builds before it says done, and hard tasks (sign-in, payments, a database, a migration, a full app) get the strongest models and deeper thinking from the first step, never sliding to a weak one, and show as Hard; browser extensions start from a finished Manifest V3 one that checks itself; quick steps run on Gemini Flash-Lite, with far more requests a day; and no request is spent just ticking the plan. Your keys, chats and settings are kept.',
+    '0.6.8': [
+        'FreeAgentCoder 0.6.8: our biggest upgrade yet. A full-stack app with sign-in and a database, built and proven working in about 13 minutes in our tests, using about a third of a day’s free trial.',
+        'Apps that really work: the server is started and checked, every record is saved, changed and deleted, and every page and button is tried in a browser before it says done.',
+        'Apps that look finished: a designed landing page, sign-in pages, a dashboard of your real records, and every page in a side panel.',
+        'Add a feature later (a budget a month, a goal a week) and it starts from tested code too, in a few steps.',
+        'Plan a task first and build it with one press, and type while it works.',
+        'Word, PowerPoint and PDF files changed by page with the original kept, and researched decks with charts and sources.',
+        'Steadier on free models: hard tasks get the strongest ones from the first step, fewer tokens on every step, answers never cut off halfway, and edits in long files land the first time.',
+        KEPT,
+    ].join('\n'),
     '0.6.7':
         'FreeAgentCoder 0.6.7: a bigger free trial (80 requests and 1.4 million tokens a day, up to three times that on a quiet day, and a 600,000-token welcome bonus), and with your own free keys added in Settings → API Keys nothing stops you: no daily cap, faster, private. It also reads the websites you ask about, keeps a task on one model, and makes Excel workbooks and chore scripts. Your keys, chats and settings are kept.',
     '0.6.5':
@@ -106,6 +118,20 @@ export function isNewer(a: string, b: string): boolean {
     return false;
 }
 
+/**
+ * The release's news for the welcome popup, from the same note as the card: its headline, then three points at most
+ * (the changelog has the rest). Empty for a version with no note.
+ */
+export function welcomeNews(version: string): string[] {
+    const note = WHATS_NEW[version];
+    if (!note) {
+        return [];
+    }
+    const [head = '', ...points] = note.split('\n');
+    const lead = head.replace(/^FreeAgentCoder [\d.]+: /, '');
+    return [lead.charAt(0).toUpperCase() + lead.slice(1), ...points.filter((point) => point !== KEPT).slice(0, 3)];
+}
+
 /** The card for the version just installed: its own what's new, for a week or until dismissed. */
 export function installedCard(stored: { version: string; at: number } | undefined, current: string, dismissed: string | undefined, now: number): UpdateView | undefined {
     const note = WHATS_NEW[current];
@@ -151,7 +177,7 @@ export function showWhatsNew(context: vscode.ExtensionContext): void {
         return;
     }
     void context.globalState.update(PENDING, { version: current, at: Date.now() });
-    void vscode.window.showInformationMessage(WHATS_NEW[current]!, 'See what’s new').then((choice) => {
+    void vscode.window.showInformationMessage(WHATS_NEW[current]!.split('\n')[0]!, 'See what’s new').then((choice) => {
         if (choice) {
             void vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, 'CHANGELOG.md'));
         }

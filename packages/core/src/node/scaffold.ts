@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import { APP_KIT_TSX, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, fontFamily, fontLinkTags, pickAppFamily, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
 import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, type Look, type Picture, type Signature } from '../design';
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES, AUTH_SITE_ROUTER_TSX } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
@@ -44,6 +45,13 @@ const DEFAULT_SHELL: ShellInfo = { kind: process.platform === 'win32' ? 'powersh
  * "portfolio" asked for inside an empty folder named portfolio means that folder: it made portfolio/portfolio, with the
  * project one level below where the person is looking.
  */
+/**
+ * Last in a portfolio's setup report, because after two steps a long result keeps only its start and end: these rules
+ * were in the middle, and a run then rewrote Home.tsx into type errors and gave Asha a made-up career at FinTech Studio.
+ */
+const PORTFOLIO_KEEP =
+  "Keep to this: the person's details go into src/data/site.ts only, and src/pages/Home.tsx and src/components/Layout.tsx stay as they are. Use only what the person said: leave the experience list empty and invent no jobs, years, companies, clients or numbers. Then npm run build, fix what it reports, and check_page.";
+
 export function meansWorkspace(asked: string, root: string, entries: string[]): boolean {
   const name = asked.trim().replace(/^\.[\\/]/, '').replace(/[\\/]+$/, '');
   return name.toLowerCase() === path.basename(root).toLowerCase() && !entries.some((entry) => !entry.startsWith('.'));
@@ -75,14 +83,14 @@ export default defineConfig({
 });
 `;
 
-const INDEX_HTML = (name: string, description: string) => `<!doctype html>
+const INDEX_HTML = (name: string, description: string, head = '') => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${escapeHtml(name)}</title>
     <meta name="description" content="${escapeHtml(description)}" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />${head ? `\n    ${head}` : ''}
   </head>
   <body>
     <div id="root"></div>
@@ -91,7 +99,7 @@ const INDEX_HTML = (name: string, description: string) => `<!doctype html>
 </html>
 `;
 
-const FAVICON = (name: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#111114"/><text x="32" y="43" font-family="system-ui, sans-serif" font-size="32" font-weight="700" fill="#fafaf7" text-anchor="middle">${escapeHtml(initial(name))}</text></svg>
+const FAVICON = (name: string, fill = '#111114', ink = '#fafaf7') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${fill}"/><text x="32" y="43" font-family="system-ui, sans-serif" font-size="32" font-weight="700" fill="${ink}" text-anchor="middle">${escapeHtml(initial(name))}</text></svg>
 `;
 
 const INDEX_CSS = `@import "tailwindcss";
@@ -179,7 +187,7 @@ export function Layout() {
         Skip to content
       </a>
       <header className="border-b border-ink/10">
-        <nav aria-label="Main" className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-5 py-4">
+        <nav aria-label="Main" className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4">
           <Link to="/" className="font-semibold">
             {site.name}
           </Link>
@@ -440,7 +448,7 @@ if (!parsed.success) {
 
 export const config = parsed.data;
 `,
-  'src/db.ts': `import { mkdirSync } from 'node:fs';
+  'src/db.ts': `import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import mongoose from 'mongoose';
 import { config } from './config.js';
@@ -452,8 +460,23 @@ import { config } from './config.js';
  * records outlive the restart tsx watch makes after every edit; delete that
  * folder to start empty. Set MONGODB_URI (MongoDB Atlas or a local MongoDB)
  * for data that is shared or deployed. Says whether the database is that local one.
+ * Connects once: a second call gets the same connection, never a second MongoDB on
+ * the same folder (it could never take the lock, and the server stopped).
  */
-export async function connectDatabase(): Promise<{ local: boolean }> {
+let connecting: Promise<{ local: boolean }> | undefined;
+
+export function connectDatabase(): Promise<{ local: boolean }> {
+  const started =
+    connecting ??
+    connect().catch((error: unknown) => {
+      connecting = undefined;
+      throw error;
+    });
+  connecting = started;
+  return started;
+}
+
+async function connect(): Promise<{ local: boolean }> {
   let uri = config.MONGODB_URI;
   if (!uri) {
     if (config.NODE_ENV === 'production') {
@@ -461,17 +484,31 @@ export async function connectDatabase(): Promise<{ local: boolean }> {
     }
     console.log('No MONGODB_URI set: starting a development MongoDB (the first start downloads it once for this computer, a few minutes)…');
     const { MongoMemoryServer } = await import('mongodb-memory-server-core');
-    const dbPath = path.resolve(import.meta.dirname, '../.data/db');
-    mkdirSync(dbPath, { recursive: true });
-    // Right after a restart the last server's MongoDB can hold the folder for a moment: wait for it.
-    for (let attempt = 1; ; attempt++) {
+    if (process.env.DEV_DB === 'memory') {
+      // A check of the app (diagnose) beside the server in use: a database of its own, emptied each time.
+      const checkPath = path.resolve(import.meta.dirname, '../.data/check');
+      let emptied = true;
       try {
-        const memory = await MongoMemoryServer.create({ instance: { dbPath, storageEngine: 'wiredTiger' } });
-        uri = memory.getUri('app');
-        break;
-      } catch (error) {
-        if (attempt >= 10 || !/lock|in use/i.test(String((error as Error)?.message ?? error))) throw error;
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        rmSync(checkPath, { recursive: true, force: true });
+        mkdirSync(checkPath, { recursive: true });
+      } catch {
+        emptied = false; // the last check's MongoDB still holds it: a temporary one instead
+      }
+      const memory = await MongoMemoryServer.create(emptied ? { instance: { dbPath: checkPath, storageEngine: 'wiredTiger' } } : {});
+      uri = memory.getUri('app');
+    } else {
+      const dbPath = path.resolve(import.meta.dirname, '../.data/db');
+      mkdirSync(dbPath, { recursive: true });
+      // Right after a restart the last server's MongoDB can hold the folder for a moment: wait for it.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const memory = await MongoMemoryServer.create({ instance: { dbPath, storageEngine: 'wiredTiger' } });
+          uri = memory.getUri('app');
+          break;
+        } catch (error) {
+          if (attempt >= 10 || !/lock|in use/i.test(String((error as Error)?.message ?? error))) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
       }
     }
   }
@@ -484,6 +521,8 @@ export async function connectDatabase(): Promise<{ local: boolean }> {
  * Adds a few realistic records when the database is empty, so every screen has
  * something to show the first time, e.g.
  *   if ((await Task.estimatedDocumentCount()) === 0) await Task.insertMany([...]);
+ * It runs inside the server, after it has connected (src/index.ts calls it): it
+ * never connects or disconnects, and never creates users (the demo account exists).
  */
 export async function seedIfEmpty(): Promise<void> {}
 `,
@@ -555,7 +594,18 @@ export const fields = {
   number: z.coerce.number(),
   /** Text someone typed: trimmed, and not empty. */
   text: z.string().trim().min(1, 'This field is required'),
+  /** A month as a month input sends it: "2026-11". */
+  month: z.string().regex(/^\\d{4}-(0[1-9]|1[0-2])$/, 'Pick a month'),
 };
+
+/**
+ * The query string (?month=2026-11) checked against a schema: const { month } = queryOf(req, z.object({ month:
+ * fields.month.optional() })). Express 5 made req.query read-only, so a middleware that assigns it throws at every
+ * request; a bad query becomes a 400 here, like a bad body.
+ */
+export function queryOf<T extends ZodType>(req: Request, schema: T): z.infer<T> {
+  return schema.parse(req.query);
+}
 
 /**
  * A path parameter as one string: Express 5 types each one string | string[] (a wildcard matches a list), so
@@ -670,7 +720,8 @@ import { seedIfEmpty } from './seed.js';
 
 const { local } = await connectDatabase();
 if (local) await ensureDemoAccount();
-await seedIfEmpty();
+// Sample records are a nicety: when making them fails, the app runs on without them, and says why.
+await seedIfEmpty().catch((error: unknown) => console.error('Seed failed (the app runs on without its sample records):', error));
 const server = createApp().listen(config.PORT, () => {
   console.log(\`API listening on http://localhost:\${config.PORT}\`);
 });
@@ -702,6 +753,41 @@ const ROOT_PACKAGE = (name: string) =>
       start: 'npm start --prefix server',
     },
   });
+
+/**
+ * The project's own notes for any later chat (loaded with the project, as AGENTS.md is by most coding agents): where
+ * each kind of change goes and the rules the starter's code keeps. "Add a budget to the app you built" in a new chat
+ * started from nothing, rereading files to learn what create_project had said once. add_resource keeps its Records list.
+ */
+export const FULLSTACK_AGENTS = (name: string, design?: string) => `# ${name}: how this project is built
+
+Full-stack: client/ (Vite, React, TypeScript, Tailwind) and server/ (Express 5, TypeScript, zod, MongoDB with Mongoose), with sign-in ready. \`npm run dev\` here runs both: the API on 4000, the page on 5173 (it sends /api to the API).
+
+## Where to look
+- A page: client/src/pages/, listed in client/src/router.tsx (signed-in pages inside <RequireAuth>).
+- The signed-in app's frame: AppShell (client/src/components/widgets.tsx), a side panel listing client/src/data/app.ts; add_resource adds each records page there, and the dashboard shows each as a tile. The landing page, sign-in and sign-up keep the site's header and footer.
+- Calling the API: client/src/lib/api.ts, \`api<T>('/notes')\`; no page calls fetch itself.
+- Answer types, shared by both sides: server/src/shared/api.ts.
+- Routes: server/src/routes/<plural>.ts, mounted in server/src/app.ts; models in server/src/models/.
+- Sign-in: server/src/routes/auth.ts, server/src/middleware/auth.ts (requireAuth sets res.locals.userId), client/src/lib/auth.ts (useAuth).
+- Settings: server/src/config.ts and server/.env (.env.example lists each).
+
+## Rules
+- A new kind of record starts with add_resource, also when adding a feature later (a budget a month: a month field and onePer "month"); then change its files, keeping their patterns, and write by hand only what it does not do (a total on another page).
+- Every query on a user's records filters by owner: res.locals.userId. Ids come from idParam(req).
+- A query string (?month=2026-11) comes from queryOf(req, schema) in server/src/middleware/validate.ts; req.query is read-only in Express 5. A fixed path (/summary) goes above /:id in its router, or /:id takes it as an id.
+- Answers: { data } for records, { user } for sign-in, typed with \`satisfies\` against shared/api.ts.
+- Relative imports in server/src end in ".js" (Node ES modules).
+- Form values go through fields.date and fields.number (server/src/middleware/validate.ts).
+- Sample records: server/src/seed.ts (seedIfEmpty), with the model's field names exactly; never users or passwords.
+- The development database needs nothing installed; its demo account is demo@example.com / Demo-pass-123. There is no MongoDB on this computer to connect to (no localhost:27017, no mongosh, no mongod service): the server starts its own when it starts. Look at the data through the API or the app.
+
+## Checking
+diagnose checks client and server together, then starts the server on a fresh database, signs a test user up, reads each list and signs out. check_api proves each record's create, list, change and delete, and that a second user cannot reach them.
+${design ? `\n${design}\n` : ''}
+## Records
+<!-- add_resource adds each kind of record here -->
+`;
 
 const ROOT_GITIGNORE = `node_modules
 dist
@@ -809,6 +895,26 @@ export function stepsFor(kind: ProjectKind, dir: string, cwd: string, made: stri
 }
 
 /** Moves what the scaffolder made in the staging folder up into the workspace, and names the package after it. */
+const LOCKED = new Set(['EPERM', 'EBUSY', 'EACCES']);
+
+/**
+ * Windows holds the files a new project just wrote for a moment (antivirus, the search indexer, an editor's file
+ * watcher), and a rename or delete then fails with EPERM, EBUSY or EACCES. Tried again for up to about nine seconds, as
+ * npm's own file moves are. A portfolio set up in the open folder stopped halfway on the first EPERM, and the model then
+ * tried to finish the move itself with rm -rf.
+ */
+export async function whenUnlocked<T>(act: () => Promise<T>, attempts = 20, pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await act();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | undefined)?.code;
+      if (attempt >= attempts || !code || !LOCKED.has(code)) throw error;
+      await pause(Math.min(100 * attempt, 500));
+    }
+  }
+}
+
 async function unstage(dir: string, name: string): Promise<void> {
   const staging = path.join(dir, STAGING);
   for (const entry of await fs.readdir(staging)) {
@@ -818,9 +924,14 @@ async function unstage(dir: string, name: string): Promise<void> {
       continue;
     }
     if (await exists(target)) continue;
-    await fs.rename(path.join(staging, entry), target);
+    const from = path.join(staging, entry);
+    await whenUnlocked(() => fs.rename(from, target)).catch(async (error: unknown) => {
+      // Still held after the retries: copied instead, so the project is whole either way.
+      if (!LOCKED.has((error as NodeJS.ErrnoException | undefined)?.code ?? '')) throw error;
+      await fs.cp(from, target, { recursive: true });
+    });
   }
-  await fs.rm(staging, { recursive: true, force: true });
+  await whenUnlocked(() => fs.rm(staging, { recursive: true, force: true })).catch(() => undefined);
   const manifest = path.join(dir, 'package.json');
   if (await exists(manifest)) {
     const pkg = JSON.parse(await fs.readFile(manifest, 'utf8')) as Record<string, unknown>;
@@ -994,18 +1105,115 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     await put(`${client}src/styles/sections.css`, SECTIONS_CSS);
     if (fullstack) await put('client/src/router.tsx', AUTH_SITE_ROUTER_TSX);
   }
+  // An app (not a business's site): its own look, composed in code from the family its brief points to.
+  const design = landing ? undefined : appDesign(name, description, starter, direction);
+  if (design) {
+    await put(`${client}src/index.css`, schemeCss(design.scheme, design.family));
+    // The look of its own pages (look.css on <html data-look>), the kit, and the landing page made from its sections.
+    await put(`${client}index.html`, INDEX_HTML(name, description, designFonts(design.scheme)).replace('<html lang="en">', `<html lang="en" data-look="${design.scheme.look}">`));
+    await put(`${client}public/favicon.svg`, FAVICON(name, design.scheme.colors.accent, design.scheme.colors.onAccent));
+    await put(`${client}src/components/ui.tsx`, APP_KIT_TSX);
+    await put(`${client}src/components/widgets.tsx`, APP_WIDGETS_TSX);
+    await put(`${client}src/components/sections.tsx`, APP_SECTIONS_TSX);
+    await put(`${client}src/styles/look.css`, LOOK_CSS);
+    await put(`${client}src/main.tsx`, withLookCss(fullstack ? AUTH_MAIN_TSX : MAIN_TSX));
+    await put(`${client}src/data/site.ts`, lookSiteTs(name, description, fullstack));
+    await put(`${client}src/components/Layout.tsx`, lookLayoutTsx(fullstack));
+    await put(`${client}src/pages/Home.tsx`, lookHomeTsx(fullstack, heroFor(design.scheme.look, `${name}. ${description}`)));
+    if (!fullstack) await put('AGENTS.md', `# ${name}: how this project is built\n\nVite, React, TypeScript, Tailwind CSS 4 (its theme under @theme in src/index.css; no tailwind.config.js) and React Router: routes in src/router.tsx, pages in src/pages/, the frame in src/components/Layout.tsx.\n\n${schemeNotes(design.scheme, design.family)}\n`);
+  }
   if (fullstack) {
     await put('client/src/lib/api.ts', API_TS);
     await put('client/src/shared/api.ts', ANSWERS_TS);
     for (const [relative, content] of Object.entries(AUTH_CLIENT_FILES)) await put(`client/${relative}`, content);
     await put('package.json', ROOT_PACKAGE(packageName(name)));
+    await put('AGENTS.md', FULLSTACK_AGENTS(name, design ? schemeNotes(design.scheme, design.family, 'client/') : undefined));
     await mergeLines(path.join(dir, '.gitignore'), ROOT_GITIGNORE);
     written.push('.gitignore');
     await put('server/package.json', SERVER_PACKAGE(packageName(name)));
     await put('server/tsconfig.json', SERVER_TSCONFIG);
     for (const [relative, content] of Object.entries(SERVER_FILES)) await put(`server/${relative}`, content);
+    // Sign-in and sign-up in the look: a split screen, the form beside the app's own band (a business's site too).
+    await put('client/src/components/AuthShell.tsx', AUTH_SHELL_TSX);
+    await put('client/src/pages/Login.tsx', LOOK_LOGIN_TSX);
+    await put('client/src/pages/Signup.tsx', LOOK_SIGNUP_TSX);
+    // Signed in, the pages listed here open in the app's own frame (AppShell), each in its side panel.
+    await put('client/src/data/app.ts', APP_MENU_TS);
+    if (design) await put('client/src/pages/Dashboard.tsx', LOOK_DASHBOARD_TSX);
+    else {
+      await put('client/src/styles/look.css', LOOK_CSS);
+      await put('client/src/main.tsx', withLookCss(AUTH_MAIN_TSX));
+    }
+    if (landing) {
+      // A designed site as the home page: the app's own pages (dashboard, records, sign-in) get the kit and the look
+      // too, in the site's palette, instead of the plain frame they had.
+      const look = lookFor(landing.direction);
+      await put('client/src/components/ui.tsx', APP_KIT_TSX);
+      await put('client/src/components/widgets.tsx', APP_WIDGETS_TSX);
+      await put('client/src/components/sections.tsx', APP_SECTIONS_TSX);
+      await put('client/src/components/Layout.tsx', lookLayoutTsx(true));
+      await put('client/src/pages/Dashboard.tsx', LOOK_DASHBOARD_TSX);
+      const css = path.join(dir, 'client/src/index.css');
+      await put('client/src/index.css', `${await fs.readFile(css, 'utf8')}${landingAppTokens(look.theme)}`);
+      const html = path.join(dir, 'client/index.html');
+      const style = look.theme === 'dark' ? 'glow' : ['quiet-luxury', 'editorial-light', 'warm-catalog'].includes(landing.direction) ? 'editorial' : 'canvas';
+      await put('client/index.html', (await fs.readFile(html, 'utf8')).replace(/<html lang="en"(?![^>]*data-look)/, `<html lang="en" data-look="${style}"`));
+    }
   }
   return written;
+}
+
+/** The entry with the look's stylesheet after the theme's. */
+function withLookCss(main: string): string {
+  return main.includes("import './styles/look.css';") ? main : main.replace("import './index.css';", "import './index.css';\nimport './styles/look.css';");
+}
+
+/** A site direction's nearest app family, when the task named one: a dark direction stays dark, an editorial one editorial. */
+const FAMILY_OF_DIRECTION: Record<string, AppFamilyId> = {
+  'glass-dark': 'night',
+  'console-dark': 'night',
+  'studio-dark': 'night',
+  cinema: 'night',
+  'quiet-luxury': 'editorial-luxe',
+  'editorial-light': 'editorial-luxe',
+  'warm-catalog': 'warm-playful',
+  'playable-paper': 'warm-playful',
+  'bright-portfolio': 'warm-playful',
+  'kinetic-poster': 'warm-playful',
+  'soft-care': 'corporate',
+  'swiss-split': 'corporate',
+  'mono-app': 'soft-saas',
+  'index-light': 'soft-saas',
+};
+
+/**
+ * An app's design: the family (named, from a site direction the task named, or from the brief's words) and the scheme
+ * composed for this project. None for a portfolio or a business's site, which have designed starters of their own.
+ */
+export function appDesign(name: string, description: string, starter?: string, direction?: string): { family: AppFamily; scheme: AppScheme } | undefined {
+  if (starter === 'portfolio' || landingPlan(name, description, starter, direction)) return undefined;
+  const asked = direction ? (appFamily(direction) ?? (FAMILY_OF_DIRECTION[direction] ? appFamily(FAMILY_OF_DIRECTION[direction]) : undefined)) : undefined;
+  const family = asked ?? pickAppFamily(`${name}. ${description}`, `${name}|${description}`);
+  return { family, scheme: composeScheme(family, `${name}|${description}`, briefColour(description)) };
+}
+
+/** The <link>s for a scheme's fonts, after a preconnect. */
+function designFonts(scheme: AppScheme): string {
+  const uses = [
+    { name: scheme.fonts.display, weights: [scheme.displayWeight] },
+    { name: scheme.fonts.body, weights: [400, 500, 600] },
+    { name: scheme.fonts.mono, weights: [400] },
+    // The italic serif some headlines end in: only the looks that use it.
+    ...(scheme.look === 'glass' || scheme.look === 'editorial' ? [{ name: scheme.fonts.serif, weights: [400], italics: [400] }] : []),
+  ];
+  const google = uses.some((u) => fontFamily(u.name)?.source === 'google');
+  return `${google ? '<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />' : ''}${fontLinkTags(uses)}`;
+}
+
+/** Where an app's design is, once composed, for the model: build with it, never restyle it by hand. */
+function designSet(design: { family: AppFamily; scheme: AppScheme }, prefix: string): string {
+  const { family, scheme } = design;
+  return `Its design is set, in code: ${family.name}, for ${family.fits}, with this project's own palette, fonts (${scheme.fonts.display} for headings, ${scheme.fonts.body} for text, linked in ${prefix}index.html) and corners, all as tokens in ${prefix}src/index.css, written up in AGENTS.md. Build every screen with those tokens as Tailwind classes (bg-surface rounded-card shadow-card for cards, text-muted for quieter text, bg-accent text-on-accent for the one main action, text-accent-text for links, bg-accent-soft behind chips, chart-1 to chart-5 for chart series), never a raw colour or font, and do not restyle src/index.css. Compose screens from the building blocks in ${prefix}src/components/ui.tsx (Card, PageHeader, Button, Pill, StatCard, Chips, Segmented, DateStrip, SearchCard, RouteRow, EmptyState) instead of writing those again. What makes it this family: ${family.signature.join('; ')}. Never: ${family.avoid.join(', ')}.`;
 }
 
 /** How the design direction becomes this project's look: the same three places in every React project. */
@@ -1024,7 +1232,7 @@ const LANDING_WORDS = [
   'Set no font sizes for headings: each section sizes its own, and the kit makes a long headline smaller so its words never break.',
 ].join(' ');
 
-export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPlan, chat?: { stack: ChatStack; shell: ShellInfo }): string {
+export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPlan, chat?: { stack: ChatStack; shell: ShellInfo }, design?: { family: AppFamily; scheme: AppScheme }): string {
   const cd = folder === '.' ? '' : `${folder}/`;
   switch (kind) {
     case 'chat':
@@ -1038,9 +1246,13 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
           LANDING_WORDS,
           `Its signature, from the attributes on <body>: ${describeSignature(landing.signature)}. Keep those attributes; a section you add gets the signature by using the same pieces (div.ph frames, p.eyebrow labels, one <em> word in a heading, a.btn.btn-primary with <i>→</i>).`,
           `Keep the sections that fit the request, drop those that do not, and add one the brief needs by writing it in the same style. Restyle through the tokens in css/style.css (colours, fonts, radius), never by editing css/sections.css; put new rules below the tokens. Other section designs in the library: ${sectionCatalog()}.`,
-          `Then check it with check_page on ${cd}index.html, once plain and once with a script that uses the main controls, and look at what it says about the layout at both widths.`,
+          `Then check it with check_page on ${cd}index.html once, plain, with no script: a landing page has no app controls to drive, and the kit's nav, phone menu and form are already tested. Look at what it says about the layout at both widths, fix only what it reports, and finish.`,
           '',
           staticKitApi(),
+          '',
+          // Last, because after two steps a long result keeps only its start and end: these rules were in the middle and
+          // went, and a bakery page then searched for photos it already had and re-checked the page in a loop.
+          'Keep to this: change the words, the photos and the tokens in css/style.css, never css/sections.css. The frames already hold stock photos, so find_image only for a frame still marked data-photo. One plain check_page, then finish.',
         ].join('\n');
       }
       return [
@@ -1068,13 +1280,14 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
         'Now write the real pages and components for the request, replacing the starter content. Add a page: its component in src/pages/, a route in src/router.tsx, a link in src/data/site.ts.',
         `Then: npm run build in ${folder}, start npm run dev with background=true, and check the running app with check_page and its address.`,
         '',
-        DESIGN_STEP,
+        design ? designSet(design, '') : DESIGN_STEP,
         kitApi(TSX_KIT),
       ].join('\n');
     case 'fullstack':
       return [
         `Ready in ${folder}: client/ (Vite + React + TypeScript, Tailwind CSS 4, React Router; /api is proxied to the server) and server/ (Express + TypeScript + zod + Mongoose). The root "npm run dev" starts both.`,
-        `Server: ${cd}server/src/app.ts mounts routers (add each resource as src/routes/<name>.ts with a model in src/models/<name>.ts), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has idParam(req) for a record's :id in the path (Express 5 types path parameters string | string[], so never destructure req.params), and a record goes out through a plain function like publicUser in src/models/user.ts (id: String(doc._id)), never a toJSON transform (Mongoose's types refuse ret.id = … and delete ret._id), validateBody(schema) and fields (fields.date takes what a date input sends, fields.number what a number input sends: build every schema from them), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading. That database keeps its data in server/.data across restarts and has a demo account, demo@example.com / Demo-pass-123: sign in with it in check_page scripts, and give it to the user when they ask how to try the app. Never add a route that creates users or a password written in the code.`,
+        `Server: ${cd}server/src/app.ts mounts routers (add each kind of record with add_resource, which writes src/models/<name>.ts, src/routes/<plural>.ts behind sign-in, the shared types and the client page; by hand, the same files), src/middleware/errors.ts has HttpError and the one error handler, src/middleware/validate.ts has idParam(req) for a record's :id in the path (Express 5 types path parameters string | string[], so never destructure req.params), and a record goes out through a plain function like publicUser in src/models/user.ts (id: String(doc._id)), never a toJSON transform (Mongoose's types refuse ret.id = … and delete ret._id), validateBody(schema) and fields (fields.date takes what a date input sends, fields.number what a number input sends: build every schema from them), src/seed.ts has seedIfEmpty for realistic first records, src/config.ts checks the environment. With no MONGODB_URI it starts a development MongoDB itself: the first start downloads it once for the computer (about 800 MB on Windows, a few minutes), so start the server in the background and wait for "API listening" with the process tool; never restart it while it says Downloading. That database keeps its data in server/.data across restarts and has a demo account, demo@example.com / Demo-pass-123: sign in with it in check_page scripts, and give it to the user when they ask how to try the app. Never add a route that creates users or a password written in the code.`,
+        `server/ is Node ESM (module NodeNext): every relative import in server/src ends in .js, as the starter's do (import { Note } from '../models/note.js'); without it the server build fails with TS2835 and node cannot start it. src/seed.ts adds the app's own records only, inside the running server after it connects (src/index.ts calls seedIfEmpty): it never connects or disconnects, and never creates users (the demo account is already made; a User stores passwordHash, never password). Its records use the model's field names exactly: notes seeded with userId where the model has owner stopped a real server at its first start. diagnose starts the server on a fresh database and reports a seed that fails.`,
         `Client: ${cd}client/src/lib/api.ts calls the API with paths after /api (api.get('/tasks'), api.post('/tasks', body), api.patch, api.delete), pages in client/src/pages/ with routes in client/src/router.tsx; ${landing ? 'GET /api/health says whether the API and database answer.' : 'Home shows whether the API and database answer.'}`,
         ...(landing
           ? [
@@ -1087,7 +1300,7 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
         AUTH_NEXT,
         `Then: npm run typecheck in server/, npm run build in client/, start the root npm run dev with background=true, fetch_url http://localhost:4000/api/health, create the main record through the API with curl -X POST (fetch_url only sends GET), its body exactly as the form sends it (dates as a date input gives them), and read it back. Last, check_page the client with a script that signs up or in and does the app's main action through the screens, finishing only when the new item shows.`,
         '',
-        DESIGN_STEP.replace(/src\//g, 'client/src/').replace('index.html', 'client/index.html'),
+        design ? designSet(design, 'client/') : DESIGN_STEP.replace(/src\//g, 'client/src/').replace('index.html', 'client/index.html'),
         kitApi(TSX_KIT).replace(/src\/kit/g, 'client/src/kit').replace(/src\/(main|index)/g, 'client/src/$1'),
       ].join('\n');
     case 'next':
@@ -1235,7 +1448,8 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
       if (!KINDS.includes(args.kind)) return toolError(`kind must be one of ${KINDS.join(', ')}.`);
       const workspace = ctx.workspace;
       const entries = await fs.readdir(workspace.root).catch(() => ['?']);
-      const dir = workspace.resolve(meansWorkspace(args.folder, workspace.root, entries) ? '.' : args.folder.trim() || '.');
+      const redirected = meansWorkspace(args.folder, workspace.root, entries);
+      const dir = workspace.resolve(redirected ? '.' : args.folder.trim() || '.');
       if (!workspace.isInside(dir) && dir !== workspace.root) return toolError(`${args.folder} is outside the project folder.`);
       const inRoot = path.resolve(dir) === path.resolve(workspace.root);
       const folder = inRoot ? '.' : path.relative(workspace.root, dir).replace(/\\/g, '/');
@@ -1287,11 +1501,23 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
             if (st) ctx.files.markRead(abs, st.mtimeMs);
           }
           const report = [
+            // Said first, because the call and its label still read "in portfolio": the model then cd'd into a folder that is not there.
+            ...(redirected
+              ? [`Set up in the workspace itself: it is the empty folder named ${path.basename(workspace.root)}, so there is no ${path.basename(workspace.root)}/ subfolder. Every path and command starts here, with no cd.`]
+              : !inRoot && args.starter === 'portfolio' && args.kind === 'react'
+                ? [`Set up in ${folder}/: the paths below are inside it, so run commands there (cd ${folder}).`]
+                : []),
             broken
               ? `The project is set up in ${folder}, but "${broken.label}" fails; fix it first.`
               : args.starter === 'portfolio' && args.kind === 'react'
-                ? `${PORTFOLIO_NEXT}\n\n${kitApi(TSX_KIT)}`
-                : nextSteps(args.kind, folder, args.kind === 'static' || args.kind === 'react' || args.kind === 'fullstack' ? landingPlan(name, description, args.starter, args.direction) : undefined, chat),
+                ? `${PORTFOLIO_NEXT}\n\n${kitApi(TSX_KIT)}\n\n${PORTFOLIO_KEEP}`
+                : nextSteps(
+                    args.kind,
+                    folder,
+                    args.kind === 'static' || args.kind === 'react' || args.kind === 'fullstack' ? landingPlan(name, description, args.starter, args.direction) : undefined,
+                    chat,
+                    args.kind === 'react' || args.kind === 'fullstack' ? appDesign(name, description, args.starter, args.direction) : undefined,
+                  ),
             '',
             'Steps:',
             ...log,

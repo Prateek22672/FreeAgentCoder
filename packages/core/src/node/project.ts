@@ -6,22 +6,34 @@ export const INSTRUCTION_FILES = ['AGENTS.md', 'AGENTIC.md', 'CLAUDE.md', '.gith
 
 const MAX_INSTRUCTIONS = 12_000;
 
-export async function loadProjectInstructions(root: string): Promise<{ file: string; content: string } | null> {
+async function instructionsIn(dir: string): Promise<{ name: string; content: string } | null> {
   for (const name of INSTRUCTION_FILES) {
-    const file = path.join(root, name);
     try {
-      const content = await fs.readFile(file, 'utf8');
-      if (content.trim()) {
-        return {
-          file: name,
-          content: content.length > MAX_INSTRUCTIONS ? `${content.slice(0, MAX_INSTRUCTIONS)}\n…(truncated)` : content,
-        };
-      }
+      const content = await fs.readFile(path.join(dir, name), 'utf8');
+      if (content.trim()) return { name, content: content.length > MAX_INSTRUCTIONS ? `${content.slice(0, MAX_INSTRUCTIONS)}\n…(truncated)` : content };
     } catch {
       // not present
     }
   }
   return null;
+}
+
+export async function loadProjectInstructions(root: string): Promise<{ file: string; content: string } | null> {
+  const own = await instructionsIn(root);
+  if (own) return { file: own.name, content: own.content };
+  // A project made in a folder of the one open (create_project's "spendwise/"): its AGENTS.md, when it is the only one.
+  const folders = (await fs.readdir(root, { withFileTypes: true }).catch(() => []))
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules')
+    .slice(0, 40);
+  const found: { folder: string; name: string; content: string }[] = [];
+  for (const e of folders) {
+    if (!existsSync(path.join(root, e.name, 'package.json')) || !existsSync(path.join(root, e.name, 'AGENTS.md'))) continue;
+    const notes = await instructionsIn(path.join(root, e.name));
+    if (notes) found.push({ folder: e.name, ...notes });
+  }
+  if (found.length !== 1) return null;
+  const { folder, name, content } = found[0]!;
+  return { file: `${folder}/${name}`, content: `(For the project in ${folder}/: its paths are inside that folder.)\n\n${content}` };
 }
 
 export function isGitRepo(root: string): boolean {

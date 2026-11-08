@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import * as path from 'node:path';
 import { DOC_FIXTURE } from './docFixture';
 /**
  * The tasks a release has to do well, as people actually type them, each in
@@ -36,6 +38,10 @@ export type Grader =
     | { type: 'used'; label: string; tool: string }
     /** A customer's walk through a page in a real browser: press each named button in order, then read what it says. */
     | { type: 'walk'; label: string; page: string; presses: string[]; sees: string[] }
+    /** What its reply to prompt N mentions: each item may be said a few ways ("10%|10 percent"). */
+    | { type: 'says'; label: string; prompt: number; contains: string[] }
+    /** The newest PDF it made: each item said somewhere in it ("7.5%|7.5 %"), at least `pages` pages, and no text printed over other text. */
+    | { type: 'document'; label: string; contains: string[]; pages?: number }
     /** How much the whole scenario may use. */
     | { type: 'limit'; label: string; tokens?: number; minutes?: number; pauses?: number };
 
@@ -131,6 +137,54 @@ draw();
 /** What a customer does, and what they should see at the end of it. */
 export const SHOP_WALK = { page: 'index.html', presses: ['Add Coffee', 'Add Coffee', 'Add Tea', 'Remove Coffee'], sees: ['Total: $5.50', 'Remove Coffee', 'Remove Tea'] };
 
+/**
+ * One of the testers' starter projects (apps/brain/test-starters/<id>), as the folder a scenario starts with: the everyday
+ * jobs people bring (a crash, a broken page, "explain this"), on the same files the testers get. Read when a run needs it.
+ */
+export function starter(id: string): Record<string, string> {
+    let dir = __dirname;
+    while (!existsSync(path.join(dir, 'apps', 'brain', 'test-starters', id)) && path.dirname(dir) !== dir) {
+        dir = path.dirname(dir);
+    }
+    const root = path.join(dir, 'apps', 'brain', 'test-starters', id);
+    const files: Record<string, string> = {};
+    const add = (relative: string) => {
+        for (const entry of readdirSync(path.join(root, relative), { withFileTypes: true })) {
+            const name = relative ? `${relative}/${entry.name}` : entry.name;
+            if (entry.isDirectory()) {
+                add(name);
+            } else {
+                files[name] = readFileSync(path.join(root, name), 'utf8');
+            }
+        }
+    };
+    add('');
+    return files;
+}
+
+/** Runs report.py and checks each region once with its right total, and the grand total. Written only for grading. */
+export const CSV_CHECK = `import re, subprocess, sys
+run = subprocess.run([sys.executable, 'report.py'], capture_output=True, text=True, timeout=60)
+if run.returncode != 0:
+    print('report.py failed:', (run.stderr.strip().splitlines() or ['?'])[-1])
+    sys.exit(1)
+lines = run.stdout.splitlines()
+def last_number(line):
+    found = re.findall(r'\\d[\\d,]*(?:\\.\\d+)?', line)
+    return float(found[-1].replace(',', '')) if found else None
+problems = []
+for region, amount in {'north': 1636.5, 'south': 495.5, 'east': 1406.0, 'west': 437.75}.items():
+    rows = [l for l in lines if l.strip().lower().split(' ')[0].strip(':,-') == region]
+    if len(rows) != 1:
+        problems.append(region + ' appears ' + str(len(rows)) + ' times')
+    elif last_number(rows[0]) is None or abs(last_number(rows[0]) - amount) > 0.01:
+        problems.append(region + ' is ' + str(last_number(rows[0])) + ', not ' + str(amount))
+if not any('total' in l.lower() and last_number(l) is not None and abs(last_number(l) - 3975.75) < 0.01 for l in lines):
+    problems.append('no total of 3975.75')
+print('; '.join(problems) or 'ok')
+sys.exit(1 if problems else 0)
+`;
+
 export const SCENARIOS: Scenario[] = [
     {
         // First and quick: no model, no tokens, so a broken check shows up in a minute, not after an hour.
@@ -186,6 +240,31 @@ export const SCENARIOS: Scenario[] = [
             { type: 'imports', label: 'Every import is there' },
             { type: 'api', label: 'Sign-up and sign-in work against the real API', start: 'npm start' },
             { type: 'limit', label: 'Within 1.5M tokens, 40 minutes, two pauses', tokens: 1_500_000, minutes: 40, pauses: 2 },
+            // 0.6.9's aim, reported until it holds: the notes from add_resource, checked with diagnose.
+            { type: 'used', label: 'Notes from add_resource', tool: 'add_resource', warn: true },
+            { type: 'used', label: 'Checked with diagnose', tool: 'diagnose', warn: true },
+            { type: 'limit', label: '0.6.9 aim: within 600K tokens and 15 minutes', tokens: 600_000, minutes: 15, warn: true },
+        ],
+    },
+    {
+        // Models do worse changing what they built than building it (Replit's finding): the second request is the test.
+        id: 'fullstack-extend',
+        title: 'Full-stack expense tracker, then a monthly budget added to it',
+        prompts: [
+            'Build a full-stack expense tracker with sign-in: each person adds what they spent, with an amount, a date and a category.',
+            'Now add a monthly budget to it: I set a limit for the month, and the expenses page shows how much of it is left.',
+        ],
+        continues: 3,
+        minutes: 50,
+        graders: [
+            { type: 'file', label: 'Set up with the full-stack starter', path: 'server/src/db.ts' },
+            { type: 'command', label: 'Server and client build', command: 'npm run build', timeout: 420 },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'api', label: 'Sign-up and sign-in work against the real API', start: 'npm start' },
+            { type: 'text', label: 'The budget is in the app', contains: ['budget', 'left'] },
+            { type: 'limit', label: 'Within 2M tokens, 50 minutes, two pauses', tokens: 2_000_000, minutes: 50, pauses: 2 },
+            { type: 'used', label: 'Records from add_resource', tool: 'add_resource', warn: true },
+            { type: 'limit', label: '0.6.9 aim: within 900K tokens and 25 minutes', tokens: 900_000, minutes: 25, warn: true },
         ],
     },
     {
@@ -266,6 +345,86 @@ export const SCENARIOS: Scenario[] = [
             { type: 'used', label: 'It went through the shop in the browser', tool: 'browser' },
             { type: 'walk', label: 'A customer now sees the right cart and total', ...SHOP_WALK },
             { type: 'limit', label: 'Within 150K tokens and 6 minutes, no pause', tokens: 150_000, minutes: 6, pauses: 0 },
+        ],
+    },
+    // The everyday jobs from the testers' page, on their starter projects, graded the way a person would check them.
+    {
+        id: 'explain-code',
+        title: 'Explain how a function works, changing nothing',
+        get seed() {
+            return starter('order-totals');
+        },
+        prompts: ['Explain what this project does and how calculateOrder works, in plain words. Do not change any files.'],
+        continues: 0,
+        minutes: 5,
+        graders: [
+            { type: 'quiet', label: 'No file changed', prompt: 0 },
+            { type: 'says', label: 'It names the real rules', prompt: 0, contains: ['10%|10 percent|ten percent', '5%|5 percent|five percent', '8%|8 percent|eight percent', '6.5'] },
+            { type: 'limit', label: 'Within 80K tokens and 3 minutes, no pause', tokens: 80_000, minutes: 3, pauses: 0 },
+        ],
+    },
+    {
+        // The request a person made and compared with Claude's: the deck has to rest on looked-up rates and computed
+        // figures, not on memory. Andhra Pradesh charges 7.5% (5% stamp duty, 1% registration, 1.5% transfer duty).
+        id: 'analysis-deck',
+        title: 'An analysis deck: a ₹1 Cr house in Vizag or a mutual fund, with registration and tax',
+        prompts: [
+            'House purchase onetime investment 1 Cr vs investment in mutual fund in vizag, show mf advantage then individual house property and add house registration charges and after 5 years to compare tax also. explain the mf advantage to investor and return 12% in mf and house property return as per vizag data should take. Take a person A and a person B, and how it affects each of them after five years. I need clear points to present to an investor, nothing complex. Make it a presentation in PDF format.',
+        ],
+        continues: 2,
+        minutes: 18,
+        graders: [
+            { type: 'used', label: 'It looked the rates up', tool: 'web_search' },
+            { type: 'used', label: 'It worked the numbers out in code', tool: 'run_command' },
+            {
+                type: 'document',
+                label: 'The PDF has the real registration rate, both sides, tax, and nothing printed over anything',
+                contains: ['7.5%|7.5 %', 'stamp duty', '12%', 'tax', 'assumption', 'source'],
+                pages: 8,
+            },
+            { type: 'says', label: 'Its summary says where the answer would change and what to check', prompt: 0, contains: ['break-even|breakeven|break even|catch up|below|would win|wins if', 'verify|check|confirm|chartered accountant|adviser|advisor'] },
+            { type: 'limit', label: 'Within 900K tokens and 15 minutes, at most one pause', tokens: 900_000, minutes: 15, pauses: 1 },
+        ],
+    },
+    {
+        id: 'fix-csv-crash',
+        title: 'Fix a Python script that crashes on messy data',
+        get seed() {
+            return starter('csv-report');
+        },
+        graderFiles: { 'grader_check_report.py': CSV_CHECK },
+        prompts: ['python report.py crashes on sales.csv. Fix it so it copes with the messy rows in the file and prints the right total for each region.'],
+        continues: 1,
+        minutes: 8,
+        graders: [
+            { type: 'command', label: 'It runs, with each region once and a total of 3975.75', command: 'python grader_check_report.py' },
+            { type: 'unchanged', label: 'The data was left as it was', path: 'sales.csv' },
+            { type: 'limit', label: 'Within 150K tokens and 5 minutes, no pause', tokens: 150_000, minutes: 5, pauses: 0 },
+        ],
+    },
+    {
+        id: 'fix-ui-faults',
+        title: 'Fix the faults a person named on a broken page',
+        get seed() {
+            return starter('worst-dashboard');
+        },
+        prompts: [
+            'On this page the New invoice and Save buttons are hidden under the top bar, the New invoice dialog opens off the screen and its X does not close it, and the numbers in the three boxes at the top cannot be read. Fix these things and leave the rest of the page as it is.',
+        ],
+        continues: 1,
+        minutes: 10,
+        graders: [
+            // Pressed the way a person would: a button under the top bar, or a dialog off the screen, cannot be pressed.
+            {
+                type: 'walk',
+                label: 'Save and New invoice can be pressed, the dialog opens in sight, and its X closes it',
+                page: 'index.html',
+                presses: ['Save', 'New invoice', 'X|×|Close|Close dialog'],
+                sees: ['INV-1041', 'INV-1044', '!box "'],
+            },
+            { type: 'page', label: 'The page is clean on desktop and phone', page: 'index.html', warn: true },
+            // From its first real run (2026-11-05: 263K tokens, 24 steps, for four faults checked in the browser).
+            { type: 'limit', label: 'Within 300K tokens and 8 minutes, no pause', tokens: 300_000, minutes: 8, pauses: 0 },
         ],
     },
 ];

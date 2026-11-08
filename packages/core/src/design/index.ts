@@ -17,6 +17,12 @@ export { LOOKS, lookFor, portfolioStarter, PORTFOLIO_NEXT, type Look } from './s
 export { componentName } from './jsx';
 export { describeSignature, KIND_NAMES, landingDirection, landingHtml, landingKind, landingPhotoNotes, landingReact, photoQuery, placeholderTexts, planLanding, type Picture, sectionCatalog, signatureAttributes, signatureFor, tokensCss, type Signature } from './sections';
 export { SECTIONS_CSS } from './sectionStyles';
+export { APP_FAMILIES, appFamily, briefColour, composeScheme, pickAppFamily, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from './appFamilies';
+export { contrast, hexOklch, oklchHex, readable, type Oklch } from './color';
+export { APP_KIT_TSX } from './appKit';
+export { APP_SECTIONS_TSX } from './appSections';
+export { APP_WIDGETS_TSX } from './appWidgets';
+export { APP_MENU_TS, AUTH_SHELL_TSX, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, LOOKS_FOR, lookHomeTsx, lookLayoutTsx, lookSiteTs, type HeroKind, type LookStyle } from './appLook';
 export { FONT_LIBRARY, fontFamily, fontHas, fontHrefs, fontLinkTags, fontsFor, fontsLine, type FontFamily, type FontKind, type FontSource, type FontUse } from './fonts';
 
 /** What the pickers read: the playground's brief, or what the editor reads from a request. */

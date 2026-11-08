@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FileReadTracker } from '../src/agent/state';
 import { LocalWorkspace } from '../src/node/local-workspace';
-import { checksFor, createProjectTool, folderProblem, meansWorkspace, landingPlan, nextSteps, offlineReport, packageName, runSteps, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
+import { checksFor, createProjectTool, folderProblem, meansWorkspace, landingPlan, nextSteps, offlineReport, packageName, runSteps, STAGING, stepsFor, whenUnlocked, writeFiles } from '../src/node/scaffold';
 import { detectShell } from '../src/node/shell';
 import { landingPhotoNotes, lookFor, photoQuery, placeholderTexts, tokensCss } from '../src/design';
 import { useImageSearch } from '../src/node/find-image';
@@ -338,5 +338,79 @@ describe('create_project', () => {
     expect(await readFile(path.join(dir, 'server', 'src', 'lib', 'demo.ts'), 'utf8')).toContain("email: 'demo@example.com', password: 'Demo-pass-123'");
     expect((await readFile(path.join(dir, '.gitignore'), 'utf8')).split('\n')).toContain('.data');
     expect(nextSteps('fullstack', 'packlight')).toContain('demo@example.com / Demo-pass-123');
+  });
+});
+
+describe('a file Windows holds for a moment', () => {
+    const fail = (code: string) => Object.assign(new Error(code), { code });
+    const noWait = async () => undefined;
+
+    it('is tried again until it is let go: the move that stopped a portfolio halfway on EPERM', async () => {
+        let tries = 0;
+        const out = await whenUnlocked(async () => {
+            tries++;
+            if (tries < 3) throw fail('EPERM');
+            return 'moved';
+        }, 20, noWait);
+        expect(out).toBe('moved');
+        expect(tries).toBe(3);
+    });
+
+    it('gives up on a real error at once, with no waiting', async () => {
+        let tries = 0;
+        await expect(
+            whenUnlocked(async () => {
+                tries++;
+                throw fail('ENOENT');
+            }, 20, noWait),
+        ).rejects.toThrow('ENOENT');
+        expect(tries).toBe(1);
+    });
+
+    it('stops after its tries when the file stays held', async () => {
+        let tries = 0;
+        await expect(
+            whenUnlocked(async () => {
+                tries++;
+                throw fail('EBUSY');
+            }, 4, noWait),
+        ).rejects.toThrow('EBUSY');
+        expect(tries).toBe(4);
+    });
+});
+
+describe('the look of an app made with create_project', () => {
+  it('gives an app its landing page, frame, sign-in pages and dashboard in one of the four styles', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'look-app-'));
+    try {
+      await writeFiles('fullstack', root, 'Skyline Trips', 'Plan trips with friends.', undefined, 'airy');
+      const read = (rel: string) => readFile(path.join(root, 'client', rel), 'utf8');
+      expect(await read('index.html')).toMatch(/<html lang="en" data-look="(?:glass|canvas)">/);
+      expect(await read('src/main.tsx')).toContain("import './index.css';\nimport './styles/look.css';");
+      expect(await read('src/styles/look.css')).toContain('.look-hero');
+      expect(await read('src/pages/Home.tsx')).toMatch(/from '\.\.\/components\/sections'/);
+      expect(await read('src/components/sections.tsx')).toContain('export function HeroGlassKpi');
+      expect(await read('src/components/widgets.tsx')).toContain('export function DashboardShell');
+      expect(await read('src/pages/Login.tsx')).toContain("import { AuthShell } from '../components/AuthShell';");
+      expect(await read('src/pages/Dashboard.tsx')).toContain('<DashboardShell');
+      expect(await read('src/data/site.ts')).toContain('"hero": {');
+      expect(await read('src/index.css')).toContain('--look-deep-base:');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("gives a business site's own pages (dashboard, sign-in) the kit in the site's palette, and keeps its home page", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'look-site-'));
+    try {
+      await writeFiles('fullstack', root, 'Glow Hair Salon', 'Book a haircut at a salon in Pune.');
+      const read = (rel: string) => readFile(path.join(root, 'client', rel), 'utf8');
+      expect(await read('index.html')).toMatch(/<html lang="en" data-look="(?:canvas|glow|editorial)"/);
+      expect(await read('src/index.css')).toContain("--color-surface-2: color-mix(in oklab, var(--ink) 8%, var(--bg));");
+      expect(await read('src/pages/Dashboard.tsx')).toContain('<DashboardShell');
+      expect(await read('src/pages/Home.tsx')).toMatch(/from '\.\.\/sections\//);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

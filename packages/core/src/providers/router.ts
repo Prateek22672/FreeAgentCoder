@@ -299,6 +299,12 @@ export class ModelRouter {
     return usable.length ? Math.max(...usable.map((e) => this.budgetOf(e))) : 0;
   }
 
+  /** Whether a second opinion can come from another provider than the one answering now: a ready model that is not a weak fallback. */
+  otherReady(): boolean {
+    const last = this.lastGood?.provider.id;
+    return this.entries.some((e) => !this.disabled.has(e) && !e.fallback && !this.resting(e) && e.provider.id !== last);
+  }
+
   async *stream(req: Omit<ChatRequest, 'model'>): AsyncGenerator<RouterEvent, AssistantMessage> {
     const estimate = estimateRequestTokens(req.system, req.messages, req.tools);
     const usable = this.entries.filter((e) => !this.disabled.has(e));
@@ -314,9 +320,11 @@ export class ModelRouter {
     // Ready models first, weak fallbacks after strong ones; cooling models last, waiting for the soonest.
     // A step fixing a repeated error instead waits for a strong model that is cooling before any fallback.
     // The model that answered the last step goes first while it can answer (a step needing a strong model leaves a fallback).
-    const stays = (e: RouterEntry) => e === this.lastGood && !this.resting(e) && !(req.strong && e.fallback);
+    const stays = (e: RouterEntry) => !req.otherModel && e === this.lastGood && !this.resting(e) && !(req.strong && e.fallback);
+    // A second opinion comes from another provider when one can answer: the same model would repeat its own mistake.
+    const same = (e: RouterEntry) => (req.otherModel && this.lastGood && e.provider.id === this.lastGood.provider.id ? 4 : 0);
     const rank = (e: RouterEntry) =>
-      stays(e) ? -1 : req.strong ? (e.fallback ? 2 : 0) + (this.resting(e) ? 1 : 0) : (this.resting(e) ? 2 : 0) + (e.fallback ? 1 : 0);
+      stays(e) ? -1 : same(e) + (req.strong ? (e.fallback ? 2 : 0) + (this.resting(e) ? 1 : 0) : (this.resting(e) ? 2 : 0) + (e.fallback ? 1 : 0));
     const order = [...fitting].sort((a, b) => rank(a) - rank(b));
 
     const deferred = new Set<RouterEntry>();
@@ -366,7 +374,7 @@ export class ModelRouter {
       const hasAlternative = order.slice(i + 1).some((e) => !this.resting(e));
       const outcome = yield* this.attempt(entry, req, estimate, hasAlternative);
       if (outcome.ok) {
-        this.lastGood = entry;
+        if (!req.otherModel) this.lastGood = entry;
         return outcome.message;
       }
       failures.push({ ref: nameOf(entry), error: outcome.error });

@@ -27,6 +27,8 @@ export interface ReleaseJob {
     continues: number;
     minutes: number;
     resultFile: string;
+    /** "pool": the shared free-trial pool only, so the person's own keys stay out of it. */
+    keys?: 'pool';
 }
 
 export interface ReleaseResult {

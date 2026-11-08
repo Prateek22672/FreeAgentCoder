@@ -79,3 +79,19 @@ export function serverViews(listening: Listening[], started: Started[]): ServerV
         };
     });
 }
+
+/**
+ * The list kept steady: a server shown before stays until its port is free. The scan behind it (netstat, then
+ * PowerShell for the program's name) runs out of time on a busy computer, and a scan that failed or missed a server
+ * hid the green button for ten seconds, then showed it again: it blinked while the servers ran on.
+ */
+export async function steadyServers(shown: ServerView[], scanned: ServerView[] | undefined, busy: (port: number) => Promise<boolean>): Promise<ServerView[]> {
+    const now = scanned ?? [];
+    const kept: ServerView[] = [];
+    for (const server of shown) {
+        if (!now.some((s) => s.port === server.port) && (await busy(server.port).catch(() => false))) {
+            kept.push(server);
+        }
+    }
+    return [...now, ...kept].sort((a, b) => a.port - b.port);
+}

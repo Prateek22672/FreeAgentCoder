@@ -14,6 +14,7 @@ import { freeKeysCard, SettingsPanel, setupGuide } from './settings';
 import { filterCommands, SLASH_COMMANDS, slashAt, type SlashCommand, type SlashId } from './slashCommands';
 import { Transcript } from './transcript';
 import { workingMark } from './working';
+import fyxHero from './fyx/hero.webp';
 
 const MODES: Record<PermissionMode, { label: string; icon: IconName; description: string }> = {
     ask: { label: 'Manual', icon: 'shield', description: 'Ask before edits, commands and web requests' },
@@ -34,6 +35,8 @@ type MenuItem =
 
 let settings: SettingsView | undefined;
 let running = false;
+/** Messages waiting for the running task, as the extension last sent them. */
+let queued: string[] = [];
 let hasWorkspace = true;
 let lastPrompt = '';
 let usage = { sessionTokens: 0, contextTokens: 0, contextLimit: 0 };
@@ -46,6 +49,12 @@ const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const LONG_PASTE_CHARS = 4_000;
 const LONG_PASTE_LINES = 80;
 const PLACEHOLDER = 'Ask FreeAgentCoder to build, fix or explain… (@ for a file, / for commands)';
+
+/** The message box's hint, short enough for the panel's width: in a narrow panel its second line was cut in half. */
+function idlePlaceholder(): string {
+    const width = document.documentElement.clientWidth;
+    return width < 360 ? 'Build or fix… (@ file, / commands)' : width < 500 ? 'Build, fix or explain… (@ for a file, / for commands)' : PLACEHOLDER;
+}
 
 const app = document.getElementById('app') as HTMLElement;
 
@@ -77,20 +86,45 @@ const runningButton = h('button', { class: 'running-pill', hidden: true, attrs: 
 const runningPanel = h('div', { class: 'running-panel', hidden: true, attrs: { role: 'region', 'aria-label': 'Running servers' } });
 header.insertBefore(runningButton, header.querySelector('.header-actions'));
 
+/** The address with its port standing out; a click copies it, and says so. */
+function serverAddress(server: ServerView): HTMLElement {
+    const host = server.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    const cut = host.lastIndexOf(':') + 1;
+    const copied = h('span', { class: 'server-copied', attrs: { 'aria-live': 'polite' } });
+    const address = h(
+        'button',
+        { class: 'server-url', attrs: { type: 'button' }, title: `Copy ${server.url}` },
+        h('span', { text: host.slice(0, cut) }),
+        h('strong', { class: 'server-port', text: host.slice(cut) }),
+        // Shown on hover, so the copy is found without another icon on every row.
+        h('span', { class: 'server-copy-icon', attrs: { 'aria-hidden': 'true' } }, icon('copy')),
+        copied,
+    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    address.addEventListener('click', () => {
+        send({ type: 'copy', text: server.url });
+        copied.textContent = 'Copied';
+        clearTimeout(timer);
+        timer = setTimeout(() => (copied.textContent = ''), 1500);
+    });
+    return address;
+}
+
 function serverList(list: ServerView[]): HTMLElement {
     return h(
         'ul',
         { class: 'server-list' },
-        ...list.map((server) =>
-            h(
+        ...list.map((server) => {
+            const meta = `${server.project} · ${server.tool}${server.ours ? '' : ' · started outside FreeAgentCoder'}`;
+            return h(
                 'li',
                 { class: 'server-row' },
                 h('span', { class: 'running-dot', attrs: { 'aria-hidden': 'true' } }),
-                h('div', { class: 'server-main' }, h('span', { class: 'server-url', text: server.url.replace(/^http:\/\//, '').replace(/\/$/, '') }), h('span', { class: 'server-meta', text: `${server.project} · ${server.tool}${server.ours ? '' : ' · started outside FreeAgentCoder'}` })),
+                h('div', { class: 'server-main' }, serverAddress(server), h('span', { class: 'server-meta', text: meta, title: `${meta} · process ${server.pid}` })),
                 button('Open', 'secondary small', () => send({ type: 'openServer', url: server.url }), 'external', `Open ${server.url}`),
                 button('Stop', 'secondary small danger', () => send({ type: 'stopServer', pid: server.pid }), 'stop', `Stop the server on port ${server.port}`),
-            ),
-        ),
+            );
+        }),
     );
 }
 
@@ -150,6 +184,8 @@ function renderUpdate(notice: UpdateView | null): void {
         return;
     }
     const available = notice.kind === 'available';
+    // The first line leads; any after it are a short list.
+    const [lead, ...points] = notice.text.split('\n');
     fill(
         updateBox,
         h(
@@ -159,7 +195,8 @@ function renderUpdate(notice: UpdateView | null): void {
             h('span', { class: 'update-title', text: available ? `Update available: FreeAgentCoder ${notice.version}` : `Updated to FreeAgentCoder ${notice.version}` }),
             iconButton('close', 'Dismiss', () => send({ type: 'updateAction', action: 'dismiss' })),
         ),
-        h('p', { class: 'update-text', text: notice.text }),
+        h('p', { class: 'update-text', text: lead }),
+        points.length ? h('ul', { class: 'update-list' }, ...points.map((point) => h('li', { text: point }))) : null,
         h(
             'div',
             { class: 'update-actions' },
@@ -207,7 +244,7 @@ const planBar = new PlanBar(scroller);
 const promptRail = new PromptRail(scroller, list);
 const transcript = new Transcript(scroller, list, () => updateEmpty(), (plan) => planBar.show(plan));
 
-const input = h('textarea', { class: 'composer-input', attrs: { rows: '1', placeholder: PLACEHOLDER } });
+const input = h('textarea', { class: 'composer-input', attrs: { rows: '1', placeholder: idlePlaceholder() } });
 const modeButton = h('button', { class: 'pill', attrs: { type: 'button' } });
 const modelButton = h('button', { class: 'pill', attrs: { type: 'button' } });
 const sendButton = h('button', { class: 'send-btn', attrs: { type: 'button' } });
@@ -216,10 +253,29 @@ const fileInput = h('input', { hidden: true, attrs: { type: 'file', multiple: ''
 // "+" holds what can go with a message (files, a project file, a web page) and the way to every command.
 const addButton = iconButton('plus', 'Add files, a project file or a web page. Type / for every command.', () => openAddMenu());
 const attachRow = h('div', { class: 'attach-row', hidden: true });
+/** Messages typed while a task runs: sent when it finishes, or one of them now, as a note it reads at its next step. */
+const queueBox = h('div', { class: 'queue-box', hidden: true, attrs: { role: 'region', 'aria-label': 'Messages waiting for this task' } });
+function renderQueue(items: string[]): void {
+    queueBox.hidden = !items.length;
+    fill(
+        queueBox,
+        h('div', { class: 'queue-head', text: items.length === 1 ? 'Sent when this task finishes' : `${items.length} messages, sent together when this task finishes` }),
+        ...items.map((text, index) =>
+            h(
+                'div',
+                { class: 'queue-item' },
+                h('span', { class: 'queue-text', text, attrs: { title: text } }),
+                running ? button('Send as a note now', 'link-button', () => send({ type: 'steer', index }), undefined, 'The agent reads it before its next step, without stopping') : null,
+                iconButton('close', 'Remove this message', () => send({ type: 'unqueue', index })),
+            ),
+        ),
+    );
+}
 const composer = h(
     'div',
     { class: 'composer' },
     menu,
+    queueBox,
     attachRow,
     input,
     h('div', { class: 'composer-bar' }, addButton, modeButton, modelButton, h('span', { class: 'spacer' }), sendButton),
@@ -268,16 +324,21 @@ function modelName(ref: string): string {
 
 /** A welcome bonus not yet claimed: one click on the welcome screen. */
 let bonusOffer: number | undefined;
-function bonusChip(): HTMLElement | null {
+/** The bonus not yet claimed, as a quiet link in the footer: a gift pill on the home screen read as an advert. */
+function bonusLink(): HTMLElement | null {
     if (!bonusOffer) {
         return null;
     }
-    const chip = h('button', { class: 'bonus-chip', attrs: { type: 'button' } }, h('span', { text: '🎁' }), `Claim your ${compactNumber(bonusOffer)} bonus tokens`);
-    chip.addEventListener('click', () => {
-        chip.setAttribute('disabled', '');
+    const link = h(
+        'button',
+        { class: 'foot-link foot-bonus', title: `${compactNumber(bonusOffer)} free bonus tokens, once: they are used when your keys or the daily trial run out. Click to claim them.`, attrs: { type: 'button' } },
+        `+${compactNumber(bonusOffer)} bonus · Claim`,
+    );
+    link.addEventListener('click', () => {
+        link.setAttribute('disabled', '');
         send({ type: 'claimBonus' });
     });
-    return h('div', { class: 'bonus-row' }, chip);
+    return link;
 }
 
 /**
@@ -312,9 +373,9 @@ function renderWelcome(): void {
             'div',
             { class: 'welcome-meta' },
             hasWorkspace && settings?.welcome?.project ? projectHeader(settings.welcome.project) : null,
-            crocsLine('CROCS Security keeps your chats on this computer.'),
+            // Exact: the chats stay here, and the link says what does reach an AI provider (the CROCS page).
+            crocsLine('Chats stay on this computer.', 'center', 'What is sent'),
         ),
-        bonusChip(),
         hasWorkspace ? runningCard() : null,
         !hasWorkspace
             ? h(
@@ -332,6 +393,8 @@ function renderWelcome(): void {
             : null,
         needsKey ? h('p', { class: 'welcome-note' }, icon('lock'), 'Keys stay on this device, encrypted in VS Code Secret Storage. ', crocsLink()) : null,
         needsKey ? freeKeysCard() : null,
+        // After what a new person must do first (a folder, a key), before the chats to go back to.
+        teaserOnThisVisit() ? fyxTeaser() : null,
         hasWorkspace ? recentChats(paused, settings?.welcome?.recent ?? []) : null,
         hasWorkspace && settings?.welcome && ideas.length
             ? personalSuggestions(settings.welcome.heading, ideas, needsKey)
@@ -366,7 +429,8 @@ function personalSuggestions(heading: string, items: WelcomeSuggestion[], needsK
         { class: 'suggestions' },
         h('div', { class: 'suggestions-head', text: heading }),
         ...shown.map((item) => {
-            const kind = item.action === 'openChat' ? ' resume' : item.action === 'test' ? ' test' : item.note?.startsWith('Fyx') ? ' fyx' : '';
+            // A bolt is a chore done on this computer with no model (it was told by its note, "Fyx, 0 tokens").
+            const kind = item.action === 'openChat' ? ' resume' : item.action === 'test' ? ' test' : item.icon === 'bolt' ? ' fyx' : '';
             const el = h(
                 'button',
                 { class: `suggestion${kind}`, attrs: { type: 'button' }, title: item.why },
@@ -433,14 +497,89 @@ function recentChats(paused: WelcomeSuggestion[], chats: NonNullable<NonNullable
     );
 }
 
-/** Shows Fyx with a chore it does straight away: no model, no tokens. */
+/**
+ * A first look at what comes next, on the home screen until waved away: Fyx, a beta, with the next update. Only a
+ * teaser in 0.6.8 (the owner's choice): no download and no button but the dismiss; Get Fyx comes with Fyx itself.
+ */
+// One slim row by default, so the home screen's chats and suggestions stay in view; Learn more opens it in place.
+let fyxTeaserOpen = false;
+/** Whether this visit to the home screen shows the teaser: decided once a visit, then kept even as its count runs out. */
+let teaserThisVisit: boolean | undefined;
+
+function teaserOnThisVisit(): boolean {
+    if (teaserThisVisit === undefined && settings) {
+        teaserThisVisit = settings.fyxTeaser === true;
+        if (teaserThisVisit) {
+            send({ type: 'fyxTeaserShown' });
+        }
+    }
+    return teaserThisVisit === true;
+}
+
+const FYX_POINTS = [
+    'Follows your tasks across every app, and tells you the moment one needs you',
+    'Keeps your day in view: what you are building, what is next, time to focus',
+    'Ask by typing or by voice, without leaving what you are doing',
+];
+
+function lessLink(onClick: () => void): HTMLElement {
+    const link = h('button', { class: 'link-button fyx-teaser-less', attrs: { type: 'button', 'aria-expanded': 'true' }, text: 'Show less' });
+    link.addEventListener('click', onClick);
+    return link;
+}
+
+function fyxTeaser(): HTMLElement {
+    const kicker = h('span', { class: 'fyx-teaser-kicker', text: 'Coming soon' });
+    const title = h('span', { class: 'fyx-teaser-title', text: 'Fyx. More than an assistant.' });
+    const flip = () => {
+        fyxTeaserOpen = !fyxTeaserOpen;
+        card.replaceWith(fyxTeaser());
+    };
+    const body = fyxTeaserOpen
+        ? h(
+              'div',
+              { class: 'fyx-teaser-open' },
+              h('img', { class: 'fyx-teaser-pic', attrs: { src: fyxHero, alt: 'A first look at Fyx: your task, its progress and your day, in three designs' } }),
+              kicker,
+              title,
+              h('p', { class: 'fyx-teaser-text', text: 'A new agentic companion, made only for developers, that works beside you personally.' }),
+              h('ul', { class: 'fyx-teaser-points' }, ...FYX_POINTS.map((point) => h('li', {}, icon('check'), h('span', { text: point })))),
+              lessLink(flip),
+          )
+        : h(
+              'button',
+              { class: 'fyx-teaser-row', attrs: { type: 'button', 'aria-expanded': 'false' }, title: 'Learn more about Fyx' },
+              h('img', { class: 'fyx-teaser-thumb', attrs: { src: fyxHero, alt: '' } }),
+              h('span', { class: 'fyx-teaser-body' }, kicker, title, h('span', { class: 'fyx-teaser-more', text: 'Learn more ›' })),
+          );
+    if (!fyxTeaserOpen) {
+        body.addEventListener('click', flip);
+    }
+    const card: HTMLElement = h(
+        'div',
+        { class: `fyx-teaser${fyxTeaserOpen ? ' open' : ''}`, attrs: { role: 'note' } },
+        body,
+        iconButton('close', 'Dismiss', () => {
+            teaserThisVisit = false;
+            card.remove();
+            send({ type: 'dismissFyxTeaser' });
+        }),
+    );
+    return card;
+}
+
+/** The tag on a chore done on this computer with no model ("Fyx" is now the name of the coming companion). */
+const INSTANT = 'Instant · no AI tokens';
+
+/** A chore done straight away: no model, no tokens. */
 function fyxSuggestion(): HTMLElement {
     const text = 'Run the website locally';
     const el = h(
         'button',
-        { class: 'suggestion fyx', attrs: { type: 'button' }, title: 'Fyx does chores like this on your machine with no AI model: zip, git, install, run the project. 0 tokens.' },
+        { class: 'suggestion fyx', attrs: { type: 'button' }, title: 'Chores like this run on your computer straight away, with no AI model: zip, git, install, run the project. 0 tokens.' },
         icon('bolt'),
-        h('span', { text: `${text} · Fyx, 0 tokens` }),
+        h('span', { class: 'suggestion-label', text }),
+        h('span', { class: 'suggestion-note', text: INSTANT }),
     );
     el.addEventListener('click', () => {
         input.value = text;
@@ -471,6 +610,10 @@ function updateEmpty(): void {
     welcome.hidden = !empty;
     if (empty) {
         renderWelcome();
+    } else {
+        // A chat is open: going back to the home screen is a new visit for the teaser.
+        teaserThisVisit = undefined;
+        fyxTeaserOpen = false;
     }
 }
 
@@ -481,21 +624,36 @@ function renderComposer(): void {
     const model = settings?.model ?? 'auto';
     modelButton.replaceChildren(icon(model === 'auto' ? 'spark' : model === 'fyx' ? 'bolt' : 'layers'), h('span', { text: model === 'auto' ? 'Best model' : modelName(model) }), icon('chevronDown', 'caret'));
     modelButton.title = model === 'auto' ? 'Smart routing: fast models for quick tasks, strong models for builds' : `Model: ${model}`;
-    sendButton.replaceChildren(icon(running ? 'stop' : 'send'));
-    sendButton.title = running ? 'Stop (Esc)' : 'Send (Enter)';
-    sendButton.classList.toggle('stop', running);
-    sendButton.disabled = !running && !input.value.trim() && !attachments.length;
+    renderSendButton();
+    input.placeholder = running ? 'Add a message: it is sent when this task finishes' : idlePlaceholder();
     renderFoot();
+}
+
+/** Send; while a task runs, Stop, or (with something typed) Queue it for when the task finishes. */
+function renderSendButton(): void {
+    const queueing = running && !!input.value.trim();
+    sendButton.replaceChildren(icon(running && !queueing ? 'stop' : 'send'));
+    sendButton.title = queueing ? 'Queue (Enter): sent when this task finishes' : running ? 'Stop (Esc)' : 'Send (Enter)';
+    sendButton.classList.toggle('stop', running && !queueing);
+    sendButton.disabled = !running && !input.value.trim() && !attachments.length;
 }
 
 function renderFoot(): void {
     const parts: Node[] = [];
     if (settings) {
         const count = settings.usableKeys;
-        const keys = h('button', { class: 'foot-link', title: 'Manage API keys', attrs: { type: 'button' } }, h('span', { class: `status-dot ${count ? 'active' : 'invalid'}` }), `${count} key${count === 1 ? '' : 's'} active`);
+        const keysTitle = count
+            ? `${count} API key${count === 1 ? ' is' : 's are'} working now. When one reaches its limit, FreeAgentCoder moves on to the next. Click to see and manage them.`
+            : 'No API key is working now. Click to add a free one in a minute.';
+        const keys = h('button', { class: 'foot-link', title: keysTitle, attrs: { type: 'button' } }, h('span', { class: `status-dot ${count ? 'active' : 'invalid'}` }), `${count} key${count === 1 ? '' : 's'} active`);
         keys.addEventListener('click', () => openSettings('keys'));
         const today = settings.usage.today.inputTokens + settings.usage.today.outputTokens;
-        const usageLink = h('button', { class: 'foot-link', title: 'Usage and quota', attrs: { type: 'button' } }, icon('gauge'), `${compactNumber(today)} tokens today`);
+        const usageLink = h(
+            'button',
+            { class: 'foot-link', title: 'Tokens FreeAgentCoder used today on this computer, across your keys and the free trial. Click for usage and limits.', attrs: { type: 'button' } },
+            icon('gauge'),
+            `${compactNumber(today)} tokens today`,
+        );
         usageLink.addEventListener('click', () => openSettings('usage'));
         parts.push(keys, usageLink);
         const left = settings.overview.promptsLeft;
@@ -524,6 +682,10 @@ function renderFoot(): void {
     const shield = h('button', { class: 'foot-link foot-crocs', title: 'CROCS Security: chats stay on this computer, secrets are hidden from the model. Learn more.', attrs: { type: 'button' } }, icon('shield'), 'CROCS');
     shield.addEventListener('click', () => openCrocs());
     parts.push(shield);
+    const bonus = bonusLink();
+    if (bonus) {
+        parts.push(bonus);
+    }
     foot.replaceChildren(...parts);
 }
 
@@ -824,6 +986,14 @@ function runSlash(id: SlashId): void {
         case 'web':
             writeAtStart('Read this page: ');
             break;
+        case 'plan':
+            // What to plan is typed after it: "Plan first: a habit tracker with streaks".
+            input.value = `Plan first: ${input.value.trim()}`;
+            autosize();
+            renderComposer();
+            input.focus();
+            input.setSelectionRange(input.value.length, input.value.length);
+            break;
         case 'explain':
             ask('Explain how this project is structured');
             break;
@@ -980,7 +1150,7 @@ function renderAttachments(): void {
     });
     fill(attachRow, ...chips);
     attachRow.hidden = !chips.length;
-    input.placeholder = correctionMode ? "Describe what's wrong and what it should be. Paste a screenshot if it helps…" : PLACEHOLDER;
+    input.placeholder = correctionMode ? "Describe what's wrong and what it should be. Paste a screenshot if it helps…" : idlePlaceholder();
 }
 
 function readAsDataUrl(file: Blob): Promise<string> {
@@ -1105,7 +1275,16 @@ window.addEventListener('fac:edit', (event) => {
 
 function submit(): void {
     if (running) {
-        send({ type: 'stop' });
+        const typed = input.value.trim();
+        if (typed) {
+            // Kept for when the task finishes, or sent into it as a note from the queue.
+            send({ type: 'queue', text: typed });
+            input.value = '';
+            autosize();
+            renderSendButton();
+        } else {
+            send({ type: 'stop' });
+        }
         return;
     }
     const text = input.value.trim();
@@ -1127,7 +1306,7 @@ input.addEventListener('input', () => {
     autosize();
     checkMention();
     checkSlash();
-    sendButton.disabled = !running && !input.value.trim() && !attachments.length;
+    renderSendButton();
 });
 
 /**
@@ -1196,7 +1375,8 @@ input.addEventListener('keydown', (event) => {
     }
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
-        if (!running) {
+        // While a task runs, Enter queues what was typed; an empty box never stops it.
+        if (!running || input.value.trim()) {
             submit();
         }
     } else if (event.key === 'Escape') {
@@ -1255,7 +1435,7 @@ function showHistoryConsent(): void {
         h(
             'div',
             { class: 'card-body' },
-            h('p', { class: 'muted', text: 'FreeAgentCoder can keep your chats on this computer so you can reopen them later. Nothing is uploaded. You can change this or delete saved chats in Settings → History.' }),
+            h('p', { class: 'muted', text: 'FreeAgentCoder can keep your chats on this computer so you can reopen them later. They are saved only here; when the agent works, your prompts still go to the AI provider in use. You can change this or delete saved chats in Settings → History.' }),
             h('div', { class: 'consent-actions' }, button('Save chats', 'primary small', () => choose('on'), 'check'), button("Don't save", 'small', () => choose('off'))),
         ),
     );
@@ -1300,6 +1480,10 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
             break;
         case 'mcpResult':
             settingsPanel.mcpResult(message);
+            break;
+        case 'queue':
+            queued = message.items;
+            renderQueue(queued);
             break;
         case 'servers':
             servers = message.servers;
@@ -1354,12 +1538,14 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
             if (bonusOffer) {
                 bonusOffer = undefined;
                 renderWelcome();
+                renderFoot();
                 showToast(message.ok ? `${compactNumber(message.tokens)} bonus tokens added. They kick in when your keys or the daily trial run out.` : (message.reason ?? 'The bonus could not be claimed right now.'), message.ok ? 'info' : 'error');
             }
             break;
         case 'bonusOffer':
             bonusOffer = message.tokens;
             renderWelcome();
+            renderFoot();
             break;
         case 'crocs':
             openCrocs();
@@ -1393,9 +1579,11 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
             if (message.type === 'turnStart') {
                 running = true;
                 renderComposer();
+                renderQueue(queued);
             } else if (message.type === 'turnEnd') {
                 running = false;
                 renderComposer();
+                renderQueue(queued);
             }
             transcript.handle(message);
     }
@@ -1403,4 +1591,11 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
 
 renderComposer();
 updateEmpty();
+// The hint follows the panel's width as it is dragged wider or narrower.
+window.addEventListener('resize', () => {
+    if (!running && !correctionMode) {
+        input.placeholder = idlePlaceholder();
+    }
+});
+
 send({ type: 'ready' });

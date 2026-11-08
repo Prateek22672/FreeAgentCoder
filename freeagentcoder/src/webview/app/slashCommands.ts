@@ -8,6 +8,7 @@ export type SlashId =
     | 'attach'
     | 'mention'
     | 'web'
+    | 'plan'
     | 'explain'
     | 'fix'
     | 'run'
@@ -39,6 +40,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     { id: 'attach', group: 'Add to the message', label: 'Attach files', description: 'Screenshots, PDFs, Word, PowerPoint, Excel or text', icon: 'paperclip', also: 'upload image screenshot pdf' },
     { id: 'mention', group: 'Add to the message', label: 'Mention a project file', description: 'Points the task at one file', icon: 'file', also: 'context @' },
     { id: 'web', group: 'Add to the message', label: 'Read a web page', description: 'Paste a link and say what to do with it', icon: 'globe', also: 'link url browse internet' },
+    { id: 'plan', group: 'Ask for', label: 'Plan it first', description: 'Writes a plan to check, changing nothing; then Build this', icon: 'layers', also: 'blueprint outline think design spec' },
     { id: 'explain', group: 'Ask for', label: 'Explain this project', description: 'How it is laid out and what each part does', icon: 'bulb', also: 'understand structure' },
     { id: 'fix', group: 'Ask for', label: 'Find and fix bugs', description: 'Reads the code, fixes what is broken, checks it', icon: 'target', also: 'debug error broken' },
     { id: 'run', group: 'Ask for', label: 'Run it', description: 'Starts the project and shows it to you', icon: 'terminal', also: 'start preview open' },

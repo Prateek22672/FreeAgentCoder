@@ -122,6 +122,21 @@ describe('the documents playbook', () => {
         expect(brief).toContain('os.path.dirname(os.path.abspath(__file__))');
     });
 
+    it('gives an analysis deck the analyst\'s process and design, not the Gamma one or the Word rules', () => {
+        const request = "House purchase onetime investment 1 Cr vs investment in mutual fund in vizag,  show mf advantage then individual house property and add house registration charges and after 5 years to compate tax also. explain the mf advantage to investor and return 12% in mf and house property return as per vizag date should take. Need pdf. So I need perfect points to show and to present to the investor. So I'll ask it to make a presentation in a PDF format.";
+        const brief = buildBrief(choosePlaybooks(request, 'deep', new Set()), false, request);
+        expect(brief).toContain('web_search');
+        expect(brief).toContain('.freeagentcoder/scripts/model_');
+        expect(brief).toContain('theme "analysis"');
+        expect(brief).toContain('If make_deck says Not built');
+        expect(brief).not.toContain('Gamma');
+        expect(brief).not.toContain('find_image with concrete');
+        expect(brief).not.toContain('python-docx');
+        const pitch = buildBrief(choosePlaybooks('create a presentation on climate change', 'deep', new Set()), false, 'create a presentation on climate change');
+        expect(pitch).toContain('Gamma');
+        expect(pitch).not.toContain('model_<name>.py');
+    });
+
     it('sends only the part of its guide the request is for', () => {
         const brief = (request: string) => buildBrief(choosePlaybooks(request, 'deep', new Set()), false, request);
         const deck = brief('create a presentation on climate change');

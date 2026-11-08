@@ -173,6 +173,33 @@ describe('checking a page its dev server builds', () => {
     });
 });
 
+describe('a script that throws, with one made for the app in hand', () => {
+    it('is handed the made one, in place of the hint to use browser, and only when a script threw', async () => {
+        const asked: string[] = [];
+        // Only the made script gets through; a guess throws the way a real run's did.
+        const previews = {
+            checkUrl: async (_url: string, _signal: AbortSignal, script?: string) =>
+                report(script && script !== 'made' ? { scriptError: 'The address never became /\\/signin/' } : {}),
+        } as unknown as PagePreviews;
+        const tool = checkPageTool(previews, undefined, undefined, (script) => {
+            asked.push(script);
+            return 'add_resource made a script for this app. check_page with url http://localhost:5173/notes and script: made';
+        });
+        const ctx = { workspace: {}, signal: new AbortController().signal, offered: new Set(['browser']) } as never;
+        const check = async (args: { url: string; script?: string }) => {
+            const prepared = await tool.prepare(args, ctx);
+            return 'run' in prepared ? prepared.run() : prepared;
+        };
+        const guessed = await check({ url: 'http://localhost:5173/', script: "await page.click('Sign in'); await page.waitForURL(/\\/signin/);" });
+        expect(guessed).toMatchObject({ isError: true });
+        expect(JSON.stringify(guessed)).toContain('check_page with url http://localhost:5173/notes and script: made');
+        expect(JSON.stringify(guessed)).not.toContain('use browser instead');
+        expect(await check({ url: 'http://localhost:5173/notes', script: 'made' })).toMatchObject({ isError: false });
+        expect(await check({ url: 'http://localhost:5173/notes' })).toMatchObject({ isError: false });
+        expect(asked).toEqual(["await page.click('Sign in'); await page.waitForURL(/\\/signin/);"]);
+    });
+});
+
 describe('loading a real page', async () => {
     const browser = await findBrowser();
     let base: string;

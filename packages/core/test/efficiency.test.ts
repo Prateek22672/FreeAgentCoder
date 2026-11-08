@@ -325,3 +325,43 @@ describe('files the user mentioned', () => {
     expect(agent.messages.find((m) => m.role === 'tool')!.content).toContain('Edited');
   });
 });
+
+describe("the agent's own notes", () => {
+  const step = (id: string): Message[] => [
+    { role: 'assistant', content: '', toolCalls: [{ id, name: 'list_dir', args: {} }] },
+    { role: 'tool', toolCallId: id, name: 'list_dir', content: 'src/' },
+  ];
+  const GATE = `Not done yet: these required quality gates have not passed.\n${'- Production build: not run. Run `npm run build` in the project folder and fix what it reports.\n'.repeat(4)}`;
+
+  it('ride along as one line once they are a few steps old, not resent whole with every request', () => {
+    const messages: Message[] = [
+      { role: 'user', content: 'build the app' },
+      ...step('a'),
+      { role: 'user', content: GATE, synthetic: true },
+      ...step('b'),
+      ...step('c'),
+      ...step('d'),
+      ...step('e'),
+    ];
+    const view = requestView(messages);
+    expect(view[3]).toMatchObject({ role: 'user', content: '[An earlier note to the agent: Not done yet: these required quality gates have not passed.]' });
+    // The person's words, and the stored history, are left as they were.
+    expect(view[0]).toEqual(messages[0]);
+    expect((messages[3] as { content: string }).content).toBe(GATE);
+  });
+
+  it('stay whole while they are fresh, and so do short ones and folded history', () => {
+    const folded = `[Earlier in this chat, folded to save tokens.\n${'x'.repeat(400)}`;
+    const messages: Message[] = [
+      { role: 'user', content: folded, synthetic: true },
+      { role: 'user', content: 'Keep going.', synthetic: true },
+      ...step('a'),
+      { role: 'user', content: GATE, synthetic: true },
+      ...step('b'),
+    ];
+    const view = requestView(messages);
+    expect(view[0]).toEqual(messages[0]);
+    expect(view[1]).toEqual(messages[1]);
+    expect(view[4]).toEqual(messages[4]);
+  });
+});

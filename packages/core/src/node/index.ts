@@ -9,6 +9,9 @@ import type { Message, Todo } from '../types';
 import { buildRouter, type AgenticConfig } from './config';
 import { environmentTool } from './environment';
 import { fetchUrlTool } from './fetch-url';
+import { diagnoseTool } from './diagnose';
+import type { ApiContract } from './bootCheck';
+import { addResourceTool } from './resource';
 import { libraryDocsTool } from './library-docs';
 import { findImageTool } from './find-image';
 import { LocalWorkspace } from './local-workspace';
@@ -17,10 +20,16 @@ import { createProjectTool } from './scaffold';
 import { detectShell, processTool, ProcessRegistry, runCommandTool, type ShellInfo } from './shell';
 
 export { LocalWorkspace } from './local-workspace';
-export { detectShell, execShell, killTree, ProcessRegistry, runCommandTool, processTool, type ExecResult, type ShellInfo } from './shell';
+export { detectShell, execShell, killTree, portBusy, ProcessRegistry, runCommandTool, processTool, type ExecResult, type ShellInfo } from './shell';
 export { createProjectTool, type ProjectKind } from './scaffold';
 export { devServers, expectedPort, knownServers, listeners, stopPid, type Listener, type ServerRecord } from './servers';
-export { fetchUrlTool, htmlToText, pageFacts, readPage, webFetchTool, type PageRead, type PageRenderer } from './fetch-url';
+export { diagnose, diagnoseTool, parseBuild, parseTsc, type DiagnoseOptions, type Problem } from './diagnose';
+export { bootCheck, bootCommand, crashOf, isServerPart, mountedLists, startHint, type ApiContract, type ApiContractResult } from './bootCheck';
+export { securityScan } from './securityScan';
+export { addResource, addResourceTool, madeScriptIn, pluralOf, resourceProblems, type FieldSpec, type ResourceArgs } from './resource';
+export { ShadowCheckpoints, type Checkpoint } from './checkpoints';
+export { fetchUrlTool, focusOn, htmlToText, pageFacts, readPage, webFetchTool, type FetchPolicy, type PageRead, type PageRenderer, type PdfReader } from './fetch-url';
+export { parseSearchResults, searchWeb, webSearchTool, type SearchHit } from './web-search';
 export { libraryDocsTool } from './library-docs';
 export { creditLine, findImageTool, stockPhotos, useImageSearch, type ImageCandidate, type ImageSearch } from './find-image';
 export { formatRepoMap, importedNames, keyFiles, repoMap } from './repo-map';
@@ -62,6 +71,8 @@ export interface LocalAgentOptions {
   settlePlan?: AgentOptions['settlePlan'];
   /** Tools the host app adds to the built-in ones. */
   extraTools?: Tool[];
+  /** The host's API check, which diagnose runs against the server it starts. */
+  apiContract?: ApiContract;
   /** See AgentOptions.afterEdit. */
   afterEdit?: AgentOptions['afterEdit'];
   /** See AgentOptions.guardWrite. */
@@ -109,7 +120,9 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
         ...fileTools(),
         searchCodeTool(codeIndex),
         runCommandTool(shell, processes),
+        diagnoseTool(shell, { contract: opts.apiContract }),
         createProjectTool(shell),
+        addResourceTool,
         processTool(processes),
         fetchUrlTool,
         libraryDocsTool,

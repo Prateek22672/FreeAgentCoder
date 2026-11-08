@@ -1,24 +1,26 @@
-import { asksForSomethingNew, CHAT_SYSTEM, isGeneralQuestion, isSmallTalk, QUESTION_SYSTEM } from './agent/intent';
+import { asksAboutThisComputer, asksForSomethingNew, CHAT_SYSTEM, isAQuestion, isGeneralQuestion, isSmallTalk, machineNote, QUESTION_SYSTEM } from './agent/intent';
 import { quickReply, unclearReply, type QuickContext } from './agent/quickReply';
 import { exchangesFrom, madeUp, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding, asksForLogin } from './agent/understand';
 import { answers, apiTargets } from './agent/apiTargets';
-import { drivesABrowser, toolsFor, wantsBrowser } from './agent/toolsets';
+import { drivesABrowser, onlyADeck, toolsFor, wantsAnalysis, wantsBrowser } from './agent/toolsets';
 import { isAboutFreeAgentCoder, productNotes, selfReport, selfSystem } from './agent/selfHelp';
 import { chorePattern, isShareableRule, type Outcome } from './learning/fleet';
 import { FleetSender } from './learning/fleetSender';
 import { isSpec, matchLibrary, referenceBlock, wantsDesign } from './agent/references';
 import type { RemoteReference } from './agent/remoteConfig';
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { BUILD_PLAN, PLAN_FILE, PLAN_TOOLS, planPrompt, planRequest } from './agent/planMode';
 import { runCommandGraders, type CommandGrader } from './lab/graders';
 import { LabRecorder } from './lab/recorder';
 import { CONTINUE_PROMPT, PAUSED, takeJob, type ReleaseResult } from './lab/release/job';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { bestMatches, hideSecrets, ModelRouter, PRESETS, tokenize, type SearchHit } from '@agentic/core';
-import { configPath, detectShell, devServers, expectedPort, isGitRepo, keyFiles, knownServers, loadConfig, loadProjectInstructions, readPage, repoMap, stopPid, useImageSearch, type AgenticConfig } from '@agentic/core/node';
+import { configPath, detectShell, devServers, expectedPort, isGitRepo, keyFiles, knownServers, loadConfig, loadProjectInstructions, readPage, portBusy, repoMap, stopPid, useImageSearch, type AgenticConfig } from '@agentic/core/node';
 import { pagesBlock, WEB_SYSTEM, webRequest } from './agent/webRequest';
 import { readInBrowser } from './preview/checkPage';
-import { serverViews } from './servers/view';
+import { serverViews, steadyServers } from './servers/view';
 import { siteImageSearch } from './attachments/stockImages';
 import { answerTo, firstQuestion, projectsIn, type Answer, type Choice, type Clarifying } from './agent/clarify';
 import { documentsNamed, documentUnderstanding, editsADocument, keepOriginals, opensADocument, pickDocument, workingDocuments, workingFilesBlock } from './agent/documentEdit';
@@ -50,8 +52,9 @@ import { afterTokenLimit, isLimitFailure } from './agent/recovery';
 import { PDF_READER_MODEL, PDF_READER_MODELS, planVisionRoute } from './agent/visionRoute';
 import { attachmentViews, prepareAttachments, type AttachmentReaders } from './attachments/prepare';
 import { readImagesLocally } from './attachments/ocr';
-import { SITE_URL, TRIAL_PROVIDER } from './shared/site';
-import { availableCard, DISMISSED, EXTENSION_ID, installedCard, PENDING, RATE, rateCard, REVIEW_URL, showWhatsNew, tellIfOutdated, type RateState } from './updates';
+import { SITE_URL, TRIAL_PROVIDER, trialAddress } from './shared/site';
+import { localDay, showFyxTeaser, teaserSeenOn } from './fyxTeaser';
+import { availableCard, DISMISSED, EXTENSION_ID, installedCard, PENDING, RATE, rateCard, REVIEW_URL, showWhatsNew, tellIfOutdated, welcomeNews, type RateState } from './updates';
 import { Telemetry } from './telemetry/telemetry';
 import { enabledSpecialists, RemoteConfig } from './agent/remoteConfig';
 import { chooseSpecialist, specialistById, specialistSection } from './agent/specialists';
@@ -244,9 +247,19 @@ export class Controller implements vscode.Disposable {
     /** The task now under way, from its request to done, over every Continue: how long such tasks take. */
     private taskClock?: { kind: string; ms: number; budgetMs?: number };
     /** While a release check runs in this window: the questions the agent stopped to ask, each answered no. */
-    private release?: { approvals: string[] };
+    /** A release check in progress; `pool`: it runs on the shared free-trial pool only. */
+    private release?: { approvals: string[]; pool?: boolean };
     /** The user let the current task carry on by itself; it stays so over its Continues. */
     private carryOn = false;
+    /** Messages typed while a task runs, sent when it finishes (or one of them now, as a note: steer). */
+    private queued: string[] = [];
+    /** The person pressed Stop during this task: what they queued waits for them. */
+    private stoppedByUser = false;
+    /**
+     * What the current task asked for, in the person's words: a Continue is shaped by it, not by "Continue where you left
+     * off". An analysis deck that paused got the general tools back on Continue, and hand-edited its outline until time ran out.
+     */
+    private taskWords = '';
     /** Continues the task started by itself since the user last wrote: after limits reset, and after a pause. */
     private selfResumes = { limits: 0, budget: 0 };
     /** The parts so far of a task that paused at its token limit, reported once it ends. */
@@ -328,9 +341,11 @@ export class Controller implements vscode.Disposable {
             onAttempt: (key, model) => this.onAttempt(key, model),
             onResult: (key, result) => this.onCallResult(key, result),
             onHeaders: (key, headers) => this.usage.recordQuota(key.id, parseQuotaHeaders(headers)),
+            trialUrl: () => trialAddress(this.remoteConfig.trialUrl),
         });
         this.mcp = new McpService(context);
         this.session = new AgentSession({
+            checkpoints: true,
             mcp: this.mcp.hub,
             skills: () => this.skills,
             router: this.router,
@@ -374,6 +389,35 @@ export class Controller implements vscode.Disposable {
 
     attach(sink: ViewSink): void {
         this.sink = sink;
+    }
+
+    /**
+     * Puts the whole project back as it was when a task started or ended. Undo reverses only the last task's own
+     * edits; this also reverses what commands changed, and works after a restart.
+     */
+    async restoreCheckpoint(): Promise<void> {
+        const list = await this.session.checkpoints();
+        if (!list.length) {
+            void vscode.window.showInformationMessage('No checkpoints yet: FreeAgentCoder records the project when each task starts and when it ends.');
+            return;
+        }
+        const pick = await vscode.window.showQuickPick(
+            list.map((c) => ({ label: c.label, description: new Date(c.at).toLocaleString(), sha: c.sha })),
+            { placeHolder: 'Restore the whole project to how it was…', matchOnDescription: true },
+        );
+        if (!pick) {
+            return;
+        }
+        const choice = await vscode.window.showWarningMessage(
+            `Restore the project to "${pick.label}"?`,
+            { modal: true, detail: 'Files changed since then are put back, and files added since are removed (files your .gitignore lists, and node_modules, are left alone). The project as it is now is kept as a checkpoint, so you can come back to it.' },
+            'Restore',
+        );
+        if (choice !== 'Restore') {
+            return;
+        }
+        const result = await this.session.restoreCheckpoint(pick.sha, pick.label);
+        void (result.ok ? vscode.window.showInformationMessage(result.message) : vscode.window.showErrorMessage(result.message));
     }
 
     async handle(message: FromWebview): Promise<void> {
@@ -464,8 +508,32 @@ export class Controller implements vscode.Disposable {
             case 'openPlans':
                 return this.sendPlans();
             case 'stop':
+                this.stoppedByUser = true;
                 this.session.stop();
                 return;
+            case 'queue': {
+                const text = String(message.text ?? '').trim();
+                if (!text) {return;}
+                if (!this.session.running) {return this.send(text, [], false);}
+                this.queued.push(text);
+                this.postQueue();
+                return;
+            }
+            case 'unqueue':
+                this.queued.splice(message.index, 1);
+                this.postQueue();
+                return;
+            case 'steer': {
+                const [text] = this.queued.splice(message.index, 1);
+                if (text && this.session.steer(text)) {
+                    this.toast('Sent as a note: the agent reads it before its next step.', 'info');
+                } else if (text) {
+                    // The task ended meanwhile: it goes as the next message instead.
+                    this.queued.splice(message.index, 0, text);
+                }
+                this.postQueue();
+                return;
+            }
             case 'setAutonomy':
                 this.carryOn = message.on;
                 this.session.setOnItsOwn(message.on);
@@ -542,8 +610,25 @@ export class Controller implements vscode.Disposable {
                 }
                 return;
             }
-            case 'welcomeChoice':
+            case 'openChangelog':
+                await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(this.context.extensionUri, 'CHANGELOG.md'));
+                return;
+            case 'dismissFyxTeaser':
+                await this.context.globalState.update(FYX_TEASER_DISMISSED, true);
+                this.scheduleSettings(true);
+                return;
+            case 'fyxTeaserShown':
+                // Today noted once, not re-sent: the panel keeps it for this visit, and the next visit reads the days.
+                await this.context.globalState.update(FYX_TEASER_DAYS_SEEN, teaserSeenOn(this.context.globalState.get<string[]>(FYX_TEASER_DAYS_SEEN) ?? [], localDay()));
+                return;
+            case 'welcomeChoice': {
                 await this.context.globalState.update(WELCOME_SEEN, WELCOME_VERSION);
+                // The popup just showed this release's news: the card saying the same again goes.
+                const current = String(this.context.extension.packageJSON.version ?? '');
+                if (this.context.globalState.get<{ version: string }>(PENDING)?.version === current) {
+                    await this.context.globalState.update(DISMISSED, `installed:${current}`);
+                    this.postUpdate();
+                }
                 if (this.telemetry.state !== 'blocked') {
                     await this.telemetry.decide(message.share === true);
                 }
@@ -552,6 +637,7 @@ export class Controller implements vscode.Disposable {
                 }
                 this.scheduleSettings(true);
                 return;
+            }
             case 'claimBonus': {
                 const result = await this.claimBonus();
                 this.post({ type: 'bonus', ...result });
@@ -697,12 +783,40 @@ export class Controller implements vscode.Disposable {
                 if (!shown) {
                     return;
                 }
+                const address = shown.url.replace(/\/$/, '');
+                // How FreeAgentCoder started it, so it can be started again; a program it did not start cannot be.
+                const started = knownServers().filter((r) => r.port === shown.port);
+                const again = started.find((r) => r.command && r.cwd);
+                if (!again) {
+                    const choice = await vscode.window.showWarningMessage(
+                        `Stop ${address}?`,
+                        { modal: true, detail: `FreeAgentCoder did not start this server (${shown.project} · ${shown.tool}, process ${shown.pid}), so it cannot start it again for you.` },
+                        'Stop it',
+                    );
+                    if (choice !== 'Stop it') {
+                        return;
+                    }
+                }
                 stopPid(shown.pid);
                 // The shell FreeAgentCoder started it from goes too, so nothing restarts it.
-                for (const record of knownServers().filter((r) => r.port === shown.port)) {
+                for (const record of started) {
                     stopPid(record.pid);
                 }
-                this.toast(`Stopped ${shown.tool} on ${shown.url.replace(/\/$/, '')} (${shown.project}).`, 'info');
+                if (again) {
+                    // A Stop pressed by mistake is one click from undone: the same command, in the same folder, in a terminal.
+                    void vscode.window.showInformationMessage(`Stopped ${shown.tool} on ${address} (${shown.project}).`, 'Start again').then((choice) => {
+                        if (choice === 'Start again') {
+                            const terminal = vscode.window.createTerminal({ name: `${shown.project} (started again)`, cwd: again.cwd });
+                            terminal.show(true);
+                            terminal.sendText(again.command);
+                            setTimeout(() => void this.refreshServers(true), 4_000);
+                        }
+                    });
+                } else {
+                    this.toast(`Stopped ${shown.tool} on ${address} (${shown.project}).`, 'info');
+                }
+                // Gone from the list at once: it is not kept while its port frees, only listed again if a scan finds it.
+                this.serversShown = JSON.stringify((JSON.parse(this.serversShown) as ServerView[]).filter((server) => server.pid !== shown.pid));
                 setTimeout(() => void this.refreshServers(true), 800);
                 return;
             }
@@ -722,7 +836,12 @@ export class Controller implements vscode.Disposable {
                 return;
             case 'openChat':
                 return this.openChat(message.id);
-            case 'deleteChat':
+            case 'deleteChat': {
+                // A trash icon one click away from a chat it cannot bring back: asked first, as Delete all history is.
+                const choice = await vscode.window.showWarningMessage('Delete this chat?', { modal: true, detail: 'It is removed from this computer and cannot be brought back.' }, 'Delete');
+                if (choice !== 'Delete') {
+                    return;
+                }
                 await this.history.delete(message.id);
                 if (message.id === this.chatId) {
                     this.chatId = newChatId();
@@ -730,6 +849,7 @@ export class Controller implements vscode.Disposable {
                 }
                 await this.postHistory();
                 return;
+            }
             case 'clearHistory':
                 return this.clearHistory();
             case 'setHistoryMode':
@@ -755,9 +875,13 @@ export class Controller implements vscode.Disposable {
             return;
         }
         if (this.session.running) {
-            this.toast('FreeAgentCoder is still working. Stop the current task or wait for it to finish.', 'error');
+            // Typed while it works: sent when this task finishes. Its files are not kept with it.
+            this.queued.push(typed);
+            this.postQueue();
+            if (attachments.length) {this.toast('Your message waits for this task to finish; attach its files again then.', 'info');}
             return;
         }
+        this.stoppedByUser = false;
         const folder = vscode.workspace.workspaceFolders?.[0];
         if (!folder) {
             this.post({
@@ -794,6 +918,11 @@ export class Controller implements vscode.Disposable {
             }
             answered = quick ? undefined : answer;
             prompt = answered?.prompt ?? quick?.request ?? typed;
+        }
+        // "plan first: …": what is planned is the rest of the message; the plan is written, nothing else changes.
+        const planned = test ? undefined : planRequest(typed);
+        if (planned) {
+            prompt = planned;
         }
         // "open it" after working on a document: opened now, with no model and no shell. It cost 77K tokens and a minute and a
         // half, was then learned as a shortcut to one file, and ended on "the app is not running".
@@ -891,15 +1020,21 @@ export class Controller implements vscode.Disposable {
         // About a web page or site ("Read this page: …", then "who founded it?"): the page is read first and answered from.
         // "Open it in the browser and press Sign up" takes a real browser, even though it names a page.
         const drives = !test && !correction && !asking && drivesABrowser(`${prompt}\n${understood?.request ?? ''}`);
-        const webPages = test || correction || asking || drives ? [] : webRequest(prompt, understood);
+        const webPages = test || correction || asking || drives || planned ? [] : webRequest(prompt, understood);
         // About FreeAgentCoder itself or this user's setup: answered from their live numbers, not from general knowledge.
         const product = !webPages.length && !test && !correction && !attachments.length && !asking && (understood ? understood.kind === 'product' : isAboutFreeAgentCoder(prompt));
+        // A question about this computer (ports, what runs, what is installed) is looked up, never answered from knowledge:
+        // with no tools the model said it was "an AI in an isolated environment" (see asksAboutThisComputer).
+        const machine =
+            !planned && !test && !correction && !webPages.length && !drives && !asking && asksAboutThisComputer(prompt) && isAQuestion(prompt) && (!understood || ['question', 'explain', 'product'].includes(understood.kind));
         const general =
+            !planned &&
+            !machine &&
             !webPages.length &&
             !drives &&
             (product || (!test && !correction && !attachments.length && (asking || (understood ? understood.kind === 'question' : isSmallTalk(prompt) || isGeneralQuestion(prompt)))));
         // Changing a file that is there is not building one: its own guide, its own tools, and the original kept.
-        const documentEdit = !test && !general && !webPages.length && understood?.kind !== 'explain' && editsADocument(prompt, namedDocuments, chatDocuments);
+        const documentEdit = !test && !planned && !general && !webPages.length && understood?.kind !== 'explain' && editsADocument(prompt, namedDocuments, chatDocuments);
         const selected = parseModelChoice(this.model);
         // The kind of work sets the method. Follow-ups and corrections keep the method they already have.
         const enabled = enabledSpecialists(this.remoteConfig.current);
@@ -987,6 +1122,10 @@ export class Controller implements vscode.Disposable {
 
         const followUp = isFollowUp(prompt);
         const carryChecks = followUp || correction;
+        if (!followUp && !correction) {
+            this.taskWords = `${prompt}\n${understood?.request ?? ''}`;
+        }
+        const shapeWords = followUp && this.taskWords ? this.taskWords : `${prompt}\n${understood?.request ?? ''}`;
         const senior = this.features.seniorMode;
         // The project's own checks: required after complex code changes, and the whole point of a test run.
         const checks = tier === 'deep' ? await this.projectChecks(cwd) : [];
@@ -1187,7 +1326,7 @@ export class Controller implements vscode.Disposable {
         const withReferences =
             !followUp && !test && !correction && (understood ? wantsReferences(understood.kind) : tier === 'deep' || (asksForSomethingNew(prompt) && wantsDesign(prompt)));
         if (withReferences && !attachments.length) {
-            const reference = referenceBlock(prompt, '', this.remoteConfig.references);
+            const reference = referenceBlock(prompt, '', this.remoteConfig.references, { app: playbooks.some((p) => p.id === 'fullstack') });
             if (reference) {
                 agentPrompt += `\n\n${reference}`;
                 notes.push(referenceNote(prompt, '', this.remoteConfig.references));
@@ -1251,7 +1390,7 @@ export class Controller implements vscode.Disposable {
                     this.telemetry.imageRead(prepared.imageSource === 'local' ? 'locally' : 'model');
                 }
                 const library = this.remoteConfig.references;
-                const reference = withReferences ? referenceBlock(prompt, prepared.block, library) : '';
+                const reference = withReferences ? referenceBlock(prompt, prepared.block, library, { app: playbooks.some((p) => p.id === 'fullstack') }) : '';
                 if (reference) {
                     this.post({ type: 'notice', turnId, level: 'info', message: referenceNote(prompt, prepared.block, library) });
                 }
@@ -1260,6 +1399,10 @@ export class Controller implements vscode.Disposable {
             };
         }
 
+        if (machine) {
+            agentPrompt += `\n\n${machineNote(await this.serverList().catch(() => []))}`;
+            notes.push('A question about this computer: FreeAgentCoder looks with read-only commands and changes nothing');
+        }
         // Either reading is enough: the model's ("build" = make something new) catches a brief the keywords misread.
         const newBuild = asksForSomethingNew(prompt) || understood?.kind === 'build';
         await this.session.run(cwd, typed, {
@@ -1269,8 +1412,10 @@ export class Controller implements vscode.Disposable {
             pinned: !!selected,
             notes,
             onItsOwn,
-            agentPrompt,
-            playbooks,
+            // Plan mode: the plan's shape in the request, no build gates, and only the plan file may be written.
+            agentPrompt: planned ? planPrompt(agentPrompt) : agentPrompt,
+            playbooks: planned ? [] : playbooks,
+            planOnly: planned ? true : undefined,
             release,
             correction,
             attachments: attachmentViews(attachments),
@@ -1287,18 +1432,21 @@ export class Controller implements vscode.Disposable {
             // Work that should change something is told once to stop exploring. Explaining, answering and running are reading.
             focusAfterReads: !general && !test && understood && !['explain', 'question', 'product', 'run', 'chore'].includes(understood.kind) ? FOCUS_AFTER_READS : undefined,
             // A web question needs only the web: the site's other pages, a fetch away.
-            tools: webPages.length ? ['fetch_url'] : this.withMcp(toolsFor({
+            tools: planned ? PLAN_TOOLS : webPages.length ? ['fetch_url'] : this.withMcp(toolsFor({
                 tier,
                 general,
+                machine,
                 explain: explaining,
                 newBuild,
                 test,
                 editing: documentEdit,
                 documents: playbooks.some((p) => p.id === 'documents'),
-                deck: playbooks.some((p) => p.id === 'documents') && onlyADeck(`${prompt}\n${understood?.request ?? ''}`),
+                deck: playbooks.some((p) => p.id === 'documents') && onlyADeck(shapeWords),
+                analysis: playbooks.some((p) => p.id === 'documents') && wantsAnalysis(shapeWords),
                 visual: newBuild && wantsDesign(prompt),
                 browser: wantsBrowser(`${prompt}\n${understood?.request ?? ''}`),
                 drives,
+                fullstack: playbooks.some((p) => p.id === 'fullstack'),
             })),
             // A greeting or a general question: a tiny prompt and only the last couple of exchanges, not the coding agent's whole setup.
             chat: webPages.length
@@ -1312,6 +1460,7 @@ export class Controller implements vscode.Disposable {
             // Something to build, change, fix, design, make or run: finishing with nothing done is refused (a real task said "Done" with nothing built).
             expectsWork:
                 !test &&
+                !planned &&
                 !general &&
                 !explaining &&
                 (understood
@@ -1320,6 +1469,11 @@ export class Controller implements vscode.Disposable {
                       !(understood.kind === 'run' && this.session.servingAddress())
                     : asksForSomethingNew(prompt) || correction),
         });
+        if (planned && existsSync(path.join(cwd, PLAN_FILE)) && this.session.lastTurnId) {
+            // The plan is there to read (and change) in the project; one press builds it.
+            this.post({ type: 'choices', turnId: this.session.lastTurnId, choices: [{ label: 'Build this', detail: `Builds what ${PLAN_FILE} says, as it is now`, prompt: BUILD_PLAN }] });
+        }
+        this.sendQueued();
     }
 
     /**
@@ -1530,7 +1684,7 @@ export class Controller implements vscode.Disposable {
         const mode = this.mode;
         const recorder = new LabRecorder();
         this.lab = recorder;
-        this.release = { approvals: result.approvals };
+        this.release = { approvals: result.approvals, pool: job.keys === 'pool' };
         this.mode = 'auto';
         this.session.setMode('auto');
         const timer = setTimeout(() => {
@@ -1629,11 +1783,15 @@ export class Controller implements vscode.Disposable {
     }
 
     private async serverList(): Promise<ServerView[]> {
-        return serverViews(await devServers(), knownServers());
+        const started = knownServers();
+        // Their ports are tried too where the system lists no listener (see devServers).
+        return serverViews(await devServers(started.flatMap((record) => (record.port ? [record.port] : []))), started);
     }
 
     private async refreshServers(force = false): Promise<void> {
-        const list = await this.serverList().catch(() => [] as ServerView[]);
+        // A scan that ran out of time never hides a server whose port still answers: the button blinked.
+        const shown = JSON.parse(this.serversShown || '[]') as ServerView[];
+        const list = await steadyServers(shown, await this.serverList().catch(() => undefined), portBusy);
         const json = JSON.stringify(list);
         if (force || json !== this.serversShown) {
             this.serversShown = json;
@@ -2779,6 +2937,10 @@ export class Controller implements vscode.Disposable {
     }
 
     private async routableKeys(): Promise<RoutableKey[]> {
+        // A release check on the shared pool (--pool): only the free trial, so this computer's own keys stay out of it.
+        if (this.release?.pool) {
+            return [{ id: TRIAL_PROVIDER, provider: TRIAL_PROVIDER, label: 'FreeAgentCoder free trial', secret: `fact_${this.trialId()}` }];
+        }
         const result: RoutableKey[] = [];
         for (const key of this.keys.list()) {
             if (!key.enabled || key.invalidReason) {
@@ -2826,13 +2988,10 @@ export class Controller implements vscode.Disposable {
             return;
         }
         const bonus = await this.bonusStatus();
-        this.sink?.post({
-            type: 'welcome',
-            update: seen !== undefined || this.context.globalState.get<string>('freeagentcoder.trialId') !== undefined || !this.telemetry.needsWelcome(),
-            version: WELCOME_VERSION,
-            sharing: this.telemetry.state,
-            bonus,
-        });
+        const update = seen !== undefined || this.context.globalState.get<string>('freeagentcoder.trialId') !== undefined || !this.telemetry.needsWelcome();
+        // The version the person has, not the sharing choice's (it said "What's new in 0.6.1" in 0.6.7).
+        const version = String(this.context.extension.packageJSON.version ?? '');
+        this.sink?.post({ type: 'welcome', update, version, news: update ? welcomeNews(version) : [], sharing: this.telemetry.state, bonus });
     }
 
     private async bonusStatus(): Promise<{ offered: number; claimed: boolean; left: number }> {
@@ -2982,6 +3141,14 @@ export class Controller implements vscode.Disposable {
             mode: this.mode,
             model: this.model,
             fyx: this.fyxEnabled(),
+            fyxTeaser: showFyxTeaser({
+                dismissed: this.context.globalState.get<boolean>(FYX_TEASER_DISMISSED) === true,
+                days: this.context.globalState.get<string[]>(FYX_TEASER_DAYS_SEEN) ?? [],
+                today: localDay(),
+                platform: process.platform,
+                remote: vscode.env.remoteName,
+                web: vscode.env.uiKind === vscode.UIKind.Web,
+            }),
             providers: providerViews(String(this.context.extension.packageJSON.version ?? '0.0.0')),
             keys: views,
             usage: { window: this.usage.window(), today: this.usage.today(), month: this.usage.month(), days: this.usage.days(7) },
@@ -3302,6 +3469,23 @@ export class Controller implements vscode.Disposable {
         this.post({ type: 'toast', message, level });
     }
 
+    private postQueue(): void {
+        this.post({ type: 'queue', items: [...this.queued] });
+    }
+
+    /**
+     * What was typed while a task ran, with notes it ended before reading: the next message once it finishes. After a
+     * Stop they stay queued for the person to send or drop: stopping means "wait", not "go on with the next thing".
+     */
+    private sendQueued(): void {
+        const next = [...this.session.unreadNotes(), ...this.queued];
+        this.queued = this.stoppedByUser ? next : [];
+        this.postQueue();
+        if (next.length && !this.stoppedByUser) {
+            void this.send(next.join('\n\n'), [], false);
+        }
+    }
+
     private scheduleSettings(immediate = false): void {
         clearTimeout(this.settingsTimer);
         this.settingsTimer = setTimeout(
@@ -3326,6 +3510,10 @@ const OVERVIEW_CHARS = 6_000;
 /** The release whose welcome card is shown once; bump it when a release has news worth a card. */
 const WELCOME_VERSION = '0.6.1';
 const WELCOME_SEEN = 'freeagentcoder.welcomeSeen';
+/** The home screen's "Coming next: Fyx (Beta)" banner was waved away. */
+const FYX_TEASER_DISMISSED = 'freeagentcoder.fyxTeaserDismissed';
+/** The days the teaser was shown on (it goes after five). */
+const FYX_TEASER_DAYS_SEEN = 'freeagentcoder.fyxTeaserDays';
 const BONUS_CLAIMED = 'freeagentcoder.bonusClaimed';
 const BUSY_MODELS = 'freeagentcoder.busyModels';
 /** The main code files sent with an explain request: about 3K tokens in all, 1K at most per file. */
@@ -3355,6 +3543,7 @@ const LOOK_ONLY_TOOLS = new Set([
     'library_docs',
     'inspect_environment',
     'fetch_url',
+    'web_search',
     'check_page',
     'test_app',
     'browser',
@@ -3364,7 +3553,3 @@ const LOOK_ONLY_TOOLS = new Set([
     'todo_write',
 ]);
 
-/** A request for a presentation and no other kind of document (a report or spreadsheet needs a build script). */
-function onlyADeck(text: string): boolean {
-    return /\b(?:pptx?|power\s*point|presentation|slides?|slide\s*deck|deck)\b/i.test(text) && !/\b(?:docx|word\s+(?:doc|document|file)|report|spreadsheet|xlsx|excel|script|python)\b/i.test(text);
-}

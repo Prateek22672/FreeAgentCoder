@@ -28,6 +28,8 @@ const STATE = 'freeagentcoder.specialistConfig';
 const REFERENCES = 'freeagentcoder.references';
 const LEARNED = 'freeagentcoder.fleetLearned';
 const FETCHED = 'freeagentcoder.specialistConfigFetched';
+/** The free trial's address from the site's settings, when it names one. */
+const TRIAL_AT = 'freeagentcoder.trialUrl';
 const EVERY_MS = 24 * 60 * 60 * 1000;
 /** A known provider, then a model id with no URL-like parts. */
 function validModel(value: string): boolean {
@@ -147,6 +149,11 @@ export class RemoteConfig {
     /** The newest released version, as the site last reported it. */
     latest?: string;
 
+    /** Where the free trial is answered, when the site names somewhere other than itself (checked by trialAddress). */
+    get trialUrl(): string | undefined {
+        return this.context.globalState.get<string>(TRIAL_AT);
+    }
+
     refresh(onLatest?: (latest: string | undefined) => void): void {
         const specialists = vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('specialistUpdates', true);
         const last = this.context.globalState.get<number>(FETCHED) ?? 0;
@@ -159,9 +166,11 @@ export class RemoteConfig {
                 if (!response.ok) {
                     return;
                 }
-                const body = (await response.json()) as { latest?: unknown };
+                const body = (await response.json()) as { latest?: unknown; trialUrl?: unknown };
                 this.latest = typeof body.latest === 'string' ? body.latest : undefined;
                 onLatest?.(this.latest);
+                // Not tied to the specialist updates: it is where the trial lives, kept as given (an older site sends none).
+                await this.context.globalState.update(TRIAL_AT, typeof body.trialUrl === 'string' && body.trialUrl.trim() ? body.trialUrl.trim() : undefined);
                 if (specialists) {
                     const parsed = parseConfig(body);
                     this.config = parsed;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkPptx } from './docCheck';
+import { checkPptx, clashing } from './docCheck';
 import { buildDeck, deckProblems, fitFont, repairDeck, type DeckSpec } from './deck';
 
 const deck = (slides: DeckSpec['slides']): DeckSpec => ({ path: 'a.pptx', title: 'Is AI an advantage for humans?', slides });
@@ -59,6 +59,23 @@ describe('the deck it builds', () => {
         const report = checkPptx(bytes);
         expect(report.summary).toMatch(/^10 slides, .* 13\.33 × 7\.50 in$/);
         expect(report.problems).toEqual([]);
+    });
+
+    it('builds the two directions, Signal and Stage, with nothing crowded, cut off or missing', async () => {
+        const slides = [
+            { layout: 'title', label: 'Housing analysis', subtitle: 'A flat bought with a loan, against renting and investing.', cards: [{ heading: 'Rent and invest', label: '12% return', text: 'Rent rising 5%.' }, { heading: 'Buy a flat', label: '8.5% loan', text: 'Value grows 6%.' }] },
+            { layout: 'section', title: 'The problem', subtitle: 'One teacher for forty students.' },
+            { layout: 'big_number', title: 'Students per teacher', number: '40:1', label: 'Nobody gets a question answered twice.', detail: 'State schools, 2025.', source: 'UDISE+ 2024-25' },
+            { layout: 'quote', quote: 'I stopped asking in class. I was always the slow one.', by: 'Meena, class 9' },
+            { layout: 'takeaways', title: 'What it means', points: ['One', 'Two'] },
+        ];
+        for (const theme of ['signal', 'stage'] as const) {
+            const spec = { ...deck(slides as DeckSpec['slides']), theme, entities: ['Rent and invest', 'Buy a flat'] };
+            expect(deckProblems(spec).errors).toEqual([]);
+            const { bytes, missing, crowded } = await buildDeck(spec, '.');
+            expect({ theme, missing, crowded }).toEqual({ theme, missing: [], crowded: [] });
+            expect(checkPptx(bytes).problems).toEqual([]);
+        }
     });
 });
 
@@ -165,5 +182,170 @@ describe('the combined layouts of Gamma decks', () => {
         expect(said).toContain('needs 2 to 4 panels');
         expect(said).toContain('needs 3 to 5 stages');
         expect(said).toContain('needs image (a file) or imageNote for the band across the top');
+    });
+});
+
+/** The two overlaps in a real deck: a big number at a fixed size, and six reasons beside a picture, each over the next rule. */
+describe('make_deck never draws text that runs into what is below it', () => {
+    const reason = (heading: string) => ({ heading, text: `${heading}: a reason long enough to need two lines beside a picture, which is where it ran over the next rule in a real deck.` });
+    const sixReasons = ['Compounding', 'No sunk costs', 'No upkeep', 'Liquidity', 'Diversification', 'Rebalancing'].map(reason);
+
+    it('sizes a big number to its width: "₹27–35 Lakh" beside a picture fits on one line', async () => {
+        const { crowded } = await buildDeck(deck([{ layout: 'big_number', title: 'The bottom line', number: '₹27–35 Lakh', label: 'Mutual fund advantage', imageNote: 'a house' }]), '.');
+        expect(crowded).toEqual([]);
+    });
+
+    it('gives text that cannot fit beside its picture the whole width, instead of letting it overflow', async () => {
+        expect(fitFont([sixReasons[0]!.text], 6.5, 0.19, 15, 10, 0)).toBe(10);
+        const { crowded } = await buildDeck(deck([{ layout: 'steps', title: 'Why mutual funds win', steps: sixReasons, imageNote: 'a growth chart' }]), '.');
+        expect(crowded).toEqual([]);
+    });
+
+    it('names a slide whose text does not fit even across the whole width, so the model shortens it', async () => {
+        const essay = sixReasons.map((r) => ({ ...r, text: r.text.repeat(8) }));
+        const { crowded } = await buildDeck(deck([{ layout: 'steps', title: 'Why mutual funds win', steps: essay }]), '.');
+        expect(crowded).toHaveLength(1);
+        expect(crowded[0]).toMatch(/^slide 1 \(steps\)/);
+    });
+});
+
+describe('the analysis layouts', () => {
+    const analysis = (slides: DeckSpec['slides']): DeckSpec => ({ path: 'a.pptx', title: 'House or fund', theme: 'analysis', entities: ['Person A: House', 'Person B: Mutual fund'], footer: 'Illustrative, not advice.', slides });
+
+    it('builds figures, a comparison, bars and assumptions without crowding', async () => {
+        const spec = analysis([
+            { layout: 'kpis', title: 'What Vizag data says', kpis: [{ label: 'Prices, last year', value: '+14.5%', note: 'Magicbricks, Q1 2026' }, { label: 'Rental yield', value: '2.5–4%', note: 'a year' }] },
+            { layout: 'comparison', title: 'The house starts ₹7.5 lakh behind', comparison: { columns: ['Person A: House', 'Person B: Mutual fund'], rows: [{ label: 'Stamp duty (5%)', values: ['₹5.0 L', '₹0'] }, { label: 'Charges on day one', values: ['₹7.5 L', '₹0'], total: true }] } },
+            { layout: 'bars', title: 'After all costs, the fund is ₹32 lakh ahead', bars: { items: [{ label: 'House, base case', value: 1.47, display: '₹1.47 Cr' }, { label: 'Mutual fund at 12%', value: 1.79, display: '₹1.79 Cr' }], reference: { label: 'Money put in', value: 1.075 } }, kpis: [{ label: 'To catch up', value: '12.2%', note: 'house growth a year' }], source: 'Model' },
+            { layout: 'chart', title: 'The fund pulls ahead every year', chart: { type: 'line', prefix: '₹', suffix: ' Cr', categories: ['Start', 'Year 5'], series: [{ name: 'Mutual fund at 12%', values: [1.075, 1.895] }, { name: 'House, base case', values: [1, 1.525] }] }, kpis: [{ label: 'Fund, year 5', value: '₹1.90 Cr' }], source: 'Model' },
+            { layout: 'assumptions', title: 'How the numbers were built', assumptions: [{ label: 'Registration', text: '7.5% = 5% + 1% + 1.5%' }, { label: 'Fund', text: '12% a year after charges' }], items: ['IGRS Andhra Pradesh duty calculator, 2026'] },
+        ]);
+        expect(deckProblems(spec).errors).toEqual([]);
+        const { bytes, crowded } = await buildDeck(spec, '.');
+        expect(crowded).toEqual([]);
+        expect(checkPptx(bytes).problems).toEqual([]);
+    });
+
+    it('turns what models write into the new layouts', () => {
+        const fixed = repairDeck({ slides: [
+            { layout: 'compare', title: 'x', table: { columns: ['', 'House', 'Fund'], rows: [['Value', '₹1.47 Cr', '₹1.79 Cr'], ['Total costs', '₹20 L', '₹10 L']] } },
+            { layout: 'metrics', title: 'y', kpis: [{ label: 'a', number: '1%' }, { heading: 'b', value: '2%', text: 'why' }] },
+            { layout: 'chart', title: 'z', bars: [{ name: 'House', value: '1.47' }] },
+            { layout: 'methodology', title: 'w', points: ['Fund: 12% a year', 'Tax: 12.5% above ₹1.25 L'], sources: ['IGRS AP, 2026'] },
+        ] }) as unknown as DeckSpec;
+        expect(fixed.slides.map((s) => s.layout)).toEqual(['comparison', 'kpis', 'bars', 'assumptions']);
+        expect(fixed.slides[0]!.comparison).toEqual({ columns: ['House', 'Fund'], rows: [{ label: 'Value', values: ['₹1.47 Cr', '₹1.79 Cr'] }, { label: 'Total costs', values: ['₹20 L', '₹10 L'], total: true }] });
+        expect(fixed.slides[1]!.kpis).toEqual([{ label: 'a', value: '1%', note: undefined }, { label: 'b', value: '2%', note: 'why' }]);
+        expect(fixed.slides[2]!.bars!.items[0]).toEqual({ label: 'House', value: 1.47, display: undefined, light: undefined });
+        expect(fixed.slides[3]!.assumptions).toEqual([{ label: 'Fund', text: '12% a year' }, { label: 'Tax', text: '12.5% above ₹1.25 L' }]);
+        expect(fixed.slides[3]!.items).toEqual(['IGRS AP, 2026']);
+    });
+
+    it('keeps a comparison written as two lists as two columns', () => {
+        const fixed = repairDeck({ slides: [{ layout: 'comparison', title: 'x', left: ['a'], right: ['b'] }] }) as unknown as DeckSpec;
+        expect(fixed.slides[0]!.layout).toBe('two_columns');
+    });
+
+    it('asks an analysis deck for charts and assumptions instead of photos', () => {
+        const { advice } = deckProblems(analysis([{ layout: 'bullets', title: 'Why', points: ['a'], imageNote: 'a house' }]));
+        expect(advice.join(' ')).toMatch(/no decorative photos/);
+        expect(advice.join(' ')).toMatch(/add a chart/);
+        expect(advice.join(' ')).toMatch(/assumptions slide/);
+    });
+});
+
+describe('the check of the rendered pages', () => {
+    const run = (text: string, x: number, y: number, w = 120, h = 14) => ({ text, x, y, w, h });
+
+    it('finds text printed over other text, and leaves a paragraph and a row of words alone', () => {
+        // "₹27–35 Lakh" printed across "MF Advantage", as in a real deck.
+        expect(clashing(run('Lakh', 300, 260, 90, 40), run('MF Advantage', 290, 250, 140, 18))).toBe(true);
+        expect(clashing(run('first line of a list', 60, 300), run('second line of a list', 60, 283))).toBe(false);
+        expect(clashing(run('Stamp duty', 60, 300), run('₹5.0 L', 200, 300))).toBe(false);
+        expect(clashing(run('one point', 60, 300), run('the next point', 70, 293))).toBe(true);
+    });
+});
+
+describe('an outline that asks for more than a slide holds', () => {
+    it('splits it instead of refusing, keeps figures to figures, and builds a .pdf path as the deck', () => {
+        const kpi = (n: number) => ({ label: `Figure ${n}`, value: `${n}%` });
+        const fixed = repairDeck({
+            path: 'presentations/house_vs_fund.pdf',
+            title: 'House or fund',
+            theme: 'analysis',
+            slides: [
+                { layout: 'kpis', title: 'The numbers', subtitle: 'INPUTS', kpis: [1, 2, 3, 4, 5, 6, 7, 8].map(kpi) },
+                { layout: 'bars', title: 'After tax', bars: { items: [{ label: 'House', value: 1.28 }, { label: 'Fund', value: 1.6 }] }, kpis: [kpi(1), kpi(2), kpi(3), { label: 'Stress', value: 'MF still ahead by ~Rs 10 L' }] },
+                { layout: 'assumptions', title: 'Assumptions', assumptions: Array.from({ length: 15 }, (_, i) => ({ label: `A${i}`, text: 'x' })), items: ['IGRS Andhra Pradesh, 2026'] },
+            ],
+        }) as unknown as DeckSpec;
+        expect(fixed.path).toBe('presentations/house_vs_fund');
+        expect(fixed.slides.map((s) => s.layout)).toEqual(['kpis', 'kpis', 'bars', 'assumptions', 'assumptions', 'assumptions']);
+        expect(fixed.slides[1]!.subtitle).toBe('INPUTS · CONTINUED');
+        expect(fixed.slides[2]!.kpis).toHaveLength(3);
+        expect(fixed.slides[2]!.notes).toContain('Stress');
+        expect(fixed.slides[2]!.source).toMatch(/model/);
+        expect(fixed.slides[5]!.items).toEqual(['IGRS Andhra Pradesh, 2026']);
+        expect(deckProblems(fixed).errors).toEqual([]);
+        const tidy = repairDeck({ slides: [{ layout: 'kpis', title: 't', kpis: [{ label: 'Property tax', value: '20% w/ indexation' }, { label: 'Stress', value: 'MF still ahead by ~Rs 10 L' }] }] }) as unknown as DeckSpec;
+        expect(tidy.slides[0]!.kpis).toEqual([{ label: 'Property tax', value: '20%', note: 'w/ indexation' }, { label: 'Stress', value: '~Rs 10 L', note: 'MF still ahead by ~Rs 10 L' }]);
+    });
+});
+
+describe('one colour for each thing compared', () => {
+    it('knows a mutual fund written as MF, as a word of its own', async () => {
+        const { entityColor, entityKeys } = await import('./deck');
+        const entities = [
+            { keys: entityKeys('Person A: House'), color: 'C2541A' },
+            { keys: entityKeys('Person B: Mutual Fund'), color: '1F7A6D' },
+        ];
+        expect(entityColor(entities, 'MF (base) at year 5')).toBe('1F7A6D');
+        expect(entityColor(entities, 'House (base) at year 5')).toBe('C2541A');
+        expect(entityColor(entities, 'Gap at year 5')).toBeUndefined();
+        expect(entityColor(entities, 'mfg costs')).toBeUndefined();
+    });
+});
+
+describe('a deck that is built, not refused', () => {
+    it('builds bars below zero and a long callout, and only advises about lengths', async () => {
+        const { applyChange } = await import('./deck');
+        const spec: DeckSpec = {
+            path: 'a.pptx',
+            title: 'House or fund',
+            theme: 'analysis',
+            entities: ['House', 'Mutual fund'],
+            slides: [
+                {
+                    layout: 'bars',
+                    title: 'Where the answer flips',
+                    bars: { items: [{ label: 'Mutual fund ahead, base case', value: 12.5, display: '₹12.5 L' }, { label: 'Mutual fund ahead, early crash', value: -3.2, display: '−₹3.2 L' }] },
+                    callout: 'A sharp early crash in the fund, 20% in the first year, flips the result: the house ends ahead by about three lakh rupees, so the order of returns matters as much as their average, which is why a fund needs time.',
+                    source: 'Model',
+                },
+            ],
+        };
+        const { errors, advice } = deckProblems(spec);
+        expect(errors).toEqual([]);
+        expect(advice.join(' ')).toMatch(/callout has \d+ characters/);
+        const { crowded } = await buildDeck(spec, '.');
+        expect(crowded).toEqual([]);
+        const slides: unknown[] = JSON.parse(JSON.stringify(spec.slides));
+        expect(applyChange(slides, { slide: 1, field: 'bars.items.1.value', value: -2 })).toBeUndefined();
+        expect((slides[0] as SlideLike).bars.items[1].value).toBe(-2);
+        expect(applyChange(slides, { slide: 3, field: 'title', value: 'x' })).toMatch(/no slide 3/);
+        expect(applyChange(slides, { slide: 1, field: 'remove' })).toBeUndefined();
+        expect(slides).toEqual([]);
+    });
+});
+type SlideLike = { bars: { items: { value: number }[] } };
+
+describe('two columns with more points than fit', () => {
+    it('become two slides, each column split evenly', () => {
+        const points = (side: string) => Array.from({ length: 8 }, (_, i) => `${side} point ${i + 1}`);
+        const fixed = repairDeck({ slides: [{ layout: 'two_columns', title: 'The set-up', subtitle: 'SET-UP', left: { heading: 'House', points: points('House') }, right: { heading: 'Fund', points: points('Fund') } }] }) as unknown as DeckSpec;
+        expect(fixed.slides).toHaveLength(2);
+        expect(fixed.slides.map((s) => s.left!.points.length)).toEqual([4, 4]);
+        expect(fixed.slides[1]!.subtitle).toBe('SET-UP · CONTINUED');
+        expect(deckProblems({ ...fixed, title: 't' }).errors).toEqual([]);
     });
 });

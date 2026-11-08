@@ -1,6 +1,11 @@
 import { displayPath } from '../workspace/types';
 import { checkFreshness, markWritten, numberedLines, suggestSimilar } from './common';
 import { bracketsBroken } from '../util/brackets';
+import { passOnDropped } from './kit-misuse';
+import { syntaxBroken } from '../util/syntax';
+import { addEsmExtensions, esmNote } from '../util/esmImports';
+import { newlyMissing, packageNote } from '../util/packageCheck';
+import { fixIconImports, iconNote } from '../util/iconCheck';
 import { toolError, type PreparedCall, type Tool, type ToolContext, type ToolResult } from './types';
 
 interface Args {
@@ -99,11 +104,14 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
   const updated = args.replace_all
     ? text.split(oldS).join(newS)
     : text.slice(0, first) + newS + text.slice(first + oldS.length);
-  const after = crlf ? updated.replace(/\n/g, '\r\n') : updated;
-  const broken = bracketsBroken(abs, raw, after, shown) ?? ctx.guardWrite?.(abs, after);
+  const esm = await addEsmExtensions(ws, abs, crlf ? updated.replace(/\n/g, '\r\n') : updated);
+  const icons = await fixIconImports(ws, abs, esm.content);
+  const after = icons.content;
+  const broken = passOnDropped(shown, raw, after) ?? bracketsBroken(abs, raw, after, shown) ?? syntaxBroken(abs, raw, after, shown) ?? ctx.guardWrite?.(abs, after);
   if (broken) return toolError(broken);
   const display = { type: 'diff' as const, path: shown, before: raw, after, created: false };
   const replaced = args.replace_all ? count : 1;
+  const packages = packageNote(await newlyMissing(ws, abs, raw, after));
 
   return {
     preview: display,
@@ -113,7 +121,7 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
       await markWritten(ctx, abs);
       if (lineCount(oldS) !== lineCount(newS)) ctx.files.markLinesMoved(abs, lineAt(text, first));
       return {
-        content: `Edited ${shown}${replaced > 1 ? ` (${replaced} replacements)` : ''}${normalized}. The changed region now reads:\n${regionAround(updated, first, newS.length)}`,
+        content: `Edited ${shown}${replaced > 1 ? ` (${replaced} replacements)` : ''}${normalized}.${esmNote(esm.fixed)}${iconNote(icons)}${packages} The changed region now reads:\n${regionAround(updated, first, newS.length)}`,
         summary: replaced > 1 ? `${replaced} replacements` : 'edited',
         display,
       };
@@ -179,12 +187,15 @@ async function prepareLineEdit(args: Args, ctx: ToolContext, abs: string, shown:
   const inserted = replacement === '' ? [] : replacement.split('\n');
   const updatedLines = [...lines.slice(0, start - 1), ...inserted, ...lines.slice(end)];
   const updated = updatedLines.join('\n') + (trailingNewline ? '\n' : '');
-  const after = crlf ? updated.replace(/\n/g, '\r\n') : updated;
+  const esm = await addEsmExtensions(ws, abs, crlf ? updated.replace(/\n/g, '\r\n') : updated);
+  const icons = await fixIconImports(ws, abs, esm.content);
+  const after = icons.content;
   if (after === raw) return toolError('That would not change anything.');
-  const broken = bracketsBroken(abs, raw, after, shown) ?? ctx.guardWrite?.(abs, after);
+  const broken = passOnDropped(shown, raw, after) ?? bracketsBroken(abs, raw, after, shown) ?? syntaxBroken(abs, raw, after, shown) ?? ctx.guardWrite?.(abs, after);
   if (broken) return toolError(broken);
   const display = { type: 'diff' as const, path: shown, before: raw, after, created: false };
   const replacedCount = end - start + 1;
+  const packages = packageNote(await newlyMissing(ws, abs, raw, after));
   return {
     preview: display,
     run: async () => {
@@ -194,7 +205,7 @@ async function prepareLineEdit(args: Args, ctx: ToolContext, abs: string, shown:
       if (inserted.length !== replacedCount) ctx.files.markLinesMoved(abs, start);
       const shownEnd = start + Math.max(inserted.length, 1) - 1;
       return {
-        content: `Edited ${shown}: lines ${start}-${end} replaced with ${inserted.length} line${inserted.length === 1 ? '' : 's'}. They now read:\n${numberedLines(updatedLines, Math.max(0, start - 3), shownEnd + 2)}`,
+        content: `Edited ${shown}: lines ${start}-${end} replaced with ${inserted.length} line${inserted.length === 1 ? '' : 's'}.${esmNote(esm.fixed)}${iconNote(icons)}${packages} They now read:\n${numberedLines(updatedLines, Math.max(0, start - 3), shownEnd + 2)}`,
         summary: `lines ${start}-${end}`,
         display,
       };

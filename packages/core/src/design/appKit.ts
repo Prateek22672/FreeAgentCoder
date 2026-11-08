@@ -1,0 +1,250 @@
+/**
+ * The building blocks of an app's screens, written into every app whose design was composed (src/components/ui.tsx):
+ * the patterns that recur across the twelve app screens a person chose as the standard (KPI cards with a delta and a
+ * row of mini bars, status pills, filter chips with counts, time-range pills, a date strip, a search card as the hero,
+ * result rows with a route line, an empty state). Tested parts the model composes, as make_deck's layouts are for a
+ * deck; they use only the theme's tokens, so each app's family restyles them. Keyboard and screen-reader ready.
+ */
+export const APP_KIT_TSX = String.raw`import type { ReactNode } from 'react';
+
+/**
+ * This app's building blocks: compose screens from these, styled only by the tokens in src/index.css, so every screen
+ * keeps the app's design. Add a variant here rather than restyling one in a page.
+ */
+
+export function cx(...parts: (string | false | null | undefined)[]): string {
+  return parts.filter(Boolean).join(' ');
+}
+
+/** A surface for one piece of the screen. */
+export function Card({ children, className, as: Tag = 'section' }: { children: ReactNode; className?: string; as?: 'section' | 'div' | 'li' | 'article' }) {
+  return <Tag className={cx('rounded-card border border-card-line bg-surface p-5 shadow-card', className)}>{children}</Tag>;
+}
+
+/** A page's title, a quiet line above it, and its actions on the right. */
+export function PageHeader({ eyebrow, title, actions }: { eyebrow?: ReactNode; title: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        {eyebrow && <p className="mb-1 text-sm text-muted">{eyebrow}</p>}
+        <h1 className="text-3xl tracking-tight text-ink">{title}</h1>
+      </div>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    </header>
+  );
+}
+
+/** The one main action of a screen, or a quiet one beside it. */
+export function Button({ children, onClick, type = 'button', quiet, disabled }: { children: ReactNode; onClick?: () => void; type?: 'button' | 'submit'; quiet?: boolean; disabled?: boolean }) {
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      className={cx(
+        'rounded-full px-4 py-2 text-sm font-semibold transition disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+        quiet ? 'border border-line-strong text-ink hover:bg-surface-2' : 'bg-accent text-on-accent hover:opacity-90',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+const TONES = {
+  success: 'text-success',
+  warning: 'text-warning',
+  danger: 'text-danger',
+  accent: 'text-accent-text',
+  neutral: 'text-muted',
+} as const;
+
+/** A status in a few words ("Confirmed", "Pending", "Cancelled"), coloured by what it means. */
+export function Pill({ tone = 'neutral', children }: { tone?: keyof typeof TONES; children: ReactNode }) {
+  return <span className={cx('inline-flex items-center rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold', TONES[tone])}>{children}</span>;
+}
+
+/** A row of small bars for a trend, in the accent: the last one full. */
+export function MiniBars({ values, label }: { values: number[]; label: string }) {
+  const top = Math.max(...values, 1);
+  return (
+    <div className="mt-4 flex h-10 items-end gap-1" role="img" aria-label={label}>
+      {values.map((v, i) => (
+        <span key={i} className={cx('flex-1 rounded-t bg-accent', i === values.length - 1 ? 'opacity-100' : 'opacity-50')} style={{ height: String(Math.max(6, (v / top) * 100)) + '%' }} />
+      ))}
+    </div>
+  );
+}
+
+/** A key figure: its label, the figure large, the change as a chip (up green, down red) and its trend. */
+export function StatCard({ label, value, delta, trend, goodWhenDown }: { label: string; value: string; delta?: number; trend?: number[]; goodWhenDown?: boolean }) {
+  const good = delta === undefined ? undefined : goodWhenDown ? delta <= 0 : delta >= 0;
+  return (
+    <Card>
+      <p className="text-sm text-muted">{label}</p>
+      <p className="mt-1 font-display text-3xl text-ink">{value}</p>
+      {delta !== undefined && (
+        <span className={cx('mt-2 inline-flex rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold', good ? 'text-success' : 'text-danger')}>
+          {delta >= 0 ? '+' : ''}
+          {delta}%
+        </span>
+      )}
+      {trend && trend.length > 1 && <MiniBars values={trend} label={label + ' over time'} />}
+    </Card>
+  );
+}
+
+export interface Choice<T extends string> {
+  value: T;
+  label: string;
+  /** How many there are, shown beside the label ("Hotels 24"). */
+  count?: number;
+}
+
+/** Filter chips: several may be on at once, each with its count. */
+export function Chips<T extends string>({ options, selected, onToggle, label }: { options: Choice<T>[]; selected: T[]; onToggle: (value: T) => void; label: string }) {
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+      {options.map((o) => {
+        const on = selected.includes(o.value);
+        return (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onToggle(o.value)}
+            className={cx('rounded-full border px-3 py-1.5 text-sm transition', on ? 'border-accent bg-accent-soft font-semibold text-accent-text' : 'border-line text-ink hover:bg-surface-2')}
+          >
+            {o.label}
+            {o.count !== undefined && <span className="ml-1.5 text-muted">{o.count}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** One choice of a few (7 days, 30 days, 90 days): the current one filled. */
+export function Segmented<T extends string>({ options, value, onChange, label }: { options: Choice<T>[]; value: T; onChange: (value: T) => void; label: string }) {
+  return (
+    <div className="inline-flex gap-1 rounded-full bg-surface-2 p-1" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={cx('rounded-full px-3 py-1 text-sm transition', o.value === value ? 'bg-accent font-semibold text-on-accent' : 'text-muted hover:text-ink')}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const day = (d: Date) => d.toISOString().slice(0, 10);
+
+/** The next days to pick one from, today first: the weekday small, the date large. */
+export function DateStrip({ value, onChange, days = 7, from = new Date() }: { value: string; onChange: (isoDate: string) => void; days?: number; from?: Date }) {
+  const list = Array.from({ length: days }, (_, i) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + i, 12));
+  return (
+    <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Pick a day">
+      {list.map((d) => {
+        const on = day(d) === value;
+        return (
+          <button
+            key={day(d)}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChange(day(d))}
+            className={cx('flex min-w-16 flex-col items-center rounded-card border px-3 py-2 transition', on ? 'border-accent bg-accent text-on-accent' : 'border-line bg-surface text-ink hover:bg-surface-2')}
+          >
+            <span className={cx('text-xs', on ? 'text-on-accent' : 'text-muted')}>{d.toLocaleDateString(undefined, { weekday: 'short' })}</span>
+            <span className="text-lg font-semibold">{d.getDate()}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export interface SearchField {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: 'text' | 'date' | 'number';
+  placeholder?: string;
+}
+
+/** The search as the hero: its fields side by side in one card, and one round button that searches. */
+export function SearchCard({ fields, onSearch, label = 'Search' }: { fields: SearchField[]; onSearch: () => void; label?: string }) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSearch();
+      }}
+      className="flex flex-col gap-3 rounded-card border border-card-line bg-surface p-3 shadow-card md:flex-row md:items-end"
+      aria-label={label}
+    >
+      {fields.map((f) => (
+        <label key={f.label} className="flex-1 rounded-card px-3 py-2 hover:bg-surface-2">
+          <span className="block text-xs font-semibold uppercase tracking-wide text-muted">{f.label}</span>
+          <input
+            type={f.type ?? 'text'}
+            value={f.value}
+            placeholder={f.placeholder}
+            onChange={(e) => f.onChange(e.target.value)}
+            className="mt-0.5 w-full bg-transparent text-base text-ink placeholder:text-muted focus:outline-none"
+          />
+        </label>
+      ))}
+      <button type="submit" className="flex h-12 w-full items-center justify-center rounded-full bg-accent px-6 font-semibold text-on-accent md:w-12 md:px-0" aria-label={label}>
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <span className="ml-2 md:hidden">{label}</span>
+      </button>
+    </form>
+  );
+}
+
+/** A result between two places or times, a dotted line between them, what it costs and one action. */
+export function RouteRow({ from, to, fromNote, toNote, middle, price, action }: { from: string; to: string; fromNote?: string; toNote?: string; middle?: string; price?: string; action?: ReactNode }) {
+  return (
+    <Card as="li" className="flex flex-wrap items-center gap-5">
+      <div className="min-w-0">
+        <p className="text-lg font-semibold text-ink">{from}</p>
+        {fromNote && <p className="text-sm text-muted">{fromNote}</p>}
+      </div>
+      <div className="flex min-w-24 flex-1 flex-col items-center gap-1" aria-hidden={!middle}>
+        {middle && <span className="text-xs text-muted">{middle}</span>}
+        <span className="w-full border-t-2 border-dotted border-line-strong" />
+      </div>
+      <div className="min-w-0 text-right">
+        <p className="text-lg font-semibold text-ink">{to}</p>
+        {toNote && <p className="text-sm text-muted">{toNote}</p>}
+      </div>
+      {(price || action) && (
+        <div className="ml-auto flex items-center gap-4">
+          {price && <p className="font-display text-xl text-ink">{price}</p>}
+          {action}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** What a screen says before there is anything on it, and what to do first. */
+export function EmptyState({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
+  return (
+    <div className="rounded-card border border-dashed border-line-strong px-6 py-12 text-center">
+      <p className="font-display text-lg text-ink">{title}</p>
+      {text && <p className="mx-auto mt-1 max-w-md text-muted">{text}</p>}
+      {action && <div className="mt-4 flex justify-center">{action}</div>}
+    </div>
+  );
+}
+`;

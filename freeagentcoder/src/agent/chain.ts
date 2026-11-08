@@ -29,6 +29,145 @@ export interface ChainHooks {
     onAttempt(key: RoutableKey, model: string): void;
     onResult(key: RoutableKey, result: CallResult): void;
     onHeaders(key: RoutableKey, headers: Headers): void;
+    /** Where the free trial is answered now (the site's own address unless its settings name another). */
+    trialUrl?: () => string;
+}
+
+/**
+ * A failure of the place, not an answer from the trial: worth one try at the site's own address. Cloudflare's own
+ * refusals read "error code: 1102" (CPU limit), 1101 (a crash) or 1027 (its daily limit, sent as a 429); the trial's
+ * answers always speak of "the free trial" ("no model available right now"), and asking the site again would only
+ * repeat the same pool.
+ */
+export function placeFailed(error: unknown): boolean {
+    if (!(error instanceof ProviderError)) {
+        return true;
+    }
+    if (error.kind === 'network' || /error code:\s*1\d{3}\b/i.test(error.message)) {
+        return true;
+    }
+    return error.kind === 'server' && (error.status === undefined || error.status >= 500) && !/free trial/i.test(error.message);
+}
+
+/**
+ * Why a request left the configured trial address for the site, sent along (x-fac-fallback-why) so the admin can say:
+ * the Worker's own report ("could not answer this request (calls)"), Cloudflare's error code (1101 a crash, 1102 its
+ * CPU limit, 1027 its daily limit), the place not reached at all, or the HTTP status.
+ */
+export function fallbackWhy(error: unknown): string {
+    if (!(error instanceof ProviderError)) {
+        return 'error';
+    }
+    const worker = /could not answer this request \((\w+)\)/i.exec(error.message);
+    if (worker) {
+        return `worker-${worker[1]!.toLowerCase()}`;
+    }
+    const code = /(?:error code:?|cf-error-code[^>]*>|\berror)\s*(1\d{3})\b/i.exec(error.message);
+    if (code) {
+        return `cf-${code[1]}`;
+    }
+    if (/worker threw exception/i.test(error.message)) {
+        return 'cf-1101';
+    }
+    if (/exceeded (cpu|resource)/i.test(error.message)) {
+        return 'cf-1102';
+    }
+    if (error.kind === 'network') {
+        return 'network';
+    }
+    return error.status ? `http-${error.status}` : 'server';
+}
+
+/** After this many failures in a row at the configured trial address, it is set aside... */
+export const SET_ASIDE_AFTER = 3;
+/** ...for this long, and requests go straight to the site (no wait on a place that is down); then it is tried again. */
+export const SET_ASIDE_MS = 10 * 60_000;
+
+/**
+ * How the configured trial address is doing, for every model and key that uses it: three failures in a row set it
+ * aside for ten minutes, and the first request after that decides. A success brings it back; a failure sets it aside
+ * again at once. So a broken Worker costs a few seconds three times, not on every request, and a mended one is back
+ * within ten minutes by itself.
+ */
+export class PlaceHealth {
+    private failures = 0;
+    private asideUntil = 0;
+    /** Set aside before and not yet answered since: one failure is enough to set it aside again. */
+    private suspect = false;
+
+    constructor(private readonly now: () => number = Date.now) {}
+
+    usable(): boolean {
+        return this.now() >= this.asideUntil;
+    }
+
+    answered(): void {
+        this.failures = 0;
+        this.suspect = false;
+    }
+
+    failed(): void {
+        this.failures++;
+        if (this.suspect || this.failures >= SET_ASIDE_AFTER) {
+            this.asideUntil = this.now() + SET_ASIDE_MS;
+            this.failures = 0;
+            this.suspect = true;
+        }
+    }
+}
+
+/**
+ * The trial at its configured address, and the site's own address behind it: when the first fails before a word of
+ * the answer (it cannot be reached, or answers with a server error), the same request goes to the second, told why.
+ * While the first is set aside (PlaceHealth), requests go to the second at once. An answer from the trial itself (the
+ * day's allowance is used up, a key error) is passed on as it is, never retried.
+ */
+export class FallbackProvider implements Provider {
+    constructor(
+        private readonly primary: Provider,
+        /** The site, told why the request came to it. */
+        private readonly secondary: (why: string) => Provider,
+        private readonly health: PlaceHealth = new PlaceHealth(),
+    ) {}
+
+    get id(): string {
+        return this.primary.id;
+    }
+
+    listModels(signal?: AbortSignal): Promise<string[]> {
+        return this.primary.listModels(signal).catch(() => this.secondary('models').listModels(signal));
+    }
+
+    async *stream(req: ChatRequest): AsyncGenerator<StreamEvent> {
+        if (!this.health.usable()) {
+            yield* this.secondary('set-aside').stream(req);
+            return;
+        }
+        let started = false;
+        let why: string;
+        try {
+            for await (const event of this.primary.stream(req)) {
+                if (!started) {
+                    started = true;
+                    this.health.answered();
+                }
+                yield event;
+            }
+            this.health.answered();
+            return;
+        } catch (error) {
+            if (started || req.signal?.aborted || !placeFailed(error)) {
+                // An answer from the trial itself: the place works.
+                if (!started && !req.signal?.aborted) {
+                    this.health.answered();
+                }
+                throw error;
+            }
+            this.health.failed();
+            why = fallbackWhy(error);
+        }
+        yield* this.secondary(why).stream(req);
+    }
 }
 
 /** Reports each call to the key it was made with; the router still sees the real provider. */
@@ -91,6 +230,8 @@ class TrackedProvider implements Provider {
  */
 export class ChainBuilder {
     private readonly cache = new Map<string, RouterEntry>();
+    /** How each configured trial address is doing, shared by every model and key that uses it, for the session. */
+    private readonly places = new Map<string, PlaceHealth>();
 
     constructor(private readonly hooks: ChainHooks) {}
 
@@ -114,8 +255,16 @@ export class ChainBuilder {
             return cached;
         }
         if (key.provider === TRIAL_PROVIDER) {
-            const entry = this.trialEntry(key, model);
-            this.cache.set(cacheKey, entry);
+            // Its address is part of what is cached, so a moved trial is used from the next request.
+            const at = this.hooks.trialUrl?.() ?? TRIAL_URL;
+            const trialKey = `${cacheKey}|${at}`;
+            const known = this.cache.get(trialKey);
+            if (known) {
+                known.label = key.label;
+                return known;
+            }
+            const entry = this.trialEntry(key, model, at);
+            this.cache.set(trialKey, entry);
             return entry;
         }
         const preset = PRESETS[key.provider];
@@ -143,18 +292,27 @@ export class ChainBuilder {
      * through, since the server may answer with Gemini. It reads no images; the
      * extension reads them on this computer first.
      */
-    private trialEntry(key: RoutableKey, model: string): RouterEntry {
-        const inner = new OpenAICompatProvider({
-            id: TRIAL_PROVIDER,
-            baseURL: TRIAL_URL,
-            apiKey: key.secret,
-            headers: trialTask,
-            thoughtSignatures: true,
-            reasoningEffort: true,
-            supportsImages: false,
-            maxOutputTokens: 8_192,
-            onHeaders: (headers) => this.hooks.onHeaders(key, headers),
-        });
+    private trialEntry(key: RoutableKey, model: string, at: string): RouterEntry {
+        const trialAt = (baseURL: string, why?: string) =>
+            new OpenAICompatProvider({
+                id: TRIAL_PROVIDER,
+                baseURL,
+                apiKey: key.secret,
+                // A fallback is made when it happens, so this copy of the task id is the current one.
+                headers: why ? { ...trialTask, 'x-fac-fallback': '1', 'x-fac-fallback-why': why } : trialTask,
+                thoughtSignatures: true,
+                reasoningEffort: true,
+                supportsImages: false,
+                maxOutputTokens: 8_192,
+                onHeaders: (headers) => this.hooks.onHeaders(key, headers),
+            });
+        // Moved off the site: the site's own address stays behind it, so a bad day at the new place is no outage.
+        let place = this.places.get(at);
+        if (!place) {
+            place = new PlaceHealth();
+            this.places.set(at, place);
+        }
+        const inner = at === TRIAL_URL ? trialAt(TRIAL_URL) : new FallbackProvider(trialAt(at), (why) => trialAt(TRIAL_URL, why), place);
         return {
             provider: new TrackedProvider(inner, key, this.hooks),
             model,

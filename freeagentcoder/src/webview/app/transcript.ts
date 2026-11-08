@@ -34,6 +34,7 @@ function toolIcon(tool: string): IconName {
         case 'create_project':
             return 'terminal';
         case 'fetch_url':
+        case 'web_search':
             return 'globe';
         case 'inspect_environment':
             return 'gauge';
@@ -59,6 +60,9 @@ function preparingText(tool: string): string {
     }
     if (tool === 'fetch_url') {
         return 'Opening a web page…';
+    }
+    if (tool === 'web_search') {
+        return 'Searching the web…';
     }
     return READ_TOOLS.has(tool) ? 'Exploring the project…' : 'Working…';
 }
@@ -103,6 +107,8 @@ type ResumeEnd = 'resumed' | 'cancelled' | 'overtaken';
 
 /** The request a Continue sends, whether the user pressed it or the task sent it itself. */
 const CONTINUE = /^continue(?: where you left off)?[.!]?$/i;
+/** Past this many characters an info note folds to one line with an arrow; shorter ones fit as they are. */
+const NOTE_LINE = 80;
 
 /**
  * The Continue the task will send by itself: when, and why then, counting down, with Continue now and Don't. It turns
@@ -543,23 +549,31 @@ class TurnView {
 
     start(message: Msg<'turnStart'>): void {
         this.startedAt = message.at;
-        // A pasted brief (a real one ran to 30 lines) is folded to its opening, so the task's work is in view.
-        const long = message.prompt.length > 600 || message.prompt.split('\n').length > 10;
-        const bubble = h(
-            'div',
-            { class: `user-msg${long ? ' long folded' : ''}` },
-            message.attachments?.length ? attachmentList(message.attachments) : null,
-            h('div', { class: 'user-text', text: message.prompt }),
-        );
-        if (long) {
-            const toggle = button('Show all', 'link small', () => {
-                const folded = bubble.classList.toggle('folded');
-                toggle.textContent = folded ? 'Show all' : 'Show less';
-            });
-            bubble.append(toggle);
+        // Continue after a pause carries on the same work, so it shows as a thin line, not as something the person wrote.
+        // The model still receives "Continue where you left off." (it helps it pick up); only how it shows changed.
+        const continued = CONTINUE.test(message.prompt.trim()) && !message.attachments?.length;
+        if (continued) {
+            this.root.classList.add('continued');
+            this.root.prepend(h('div', { class: 'continued-line', attrs: { role: 'separator' } }, icon('refresh'), h('span', { text: 'Continued' })));
+        } else {
+            // A pasted brief (a real one ran to 30 lines) is folded to its opening, so the task's work is in view.
+            const long = message.prompt.length > 600 || message.prompt.split('\n').length > 10;
+            const bubble = h(
+                'div',
+                { class: `user-msg${long ? ' long folded' : ''}` },
+                message.attachments?.length ? attachmentList(message.attachments) : null,
+                h('div', { class: 'user-text', text: message.prompt }),
+            );
+            if (long) {
+                const toggle = button('Show all', 'link small', () => {
+                    const folded = bubble.classList.toggle('folded');
+                    toggle.textContent = folded ? 'Show all' : 'Show less';
+                });
+                bubble.append(toggle);
+            }
+            bubble.append(userActions(message.prompt));
+            this.root.prepend(bubble);
         }
-        bubble.append(userActions(message.prompt));
-        this.root.prepend(bubble);
         if (message.correction) {
             this.header.insertBefore(
                 h('span', { class: 'chip correction', title: 'Correction mode: each point you raised is fixed and verified separately' }, icon('target'), 'Correction'),
@@ -595,7 +609,8 @@ class TurnView {
               ? h('span', { class: 'chip tier deep hard', title: message.tierReason }, icon('layers'), 'Hard')
               : h('span', { class: `chip tier ${message.tier}`, title: message.tierReason }, icon(fast ? 'bolt' : 'layers'), fast ? 'Fast' : 'Deep');
         this.header.insertBefore(chip, this.modelChip);
-        if (message.playbooks.length) {
+        // The playbook is the one the paused part showed; a continued part does not repeat it.
+        if (message.playbooks.length && !continued) {
             this.header.insertBefore(
                 h(
                     'span',
@@ -777,7 +792,12 @@ class TurnView {
             return;
         }
         const times = h('span', { class: 'notice-times', hidden: true });
-        const el = h('div', { class: `notice ${level}` }, icon(level === 'warn' ? 'alert' : 'info'), h('span', { text: message }), times);
+        // A long note ("Understood: …", a key out for the day, the free trial) is one line with an arrow that opens the rest,
+        // like the model switches: as paragraphs they pushed the work itself down. A warning stays whole.
+        const el =
+            level === 'info' && message.length > NOTE_LINE
+                ? h('details', { class: 'fallback note' }, h('summary', { attrs: { title: message } }, icon('chevron', 'caret'), icon('info'), h('span', { class: 'note-line', text: message }), times))
+                : h('div', { class: `notice ${level}` }, icon(level === 'warn' ? 'alert' : 'info'), h('span', { text: message }), times);
         this.lastNotice = { text: message, el, times, count: 1 };
         this.append(el);
     }
@@ -1074,7 +1094,10 @@ class TurnView {
         if (message.reason === 'max_steps' || message.reason === 'budget') {
             actions.append(button('Continue', 'primary small continue', () => send({ type: 'continue' })));
         }
-        if (message.reason === 'completed' || message.reason === 'max_steps' || message.reason === 'budget') {
+        // A pause is a break in the same work, not its end: Continue (and Undo) only. "Point out a fix" and "How did this go?"
+        // wait for the task to finish.
+        const paused = message.reason === 'max_steps' || message.reason === 'budget';
+        if (message.reason === 'completed') {
             actions.append(
                 button('Point out a fix', 'ghost small fix', () => window.dispatchEvent(new CustomEvent('fac:correct')), 'target', 'Tell FreeAgentCoder exactly what is wrong. Attach a screenshot if it helps.'),
             );
@@ -1082,7 +1105,7 @@ class TurnView {
         if (actions.childElementCount) {
             footer.append(actions);
         }
-        if (message.rate) {
+        if (message.rate && !paused) {
             footer.append(this.ratingBar());
         }
         if (this.resuming) {

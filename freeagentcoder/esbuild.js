@@ -110,6 +110,8 @@ async function main() {
 			platform: 'browser',
 			target: 'es2022',
 			outfile: 'dist/webview.js',
+			// Fyx's pictures travel inside the script, which the panel already loads (its CSP allows data: images).
+			loader: { '.webp': 'dataurl' },
 		}),
 	]);
 	if (watch) {

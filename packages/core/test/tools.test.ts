@@ -123,7 +123,11 @@ describe('edit_file', () => {
     await run('read_file', { path: 'src/app.ts' });
     const before = await ws.readFile('/src/app.ts');
     await run('edit_file', { path: 'src/app.ts', old_string: 'a + b', new_string: 'a - b' });
-    await run('write_file', { path: 'src/new.ts', content: 'new' });
+    await run('write_file', { path: 'src/new.ts', content: 'export const added = 1;\n' });
+    // What each was before this turn: a tool may replace what the turn itself created, never what was there.
+    expect(store.before('/src/app.ts')).toBe(before);
+    expect(store.before('/src/new.ts')).toBeNull();
+    expect(store.before('/src/untouched.ts')).toBeUndefined();
     const undone = await store.undo(ws);
     expect(undone?.restored).toEqual(['/src/app.ts']);
     expect(undone?.deleted).toEqual(['/src/new.ts']);
@@ -149,6 +153,24 @@ describe('write_file', () => {
     expect(await ws.stat('/src/lib/api.ts')).toBeFalsy();
     const fine = await run('write_file', { path: 'src/lib/split.ts', content: `export const lines = (s: string) => s.split('\\n');\nexport const join = (a: string[]) => a.join('\\n');\n` });
     expect(fine.isError).toBeFalsy();
+  });
+
+  it("keeps the starter's line passing every server type to the client, unless the same change is sent again", async () => {
+    const passOn = "/** The server's answer types, passed on. */\nexport type * from '../../../server/src/shared/api';\n";
+    await run('write_file', { path: 'client/src/shared/api.ts', content: passOn });
+    await run('read_file', { path: 'client/src/shared/api.ts' });
+    // As a real task rewrote it: a list of names, which dropped the ones sign-in used.
+    const list = "export type { ListAnswer, Expense, Budget } from '../../../server/src/shared/api';\n";
+    const refused = await run('write_file', { path: 'client/src/shared/api.ts', content: list });
+    expect(refused.isError).toBe(true);
+    expect(refused.content).toContain('Keep that line; add or change types in server/src/shared/api.ts only.');
+    const edited = await run('edit_file', { path: 'client/src/shared/api.ts', old_string: "export type * from '../../../server/src/shared/api';", new_string: list.trim() });
+    expect(edited.isError).toBe(true);
+    // Keeping the line is fine, and the same rewrite sent again goes through: the rule never blocks for good.
+    const kept = await run('edit_file', { path: 'client/src/shared/api.ts', old_string: '/** The server', new_string: '/** All the server' });
+    expect(kept.isError).toBeFalsy();
+    await run('read_file', { path: 'client/src/shared/api.ts' });
+    expect((await run('write_file', { path: 'client/src/shared/api.ts', content: list })).isError).toBeFalsy();
   });
 });
 

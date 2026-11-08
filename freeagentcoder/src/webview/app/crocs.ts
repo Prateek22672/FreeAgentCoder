@@ -26,9 +26,9 @@ export function crocsLink(label = 'Learn more'): HTMLButtonElement {
     return link;
 }
 
-/** A small trust line: a shield, a short promise, and Learn more. */
-export function crocsLine(text = 'Protected by CROCS Security: your chats stay on this computer.', align: 'center' | 'left' = 'center'): HTMLElement {
-    return h('p', { class: `crocs-line${align === 'left' ? ' left' : ''}` }, icon('shield'), h('span', { text: `${text} ` }), crocsLink());
+/** A small trust line: a shield, a short promise, and a link to the page that explains it. */
+export function crocsLine(text = 'Protected by CROCS Security: your chats stay on this computer.', align: 'center' | 'left' = 'center', link = 'Learn more'): HTMLElement {
+    return h('p', { class: `crocs-line${align === 'left' ? ' left' : ''}` }, icon('shield'), h('span', { text: `${text} ` }), crocsLink(link));
 }
 
 let sharing: LearningView['sharing'] = 'unasked';

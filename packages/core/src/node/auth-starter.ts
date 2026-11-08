@@ -673,7 +673,7 @@ export function Layout() {
         Skip to content
       </a>
       <header className="border-b border-ink/10">
-        <nav aria-label="Main" className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-5 py-4">
+        <nav aria-label="Main" className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4">
           <Link to="/" className="font-semibold">
             {site.name}
           </Link>

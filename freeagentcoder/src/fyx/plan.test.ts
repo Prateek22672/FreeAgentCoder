@@ -342,4 +342,15 @@ describe('planFyx: what is running', () => {
         expect(asksWhatIsRunning('which ports are open')).toBe(true);
         expect(asksWhatIsRunning('make the running man animation smoother')).toBe(false);
     });
+
+    it('answers the question as people ask it, from this computer and not a model', () => {
+        const asked = ['any ports are opened now?', 'any ports are live?', 'are there any ports open', 'any open ports?', 'is my server running?', 'is the app running', "what's running on localhost?", 'which ports are in use?', 'are any servers running right now?'];
+        for (const prompt of asked) {
+            expect(asksWhatIsRunning(prompt), prompt).toBe(true);
+            expect(planFyx(prompt, running), prompt).toMatchObject({ kind: 'running', steps: [] });
+        }
+        for (const prompt of ['open port 3000 in the firewall', 'is the server running slow because of the database?', 'are any servers running out of memory', 'make the app run on port 8080']) {
+            expect(asksWhatIsRunning(prompt), prompt).toBe(false);
+        }
+    });
 });

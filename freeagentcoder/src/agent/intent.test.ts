@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asksForSomethingNew, isGeneralQuestion, isSmallTalk } from './intent';
+import { asksAboutThisComputer, asksForSomethingNew, CHAT_SYSTEM, isAQuestion, isGeneralQuestion, isSmallTalk, machineNote, QUESTION_SYSTEM } from './intent';
 
 describe('asksForSomethingNew', () => {
     it('is true for requests to make something new', () => {
@@ -63,5 +63,37 @@ describe('isSmallTalk', () => {
         for (const text of ['hi, fix the login bug', 'thanks, now add tests', 'ok run the build', 'hello world app in python', 'make it dark']) {
             expect(isSmallTalk(text)).toBe(false);
         }
+    });
+});
+
+describe('a question about this computer', () => {
+    it('is looked up, not answered from knowledge: the questions that got "I am an AI with no access"', () => {
+        const asked = ['any ports are opened now?', 'any ports are live?', 'which ports are in use', 'is my server running?', 'what is running on localhost', 'what version of node do I have', 'which python version is installed', 'how much disk space is left on my laptop', 'is anything listening on 5173?'];
+        for (const prompt of asked) {
+            expect(asksAboutThisComputer(prompt), prompt).toBe(true);
+            expect(isGeneralQuestion(prompt), prompt).toBe(false);
+            expect(isAQuestion(prompt), prompt).toBe(true);
+        }
+    });
+
+    it('leaves questions about the world, and requests, as they were', () => {
+        for (const prompt of ['what is a closure in javascript', 'how does oauth work', 'explain the difference between let and const']) {
+            expect(asksAboutThisComputer(prompt), prompt).toBe(false);
+        }
+        expect(isAQuestion('add a monthly budget to the app')).toBe(false);
+    });
+
+    it('never lets a tool-less answer claim it has no access, and says what to send instead', () => {
+        for (const system of [CHAT_SYSTEM, QUESTION_SYSTEM]) {
+            expect(system).toMatch(/never say you are an AI without access/);
+            expect(system).toContain('check which ports are open');
+        }
+    });
+
+    it('looks and does not change, and hands over the servers already found', () => {
+        const note = machineNote([{ url: 'http://localhost:5173/', project: 'shop · client', tool: 'Vite' }]);
+        expect(note).toMatch(/Never stop, kill, install, delete or edit anything to answer a question/);
+        expect(note).toContain('- http://localhost:5173/ · shop · client (Vite)');
+        expect(machineNote([])).toMatch(/sees no dev server running now/);
     });
 });

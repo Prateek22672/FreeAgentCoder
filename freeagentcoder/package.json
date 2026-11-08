@@ -68,7 +68,21 @@
   ],
   "main": "./dist/extension.js",
   "contributes": {
+    "icons": {
+      "freeagentcoder-logo": {
+        "description": "The FreeAgentCoder mark, for the status bar",
+        "default": {
+          "fontPath": "media/freeagentcoder-icons.woff",
+          "fontCharacter": "\\E001"
+        }
+      }
+    },
     "commands": [
+      {
+        "command": "freeagentcoder.restoreCheckpoint",
+        "title": "Restore a checkpoint",
+        "category": "FreeAgentCoder"
+      },
       {
         "command": "freeagentcoder.connectMcp",
         "title": "Connect an MCP server",
@@ -341,6 +355,7 @@
       "editor/title": [
         {
           "command": "freeagentcoder.openInEditor",
+          "when": "activeWebviewPanelId != 'freeagentcoder.panel'",
           "group": "navigation@100"
         }
       ]

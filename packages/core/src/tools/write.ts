@@ -1,8 +1,12 @@
-import { kitRewrite } from './kit-misuse';
+import { kitRewrite, passOnDropped } from './kit-misuse';
 import { displayPath } from '../workspace/types';
 import { countLines, plural } from '../util/text';
 import { checkFreshness, markWritten } from './common';
 import { bracketsBroken } from '../util/brackets';
+import { syntaxBroken } from '../util/syntax';
+import { addEsmExtensions, esmNote } from '../util/esmImports';
+import { newlyMissing, packageNote } from '../util/packageCheck';
+import { fixIconImports, iconNote } from '../util/iconCheck';
 import { toolError, type Tool } from './types';
 
 interface Args {
@@ -54,6 +58,9 @@ export const writeFileTool: Tool<Args> = {
     let content = args.content;
     // Keep the file's existing line-ending style.
     if (before.includes('\r\n') && !content.includes('\r\n')) content = content.replace(/\n/g, '\r\n');
+    const esm = await addEsmExtensions(ws, abs, content);
+    const icons = await fixIconImports(ws, abs, esm.content);
+    content = icons.content;
     if (st && before === content) {
       return { content: `${shown} already has exactly this content; nothing changed.`, summary: 'unchanged' };
     }
@@ -62,9 +69,13 @@ export const writeFileTool: Tool<Args> = {
     if (escaped >= 3) {
       return toolError(`Not written: ${shown} came as one line of ${content.length} characters with ${escaped} "\\n" in it, so its line breaks were escaped twice and the file would be a single line. Send the content again with real line breaks.`);
     }
-    const broken = (st ? (kitRewrite(shown, before) ?? bracketsBroken(abs, before, content, shown)) : undefined) ?? ctx.guardWrite?.(abs, content);
+    const broken =
+      (st ? (kitRewrite(shown, before) ?? passOnDropped(shown, before, content) ?? bracketsBroken(abs, before, content, shown)) : undefined) ??
+      syntaxBroken(abs, st ? before : undefined, content, shown) ??
+      ctx.guardWrite?.(abs, content);
     if (broken) return toolError(broken);
     const display = { type: 'diff' as const, path: shown, before, after: content, created: !st };
+    const packages = packageNote(await newlyMissing(ws, abs, st ? before : undefined, content));
     return {
       preview: display,
       run: async () => {
@@ -74,7 +85,7 @@ export const writeFileTool: Tool<Args> = {
         ctx.files.markLinesFresh(abs);
         const lines = plural(countLines(content), 'line');
         return {
-          content: `${st ? 'Rewrote' : 'Created'} ${shown} (${lines}).`,
+          content: `${st ? 'Rewrote' : 'Created'} ${shown} (${lines}).${esmNote(esm.fixed)}${iconNote(icons)}${packages}`,
           summary: `${st ? 'rewrote' : 'created'}, ${lines}`,
           display,
         };

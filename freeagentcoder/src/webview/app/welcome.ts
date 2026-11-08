@@ -13,12 +13,11 @@ import { icon } from './icons';
 
 type Welcome = Extract<ToWebview, { type: 'welcome' }>;
 
-const NEWS = [
-    'It presses every button in what it builds before it says done',
-    'Hard tasks get the strongest models and deeper thinking from the first step',
-    'Quick steps on Gemini Flash-Lite: far more requests a day on free keys',
-    'No request spent just ticking the plan',
-    'Add your own free keys and nothing stops you: no daily cap, faster, private',
+/** What a first-time user is told it does: three lines, no more. After an update, the release's own news comes instead. */
+const START = [
+    'Builds full-stack apps with sign-in and a database, and proves they work before it says done',
+    'Plans, edits, runs and tests your code, and changes Word, PowerPoint and PDF files',
+    'Free: a daily trial on our keys, or no cap at all with your own free keys',
 ];
 
 let open: HTMLElement | undefined;
@@ -66,6 +65,11 @@ export function openWelcome(data: Welcome, onDone: (share: boolean) => void): vo
     const close = h('button', { class: 'link-button welcome-close', attrs: { type: 'button' }, text: 'Close' });
     close.addEventListener('click', () => finish(false));
     const primary = button(sharingOn || blocked ? 'Continue' : 'OK, start using the agent', 'primary', () => finish(true), 'check');
+    // After an update: the release's headline, then its few points and the way to all of it. Else what it does.
+    const [lead, ...points] = data.update ? data.news : [];
+    const news = data.update ? points : START;
+    const allNews = h('button', { class: 'link-button', attrs: { type: 'button' }, text: 'See everything new' });
+    allNews.addEventListener('click', () => send({ type: 'openChangelog' }));
 
     const dialog = h(
         'div',
@@ -78,23 +82,35 @@ export function openWelcome(data: Welcome, onDone: (share: boolean) => void): vo
                 'div',
                 {},
                 h('h2', { attrs: { id: 'welcome-title' }, text: data.update ? `What’s new in ${data.version}` : 'Welcome to FreeAgentCoder' }),
-                h('div', { class: 'crocs-sub', text: data.update ? 'Your keys, chats and settings are kept.' : 'Plans, edits, runs and tests your code, free.' }),
+                h('div', {
+                    class: 'crocs-sub',
+                    text: data.update ? 'Thanks for building with us. Your keys, chats and settings are kept.' : 'Glad to have you here. Your coding agent in VS Code, on free AI models.',
+                }),
             ),
         ),
-        data.update ? h('ul', { class: 'welcome-news' }, ...NEWS.map((line) => h('li', {}, icon('check'), h('span', { text: line })))) : null,
+        // The way on first, so nobody hunts for it: the choice it makes (sharing) stays right beside the button, so OK
+        // is never pressed without seeing what it says yes to. What is new, the bonus and the details come after.
+        h(
+            'div',
+            { class: 'welcome-act' },
+            blocked
+                ? null
+                : sharingOn
+                  ? h('p', { class: 'welcome-shared' }, icon('check'), 'You share what it learns, so it improves for everyone. Thank you!')
+                  : h(
+                        'section',
+                        { class: 'welcome-share' },
+                        h('p', { text: 'Share what it learns from your corrections, so it gets better for everyone? Never your code, files or prompts.' }),
+                        h('p', { class: 'muted small' }, see),
+                    ),
+            h('div', { class: 'share-actions' }, primary, sharingOn || blocked ? null : close),
+            sharingOn || blocked ? null : h('p', { class: 'muted small welcome-consent', text: 'Sharing starts only if you choose OK.' }),
+        ),
+        lead ? h('p', { class: 'welcome-lead', text: lead }) : null,
+        news.length ? h('ul', { class: 'welcome-news' }, ...news.map((line) => h('li', {}, icon('check'), h('span', { text: line })))) : null,
+        lead ? h('p', { class: 'welcome-all' }, allNews) : null,
         bonusRow,
-        blocked
-            ? null
-            : sharingOn
-              ? h('p', { class: 'welcome-shared' }, icon('check'), 'You share what it learns, so it improves for everyone. Thank you!')
-              : h(
-                    'section',
-                    { class: 'welcome-share' },
-                    h('p', { text: 'Share what it learns from your corrections, so it gets better for everyone? Never your code, files or prompts.' }),
-                    h('p', { class: 'muted small' }, see),
-                ),
-        h('div', { class: 'share-actions' }, primary, sharingOn || blocked ? null : close),
-        h('p', { class: 'muted small welcome-foot' }, sharingOn || blocked ? '' : 'Sharing starts only if you choose OK. ', crocsLink('How CROCS Security protects you')),
+        h('p', { class: 'muted small welcome-foot' }, crocsLink('How CROCS Security protects you')),
     );
     const overlay = h('div', { class: 'crocs-overlay' }, dialog);
     document.body.append(overlay);
@@ -107,23 +123,23 @@ function renderBonus(bonus: Welcome['bonus']): HTMLElement | undefined {
     if (!bonus.offered && !bonus.left) {
         return undefined;
     }
+    // A quiet line, not a promotion: no gift, no loud button. One choice in the dialog is the main one, and it is not this.
     const row = h('div', { class: 'welcome-bonus' });
     const paint = (state: { claimed: boolean; left: number; error?: string }) => {
         const amount = compactNumber(state.claimed ? state.left : bonus.offered);
         row.replaceChildren(
-            h('span', { class: 'welcome-gift', text: '🎁' }),
             h(
                 'div',
                 { class: 'welcome-bonus-text' },
-                h('strong', { text: state.claimed ? `${amount} bonus tokens are yours` : `${amount} bonus tokens, free` }),
+                h('strong', { text: state.claimed ? `${amount} bonus tokens added` : `${amount} bonus tokens` }),
                 h('span', {
                     class: 'muted',
-                    text: state.error ?? 'Kicks in when your keys or the daily trial run out.',
+                    text: state.error ?? 'A one-time extra, used only after the daily trial or your own keys run out.',
                 }),
             ),
             state.claimed
                 ? h('span', { class: 'welcome-claimed' }, icon('check'), 'Added')
-                : button(`Claim ${amount}`, 'primary small', () => {
+                : button('Claim', 'secondary small', () => {
                       claim.disabled = true;
                       send({ type: 'claimBonus' });
                   }),

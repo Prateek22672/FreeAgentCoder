@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drivesABrowser, QUICK_TOOLS, READ_TOOLS, toolsFor, wantsBrowser } from './toolsets';
+import { ANALYSIS_DECK_TOOLS, DECK_TOOLS, drivesABrowser, MACHINE_TOOLS, onlyADeck, QUICK_TOOLS, READ_TOOLS, toolsFor, wantsAnalysis, wantsBrowser } from './toolsets';
 
 describe('toolsFor', () => {
     it('gives each kind of task only the tools it uses', () => {
@@ -78,3 +78,38 @@ describe('a presentation task', () => {
     });
 });
 
+
+describe('an analysis document', () => {
+    const vizag = "House purchase onetime investment 1 Cr vs investment in mutual fund in vizag,  show mf advantage then individual house property and add house registration charges and after 5 years to compate tax also. explain the mf advantage to investor and return 12% in mf and house property return as per vizag date should take. Need pdf. So I need perfect points to show and to present to the investor. So I'll ask it to make a presentation in a PDF format.";
+
+    it('is told from a pitch deck by the figures it has to find and work out', () => {
+        expect(wantsAnalysis(vizag)).toBe(true);
+        expect(wantsAnalysis('compare a 20 lakh home loan at 8.5% with renting')).toBe(true);
+        expect(wantsAnalysis('create a presentation on climate change for my class')).toBe(false);
+        expect(wantsAnalysis('make a deck about our new product launch')).toBe(false);
+    });
+
+    it('is still only a deck when a PDF copy is asked for', () => {
+        expect(onlyADeck(vizag)).toBe(true);
+        expect(onlyADeck('write a pdf report of the house vs fund numbers')).toBe(false);
+    });
+
+    it('gets research, a script to compute with and make_deck, but no stock photos', () => {
+        const tools = toolsFor({ tier: 'deep', documents: true, deck: true, analysis: true })!;
+        expect(tools).toEqual(ANALYSIS_DECK_TOOLS);
+        expect(tools).toEqual(expect.arrayContaining(['web_search', 'fetch_url', 'run_command', 'write_file', 'make_deck', 'inspect_environment']));
+        expect(tools).not.toContain('find_image');
+        expect(toolsFor({ tier: 'deep', documents: true, deck: true })).toEqual(DECK_TOOLS);
+        expect(toolsFor({ tier: 'deep', documents: true, analysis: true })).toContain('web_search');
+    });
+});
+
+describe('a question about this computer', () => {
+    it('gets commands and reading only: nothing that edits files or stops a process', () => {
+        expect(toolsFor({ tier: 'fast', machine: true })).toEqual(MACHINE_TOOLS);
+        expect(MACHINE_TOOLS).toContain('run_command');
+        for (const tool of ['edit_file', 'write_file', 'process']) {
+            expect(MACHINE_TOOLS).not.toContain(tool);
+        }
+    });
+});

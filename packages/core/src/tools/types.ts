@@ -46,6 +46,8 @@ export interface Checkpointer {
   record(absPath: string, before: string | null): void;
   /** A file or folder a delete moved aside: undo calls `restore`. */
   recordRemoval?(absPath: string, restore: () => Promise<void>): void;
+  /** What a file was before this turn's first change to it (null: it did not exist), or undefined when it is unchanged. */
+  before?(absPath: string): string | null | undefined;
 }
 
 export interface ToolContext {

@@ -23,10 +23,19 @@ import type { Message, ToolCall } from '../types';
  */
 
 export const RECENT_RESULT_CHARS = 8_000;
+/**
+ * A fresh read_file result is never cut: read_file already sizes its own pages (20K characters, 40K for a range, plus an
+ * outline and a footer). Cutting it to RECENT_RESULT_CHARS hid the middle of a 10K-character index.html, and the model
+ * then wrote six edits against lines it had never seen ("not the old_string you gave"), a step and its tokens each.
+ */
+export const RECENT_READ_CHARS = 48_000;
 export const OLD_RESULT_CHARS = 4_000;
 export const OLD_OUTPUT_CHARS = 2_000;
 /** Steps whose results count as recent. */
 const RECENT_STEPS = 2;
+/** Steps the agent's own notes stay whole, and the length under which one is left as it is. */
+const NOTE_STEPS = 3;
+const NOTE_KEEP_CHARS = 160;
 
 const READS = new Set(['read_file']);
 const WRITES = new Set(['write_file', 'edit_file']);
@@ -95,6 +104,13 @@ export function requestView(messages: Message[]): Message[] {
       const { echo: _signature, ...rest } = m;
       return { ...rest, toolCalls };
     }
+    // The agent's own notes (a nudge, a gate's "not done yet", a second opinion) did their work within a few steps:
+    // after that they ride along as one line, not resent whole with every request. Folded history stays whole.
+    if (m.role === 'user' && m.synthetic && lastStep - seen >= NOTE_STEPS && m.content.length > NOTE_KEEP_CHARS && !m.content.startsWith('[Earlier')) {
+      changed = true;
+      const first = m.content.split('\n', 1)[0]!;
+      return { ...m, content: `[An earlier note to the agent: ${first.length > 120 ? `${first.slice(0, 119)}…` : first}]` };
+    }
     if (m.role !== 'tool') return m;
     const at = stepOf.get(m.toolCallId) ?? lastStep;
     const path = pathOf(calls.get(m.toolCallId));
@@ -102,7 +118,8 @@ export function requestView(messages: Message[]): Message[] {
       changed = true;
       return { ...m, content: `[Outdated: ${path} was read again or changed later; the newer content is further down.]` };
     }
-    const max = lastStep - at < RECENT_STEPS ? RECENT_RESULT_CHARS : READS.has(m.name) ? OLD_RESULT_CHARS : OLD_OUTPUT_CHARS;
+    const recent = lastStep - at < RECENT_STEPS;
+    const max = READS.has(m.name) ? (recent ? RECENT_READ_CHARS : OLD_RESULT_CHARS) : recent ? RECENT_RESULT_CHARS : OLD_OUTPUT_CHARS;
     if (m.content.length <= max) return m;
     changed = true;
     return { ...m, content: cut(m.content, max) };
