@@ -7,6 +7,7 @@ import { addKeyAction, checkKeysAction, removeKeyAction, renumberKeysAction, sav
 import type { ExtTrialDay, ExtTrialSettings } from '@/lib/extTrial';
 import type { FyxAskDay } from '@/lib/fyxAsk';
 import type { TrialMonitor } from '@/lib/trialRoute';
+import { fellBackWords, WORKER_WHY } from '@/lib/trialWords';
 import { CAP_SHARE, fyxCap, type TrialCapacity } from '@/lib/capacity';
 
 const field = 'h-10 w-full rounded-md border border-line-strong bg-panel px-3 text-[14px] text-fg outline-none placeholder:text-faint focus:border-accent';
@@ -542,26 +543,6 @@ export function ExtTrial({
             <TrialWorkerSettings />
         </div>
     );
-}
-
-/** Why the Worker could not answer, as it reported it (worker/index.ts, workerErrorKind). */
-const WORKER_WHY: Record<string, string> = {
-    calls: 'too many calls in one request',
-    cpu: 'CPU time limit',
-    network: 'could not reach the storage or a model',
-    crash: 'an error in the code',
-};
-
-/** Why a request fell back to this site, as the extension said it (x-fac-fallback-why, chain.ts fallbackWhy). */
-function fellBackWords(why: string): string {
-    if (why === 'set-aside') return 'Cloudflare set aside for 10 minutes after 3 failures in a row';
-    if (why === 'network') return 'Cloudflare not reached';
-    if (why === 'unknown') return 'no reason given';
-    if (why.startsWith('worker-')) return `the Worker: ${WORKER_WHY[why.slice(7)] ?? why.slice(7)}`;
-    const cf: Record<string, string> = { '1101': 'the Worker crashed', '1102': 'its CPU limit', '1027': 'its free daily limit' };
-    if (why.startsWith('cf-')) return `Cloudflare: ${cf[why.slice(3)] ?? 'error'} (${why.slice(3)})`;
-    if (why.startsWith('http-')) return `Cloudflare answered HTTP ${why.slice(5)}`;
-    return why;
 }
 
 /**
