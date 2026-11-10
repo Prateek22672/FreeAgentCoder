@@ -90,7 +90,13 @@ export default async function AdminPage() {
 
             <section className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
                 <Kpi label="Installs" value={market ? n(market.installs) : '—'} hint={market ? `${marketChange?.week == null ? '' : `${marketChange.week >= 0 ? '+' : ''}${n(marketChange.week)} this week · `}${n(market.downloads)} downloads${market.ratings ? ` · ${market.rating.toFixed(1)}★` : ''}` : 'Marketplace not reachable'} />
-                <Kpi label="Active this week" value={n(stats.active.week)} delta={stats.active.lastWeek ? change(stats.active.week, stats.active.lastWeek) : null} hint={`Each install once · ${n(stats.used.week)} ran a task · ${n(stats.active.today)} today · ${n(stats.active.month)} in 30 days · ${n(trialWeek)} on the trial`} trend={tasks.map((d) => d.people)} />
+                <Kpi
+                    label="Active this week, at least"
+                    value={n(stats.active.week)}
+                    delta={stats.active.lastWeek ? change(stats.active.week, stats.active.lastWeek) : null}
+                    hint={`Only installs that share counts (the rest are never counted, by design), each once · ${n(stats.used.week)} ran a task · ${n(stats.active.today)} today · ${n(stats.active.month)} in 30 days · ${n(trialWeek)} on the trial (complete: every trial user counts)`}
+                    trend={tasks.map((d) => d.people)}
+                />
                 <Kpi label="Tasks, 7 days" value={n(tasks7)} delta={change(tasks7, tasksPrev7)} hint={success === null ? 'No finished tasks yet' : `${success}% finished (14 days)`} trend={tasks.map((d) => d.tasks)} tone={success !== null && success < 70 ? 'bad' : undefined} />
                 <Kpi label="Quality score" value={score.score === null ? '—' : String(score.score)} hint={score.early ? 'Early: under 50 tasks' : `${n(score.tasks)} tasks · ${n(score.regularUsers)} regular users`} trend={score.trend.map((d) => d.score)} />
                 <Kpi label="Trial users today" value={n(today?.installs ?? 0)} delta={f.newInstallsLastWeek ? change(f.newInstallsThisWeek, f.newInstallsLastWeek) : null} hint={`${n(f.newInstallsThisWeek)} new this week`} trend={oldestFirst.map((d) => d.installs)} />
@@ -139,12 +145,12 @@ export default async function AdminPage() {
                         <Funnel
                             steps={[
                                 { label: 'Installed', value: market?.installs ?? 0, hint: 'Marketplace, all time' },
-                                { label: 'Active, 30 days', value: stats.active.month, hint: 'Installs that shared counts in the last 30 days' },
+                                { label: 'Active, 30 days, at least', value: stats.active.month, hint: 'Installs that shared counts in the last 30 days; those that said no are never counted' },
                                 { label: 'Regular users', value: score.regularUsers, hint: `Seen on ${REGULAR_DAYS} or more days` },
                             ]}
                         />
                         <p className="mt-3 text-[12px] text-muted">
-                            Active this week <span className="tabular-nums text-fg">{n(stats.active.week)}</span> · today <span className="tabular-nums text-fg">{n(stats.active.today)}</span>
+                            Active this week, at least <span className="tabular-nums text-fg">{n(stats.active.week)}</span> · today <span className="tabular-nums text-fg">{n(stats.active.today)}</span> (only installs that share counts; from 0.6.9 each reports once a day, so today is closer)
                         </p>
                     </Card>
                 </div>

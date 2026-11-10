@@ -6,6 +6,29 @@ vi.mock('server-only', () => ({}));
 const { avoidBusy, modelFor, modelsFor, plan, restRef } = await import('../lib/trialPlan');
 const { publicBaseURL } = await import('../lib/keyhealth');
 const { restSeconds } = await import('../lib/keypool');
+const { SPREAD_AMONG } = await import('../lib/trialPlan');
+
+/** A random that never moves a key: the order these tests check is least used first. */
+const IN_ORDER = () => 0.999_999;
+
+describe('requests that start at the same moment', () => {
+    it("are spread over a provider's three least-used keys, not all sent to the least used", () => {
+        const pool = Array.from({ length: 6 }, (_, i) => ({
+            id: `gem${i}`, provider: 'gemini', label: `g${i}`, baseURL: 'https://gemini.test', apiKey: 'x', contextWindow: 1_000_000, maxTokensParam: 'max_tokens' as const, headers: {}, thoughtSignatures: true, usedToday: i,
+        }));
+        const firsts = new Set<string>();
+        let seed = 0;
+        for (let run = 0; run < 60; run++) {
+            // A fixed sequence standing in for Math.random, so the test is the same every time.
+            const random = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+            firsts.add(plan(pool, 'deep', 1_000, undefined, random)[0]!.id);
+        }
+        expect([...firsts].sort()).toEqual(['gem0', 'gem1', 'gem2']);
+        expect(SPREAD_AMONG).toBe(3);
+        // Every key is still tried: only the order of the first few changes.
+        expect(plan(pool, 'deep', 1_000).map((t) => t.id).sort()).toEqual(pool.map((t) => t.id));
+    });
+});
 
 const key = (id: string, provider: string, usedToday = 0, maxRequestTokens?: number): PoolTarget => ({
     id,
@@ -25,7 +48,7 @@ describe('free trial rotation', () => {
     it('runs a hard task on the strongest models first, with the deep models', () => {
         const xkiro = { ...key('xk', 'custom'), baseURL: 'https://api.xkiro.example/v1', models: { fast: 'qwen-flash', deep: 'qwen-max' } };
         const pool = [key('groq0', 'groq'), key('or1', 'openrouter'), key('nv1', 'nvidia'), key('gem0', 'gemini'), xkiro];
-        expect(plan(pool, 'strong', 2_000).map((t) => t.provider)).toEqual(['custom', 'gemini', 'nvidia', 'openrouter', 'groq']);
+        expect(plan(pool, 'strong', 2_000, undefined, IN_ORDER).map((t) => t.provider)).toEqual(['custom', 'gemini', 'nvidia', 'openrouter', 'groq']);
         expect(modelFor(key('g', 'gemini'), 'strong')).toBe('gemini-3.8-flash');
         expect(modelFor(xkiro, 'strong')).toBe('qwen-max');
     });
@@ -49,13 +72,13 @@ describe('free trial rotation', () => {
             key('or1', 'openrouter'),
         ];
         // A deep task that NVIDIA's nv3 answered: nv3 again, then NVIDIA's other keys (least used first), then Gemini.
-        const ids = plan(pool, 'deep', 1_000, { group: 'nvidia', keyId: 'nv3' }).map((t) => t.id);
+        const ids = plan(pool, 'deep', 1_000, { group: 'nvidia', keyId: 'nv3' }, IN_ORDER).map((t) => t.id);
         expect(ids.slice(0, 6)).toEqual(['nv3', 'nv0', 'nv1', 'nv2', 'gem0', 'gem1']);
         // Its key is resting now (not in the pool): the same provider's other keys still come first.
-        const rested = plan(pool.filter((t) => t.id !== 'nv3'), 'deep', 1_000, { group: 'nvidia', keyId: 'nv3' }).map((t) => t.id);
+        const rested = plan(pool.filter((t) => t.id !== 'nv3'), 'deep', 1_000, { group: 'nvidia', keyId: 'nv3' }, IN_ORDER).map((t) => t.id);
         expect(rested.slice(0, 4)).toEqual(['nv0', 'nv1', 'nv2', 'nv4']);
         // A new task starts in the usual order, Gemini first for deep work.
-        expect(plan(pool, 'deep', 1_000)[0]!.id).toBe('gem0');
+        expect(plan(pool, 'deep', 1_000, undefined, IN_ORDER)[0]!.id).toBe('gem0');
     });
 
     it('tries two keys of each provider before more of the same, so eight tired Gemini keys cannot use up every attempt', () => {
@@ -65,11 +88,11 @@ describe('free trial rotation', () => {
             ...Array.from({ length: 8 }, (_, i) => key(`groq${i}`, 'groq', i, 8_000)),
             key('or1', 'openrouter'),
         ];
-        const order = plan(pool, 'deep', 20_000).map((t) => t.id);
+        const order = plan(pool, 'deep', 20_000, undefined, IN_ORDER).map((t) => t.id);
         expect(order.slice(0, 6)).toEqual(['gem0', 'gem1', 'nv1', 'or1', 'gem2', 'gem3']);
         expect(order).not.toContain('groq0');
         // Quick steps go to Gemini Flash-Lite first now (500 a day a key), Groq after it.
-        expect(plan(pool, 'fast', 3_000).slice(0, 4).map((t) => t.provider)).toEqual(['gemini', 'gemini', 'groq', 'groq']);
+        expect(plan(pool, 'fast', 3_000, undefined, IN_ORDER).slice(0, 4).map((t) => t.provider)).toEqual(['gemini', 'gemini', 'groq', 'groq']);
     });
 
     it('rests a key for as long as the provider says, until tomorrow for a daily quota, and a minute otherwise', () => {
@@ -90,8 +113,8 @@ describe('free trial rotation', () => {
         const bonus = { ...key('bonus', 'custom'), baseURL: 'https://api.bonus.example/v1', models: { fast: 'qwen3-coder', deep: 'kimi-k3' }, first: true };
         const later = { ...key('later', 'custom'), baseURL: 'https://api.other.example/v1', models: { fast: 'm-small', deep: 'm-large' } };
         const pool = [key('gem0', 'gemini'), key('groq0', 'groq'), key('cb0', 'cerebras'), bonus, later];
-        expect(plan(pool, 'deep', 2_000).map((t) => t.id)).toEqual(['bonus', 'gem0', 'cb0', 'groq0', 'later']);
-        expect(plan(pool, 'fast', 2_000).map((t) => t.id)).toEqual(['bonus', 'gem0', 'groq0', 'cb0', 'later']);
+        expect(plan(pool, 'deep', 2_000, undefined, IN_ORDER).map((t) => t.id)).toEqual(['bonus', 'gem0', 'cb0', 'groq0', 'later']);
+        expect(plan(pool, 'fast', 2_000, undefined, IN_ORDER).map((t) => t.id)).toEqual(['bonus', 'gem0', 'groq0', 'cb0', 'later']);
         expect(modelFor(bonus, 'deep')).toBe('kimi-k3');
         expect(modelFor(key('cb1', 'cerebras'), 'fast')).toBe('gpt-oss-120b');
         // A custom key with no models of its own is never tried.
