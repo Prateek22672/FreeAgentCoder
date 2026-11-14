@@ -1518,7 +1518,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 @media (prefers-reduced-motion: reduce) { .fyx-btn .icon { animation: none; } }
 /* "Beta" on the header's Fyx button, small at its corner so the button keeps its size; in the card, beside the name. */
 .fyx-btn { position: relative; }
-.fyx-beta { position: absolute; right: -3px; bottom: -2px; padding: 0 2px; border-radius: 3px; font-size: 7.5px; font-weight: 700; line-height: 1.25; letter-spacing: 0.02em; text-transform: uppercase; color: var(--accent); background: var(--bg); pointer-events: none; }
+.fyx-beta { position: absolute; left: 50%; bottom: -3px; transform: translateX(-50%); padding: 0 2px; border-radius: 3px; font-size: 8px; font-weight: 700; line-height: 1.25; letter-spacing: 0.02em; color: var(--accent); background: var(--bg); pointer-events: none; }
 .fyx-btn.fresh .fyx-beta { display: none; }
 .fyx-beta-chip { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; vertical-align: 2px; font-size: 10px; font-weight: 650; letter-spacing: 0.03em; text-transform: uppercase; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 /* A tip with Connect beside it. */

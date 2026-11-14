@@ -13,6 +13,30 @@ const MAX_CHARS = 40_000;
 const DEFAULT_CHARS = 20_000;
 const MAX_OUTLINE = 40;
 const MAX_BYTES = 10 * 1024 * 1024;
+/** A file longer than this, read right after an error naming its lines, opens at those lines. */
+const FOCUS_OVER = 200;
+const FOCUS_AROUND = 25;
+const FOCUS_MAX = 250;
+
+/**
+ * The lines of a file an error output names, as tsc (`src/pages/Chat.tsx(120,5)`), Vite, ESLint and Node print them
+ * (`client/src/pages/Chat.tsx:120:5`). Matched by the file's last folder and name, since a tool run in a subfolder
+ * prints paths from there.
+ */
+export function errorLines(output: string | undefined, file: string): number[] {
+  if (!output) return [];
+  const parts = file.replace(/\\/g, '/').split('/');
+  const tail = parts.slice(-2).join('/');
+  const name = parts.at(-1)!;
+  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const where = parts.length > 1 ? `(?:${escape(tail)}|(?<![\\w/\\\\.-])${escape(name)})` : escape(name);
+  const lines = new Set<number>();
+  for (const m of output.matchAll(new RegExp(`${where}(?:\\((\\d+),\\d+\\)|:(\\d+)(?::\\d+)?)`, 'g'))) {
+    const n = Number(m[1] ?? m[2]);
+    if (n > 0) lines.add(n);
+  }
+  return [...lines].sort((a, b) => a - b);
+}
 
 interface Args {
   path: string;
@@ -68,10 +92,15 @@ async function readFile(args: Args, ctx: ToolContext): Promise<ToolResult> {
   if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
   const total = lines.length;
   if (!notebook) ctx.files.markLinesFresh(abs);
-  const start = Math.max(1, Math.floor(args.offset ?? 1));
+  // A long file read whole right after a build or type error that names its lines: those lines and some around them,
+  // with the outline. Chat.tsx (463 lines) was read whole 28 times in one task, nearly always to see one error's line.
+  const named = args.offset === undefined && args.limit === undefined && !notebook && total > FOCUS_OVER ? errorLines(ctx.lastFailure, shown) : [];
+  const focus = named.length ? { from: Math.max(1, Math.min(...named) - FOCUS_AROUND), to: Math.min(total, Math.max(...named) + FOCUS_AROUND) } : undefined;
+  if (focus && focus.to - focus.from + 1 > FOCUS_MAX) focus.to = focus.from + FOCUS_MAX - 1;
+  const start = focus?.from ?? Math.max(1, Math.floor(args.offset ?? 1));
   if (start > total) return toolError(`offset ${start} is past the end of ${shown} (${total} lines).`);
-  const ranged = args.offset !== undefined || args.limit !== undefined;
-  const limit = Math.min(MAX_LINES, Math.max(1, Math.floor(args.limit ?? DEFAULT_LINES)));
+  const ranged = args.offset !== undefined || args.limit !== undefined || !!focus;
+  const limit = focus ? focus.to - focus.from + 1 : Math.min(MAX_LINES, Math.max(1, Math.floor(args.limit ?? DEFAULT_LINES)));
   const maxChars = ranged ? MAX_CHARS : DEFAULT_CHARS;
   const last = Math.min(total, start + limit - 1);
   const width = String(last).length;
@@ -86,8 +115,13 @@ async function readFile(args: Args, ctx: ToolContext): Promise<ToolResult> {
     out += next;
     end = i + 1;
   }
-  const partial = end < total;
-  if (partial) {
+  const partial = end < total || start > 1;
+  if (focus) {
+    const outline = fileOutline(lines);
+    out = `${outline ? `Outline of ${shown} (${total} lines):\n${outline}\n\n` : ''}${out}\n… showing lines ${start}-${end} of ${total}, around line${named.length === 1 ? '' : 's'} ${named.slice(0, 6).join(', ')} that the last error names. Read other parts with offset and limit.`;
+    return { content: out.trimEnd(), summary: `lines ${start}-${end} of ${total}, at the error` };
+  }
+  if (end < total) {
     out += `\n… showing lines ${start}-${end} of ${total}. Continue with offset=${end + 1}.`;
     // An outline of the whole file, so the right part can be read next instead of paging through.
     const outline = start === 1 && !notebook ? fileOutline(lines) : '';

@@ -46,9 +46,10 @@ let closeOpen: (() => void) | undefined;
 // closed, was gone for good, and even the owner could not find it again.
 const headerButton = h(
     'button',
-    { class: 'icon-btn fyx-btn', hidden: true, attrs: { type: 'button', title: 'Fyx (Beta): FreeAgentCoder on your desktop', 'aria-label': 'Fyx, beta: FreeAgentCoder on your desktop' } },
+    { class: 'icon-btn fyx-btn', hidden: true, attrs: { type: 'button', title: 'Fyx: FreeAgentCoder on your desktop (beta)', 'aria-label': 'Fyx: FreeAgentCoder on your desktop' } },
     icon('fyx'),
-    h('span', { class: 'fyx-beta', text: 'Beta', attrs: { 'aria-hidden': 'true' } }),
+    // Its name under the orb (the owner, 14 Nov: "Fyx", not "Beta"); the Beta badge is inside the card it opens.
+    h('span', { class: 'fyx-beta', text: 'Fyx', attrs: { 'aria-hidden': 'true' } }),
     h('span', { class: 'fyx-new', text: 'New' }),
 );
 headerButton.addEventListener('click', openFromPage);

@@ -42,6 +42,7 @@ import { isBlank } from '../preview/pages';
 import { readInBrowser } from '../preview/checkPage';
 import { removeCookieJars } from './cookieJars';
 import { summaryFeedback, summaryMismatches } from './summaryFacts';
+import { CONTINUE_PROMPT, WRAP_UP_PROMPT } from '../lab/release/job';
 import { proofOf } from './proof';
 import { editDocumentTool } from '../attachments/docEditTool';
 import type { McpHub } from '../mcp/hub';
@@ -294,6 +295,8 @@ export class AgentSession implements vscode.Disposable {
     private localRoot?: string;
     /** Snapshots of the whole project at the start and end of each task, restorable (see ShadowCheckpoints). */
     private shadow?: ShadowCheckpoints;
+    /** The checks of the task's earlier parts (before a Continue or Wrap up), which its summary may name. */
+    private taskRuns: SequencedRun[] = [];
     /** How long the agent's history was at each checkpoint of this window: "restore files and chat" sets it back. */
     private readonly chatAt = new Map<string, number>();
     private creating?: Promise<LocalAgent>;
@@ -550,6 +553,11 @@ export class AgentSession implements vscode.Disposable {
     }
 
     private async execute(cwd: string, prompt: string, plan: TurnPlan): Promise<void> {
+        // Continue and Wrap up carry on the same task: its earlier parts' checks still count (a Wrap up's summary was sent
+        // back for a check_api that had run in the part before it).
+        if (prompt !== CONTINUE_PROMPT && prompt !== WRAP_UP_PROMPT) {
+            this.taskRuns = [];
+        }
         const turnId = `turn-${Date.now().toString(36)}-${++this.turnCount}`;
         this.endedTurnId = turnId;
         const turn: ActiveTurn = {
@@ -934,6 +942,7 @@ export class AgentSession implements vscode.Disposable {
                 message: `Removed ${jars.join(', ')}: the sign-in cookies curl saved during the checks above. They hold a live session, so they are not left behind.`,
             });
         }
+        this.taskRuns.push(...turn.runs);
         this.chatWords.push(turn.said);
         this.turn = undefined;
         this.abort = undefined;
@@ -1513,7 +1522,7 @@ export class AgentSession implements vscode.Disposable {
         // The summary states only what happened: no file that is not there, no ✓ for a check that never ran (9 Nov audit).
         if (!feedback && !turn.summaryRaised && this.localRoot) {
             const root = this.localRoot;
-            const wrong = await summaryMismatches(message.content, turn.runs, (file) =>
+            const wrong = await summaryMismatches(message.content, [...this.taskRuns, ...turn.runs], (file) =>
                 fs.stat(path.resolve(root, file)).then(
                     () => true,
                     () => false,

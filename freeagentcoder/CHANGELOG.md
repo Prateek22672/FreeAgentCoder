@@ -29,6 +29,10 @@
 - **What goes where, at a glance.** CROCS Security opens with each kind of data and the only places it goes: your chats, keys, requests, secrets, trial counts, what is shared (only if you choose), the daily update check.
 - **A calmer footer.** Keys and prompts left on top; tokens, CROCS and the bonus quieter beneath.
 - **Clearer when a check is pointed at the wrong place.** A form check on a page with no form says which link leads to it, and an API check on a server that has stopped says to start it instead of reporting a failure.
+- **Fewer tokens for the same work.** A task that took 3.09M tokens wasted most of them on re-reading and retrying. Now a file read after a failed check opens at the error instead of the whole file; a path that starts with the project's own name finds the file instead of failing; a free model that is overloaded rests for five minutes instead of being tried again at once; the plan reminder comes at most once a turn; and Continue and Wrap up count the checks the earlier parts of the task already ran.
+- **Page checks can type and press keys.** A page check can now use `keyboard.press` and `keyboard.type`, which models kept reaching for and failing on.
+- **Stop knows its own servers.** A server started together with others ("npm run dev" that starts the site and its API) is no longer called "not started by FreeAgentCoder" when you stop it. It stops without the warning and tells you the command that starts it again.
+- **Fyx, by name.** The tag under the Fyx orb in the header says Fyx; the Beta badge is in the card it opens.
 
 ## 0.6.8 — 2026-11-06
 

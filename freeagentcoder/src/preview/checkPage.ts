@@ -275,6 +275,19 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     waitForSelector: (target, options) => wait(() => css(target) || (body().includes(norm(target)) ? document.body : null), (options && options.timeout) || 5000, () => '"' + target + '" never appeared. The page shows: ' + body().slice(0, 300)),
     waitForURL: (want, options) => wait(() => (want instanceof RegExp ? want.test(here()) : here().includes(String(want).replace(/^\*+/, '').replace(/\*+$/, ''))) ? document.body : null, (options && options.timeout) || 5000, () => 'The address never became ' + want + '; it is ' + here() + '. The page shows: ' + body().slice(0, 300)),
     goBack: async () => { history.back(); await rest(400); },
+    // page.keyboard.press('Enter'), as Playwright has it: threw "is not a function" twice in one task (14 Nov).
+    keyboard: {
+      press: (key) => helpers.press(key),
+      type: async (text) => {
+        const el = document.activeElement;
+        if (el && 'value' in el) {
+          const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+          if (set) set.call(el, String(el.value || '') + text); else el.value = String(el.value || '') + text;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        await rest(200);
+      },
+    },
   });
   const known = Object.keys(helpers).join(', ');
   return new Proxy(helpers, {

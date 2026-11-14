@@ -64,10 +64,19 @@ export function projectOf(command = '', cwd?: string): string | undefined {
     return script ? name(script) : undefined;
 }
 
+/** A path as compared: one kind of slash, one case (Windows). */
+const pathKey = (p: string) => p.replace(/\\/g, '/').toLowerCase();
+
+/** The record of the start a listener belongs to: by its port, else by its folder in the listener's command line. */
+export function recordFor<T extends Started>(l: Pick<Listening, 'port' | 'command'>, started: T[]): T | undefined {
+    const command = pathKey(l.command ?? '');
+    return started.find((s) => s.port === l.port) ?? started.find((s) => !!s.cwd && command.includes(pathKey(s.cwd)));
+}
+
 export function serverViews(listening: Listening[], started: Started[]): ServerView[] {
     return listening.map((l) => {
         // The record holds the shell FreeAgentCoder started; the listener is its server, found by port or by folder.
-        const record = started.find((s) => s.port === l.port || (s.cwd && (l.command ?? '').toLowerCase().includes(s.cwd.toLowerCase())));
+        const record = recordFor(l, started);
         return {
             port: l.port,
             url: `http://localhost:${l.port}/`,

@@ -89,3 +89,17 @@ describe('the running servers list, kept steady', () => {
         expect((await steadyServers([view(5173)], [view(5173), view(8080)], async () => { throw new Error('no'); })).map((s) => s.port)).toEqual([5173, 8080]);
     });
 });
+
+describe('which start a listener belongs to (14 Nov: Stop said FreeAgentCoder did not start its own API)', () => {
+    it('is found by port, else by its folder in the command line, whatever the slashes', async () => {
+        const { recordFor } = await import('./view');
+        const starts = [
+            { pid: 1, cwd: String.raw`C:\Users\Public\Documents\release check\fullstack-extend`, port: 5173, command: 'npm run dev & sleep 10 curl -s http://localhost:4000/api/health' },
+            { pid: 2, cwd: String.raw`D:\other`, port: 3000, command: 'npm start' },
+        ];
+        const api = { port: 4000, command: '"C:/Program Files/nodejs/node.exe" c:/users/public/documents/release check/fullstack-extend/server/node_modules/tsx/dist/cli.mjs watch src/index.ts' };
+        expect(recordFor(api, starts)?.pid).toBe(1);
+        expect(recordFor({ port: 3000, command: 'node x.js' }, starts)?.pid).toBe(2);
+        expect(recordFor({ port: 8080, command: 'python -m http.server' }, starts)).toBeUndefined();
+    });
+});

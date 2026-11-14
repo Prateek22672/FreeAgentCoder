@@ -202,3 +202,16 @@ describe('a connection that drops for a moment', () => {
     expect((await drive(router)).message.content).toBe('from nvidia');
   });
 });
+
+describe('an overloaded provider', () => {
+  it('sets its other models aside once two in a row were busy, and goes to another provider (14 Nov: four Gemini models waited on in turn)', async () => {
+    const now = 0;
+    const g1 = entry(new ScriptedProvider([silent], 'gemini'), 'gemini-3.8-flash');
+    const g2 = entry(new ScriptedProvider([silent], 'gemini'), 'gemini-3.6-flash');
+    const g3 = entry(new ScriptedProvider([say('gemini 3')], 'gemini'), 'gemini-3.7-flash');
+    const nv = entry(new ScriptedProvider([say('from nvidia')], 'nvidia'), 'nemotron');
+    const router = new ModelRouter([g1, g2, g3, nv], { now: () => now, sleep: async () => {} });
+    expect((await drive(router)).message.content).toBe('from nvidia');
+    expect(g3.provider.requests).toHaveLength(0);
+  });
+});

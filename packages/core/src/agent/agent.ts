@@ -300,6 +300,8 @@ export class Agent {
   private maskedAt = 0;
   /** The plan as it stood at the last reminder, to tell a plan nobody updates from one that moves. */
   private planAtReminder = '';
+  /** The plan reminder asked to mark steps once this turn already. */
+  private planNudgedThisTurn = false;
   /** The tools and reasoning effort of the turn being run. */
   private turnSchemas: ToolSchema[];
   private turnEffort?: RunOptions['effort'];
@@ -437,6 +439,19 @@ export class Agent {
     yield { type: 'notice', message: `Your note${notes.length === 1 ? '' : 's'} reached the agent: it reads ${notes.length === 1 ? 'it' : 'them'} before its next step.` };
   }
 
+  /** The latest failed tool result among the last few: a build or type error a read can go straight to. */
+  private recentFailure(): string | undefined {
+    let seen = 0;
+    for (let i = this.messages.length - 1; i >= 0 && seen < 4; i--) {
+      const m = this.messages[i]!;
+      if (m.role === 'user' && !m.synthetic) return undefined;
+      if (m.role !== 'tool') continue;
+      seen++;
+      if (m.isError) return m.content.slice(0, 20_000);
+    }
+    return undefined;
+  }
+
   /** Each tool's parameters and their types: for calls a model wrote as XML text (textcalls.ts). */
   private paramTypes(): Map<string, Record<string, string>> {
     return new Map(
@@ -459,6 +474,7 @@ export class Agent {
 
   private async *loop(input: string, signal: AbortSignal, images?: ImagePart[], timeCheckAt?: number, focusAfterReads?: number): AsyncGenerator<AgentEvent> {
     this.checkpoints.beginTurn();
+    this.planNudgedThisTurn = false;
     const request: UserMessage = { role: 'user', content: input };
     if (images?.length) request.images = images.map(normalizeImage);
     this.messages.push(request);
@@ -800,7 +816,10 @@ export class Agent {
         // The same plan as at the last reminder: a full-stack task built five screens under "7/13; in progress:
         // Develop the Dashboard" and never marked one, so the plan the user watched stood still.
         const plan = JSON.stringify(this.todos);
-        const unchanged = plan === this.planAtReminder;
+        // Asked once a turn, and not for the last open step (the end of the task settles it): the nudge cost a todo_write
+        // step each time, five in one task (14 Nov) while "Test and verify" was the only step left.
+        const unchanged = plan === this.planAtReminder && open.length > 1 && !this.planNudgedThisTurn;
+        if (unchanged) this.planNudgedThisTurn = true;
         this.planAtReminder = plan;
         this.messages.push({
           role: 'user',
@@ -819,6 +838,7 @@ export class Agent {
       checkpoints: this.checkpoints,
       guardWrite: this.opts.guardWrite,
       offered: new Set(this.turnSchemas.map((t) => t.name)),
+      lastFailure: this.recentFailure(),
       todos: {
         get: () => this.todos,
         set: (todos) => {

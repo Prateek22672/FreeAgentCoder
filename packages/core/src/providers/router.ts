@@ -130,6 +130,8 @@ const DAY_PARK_MS = 3 * 3_600_000;
 const SHORT_WAIT_MS = 20_000;
 /** How long a busy model is set aside; doubles while it stays busy. */
 const OVERLOAD_PARK_MS = 10 * 60_000;
+/** How long an overloaded provider's other models rest after two of them were busy in a row. */
+const PROVIDER_OVERLOAD_PARK_MS = 5 * 60_000;
 const MAX_OVERLOAD_PARK_MS = 30 * 60_000;
 
 /**
@@ -201,6 +203,8 @@ export class ModelRouter {
   private busyUntil = new Map<string, number>();
   /** When a model at each provider was last found busy. */
   private providerBusyAt = new Map<string, number>();
+  /** A provider two of whose models were busy in a row: all its models rest until then. */
+  private providerOverloadedUntil = new Map<string, number>();
   private busyStreak = new Map<string, number>();
   private now: () => number;
   private sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -411,7 +415,7 @@ export class ModelRouter {
   }
 
   private busy(entry: RouterEntry): boolean {
-    return (this.busyUntil.get(refOf(entry)) ?? 0) > this.now();
+    return (this.busyUntil.get(refOf(entry)) ?? 0) > this.now() || (this.providerOverloadedUntil.get(entry.provider.id) ?? 0) > this.now();
   }
 
   /** Cooling down, or a busy model: tried after every ready one. A busy model is not waited for. */
@@ -424,6 +428,10 @@ export class ModelRouter {
     const streak = (this.busyStreak.get(ref) ?? 0) + 1;
     this.busyStreak.set(ref, streak);
     this.busyUntil.set(ref, this.now() + Math.min(MAX_OVERLOAD_PARK_MS, OVERLOAD_PARK_MS * 2 ** (streak - 1)));
+    // A second model busy at the same provider soon after the first: the provider is overloaded, not the model. Its
+    // other models are set aside too (14 Nov: four Gemini models waited on in turn, 39 s + 25 s × 3, before NVIDIA).
+    const before = this.providerBusyAt.get(entry.provider.id);
+    if (before !== undefined && this.now() - before < PROVIDER_BUSY_MEMORY_MS) this.providerOverloadedUntil.set(entry.provider.id, this.now() + PROVIDER_OVERLOAD_PARK_MS);
     this.providerBusyAt.set(entry.provider.id, this.now());
   }
 

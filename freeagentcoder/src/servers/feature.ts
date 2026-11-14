@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { devServers, knownServers, portBusy, stopPid } from '@agentic/core/node';
 import type { FromWebview, ServerView, ToWebview } from '../shared/protocol';
 import { changedSinceStart, proxiedApiPort, reloadsByItself } from './health';
-import { serverViews, steadyServers, withStates, type StartRecord } from './view';
+import { recordFor, serverViews, steadyServers, withStates, type StartRecord } from './view';
 
 /**
  * The servers running on this computer, as the panel lists them: found every 10 seconds and after each task, with
@@ -28,6 +28,8 @@ export class ServersFeature implements vscode.Disposable {
     private readonly recentChanges = new Set<string>();
     /** Each folder's dev-proxy API port, read at most once a minute. */
     private readonly apiPorts = new Map<string, { at: number; port?: number }>();
+    /** The listeners of the last scan, so Stop finds how a server was started the way the list did. */
+    private listeners: Awaited<ReturnType<typeof devServers>> = [];
 
     constructor(private readonly host: ServersHost) {}
 
@@ -41,11 +43,25 @@ export class ServersFeature implements vscode.Disposable {
         clearInterval(this.timer);
     }
 
+    /**
+     * Who started what: the servers remembered by their address, and the starts of this window's tasks. A start whose
+     * command did several things ("npm run dev & sleep 10 curl …") never said its address in time and was not
+     * remembered, so Stop said "FreeAgentCoder did not start this server" for its own API (14 Nov).
+     */
+    private starters(): { pid: number; cwd: string; command: string; port?: number }[] {
+        const fromTasks = this.host
+            .starts()
+            .filter((s) => !s.exited && s.pid !== undefined && s.cwd)
+            .map((s) => ({ pid: s.pid!, cwd: s.cwd, command: s.command, port: s.port }));
+        return [...knownServers(), ...fromTasks];
+    }
+
     /** What is listening now, with no states: for the agent's note on this computer. */
     async list(): Promise<ServerView[]> {
-        const started = knownServers();
+        const started = this.starters();
         // Their ports are tried too where the system lists no listener (see devServers).
-        return serverViews(await devServers(started.flatMap((record) => (record.port ? [record.port] : []))), started);
+        this.listeners = await devServers(started.flatMap((record) => (record.port ? [record.port] : [])));
+        return serverViews(this.listeners, started);
     }
 
     noteChange(file: string): void {
@@ -125,10 +141,16 @@ export class ServersFeature implements vscode.Disposable {
             return;
         }
         const address = shown.url.replace(/\/$/, '');
-        // How FreeAgentCoder started it, so it can be started again; a program it did not start cannot be.
-        const started = knownServers().filter((r) => r.port === shown.port);
+        // How FreeAgentCoder started it, so it can be started again; a program it did not start cannot be. Found the way
+        // the list found it: by port, else by its folder in the listener's command line.
+        const all = this.starters();
+        const listener = this.listeners.find((l) => l.pid === shown.pid || l.port === shown.port);
+        // Its own start (by port) is stopped with it and can be started again; a start found only by its folder is one
+        // that ran several servers at once ("npm run dev" with the site and the API): only this one stops.
+        const started = all.filter((r) => r.port === shown.port);
+        const together = started.length ? undefined : listener ? recordFor(listener, all) : undefined;
         const again = started.find((r) => r.command && r.cwd);
-        if (!again) {
+        if (!again && !together) {
             const choice = await vscode.window.showWarningMessage(
                 `Stop ${address}?`,
                 { modal: true, detail: `FreeAgentCoder did not start this server (${shown.project} · ${shown.tool}, process ${shown.pid}), so it cannot start it again for you.` },
@@ -161,6 +183,9 @@ export class ServersFeature implements vscode.Disposable {
                     setTimeout(() => void this.refresh(true), 4_000);
                 }
             });
+        } else if (together) {
+            const how = together.command.split(/\s*(?:&&|&|;)\s*/).find((part) => /(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start)/.test(part)) ?? together.command;
+            this.host.toast(`Stopped ${shown.tool} on ${address} (${shown.project}). FreeAgentCoder started it with "${how.trim().slice(0, 60)}", which runs the others too: run that again to start it.`, 'info');
         } else {
             this.host.toast(`Stopped ${shown.tool} on ${address} (${shown.project}).`, 'info');
         }

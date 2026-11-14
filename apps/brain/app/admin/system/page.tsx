@@ -10,6 +10,7 @@ import { marketplaceStats } from '@/lib/marketplace';
 import { readScore } from '@/lib/score';
 import { readStats } from '@/lib/stats';
 import { buildSystem, GROUPS, overall, type Health } from '@/lib/system';
+import { FINDINGS } from '@/lib/findings';
 import { SystemFlow } from './flow';
 
 export const metadata: Metadata = { title: 'System · Admin', robots: { index: false, follow: false } };
@@ -206,6 +207,25 @@ export default async function SystemPage() {
                         {!events.length ? <li className="text-faint">No events recorded yet.</li> : null}
                     </ul>
                 </div>
+            </section>
+
+            <section className="mt-6 rounded-xl border border-line bg-panel p-4">
+                <h2 className="text-[13px] font-semibold">Findings and methods</h2>
+                <p className="text-[12px] text-muted">What real tasks and tests showed about the pipeline, the numbers, and the method that answers each. Newest first.</p>
+                <ul className="mt-3 grid gap-3">
+                    {FINDINGS.map((f) => (
+                        <li key={`${f.date}-${f.title}`} className="rounded-lg border border-line/70 px-3 py-2.5">
+                            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                                <span className="tabular-nums text-[12px] text-faint">{f.date}</span>
+                                <span className="text-[11.5px] text-muted">{f.stage}</span>
+                                <span className={`rounded-full px-2 py-px text-[11px] ${f.status === 'live' ? 'bg-ok/15 text-ok' : f.status === 'in 0.6.9' ? 'bg-accent/15 text-accent' : 'bg-line text-muted'}`}>{f.status}</span>
+                            </div>
+                            <h3 className="mt-1 text-[13.5px] font-semibold text-fg">{f.title}</h3>
+                            <p className="mt-1 text-[12.5px] leading-relaxed text-muted"><span className="text-faint">Seen: </span>{f.evidence}</p>
+                            <p className="mt-1 text-[12.5px] leading-relaxed text-fg"><span className="text-faint">Method: </span>{f.method}</p>
+                        </li>
+                    ))}
+                </ul>
             </section>
         </main>
     );
