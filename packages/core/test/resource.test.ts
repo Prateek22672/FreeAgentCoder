@@ -45,9 +45,12 @@ describe('add_resource: a record a signed-in user owns, from tested templates', 
     expect(resourceProblems({ name: 'task', fields: [{ name: 'owner', type: 'text' }, { name: 'level', type: 'choice' }, { name: 'due', type: 'when' as never }] })).toEqual([
       'field "owner" is made by the recipe itself; leave it out.',
       'field "level" is a choice: give its options, e.g. ["low", "medium", "high"].',
-      'field "due": type is text, longtext, number, boolean, date, month or choice.',
+      'field "due": type is text, longtext, number, boolean, date, month, choice or ref.',
     ]);
     expect(resourceProblems(EXPENSE)).toEqual([]);
+    // A link needs what it links to, and to another kind of record.
+    expect(resourceProblems({ name: 'task', fields: [{ name: 'project', type: 'ref' }] })).toEqual(['field "project" is a ref: give "to", the kind of record it links to, e.g. "to": "project".']);
+    expect(resourceProblems({ name: 'task', fields: [{ name: 'parent', type: 'ref', to: 'task' }] })[0]).toMatch(/not supported yet/);
   });
 
   it('writes the model, routes, types and page, and wires them into the server and the router', async () => {
@@ -104,9 +107,9 @@ describe('add_resource: a record a signed-in user owns, from tested templates', 
     );
     expect(said).toContain("It is in the app's side panel and a tile on its dashboard (client/src/data/app.ts).");
 
-    // Undo knows every file: the three new ones as new, the five changed ones with what they held.
+    // Undo knows every file: the three new ones and the recipe's manifest as new, the five changed ones with what they held.
     expect(recorded.map((f) => path.relative(app, f).replace(/\\/g, '/')).sort()).toEqual(
-      ['AGENTS.md', 'client/src/data/app.ts', 'client/src/pages/Expenses.tsx', 'client/src/router.tsx', 'server/src/app.ts', 'server/src/models/expense.ts', 'server/src/routes/expenses.ts', 'server/src/shared/api.ts'],
+      ['.freeagentcoder/resources/expenses.json', 'AGENTS.md', 'client/src/data/app.ts', 'client/src/pages/Expenses.tsx', 'client/src/router.tsx', 'server/src/app.ts', 'server/src/models/expense.ts', 'server/src/routes/expenses.ts', 'server/src/shared/api.ts'],
     );
   });
 
@@ -188,6 +191,51 @@ describe('add_resource: a record a signed-in user owns, from tested templates', 
     expect(await read('client/src/data/app.ts')).toContain("{ to: '/spendingLimits', label: 'Spending limits', api: '/spendingLimits', amount: 'limit', date: 'month' },");
   });
 
+  it("links one kind of record to another: the id, only the user's own, picked from their own on the page", async () => {
+    const ws = new LocalWorkspace(root);
+    const TASK: ResourceArgs = {
+      name: 'task',
+      fields: [
+        { name: 'title', type: 'text', required: true },
+        { name: 'project', type: 'ref', to: 'projects', required: true },
+        { name: 'follow up', type: 'ref', to: 'project' },
+      ],
+    };
+    // What it links to must be there first, and it says so.
+    expect(await addResource(ws, TASK, ctx)).toMatch(/^Not added: project links to "projects", which is not in the app yet\. Add it first with add_resource/);
+    expect(await addResource(ws, { name: 'project', fields: [{ name: 'name', type: 'text', required: true }] }, ctx)).toMatch(/^Added projects/);
+    const said = await addResource(ws, TASK, ctx);
+    expect(said).toMatch(/^Added tasks/);
+    expect(said).toContain('"project":"$ref:/api/projects"');
+    expect(said).toContain("The page picks it from the user's own projects. In check_api, list /api/projects first in the same call");
+
+    const model = await read('server/src/models/task.ts');
+    expect(model).toContain("project: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: true, index: true },");
+    expect(model).toContain("followUp: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', default: null, index: true },");
+
+    const routes = await read('server/src/routes/tasks.ts');
+    // One import for the two links, each checked as the user's own on add and on change, and the list filtered by either.
+    expect(routes.match(/import \{ ProjectModel \} from '\.\.\/models\/project\.js';/g)).toHaveLength(1);
+    expect(routes).toContain("if (body.project && !(await ProjectModel.exists({ _id: body.project, owner }))) throw new HttpError(400, 'Pick one of your projects');");
+    expect(routes).toContain("if (body.followUp && !(await ProjectModel.exists({ _id: body.followUp, owner }))) throw new HttpError(400, 'Pick one of your projects');");
+    expect(routes.match(/await ownLinks\(req\.body, res\.locals\.userId\);/g)).toHaveLength(2);
+    expect(routes).toContain('filter.project = req.query.project;');
+    expect(routes).toContain("project: doc.project ? String(doc.project) : '',");
+    expect(routes).toContain('followUp: doc.followUp ? String(doc.followUp) : null,');
+
+    expect(await read('server/src/shared/api.ts')).toMatch(/export interface Task \{[^}]*project: string;\n  followUp: string \| null;/);
+    // Mounted for real: the starter's comment gives app.use('/api/tasks', tasks) as an example, which once read as mounted.
+    expect((await read('server/src/app.ts')).replace(/^\s*\/\/.*$/gm, '')).toContain("app.use('/api/tasks', tasks);");
+    const page = await read('client/src/pages/Tasks.tsx');
+    expect(page).toContain("import type { ListAnswer, Task, TaskAnswer, Project } from '../shared/api';");
+    expect(page.match(/api<ListAnswer<Project>>\('\/projects'/g)).toHaveLength(2);
+    expect(page).toContain("if (choices[0]) setForm((f) => (f.project ? f : { ...f, project: choices[0]!.id }));");
+    expect(page).toContain("setForm(({ ...EMPTY, project: projectChoices[0]?.id ?? '' }));");
+    expect(page).toContain('followUp: form.followUp || null,');
+    // The walk leaves the links as the page picks them.
+    expect(walkScript(TASK)).not.toMatch(/fill\('(Project|Follow up)'/);
+  });
+
   it('takes a type out by its braces, with its doc comment, and leaves the rest', () => {
     const text = "export interface A {\n  a: string;\n}\n\n/** The budget. */\nexport interface Budget {\n  totals: { limit: number };\n}\n\nexport interface BudgetAnswer {\n  data: Budget;\n}\n";
     expect(withoutInterfaces(text, ['Budget'])).toBe("export interface A {\n  a: string;\n}\n\nexport interface BudgetAnswer {\n  data: Budget;\n}\n");
@@ -202,5 +250,48 @@ describe('add_resource: a record a signed-in user owns, from tested templates', 
     } finally {
       await rm(empty, { recursive: true, force: true });
     }
+  });
+});
+
+describe('add_resource with existing: fields added to a kind of record that is there, its data kept', () => {
+  const NOTE: ResourceArgs = { name: 'note', project: 'notesapp', fields: [{ name: 'title', type: 'text', required: true }, { name: 'body', type: 'longtext' }] };
+  let notesApp: string;
+  const at = (rel: string) => readFile(path.join(notesApp, rel), 'utf8');
+
+  beforeAll(async () => {
+    notesApp = path.join(root, 'notesapp');
+    await writeFiles('fullstack', notesApp, 'Notes', 'Keep my notes.');
+    expect(await addResource(new LocalWorkspace(root), NOTE, ctx)).toMatch(/^Added notes/);
+  });
+
+  it('writes the untouched files again with the new fields, optional, and keeps the old ones', async () => {
+    const said = await addResource(new LocalWorkspace(root), { name: 'note', project: 'notesapp', existing: true, fields: [{ name: 'pinned', type: 'boolean' }, { name: 'tag', type: 'choice', options: ['work', 'home'], required: true }] }, ctx);
+    expect(said).toMatch(/^Added pinned, tag to notes: /);
+    expect(said).toContain('optional');
+    expect(said).not.toContain('by hand');
+    for (const file of ['server/src/models/note.ts', 'server/src/routes/notes.ts', 'client/src/pages/Notes.tsx', 'server/src/shared/api.ts']) {
+      const text = await at(file);
+      expect(text, file).toContain('pinned');
+      expect(text, file).toContain('title');
+    }
+    // One Note type, not two.
+    expect((await at('server/src/shared/api.ts')).match(/export interface Note\b/g)).toHaveLength(1);
+  });
+
+  it('gives the exact changes for a file changed by hand, and leaves it as it is', async () => {
+    const page = path.join(notesApp, 'client', 'src', 'pages', 'Notes.tsx');
+    const edited = `${await readFile(page, 'utf8')}\n// My own change.\n`;
+    await writeFile(page, edited);
+    const said = await addResource(new LocalWorkspace(root), { name: 'note', project: 'notesapp', existing: true, fields: [{ name: 'due', type: 'date' }] }, ctx);
+    expect(said).toContain('client/src/pages/Notes.tsx (changed by hand, so not written again)');
+    expect(said).toMatch(/\+ .*due/);
+    expect(await readFile(page, 'utf8')).toBe(edited);
+    expect(await at('server/src/models/note.ts')).toContain('due');
+  });
+
+  it("refuses to change a field's type, and says when there is nothing to add", async () => {
+    const ws = new LocalWorkspace(root);
+    expect(await addResource(ws, { name: 'note', project: 'notesapp', existing: true, fields: [{ name: 'title', type: 'number' }] }, ctx)).toMatch(/^Not changed: title is already a text field/);
+    expect(await addResource(ws, { name: 'note', project: 'notesapp', existing: true, fields: [{ name: 'pinned', type: 'boolean' }] }, ctx)).toMatch(/^Nothing to change/);
   });
 });

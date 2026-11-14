@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea043)](https://github.com/Prateek22672/FreeAgentCoder-Codeloft/blob/main/LICENSE)
 [![Docs](https://img.shields.io/badge/docs-GitHub-6e7681)](https://github.com/Prateek22672/FreeAgentCoder-Codeloft)
 
-**An AI coding agent that plans, edits, runs and tests your code, free, on your own free API keys.** No subscription, no account, open source.
+**An AI coding agent that plans, edits, runs and tests your code, free, on your own free API keys.** No subscription, no account.
 
 FreeAgentCoder works inside VS Code like a developer at your side: it reads your project, makes a plan, edits the files, runs your build and tests, and fixes what fails before it says done. It runs on free keys from **Google Gemini, Groq, NVIDIA NIM and OpenRouter** (or your own Claude, OpenAI or Mistral key), switching keys and models whenever one hits its limit. Your first tasks run on a free trial with no key at all.
 
@@ -90,7 +90,7 @@ Like Kiro and Trae, it plans before it builds and checks its own work, but insid
 
 ## Cline, Roo Code, Kilo Code and Continue alternative
 
-Same open-source spirit, built to stay out of your way on free tiers: it warns *before* a task when today's limits look too small, switches to your next key or model when one runs out, stops a loop that repeats the same error instead of burning tokens, and tells you plainly why it stopped. No surprise bills: there is nothing to bill.
+Built to stay out of your way on free tiers: it warns *before* a task when today's limits look too small, switches to your next key or model when one runs out, stops a loop that repeats the same error instead of burning tokens, and tells you plainly why it stopped. No surprise bills: there is nothing to bill.
 
 ## Fix with FreeAgentCoder: fixes the errors your editor reports
 

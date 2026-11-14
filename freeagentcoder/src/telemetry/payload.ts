@@ -38,6 +38,42 @@ export interface Counters {
     learning: { lessons: number; shortcuts: number; fyxTasks: number; shortcutRuns: number; tokensSaved: number };
 }
 
+/**
+ * Fyx on the desktop, as counts: whether FreeAgentCoder offered it and the person took it, then whether it runs and
+ * is used. Read from the file Fyx keeps on the computer (~/.freeagentcoder/fyx-usage.json); Fyx itself sends nothing.
+ * No words, no to-dos, no window titles: days and counts.
+ */
+export interface FyxReport {
+    offered: boolean;
+    /** Opened Fyx's card: from the "New" on the new-chat page, or the icon. */
+    opened: boolean;
+    clicked: boolean;
+    /** Fyx is on this computer. */
+    installed: boolean;
+    version: string;
+    /** Days since Fyx first ran. */
+    days: number;
+    /** Days in the last seven it was running, and days it was used (asked, shown, tapped). */
+    ranDays7: number;
+    usedDays7: number;
+    /** Days since it last ran: 0 today. */
+    lastSeenDays: number;
+    /** The widget kept on the desktop. */
+    widget: boolean;
+    /** The floating button kept on, and how often its menu was opened. */
+    float: boolean;
+    floatOpens: number;
+    /** All-time counts on this computer. */
+    asks: number;
+    voice: number;
+    showIt: number;
+    doIt: number;
+    /** The agent's card while the person was in another app: shown, used (an answer, Stop, See it…), closed unused. */
+    cardShown: number;
+    cardUsed: number;
+    cardClosed: number;
+}
+
 export interface Report {
     v: number;
     /** Random, made on this install. Not the machine id, not an account. */
@@ -53,6 +89,8 @@ export interface Report {
         providers: string[];
     };
     counters: Counters;
+    /** Only when Fyx was offered here or has run here. */
+    fyx?: FyxReport;
 }
 
 export function emptyCounters(): Counters {
@@ -96,6 +134,54 @@ export interface ReportInput {
     providers: string[];
     keyCount: number;
     counters: Counters;
+    fyx?: FyxReport;
+}
+
+/** A local date, as Fyx writes it: 2026-11-01. */
+export function localDay(ms: number): string {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const whole = (value: unknown, max: number) => {
+    const n = Math.round(Number(value));
+    return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0;
+};
+
+/**
+ * Fyx's usage file, held to counts: anything else in it is dropped. Undefined when there is nothing to say (never
+ * offered, never run).
+ */
+export function fyxReport(raw: unknown, offer: { offered: boolean; clicked: boolean; opened?: boolean }, now: number): FyxReport | undefined {
+    const u = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : undefined;
+    if (!u && !offer.offered && !offer.clicked && !offer.opened) {
+        return undefined;
+    }
+    const week = new Set(Array.from({ length: 7 }, (_, i) => localDay(now - i * 86_400_000)));
+    const daysIn = (list: unknown) => new Set((Array.isArray(list) ? list : []).filter((d): d is string => typeof d === 'string' && week.has(d))).size;
+    const since = whole(u?.since, now);
+    const seen = whole(u?.seen, now);
+    return {
+        offered: offer.offered,
+        opened: offer.opened === true,
+        clicked: offer.clicked,
+        installed: !!u,
+        version: typeof u?.version === 'string' && /^\d+\.\d+\.\d+$/.test(u.version) ? u.version : '',
+        days: since ? Math.min(400, Math.floor((now - since) / 86_400_000)) : 0,
+        ranDays7: daysIn(u?.ran),
+        usedDays7: daysIn(u?.used),
+        lastSeenDays: seen ? Math.min(400, Math.floor((now - seen) / 86_400_000)) : 400,
+        widget: u?.widget === true,
+        float: u?.float === true,
+        floatOpens: whole(u?.floatOpens, 100_000),
+        asks: whole(u?.asks, 100_000),
+        voice: whole(u?.voice, 100_000),
+        showIt: whole(u?.showIt, 100_000),
+        doIt: whole(u?.doIt, 100_000),
+        cardShown: whole(u?.agentShown, 100_000),
+        cardUsed: whole(u?.agentUsed, 100_000),
+        cardClosed: whole(u?.agentClosed, 100_000),
+    };
 }
 
 export function buildReport(input: ReportInput): Report {
@@ -111,6 +197,7 @@ export function buildReport(input: ReportInput): Report {
             providers: [...new Set(input.providers.map((p) => p.toLowerCase()))].filter((p) => KIND.test(p)).sort(),
         },
         counters: input.counters,
+        ...(input.fyx ? { fyx: input.fyx } : {}),
     };
 }
 

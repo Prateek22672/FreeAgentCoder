@@ -1,0 +1,227 @@
+import type { ToWebview } from '../../shared/protocol';
+import { button, h, send } from './dom';
+import buttonPic from './fyx/button.webp';
+import dayPic from './fyx/day.webp';
+import heroPic from './fyx/hero.webp';
+import okPic from './fyx/ok.webp';
+import showPic from './fyx/show.webp';
+import talkPic from './fyx/talk.webp';
+import widgetPic from './fyx/widget.webp';
+import { icon } from './icons';
+
+/**
+ * Fyx, shown where FreeAgentCoder users look: a button in the panel's header (once Fyx can be had, or is already on
+ * this computer) and a card that shows what it is at a glance: the real widget, Get (or its state) straight under it,
+ * then a real picture for each thing it does, what stays on the computer and its shortcuts. Every line and picture is
+ * of what Fyx does (the pictures are snapshots of it, in ./fyx); keep it that way when Fyx changes.
+ *
+ * Many people never notice a small icon. So on the new-chat page only, until the card has been opened once or waved
+ * away, the icon says "New" with a light running round it and a tab slides out of the panel's edge, says what Fyx is,
+ * and tucks itself away. Nothing moves over the page, and in a chat the icon is just the icon.
+ */
+
+type FyxState = Omit<Extract<ToWebview, { type: 'fyx' }>, 'type'>;
+
+const SHOWS: { pic: string; alt: string; title: string; text: string }[] = [
+    { pic: widgetPic, alt: 'The Fyx widget: the task the agent is on, with a focus timer beside it', title: 'A widget worth keeping', text: 'Your task, your day and a focus timer, right on the desktop.' },
+    { pic: buttonPic, alt: "The floating button with its menu: Ask, Show it, Today, VS Code, New task, Settings", title: 'A button over any app', text: 'Its ring shows what the agent is doing. One tap for the rest.' },
+    { pic: okPic, alt: 'A request from the agent, with Allow and Deny buttons', title: 'Your OK, from anywhere', text: 'Allow or Deny without coming back to VS Code.' },
+    { pic: showPic, alt: 'A box dragged around part of the screen', title: 'Show it, it gets fixed', text: 'Drag a box round any problem on screen.' },
+    { pic: talkPic, alt: 'Fyx listening, with its sphere and the words it hears', title: 'Talk to it', text: 'Tap the sphere or say “Hey Fyx”. It answers out loud.' },
+    { pic: dayPic, alt: "Today's to-dos and the coding work left to pick up", title: 'Your day, ready', text: 'To-dos and paused work, the moment the laptop opens.' },
+];
+
+/** The longer explanations, for whoever wants them: folded, at the very end. */
+const MORE = [
+    'While you are in another app, a slim bar shows the step, the time and about how long is left. A card opens only when the agent needs your OK or has a result. It stays quiet for short tasks and over full-screen windows.',
+    'Your to-dos, its settings and what the agent is doing live in your user folder. It talks to VS Code through files only the two of them can sign.',
+    'Show it: press its keys, drag a box round anything on screen, and FreeAgentCoder gets the picture and fixes it.',
+    'Make it yours: three looks and any colour you like for the main tile, the floating button’s shape and size, the shortcuts, and when it shows up. The widget and the button can each be turned off.',
+];
+
+let state: FyxState | undefined;
+let open: HTMLElement | undefined;
+let closeOpen: (() => void) | undefined;
+// In the header from 0.6.9 (held back in 0.6.8), labelled Beta. It opens the card at any time: the teaser, once
+// closed, was gone for good, and even the owner could not find it again.
+const headerButton = h(
+    'button',
+    { class: 'icon-btn fyx-btn', hidden: true, attrs: { type: 'button', title: 'Fyx (Beta): FreeAgentCoder on your desktop', 'aria-label': 'Fyx, beta: FreeAgentCoder on your desktop' } },
+    icon('fyx'),
+    h('span', { class: 'fyx-beta', text: 'Beta', attrs: { 'aria-hidden': 'true' } }),
+    h('span', { class: 'fyx-new', text: 'New' }),
+);
+headerButton.addEventListener('click', openFromPage);
+
+const edgeOpen = h('button', { class: 'fyx-edge-open', attrs: { type: 'button', title: 'See what Fyx is' } }, icon('fyx'), h('span', { class: 'fyx-new', text: 'New' }), h('span', { class: 'fyx-edge-text', text: 'Your agent, on your desktop' }), icon('chevron'));
+edgeOpen.addEventListener('click', openFromPage);
+const edgeClose = h('button', { class: 'fyx-edge-close', attrs: { type: 'button', title: 'Don’t show this again', 'aria-label': 'Don’t show this again' } }, icon('close'));
+edgeClose.addEventListener('click', () => {
+    if (state) {
+        state = { ...state, fresh: false };
+    }
+    showNew();
+    send({ type: 'fyxNewDismissed' });
+});
+const edge = h('div', { class: 'fyx-edge', hidden: true }, edgeOpen, edgeClose);
+let onNewChat = false;
+let edgeTimer: ReturnType<typeof setTimeout> | undefined;
+
+function openFromPage(): void {
+    const wasNew = state?.fresh;
+    if (state) {
+        state = { ...state, fresh: false };
+    }
+    showNew();
+    openFyx();
+    // What the card says is checked again now: Fyx may have been started or quit since the panel opened.
+    send({ type: wasNew ? 'fyxOpened' : 'fyxState' });
+}
+
+/** "New" shows on the new-chat page, for someone who can get Fyx and has not looked yet. */
+function showNew(): void {
+    const isNew = onNewChat && !!state && state.out && !state.installed && state.fresh;
+    headerButton.classList.toggle('fresh', isNew);
+    if (isNew === !edge.hidden) {
+        return;
+    }
+    edge.hidden = !isNew;
+    clearTimeout(edgeTimer);
+    edge.classList.remove('in', 'tucked');
+    if (isNew) {
+        // A moment after the page settles it slides out and says what it is; then only "New" stays on the edge.
+        edgeTimer = setTimeout(() => {
+            edge.classList.add('in');
+            edgeTimer = setTimeout(() => edge.classList.add('tucked'), 9_000);
+        }, 900);
+    }
+}
+
+/** The tab on the new-chat page's edge. */
+export function fyxEdge(): HTMLElement {
+    return edge;
+}
+
+/** The new-chat page came or went: a chat keeps the plain icon. */
+export function fyxPage(newChat: boolean): void {
+    onNewChat = newChat;
+    showNew();
+}
+
+// Back in view: Fyx may have been installed, started or quit meanwhile.
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && send({ type: 'fyxState' }));
+
+/** The header's Fyx button: hidden until Fyx can be had or is already here. */
+export function fyxButton(): HTMLButtonElement {
+    return headerButton;
+}
+
+/** Fyx has a public download: the home screen shows its Get card in place of the 0.6.8 teaser. */
+export function fyxOut(): boolean {
+    return !!state?.out;
+}
+
+export function setFyx(next: FyxState): void {
+    const said = (s?: FyxState) => JSON.stringify(s && [s.out, s.installed, s.running, s.keys]);
+    const changed = said(next) !== said(state);
+    state = next;
+    // Always there once the panel knows about Fyx; Get Fyx and the "New" badge wait for a public download (out).
+    headerButton.hidden = false;
+    headerButton.classList.toggle('on', next.installed && next.running);
+    showNew();
+    // Drawn again only when something it says has changed.
+    if (open && changed) {
+        closeOpen?.();
+        openFyx();
+    }
+}
+
+const keyChip = (keys: string) => h('kbd', { class: 'fyx-kbd', text: keys });
+
+export function openFyx(): void {
+    if (open || !state) {
+        return;
+    }
+    const s = state;
+    const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    const close = () => {
+        overlay.remove();
+        open = undefined;
+        closeOpen = undefined;
+        document.removeEventListener('keydown', onKey, true);
+        returnFocus?.focus();
+    };
+    const onKey = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            close();
+        }
+    };
+    const closeButton = h('button', { class: 'icon-btn crocs-close', attrs: { type: 'button', 'aria-label': 'Close' } }, icon('close'));
+    closeButton.addEventListener('click', close);
+
+    // The one thing to do, first: get it, or where it stands.
+    const top = s.installed
+        ? h(
+              'div',
+              { class: `fyx-status ${s.running ? 'on' : ''}` },
+              h('span', { class: 'fyx-dot', attrs: { 'aria-hidden': 'true' } }),
+              h('span', { text: s.running ? 'On your desktop and running.' : 'Installed, not running. Start it from its desktop shortcut.' }),
+          )
+        : s.out
+          ? h(
+                'div',
+                { class: 'fyx-getbox' },
+                button('Get Fyx for Windows', 'primary fyx-get', () => {
+                    send({ type: 'getFyx' });
+                    close();
+                }),
+                h('div', { class: 'fyx-free', text: 'Free. One click to install, no account.' }),
+            )
+          : h(
+                'div',
+                { class: 'fyx-status' },
+                h('span', { class: 'fyx-dot', attrs: { 'aria-hidden': 'true' } }),
+                h('span', { text: 'In beta with testers now. The download opens here, with a Get Fyx button, as soon as it is public.' }),
+            );
+
+    const dialog = h(
+        'div',
+        { class: 'crocs-dialog fyx-dialog', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'fyx-title' } },
+        h('div', { class: 'crocs-head' }, h('span', { class: 'crocs-badge fyx-badge' }, icon('fyx')), h('div', {}, h('h2', { attrs: { id: 'fyx-title' } }, 'Fyx ', h('span', { class: 'fyx-beta-chip', text: 'Beta' })), h('div', { class: 'crocs-sub', text: 'On your whole desktop' })), closeButton),
+        h('p', { class: 'crocs-intro fyx-intro' }, h('b', { text: 'More than an assistant. ' }), 'Your coding agent, out of VS Code and on your desktop, with premium widgets you can make your own.'),
+        h(
+            'figure',
+            { class: 'fyx-hero' },
+            h('img', { attrs: { src: heroPic, alt: 'The Fyx widget in three of its looks, with the floating button beside it' } }),
+            h('figcaption', { text: 'Classic, Studio, Night' }),
+        ),
+        top,
+        h(
+            'div',
+            { class: 'fyx-shows' },
+            ...SHOWS.map((d) => h('div', { class: 'fyx-show' }, h('img', { attrs: { src: d.pic, alt: d.alt } }), h('b', { text: d.title }), h('span', { text: d.text }))),
+        ),
+        h('p', { class: 'fyx-with', text: 'It works with this panel: your tasks still run here, and Fyx lets you follow and answer them from anywhere.' }),
+        h(
+            'section',
+            { class: 'fyx-local' },
+            h('h3', {}, icon('lock'), h('span', { text: 'Its data stays on this computer' })),
+            h('p', { text: 'No Fyx account. Your to-dos and settings stay here. What you ask goes to an AI to be understood: through your own key, or FreeAgentCoder’s free allowance, which keeps nothing.' }),
+        ),
+        h('div', { class: 'fyx-keys' }, h('span', { class: 'fyx-key' }, 'Open', keyChip(s.keys.bar)), h('span', { class: 'fyx-key' }, 'Show it', keyChip(s.keys.show))),
+        h(
+            'details',
+            { class: 'fyx-more' },
+            h('summary', { text: 'More about Fyx' }),
+            ...MORE.map((text) => h('p', { text })),
+        ),
+    );
+    const overlay = h('div', { class: 'crocs-overlay' }, dialog);
+    overlay.addEventListener('click', (event) => event.target === overlay && close());
+    document.addEventListener('keydown', onKey, true);
+    document.body.append(overlay);
+    open = overlay;
+    closeOpen = close;
+    closeButton.focus();
+}

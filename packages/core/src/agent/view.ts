@@ -34,6 +34,8 @@ export const OLD_OUTPUT_CHARS = 2_000;
 /** Steps whose results count as recent. */
 const RECENT_STEPS = 2;
 /** Steps the agent's own notes stay whole, and the length under which one is left as it is. */
+/** How the agent's own notes start in the request: from FreeAgentCoder, not from the person. */
+export const SYSTEM_NOTE = '[Note from FreeAgentCoder, not from the person] ';
 const NOTE_STEPS = 3;
 const NOTE_KEEP_CHARS = 160;
 
@@ -111,6 +113,12 @@ export function requestView(messages: Message[]): Message[] {
       const first = m.content.split('\n', 1)[0]!;
       return { ...m, content: `[An earlier note to the agent: ${first.length > 120 ? `${first.slice(0, 119)}…` : first}]` };
     }
+    // A note sent as a user message reads as the person speaking: models answered "You're right, I'll stop exploring"
+    // to the person. Labelled, always the same way, so the start of the prompt stays the same for the cache.
+    if (m.role === 'user' && m.synthetic && !m.content.startsWith('[')) {
+      changed = true;
+      return { ...m, content: `${SYSTEM_NOTE}${m.content}` };
+    }
     if (m.role !== 'tool') return m;
     const at = stepOf.get(m.toolCallId) ?? lastStep;
     const path = pathOf(calls.get(m.toolCallId));
@@ -124,5 +132,44 @@ export function requestView(messages: Message[]): Message[] {
     changed = true;
     return { ...m, content: cut(m.content, max) };
   });
-  return changed ? out : messages;
+  return pruneEarlierTurns(out) ?? (changed ? out : messages);
+}
+
+/** Of the earlier turns' tool output, this much (the newest) stays on a follow-up request; the rest becomes a line. */
+export const EARLIER_KEEP_CHARS = 40_000;
+
+/**
+ * A follow-up request ("now add X") resent the whole previous turn's tool output on every step: later turns cost
+ * 26.4–29.0K a step against 12.9–14.8K on a fresh build (9 Nov audit #4). The newest 40K characters of it stay; older
+ * results give way to a line saying what they were (an error keeps its first line). It depends only on what came
+ * before the latest request, so it is the same on every step of the turn: the start of the prompt stays cacheable.
+ * Idea from Kilo Code's pruning (protect the newest output, clear the rest, keep the mark), our own code.
+ */
+function pruneEarlierTurns(messages: Message[]): Message[] | undefined {
+  let latest = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role === 'user' && !m.synthetic) {
+      latest = i;
+      break;
+    }
+  }
+  if (latest <= 0) return undefined;
+  let left = EARLIER_KEEP_CHARS;
+  let out: Message[] | undefined;
+  for (let i = latest - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role !== 'tool') continue;
+    // The person's earlier request and what its last steps found stay; older output is what grows.
+    if (m.content.length <= left) {
+      left -= m.content.length;
+      continue;
+    }
+    left = 0;
+    if (m.content.length <= 120) continue;
+    const first = m.isError ? m.content.split('\n', 1)[0]!.slice(0, 200) : '';
+    out ??= [...messages];
+    out[i] = { ...m, content: `[Earlier ${m.name} result left out to save tokens (${m.content.length} characters)${first ? `; it began: ${first}` : ''}. Run it again if it is needed.]` };
+  }
+  return out;
 }

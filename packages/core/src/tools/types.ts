@@ -27,6 +27,18 @@ export interface ToolResult {
   display?: ToolDisplay;
   /** Files or folders this call deleted undoably, relative to the project root. */
   deleted?: string[];
+  /**
+   * Files a tool wrote without a diff display (add_resource, create_project), as the project shows them: listed with
+   * the task's changes, so the end card and its summary count them (the 9 Nov audit found them missing).
+   */
+  written?: WrittenFile[];
+}
+
+export interface WrittenFile {
+  path: string;
+  /** null: the file is new. */
+  before: string | null;
+  after: string;
 }
 
 export interface FileTracker {

@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import type { CommandRun } from './playbooks';
+import { sectionLines, summaryMismatches } from './summaryFacts';
+
+const run = (command: string, exitCode = 0): CommandRun => ({ command, exitCode, background: false });
+const onDisk = (files: string[]) => async (file: string) => files.includes(file.replace(/\\/g, '/'));
+
+const SUMMARY = `Done! The tracker now saves expenses.
+
+### Changes
+- \`server/models/Expense.js\` — the expense record
+- \`server/routes/expenses.js\` — list, add and delete
+- \`client/src/seed.js\` — sample expenses
+
+### Verification
+- ✓ \`npm run build\` — built
+- ✓ \`npm test\` — 12 passed
+- ✗ \`npm run lint\` — not set up
+
+Want me to add a monthly total?`;
+
+describe('a summary checked against what the task did (9 Nov audit)', () => {
+    it('reads the Changes and Verification sections', () => {
+        expect(sectionLines(SUMMARY, 'Changes')).toHaveLength(3);
+        expect(sectionLines(SUMMARY, 'Verification')).toHaveLength(3);
+        expect(sectionLines('Done.', 'Changes')).toEqual([]);
+    });
+
+    it('names a file that is not there, and a ✓ check that never ran', async () => {
+        const wrong = await summaryMismatches(SUMMARY, [run('cd client && npm run build')], onDisk(['server/models/Expense.js', 'server/routes/expenses.js']));
+        expect(wrong).toEqual([
+            'It lists `client/src/seed.js` under Changes, but there is no such file in the project.',
+            'It marks `npm test` ✓, but that did not run in this task.',
+        ]);
+    });
+
+    it('names a ✓ check whose last run failed', async () => {
+        const wrong = await summaryMismatches(SUMMARY, [run('npm run build'), run('npm test', 1)], onDisk(['server/models/Expense.js', 'server/routes/expenses.js', 'client/src/seed.js']));
+        expect(wrong).toEqual(['It marks `npm test` ✓, but its last run failed (exit 1).']);
+    });
+
+    it('leaves an honest summary alone, including checks diagnose ran and a ✗ it admits', async () => {
+        const runs = [run('npx tsc --noEmit'), run('npm run build'), run('npm test')];
+        const files = ['server/models/Expense.js', 'server/routes/expenses.js', 'client/src/seed.js'];
+        expect(await summaryMismatches(SUMMARY, runs, onDisk(files))).toEqual([]);
+        expect(await summaryMismatches('### Verification\n- ✓ `tsc --noEmit` — no errors', runs, onDisk([]))).toEqual([]);
+        // A removed file is not looked for.
+        expect(await summaryMismatches('### Changes\n- `old.js` — removed', [], onDisk([]))).toEqual([]);
+    });
+});

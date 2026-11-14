@@ -50,7 +50,7 @@ export const PRESETS: Record<string, ProviderPreset> = {
     needsKey: true,
     free: true,
     defaultModel: 'gemini-3.8-flash',
-    models: ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'],
+    models: ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash-lite'],
     prefer: [/^gemini-[\d.]+-flash$/, /^gemini-[\d.]+-flash-lite$/, /^gemini-.*flash/],
     contextWindow: 1_048_576,
     maxRequestTokens: 200_000,

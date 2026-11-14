@@ -41,11 +41,13 @@ import { addressesIn, appAddress, appErrors, httpProbe, runProof, stillStarting,
 import { isBlank } from '../preview/pages';
 import { readInBrowser } from '../preview/checkPage';
 import { removeCookieJars } from './cookieJars';
+import { summaryFeedback, summaryMismatches } from './summaryFacts';
+import { proofOf } from './proof';
 import { editDocumentTool } from '../attachments/docEditTool';
 import type { McpHub } from '../mcp/hub';
 import { mcpTool } from '../mcp/tool';
 import { skillTool, type Skill } from './skills';
-import { checkAccount, googleSignInState, hasSignIn, signedInProblem, signInScript, signUp, type Account, loginIn, signInStage } from './signInCheck';
+import { checkAccount, googleButtonScript, googleSignInState, googleVerdict, hasSignIn, signedInProblem, signInScript, signUp, type Account, loginIn, signInStage } from './signInCheck';
 import { silentApis } from './apiTargets';
 
 type ToolEndEvent = Extract<AgentEvent, { type: 'tool_end' }>;
@@ -203,6 +205,8 @@ interface ActiveTurn {
     walksRaised?: boolean;
     /** Imports of missing files have been sent back once already. */
     importsRaised?: boolean;
+    /** A summary that claimed what the task did not do has been sent back once already. */
+    summaryRaised?: boolean;
     /** Open the running app's preview when the task ends. */
     openPreview?: boolean;
     /** What the editor itself verified about a running app (not what the model said), for the report. */
@@ -290,6 +294,8 @@ export class AgentSession implements vscode.Disposable {
     private localRoot?: string;
     /** Snapshots of the whole project at the start and end of each task, restorable (see ShadowCheckpoints). */
     private shadow?: ShadowCheckpoints;
+    /** How long the agent's history was at each checkpoint of this window: "restore files and chat" sets it back. */
+    private readonly chatAt = new Map<string, number>();
     private creating?: Promise<LocalAgent>;
     private abort?: AbortController;
     private turn?: ActiveTurn;
@@ -378,7 +384,7 @@ export class AgentSession implements vscode.Disposable {
         return '';
     }
 
-    usageInfo(): { sessionTokens: number; contextTokens: number; contextLimit: number } {
+    usageInfo(): { sessionTokens: number; contextTokens: number; contextLimit: number; contextParts?: { instructions: number; tools: number; chat: number; results: number } } {
         const agent = this.local?.agent;
         if (!agent) {
             return { sessionTokens: 0, contextTokens: 0, contextLimit: 0 };
@@ -387,6 +393,7 @@ export class AgentSession implements vscode.Disposable {
             sessionTokens: agent.usage.inputTokens + agent.usage.outputTokens,
             contextTokens: agent.contextTokens(),
             contextLimit: agent.contextLimit(),
+            contextParts: agent.contextParts(),
         };
     }
 
@@ -493,6 +500,37 @@ export class AgentSession implements vscode.Disposable {
             restored: result.restored.map((p) => displayPath(local.workspace, p)),
             deleted: result.deleted.map((p) => displayPath(local.workspace, p)),
         });
+    }
+
+    /**
+     * One file put back as it was before the task, the rest kept (master plan §5.2 #4: undo per file, not only all
+     * together). Only while the file is still as the task left it: a change made since is never overwritten.
+     */
+    async undoFile(turnId: string, file: string, diffId: string, created: boolean): Promise<void> {
+        const root = this.localRoot;
+        const snapshot = this.options.diffs.get(diffId);
+        if (this.running || !root || !snapshot) {
+            this.options.post({ type: 'toast', level: 'error', message: this.running ? 'Wait for the task to finish, then undo the file.' : 'That change is too old to undo here. Open its diff to copy what you need.' });
+            return;
+        }
+        const target = path.resolve(root, file);
+        const now = await fs.readFile(target, 'utf8').catch(() => undefined);
+        const same = (a: string | undefined, b: string) => a !== undefined && a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n');
+        if (!same(now, snapshot.after)) {
+            this.options.post({ type: 'toast', level: 'error', message: `${file} has changed since the task, so it was not put back. Open its diff to see what the task did.` });
+            return;
+        }
+        try {
+            if (created) {
+                await vscode.workspace.fs.delete(vscode.Uri.file(target), { useTrash: true });
+            } else {
+                await fs.writeFile(target, snapshot.before, 'utf8');
+            }
+        } catch (error) {
+            this.options.post({ type: 'toast', level: 'error', message: `Could not put ${file} back: ${String((error as Error).message ?? error)}` });
+            return;
+        }
+        this.options.post({ type: 'fileUndone', turnId, path: file });
     }
 
     resetWorkspace(): void {
@@ -710,11 +748,17 @@ export class AgentSession implements vscode.Disposable {
         // The project before the task touches it, and after: any of these can be restored, whatever changed it.
         // The request's own first line: `said` also carries the text of attached files.
         const task = (this.turn?.said ?? input).split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 90);
-        await this.shadow?.snapshot(`Before: ${task}`).catch(() => undefined);
+        const before = await this.shadow?.snapshot(`Before: ${task}`).catch(() => undefined);
+        if (before) {
+            this.chatAt.set(before, agent.messages.length);
+        }
         try {
             return await this.runAgentSteps(agent, input, turnId, images, turnOptions, reason, steps, error);
         } finally {
-            void this.shadow?.snapshot(`After: ${task}`).catch(() => undefined);
+            void this.shadow
+                ?.snapshot(`After: ${task}`)
+                .then((after) => after && this.chatAt.set(after, agent.messages.length))
+                .catch(() => undefined);
         }
     }
 
@@ -723,8 +767,17 @@ export class AgentSession implements vscode.Disposable {
         return (await this.shadow?.list().catch(() => [])) ?? [];
     }
 
-    /** Puts the whole project back as it was at a checkpoint; the present is recorded first, so it can be undone. */
-    async restoreCheckpoint(sha: string, label: string): Promise<{ ok: boolean; message: string }> {
+    /** What restoring a checkpoint would change ("M server/app.ts"), and whether the chat can go back with it. */
+    async checkpointPreview(sha: string): Promise<{ changes: string[]; chat: boolean }> {
+        return { changes: (await this.shadow?.changes(sha).catch(() => [])) ?? [], chat: this.chatAt.has(sha) };
+    }
+
+    /**
+     * Puts the whole project back as it was at a checkpoint; the present is recorded first, so it can be undone. With
+     * `withChat`, what the agent remembers goes back to that point too (Cline's "files and chat"), so it never builds on
+     * a conversation that no longer matches the files.
+     */
+    async restoreCheckpoint(sha: string, label: string, withChat = false): Promise<{ ok: boolean; message: string }> {
         const local = this.local;
         if (this.running || !local || !this.shadow) {
             return { ok: false, message: this.running ? 'Wait for the task to finish, or stop it, then restore.' : 'There are no checkpoints for this project yet.' };
@@ -733,13 +786,21 @@ export class AgentSession implements vscode.Disposable {
         if (!result.restored) {
             return { ok: false, message: 'The checkpoint could not be restored. Nothing was changed.' };
         }
-        local.agent.messages.push({
-            role: 'user',
-            synthetic: true,
-            content: `[The user restored the whole project to the checkpoint "${label}". Files may differ from what you saw earlier; read them again before editing.]`,
-        });
+        const at = withChat ? this.chatAt.get(sha) : undefined;
+        if (at !== undefined && at <= local.agent.messages.length) {
+            local.agent.messages = local.agent.messages.slice(0, at);
+            local.agent.todos = [];
+            local.agent.messages.push({ role: 'user', synthetic: true, content: `[The user restored the project and this conversation to "${label}". What came after it is undone.]` });
+        } else {
+            local.agent.messages.push({
+                role: 'user',
+                synthetic: true,
+                content: `[The user restored the whole project to the checkpoint "${label}". Files may differ from what you saw earlier; read them again before editing.]`,
+            });
+        }
         const removed = result.removed.length ? ` ${result.removed.length} file${result.removed.length === 1 ? '' : 's'} added since were removed.` : '';
-        return { ok: true, message: `Restored to "${label}".${removed} The state before the restore is kept as a checkpoint, so this can be undone.` };
+        const chat = at !== undefined ? ' The agent remembers the chat only up to that point too.' : '';
+        return { ok: true, message: `Restored to "${label}".${removed}${chat} The state before the restore is kept as a checkpoint, so this can be undone.` };
     }
 
     private async runAgentSteps(
@@ -861,13 +922,16 @@ export class AgentSession implements vscode.Disposable {
                 message: `${missing.length} of the ${turn.files.size} files this task wrote ${missing.length === 1 ? 'is' : 'are'} no longer on disk (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}). They were written, then removed: by a command the task ran, a sync tool such as OneDrive, or Undo. Check the commands above, or ask for them to be written again.`,
             });
         }
-        const jars = this.localRoot ? await removeCookieJars(this.localRoot, turn.startedAt).catch(() => []) : [];
+        const inProject = this.localRoot ? await removeCookieJars(this.localRoot, turn.startedAt).catch(() => []) : [];
+        // And the ones the commands saved anywhere else (run 9: /tmp/e2e-cookies.txt), by the names they gave.
+        const named = this.local?.processes.removeCookieJars() ?? [];
+        const jars = [...new Set([...inProject, ...named.filter((file) => !inProject.some((p) => file.replace(/\\/g, '/').endsWith(p)))])];
         if (jars.length) {
             this.options.post({
                 type: 'notice',
                 turnId: turn.id,
                 level: 'info',
-                message: `Removed ${jars.join(', ')}: the sign-in cookies curl saved during the checks above. They hold a live session and do not belong in the project.`,
+                message: `Removed ${jars.join(', ')}: the sign-in cookies curl saved during the checks above. They hold a live session, so they are not left behind.`,
             });
         }
         this.chatWords.push(turn.said);
@@ -919,6 +983,11 @@ export class AgentSession implements vscode.Disposable {
             worked: files.length > 0 || !!gates?.some((g) => g.status === 'passed') || turn.runs.some((r) => r.background),
             // A task that should have built something and did nothing at all: the end card says so instead of "Done".
             ...(reason === 'completed' && expectsWork(turn) && !this.workDone(turn) ? { idle: true } : {}),
+            // What was really checked: from tool results, never from the reply (master plan §5.2 #14).
+            proof: proofOf(turn.runs, turn.lastEditSeq, {
+                page: turn.pageChecks.size ? { ok: !!turn.pageCheckClean, seq: turn.pageCheckClean ? (turn.pageCheckSeq ?? turn.lastEditSeq) : turn.lastEditSeq } : undefined,
+                pressed: turn.pressSeq !== undefined ? { ok: !turn.appTest, seq: turn.pressSeq, problems: turn.appTest ? 'problems found' : undefined } : undefined,
+            }),
             ...(turn.rate && reason !== 'aborted' ? { rate: true } : {}),
         });
         this.options.post({ type: 'usage', ...this.usageInfo() });
@@ -1087,7 +1156,10 @@ export class AgentSession implements vscode.Disposable {
                 return undefined;
             }
             turn.pressSeq = turn.lastEditSeq;
-            const options = { signal: this.abort?.signal, onProgress: (progress: PressProgress) => this.postTest(turn.id, progress, false) };
+            // Signed in as the test account the sign-in check used, so the pages behind sign-in (and the ones this task
+            // made) are pressed too: run 11's app had every press on its public pages.
+            const signIn = this.checkLogin && url ? { script: signInScript(this.checkLogin), pages: this.chatScripts.map((made) => new URL(made.url).pathname) } : undefined;
+            const options = { signal: this.abort?.signal, onProgress: (progress: PressProgress) => this.postTest(turn.id, progress, false), signIn };
             const report = file && root ? await this.options.previews.pressTest?.(root, file, options) : url ? await this.options.previews.pressTestUrl?.(url, options) : undefined;
             if (!report || report.cut === 'stopped' || this.abort?.signal.aborted) {
                 return undefined;
@@ -1177,6 +1249,10 @@ export class AgentSession implements vscode.Disposable {
         let diffId: string | undefined;
         if (ok && raw?.type === 'diff') {
             diffId = this.recordFile(raw.path, raw.before, raw.after, raw.created);
+        }
+        // Files a tool wrote without showing a diff (add_resource, create_project) are changes of this task too.
+        for (const file of event.result.written ?? []) {
+            this.recordFile(file.path, file.before ?? '', file.after, file.before === null);
         }
         const turn = this.turn;
         if (event.call.name === 'test_app' && turn) {
@@ -1434,6 +1510,20 @@ export class AgentSession implements vscode.Disposable {
                 return { feedback: tested, notice: 'The agentic test found something that may not work, so the agent is having a short look.' };
             }
         }
+        // The summary states only what happened: no file that is not there, no ✓ for a check that never ran (9 Nov audit).
+        if (!feedback && !turn.summaryRaised && this.localRoot) {
+            const root = this.localRoot;
+            const wrong = await summaryMismatches(message.content, turn.runs, (file) =>
+                fs.stat(path.resolve(root, file)).then(
+                    () => true,
+                    () => false,
+                ),
+            ).catch(() => []);
+            if (wrong.length) {
+                turn.summaryRaised = true;
+                return { feedback: summaryFeedback(wrong), notice: 'The summary claimed something this task did not do, so FreeAgentCoder sent it back to check or correct it.' };
+            }
+        }
         // Whatever the checks say, a web page must also load: a hidden browser opens it and reports its errors.
         return feedback ?? this.pageReview(turn, message.content).catch(() => undefined);
     };
@@ -1532,16 +1622,22 @@ export class AgentSession implements vscode.Disposable {
         if (!problem) {
             // Implemented, configured and verified are three different things: say which each sign-in is.
             const google = await googleSignInState(this.localRoot).catch(() => undefined);
-            const googleLine =
+            let googleLine =
                 google === 'implemented'
-                    ? ' Google sign-in: implemented, not configured yet (it needs GOOGLE_CLIENT_ID in server/.env, from a Web OAuth client in Google Cloud Console).'
-                    : google === 'configured'
-                      ? ' Google sign-in: implemented and configured; only a real Google account can verify it.'
-                      : '';
+                    ? ' Google sign-in: implemented, not configured yet (it needs GOOGLE_CLIENT_ID in server/.env, from a Web OAuth client in Google Cloud Console, with this address under Authorized JavaScript origins).'
+                    : '';
+            let googleOk = true;
+            if (google === 'configured') {
+                // Proven as far as it can be without a real Google account: Google's button loads, and Google accepts the address.
+                const report = await this.options.previews.checkUrl(address, this.abort?.signal, googleButtonScript()).catch(() => undefined);
+                const verdict = report ? googleVerdict(report, new URL(address).origin) : { ok: false, line: 'Google sign-in: implemented and configured; the browser check could not run, so only a real Google account can verify it.' };
+                googleLine = ` ${verdict.line}`;
+                googleOk = verdict.ok;
+            }
             this.options.post({
                 type: 'notice',
                 turnId: turn.id,
-                level: 'info',
+                level: googleOk ? 'info' : 'warn',
                 message: `Email sign-in: verified. FreeAgentCoder signed up a test account (${account.email}) and signed in through the app's own form; the signed-in page loads with no errors.${googleLine}`,
             });
             return this.walkMadePages(turn, address, account);
@@ -1674,6 +1770,37 @@ export class AgentSession implements vscode.Disposable {
             return 'Not written: presentations are built with make_deck, never with a python-pptx script. Call make_deck with the outline; if it listed problems, fix those fields and call it again (it also accepts gallery, cards and steps written as items or points).';
         }
         return undefined;
+    }
+
+    /**
+     * The servers this session started, for the panel's states: the latest start of each app (a failed start the agent
+     * then fixed is not shown as failed), with what it printed so far.
+     */
+    serverStarts(): { pid?: number; command: string; cwd: string; startedAt: number; port?: number; exited: boolean; exitCode: number | null; starting: boolean; address?: string; errors: string[] }[] {
+        const procs = this.local?.processes.list() ?? [];
+        const latest = new Map<string, (typeof procs)[number]>();
+        for (const proc of procs) {
+            const key = `${proc.cwd}|${proc.command}`;
+            const seen = latest.get(key);
+            if (!seen || seen.startedAt <= proc.startedAt) {
+                latest.set(key, proc);
+            }
+        }
+        return [...latest.values()].map((proc) => {
+            const output = proc.output.replace(ANSI, '');
+            return {
+                pid: proc.child.pid,
+                command: proc.command,
+                cwd: proc.cwd,
+                startedAt: proc.startedAt,
+                port: proc.port,
+                exited: proc.exited,
+                exitCode: proc.exitCode,
+                starting: stillStarting(output, proc.command),
+                address: appAddress(output, proc.command),
+                errors: appErrors(output),
+            };
+        });
     }
 
     /** The apps this session left running: the address each printed for the app (never its debug service) and the errors it printed. */

@@ -38,6 +38,8 @@ export interface PressReport {
     pageErrors: { page: string; what: string }[];
     /** Why it stopped early, if it did. */
     cut?: string;
+    /** Signed in through the app's own form first (as the session's test account), and where that led. */
+    signedIn?: { path: string };
 }
 
 export interface PressOptions {
@@ -48,6 +50,12 @@ export interface PressOptions {
     maxPages?: number;
     maxControls?: number;
     maxMs?: number;
+    /**
+     * Sign in first, through the app's own form (signInScript, an async function body that returns its stage), so the
+     * pages behind sign-in are pressed too, then each of these pages. Run 11's app had 8 presses on 3 public pages and
+     * none behind sign-in, where the delete buttons and the side panel are.
+     */
+    signIn?: { script: string; pages?: string[] };
 }
 
 interface Control {
@@ -264,7 +272,7 @@ class Watcher {
 
 /** Presses everything it can reach, starting at this address. Only for an app on this computer. */
 export async function pressEverything(browserPath: string, startUrl: string, options: PressOptions = {}): Promise<PressReport> {
-    const maxPages = options.maxPages ?? 8;
+    const maxPages = options.maxPages ?? (options.signIn ? 10 : 8);
     const maxControls = options.maxControls ?? 60;
     const deadline = Date.now() + (options.maxMs ?? 150_000);
     const report: PressReport = { results: [], pages: [], risky: [], leaving: [], pageErrors: [] };
@@ -343,6 +351,40 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
         };
 
         const queue: string[] = [startUrl];
+        if (options.signIn) {
+            // The browser keeps the session (a cookie, or the app's own storage) for every page opened after this.
+            const script = options.signIn.script;
+            const signInHere = async () => {
+                try {
+                    const out = await send<{ result?: { value?: { stage?: string; path?: string } } }>(
+                        'Runtime.evaluate',
+                        { expression: `(async () => {\n${script}\n})()`, awaitPromise: true, returnByValue: true },
+                        20_000,
+                    );
+                    return out.result?.value;
+                } catch {
+                    return undefined;
+                }
+            };
+            try {
+                await open(startUrl);
+                let result = await signInHere();
+                // A plain link to the sign-in page loads a new page, which ends the script on the old one: once more there.
+                if (!result) {
+                    await settle(400, 4000);
+                    await evaluate(IN_PAGE).catch(() => undefined);
+                    result = await signInHere();
+                }
+                if (result?.stage === 'signed-in') {
+                    const origin = new URL(startUrl).origin;
+                    const where = result.path || '/';
+                    report.signedIn = { path: where };
+                    queue.splice(0, queue.length, ...[where, ...(options.signIn.pages ?? [])].map((p) => origin + p), startUrl);
+                }
+            } catch {
+                // Not signed in: the public pages are pressed as before.
+            }
+        }
         const visited = new Set<string>();
         const pressed = new Set<string>();
         let cut: string | undefined;
@@ -535,7 +577,7 @@ export function pressProblems(report: PressReport): PressResult[] {
 export function describePressReport(report: PressReport): string {
     const problems = pressProblems(report);
     const lines = [
-        `Pressed ${report.results.length} button${report.results.length === 1 ? '' : 's'} and link${report.results.length === 1 ? '' : 's'} on ${report.pages.length} page${report.pages.length === 1 ? '' : 's'} (${report.pages.join(', ') || 'none'}): ${problems.length + report.pageErrors.length ? `${problems.length + report.pageErrors.length} problem${problems.length + report.pageErrors.length === 1 ? '' : 's'}` : 'no problems'}.`,
+        `Pressed ${report.results.length} button${report.results.length === 1 ? '' : 's'} and link${report.results.length === 1 ? '' : 's'} on ${report.pages.length} page${report.pages.length === 1 ? '' : 's'} (${report.pages.join(', ') || 'none'})${report.signedIn ? ', signed in as the test account first' : ''}: ${problems.length + report.pageErrors.length ? `${problems.length + report.pageErrors.length} problem${problems.length + report.pageErrors.length === 1 ? '' : 's'}` : 'no problems'}.`,
     ];
     for (const p of report.pageErrors.slice(0, 10)) {
         lines.push(`- ${p.page}, on loading: ${p.what}`);

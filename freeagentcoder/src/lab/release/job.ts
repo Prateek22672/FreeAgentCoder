@@ -13,6 +13,11 @@ import type { LabTurn } from '../recorder';
 
 /** What the Continue button sends, and what a release check sends for it. */
 export const CONTINUE_PROMPT = 'Continue where you left off.';
+/**
+ * "Wrap up now" on a paused task (master plan §5.2 #1): a clean end instead of carrying on or leaving it. It is the
+ * same task, as Continue is: 68% of reported stops were tasks left paused at their token limit (10 Nov).
+ */
+export const WRAP_UP_PROMPT = 'Wrap up now: stop adding to the work. Make sure what is there runs (one quick check), then finish with what works, what is left, and how to carry on.';
 /** How a turn ends when a person would press Continue: the token budget, the step limit. */
 export const PAUSED = new Set(['budget', 'max_steps']);
 

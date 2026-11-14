@@ -1,5 +1,6 @@
 import { displayPath } from '../workspace/types';
 import { looksBinary } from '../workspace/walk';
+import { CURL_JAR_HEADER } from '../util/cookies';
 import { suggestSimilar } from './common';
 import { toolError, type Tool, type ToolContext, type ToolResult } from './types';
 
@@ -54,6 +55,10 @@ async function readFile(args: Args, ctx: ToolContext): Promise<ToolResult> {
   const text = await ws.readFile(abs);
   if (looksBinary(text)) {
     return { content: `${shown} is a binary file (${st.size} bytes); it can't be shown as text.`, summary: 'binary file' };
+  }
+  // A cookie jar holds a signed-in session: it never goes into the chat (run 9 sent one to the model).
+  if (CURL_JAR_HEADER.test(text.slice(0, 64))) {
+    return toolError(`${shown} is a cookie jar holding a signed-in session, so its contents never go into the chat. To check that sign-in worked, use what a request with it returns instead (for example /api/me with curl -b ${shown}).`);
   }
   ctx.files.markRead(abs, st.mtimeMs);
   if (!text) return { content: `${shown} is empty.`, summary: 'empty file' };

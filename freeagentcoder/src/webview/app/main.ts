@@ -3,8 +3,10 @@ import { mentionAtCaret } from '../../agent/mentions';
 import { compactNumber, formatAgo } from '../../shared/format';
 import { PICKER_ACCEPT } from '../../shared/formats';
 import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, SettingsView, ToWebview, UpdateView } from '../../shared/protocol';
+import { runningWords } from '../../servers/view';
 import type { WelcomeSuggestion } from '../../welcome/suggest';
 import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
+import { fyxButton, fyxEdge, fyxOut, fyxPage, setFyx } from './fyxCard';
 import { bonusClaimed, openWelcome } from './welcome';
 import { button, fill, h, iconButton, send } from './dom';
 import { icon, type IconName } from './icons';
@@ -39,7 +41,7 @@ let running = false;
 let queued: string[] = [];
 let hasWorkspace = true;
 let lastPrompt = '';
-let usage = { sessionTokens: 0, contextTokens: 0, contextLimit: 0 };
+let usage: { sessionTokens: number; contextTokens: number; contextLimit: number; contextParts?: { instructions: number; tools: number; chat: number; results: number } } = { sessionTokens: 0, contextTokens: 0, contextLimit: 0 };
 let attachments: AttachmentInput[] = [];
 let correctionMode = false;
 
@@ -70,6 +72,7 @@ const header = h(
     h(
         'div',
         { class: 'header-actions' },
+        fyxButton(),
         iconButton('plus', 'New chat', () => send({ type: 'newChat' })),
         iconButton('history', 'Chat history', () => openSettings('history')),
         iconButton('gear', 'Settings', () => openSettings()),
@@ -110,19 +113,44 @@ function serverAddress(server: ServerView): HTMLElement {
     return address;
 }
 
+/** Each server where it is in its life: running (Open, Stop), starting (Stop), stopping, or failed with why. */
 function serverList(list: ServerView[]): HTMLElement {
     return h(
         'ul',
         { class: 'server-list' },
         ...list.map((server) => {
             const meta = `${server.project} · ${server.tool}${server.ours ? '' : ' · started outside FreeAgentCoder'}`;
+            const state = server.state;
+            const head =
+                state === 'failed'
+                    ? h('span', { class: 'server-state failed', text: `Failed: ${server.detail ?? 'it stopped'}`, title: server.detail })
+                    : state === 'starting' && !server.url
+                      ? h('span', { class: 'server-state', text: 'Starting…', title: server.detail })
+                      : serverAddress(server);
+            const status = state === 'starting' ? ' · starting' : state === 'stopping' ? ' · stopping…' : '';
+            // Beside "running": whether the site's pages reach their API, and whether a server that does not reload
+            // by itself needs a restart for what changed.
+            const reaches = server.reaches
+                ? h('span', {
+                      class: `server-hint${server.reaches.ok ? ' ok' : ' warn'}`,
+                      text: server.reaches.ok ? `Reaches its API on :${server.reaches.port}` : `Its API on :${server.reaches.port} is not running, so the pages cannot load data`,
+                  })
+                : null;
+            const restart = server.restart?.length
+                ? h('span', {
+                      class: 'server-hint warn',
+                      text: `Restart needed: ${server.restart.join(', ')} changed, and it does not reload by itself. Stop it and start it again.`,
+                  })
+                : null;
             return h(
                 'li',
-                { class: 'server-row' },
-                h('span', { class: 'running-dot', attrs: { 'aria-hidden': 'true' } }),
-                h('div', { class: 'server-main' }, serverAddress(server), h('span', { class: 'server-meta', text: meta, title: `${meta} · process ${server.pid}` })),
-                button('Open', 'secondary small', () => send({ type: 'openServer', url: server.url }), 'external', `Open ${server.url}`),
-                button('Stop', 'secondary small danger', () => send({ type: 'stopServer', pid: server.pid }), 'stop', `Stop the server on port ${server.port}`),
+                { class: `server-row${state ? ` is-${state}` : ''}` },
+                h('span', { class: `running-dot${state ? ` ${state}` : ''}`, attrs: { 'aria-hidden': 'true' } }),
+                h('div', { class: 'server-main' }, head, h('span', { class: 'server-meta', text: meta + status, title: `${meta}${server.pid ? ` · process ${server.pid}` : ''}` }), reaches, restart),
+                state === undefined ? button('Open', 'secondary small', () => send({ type: 'openServer', url: server.url }), 'external', `Open ${server.url}`) : null,
+                state === undefined || (state === 'starting' && server.pid)
+                    ? button('Stop', 'secondary small danger', () => send({ type: 'stopServer', pid: server.pid }), 'stop', state === 'starting' ? 'Stop it while it starts' : `Stop the server on port ${server.port}`)
+                    : null,
             );
         }),
     );
@@ -130,8 +158,9 @@ function serverList(list: ServerView[]): HTMLElement {
 
 function renderRunning(): void {
     runningButton.hidden = !servers.length;
-    runningLabel.textContent = `${servers.length} running`;
-    runningButton.title = servers.map((s) => `${s.url} · ${s.project}`).join('\n');
+    runningLabel.textContent = runningWords(servers);
+    runningButton.classList.toggle('has-failed', servers.some((s) => s.state === 'failed'));
+    runningButton.title = servers.map((s) => `${s.url || s.detail || ''} · ${s.project}${s.state ? ` (${s.state})` : ''}`).join('\n');
     if (!servers.length) {
         runningPanel.hidden = true;
         runningButton.setAttribute('aria-expanded', 'false');
@@ -228,7 +257,12 @@ function runningCard(): HTMLElement | null {
         ? h(
               'div',
               { class: 'card running-card' },
-              h('div', { class: 'card-head' }, h('span', { class: 'running-dot', attrs: { 'aria-hidden': 'true' } }), h('span', { class: 'card-title', text: `Running now: ${servers.length} server${servers.length === 1 ? '' : 's'}` })),
+              h(
+                  'div',
+                  { class: 'card-head' },
+                  h('span', { class: `running-dot${servers.some((s) => s.state === 'failed') ? ' failed' : ''}`, attrs: { 'aria-hidden': 'true' } }),
+                  h('span', { class: 'card-title', text: `Servers: ${runningWords(servers)}` }),
+              ),
               serverList(servers),
           )
         : null;
@@ -365,6 +399,7 @@ function renderWelcome(): void {
     const ideas = items.filter((item) => !paused.includes(item));
     fill(
         welcome,
+        fyxEdge(),
         // The mark beside the name, one line: the way the brand is written, not a logo above a heading.
         h('h1', { class: 'welcome-brand' }, welcomeMark(), h('span', { text: 'FreeAgentCoder' })),
         h('p', { class: 'welcome-sub', text: 'Plans, writes, runs and checks your code, on free AI models.' }),
@@ -394,7 +429,8 @@ function renderWelcome(): void {
         needsKey ? h('p', { class: 'welcome-note' }, icon('lock'), 'Keys stay on this device, encrypted in VS Code Secret Storage. ', crocsLink()) : null,
         needsKey ? freeKeysCard() : null,
         // After what a new person must do first (a folder, a key), before the chats to go back to.
-        teaserOnThisVisit() ? fyxTeaser() : null,
+        // The teaser says "coming soon"; once Fyx can be downloaded, the header's icon and the new-chat edge tab offer it.
+        teaserOnThisVisit() && !fyxOut() ? fyxTeaser() : null,
         hasWorkspace ? recentChats(paused, settings?.welcome?.recent ?? []) : null,
         hasWorkspace && settings?.welcome && ideas.length
             ? personalSuggestions(settings.welcome.heading, ideas, needsKey)
@@ -484,15 +520,26 @@ function recentChats(paused: WelcomeSuggestion[], chats: NonNullable<NonNullable
             return row;
         }),
         ...chats.map((chat) => {
-            const row = h(
+            const open = h(
                 'button',
                 { class: 'recent-chat', attrs: { type: 'button' }, title: chat.title },
                 icon('history'),
                 h('span', { class: 'recent-title', text: chat.title }),
                 h('span', { class: 'recent-meta', text: [chat.workspace, formatAgo(chat.updatedAt)].filter(Boolean).join(' · ') }),
             );
-            row.addEventListener('click', () => send({ type: 'openChat', id: chat.id }));
-            return row;
+            open.addEventListener('click', () => send({ type: 'openChat', id: chat.id }));
+            // Rename and delete on hover or keyboard focus, so the list stays calm; delete still asks first.
+            return h(
+                'div',
+                { class: 'recent-chat-row' },
+                open,
+                h(
+                    'span',
+                    { class: 'recent-actions' },
+                    iconButton('pencil', `Rename "${chat.title}"`, () => send({ type: 'renameChat', id: chat.id })),
+                    iconButton('trash', `Delete "${chat.title}"`, () => send({ type: 'deleteChat', id: chat.id })),
+                ),
+            );
         }),
     );
 }
@@ -602,12 +649,16 @@ function testSuggestion(): HTMLElement {
     return el;
 }
 
+/** The open chat's name as the person gave it (Rename); otherwise its first request names it. */
+let givenTitle: string | undefined;
+
 function updateEmpty(): void {
     const empty = transcript.isEmpty;
-    const title = transcript.title;
+    const title = givenTitle ?? transcript.title;
     chatName.textContent = title ?? 'New chat';
     chatButton.title = title ? `${title}\n\nClick for all chats` : 'All chats';
     welcome.hidden = !empty;
+    fyxPage(empty);
     if (empty) {
         renderWelcome();
     } else {
@@ -638,8 +689,13 @@ function renderSendButton(): void {
     sendButton.disabled = !running && !input.value.trim() && !attachments.length;
 }
 
+/**
+ * Two levels, so it reads calmly: what matters while working (keys, prompts left, the chat's context) on top, and the
+ * rest (tokens today, CROCS, the bonus) quieter beneath it.
+ */
 function renderFoot(): void {
     const parts: Node[] = [];
+    const quiet: Node[] = [];
     if (settings) {
         const count = settings.usableKeys;
         const keysTitle = count
@@ -655,7 +711,8 @@ function renderFoot(): void {
             `${compactNumber(today)} tokens today`,
         );
         usageLink.addEventListener('click', () => openSettings('usage'));
-        parts.push(keys, usageLink);
+        parts.push(keys);
+        quiet.push(usageLink);
         const left = settings.overview.promptsLeft;
         if (left.value !== undefined && settings.usableKeys > 0) {
             const low = !left.atLeast && left.value < 15;
@@ -670,23 +727,38 @@ function renderFoot(): void {
         }
     }
     if (usage.contextLimit > 0 && usage.contextTokens > 0) {
+        // A ring that fills, and on hover what fills it (master plan §5.2 #2): context stays visible, never hidden.
         const percent = Math.min(100, Math.round((usage.contextTokens / usage.contextLimit) * 100));
+        const p = usage.contextParts;
+        const breakdown = p
+            ? `\n\nInstructions ${compactNumber(p.instructions)} · tool definitions ${compactNumber(p.tools)}\nThe conversation ${compactNumber(p.chat)} · tool results ${compactNumber(p.results)}`
+            : '';
+        const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        ring.setAttribute('viewBox', '0 0 16 16');
+        ring.setAttribute('class', 'ctx-ring');
+        ring.setAttribute('aria-hidden', 'true');
+        ring.innerHTML = `<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2.2"/><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" pathLength="100" stroke-dasharray="${percent} 100" transform="rotate(-90 8 8)"/>`;
         parts.push(
-            h('span', {
-                class: `foot-ctx${percent >= 80 ? ' warn' : ''}`,
-                text: `Context ${percent}%`,
-                title: `This chat uses ${compactNumber(usage.contextTokens)} of ${compactNumber(usage.contextLimit)} context tokens. Older messages are summarized automatically when it fills up.`,
-            }),
+            h(
+                'span',
+                {
+                    class: `foot-ctx${percent >= 80 ? ' warn' : ''}`,
+                    title: `This chat uses ${compactNumber(usage.contextTokens)} of ${compactNumber(usage.contextLimit)} context tokens.${breakdown}\n\nOlder steps are summarized by themselves when it fills up.`,
+                    attrs: { 'aria-label': `Context ${percent}% used` },
+                },
+                ring as unknown as HTMLElement,
+                h('span', { text: `${percent}%` }),
+            ),
         );
     }
     const shield = h('button', { class: 'foot-link foot-crocs', title: 'CROCS Security: chats stay on this computer, secrets are hidden from the model. Learn more.', attrs: { type: 'button' } }, icon('shield'), 'CROCS');
     shield.addEventListener('click', () => openCrocs());
-    parts.push(shield);
+    quiet.push(shield);
     const bonus = bonusLink();
     if (bonus) {
-        parts.push(bonus);
+        quiet.push(bonus);
     }
-    foot.replaceChildren(...parts);
+    foot.replaceChildren(h('div', { class: 'foot-main' }, ...parts), h('div', { class: 'foot-sub' }, ...quiet));
 }
 
 function renderBanner(): void {
@@ -1087,7 +1159,10 @@ modelButton.addEventListener('click', () => {
         if (!withKeys.has(provider.id)) {
             continue;
         }
-        items.push({ kind: 'header', label: provider.label });
+        // The truth about each provider before it is picked (master plan §5.2 #8): keys ready, what is left today, or
+        // when it can answer again.
+        const state = providerState(provider.id);
+        items.push({ kind: 'header', label: state ? `${provider.label} · ${state}` : provider.label });
         for (const model of provider.models) {
             const ref = `${provider.id}:${model}`;
             items.push({ kind: 'item', label: model, icon: 'layers', selected: current === ref, run: () => setModel(ref) });
@@ -1103,6 +1178,24 @@ document.addEventListener('click', (event) => {
         closeMenu();
     }
 });
+
+/** A provider's state in a few words: "2 of 3 keys ready · 182 requests left today", or "resting until 14:32". */
+function providerState(provider: string): string {
+    const now = Date.now();
+    const keys = (settings?.keys ?? []).filter((k) => k.provider === provider && k.enabled && k.status !== 'invalid');
+    if (!keys.length) {
+        return '';
+    }
+    const resting = keys.filter((k) => k.status === 'cooldown' || (k.cooldownUntil ?? 0) > now);
+    if (resting.length === keys.length) {
+        const back = Math.min(...resting.map((k) => k.cooldownUntil ?? now));
+        return back > now ? `resting until ${new Date(back).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'resting';
+    }
+    const ready = keys.length - resting.length;
+    const day = settings?.capacity.find((c) => c.provider === provider)?.windows.find((w) => w.dimension === 'requests' && /day/i.test(w.period ?? w.name) && w.limit > 0);
+    const left = day ? Math.max(0, day.limit - day.used) : undefined;
+    return [keys.length > 1 ? `${ready} of ${keys.length} keys ready` : ready ? 'ready' : '', left !== undefined ? `${left.toLocaleString()} requests left today` : ''].filter(Boolean).join(' · ');
+}
 
 function autosize(): void {
     input.style.height = 'auto';
@@ -1462,6 +1555,9 @@ window.addEventListener('fac:open-settings', (event) => openSettings((event as C
 window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
     const message = event.data;
     switch (message.type) {
+        case 'fyx':
+            setFyx(message);
+            break;
         case 'state':
             settings = message.settings;
             running = message.running;
@@ -1493,10 +1589,15 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
             }
             break;
         case 'usage':
-            usage = { sessionTokens: message.sessionTokens, contextTokens: message.contextTokens, contextLimit: message.contextLimit };
+            usage = { sessionTokens: message.sessionTokens, contextTokens: message.contextTokens, contextLimit: message.contextLimit, contextParts: message.contextParts };
             renderFoot();
             break;
+        case 'chatTitle':
+            givenTitle = message.title;
+            updateEmpty();
+            break;
         case 'reset':
+            givenTitle = undefined;
             transcript.clear();
             running = false;
             renderComposer();

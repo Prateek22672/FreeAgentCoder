@@ -17,6 +17,8 @@ export interface ScenarioReport extends Totals {
     error?: string;
     screenshots: string[];
     transcript?: string;
+    /** Files the task's tools wrote, all turns together (absent in reports before 0.6.9). */
+    files?: number;
 }
 
 export interface Change {
@@ -60,7 +62,7 @@ export function compareVersions(a: string, b: string): number {
  * same scenarios (a run of only the zip scenario says nothing about a portfolio).
  */
 export function pickBaseline(version: string, earlier: ReleaseReport[], scenarios: string[]): ReleaseReport | undefined {
-    const covered = (r: ReleaseReport) => r.scenarios.filter((s) => scenarios.includes(s.id) && !s.error && !s.timedOut).length;
+    const covered = (r: ReleaseReport) => r.scenarios.filter((s) => scenarios.includes(s.id) && !s.timedOut && ran(s)).length;
     const comparable = earlier.filter((r) => covered(r) > 0);
     // The run that covers the most of this one: a last release checked on one scenario of five made "nothing got worse"
     // true of one scenario, while a run of the same five, three days old, showed two that did.
@@ -72,12 +74,21 @@ export function pickBaseline(version: string, earlier: ReleaseReport[], scenario
 const TOKENS_SLACK = 50_000;
 const MINUTES_SLACK = 3;
 
+/**
+ * Whether a scenario really ran: it has no error and took at least one step. The audit (9 Nov) found scenarios that
+ * never ran shown with "✓ Within 1.5M tokens", and "Worse · 148K, up from 0K" against a run that never happened.
+ */
+export function ran(s: Pick<ScenarioReport, 'error' | 'steps' | 'tokens'>): boolean {
+    return !s.error && (s.steps > 0 || s.tokens > 0);
+}
+
 export function compareReports(current: ReleaseReport, baseline: ReleaseReport): Change[] {
     const changes: Change[] = [];
     const was = `in ${baseline.version}`;
     for (const now of current.scenarios) {
         const before = baseline.scenarios.find((s) => s.id === now.id);
-        if (!before || before.error || before.timedOut) {
+        // Compared only with a run that happened.
+        if (!before || before.error || before.timedOut || !ran(before)) {
             continue;
         }
         const add = (kind: Change['kind'], text: string) => changes.push({ scenario: now.id, kind, text });
@@ -123,10 +134,12 @@ export function reportMarkdown(report: ReleaseReport): string {
         '',
         `${passed} of ${report.scenarios.length} scenarios passed${report.baseline ? `; compared with ${report.baseline.version} (${report.baseline.runId}): ${regressions.length ? `${regressions.length} regression${regressions.length === 1 ? '' : 's'}` : 'nothing got worse'}` : '; no earlier report to compare with'}.`,
         '',
-        '| Scenario | Result | Tokens | Minutes | Steps | Pauses | Models |',
-        '| --- | --- | ---: | ---: | ---: | ---: | --- |',
-        ...report.scenarios.map(
-            (s) => `| ${s.title} | ${s.passed ? 'pass' : s.timedOut ? 'out of time' : s.error ? 'did not run' : 'FAIL'} | ${k(s.tokens)} | ${s.minutes} | ${s.steps} | ${s.pauses} | ${s.models.join(', ').replace(/\|/g, '/') || '—'} |`,
+        '| Scenario | Result | Tokens | Minutes | Steps | Pauses | Files written | Models |',
+        '| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |',
+        ...report.scenarios.map((s) =>
+            ran(s)
+                ? `| ${s.title} | ${s.passed ? 'pass' : s.timedOut ? 'out of time' : 'FAIL'} | ${k(s.tokens)} | ${s.minutes} | ${s.steps} | ${s.pauses} | ${s.files ?? '—'} | ${s.models.join(', ').replace(/\|/g, '/') || '—'} |`
+                : `| ${s.title} | not run | — | — | — | — | — | — |`,
         ),
     ];
     if (report.changes.length) {
@@ -137,8 +150,10 @@ export function reportMarkdown(report: ReleaseReport): string {
     }
     for (const s of report.scenarios) {
         lines.push('', `## ${s.title}`, '');
-        if (s.error) {
-            lines.push(`Did not run: ${s.error}`, '');
+        // A scenario that never ran has no results: no check is shown as passed.
+        if (!ran(s)) {
+            lines.push(`Not run${s.error ? `: ${s.error}` : ': it took no step.'}`);
+            continue;
         }
         for (const check of s.checks) {
             const mark = check.passed ? '✓' : check.warn ? '⚠' : '✕';

@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { signInScript } from '../agent/signInCheck';
 import { findBrowser } from './checkPage';
 import { describePressReport, looksRisky, pageName, pressEverything, pressProblems, type PressProgress, type PressReport } from './pressTest';
 
@@ -19,6 +20,13 @@ const HOME = `<!doctype html><title>Shop</title><body>
 <button disabled>Off for now</button>
 <p id="out"></p></body>`;
 const ABOUT = `<!doctype html><title>About</title><body><a href="/">Home</a><button onclick="this.textContent = 'thanks'">Say thanks</button></body>`;
+// A small app with sign-in: a landing page whose Sign in is a plain link, a form that signs in (a cookie) and moves on
+// without loading a page, and a page behind sign-in whose button only works signed in.
+const LANDING = `<!doctype html><title>Notes</title><body><a href="/signin">Sign in</a><h1>Notes</h1></body>`;
+const SIGN_IN = `<!doctype html><title>Sign in</title><body><form id="f"><input type="email" name="email"><input type="password" name="pw"><button type="submit">Sign in</button></form>
+<script>document.getElementById('f').onsubmit = (e) => { e.preventDefault(); document.cookie = 'sid=ok; path=/'; history.pushState({}, '', '/app'); document.body.innerHTML = '<h1>Your notes</h1><a href="/app">Notes</a>'; };</script></body>`;
+const APP = `<!doctype html><title>Your notes</title><body><h1>Your notes</h1>
+<button onclick="fetch('/api/archive').then((r) => { if (!r.ok) throw new Error('not signed in'); document.getElementById('o').textContent = 'archived'; })">Archive note</button><p id="o"></p><button>Sign out</button></body>`;
 
 let server: Server;
 let origin = '';
@@ -27,7 +35,20 @@ const hits: string[] = [];
 beforeAll(async () => {
     server = createServer((req, res) => {
         hits.push(req.url ?? '');
-        if (req.url === '/api/fail') {
+        const signedIn = /(?:^|;\s*)sid=ok/.test(req.headers.cookie ?? '');
+        if (req.url === '/notes') {
+            res.writeHead(200, { 'content-type': 'text/html' }).end(LANDING);
+        } else if (req.url === '/signin') {
+            res.writeHead(200, { 'content-type': 'text/html' }).end(SIGN_IN);
+        } else if (req.url === '/app') {
+            if (signedIn) {
+                res.writeHead(200, { 'content-type': 'text/html' }).end(APP);
+            } else {
+                res.writeHead(302, { location: '/signin' }).end();
+            }
+        } else if (req.url === '/api/archive') {
+            res.writeHead(signedIn ? 200 : 401).end(signedIn ? 'ok' : 'no');
+        } else if (req.url === '/api/fail') {
             res.writeHead(500).end('no');
         } else if (req.url?.startsWith('/api/')) {
             res.writeHead(200).end('ok');
@@ -176,4 +197,23 @@ describe('links to a place on the page', () => {
             server.close();
         }
     }, 90_000);
+});
+
+describe('the agentic test on an app with sign-in', () => {
+    it('signs in through the form first, then presses the pages behind it, and never signs out', async () => {
+        const browser = await findBrowser();
+        if (!browser) {
+            return;
+        }
+        const before = hits.length;
+        const report = await pressEverything(browser, `${origin}/notes`, { signIn: { script: signInScript({ email: 'check@example.com', password: 'Check-pass-2026!' }), pages: ['/app'] } });
+        expect(report.signedIn?.path).toBe('/app');
+        expect(report.pages).toContain('/app');
+        const archive = report.results.find((r) => r.label === 'Archive note');
+        expect(archive?.outcome).toBe('worked');
+        expect(hits.slice(before)).toContain('/api/archive');
+        // Sign out is never pressed, or the rest would be pressed signed out.
+        expect(report.results.some((r) => r.label === 'Sign out')).toBe(false);
+        expect(describePressReport(report)).toContain('signed in as the test account first');
+    }, 120_000);
 });

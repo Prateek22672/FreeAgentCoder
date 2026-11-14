@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.6.9 — unreleased
+
+- **Fyx is back in the header, as a beta.** The orb beside + opens the Fyx card any time: what Fyx does on your desktop, its widgets, taking your OK from anywhere, showing it a problem on screen. While Fyx is with testers, the card says so; the Get Fyx button and the "New" badge appear as soon as its download is public. Ctrl+Alt+Space opens Fyx's bar.
+- **Proof under every task.** A finished task shows what was really checked, one chip each: Types ✓ Build ✓ Server starts ✓ API ✓ Page loads ✓. A check that ran before the last change is dimmed, and a failed one says how. Only checks that ran count, never what the reply says.
+- **Restore files and chat.** Restoring a checkpoint now shows what will change first (which files go back, which added since are removed), and can set what the agent remembers back to that point as well, so it never builds on a conversation that no longer matches your files.
+- **Undo one file.** Each changed file has its own undo beside Diff: it goes back as it was before the task (a new one to the trash) while the task's other changes stay. A file changed since is never overwritten.
+- **Wrap up a paused task.** Beside Continue, Wrap up finishes it cleanly: what works, what is left, and how to carry on, instead of leaving it half done.
+- **It never claims what did not happen.** A reply that writes tool output itself ("Exit code: 0", a numbered file, "script returned…") that no tool returned is sent back once to run the check for real, and those lines are dropped from what later steps read. A summary that lists a file that is not there, or marks ✓ a check that never ran or failed, goes back to be checked or corrected. Files that `add_resource` and `create_project` write now show in the task's changes too.
+- **A check that proves nothing is not a pass.** A page script that returns nothing (no `return`, or a page element that turns into `{}`) counts as a failed check, never a green one.
+- **Session cookies stay out of the chat.** A cookie file is never printed or read into the chat, cookie values in command output show as hidden (their names stay), and the cookie files curl saved during a task are removed when it ends, in `/tmp` too.
+- **Cleaner replies from free models.** Broken tool-call text ("CALL_TOOL name=…", a lone "_ARG", `<tool_call>`) is taken out of the chat, never inside your code. The agent's own reminders are labelled as notes from FreeAgentCoder, so a model no longer answers them as if you had said them.
+- **Your servers say what they need.** A site whose pages call an API says whether that API is running; a server that does not reload by itself says which changed files need a restart.
+- **Works in more editors.** It needs VS Code 1.90 or later (was 1.137), so editors built on an older VS Code can install it.
+- **Long chats stay quick.** Each edit is one line ("Edited server/routes.ts +12 −3") that shows its change when you click it, and steps out of view are not drawn until you scroll to them. A 500-step task now builds the page in a third of the time.
+- **Add fields to records that are there.** Asking for a new field on something the app already has ("add a due date to tasks") updates its model, its API and its checks, its page and its types from the same tested recipe, keeping every record already saved. A file you changed by hand is never overwritten: the exact lines to change are given instead.
+- **Edits that land the first time.** Several changes to one file go in one step, in any order, and the ones that fit are made even when one does not. Small slips a free model makes (double spaces, one wrong word inside a block) still find the one right place, and a line number given as a hint is searched around. Never a guess: one place or a clear miss.
+- **Fewer model switches.** A per-minute limit is waited out once, for a few seconds, on the same model instead of starting another cold; a daily limit is never retried, and the model rests until it resets.
+- **Your rules come with you.** Rules in `.clinerules`, `.roo/rules`, `.kilocode/rules`, `.cursor/rules`, `.windsurfrules` and `.github/instructions` are followed beside AGENTS.md, each once, within one size limit; a rule for some files says which.
+- **Cheaper follow-ups.** Asking for something more in the same chat no longer resends all of the last task's tool output on every step: the newest part stays, the rest is a line each.
+- **Tool calls written as text are understood.** Models that write a call as XML (as many were taught by Cline) have it run, and a reply with broken call text is told what went wrong instead of stalling.
+- **Tell us when something goes wrong.** An error card has Report this problem, and the command palette has "Report a problem or suggest something". Both open a GitHub issue filled in with the version and the error, with keys hidden, for you to read and send. Nothing is sent from the panel.
+- **It tests the pages behind sign-in too.** The agentic test signs in as the task's test account first, then presses every button and link on the signed-in pages, the ones the task just made included. Sign out is never pressed, so nothing is tested signed out by mistake.
+- **Google sign-in, checked as far as it can be.** Once you add your Google client id, FreeAgentCoder opens the sign-in page, waits for Google's own button and listens for Google refusing the address. If it does, it tells you the exact address to add under Authorized JavaScript origins. Only a real Google account can finish signing in, and it says so.
+- **Records that belong to other records.** `add_resource` can link one kind of record to another you own: a task in a project, a comment on a post. The page picks from your own projects, the server refuses anyone else's, and the API check proves a second user cannot link to yours.
+- **Your servers, with where they are.** The running list shows Starting, Stopping and Failed beside Running, and a failed one says why in a line ("Cannot find module './routes/budget'"). The header reads "1 running · 1 starting · 1 failed". A server you stop yourself is never shown as failed.
+- **Rename or delete a chat from the home screen.** Hover a recent chat for the two icons; delete still asks first. A renamed chat keeps its name.
+- **What goes where, at a glance.** CROCS Security opens with each kind of data and the only places it goes: your chats, keys, requests, secrets, trial counts, what is shared (only if you choose), the daily update check.
+- **A calmer footer.** Keys and prompts left on top; tokens, CROCS and the bonus quieter beneath.
+- **Clearer when a check is pointed at the wrong place.** A form check on a page with no form says which link leads to it, and an API check on a server that has stopped says to start it instead of reporting a failure.
+
 ## 0.6.8 — 2026-11-06
 
 ### Added

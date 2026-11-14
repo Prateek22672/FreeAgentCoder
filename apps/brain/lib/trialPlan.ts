@@ -116,8 +116,13 @@ export interface Stay {
  *
  * A task that is under way stays where its last step was answered: its key
  * first, then its provider's other keys, and only then another provider.
+ *
+ * Requests that start at the same moment are spread: within a provider, the first try is one of its three least-used
+ * keys at random, not always the least used, which every one of them would pick (the counts move only after answers).
  */
-export function plan(targets: PoolTarget[], tier: TrialTier, size: number, stay?: Stay): PoolTarget[] {
+export const SPREAD_AMONG = 3;
+
+export function plan(targets: PoolTarget[], tier: TrialTier, size: number, stay?: Stay, random: () => number = Math.random): PoolTarget[] {
     const fits = targets.filter((t) => modelFor(t, tier) && size <= Math.min(t.maxRequestTokens ?? Infinity, t.contextWindow * 0.9));
     // Each custom provider is its own group: two keys of one service share its limit, two services do not.
     const staying = (t: PoolTarget) => !!stay && groupOf(t) === stay.group;
@@ -131,7 +136,16 @@ export function plan(targets: PoolTarget[], tier: TrialTier, size: number, stay?
         const key = `${t.first ? 'first:' : ''}${groupOf(t)}`;
         groups.set(key, [...(groups.get(key) ?? []), t]);
     }
-    const byProvider = [...groups.values()];
+    // Shuffled among the least used, except where a task stays: its own key stays first.
+    const byProvider = [...groups.values()].map((keys) => {
+        if (staying(keys[0]!) || keys.length < 2) return keys;
+        const few = keys.slice(0, SPREAD_AMONG);
+        for (let i = few.length - 1; i > 0; i--) {
+            const j = Math.floor(random() * (i + 1));
+            [few[i], few[j]] = [few[j]!, few[i]!];
+        }
+        return [...few, ...keys.slice(SPREAD_AMONG)];
+    });
     const take = (keys: PoolTarget[]) => (staying(keys[0]!) ? PER_PROVIDER_STAYING : PER_PROVIDER);
     return [...byProvider.flatMap((keys) => keys.slice(0, take(keys))), ...byProvider.flatMap((keys) => keys.slice(take(keys)))];
 }

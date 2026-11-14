@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PageReport } from '../preview/checkPage';
-import { checkAccount, googleSignInState, hasSignIn, signedInProblem, signInScript, signUp } from './signInCheck';
+import { checkAccount, googleButtonScript, googleSignInState, googleVerdict, hasSignIn, signedInProblem, signInScript, signUp } from './signInCheck';
 
 const report = (scriptResult: object | undefined, errors: string[] = []): PageReport => ({
     errors,
@@ -110,5 +110,34 @@ describe('Google sign-in: implemented, configured, or neither', () => {
         expect(await googleSignInState(root)).toBe('implemented');
         writeFileSync(path.join(root, 'server', '.env'), 'PORT=4000\nGOOGLE_CLIENT_ID=123-abc.apps.googleusercontent.com\n');
         expect(await googleSignInState(root)).toBe('configured');
+    });
+});
+
+describe('Google sign-in, proven as far as a check can go without a real Google account', () => {
+    const ORIGIN = 'http://localhost:5173';
+    it("is fine when Google's button loads and nothing refuses the address", () => {
+        const verdict = googleVerdict(report({ stage: 'button', path: '/login' }), ORIGIN);
+        expect(verdict.ok).toBe(true);
+        expect(verdict.line).toMatch(/Google's button loads .* only a real Google account can finish/);
+    });
+
+    it('says exactly what to add in Google Cloud Console when Google refuses the address', () => {
+        const refused = report({ stage: 'button', path: '/login' }, ['console error: [GSI_LOGGER]: The given origin is not allowed for the given client ID.']);
+        const verdict = googleVerdict(refused, ORIGIN);
+        expect(verdict.ok).toBe(false);
+        expect(verdict.line).toContain('add http://localhost:5173 under Authorized JavaScript origins');
+    });
+
+    it('tells a page that never drew the button from Google not loading at all', () => {
+        expect(googleVerdict(report({ stage: 'no-button', path: '/login' }), ORIGIN).line).toMatch(/no client id from GET \/api\/auth\/providers/);
+        expect(googleVerdict(report({ stage: 'no-script', path: '/login' }), ORIGIN).line).toMatch(/did not load .* could not be checked/);
+    });
+
+    it('is a script that finds the sign-in page and waits for the button', () => {
+        const script = googleButtonScript();
+        expect(script).toContain('accounts.google.com/gsi/button');
+        expect(script).toContain("input[type=password]");
+        // Runs as an async function body.
+        expect(() => new Function(`return (async () => {\n${script}\n})`)).not.toThrow();
     });
 });

@@ -17,7 +17,7 @@ import {
 } from '../tools/types';
 import { describeImages, normalizeImage } from '../providers/images';
 import type { AssistantMessage, ImagePart, Message, Todo, ToolCall, ToolSchema, Usage, UserMessage } from '../types';
-import { cleanModelText, estimateTokens, truncateMiddle } from '../util/text';
+import { cleanModelText, estimateTokens, hasBrokenCalls, truncateMiddle } from '../util/text';
 import { displayPath, type Workspace } from '../workspace/types';
 import {
   compactionMessage,
@@ -36,6 +36,7 @@ import { PermissionPolicy, type ApprovalDecision, type ApprovalRequest } from '.
 import { CheckpointStore, FileReadTracker, type UndoResult } from './state';
 import { extractTextToolCalls } from './textcalls';
 import { requestView } from './view';
+import { fakeToolOutput, NUDGE_FAKE_OUTPUT, withoutFakeOutput } from './honesty';
 
 export interface AgentOptions {
   router: ModelRouter;
@@ -156,6 +157,8 @@ const NUDGE_ACT =
   "You described your next step but didn't call a tool. Do it now by calling the right tool. If the task is actually finished, reply with a brief summary of what you did instead.";
 const NUDGE_PLAN =
   'You wrote a plan but did not start it, and nothing has been done yet. Do the work now: call the tool for the first step (run_command to create or install, write_file for the first file) and keep going until it is built and checked. Do not write the plan again, and do not ask the user to do any of it.';
+const NUDGE_MARKUP =
+  'Your last reply had tool-call text written into it instead of a tool call, so nothing ran. Call the tool through the tool interface (not as text), or if the task is finished, give a short summary.';
 const NUDGE_EMPTY =
   'Your last reply was empty. Continue the task using the tools, or if it is complete, give a brief summary of what you did.';
 const NUDGE_CUT_OFF =
@@ -340,6 +343,26 @@ export class Agent {
     return estimateRequestTokens(this.systemPrompt, requestView(this.messages), this.turnSchemas);
   }
 
+  /**
+   * What fills the context, as the panel's meter shows it on hover (master plan §5.2 #2): the instructions, the tool
+   * definitions, the conversation (requests, replies and calls) and the tool results, scaled to contextTokens().
+   */
+  contextParts(): { instructions: number; tools: number; chat: number; results: number } {
+    const view = requestView(this.messages);
+    const size = (text: string) => estimateTokens(text);
+    const instructions = size(this.turnSystem ?? this.systemPrompt);
+    const tools = size(JSON.stringify(this.turnSchemas));
+    let chat = 0;
+    let results = 0;
+    for (const m of view) {
+      if (m.role === 'tool') results += size(m.content);
+      else chat += size(m.content) + (m.role === 'assistant' && m.toolCalls?.length ? size(JSON.stringify(m.toolCalls)) : 0);
+    }
+    const total = instructions + tools + chat + results || 1;
+    const scale = this.contextTokens() / total;
+    return { instructions: Math.round(instructions * scale), tools: Math.round(tools * scale), chat: Math.round(chat * scale), results: Math.round(results * scale) };
+  }
+
   contextLimit(): number {
     const configured = this.opts.maxContextTokens ?? 60_000;
     return Math.max(4_000, Math.min(configured, Math.floor(this.router.largestBudget() * 0.85)));
@@ -414,6 +437,26 @@ export class Agent {
     yield { type: 'notice', message: `Your note${notes.length === 1 ? '' : 's'} reached the agent: it reads ${notes.length === 1 ? 'it' : 'them'} before its next step.` };
   }
 
+  /** Each tool's parameters and their types: for calls a model wrote as XML text (textcalls.ts). */
+  private paramTypes(): Map<string, Record<string, string>> {
+    return new Map(
+      this.turnSchemas.map((t) => [
+        t.name,
+        Object.fromEntries(Object.entries((t.parameters as { properties?: Record<string, { type?: string }> }).properties ?? {}).map(([k, v]) => [k, v.type ?? 'string'])),
+      ]),
+    );
+  }
+
+  /** What the tools really returned since the person's latest request: what a reply may quote. */
+  private turnToolText(): string {
+    let start = this.messages.length;
+    while (start > 0 && !(this.messages[start - 1]!.role === 'user' && !(this.messages[start - 1] as UserMessage).synthetic)) start--;
+    return this.messages
+      .slice(start)
+      .flatMap((m) => (m.role === 'tool' ? [m.content] : []))
+      .join('\n');
+  }
+
   private async *loop(input: string, signal: AbortSignal, images?: ImagePart[], timeCheckAt?: number, focusAfterReads?: number): AsyncGenerator<AgentEvent> {
     this.checkpoints.beginTurn();
     const request: UserMessage = { role: 'user', content: input };
@@ -428,6 +471,7 @@ export class Agent {
     let failedSteps = 0;
     let planChecked = false;
     let planNudged = false;
+    let fakeNudged = false;
     let forcedCompaction = false;
     let futile = 0;
     const errorsSeen = new Map<string, number>();
@@ -559,13 +603,19 @@ export class Agent {
       }
 
       if (!message.toolCalls?.length) {
-        const recovered = extractTextToolCalls(message.content, new Set(this.turnSchemas.map((t) => t.name)));
+        const recovered = extractTextToolCalls(message.content, new Set(this.turnSchemas.map((t) => t.name)), this.paramTypes());
         if (recovered) {
           message.content = recovered.text;
           message.toolCalls = recovered.calls;
         }
       }
+      // Call markup the cleaner takes out, with no call made: the model is told once (Roo's explicit error), not left
+      // to wonder why nothing happened.
+      const brokenMarkup = !message.toolCalls?.length && hasBrokenCalls(message.content);
       message.content = cleanModelText(message.content);
+      // Tool output the model wrote itself (run 9): never kept for the next steps to believe, and sent back once below.
+      const fake = this.turnSchemas.length && message.content ? fakeToolOutput(message.content, this.turnToolText()) : [];
+      if (fake.length) message.content = withoutFakeOutput(message.content, fake);
       if (!reported) {
         // Some providers send no usage with a streamed reply; count an estimate so totals and budgets still hold.
         const usage = {
@@ -579,6 +629,18 @@ export class Agent {
       yield { type: 'assistant', message };
 
       if (!message.toolCalls?.length) {
+        // A finish built on made-up results is not a finish: once a turn, back to run the checks for real.
+        if (brokenMarkup && nudges < MAX_NUDGES) {
+          nudges++;
+          this.messages.push({ role: 'user', content: NUDGE_MARKUP, synthetic: true });
+          continue;
+        }
+        if (fake.length && !fakeNudged) {
+          fakeNudged = true;
+          this.messages.push({ role: 'user', content: NUDGE_FAKE_OUTPUT(fake[0]!), synthetic: true });
+          yield { type: 'notice', message: 'The reply described results no tool returned. Sending it back to run the checks for real.' };
+          continue;
+        }
         if (nudges < MAX_NUDGES) {
           const planOnly = !planNudged && lastProgress === 0 && this.turnSchemas.length > 0 && announcesPlan(message.content);
           if (planOnly) planNudged = true;

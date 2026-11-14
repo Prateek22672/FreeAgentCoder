@@ -23,6 +23,10 @@ export class DiffDocuments implements vscode.TextDocumentContentProvider {
         }
     }
 
+    get(id: string): { before: string; after: string } | undefined {
+        return this.docs.get(id);
+    }
+
     has(id: string): boolean {
         return this.docs.has(id);
     }

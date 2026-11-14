@@ -126,6 +126,8 @@ function resumeCard(at: number, why: string): { el: HTMLElement; settle: (how: R
         'div',
         { class: 'resume-actions' },
         button('Continue now', 'primary small', () => send({ type: 'resume', now: true }), 'refresh'),
+        // A clean end instead of carrying on or leaving it (master plan §5.2 #1).
+        button('Wrap up now', 'secondary small', () => send({ type: 'wrapUp' }), undefined, 'Stop adding to the work and finish with what works, what is left and how to carry on'),
         button("Don't", 'secondary small', () => send({ type: 'resume', now: false })),
     );
     const el = h('div', { class: 'card resume' }, h('div', { class: 'resume-line' }, icon('history'), text), actions);
@@ -345,7 +347,7 @@ export class Transcript {
                 this.scroll();
                 break;
             case 'notice':
-                this.turn(message.turnId).notice(message.message, message.level);
+                this.turn(message.turnId).notice(message.message, message.level, message.action);
                 break;
             case 'previewReady':
                 this.turn(message.turnId).previewReady(message.preview);
@@ -361,6 +363,9 @@ export class Transcript {
                 break;
             case 'undone':
                 this.turn(message.turnId).undone(message);
+                break;
+            case 'fileUndone':
+                this.turn(message.turnId).fileUndone(message.path);
                 break;
             case 'checks':
                 this.turn(message.turnId).checks(message);
@@ -528,7 +533,7 @@ class TurnView {
 
     /** The card that says when owns Continue now (and keeps a Continue if called off): no second button, rating or fix. */
     private pauseOnTheWay(footer: HTMLElement): void {
-        footer.querySelectorAll('.btn.continue, .rate, .btn.fix').forEach((el) => el.remove());
+        footer.querySelectorAll('.btn.continue, .btn.wrap-up, .rate, .btn.fix').forEach((el) => el.remove());
         const line = footer.querySelector('.turn-end-line');
         if (!footer.classList.contains('bad') || !line) {
             return;
@@ -772,7 +777,17 @@ class TurnView {
         this.setStatus(allowed ? 'Working…' : 'Adjusting after your answer…');
     }
 
-    notice(message: string, level: 'info' | 'warn'): void {
+    notice(message: string, level: 'info' | 'warn', action?: { label: string; mcp: string }): void {
+        // A tip with something to do: the server it suggests, one click away.
+        if (action) {
+            const go = button(action.label, 'secondary small', () => {
+                go.disabled = true;
+                go.textContent = 'Connecting…';
+                send({ type: 'mcpConnect', id: action.mcp });
+            }, 'plus');
+            this.append(h('div', { class: `notice ${level} notice-action` }, icon('bulb'), h('span', { text: message }), go));
+            return;
+        }
         const switching = /; switching to (.+)\.$/.exec(message);
         if (switching) {
             this.fallbackNotice(message, switching[1]);
@@ -992,6 +1007,18 @@ class TurnView {
         this.append(card);
     }
 
+    /** One file put back: its row says so, and its buttons go. */
+    fileUndone(file: string): void {
+        for (const row of this.footer?.querySelectorAll('.file-row') ?? []) {
+            if (row.querySelector(`[data-path="${CSS.escape(file)}"]`) || row.textContent?.includes(file)) {
+                row.classList.add('reverted');
+                row.querySelectorAll('button').forEach((b) => b.remove());
+                row.append(h('span', { class: 'muted file-undone', text: 'put back' }));
+                break;
+            }
+        }
+    }
+
     undone(message: Msg<'undone'>): void {
         this.disableUndo();
         const parts = [plural(message.restored.length, 'file restored', 'files restored'), plural(message.deleted.length, 'new file deleted', 'new files deleted')]
@@ -1041,6 +1068,26 @@ class TurnView {
             { class: `turn-end ${tone}` },
             h('div', { class: 'turn-end-line' }, icon(iconName), h('strong', { text: label }), h('span', { class: 'muted', text: stats })),
         );
+        // The proof: what was really checked and how it went, one chip each (master plan §5.2 #14).
+        if (message.proof?.length) {
+            footer.append(
+                h(
+                    'div',
+                    { class: 'proof', attrs: { 'aria-label': 'What was checked' } },
+                    ...message.proof.map((item) =>
+                        h(
+                            'span',
+                            {
+                                class: `proof-chip ${item.ok ? 'ok' : 'bad'}${item.stale ? ' stale' : ''}`,
+                                title: `${item.label}: ${item.ok ? 'passed' : `failed${item.detail ? ` (${item.detail})` : ''}`}${item.stale ? '. It ran before the last change, so it may not hold now.' : ''}`,
+                            },
+                            icon(item.ok ? 'check' : 'close'),
+                            h('span', { text: item.label }),
+                        ),
+                    ),
+                ),
+            );
+        }
 
         if (message.files.length) {
             // The whole change at a glance, and a long list folded to its first five.
@@ -1075,6 +1122,10 @@ class TurnView {
                             ? h('span', { class: 'stat', title: 'Kept in the trash: Undo changes brings it back', text: 'deleted' })
                             : h('span', { class: 'stat' }, h('span', { class: 'add', text: `+${file.added}` }), h('span', { class: 'del', text: `−${file.removed}` })),
                         file.deleted ? null : button('Diff', 'ghost small', () => send({ type: 'openDiff', diffId: file.diffId, title: file.path }), undefined, 'Open in the diff editor'),
+                        // One file back, the rest kept (master plan §5.2 #4).
+                        file.deleted
+                            ? null
+                            : button('', 'ghost small icon-only file-undo', () => send({ type: 'undoFile', turnId: this.id, path: file.path, diffId: file.diffId, created: file.created }), 'undo', file.created ? `Remove ${file.path}, which this task made (it goes to the trash)` : `Put ${file.path} back as it was before this task`),
                     ),
                 );
             }
@@ -1092,7 +1143,10 @@ class TurnView {
             actions.append(this.undoButton);
         }
         if (message.reason === 'max_steps' || message.reason === 'budget') {
-            actions.append(button('Continue', 'primary small continue', () => send({ type: 'continue' })));
+            actions.append(
+                button('Continue', 'primary small continue', () => send({ type: 'continue' })),
+                button('Wrap up', 'secondary small wrap-up', () => send({ type: 'wrapUp' }), undefined, 'Stop adding to the work and finish with what works, what is left and how to carry on'),
+            );
         }
         // A pause is a break in the same work, not its end: Continue (and Undo) only. "Point out a fix" and "How did this go?"
         // wait for the task to finish.
@@ -1417,14 +1471,45 @@ class EditCard implements ToolView {
         this.kindIcon.replaceWith(icon(display.created ? 'filePlus' : 'pencil'));
         this.title.replaceChildren(h('span', { class: 'card-verb', text: display.created ? 'Created' : 'Edited' }), fileLink(display.path));
         this.stats.replaceChildren(h('span', { class: 'add', text: `+${display.added}` }), h('span', { class: 'del', text: `−${display.removed}` }));
-        this.body.hidden = false;
-        this.body.append(collapsible(renderDiff(display.lines, display.truncated), display.lines.length, 14));
+        // One line that opens on click (0.6.9): every diff drawn open made a 500-step task 22,000 elements and two
+        // seconds to paint, and read as a wall of code. The diff is drawn the first time it is opened.
         const diffId = message.diffId;
-        if (diffId) {
-            this.body.append(
-                h('div', { class: 'card-actions' }, button('Open diff', 'ghost small', () => send({ type: 'openDiff', diffId, title: display.path }), 'external')),
-            );
-        }
+        const head = this.el.querySelector('.card-head') as HTMLElement;
+        const caret = icon('chevron', 'caret');
+        head.prepend(caret);
+        head.setAttribute('role', 'button');
+        head.setAttribute('tabindex', '0');
+        head.setAttribute('aria-expanded', 'false');
+        head.title = 'Show the change';
+        this.el.classList.add('folded');
+        let drawn = false;
+        const toggle = () => {
+            if (!drawn) {
+                drawn = true;
+                this.body.append(collapsible(renderDiff(display.lines, display.truncated), display.lines.length, 14));
+                if (diffId) {
+                    this.body.append(h('div', { class: 'card-actions' }, button('Open diff', 'ghost small', () => send({ type: 'openDiff', diffId, title: display.path }), 'external')));
+                }
+            }
+            const open = this.body.hidden;
+            this.body.hidden = !open;
+            this.el.classList.toggle('folded', !open);
+            head.setAttribute('aria-expanded', String(open));
+            head.title = open ? 'Hide the change' : 'Show the change';
+        };
+        head.addEventListener('click', (event) => {
+            // The file name opens the file; selecting text is not a click to open.
+            if ((event.target as HTMLElement).closest('a, .file-link') || window.getSelection()?.toString()) {
+                return;
+            }
+            toggle();
+        });
+        head.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                toggle();
+            }
+        });
     }
 
     cancel(): void {
@@ -1668,6 +1753,16 @@ function errorCard(message: Msg<'error'>): HTMLElement {
     }
     if (details && details !== title) {
         body.append(h('details', { class: 'error-details' }, h('summary', {}, icon('chevron', 'caret'), 'Technical details'), h('pre', { class: 'error-text', text: details })));
+    }
+    // Not a key or a folder the person can fix in a click: tell us. A filled-in GitHub issue opens; nothing is sent from here.
+    if (!message.action) {
+        body.append(
+            h(
+                'div',
+                { class: 'error-report' },
+                button('Report this problem', 'secondary small', () => send({ type: 'reportProblem', title: title ?? '', details: details || undefined }), 'external', 'Opens a GitHub issue with this error filled in, for you to read and send'),
+            ),
+        );
     }
     // Key and limit problems are fixable in a click, so they read as a warning, not a crash.
     const tone = message.action === 'openKeys' ? ' limits' : '';

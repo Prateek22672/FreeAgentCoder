@@ -1,7 +1,7 @@
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkApi } from './apiContract';
+import { checkApi, notRunning } from './apiContract';
 
 /** A notes API with cookie sessions; `leaky` forgets to filter by the signed-in user, as generated apps often do. */
 function notesApi(leaky = false): Promise<{ base: string; close: () => void }> {
@@ -99,5 +99,11 @@ describe('check_api: the API used as the app uses it', () => {
         const { lines, failed } = await checkApi('http://127.0.0.1:1', []);
         expect(failed).toBe(1);
         expect(lines[0]).toMatch(/the server is not answering at this address/);
+    });
+
+    it("tells the agent a port of diagnose's was closed by diagnose, so it starts the app instead of reading a broken API", () => {
+        // Release check 11: check_api on 4101 after diagnose had finished read as "1 failed".
+        expect(notRunning('http://localhost:4101')).toMatch(/port 4101 was diagnose's own server, closed when diagnose finished\. Start the app/);
+        expect(notRunning('http://localhost:4000')).toMatch(/the server is not running there\. Start it/);
     });
 });

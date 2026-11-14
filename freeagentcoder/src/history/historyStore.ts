@@ -76,12 +76,29 @@ export class HistoryStore {
                 createdAt: record.createdAt,
                 updatedAt: record.updatedAt,
                 turns: record.turns,
+                ...(record.renamed ? { renamed: true } : {}),
             };
             const index = [summary, ...(await this.list()).filter((c) => c.id !== record.id)];
             for (const old of index.slice(MAX_CHATS)) {
                 await this.removeFile(old.id);
             }
             this.index = index.slice(0, MAX_CHATS);
+            await this.writeIndex();
+        });
+    }
+
+    /** The person's own name for a chat. Its place in the list (by when it was last used) does not change. */
+    rename(id: string, title: string): Promise<void> {
+        return this.serial(async () => {
+            const name = title.replace(/\s+/g, ' ').trim().slice(0, 80);
+            if (!SAFE_ID.test(id) || !name) {
+                return;
+            }
+            const record = await this.load(id);
+            if (record) {
+                await vscode.workspace.fs.writeFile(this.fileUri(id), Buffer.from(JSON.stringify({ ...record, title: name, renamed: true }), 'utf8'));
+            }
+            this.index = (await this.list()).map((c) => (c.id === id ? { ...c, title: name, renamed: true } : c));
             await this.writeIndex();
         });
     }

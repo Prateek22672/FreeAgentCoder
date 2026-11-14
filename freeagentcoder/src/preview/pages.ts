@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { toolError, type Tool } from '@agentic/core';
-import { checkPage, describeReport, findBrowser, OBSERVER_SHIM, probeScript, SCRIPT_BUDGET_MS, type PageReport } from './checkPage';
+import { checkPage, describeReport, findBrowser, OBSERVER_SHIM, probeScript, SCRIPT_BUDGET_MS, scriptProvedNothing, type PageReport } from './checkPage';
 import { describePressReport, pressEverything, pressProblems, type PressOptions, type PressProgress, type PressReport } from './pressTest';
 import { isLocalAddress, startProbeProxy } from './probeProxy';
 import { startStaticServer, type StaticServer } from './staticServer';
@@ -318,16 +318,20 @@ function answer(shown: string, report: PageReport | undefined, browserOffered = 
         );
     }
     const blank = isBlank(report);
+    // A script that returned nothing proved nothing: a failed guess, never a green check.
+    const empty = report.scriptError === undefined && scriptProvedNothing(report.scriptResult) !== undefined;
     return {
-        content: `${describeReport(shown, report)}${blank ? '\nThe page is blank: nothing was drawn.' : ''}${madeScripts ? `\n${madeScripts}` : ''}${report.scriptError !== undefined && browserOffered && !madeScripts ? '\nTo go through this one step at a time and see the page after each press, use browser instead of another script.' : ''}`,
-        isError: report.errors.length > 0 || blank || report.scriptError !== undefined,
+        content: `${describeReport(shown, report)}${blank ? '\nThe page is blank: nothing was drawn.' : ''}${madeScripts ? `\n${madeScripts}` : ''}${(report.scriptError !== undefined || empty) && browserOffered && !madeScripts ? '\nTo go through this one step at a time and see the page after each press, use browser instead of another script.' : ''}`,
+        isError: report.errors.length > 0 || blank || report.scriptError !== undefined || empty,
         summary: report.errors.length
             ? `${report.errors.length} error${report.errors.length === 1 ? '' : 's'}`
             : blank
               ? 'blank page'
               : report.scriptError !== undefined
                 ? 'script threw'
-                : report.layout.length || report.phoneLayout.length
+                : empty
+                  ? 'script returned nothing'
+                  : report.layout.length || report.phoneLayout.length
                   ? 'loads, layout issues'
                   : 'no errors',
     };

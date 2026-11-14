@@ -202,7 +202,20 @@ describe('comparing with the last release', () => {
         expect(exitCode({ ...ok, scenarios: [scenario('portfolio', { passed: false })] })).toBe(1);
         const md = reportMarkdown({ ...ok, baseline: { runId: 'old', version: '0.6.4' }, scenarios: [scenario('portfolio', { screenshots: ['run 1/portfolio-desktop.png'] })] });
         expect(md).toContain('1 of 1 scenarios passed; compared with 0.6.4 (old): nothing got worse.');
-        expect(md).toContain('| portfolio | pass | 200K | 8 | 30 | 0 | Groq · qwen |');
+        expect(md).toContain('| portfolio | pass | 200K | 8 | 30 | 0 | — | Groq · qwen |');
         expect(md).toContain('![portfolio](run%201/portfolio-desktop.png)');
+    });
+
+    it('says "not run" for a scenario that never ran, with no ✓ and no comparison (9 Nov audit)', () => {
+        const never = scenario('extend', { tokens: 0, steps: 0, minutes: 0, checks: [{ label: 'Within 1.5M tokens', passed: true }] });
+        const md = reportMarkdown(report('0.6.9', 'a', [never, scenario('portfolio', { files: 14 })]));
+        expect(md).toContain('| extend | not run | — | — | — | — | — | — |');
+        expect(md).not.toContain('✓ Within 1.5M tokens');
+        expect(md).toContain('Not run: it took no step.');
+        expect(md).toContain('| portfolio | pass | 200K | 8 | 30 | 0 | 14 |');
+        // "148K, up from 0K": a baseline that never ran is not compared with.
+        const before = report('0.6.8', 'b', [scenario('extend', { tokens: 0, steps: 0 })]);
+        expect(compareReports(report('0.6.9', 'c', [scenario('extend', { tokens: 148_000 })]), before)).toEqual([]);
+        expect(pickBaseline('0.6.9', [before], ['extend'])).toBeUndefined();
     });
 });

@@ -223,6 +223,14 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .recent-head .link-button { text-transform: none; letter-spacing: 0; }
 .recent-chat { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
 .recent-chat:hover { background: var(--surface-2); }
+/* Rename and delete sit over the row's end on hover or keyboard focus, in place of its date: the list stays calm. */
+.recent-chat-row { position: relative; display: flex; min-width: 0; }
+.recent-actions { position: absolute; right: 4px; top: 50%; display: flex; gap: 2px; transform: translateY(-50%); opacity: 0; pointer-events: none; transition: opacity 0.12s ease; }
+.recent-actions .icon-btn { width: 24px; height: 24px; }
+.recent-chat-row:hover .recent-actions, .recent-chat-row:focus-within .recent-actions { opacity: 1; pointer-events: auto; }
+.recent-chat-row:hover .recent-meta, .recent-chat-row:focus-within .recent-meta { visibility: hidden; }
+.recent-chat-row:hover .recent-chat { background: var(--surface-2); }
+@media (prefers-reduced-motion: reduce) { .recent-actions { transition: none; } }
 .recent-chat:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .recent-chat > .icon { flex: none; color: var(--muted); }
 .recent-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -351,6 +359,16 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .running-pill { display: inline-flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; margin-left: auto; margin-right: 6px; padding: 2px 9px; border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--fg); font-size: 11px; cursor: pointer; }
 .running-pill:hover { background: color-mix(in srgb, var(--ok) 24%, transparent); }
 .running-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+/* Where a server is in its life: a soft pulse while it starts, grey while it stops, red when it failed (with why). */
+.running-dot.starting { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); animation: server-starting 1.6s ease-in-out infinite; }
+.running-dot.stopping { background: var(--muted); box-shadow: none; }
+.running-dot.failed { background: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 20%, transparent); }
+@keyframes server-starting { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .running-dot.starting { animation: none; } }
+.server-state { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.server-state.failed { color: var(--bad); }
+.server-row.is-stopping, .server-row.is-failed .server-meta { opacity: 0.75; }
+.running-pill.has-failed .running-dot { background: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 20%, transparent); }
 .running-panel { margin: 0 10px 8px; padding: 8px 10px; border: 1px solid var(--border, var(--vscode-panel-border)); border-radius: 8px; background: var(--vscode-editorWidget-background, var(--bg)); }
 .running-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .server-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -364,6 +382,10 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .server-copy-icon .icon { width: 12px; height: 12px; }
 .server-url:hover .server-copy-icon, .server-url:focus-visible .server-copy-icon { opacity: 1; }
 .server-meta { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What a running server adds: its API answers or not, a restart it needs. Words wrap, never cut. */
+.server-hint { display: block; font-size: 11px; line-height: 1.4; color: var(--muted); white-space: normal; }
+.server-hint.ok::before { content: "\2713\00a0"; color: var(--ok); }
+.server-hint.warn { color: var(--warn); }
 .running-card { text-align: left; }
 .running-card .card-head { gap: 8px; }
 .running-card .server-list { padding: 2px 12px 8px; }
@@ -440,6 +462,9 @@ details[open] > summary .caret { transform: rotate(90deg); }
 
 /* Cards */
 .card { overflow: hidden; border: 1px solid var(--border-soft); border-radius: var(--radius); background: var(--surface-2); }
+/* A long chat: steps off screen are not drawn until they scroll into view (0.6.9; Chrome 85+, VS Code 1.90 has 122).
+   "auto" keeps the size each had when last drawn, so scrolling never jumps. */
+.transcript .card.edit, .transcript .card.command { content-visibility: auto; contain-intrinsic-size: auto 38px; }
 .card-head { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 6px 10px; font-size: 12px; }
 .card-head > .icon { color: var(--muted); }
 .card-title { flex: 1; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
@@ -491,6 +516,10 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .card.command.has-output .card-head { cursor: pointer; }
 .card.command.has-output .card-head > .caret { visibility: visible; }
 .card.command:not(.folded) .card-head > .caret { transform: rotate(90deg); }
+/* An edit: one line that opens on click (0.6.9), its caret turning like a command's. */
+.card.edit .card-head > .caret { flex: none; color: var(--muted); }
+.card.edit:not(.folded) .card-head > .caret { transform: rotate(90deg); }
+.card.edit.folded .card-head, .card.edit:not(.folded) .card-head[role="button"] { cursor: pointer; }
 .card.command.has-output .card-head:hover .command-text { color: var(--fg); }
 .card.command .card-head:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .command-summary { overflow: hidden; padding: 0 10px 7px 50px; margin-top: -3px; color: var(--muted); font-family: var(--mono); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
@@ -670,6 +699,14 @@ details[open] > summary .caret { transform: rotate(90deg); }
 
 .turn-end { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--border-soft); font-size: 12px; }
 .turn-end-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* The proof: what was really checked, one quiet chip each; a check from before the last change is dimmed. */
+.proof { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; }
+.proof-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: 999px; font-size: 11px; line-height: 1.6; color: var(--fg); background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.proof-chip .icon { width: 11px; height: 11px; }
+.proof-chip.ok .icon { color: var(--ok); }
+.proof-chip.bad { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.proof-chip.bad .icon { color: var(--bad); }
+.proof-chip.stale { opacity: .6; }
 .turn-end.ok .turn-end-line > .icon { color: var(--ok); }
 .turn-end.bad .turn-end-line > .icon { color: var(--bad); }
 .turn-end.warn .turn-end-line > .icon { color: var(--warn); }
@@ -789,7 +826,16 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .foot-link { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }
 .foot-link:hover { color: var(--fg); }
 .foot-link .icon { width: 12px; height: 12px; }
-.foot-ctx { margin-left: auto; white-space: nowrap; }
+.foot-ctx { margin-left: auto; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; cursor: default; }
+/* The context ring: fills as the chat grows; hover for what fills it. */
+.ctx-ring { width: 12px; height: 12px; flex: none; color: var(--accent); }
+.foot-ctx.warn .ctx-ring { color: var(--warn); }
+/* Two levels: what matters while working, then the rest, quieter and a touch smaller. */
+.composer-foot { flex-direction: column; align-items: stretch; gap: 2px; }
+.foot-main, .foot-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; }
+.foot-sub { opacity: 0.78; }
+.foot-sub .foot-link, .foot-sub .foot-bonus { font-size: 10.5px; }
+.foot-sub .foot-link .icon { width: 11px; height: 11px; }
 .foot-ctx.warn { color: var(--warn); }
 
 .status-dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
@@ -1149,6 +1195,8 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .card.error-card.limits .card-head > .icon { color: var(--warn); }
 .error-details summary { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; cursor: pointer; list-style: none; }
 .error-details summary::-webkit-details-marker { display: none; }
+/* Report this problem: quiet, under the details. */
+.error-report { margin-top: 8px; }
 .error-details summary .caret { width: 11px; height: 11px; transition: transform 0.15s ease; }
 .error-details[open] summary .caret { transform: rotate(90deg); }
 .error-details .error-text { margin-top: 6px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--muted); }
@@ -1293,7 +1341,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .crocs-link:hover { color: var(--fg); }
 .foot-crocs .icon { color: var(--accent); }
 .crocs-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; background: color-mix(in srgb, var(--bg) 55%, transparent); backdrop-filter: blur(3px); }
-.crocs-dialog { width: 100%; max-width: 460px; padding: 18px 18px 14px; border: 1px solid var(--focus); border-radius: 10px; background: var(--bg); color: var(--fg); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35); font-size: 12.5px; line-height: 1.5; }
+.crocs-dialog { width: 100%; max-width: 460px; padding: 18px 18px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35); font-size: 12.5px; line-height: 1.5; }
 .crocs-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .crocs-head h2 { margin: 0; font-size: 16px; letter-spacing: 0.01em; }
 .crocs-sub { font-size: 11px; color: var(--muted); }
@@ -1304,6 +1352,12 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .crocs-intro { margin: 0 0 12px; }
 .crocs-dialog h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .crocs-dialog p { margin: 0 0 8px; }
+/* What goes where: each kind of data beside the only places it goes; one column in a narrow panel. */
+.crocs-where { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr); gap: 0; margin: 0; border-top: 1px solid var(--border); }
+.crocs-where dt, .crocs-where dd { margin: 0; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.crocs-where dt { padding-right: 12px; color: var(--fg); font-weight: 600; font-size: 12px; }
+.crocs-where dd { color: var(--muted); font-size: 12px; }
+@media (max-width: 380px) { .crocs-where { grid-template-columns: 1fr; } .crocs-where dt { padding-bottom: 0; border-bottom: 0; } .crocs-where dd { padding-top: 1px; } }
 .crocs-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .crocs-grid li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
 .crocs-grid li > .icon { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--accent); }
@@ -1406,3 +1460,99 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .atest-problems { margin: 2px 0 0; padding-left: 16px; display: grid; gap: 2px; }
 .atest-problems span { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .atest-bar i { transition: none; } }
+/* Fyx: the header's button and its card, which fits one frame. */
+.fyx-btn.on { color: var(--accent); }
+.fyx-dialog { padding: 14px 14px 12px; }
+.fyx-dialog .crocs-head { margin-bottom: 6px; }
+.fyx-intro { margin: 0 0 10px; }
+.fyx-get { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 34px; font-size: 13px; font-weight: 600; }
+.fyx-status { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.fyx-status.on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.fyx-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.fyx-status.on .fyx-dot { background: #3fb950; box-shadow: 0 0 6px #3fb950; }
+.fyx-intro b { font-weight: 650; }
+.fyx-hero { position: relative; margin: 0 0 10px; border-radius: 10px; overflow: hidden; background: #0e0b18; }
+.fyx-hero img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
+.fyx-hero figcaption { position: absolute; left: 8px; bottom: 8px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(0, 0, 0, 0.58); backdrop-filter: blur(6px); }
+.fyx-free { margin-top: 5px; text-align: center; font-size: 11.5px; color: var(--muted); }
+.fyx-shows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; margin: 14px 0 12px; }
+@media (min-width: 400px) { .fyx-shows { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.fyx-show { display: grid; align-content: start; gap: 2px; min-width: 0; }
+.fyx-show img { display: block; width: 100%; height: auto; aspect-ratio: 17 / 10; object-fit: cover; margin-bottom: 4px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); }
+.fyx-show b { font-size: 12px; font-weight: 600; line-height: 1.25; }
+.fyx-show span { font-size: 11.5px; line-height: 1.3; color: var(--muted); }
+.fyx-with { margin: 0 0 10px !important; font-size: 12px; color: var(--muted); }
+.fyx-local { padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.fyx-local h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 2px; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--fg); }
+.fyx-local h3 .icon { width: 13px; height: 13px; flex: none; color: var(--accent); }
+.fyx-local p { margin: 0; color: var(--muted); font-size: 12px; }
+.fyx-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+.fyx-key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.fyx-kbd { padding: 1px 6px; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); background: color-mix(in srgb, var(--fg) 6%, transparent); color: var(--fg); font: 600 11px/1.4 var(--vscode-editor-font-family, monospace); white-space: nowrap; }
+.fyx-more { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.fyx-more summary { display: list-item; list-style: disclosure-closed inside; cursor: pointer; }
+.fyx-more[open] summary { list-style-type: disclosure-open; }
+.crocs-overlay:has(.fyx-dialog) { padding: 12px; }
+.fyx-more p { margin: 6px 0 0; }
+
+/* A narrow panel: buttons keep their size and stay in sight; the words beside them give way instead. */
+.icon-btn, .send-btn, .running-pill, .header-actions { flex: none; }
+.pill { flex: 0 1 auto; min-width: 30px; }
+.pill .icon, .pill .caret { flex: none; }
+@media (max-width: 340px) {
+    .app-header { padding: 6px 4px 6px 6px; }
+    .header-actions { gap: 0; }
+    .chat-name { margin-right: 2px; padding: 2px 4px; }
+    .running-pill { padding: 2px 6px; margin-right: 2px; }
+    .running-pill > span:not(.running-dot) { display: none; }
+    .pill { max-width: none; padding: 0 4px; }
+    .pill > span { display: none; }
+    .composer-bar { gap: 2px; padding: 4px 4px 6px; }
+}
+
+/* The Fyx button: a small orb that glows softly, brighter while Fyx runs. */
+.fyx-btn .icon { color: var(--accent); filter: drop-shadow(0 0 2px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.fyx-btn.on .icon { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 80%, transparent)); }
+.fyx-badge .icon { width: 20px; height: 20px; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent)); }
+@keyframes fyx-glow { 50% { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 85%, transparent)); } }
+@media (prefers-reduced-motion: reduce) { .fyx-btn .icon { animation: none; } }
+/* "Beta" on the header's Fyx button, small at its corner so the button keeps its size; in the card, beside the name. */
+.fyx-btn { position: relative; }
+.fyx-beta { position: absolute; right: -3px; bottom: -2px; padding: 0 2px; border-radius: 3px; font-size: 7.5px; font-weight: 700; line-height: 1.25; letter-spacing: 0.02em; text-transform: uppercase; color: var(--accent); background: var(--bg); pointer-events: none; }
+.fyx-btn.fresh .fyx-beta { display: none; }
+.fyx-beta-chip { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; vertical-align: 2px; font-size: 10px; font-weight: 650; letter-spacing: 0.03em; text-transform: uppercase; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* A tip with Connect beside it. */
+.notice-action { align-items: center; }
+.notice-action > span { flex: 1; min-width: 0; }
+.notice-action .btn { flex: none; }
+
+/* "New" on the new-chat page: the icon with a light running round it, and a tab on the panel's edge. */
+@property --fyx-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.fyx-new { background: linear-gradient(90deg, var(--accent), #ff8ac4, #a692ff, var(--accent)); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; animation: fyx-shine 9s linear infinite; }
+.fyx-btn .fyx-new { display: none; }
+.fyx-btn.fresh { position: relative; gap: 4px; width: auto; padding: 0 8px 0 5px; border-radius: 999px; opacity: 1; background: color-mix(in srgb, var(--accent) 12%, transparent); animation: fyx-arrive 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.fyx-btn.fresh .fyx-new { display: inline; }
+.fyx-btn.fresh .icon { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 85%, transparent)); }
+.fyx-btn.fresh::before { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; background: conic-gradient(from var(--fyx-turn), color-mix(in srgb, var(--accent) 30%, transparent) 0 62%, var(--accent) 76%, #ff8ac4 86%, #a692ff 94%, color-mix(in srgb, var(--accent) 30%, transparent)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; animation: fyx-turn 9s linear infinite; }
+.welcome { position: relative; }
+.fyx-edge { position: absolute; top: -8px; right: -12px; z-index: 5; display: flex; align-items: center; max-width: 0; overflow: hidden; opacity: 0; border-radius: 999px 0 0 999px; background: color-mix(in srgb, var(--accent) 15%, var(--bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent); transition: max-width 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease; }
+.fyx-edge[hidden] { display: none; }
+.fyx-edge.in { max-width: min(280px, calc(100vw - 12px)); opacity: 1; }
+.fyx-edge.in.tucked { max-width: 58px; }
+.fyx-edge-text, .fyx-edge-open > .icon:last-child, .fyx-edge-close { transition: opacity 0.3s ease; }
+.fyx-edge.tucked:not(:hover, :focus-within) :is(.fyx-edge-text, .fyx-edge-open > .icon:last-child, .fyx-edge-close) { opacity: 0; }
+.fyx-edge.in.tucked:hover, .fyx-edge.in.tucked:focus-within { max-width: min(280px, calc(100vw - 12px)); }
+.fyx-edge::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.2) 50%, transparent 62%); background-size: 260% 100%; pointer-events: none; animation: fyx-sweep 11s ease-in-out infinite; }
+.fyx-edge-open { display: inline-flex; flex: 1; align-items: center; gap: 5px; min-width: 0; padding: 4px 3px 4px 9px; border: 0; background: none; color: var(--fg); font-size: 11.5px; white-space: nowrap; cursor: pointer; }
+.fyx-edge-open > .icon:first-child { flex: none; width: 15px; height: 15px; color: var(--accent); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 80%, transparent)); }
+.fyx-edge-open > .icon:last-child { flex: none; width: 11px; height: 11px; color: var(--muted); }
+.fyx-edge-text { overflow: hidden; text-overflow: ellipsis; }
+.fyx-edge-open:hover .fyx-edge-text { text-decoration: underline; }
+.fyx-edge-close { display: grid; flex: none; place-items: center; width: 22px; height: 24px; margin-right: 3px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.fyx-edge-close:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.fyx-edge-close .icon { width: 10px; height: 10px; }
+@keyframes fyx-shine { to { background-position: -300% 0; } }
+@keyframes fyx-turn { to { --fyx-turn: 360deg; } }
+@keyframes fyx-sweep { 0%, 62% { background-position: 130% 0; } 100% { background-position: -30% 0; } }
+@keyframes fyx-arrive { from { transform: scale(0.82); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .fyx-new, .fyx-btn.fresh, .fyx-btn.fresh::before, .fyx-edge::after { animation: none; } .fyx-edge { transition: none; } }

@@ -24,6 +24,8 @@ describe('checkpoints of the whole project', () => {
         expect(await cp.snapshot('nothing changed')).toBeUndefined();
         const list = await cp.list();
         expect(list.map((c) => c.label)).toEqual(['After: build it', 'Before: build it']);
+        // What a restore would change, shown before it does (Compare).
+        expect(await cp.changes(before!)).toEqual(['M app.ts', 'A src/generated.ts']);
 
         const result = await cp.restore(before!, 'Before: build it');
         expect(result).toEqual({ restored: true, removed: ['src/generated.ts'] });

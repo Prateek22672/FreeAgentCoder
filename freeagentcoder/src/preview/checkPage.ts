@@ -201,12 +201,25 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     }
   };
   const body = () => norm(document.body && document.body.innerText);
+  // A page with no fields at all is the wrong page for a form: name the links that lead to one. A real run filled
+  // "Email" on an app's landing page, whose Sign in and Create account are links to other pages (release check 11).
+  const hrefOf = (c) => { const h = c.getAttribute && c.getAttribute('href'); return h && h.charAt(0) === '/' ? h : ''; };
+  const noField = (target) => {
+    const all = fields();
+    if (all.length) return 'No field "' + target + '". Fields on the page: ' + list(all, fieldName) + '.';
+    const ways = clickables()
+      .filter((c) => /sign ?in|log ?in|sign ?up|create (an |your )?account|register|get started/i.test(clickName(c) || ''))
+      .map((c) => '"' + String(clickName(c)).replace(/\s+/g, ' ').trim() + '"' + (hrefOf(c) ? ' (' + hrefOf(c) + ')' : ''))
+      .filter((w, i, all) => all.indexOf(w) === i)
+      .slice(0, 4);
+    return 'No field "' + target + '": this page has no fields at all.' + (ways.length ? ' The form is on another page: ' + ways.join(', ') + '. Click one first, or check that page instead.' : '');
+  };
   const helpers = {
     sleep: rest,
     text: () => (document.body ? document.body.innerText : '').replace(/\n\s*\n+/g, '\n').trim().slice(0, 1800),
     url: here,
     async fill(target, value) {
-      const el = await wait(() => field(target), 3000, () => 'No field "' + target + '". Fields on the page: ' + list(fields(), fieldName) + '.');
+      const el = await wait(() => field(target), 3000, () => noField(target));
       if (el.type === 'checkbox' || el.type === 'radio') {
         if (el.checked !== Boolean(value)) el.click();
         return;
@@ -963,6 +976,21 @@ async function loadPage(
     }
 }
 
+/**
+ * What a script's result says when it says nothing: undefined (no return), or {} (a page element or a promise, which
+ * turn into {} here). Such a check proves nothing, so it counts as failed: run 9 showed eleven green checks while the
+ * model wrote "returned undefined again" nine times.
+ */
+export function scriptProvedNothing(result: string | undefined): string | undefined {
+    if (result === 'undefined') {
+        return 'nothing (undefined: the script has no return)';
+    }
+    if (result === '{}') {
+        return 'an empty object (a page element or an unfinished promise turns into {} here)';
+    }
+    return undefined;
+}
+
 /** The report as the agent reads it. */
 export function describeReport(page: string, report: PageReport): string {
     const lines = [report.errors.length ? `Loaded ${page} in a browser: ${report.errors.length} error${report.errors.length === 1 ? '' : 's'}.` : `Loaded ${page} in a browser: no errors.`];
@@ -975,7 +1003,12 @@ export function describeReport(page: string, report: PageReport): string {
     if (report.scriptError !== undefined) {
         lines.push(`Your script threw: ${report.scriptError}`);
     } else if (report.scriptResult !== undefined) {
-        lines.push(`Your script returned: ${report.scriptResult}`);
+        const empty = scriptProvedNothing(report.scriptResult);
+        lines.push(
+            empty
+                ? `Your script returned ${empty}, so it proved nothing and this check counts as failed. End the script with return and the values that show what happened, e.g. return { message: document.querySelector('[role=alert]')?.textContent, rows: document.querySelectorAll('tr').length }.`
+                : `Your script returned: ${report.scriptResult}`,
+        );
     }
     if (report.warnings.length) {
         lines.push('Warnings:', ...report.warnings.map((warning) => `- ${warning}`));

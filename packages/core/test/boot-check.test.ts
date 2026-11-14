@@ -90,7 +90,7 @@ http.createServer((req, res) => {
       return { lines: ['✓ sign up A: POST /api/auth/signup → 201 (cookie session)'], failed: 0 };
     });
     expect(outcome.problems).toEqual([]);
-    expect(outcome.lines[0]).toMatch(/^START server: `node src\/index\.js` on port \d+ with a fresh development database: GET \/api\/health → 200 after [\d.]+ s\.$/);
+    expect(outcome.lines[0]).toMatch(/^START server: `node src\/index\.js` on port \d+ with a fresh development database: GET \/api\/health → 200 after [\d.]+ s\. \(Port \d+ was diagnose's own and is closed when it finishes: to use the app, start it yourself and use its own port\.\)$/);
     expect(outcome.lines[1]).toBe('   ✓ sign up A: POST /api/auth/signup → 201 (cookie session)');
     expect(seen?.lists).toEqual(['/api/notes']);
     expect(seen?.env).toEqual({ ok: true, db: 'memory', uri: '' });

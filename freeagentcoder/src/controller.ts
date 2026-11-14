@@ -13,14 +13,15 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { BUILD_PLAN, PLAN_FILE, PLAN_TOOLS, planPrompt, planRequest } from './agent/planMode';
 import { runCommandGraders, type CommandGrader } from './lab/graders';
 import { LabRecorder } from './lab/recorder';
-import { CONTINUE_PROMPT, PAUSED, takeJob, type ReleaseResult } from './lab/release/job';
+import { CONTINUE_PROMPT, PAUSED, takeJob, WRAP_UP_PROMPT, type ReleaseResult } from './lab/release/job';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { bestMatches, hideSecrets, ModelRouter, PRESETS, tokenize, type SearchHit } from '@agentic/core';
-import { configPath, detectShell, devServers, expectedPort, isGitRepo, keyFiles, knownServers, loadConfig, loadProjectInstructions, readPage, portBusy, repoMap, stopPid, useImageSearch, type AgenticConfig } from '@agentic/core/node';
+import { configPath, detectShell, expectedPort, isGitRepo, keyFiles, loadConfig, loadProjectInstructions, readPage, repoMap, useImageSearch, type AgenticConfig } from '@agentic/core/node';
 import { pagesBlock, WEB_SYSTEM, webRequest } from './agent/webRequest';
 import { readInBrowser } from './preview/checkPage';
-import { serverViews, steadyServers } from './servers/view';
+import { ServersFeature } from './servers/feature';
+import { reportUrl } from './feedback';
 import { siteImageSearch } from './attachments/stockImages';
 import { answerTo, firstQuestion, projectsIn, type Answer, type Choice, type Clarifying } from './agent/clarify';
 import { documentsNamed, documentUnderstanding, editsADocument, keepOriginals, opensADocument, pickDocument, workingDocuments, workingFilesBlock } from './agent/documentEdit';
@@ -31,8 +32,12 @@ import { notifySystem } from './notify/attention';
 import { platformBlock } from './agent/platforms';
 import { McpService } from './mcp/service';
 import { suitsProject } from './mcp/suits';
+import { mcpTip } from './mcp/tips';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
+import { writeToday, type SharedKey } from './fyx/desktop';
+import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt } from './fyx/offer';
+import { LiveFeed } from './fyx/live';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
 import { LearnedCommands, sharedChore } from './fyx/learned';
@@ -74,6 +79,8 @@ import { UsageStore } from './usage/usageStore';
 import { besideChat } from './webview/columns';
 import { BUILT_AT } from './build';
 
+/** When each MCP server was suggested in the chat (once each, never two in a day). */
+const MCP_TIPS = 'freeagentcoder.mcpTips';
 const MODE_KEY = 'freeagentcoder.mode';
 const ALLOW_REST = 'Allow all for this task';
 /** "Always": every long task carries on by itself without asking first. */
@@ -218,7 +225,13 @@ export class Controller implements vscode.Disposable {
     private readonly router = new ModelRouter([]);
     private readonly chain: ChainBuilder;
     private readonly session: AgentSession;
+    /** The servers running on this computer, as the panel lists them (src/servers/feature.ts). */
+    private readonly servers: ServersFeature;
     private readonly disposables: vscode.Disposable[] = [];
+    /** What the agent is doing, for Fyx on the desktop while the person is in another app. */
+    private readonly liveFeed: LiveFeed;
+    /** The task now running was sent with a pasted screenshot (a moment to mention Fyx's Ctrl+Alt+S). */
+    private turnHadImage = false;
     private sink?: ViewSink;
     private transcript: ToWebview[] = [];
     /** What the current task is for, so a document review knows its audience and purpose. */
@@ -242,8 +255,9 @@ export class Controller implements vscode.Disposable {
     /** Stays in the status bar while a task waits for the person's OK, whatever tab or window they are in. */
     private readonly waiting = vscode.window.createStatusBarItem('freeagentcoder.waiting', vscode.StatusBarAlignment.Left, 1000);
     /** The dev servers last shown in the panel, as JSON, so an unchanged list is not sent again. */
-    private serversShown = '';
-    private serversTimer?: ReturnType<typeof setInterval>;
+    /** The processes Stop was pressed on: Stopping while their port still answers, never shown as failed after. */
+    /** The open chat's name as the person gave it (Rename); undefined while its first request names it. */
+    private chatName?: string;
     /** The task now under way, from its request to done, over every Continue: how long such tasks take. */
     private taskClock?: { kind: string; ms: number; budgetMs?: number };
     /** While a release check runs in this window: the questions the agent stopped to ask, each answered no. */
@@ -264,6 +278,11 @@ export class Controller implements vscode.Disposable {
     private selfResumes = { limits: 0, budget: 0 };
     /** The parts so far of a task that paused at its token limit, reported once it ends. */
     private pausedPart?: { specialist?: string; shape: TaskCounts };
+    /**
+     * Why the last pause at the token limit did not carry on by itself, for the report when the person leaves it:
+     * 68% of reported stops were "token-limit" (10 Nov), and the admin could not say which kind of pause people left.
+     */
+    private pauseKind: 'no-progress' | 'max-parts' | 'auto-off' | 'countdown' = 'auto-off';
     /** A Continue the task will send by itself, at a time shown in the chat. */
     private resume?: { turnId: string; at: number; timer: ReturnType<typeof setTimeout> };
     /** Set while the task sends its own Continue, so that is not taken for the user writing. */
@@ -307,6 +326,16 @@ export class Controller implements vscode.Disposable {
     /** Why the last request failed in the current task, as a short cause. */
     private lastFailure?: string;
 
+    private writeTodayForFyx(): Promise<unknown> {
+        const working = this.keys.list().filter((k) => k.enabled && !k.invalidReason);
+        const count = (provider: string) => working.filter((k) => k.provider === provider).length;
+        return writeToday(this.habits.list(), Date.now(), undefined, { keys: { total: working.length, groq: count('groq'), gemini: count('gemini') }, exe: process.execPath }).catch(() => undefined);
+    }
+
+    private postFyx(): void {
+        this.sink?.post({ type: 'fyx', ...fyxState(), fresh: fyxIsNew(this.context) });
+    }
+
     constructor(private readonly context: vscode.ExtensionContext) {
         this.keys = new KeyStore(context);
         this.usage = new UsageStore(context);
@@ -325,6 +354,21 @@ export class Controller implements vscode.Disposable {
             return { count: keys.length, providers: keys.map((key) => key.provider) };
         });
         this.fleet = new FleetSender(context, this.telemetry);
+        this.liveFeed = new LiveFeed(vscode.window.state.focused, () => vscode.workspace.workspaceFolders?.[0]?.name, () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
+        this.disposables.push(this.liveFeed, vscode.window.onDidChangeWindowState((state) => this.liveFeed.focus(state.focused)));
+        // Fyx installed, started or quit: the button and its card say so at once, and a new Fyx gets today's work
+        // without anyone reloading anything.
+        let fyxSeen = JSON.stringify(fyxState());
+        const followFyx = setInterval(() => {
+            const now = fyxState();
+            const seen = JSON.stringify(now);
+            if (seen !== fyxSeen) {
+                fyxSeen = seen;
+                this.postFyx();
+                void this.writeTodayForFyx();
+            }
+        }, 5_000);
+        this.disposables.push({ dispose: () => clearInterval(followFyx) });
         // Pictures for decks and documents: the site's stock-photo search first, then the free archives.
         useImageSearch(siteImageSearch(() => this.trialId()));
 
@@ -344,6 +388,12 @@ export class Controller implements vscode.Disposable {
             trialUrl: () => trialAddress(this.remoteConfig.trialUrl),
         });
         this.mcp = new McpService(context);
+        this.servers = new ServersFeature({
+            post: (message) => this.sink?.post(message),
+            starts: () => this.session.serverStarts(),
+            toast: (message, level) => this.toast(message, level),
+            openPreview: (url) => this.openPreview('url', url),
+        });
         this.session = new AgentSession({
             checkpoints: true,
             mcp: this.mcp.hub,
@@ -369,6 +419,8 @@ export class Controller implements vscode.Disposable {
             this.errorLog,
             this.memory,
             this.session,
+            // A file the person saves may need a server restart too (the server rows say so).
+            vscode.workspace.onDidSaveTextDocument((document) => this.servers.noteChange(document.uri.fsPath)),
             vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, this.diffs),
             this.keys.onDidChange(() => this.scheduleSettings()),
             this.usage.onDidChange(() => this.scheduleSettings()),
@@ -385,6 +437,29 @@ export class Controller implements vscode.Disposable {
     async init(): Promise<void> {
         await this.keys.migrateLegacy(KEY_PROVIDERS);
         await this.keys.renameAutomatic();
+        void this.writeTodayForFyx();
+    }
+
+    /** The Groq and Gemini keys that work, for Fyx on the desktop (voice and understanding there), with their secrets. */
+    async keysForFyx(): Promise<SharedKey[]> {
+        const shared: SharedKey[] = [];
+        for (const key of this.keys.list().filter((k) => k.enabled && !k.invalidReason && (k.provider === 'groq' || k.provider === 'gemini'))) {
+            const secret = await this.keys.secret(key.id);
+            if (secret) {
+                shared.push({ provider: key.provider, label: key.label, last4: key.last4, secret });
+            }
+        }
+        return shared;
+    }
+
+    /** The person's recent requests, newest first and each once, for the Fyx bar. */
+    recentPrompts(limit = 5): string[] {
+        const seen = new Set<string>();
+        return [...this.habits.list()]
+            .sort((a, b) => b.at - a.at)
+            .map((h) => h.prompt.trim())
+            .filter((p) => p && !seen.has(p.toLowerCase()) && seen.add(p.toLowerCase()))
+            .slice(0, limit);
     }
 
     attach(sink: ViewSink): void {
@@ -408,15 +483,25 @@ export class Controller implements vscode.Disposable {
         if (!pick) {
             return;
         }
+        // What it would change, before it does (Compare), and the chat as a second choice when it can go back too.
+        const preview = await this.session.checkpointPreview(pick.sha);
+        const listed = preview.changes.length
+            ? `\n\nWhat changes:\n${preview.changes.map((line) => line.replace(/^M /, 'changed back: ').replace(/^A /, 'removed (added since): ').replace(/^D /, 'brought back: ')).join('\n')}`
+            : '\n\nNo file differs from it now.';
+        const filesOnly = 'Restore files';
+        const filesAndChat = 'Restore files and chat';
         const choice = await vscode.window.showWarningMessage(
             `Restore the project to "${pick.label}"?`,
-            { modal: true, detail: 'Files changed since then are put back, and files added since are removed (files your .gitignore lists, and node_modules, are left alone). The project as it is now is kept as a checkpoint, so you can come back to it.' },
-            'Restore',
+            {
+                modal: true,
+                detail: `Files changed since then are put back, and files added since are removed (files your .gitignore lists, and node_modules, are left alone). The project as it is now is kept as a checkpoint, so you can come back to it.${preview.chat ? ' "Files and chat" also sets what the agent remembers back to then.' : ''}${listed}`,
+            },
+            ...(preview.chat ? [filesOnly, filesAndChat] : [filesOnly]),
         );
-        if (choice !== 'Restore') {
+        if (choice !== filesOnly && choice !== filesAndChat) {
             return;
         }
-        const result = await this.session.restoreCheckpoint(pick.sha, pick.label);
+        const result = await this.session.restoreCheckpoint(pick.sha, pick.label, choice === filesAndChat);
         void (result.ok ? vscode.window.showInformationMessage(result.message) : vscode.window.showErrorMessage(result.message));
     }
 
@@ -463,7 +548,7 @@ export class Controller implements vscode.Disposable {
     }
 
     dispose(): void {
-        clearInterval(this.serversTimer);
+        this.servers.dispose();
         clearTimeout(this.settingsTimer);
         clearTimeout(this.logsTimer);
         this.previews.dispose();
@@ -479,10 +564,15 @@ export class Controller implements vscode.Disposable {
                 void this.maybeWelcome();
                 this.watchServers();
                 this.postUpdate();
+                // The first use of a day is counted that day, for those who share (the counts only, as after a task).
+                this.telemetry.opened();
                 // Snapshot synchronously so live events can't be replayed twice.
                 const replay = [...this.transcript];
                 for (const event of replay) {
                     this.sink?.post(event);
+                }
+                if (this.chatName) {
+                    this.sink?.post({ type: 'chatTitle', title: this.chatName });
                 }
                 this.sink?.post({
                     type: 'state',
@@ -491,14 +581,32 @@ export class Controller implements vscode.Disposable {
                     hasWorkspace: !!vscode.workspace.workspaceFolders?.length,
                 });
                 this.sink?.post({ type: 'usage', ...this.session.usageInfo() });
+                this.postFyx();
                 await this.postHistory();
                 this.postLogs();
                 return;
             }
+            case 'getFyx':
+                await getFyx(this.context);
+                this.postFyx();
+                return;
+            case 'fyxState':
+                this.postFyx();
+                return;
+            case 'fyxOpened':
+                await fyxCardOpened(this.context);
+                this.postFyx();
+                return;
+            case 'fyxNewDismissed':
+                await fyxNewDismissed(this.context);
+                this.postFyx();
+                return;
             case 'send':
                 return this.send(String(message.text ?? ''), sanitizeAttachments(message.attachments), message.correction === true);
             case 'continue':
                 return this.send(CONTINUE_PROMPT, [], false);
+            case 'wrapUp':
+                return this.send(WRAP_UP_PROMPT, [], false);
             case 'exportChat':
                 return this.exportWholeChat();
             case 'testProject':
@@ -561,6 +669,7 @@ export class Controller implements vscode.Disposable {
                 this.chatId = newChatId();
                 this.chatCreatedAt = Date.now();
                 this.post({ type: 'reset' });
+                this.setChatName(undefined);
                 this.post({ type: 'usage', ...this.session.usageInfo() });
                 await this.postHistory();
                 return;
@@ -706,9 +815,26 @@ export class Controller implements vscode.Disposable {
                     this.toast('That diff is no longer available.', 'error');
                 }
                 return;
+            case 'reportProblem':
+                await vscode.env.openExternal(
+                    vscode.Uri.parse(
+                        reportUrl({
+                            version: String(this.context.extension.packageJSON.version ?? ''),
+                            vscode: vscode.version,
+                            platform: `${process.platform} ${process.arch}`,
+                            title: message.title,
+                            details: message.details,
+                        }),
+                    ),
+                );
+                return;
             case 'openExternal':
                 if (/^https?:\/\//i.test(message.url)) {
                     await vscode.env.openExternal(vscode.Uri.parse(message.url));
+                    // Their own app, opened in the browser to check it: where Fyx's Ctrl+Alt+S would help.
+                    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(message.url)) {
+                        void offerAt(this.context, 'browser');
+                    }
                 }
                 return;
             case 'openPreview':
@@ -773,55 +899,9 @@ export class Controller implements vscode.Disposable {
                 return;
             }
             case 'openServer':
-                // Only an address the list itself showed: a local dev server.
-                if (/^http:\/\/localhost:\d{2,5}\/$/.test(message.url)) {
-                    await this.openPreview('url', message.url);
-                }
-                return;
-            case 'stopServer': {
-                const shown = (JSON.parse(this.serversShown || '[]') as ServerView[]).find((server) => server.pid === message.pid);
-                if (!shown) {
-                    return;
-                }
-                const address = shown.url.replace(/\/$/, '');
-                // How FreeAgentCoder started it, so it can be started again; a program it did not start cannot be.
-                const started = knownServers().filter((r) => r.port === shown.port);
-                const again = started.find((r) => r.command && r.cwd);
-                if (!again) {
-                    const choice = await vscode.window.showWarningMessage(
-                        `Stop ${address}?`,
-                        { modal: true, detail: `FreeAgentCoder did not start this server (${shown.project} · ${shown.tool}, process ${shown.pid}), so it cannot start it again for you.` },
-                        'Stop it',
-                    );
-                    if (choice !== 'Stop it') {
-                        return;
-                    }
-                }
-                stopPid(shown.pid);
-                // The shell FreeAgentCoder started it from goes too, so nothing restarts it.
-                for (const record of started) {
-                    stopPid(record.pid);
-                }
-                if (again) {
-                    // A Stop pressed by mistake is one click from undone: the same command, in the same folder, in a terminal.
-                    void vscode.window.showInformationMessage(`Stopped ${shown.tool} on ${address} (${shown.project}).`, 'Start again').then((choice) => {
-                        if (choice === 'Start again') {
-                            const terminal = vscode.window.createTerminal({ name: `${shown.project} (started again)`, cwd: again.cwd });
-                            terminal.show(true);
-                            terminal.sendText(again.command);
-                            setTimeout(() => void this.refreshServers(true), 4_000);
-                        }
-                    });
-                } else {
-                    this.toast(`Stopped ${shown.tool} on ${address} (${shown.project}).`, 'info');
-                }
-                // Gone from the list at once: it is not kept while its port frees, only listed again if a scan finds it.
-                this.serversShown = JSON.stringify((JSON.parse(this.serversShown) as ServerView[]).filter((server) => server.pid !== shown.pid));
-                setTimeout(() => void this.refreshServers(true), 800);
-                return;
-            }
+            case 'stopServer':
             case 'refreshServers':
-                await this.refreshServers(true);
+                await this.servers.handle(message);
                 return;
             case 'pasteClipboard': {
                 // Only ever in response to the Paste button in the add-key form.
@@ -831,11 +911,34 @@ export class Controller implements vscode.Disposable {
             }
             case 'undo':
                 return this.session.undo(message.turnId);
+            case 'undoFile':
+                return this.session.undoFile(message.turnId, message.path, message.diffId, message.created);
             case 'openFolder':
                 await vscode.commands.executeCommand('vscode.openFolder');
                 return;
             case 'openChat':
                 return this.openChat(message.id);
+            case 'renameChat': {
+                const chat = (await this.history.list()).find((c) => c.id === message.id);
+                if (!chat) {
+                    return;
+                }
+                const title = await vscode.window.showInputBox({
+                    title: 'Rename chat',
+                    value: chat.title,
+                    valueSelection: [0, chat.title.length],
+                    validateInput: (value) => (value.trim() ? undefined : 'Give it a name.'),
+                });
+                if (!title?.trim()) {
+                    return;
+                }
+                await this.history.rename(message.id, title);
+                if (message.id === this.chatId) {
+                    this.setChatName(title.replace(/\s+/g, ' ').trim().slice(0, 80));
+                }
+                await this.postHistory();
+                return;
+            }
             case 'deleteChat': {
                 // A trash icon one click away from a chat it cannot bring back: asked first, as Delete all history is.
                 const choice = await vscode.window.showWarningMessage('Delete this chat?', { modal: true, detail: 'It is removed from this computer and cannot be brought back.' }, 'Delete');
@@ -846,6 +949,7 @@ export class Controller implements vscode.Disposable {
                 if (message.id === this.chatId) {
                     this.chatId = newChatId();
                     this.chatCreatedAt = Date.now();
+                    this.setChatName(undefined);
                 }
                 await this.postHistory();
                 return;
@@ -874,6 +978,7 @@ export class Controller implements vscode.Disposable {
         if (!prompt) {
             return;
         }
+        this.turnHadImage = attachments.some((a) => a.kind === 'image');
         if (this.session.running) {
             // Typed while it works: sent when this task finishes. Its files are not kept with it.
             this.queued.push(typed);
@@ -938,20 +1043,21 @@ export class Controller implements vscode.Disposable {
         }
         // The user asking for something takes over from a Continue the task meant to send itself (the chat drops its
         // card); a greeting does not.
+        const countingDown = !!this.resume;
         if (!this.resuming) {
             this.cancelResume(false);
             this.selfResumes = { limits: 0, budget: 0 };
         }
-        // A task left paused at its token limit and not carried on stopped there.
-        if (this.pausedPart && !this.resuming && typed !== CONTINUE_PROMPT) {
-            this.telemetry.taskFinished('failed', 'token-limit', this.pausedPart.specialist, this.pausedPart.shape);
+        // A task left paused at its token limit and not carried on stopped there, reported with the kind of pause.
+        if (this.pausedPart && !this.resuming && typed !== CONTINUE_PROMPT && typed !== WRAP_UP_PROMPT) {
+            this.telemetry.taskFinished('failed', `token-limit:${countingDown ? 'countdown' : this.pauseKind}`, this.pausedPart.specialist, this.pausedPart.shape);
             this.pausedPart = undefined;
         }
 
         this.turnWatch = { prompt, runs: [], edits: 0 };
         // A task carried on after its token limit (the automatic resume, or Continue) is the same task: the free trial
         // keeps it on the model it was on and lets it finish past the allowance, which a new id lost.
-        if (!this.resuming && typed !== CONTINUE_PROMPT) {
+        if (!this.resuming && typed !== CONTINUE_PROMPT && typed !== WRAP_UP_PROMPT) {
             startTrialTask(crypto.randomUUID());
             this.router.newTask();
         }
@@ -1209,6 +1315,7 @@ export class Controller implements vscode.Disposable {
             const kind = estimateKind(this.turnShape.kind, prompt);
             const past = this.context.globalState.get<PastTask[]>(TASK_TIMES, []);
             const expected = estimate(kind, past, Date.now());
+            this.liveFeed.expect(expected ? { low: expected.low, high: expected.high } : undefined);
             // The agent is told to wrap up when the task runs past what such tasks really take, not the capped figure it shows.
             this.taskClock = { kind, ms: 0, budgetMs: expected ? (expected.real ?? expected.high) * 60_000 : undefined };
             const note = estimateNote(kind, past, Date.now(), this.notifyWhenAway());
@@ -1400,7 +1507,7 @@ export class Controller implements vscode.Disposable {
         }
 
         if (machine) {
-            agentPrompt += `\n\n${machineNote(await this.serverList().catch(() => []))}`;
+            agentPrompt += `\n\n${machineNote(await this.servers.list().catch(() => []))}`;
             notes.push('A question about this computer: FreeAgentCoder looks with read-only commands and changes nothing');
         }
         // Either reading is enough: the model's ("build" = make something new) catches a brief the keywords misread.
@@ -1543,6 +1650,35 @@ export class Controller implements vscode.Disposable {
     }
 
     /** Whether a task is running, so a command can wait in the input instead of interrupting it. */
+    /** This window, as Fyx on the desktop names it in its commands. */
+    get liveWindow(): string {
+        return this.liveFeed.window;
+    }
+
+    /**
+     * A signed command from Fyx on the desktop (see fyx/inbox.ts): the answer to the OK this task is waiting on, the
+     * rest of its routine steps allowed (never a risky one), or Stop. False when it no longer applies.
+     */
+    fromDesktop(command: { action: 'allow' | 'allow-rest' | 'deny' | 'stop'; id: string }): boolean {
+        if (command.action === 'stop') {
+            if (!this.busy) {
+                return false;
+            }
+            this.session.stop();
+            return true;
+        }
+        const waiting = this.liveFeed.current.approval;
+        if (!waiting || waiting.id !== command.id || (command.action === 'allow-rest' && waiting.dangerous)) {
+            return false;
+        }
+        if (command.action === 'allow-rest') {
+            this.carryOn = true;
+            this.session.setOnItsOwn(true);
+        }
+        this.session.resolveApproval(command.id, command.action === 'deny' ? { allow: false, feedback: 'The user said no.' } : { allow: true });
+        return true;
+    }
+
     get busy(): boolean {
         return this.session.running;
     }
@@ -1778,25 +1914,7 @@ export class Controller implements vscode.Disposable {
 
     /** Keeps the panel's list of running servers current: now, every 10 seconds, and after each task. */
     private watchServers(): void {
-        void this.refreshServers(true);
-        this.serversTimer ??= setInterval(() => void this.refreshServers(), 10_000);
-    }
-
-    private async serverList(): Promise<ServerView[]> {
-        const started = knownServers();
-        // Their ports are tried too where the system lists no listener (see devServers).
-        return serverViews(await devServers(started.flatMap((record) => (record.port ? [record.port] : []))), started);
-    }
-
-    private async refreshServers(force = false): Promise<void> {
-        // A scan that ran out of time never hides a server whose port still answers: the button blinked.
-        const shown = JSON.parse(this.serversShown || '[]') as ServerView[];
-        const list = await steadyServers(shown, await this.serverList().catch(() => undefined), portBusy);
-        const json = JSON.stringify(list);
-        if (force || json !== this.serversShown) {
-            this.serversShown = json;
-            this.sink?.post({ type: 'servers', servers: list });
-        }
+        this.servers.watch();
     }
 
     /** use_mcp joins a task's tools only when a server is connected: no definition sent for nothing. */
@@ -1814,11 +1932,25 @@ export class Controller implements vscode.Disposable {
      * task that had stopped an hour earlier for limits that had long since reset.
      */
     private pickUpLater(message: ToWebview): void {
+        // What a task wrote may need a server restart (the server rows say so).
+        if (message.type === 'turnEnd' && message.files.length) {
+            const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+            for (const file of message.files) {
+                if (!file.deleted) {
+                    this.servers.noteChange(path.resolve(root ?? '', file.path));
+                }
+            }
+            void this.servers.refresh();
+        }
         if (message.type === 'error' && message.turnId) {
             this.lastError = { turnId: message.turnId, details: message.details ?? message.message };
             return;
         }
-        if (message.type !== 'turnEnd' || !vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('autoResume', true)) {
+        if (message.type !== 'turnEnd') {
+            return;
+        }
+        if (!vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('autoResume', true)) {
+            this.pauseKind = 'auto-off';
             return;
         }
         const turnId = message.turnId;
@@ -1836,6 +1968,7 @@ export class Controller implements vscode.Disposable {
                 this.selfResumes.budget++;
                 this.scheduleResume(turnId, Date.now() + CONTINUE_SOON_MS, next.why);
             } else {
+                this.pauseKind = message.worked || message.files.length ? 'max-parts' : 'no-progress';
                 this.post({ type: 'notice', turnId, level: 'info', message: next.note });
             }
         }
@@ -2014,8 +2147,8 @@ export class Controller implements vscode.Disposable {
             }
             // "link?" too: when this chat did not start the app (or its address came late), the computer knows it.
             if (asksWhatIsRunning(prompt) || asksForTheLink(prompt)) {
-                context.running = await this.serverList();
-                void this.refreshServers(true);
+                context.running = await this.servers.list();
+                void this.servers.refresh(true);
             }
             return planFyx(prompt, context) ?? this.learned().plan(prompt) ?? sharedChore(prompt, this.remoteConfig.fleet.fyx);
         } catch (error) {
@@ -2074,7 +2207,16 @@ export class Controller implements vscode.Disposable {
         }
     }
 
+    /** The open chat's own name (Rename), told to the panel's header; undefined: named by its first request. */
+    private setChatName(name: string | undefined): void {
+        this.chatName = name;
+        this.sink?.post({ type: 'chatTitle', title: name });
+    }
+
     private chatTitle(): string {
+        if (this.chatName) {
+            return this.chatName;
+        }
         const first = this.transcript.find((m) => m.type === 'turnStart' && !m.quiet);
         return first?.type === 'turnStart' ? first.prompt.replace(/\s+/g, ' ').slice(0, 80) : 'FreeAgentCoder chat';
     }
@@ -2510,6 +2652,18 @@ export class Controller implements vscode.Disposable {
         }
     }
 
+    /** At the end of a task: the MCP server that would have helped with it, suggested once, in the chat, with Connect. */
+    private async mcpTipAfter(end: Extract<ToWebview, { type: 'turnEnd' }>, text: string, root: string): Promise<void> {
+        const shown = this.context.globalState.get<Record<string, number>>(MCP_TIPS, {});
+        const connected = new Set((await this.mcp.servers().catch(() => [])).map((server) => server.name));
+        const tip = mcpTip({ text, web: !!end.preview || !!end.worked, suits: await suitsProject(root), connected, shown, now: Date.now() });
+        if (!tip) {
+            return;
+        }
+        await this.context.globalState.update(MCP_TIPS, { ...shown, [tip.id]: Date.now() });
+        this.post({ type: 'notice', turnId: end.turnId, level: 'info', message: tip.text, action: { label: 'Connect', mcp: tip.id } });
+    }
+
     /**
      * After the dev server was started with no model: once the site answers, the server its pages call must answer
      * too. It is given a minute and a half (a first run can download a database); still silent, the person is told
@@ -2562,6 +2716,7 @@ export class Controller implements vscode.Disposable {
                 chatId: this.chatId,
             });
             this.scheduleSettings();
+            void this.writeTodayForFyx();
         }
         if (fyx) {
             if (end.reason === 'completed') {
@@ -2578,6 +2733,9 @@ export class Controller implements vscode.Disposable {
                 void this.checkApiBehind(end.turnId, root);
             }
             return;
+        }
+        if (root && prompt && !this.release && !end.quiet && end.reason === 'completed') {
+            void this.mcpTipAfter(end, `${prompt}\n${this.lastPrompt ?? ''}`, root).catch(() => undefined);
         }
         // The agent settled a short request with one command and nothing else: Fyx can do it next time.
         if (end.reason === 'completed' && watched.edits === 0 && watched.runs.length === 1 && watched.runs[0]!.ok && this.fyxEnabled() && this.features.learning) {
@@ -2657,6 +2815,9 @@ export class Controller implements vscode.Disposable {
                 this.lastSpecialist,
                 whole,
             );
+            if (end.reason === 'completed' && !this.release) {
+                void afterTaskDone(this.context, this.liveFeed.awayDuringTask(), this.turnHadImage);
+            }
         }
         this.lastFailure = undefined;
         void vscode.commands.executeCommand('setContext', 'freeagentcoder.hasRunTask', true);
@@ -2685,7 +2846,9 @@ export class Controller implements vscode.Disposable {
         try {
             await this.history.save({
                 id: this.chatId,
-                title: titleOf(first.prompt),
+                // A name the person gave stays; otherwise the first real request names it.
+                title: this.chatName ?? titleOf(first.prompt),
+                ...(this.chatName ? { renamed: true } : {}),
                 workspace: vscode.workspace.workspaceFolders?.[0]?.name,
                 createdAt: this.chatCreatedAt,
                 updatedAt: Date.now(),
@@ -2727,12 +2890,14 @@ export class Controller implements vscode.Disposable {
         }
         this.chatId = record.id;
         this.chatCreatedAt = record.createdAt;
+        this.chatName = record.renamed ? record.title : undefined;
         this.transcript = record.transcript ?? [];
         this.learning = undefined;
         this.sink?.post({ type: 'reset' });
         for (const event of this.transcript) {
             this.sink?.post(event);
         }
+        this.sink?.post({ type: 'chatTitle', title: this.chatName });
         this.sink?.post({ type: 'usage', ...this.session.usageInfo() });
         this.sink?.post({ type: 'focusInput' });
         await this.postHistory();
@@ -2754,6 +2919,7 @@ export class Controller implements vscode.Disposable {
         await this.history.clear();
         this.chatId = newChatId();
         this.chatCreatedAt = Date.now();
+        this.chatName = undefined;
         await this.postHistory();
         this.toast('All saved chats were deleted.', 'info');
     }
@@ -3401,6 +3567,9 @@ export class Controller implements vscode.Disposable {
     }
 
     private post(message: ToWebview): void {
+        if (!this.release) {
+            this.liveFeed.message(message);
+        }
         this.lab?.capture(message, { requests: this.turnRequests, fyx: !!this.fyxTurn });
         if (!this.release && (message.type === 'approval' || message.type === 'turnEnd')) {
             this.callWhenAway(message);
@@ -3419,7 +3588,7 @@ export class Controller implements vscode.Disposable {
         }
         if (message.type === 'turnEnd' && !message.quiet) {
             // A task may have started a server or stopped one.
-            setTimeout(() => void this.refreshServers(), 1_500);
+            setTimeout(() => void this.servers.refresh(), 1_500);
         }
         if (this.release && message.type === 'approval') {
             // No one is watching a release check: a question in auto mode is answered no, and counted.

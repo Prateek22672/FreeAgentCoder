@@ -24,6 +24,11 @@ export interface TrialWindow {
     cloudflare: number;
     vercel: number;
     fallbacks: number;
+    /**
+     * Of the fallbacks, those sent here only because an extension had set Cloudflare aside for 10 minutes after three
+     * failures in a row: they follow from failures already counted, and are not failures of their own.
+     */
+    asides?: number;
     errors: number;
 }
 
@@ -43,9 +48,12 @@ export interface TrialMonitor {
 /** Whether the self-healing holds the address back: the Worker is not healthy, or too much of the last hour fell back. */
 export function holdReason(health: WorkerHealth | undefined, window: TrialWindow): string | undefined {
     if (health && health.state !== 'live') return `Cloudflare is not healthy: ${health.detail ?? 'no answer'}`;
-    const sent = window.cloudflare + window.fallbacks;
-    if (window.fallbacks >= HOLD_MIN_FALLBACKS && window.fallbacks >= sent * HOLD_SHARE) {
-        return `${window.fallbacks} of ${sent} requests sent to Cloudflare in the last hour or two fell back`;
+    // Only real failures count: on 10 Nov three CPU-limit errors set Cloudflare aside in one extension, its next 67
+    // requests came here, and the 70 together held Cloudflare back for everyone.
+    const failed = Math.max(0, window.fallbacks - (window.asides ?? 0));
+    const sent = window.cloudflare + failed;
+    if (failed >= HOLD_MIN_FALLBACKS && failed >= sent * HOLD_SHARE) {
+        return `${failed} of ${sent} requests sent to Cloudflare in the last hour or two failed there`;
     }
     return undefined;
 }
@@ -75,6 +83,7 @@ export async function trialMonitor(check: (url: string) => Promise<WorkerHealth>
         cloudflare: sum('via:cloudflare'),
         vercel: Math.max(0, sum('requests') - sum('via:cloudflare')),
         fallbacks: sum('fallbacks'),
+        asides: sum('fb:set-aside'),
         errors: sum('workerErrors'),
     };
     const lastError = parse<{ at: number; kind: WorkerErrorKind }>(last);

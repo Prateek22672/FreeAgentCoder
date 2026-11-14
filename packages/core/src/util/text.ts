@@ -45,10 +45,38 @@ export function collapseCarriageReturns(text: string): string {
  * Open-weight models served through chat APIs occasionally leak their chat
  * template's control tokens (gpt-oss "harmony" markers, `<|im_end|>`, ...).
  */
+/**
+ * A line of a reply that is broken tool-call markup, not words for the person: "@@ apply theCALL_TOOL name=…", a
+ * lone "_ARG", "<tool_call>", "<function=…". Seen from free models in the release-check runs (9 Nov audit).
+ */
+const BROKEN_CALL_LINE =
+  /@@\s*[A-Za-z ]{0,40}CALL|\b[A-Za-z]*CALL_TOOL\b|\bTOOL_CALL\b|(?:^|\s)_ARGS?\b|<\/?tool_call>|<function=|<\/function>|^\s*\{"name":\s*"[a-z_]+",\s*"(?:arguments|args|parameters)"/;
+
+/** Drops broken call markup line by line, outside fenced code (where it may be the person's own code). */
+function dropBrokenCalls(text: string): string {
+  let fenced = false;
+  return text
+    .split('\n')
+    .filter((line) => {
+      if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+      // `TOOL_CALL` in backticks is a name the reply talks about.
+      return fenced || !BROKEN_CALL_LINE.test(line.replace(/`[^`]*`/g, ''));
+    })
+    .join('\n');
+}
+
+/** Whether a reply held broken call markup that cleaning takes out: the model is told, not left wondering. */
+export function hasBrokenCalls(text: string): boolean {
+  return !!text && dropBrokenCalls(text) !== text;
+}
+
 export function cleanModelText(text: string): string {
   if (!text) return text;
-  return text
+  return dropBrokenCalls(text)
     .replace(/<\|[a-z_]+\|>/gi, '')
+    // Call markers a free model printed instead of calling ("@@CALL", Mistral's "[TOOL_CALLS]"); a diff's "@@ -1,3" stays.
+    .replace(/@@[A-Z][A-Z_]{1,24}\b ?/g, '')
+    .replace(/\[\/?TOOL_(?:CALLS|RESULTS?)\] ?/g, '')
     .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '')
     // gpt-oss cites as 【path:49‑53】 (or with †); the editor links plain path:line.
     .replace(/【([^【】\n]{1,200}?)】/g, (_, inner: string) => {

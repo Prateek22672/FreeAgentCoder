@@ -157,6 +157,17 @@ export interface ServerView {
     tool: string;
     /** Started by FreeAgentCoder. */
     ours: boolean;
+    /**
+     * Where it is in its life, for the servers FreeAgentCoder starts: still starting (no address yet), stopping (Stop
+     * pressed, its port not yet free), or failed (it stopped with an error). Absent: running.
+     */
+    state?: 'starting' | 'stopping' | 'failed';
+    /** Why it failed, or what it runs while starting, in a line. */
+    detail?: string;
+    /** A site whose pages call an API through its dev proxy: that API's port, and whether something answers there. */
+    reaches?: { port: number; ok: boolean };
+    /** It does not reload changed files by itself, and these changed since it started: it needs a restart. */
+    restart?: string[];
 }
 
 export interface SettingsView {
@@ -367,6 +378,8 @@ export interface ChatSummary {
     createdAt: number;
     updatedAt: number;
     turns: number;
+    /** Named by the person (Rename): kept as it is, not taken from the first request again on the next save. */
+    renamed?: boolean;
 }
 
 export interface LogEntry {
@@ -483,6 +496,8 @@ export type ToWebview =
     | { type: 'text'; turnId: string; delta: string }
     | { type: 'reasoning'; turnId: string; delta: string }
     | { type: 'resetText'; turnId: string }
+    /** The open chat's name as the person gave it (Rename), or none: the header then names it by its first request. */
+    | { type: 'chatTitle'; title?: string }
     | { type: 'assistant'; turnId: string; content: string }
     /** An app the task started finished starting after the task ended, and its link was opened and answered. */
     | { type: 'previewReady'; turnId: string; preview: PreviewView }
@@ -518,7 +533,9 @@ export type ToWebview =
     | { type: 'choices'; turnId: string; choices: { label: string; detail?: string; prompt: string }[] }
     /** The agentic test: every button and link pressed in a real browser, counted as it goes. */
     | { type: 'agenticTest'; turnId: string; state: 'running' | 'done' | 'stopped'; done: number; total: number; now?: string; page?: string; pages: number; problems: { where: string; what: string }[]; watching?: boolean }
-    | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn' }
+    | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn'; action?: { label: string; mcp: string } }
+    /** Fyx on the desktop, for the header's button and its card. */
+    | { type: 'fyx'; out: boolean; installed: boolean; running: boolean; fresh: boolean; keys: { bar: string; show: string } }
     | {
           type: 'error';
           turnId?: string;
@@ -547,8 +564,11 @@ export type ToWebview =
           idle?: boolean;
           /** An answer given at once on this computer: no "Done" line under it. */
           quiet?: boolean;
+          /** What was really checked and how it went (types, build, server, API, page…), from tool results only. */
+          proof?: { label: string; ok: boolean; stale?: boolean; detail?: string }[];
       }
     | { type: 'undone'; turnId: string; restored: string[]; deleted: string[] }
+    | { type: 'fileUndone'; turnId: string; path: string }
     | { type: 'checks'; turnId: string; playbooks: string[]; gates: GateView[]; security: string[]; release: string[] }
     | { type: 'learned'; turnId: string; lessons: LessonView[] }
     | { type: 'history'; mode: HistoryMode; chats: ChatSummary[]; currentId: string }
@@ -567,7 +587,14 @@ export type ToWebview =
     | { type: 'mcpResult'; id: string; ok: boolean; message: string }
     | { type: 'update'; notice: UpdateView | null }
     | { type: 'logs'; entries: LogEntry[]; stats: LogStats }
-    | { type: 'usage'; sessionTokens: number; contextTokens: number; contextLimit: number }
+    | {
+          type: 'usage';
+          sessionTokens: number;
+          contextTokens: number;
+          contextLimit: number;
+          /** What fills the context, for the meter's breakdown on hover. */
+          contextParts?: { instructions: number; tools: number; chat: number; results: number };
+      }
     | { type: 'reset' }
     | { type: 'toast'; message: string; level: 'info' | 'error' }
     | { type: 'keyResult'; requestId: string; ok: boolean; message: string }
@@ -600,6 +627,12 @@ export type FromWebview =
     /** `inPanel`: what it needs (`secret`, `value`) was asked in the panel, so nothing pops up. */
     | { type: 'mcpConnect'; id?: string; inPanel?: boolean; secret?: string; value?: string }
     | { type: 'mcpRemove'; name: string }
+    /** "Get Fyx for Windows" in the Fyx card. */
+    | { type: 'getFyx' }
+    /** The Fyx card opened, or the panel came back into view: is Fyx here, and running, now? */
+    | { type: 'fyxState' }
+    | { type: 'fyxOpened' }
+    | { type: 'fyxNewDismissed' }
     /** A server added by hand: a command, an address (with an optional token) or a README's JSON. */
     | { type: 'mcpAdd'; name: string; input: string; token?: string }
     | { type: 'openServer'; url: string }
@@ -620,14 +653,21 @@ export type FromWebview =
     | { type: 'openFile'; path: string; line?: number }
     | { type: 'openDiff'; diffId: string; title: string }
     | { type: 'openExternal'; url: string }
+    /** Report a problem: a filled-in GitHub issue opens in the browser, sent only if the person sends it. */
+    | { type: 'reportProblem'; title?: string; details?: string }
     | { type: 'openPreview'; kind: 'file' | 'url'; target: string }
     | { type: 'copy'; text: string }
     /** Reads the clipboard for the "Paste" button in the add-key form; only ever on an explicit click. */
     | { type: 'pasteClipboard' }
     | { type: 'undo'; turnId: string }
+    /** A paused task finished cleanly: what works, what is left, how to carry on. */
+    | { type: 'wrapUp' }
+    /** Put one file back as it was before the task (a new one goes to the trash), keeping the task's other changes. */
+    | { type: 'undoFile'; turnId: string; path: string; diffId: string; created: boolean }
     | { type: 'openFolder' }
     | { type: 'openChat'; id: string }
     | { type: 'deleteChat'; id: string }
+    | { type: 'renameChat'; id: string }
     | { type: 'clearHistory' }
     | { type: 'setHistoryMode'; mode: 'on' | 'off' }
     | { type: 'clearLogs' }

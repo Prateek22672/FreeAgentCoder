@@ -23,11 +23,17 @@ export class ProviderError extends Error {
   readonly provider?: string;
   /** The model never started answering in time: busy at the provider rather than broken. */
   readonly overloaded?: boolean;
+  /**
+   * A rate limit's window: a minute's limit ends soon and is worth a short wait on the same model; a day's limit
+   * (Gemini's "PerDay" quota, Groq's RPD/TPD, OpenRouter's free models a day) never is (Kilo: "retrying the same
+   * capped model is futile").
+   */
+  readonly scope?: 'minute' | 'day';
 
   constructor(
     message: string,
     kind: ProviderErrorKind,
-    opts: { status?: number; retryAfterMs?: number; provider?: string; overloaded?: boolean } = {},
+    opts: { status?: number; retryAfterMs?: number; provider?: string; overloaded?: boolean; scope?: 'minute' | 'day' } = {},
   ) {
     super(message);
     this.name = 'ProviderError';
@@ -36,6 +42,7 @@ export class ProviderError extends Error {
     this.retryAfterMs = opts.retryAfterMs;
     this.provider = opts.provider;
     if (opts.overloaded) this.overloaded = true;
+    if (opts.scope) this.scope = opts.scope;
   }
 }
 
@@ -131,6 +138,20 @@ export function classify(status: number, code: string, message: string): Provide
   return 'bad_request';
 }
 
+/** Whether a rate limit is for the day or for a minute, from the provider's own words, when it says. */
+export function rateScope(message: string, body: string): 'minute' | 'day' | undefined {
+  const text = `${message}\n${body}`;
+  if (/PerDay|per[_ ]day|\b(?:RPD|TPD)\b|requests per day|tokens per day|free-models-per-day|daily (?:limit|quota)|limit_rpd|quota exceeded for (?:the )?day/i.test(text)) return 'day';
+  if (/PerMinute|per[_ ]minute|\b(?:RPM|TPM)\b|requests per minute|tokens per minute|limit_rpm/i.test(text)) return 'minute';
+  return undefined;
+}
+
+/** Google's own wait, in the error's details: { "@type": "...RetryInfo", "retryDelay": "17s" } (Roo reads it too). */
+export function googleRetryDelay(body: string): number | undefined {
+  const m = /"retryDelay"\s*:\s*"([\d.]+)s"/.exec(body);
+  return m ? Math.round(Number(m[1]) * 1000) : undefined;
+}
+
 export async function errorFromResponse(res: Response, provider: string): Promise<ProviderError> {
   let body = '';
   try {
@@ -156,8 +177,9 @@ export async function errorFromResponse(res: Response, provider: string): Promis
   const kind = classify(res.status, code, message);
   return new ProviderError(`${provider}: ${message}`, kind, {
     status: res.status,
-    retryAfterMs: kind === 'rate_limit' ? retryAfterFrom(res.headers, message) : undefined,
+    retryAfterMs: kind === 'rate_limit' ? (retryAfterFrom(res.headers, message) ?? googleRetryDelay(body)) : undefined,
     provider,
+    scope: kind === 'rate_limit' ? rateScope(message, body) : undefined,
   });
 }
 

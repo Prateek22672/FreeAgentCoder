@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Agent } from '../src/agent/agent';
 import { PermissionPolicy } from '../src/agent/permissions';
-import { requestView } from '../src/agent/view';
+import { EARLIER_KEEP_CHARS, requestView, SYSTEM_NOTE } from '../src/agent/view';
 import { ModelRouter } from '../src/providers/router';
 import { fileTools } from '../src/tools/index';
 import type { Message } from '../src/types';
@@ -361,7 +361,47 @@ describe("the agent's own notes", () => {
     ];
     const view = requestView(messages);
     expect(view[0]).toEqual(messages[0]);
-    expect(view[1]).toEqual(messages[1]);
-    expect(view[4]).toEqual(messages[4]);
+    // Whole, and labelled as the agent's note.
+    expect(view[1]).toEqual({ ...messages[1], content: `${SYSTEM_NOTE}Keep going.` });
+    expect(view[4]).toEqual({ ...messages[4], content: `${SYSTEM_NOTE}${GATE}` });
+  });
+
+  it('say they come from FreeAgentCoder, so a model never answers one as if the person had said it', () => {
+    const messages: Message[] = [{ role: 'user', content: 'build the app' }, ...step('a'), { role: 'user', content: 'You have read a lot and changed nothing yet.', synthetic: true }];
+    const view = requestView(messages);
+    expect(view[0]).toEqual(messages[0]);
+    expect((view[3] as { content: string }).content).toBe(`${SYSTEM_NOTE}You have read a lot and changed nothing yet.`);
+    // The stored history keeps the note as it was; the label is added the same way every time, for the cache.
+    expect((messages[3] as { content: string }).content).toBe('You have read a lot and changed nothing yet.');
+    expect(requestView(messages)).toEqual(view);
+  });
+});
+
+describe('a follow-up request', () => {
+  const step = (id: string, size: number, error = false): Message[] => [
+    { role: 'assistant', content: '', toolCalls: [{ id, name: 'run_command', args: { command: `npm test ${id}` } }] },
+    { role: 'tool', toolCallId: id, name: 'run_command', content: `${error ? 'Error: build failed in step ' : 'ok '}${id}\n${'x'.repeat(size)}`, ...(error ? { isError: true } : {}) },
+  ];
+
+  it("keeps only the newest 40K characters of the previous turn's output, and the same on every step of the turn", () => {
+    const earlier: Message[] = [{ role: 'user', content: 'build the app' }];
+    for (let i = 0; i < 30; i++) earlier.push(...step(`a${i}`, 1_900, i === 3));
+    const messages: Message[] = [...earlier, { role: 'assistant', content: 'Built it.' }, { role: 'user', content: 'now add a budget page' }, ...step('b0', 100)];
+    const view = requestView(messages);
+    const earlierTools = view.slice(0, earlier.length).filter((m) => m.role === 'tool').map((m) => m.content);
+    const kept = earlierTools.filter((c) => !c.startsWith('[Earlier'));
+    expect(kept.join('').length).toBeLessThanOrEqual(EARLIER_KEEP_CHARS);
+    expect(earlierTools[29]).toContain('ok a29');
+    expect(earlierTools[0]).toContain('[Earlier run_command result left out to save tokens');
+    // An error keeps its first line.
+    expect(earlierTools[3]).toContain('it began: Error: build failed in step a3');
+    // The next step of the same turn sends the earlier part byte for byte the same: cacheable.
+    const next = requestView([...messages, ...step('b1', 100)]);
+    expect(JSON.stringify(next.slice(0, earlier.length))).toBe(JSON.stringify(view.slice(0, earlier.length)));
+  });
+
+  it('leaves a first turn alone', () => {
+    const only: Message[] = [{ role: 'user', content: 'build it' }, ...step('a0', 1_900), ...step('a1', 1_900)];
+    expect(requestView(only).filter((m) => m.role === 'tool').every((m) => !m.content.startsWith('[Earlier'))).toBe(true);
   });
 });

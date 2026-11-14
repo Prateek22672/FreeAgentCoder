@@ -288,7 +288,8 @@ export async function noteFallback(why?: string | null): Promise<void> {
     const reason = why && /^[a-z0-9-]{1,24}$/.test(why) ? why : 'unknown';
     await Promise.all([
         store.addCounts(`pb:exttrial:day:${today()}`, { fallbacks: 1, [`fb:${reason}`]: 1 }, DAY_TTL),
-        store.addCounts(`pb:exttrial:hour:${hourOf()}`, { fallbacks: 1 }, HOUR_TTL),
+        // The hour's counts keep the reason too: the self-healing counts only real failures (lib/trialRoute.ts).
+        store.addCounts(`pb:exttrial:hour:${hourOf()}`, { fallbacks: 1, [`fb:${reason}`]: 1 }, HOUR_TTL),
     ]);
 }
 

@@ -18,6 +18,21 @@ const PROTECTIONS: { icon: IconName; title: string; text: string }[] = [
     { icon: 'trash', title: 'You can delete it', text: 'Delete saved chats or turn history off in Settings → History, and forget anything learned in Settings → Learning.' },
 ];
 
+/**
+ * What goes where, at a glance: each kind of data and the only places it goes. Every row is what the code does today
+ * (the free trial's handler stores counts only; the daily check reads settings and sends nothing about the person).
+ */
+const WHERE: { what: string; where: string }[] = [
+    { what: 'Your chats, settings and error log', where: 'This computer only (VS Code’s storage). Nowhere else.' },
+    { what: 'Your API keys', where: 'Your system keychain. Each is sent only to its own provider, with your requests.' },
+    { what: 'Your request and the files the agent reads for it', where: 'The AI provider of the key in use. On the free trial, through our server, which counts it and keeps no copy.' },
+    { what: 'Secrets found in files and output', where: 'Masked before anything is sent: they never leave this computer.' },
+    { what: 'Free trial counts', where: 'Our server: requests and tokens a day, under an anonymous install id and a one-way code of your network (so reinstalling does not reset the limit).' },
+    { what: 'Usage counts and what it learns (only if you choose to share)', where: 'Our server: how many keys and which providers, what stops tasks, general lessons, repeated errors, how tasks ended, 👍 / 👎. Never code, files, prompts or keys.' },
+    { what: 'The daily check for updates and settings', where: 'Our server: it reads the latest version and settings, and sends nothing about you.' },
+    { what: 'Library docs, photos and web pages a task needs', where: 'Docs: only the library name and topic. Photos: only the search words, through our server. A web page: its own site.' },
+];
+
 let open: HTMLElement | undefined;
 
 export function crocsLink(label = 'Learn more'): HTMLButtonElement {
@@ -103,6 +118,12 @@ export function openCrocs(): void {
             'p',
             { class: 'crocs-intro' },
             'Our privacy-first way of working: your chats stay on your computer, the model gets only what a task needs, secrets are hidden from it, and anything shared is your choice.',
+        ),
+        h(
+            'section',
+            { class: 'crocs-where-section' },
+            h('h3', { text: 'What goes where' }),
+            h('dl', { class: 'crocs-where' }, ...WHERE.flatMap((row) => [h('dt', { text: row.what }), h('dd', { text: row.where })])),
         ),
         h(
             'section',

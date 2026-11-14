@@ -89,12 +89,12 @@ describe('edit_file', () => {
     expect(await ws.readFile('/src/app.ts')).not.toContain('= 1;');
   });
 
-  it('points at a whitespace-only mismatch', async () => {
+  it('applies an edit whose only difference is spacing inside a line, at the one place it fits', async () => {
     await run('read_file', { path: 'src/app.ts' });
-    const r = await run('edit_file', { path: 'src/app.ts', old_string: 'return  a + b;', new_string: 'x' });
-    expect(r.isError).toBe(true);
-    expect(r.content).toContain('match apart from whitespace');
-    expect(r.content).toContain('2\t  return a + b;');
+    const r = await run('edit_file', { path: 'src/app.ts', old_string: 'return  a + b;', new_string: 'return a * b;' });
+    expect(r.isError).toBeFalsy();
+    expect(r.content).toContain('matched after evening out spacing');
+    expect(await ws.readFile('/src/app.ts')).toContain('  return a * b;');
   });
 
   it('accepts old_string pasted with line-number prefixes', async () => {
@@ -243,11 +243,14 @@ describe('edit_file by line numbers', () => {
     expect(await ws.readFile('/src/app.ts')).toContain('export const z = 3;\nexport const y = 2;\n');
   });
 
-  it('checks old_string against the lines when both are given', async () => {
+  it('takes start_line as a hint when old_string is not on those lines, and finds it nearby', async () => {
     await run('read_file', { path: 'src/app.ts' });
-    const r = await run('edit_file', { path: 'src/app.ts', start_line: 1, old_string: 'return a + b;', new_string: 'x' });
-    expect(r.isError).toBe(true);
-    expect(r.content).toContain('are not the old_string');
+    const r = await run('edit_file', { path: 'src/app.ts', start_line: 1, old_string: 'return a + b;', new_string: 'return a - b;' });
+    expect(r.isError).toBeFalsy();
+    expect(await ws.readFile('/src/app.ts')).toContain('  return a - b;');
+    const missing = await run('edit_file', { path: 'src/app.ts', start_line: 1, old_string: 'return nothing;', new_string: 'x' });
+    expect(missing.isError).toBe(true);
+    expect(missing.content).toContain('was not found');
   });
 
   it('refuses line numbers for a file that was never read', async () => {

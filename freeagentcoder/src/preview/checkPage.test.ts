@@ -1,10 +1,11 @@
+import { googleButtonScript } from '../agent/signInCheck';
 import { KIT_STATIC } from '@agentic/core';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import * as http from 'node:http';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { browserCandidates, checkPage, describeReport, findBrowser, parseConsole, probeScript, readDom, readProbe, type PageReport } from './checkPage';
+import { browserCandidates, checkPage, describeReport, findBrowser, parseConsole, probeScript, readDom, readProbe, scriptProvedNothing, type PageReport } from './checkPage';
 import { checkPageTool, isBlank, pageFeedback, pageProblem, PagePreviews, previewLocation } from './pages';
 import { injectInto, isLocalAddress } from './probeProxy';
 import { startStaticServer, type StaticServer } from './staticServer';
@@ -72,6 +73,18 @@ describe('describing a report', () => {
         expect(describeReport('a.html', report({ scriptResult: '{"position":"5"}' }))).toContain('Your script returned: {"position":"5"}');
         expect(describeReport('a.html', report({ scriptError: 'roll is null' }))).toContain('Your script threw: roll is null');
         expect(describeReport('a.html', report({ layout: ['div#board cuts off its content: 640px wide inside 432px.'] }))).toContain('- div#board cuts off its content');
+    });
+
+    it('counts a script that returned nothing as a failed check, never a pass (run 9: eleven green checks on "undefined")', () => {
+        const none = describeReport('http://localhost:5173/', report({ scriptResult: 'undefined' }));
+        expect(none).toContain('returned nothing');
+        expect(none).toContain('counts as failed');
+        expect(none).not.toContain('Your script returned: undefined');
+        expect(describeReport('a.html', report({ scriptResult: '{}' }))).toContain('an empty object');
+        // An empty list or false is an answer: no errors found, the box is unticked.
+        for (const answer of ['[]', 'false', '0', '""', 'null']) {
+            expect(scriptProvedNothing(answer), answer).toBeUndefined();
+        }
     });
 
     it('puts what a script hit first, and leaves the page notes to the plain check', () => {
@@ -217,6 +230,13 @@ describe('loading a real page', async () => {
             path.join(base, 'counter.html'),
             '<!doctype html><title>Counter</title><button id="add">Add</button><output id="n">0</output><div id="board" style="width:300px;overflow:hidden"><div style="width:900px">a very wide row</div></div><div class="wrap" style="width:400px;overflow:auto"><div style="width:600px">wider than its box</div></div><pre style="width:200px;overflow:auto">a long line of code that is meant to scroll sideways inside its box</pre>' +
                 "<script>let n = 0; document.getElementById('add').onclick = () => setTimeout(() => { document.getElementById('n').textContent = String(++n); }, 300);</script>",
+        );
+        // A sign-in page with Google's button, as Google draws it: a frame from accounts.google.com (here it never loads).
+        await writeFile(path.join(base, 'google.html'), '<!doctype html><title>Sign in</title><form><input type="email"><input type="password"><button>Sign in</button></form><div><iframe src="https://accounts.google.com/gsi/button?client_id=x" title="Sign in with Google"></iframe></div>');
+        // An app's landing page: Sign in and Create account are links to other pages, and it has no fields at all.
+        await writeFile(
+            path.join(base, 'landing.html'),
+            '<!doctype html><title>Expense Tracker</title><header><a href="/signin">Sign in</a> <a href="/signup">Create account</a></header><h1>Expense Tracker</h1><a href="/signup">Create your account</a>',
         );
         // Like a React form: it knows only what typing told it, so setting .value alone leaves it empty.
         await writeFile(
@@ -554,6 +574,14 @@ describe('loading a real page', async () => {
             }
             const noField = await previews.check(base, 'trips.html', undefined, "await page.fill('Phone', '1');");
             expect(noField?.scriptError).toBe('No field "Phone". Fields on the page: Email, Password.');
+            // Google's button found on the sign-in page.
+            const google = await previews.check(base, 'google.html', undefined, googleButtonScript());
+            expect(JSON.parse(google!.scriptResult!)).toEqual({ stage: 'button', path: '/google.html' });
+            // Filling a form on a page that has none says where the form is (release check 11 filled "Email" on the landing page).
+            const landing = await previews.check(base, 'landing.html', undefined, "await page.fill('Email', 'a@b.co');");
+            expect(landing?.scriptError).toBe(
+                'No field "Email": this page has no fields at all. The form is on another page: "Sign in" (/signin), "Create account" (/signup), "Create your account" (/signup). Click one first, or check that page instead.',
+            );
             previews.dispose();
         },
         90_000,

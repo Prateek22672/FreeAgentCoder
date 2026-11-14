@@ -7,7 +7,7 @@ const { extTrialStats, noteFallback, noteWorkerError, readExtTrialSettings, writ
 
 const live = { state: 'live' as const, checkedAt: 1 };
 const down = { state: 'down' as const, detail: 'it did not answer within 6 seconds', checkedAt: 1 };
-const recent = (cloudflare: number, fallbacks: number) => ({ since: 0, cloudflare, vercel: 0, fallbacks, errors: 0 });
+const recent = (cloudflare: number, fallbacks: number, asides = 0) => ({ since: 0, cloudflare, vercel: 0, fallbacks, asides, errors: 0 });
 const ADDRESS = 'https://freeagentcoder-trial.example.workers.dev/v1';
 
 async function setAddress(trialUrl: string): Promise<void> {
@@ -19,6 +19,9 @@ describe('the self-healing rule: when extensions are kept off Cloudflare', () =>
         expect(holdReason(live, recent(100, 2))).toBeUndefined();
         expect(holdReason(down, recent(100, 0))).toMatch(/not healthy: it did not answer/);
         expect(holdReason(live, recent(20, HOLD_MIN_FALLBACKS))).toMatch(/10 of 30 requests/);
+        // 10 Nov: 3 CPU-limit errors, then 67 requests one extension sent here while it had set Cloudflare aside.
+        expect(holdReason(live, recent(128, 70, 67))).toBeUndefined();
+        expect(holdReason(live, recent(20, 40, 25))).toMatch(/15 of 35 requests sent to Cloudflare in the last hour or two failed there/);
         // A few failures are each answered by the site anyway: not reason enough to move everyone.
         expect(holdReason(live, recent(0, HOLD_MIN_FALLBACKS - 1))).toBeUndefined();
         expect(holdReason(live, recent(90, HOLD_MIN_FALLBACKS))).toBeUndefined();
@@ -51,6 +54,9 @@ describe('the admin monitor and the address handed to extensions', () => {
             expect(busy.window.fallbacks).toBe(HOLD_MIN_FALLBACKS);
             shared.__trialRoute = undefined;
             expect(await trialAddressNow()).toBeUndefined();
+            // Requests sent here while an extension had set Cloudflare aside are counted apart, by the hour too.
+            await noteFallback('set-aside');
+            expect((await trialMonitor(async () => live)).window.asides).toBe(1);
         } finally {
             globalThis.fetch = realFetch;
             shared.__trialRoute = undefined;

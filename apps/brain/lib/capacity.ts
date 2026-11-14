@@ -56,8 +56,12 @@ export interface TrialCapacity extends Capacity {
     requestsPerPerson: number;
 }
 
-/** The share of the day's requests the trial may use when its cap follows the keys. */
-export const CAP_SHARE = 0.7;
+/**
+ * The share of the day's requests the trial may use when its cap follows the keys. 80% since 10 Nov 2026 (was 70%):
+ * at 10 to 60 people a day most of the day went unused, and the 20% held back still covers the site's own use,
+ * tasks finishing past a limit, and figures that are off.
+ */
+export const CAP_SHARE = 0.8;
 /** Tokens one trial request uses, for a pool with no trial use yet: the average across October 2026. */
 export const TOKENS_PER_REQUEST = 18_000;
 

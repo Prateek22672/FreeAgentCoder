@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { grade, totals } from './grade';
 import { jobFile, writeJob, type ReleaseResult } from './job';
-import { compareReports, exitCode, pickBaseline, reportMarkdown, scenarioPassed, type ReleaseReport, type ScenarioReport } from './report';
+import { compareReports, exitCode, pickBaseline, ran, reportMarkdown, scenarioPassed, type ReleaseReport, type ScenarioReport } from './report';
 import { SCENARIOS, type Scenario } from './scenarios';
 
 /**
@@ -200,9 +200,11 @@ async function runScenario(options: Options, runId: string, scenario: Scenario, 
         error: result.error,
         screenshots: screenshots.map((file) => path.relative(reports, file)),
         transcript: path.relative(reports, transcript),
+        files: new Set(result.turns.flatMap((t) => t.filesChanged)).size,
         passed: false,
     };
-    report.passed = scenarioPassed(report);
+    // A scenario that never ran passes nothing, whatever its checks say about zero tokens.
+    report.passed = ran(report) && scenarioPassed(report);
     for (const check of checks) {
         console.log(`  ${check.passed ? '✓' : check.warn ? '⚠' : '✕'} ${check.label}${check.passed ? '' : ` — ${(check.detail ?? '').split('\n')[0]}`}`);
     }

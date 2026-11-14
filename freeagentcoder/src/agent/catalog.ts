@@ -35,7 +35,7 @@ export const TIER_MODELS: Record<string, Record<Tier, string[]>> = {
     gemini: {
         fast: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'],
         // 3.6 before 3.7: over 14 days to 2026-10-29, 3.6 finished 44% of 85 big tasks and 3.7 24% of 50.
-        deep: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'],
+        deep: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.5-flash'],
     },
     // Big open models on NVIDIA's free developer tier: strong at long, tool-heavy builds.
     nvidia: {

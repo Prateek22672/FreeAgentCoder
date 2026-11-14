@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { dayPlan, planCapacity, trialAverages, type CapacityKey } from '../lib/capacity';
+import { CAP_SHARE, dayPlan, planCapacity, trialAverages, type CapacityKey } from '../lib/capacity';
 
 vi.mock('server-only', () => ({}));
 
@@ -41,7 +41,8 @@ describe('what the keys can answer in a day', () => {
         expect(by.openrouter!.requests).toBe(1_050);
         for (const left of ['openai', 'mistral', 'pexels']) expect(by[left]).toBeUndefined();
         expect(capacity.requests).toBe(80 + 630 + 11 + 1_050);
-        expect(capacity.cap).toBe(Math.floor(capacity.requests * 0.7));
+        expect(CAP_SHARE).toBe(0.8);
+        expect(capacity.cap).toBe(Math.floor(capacity.requests * 0.8));
         expect(capacity.tokens).toBe(capacity.requests * 18_000);
         // Biggest first.
         expect(capacity.providers[0]!.provider).toBe('openrouter');

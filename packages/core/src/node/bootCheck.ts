@@ -219,7 +219,8 @@ export async function bootCheck(
     }
     // Errors printed while it came up, such as a seed the app now survives.
     await sleep(1_200);
-    const lines = [`START ${where}: GET /api/health → ${status} after ${seconds} s.`];
+    // Said plainly, as a run checked the API on this port after diagnose had closed it (release check 11).
+    const lines = [`START ${where}: GET /api/health → ${status} after ${seconds} s. (Port ${port} was diagnose's own and is closed when it finishes: to use the app, start it yourself and use its own port.)`];
     const problems: Problem[] = [];
     if (status === 404) problems.push(problem('The server runs but has no GET /api/health: add one that answers { ok: true }, for hosts and checks to know it is up.'));
     const seed = /^[^\n]*(?:Seed failed|Unhandled(?:PromiseRejection| rejection)|uncaught exception)[^\n]*$/im.exec(stripAnsi(output));

@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { APP_KIT_TSX, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, fontFamily, fontLinkTags, pickAppFamily, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
 import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, type Look, type Picture, type Signature } from '../design';
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES, AUTH_SITE_ROUTER_TSX } from './auth-starter';
-import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
+import { toolError, type Tool, type ToolContext, type ToolResult, type WrittenFile } from '../tools/types';
 import { truncateMiddle } from '../util/text';
 import { chatCommands, chatFiles, chatNextSteps, type ChatStack } from './chatStarter';
 import { extensionFiles, extensionNextSteps } from './extensionStarter';
@@ -1525,11 +1525,18 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
           ]
             .filter((line) => line !== '')
             .join('\n');
+          // The files it wrote, listed with the task's changes (the 9 Nov audit found the end card empty after a setup).
+          const files: WrittenFile[] = [];
+          for (const relative of written.slice(0, 200)) {
+            const after = await fs.readFile(path.join(dir, relative), 'utf8').catch(() => undefined);
+            if (after !== undefined && after.length <= 200_000 && !after.includes('\u0000')) files.push({ path: folder === '.' ? relative : `${folder}/${relative}`, before: null, after });
+          }
           return {
             content: report,
             isError: !!broken,
             summary: broken ? `set up, ${broken.label} fails` : args.kind === 'static' ? 'set up' : args.kind === 'chat' ? 'set up, tests pass' : args.kind === 'extension' ? 'set up, checks out' : 'set up, builds',
             display: { type: 'command', command: `create_project ${args.kind} ${folder}`, output: log.join('\n').slice(-4000), exitCode: broken ? 1 : 0 },
+            written: files,
           };
         },
       };

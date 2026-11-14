@@ -173,8 +173,29 @@ export async function checkApi(
     const b = new Session(base, signal);
     if (signUpRoute) {await signUp(b, 'B');}
 
+    /** "$ref:/api/projects" in a body: one made there first (from that resource's own create body), its id put in. */
+    const fillRefs = async (body: Record<string, unknown>, made: string[]): Promise<Record<string, unknown> | undefined> => {
+        const out: Record<string, unknown> = { ...body };
+        for (const [field, value] of Object.entries(body)) {
+            if (typeof value !== 'string' || !value.startsWith('$ref:')) {continue;}
+            const path = value.slice(5);
+            const spec = resources.find((r) => r.path === path);
+            const r = await a.call('POST', path, spec?.create ?? {});
+            const id = idOf(recordIn(r.json));
+            check(ok(r) && !!id, `A makes one to link to: POST ${path} → ${short(r)}`, spec ? '' : `give ${path} in this check_api call too, with a body that creates one`);
+            if (!id) {return undefined;}
+            out[field] = id;
+            made.push(`${path}/${id}`);
+        }
+        return out;
+    };
+
     for (const res of resources) {
-        const created = await a.call('POST', res.path, res.create);
+        const made: string[] = [];
+        const body = await fillRefs(res.create, made);
+        if (!body) {continue;}
+        const linked = made.length > 0;
+        const created = await a.call('POST', res.path, body);
         const record = recordIn(created.json);
         const id = idOf(record);
         check(ok(created) && !!id, `A creates: POST ${res.path} → ${short(created)}`, ok(created) ? 'the answer has no id for the new record' : '');
@@ -195,11 +216,19 @@ export async function checkApi(
             check(bOne.status === 403 || bOne.status === 404, `B cannot read it: GET ${res.path}/${id} → ${short(bOne)}`, "another user can read A's record by its id");
             const bGone = await b.call('DELETE', `${res.path}/${id}`);
             check(bGone.status === 403 || bGone.status === 404, `B cannot delete it: DELETE ${res.path}/${id} → ${short(bGone)}`, "another user can delete A's record");
+            if (linked) {
+                // A link is only to one's own: B making one that links to A's record must be refused.
+                const bLink = await b.call('POST', res.path, body);
+                check(bLink.status === 400 || bLink.status === 403 || bLink.status === 404, `B cannot link to A's record: POST ${res.path} → ${short(bLink)}`, "another user can link to A's records: check each linked id belongs to the signed-in user");
+            }
         }
         const gone = await a.call('DELETE', `${res.path}/${id}`);
         check(ok(gone), `A deletes it: DELETE ${res.path}/${id} → ${short(gone)}`);
         const after = await a.call('GET', `${res.path}/${id}`);
         check(after.status === 404 || after.status === 410, `it is gone: GET ${res.path}/${id} → ${after.status}`, 'the deleted record can still be read');
+        for (const extra of made) {
+            await a.call('DELETE', extra);
+        }
     }
 
     for (const path of lists.filter((l) => !resources.some((r) => r.path === l))) {
@@ -242,6 +271,15 @@ export async function checkApi(
 
 const LOCAL = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?::\d+)?$/i;
 
+/** What to do when nothing answers at the address: diagnose's own ports (4100 up) close when it finishes. */
+export function notRunning(base: string): string {
+    const port = Number(/:(\d+)$/.exec(base)?.[1]);
+    const diagnoses = port >= 4100 && port < 4200;
+    return diagnoses
+        ? `Nothing answers at ${base}: port ${port} was diagnose's own server, closed when diagnose finished. Start the app (its dev command, in the background), then run check_api on the app's own API port (usually http://localhost:4000).`
+        : `Nothing answers at ${base}: the server is not running there. Start it (its dev command, in the background), wait until it says it is listening, then run check_api again on the port it names.`;
+}
+
 export const checkApiTool: Tool<{ url: string; resources?: ResourceSpec[] }> = {
     name: 'check_api',
     description:
@@ -256,7 +294,7 @@ export const checkApiTool: Tool<{ url: string; resources?: ResourceSpec[] }> = {
                     type: 'object',
                     properties: {
                         path: { type: 'string', description: 'The list route, e.g. /api/notes' },
-                        create: { type: 'object', description: 'A valid body to create one, e.g. { "title": "Check", "body": "text" }' },
+                        create: { type: 'object', description: 'A valid body to create one, e.g. { "title": "Check", "body": "text" }. A link to another record: "$ref:/api/projects" (list that resource first, with its own create body)' },
                         update: { type: 'object', description: 'A valid change, e.g. { "title": "Changed" }' },
                     },
                     required: ['path', 'create'],
@@ -276,6 +314,10 @@ export const checkApiTool: Tool<{ url: string; resources?: ResourceSpec[] }> = {
             run: async () => {
                 const { lines, failed } = await checkApi(base, resources, ctx.signal);
                 const total = lines.filter((l) => /^[✓✕]/.test(l)).length;
+                // Nothing there is not a failed API: say what to do, so it is not read as a broken app.
+                if (total === 1 && failed === 1 && /not answering at this address/.test(lines[0] ?? '')) {
+                    return toolError(notRunning(base));
+                }
                 return {
                     content: `check_api ${base}: ${total - failed} of ${total} passed.\n${lines.join('\n')}${failed ? '\nFix what is marked ✕ (the arrow says why), then run check_api again.' : ''}`,
                     summary: failed ? `${failed} failed` : `${total} passed`,

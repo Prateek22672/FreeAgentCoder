@@ -1,8 +1,8 @@
 {
   "name": "freeagentcoder",
   "displayName": "Free Agent Coder: Free AI Coding Agent, Claude Code, Copilot & Cursor Alternative",
-  "description": "Free AI coding agent for VS Code: a free, open-source GitHub Copilot, Cursor, Claude Code and Gemini Code Assist alternative. Plans, edits, runs and tests code, builds apps and websites, and makes PowerPoint presentations, Word and PDF documents, on your free Gemini, Groq, NVIDIA or OpenRouter keys. Private: keys and chats stay on your device. Fixes editor errors. No subscription.",
-  "version": "0.6.8",
+  "description": "Free AI coding agent for VS Code: a free GitHub Copilot, Cursor, Claude Code and Gemini Code Assist alternative. Plans, edits, runs and tests code, builds apps and websites, and makes PowerPoint presentations, Word and PDF documents, on your free Gemini, Groq, NVIDIA or OpenRouter keys. Private: keys and chats stay on your device. Fixes editor errors. No subscription.",
+  "version": "0.6.9",
   "publisher": "PrateekKoratala",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -47,12 +47,12 @@
     "groq agent",
     "trae alternative",
     "ai presentation",
-    "open source copilot",
+    "byok",
     "private ai coding assistant",
     "requirements document"
   ],
   "engines": {
-    "vscode": "^1.137.0"
+    "vscode": "^1.90.0"
   },
   "categories": [
     "AI",
@@ -77,7 +77,28 @@
         }
       }
     },
+    "keybindings": [
+      {
+        "command": "freeagentcoder.fyxBar",
+        "key": "ctrl+alt+space"
+      }
+    ],
     "commands": [
+      {
+        "command": "freeagentcoder.fyxBar",
+        "title": "Fyx: tell it what to do",
+        "category": "FreeAgentCoder"
+      },
+      {
+        "command": "freeagentcoder.getFyx",
+        "title": "Add Fyx to my desktop",
+        "category": "FreeAgentCoder"
+      },
+      {
+        "command": "freeagentcoder.reportProblem",
+        "title": "Report a problem or suggest something",
+        "category": "FreeAgentCoder"
+      },
       {
         "command": "freeagentcoder.restoreCheckpoint",
         "title": "Restore a checkpoint",
@@ -325,6 +346,18 @@
             ]
           },
           {
+            "id": "fyx",
+            "title": "Fyx on your desktop",
+            "description": "Fyx is FreeAgentCoder's helper. On your desktop it shows how a task is going while you are in another app, takes your OK from there, and fixes whatever you show it: press Ctrl+Alt+S, drag a box round an error in the browser, and it is sent.\n[Add Fyx to my desktop](command:freeagentcoder.getFyx)",
+            "media": {
+              "markdown": "media/walkthrough/fyx.md"
+            },
+            "when": "freeagentcoder.fyxOut",
+            "completionEvents": [
+              "onCommand:freeagentcoder.getFyx"
+            ]
+          },
+          {
             "id": "test",
             "title": "Test your project",
             "description": "One click runs your project's own build, type check, lint and tests, then explains every failure in plain words with a fix.\n[Test my project](command:freeagentcoder.testProject)",
@@ -343,6 +376,10 @@
         {
           "command": "freeagentcoder.runLabTask",
           "when": "config.freeagentcoder.labToken != ''"
+        },
+        {
+          "command": "freeagentcoder.getFyx",
+          "when": "freeagentcoder.fyxOut"
         }
       ],
       "editor/context": [
@@ -381,7 +418,7 @@
   "devDependencies": {
     "@types/mocha": "^10.0.10",
     "@types/node": "24.x",
-    "@types/vscode": "^1.137.0",
+    "@types/vscode": "~1.90.0",
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.0.0",
     "esbuild": "^0.28.1",

@@ -80,6 +80,71 @@ export function serverViews(listening: Listening[], started: Started[]): ServerV
     });
 }
 
+/** The header button's words: how many run, start or failed ("2 running · 1 starting"). */
+export function runningWords(list: ServerView[]): string {
+    const count = (state: ServerView['state']) => list.filter((s) => s.state === state).length;
+    const parts = [count(undefined) ? `${count(undefined)} running` : '', count('starting') ? `${count('starting')} starting` : '', count('failed') ? `${count('failed')} failed` : ''].filter(Boolean);
+    return parts.join(' · ') || (count('stopping') ? 'Stopping…' : '');
+}
+
+/** A server FreeAgentCoder started, as its session saw it (AgentSession.serverStarts). */
+export interface StartRecord {
+    pid?: number;
+    command: string;
+    cwd: string;
+    startedAt: number;
+    port?: number;
+    exited: boolean;
+    exitCode: number | null;
+    /** Still coming up: a server command that has not said it is ready. */
+    starting: boolean;
+    address?: string;
+    errors: string[];
+}
+
+/** How long a failed start stays in the list, so the person sees it and why, before it goes by itself. */
+export const FAILED_SHOWN_MS = 10 * 60_000;
+/** A start that never said where it serves, after this long, is not a server the panel can name. */
+const STARTING_SHOWN_MS = 10 * 60_000;
+
+const portIn = (address?: string) => {
+    const port = Number(/:(\d{2,5})\b/.exec(address ?? '')?.[1]);
+    return Number.isFinite(port) && port > 0 ? port : undefined;
+};
+
+/**
+ * The running list with what the panel could not see before: a server FreeAgentCoder started that is still coming
+ * up (Starting), or that stopped with an error (Failed, with why), and the ones Stop was pressed on (Stopping) until
+ * their port is free. A server someone stopped on purpose is never shown as failed: only one that printed an error and
+ * stopped, or stopped with an error code before it ever served.
+ */
+export function withStates(running: ServerView[], starts: StartRecord[], stopping: Set<number>, now = Date.now()): ServerView[] {
+    const out: ServerView[] = running.map((server) => (stopping.has(server.pid) ? { ...server, state: 'stopping' } : server));
+    for (const start of starts) {
+        if (start.pid !== undefined && stopping.has(start.pid)) {
+            continue;
+        }
+        const port = start.port ?? portIn(start.address);
+        if (port !== undefined && running.some((server) => server.port === port)) {
+            continue;
+        }
+        const project = projectOf('', start.cwd) ?? 'project';
+        const tool = toolOf(start.command);
+        const url = start.address ? `${start.address.replace(/\/+$/, '')}/` : '';
+        if (!start.exited) {
+            if (start.starting && now - start.startedAt < STARTING_SHOWN_MS) {
+                out.push({ port: port ?? 0, url, pid: start.pid ?? 0, project, tool, ours: true, state: 'starting', detail: start.command });
+            }
+            continue;
+        }
+        const crashed = start.errors.length > 0 || (!start.address && start.exitCode !== null && start.exitCode !== 0);
+        if (crashed && now - start.startedAt < FAILED_SHOWN_MS) {
+            out.push({ port: port ?? 0, url: '', pid: start.pid ?? 0, project, tool, ours: true, state: 'failed', detail: start.errors[0] ?? `It stopped before it served (exit ${start.exitCode}).` });
+        }
+    }
+    return out;
+}
+
 /**
  * The list kept steady: a server shown before stays until its port is free. The scan behind it (netstat, then
  * PowerShell for the program's name) runs out of time on a busy computer, and a scan that failed or missed a server
@@ -88,7 +153,8 @@ export function serverViews(listening: Listening[], started: Started[]): ServerV
 export async function steadyServers(shown: ServerView[], scanned: ServerView[] | undefined, busy: (port: number) => Promise<boolean>): Promise<ServerView[]> {
     const now = scanned ?? [];
     const kept: ServerView[] = [];
-    for (const server of shown) {
+    // Only running ones are kept by their port: a starting or failed row is drawn again from the session each time.
+    for (const server of shown.filter((s) => s.state === undefined || s.state === 'stopping')) {
         if (!now.some((s) => s.port === server.port) && (await busy(server.port).catch(() => false))) {
             kept.push(server);
         }

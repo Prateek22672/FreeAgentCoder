@@ -91,6 +91,51 @@ export function signInScript(account: Pick<Account, 'email' | 'password'>): stri
     ].join('\n');
 }
 
+/**
+ * The check_page script for Google sign-in, once it is configured: on the sign-in page (found as signInScript finds
+ * it), wait for Google's own button, which Google draws in a frame from accounts.google.com. Signing in needs a real
+ * Google account; this proves everything up to that, and the browser's console says if Google refuses the address.
+ */
+export function googleButtonScript(): string {
+    return [
+        'const sleep = (ms) => new Promise((r) => setTimeout(r, ms));',
+        "const field = () => document.querySelector('input[type=password]');",
+        'for (let i = 0; i < 12 && !field(); i++) {',
+        "  const link = [...document.querySelectorAll('a,button')].find((el) => /^\\s*(sign ?in|log ?in|login)\\s*$/i.test(el.textContent || ''));",
+        '  if (link && i === 3) link.click();',
+        '  await sleep(250);',
+        '}',
+        'let frame = null;',
+        "for (let i = 0; i < 40 && !frame; i++) { frame = document.querySelector('iframe[src*=\"accounts.google.com/gsi/button\"]'); if (!frame) await sleep(250); }",
+        'const loaded = !!(window.google && window.google.accounts);',
+        "return { stage: frame ? 'button' : loaded ? 'no-button' : 'no-script', path: location.pathname };",
+    ].join('\n');
+}
+
+/** What the Google check found, in a line for the person: a refusal by Google is theirs to fix in Google Cloud Console. */
+export function googleVerdict(report: PageReport, origin: string): { ok: boolean; line: string } {
+    let stage: string | undefined;
+    try {
+        stage = report.scriptResult ? (JSON.parse(report.scriptResult) as { stage?: string }).stage : undefined;
+    } catch {
+        stage = undefined;
+    }
+    const refused = report.errors.find((e) => /not allowed for the given client id|origin.*not allowed|idpiframe_initialization_failed|gsi\/button.*\b40[03]\b/i.test(e));
+    if (refused) {
+        return {
+            ok: false,
+            line: `Google sign-in: Google refuses this address. In Google Cloud Console, APIs & Services, Credentials, open the OAuth client and add ${origin} under Authorized JavaScript origins (a change can take a few minutes), then reload.`,
+        };
+    }
+    if (stage === 'button') {
+        return { ok: true, line: "Google sign-in: Google's button loads on the sign-in page and Google accepts this address; only a real Google account can finish signing in." };
+    }
+    if (stage === 'no-button') {
+        return { ok: false, line: "Google sign-in: Google's script loaded but no button was drawn: the page got no client id from GET /api/auth/providers, or does not show GoogleButton." };
+    }
+    return { ok: false, line: "Google sign-in: Google's script did not load on the sign-in page (accounts.google.com may be blocked or this computer offline), so it could not be checked." };
+}
+
 interface SignInResult {
     stage: 'no-form' | 'still-on-form' | 'signed-in';
     path: string;

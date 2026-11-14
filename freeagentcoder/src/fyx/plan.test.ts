@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { asksWhatIsRunning, planFyx, wantsChatExport, type FyxContext } from './plan';
 import { FyxProvider } from './provider';
+import { detectShell } from '@agentic/core/node';
 
 const win: FyxContext = {
     platform: 'win32',
@@ -115,7 +116,13 @@ describe('planFyx: zipping', () => {
         writeFileSync(path.join(project, 'node_modules', 'x', 'index.js'), '');
         writeFileSync(path.join(project, '.freeagentcoder', 'attachments', 'shot.png'), '');
         const command = planFyx('new2 zip', { ...win, name: 'new2' })!.steps[0]!.command;
-        expect(spawnSync('bash', ['-c', command], { cwd: project, encoding: 'utf8' }).status).toBe(0);
+        // The shell FreeAgentCoder itself runs commands in (Git Bash on Windows), never whichever bash is first on
+        // the PATH: Windows' WSL launcher is also called bash.exe, and the test failed on it.
+        const shell = detectShell();
+        if (shell.kind !== 'bash') {
+            return;
+        }
+        expect(spawnSync(shell.path, ['-c', command], { cwd: project, encoding: 'utf8' }).status).toBe(0);
         const listed = spawnSync('C:/Windows/System32/tar.exe', ['-tf', 'new2.zip'], { cwd: project, encoding: 'utf8' }).stdout.split(/\r?\n/).filter(Boolean);
         expect(listed.every((entry) => entry.startsWith('new2/'))).toBe(true);
         expect(listed).toEqual(expect.arrayContaining(['new2/package.json', 'new2/server/src/app.ts', 'new2/server/.env.example']));

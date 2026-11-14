@@ -1,9 +1,10 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { toolError, type Tool, type ToolContext, type ToolResult } from '../tools/types';
+import { cookieJarsIn, cookieReadMistake, CURL_JAR_HEADER, hideCookies } from '../util/cookies';
 import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
 import { commandFolder, expectedPort, forgetServer, knownServers, portOf, portOwner, rememberServer, stopPid, withoutFolderFlag } from './servers';
 import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake } from './toolchain-mistakes';
@@ -185,11 +186,45 @@ interface BackgroundProcess {
 /** Starts of the same app allowed in one task; after that the agent reports instead of guessing again. */
 export const MAX_STARTS = 3;
 
+/** Where a cookie jar a command named is on this computer: Git Bash's /tmp and /c/... are Windows folders. */
+export function jarLocation(file: string, cwd: string, platform: NodeJS.Platform = process.platform): string {
+  if (file.startsWith('~/')) return path.join(homedir(), file.slice(2));
+  if (platform === 'win32') {
+    const drive = /^\/([a-zA-Z])\/(.*)$/.exec(file);
+    if (drive) return path.win32.join(`${drive[1]!.toUpperCase()}:\\`, drive[2]!);
+    if (file.startsWith('/tmp/')) return path.join(tmpdir(), file.slice(5));
+  }
+  return path.resolve(cwd, file);
+}
+
 /** Long-running processes (dev servers, watchers) the agent started. */
 export class ProcessRegistry {
   private procs = new Map<string, BackgroundProcess>();
   private counter = 0;
   private starts = new Map<string, number>();
+  /** Cookie jars this task's commands named (curl -c), removed when it ends: each holds a live session. */
+  private jars = new Map<string, string>();
+
+  noteCookieJars(files: string[], cwd: string): void {
+    for (const file of files) this.jars.set(jarLocation(file, cwd), file);
+  }
+
+  /** Removes the cookie jars named during the task that curl wrote (its header first); their names as the commands gave them. */
+  removeCookieJars(): string[] {
+    const removed: string[] = [];
+    for (const [where, named] of this.jars) {
+      try {
+        if (existsSync(where) && CURL_JAR_HEADER.test(readFileSync(where, 'utf8').slice(0, 64))) {
+          rmSync(where, { force: true });
+          removed.push(named);
+        }
+      } catch {
+        // In use, or gone already.
+      }
+    }
+    this.jars.clear();
+    return removed;
+  }
 
   /** A new task: start counts begin again. */
   newTask(): void {
@@ -650,11 +685,13 @@ async function runForeground(shell: ShellInfo, command: string, cwd: string, tim
       ? 'Stopped: the user interrupted.'
       : `Exit code: ${run.exit}`;
   const code = typeof run.exit === 'number' ? run.exit : null;
+  // A session cookie's value never reaches the chat; the names stay, so a check still shows that one was set.
+  const output = hideCookies(run.output);
   return {
-    content: `${status}\n${truncateMiddle(run.output, 8_000, 0.25) || '(no output)'}`,
+    content: `${status}\n${truncateMiddle(output, 8_000, 0.25) || '(no output)'}`,
     isError: run.timedOut || run.interrupted || code !== 0,
     summary: run.timedOut ? 'timed out' : run.interrupted ? 'interrupted' : `exit ${run.exit}`,
-    display: { type: 'command', command, output: run.output.slice(-4000), exitCode: code, timedOut: run.timedOut },
+    display: { type: 'command', command, output: output.slice(-4000), exitCode: code, timedOut: run.timedOut },
   };
 }
 
@@ -729,6 +766,7 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
         };
       }
       const mistake =
+        cookieReadMistake(args.command) ??
         shellMistake(shell, args.command) ??
         sdkGuard(args.command) ??
         scaffoldMistake(args.command, ctx.offered) ??
@@ -737,6 +775,7 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
         toolchainMistake(args.command, cwd) ??
         prismaSqliteMistake(args.command, cwd);
       if (mistake) return toolError(mistake);
+      registry.noteCookieJars(cookieJarsIn(args.command), cwd);
       const command = windowsSwitches(shell, args.command);
       const background = args.background || isLongRunning(args.command) || extractsBigArchive(args.command, cwd);
       return {

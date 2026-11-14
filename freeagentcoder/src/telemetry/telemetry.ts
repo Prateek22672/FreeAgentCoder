@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { COMPANION_DIR } from '../fyx/desktop';
+import { fyxInstalled, offerState } from '../fyx/offer';
 import { SITE_URL } from '../shared/site';
-import { addFailure, addSpecialistOutcome, buildReport, describeReport, emptyCounters, emptyLearning, type Counters, type Report } from './payload';
+import { addFailure, addSpecialistOutcome, buildReport, describeReport, emptyCounters, emptyLearning, fyxReport, type Counters, type Report } from './payload';
 
 /**
  * Anonymous counts, sent only if the user says yes.
@@ -27,6 +31,16 @@ const SENT = 'freeagentcoder.telemetry.sent';
 const DEFAULT_ENDPOINT = `${SITE_URL}/api/stats`;
 
 const SEND_EVERY_MS = 12 * 60 * 60 * 1000;
+
+const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * Due after 12 hours, or on a new day (UTC, the days the admin counts in). Only after 12 hours, a person who used it
+ * this morning and reported last evening was missing from "today": the admin's daily numbers ran low.
+ */
+export function reportDue(last: number, now = Date.now()): boolean {
+    return now - last >= SEND_EVERY_MS || utcDay(last) !== utcDay(now);
+}
 const SEND_TIMEOUT_MS = 8_000;
 /**
  * Asked after the first task, not the third. Someone who runs one task and
@@ -135,9 +149,22 @@ export class Telemetry {
         this.save();
     }
 
+    /** Fyx on the desktop: its own counts file, if it has run here, and whether it was offered and taken. */
+    private fyx(now: number) {
+        let usage: unknown;
+        try {
+            usage = JSON.parse(fs.readFileSync(path.join(COMPANION_DIR, 'fyx-usage.json'), 'utf8'));
+        } catch {
+            usage = undefined;
+        }
+        // Its counts file stays after an uninstall: without the app there is nothing to report but the offer.
+        return fyxReport(fyxInstalled() ? usage : undefined, offerState(this.context), now);
+    }
+
     /** The exact report that would be sent right now. */
     report(): Report {
         const keys = this.keys();
+        const now = Date.now();
         return buildReport({
             install: this.installId(),
             extension: String(this.context.extension.packageJSON.version ?? '0.0.0'),
@@ -148,6 +175,7 @@ export class Telemetry {
             providers: keys.providers,
             keyCount: keys.count,
             counters: this.counters,
+            fyx: this.fyx(now),
         });
     }
 
@@ -162,8 +190,8 @@ export class Telemetry {
         const on = this.state === 'on';
         const choice = await vscode.window.showInformationMessage(
             on
-                ? 'FreeAgentCoder is sending anonymous counts: how many keys you have and which providers, how many tasks ran, and what stopped them. No code, prompts, file names or keys.'
-                : 'Send anonymous counts? Tasks and what stopped them, which providers your keys are from, and how much learning saved. It decides what gets fixed next. No code, prompts, file names or keys, ever.',
+                ? 'FreeAgentCoder is sending anonymous counts: how many keys you have and which providers, how many tasks ran, what stopped them, and whether Fyx on the desktop is used. No code, prompts, file names or keys.'
+                : 'Send anonymous counts? Tasks and what stopped them, which providers your keys are from, how much learning saved, and whether Fyx on the desktop is used. It decides what gets fixed next. No code, prompts, file names or keys, ever.',
             on ? 'Stop sending' : 'Send anonymous counts',
             'Show me what is sent',
         );
@@ -178,6 +206,13 @@ export class Telemetry {
             await this.context.globalState.update(CONSENT, 'on');
             await this.context.globalState.update(ASKED, true);
             void this.flush(true);
+        }
+    }
+
+    /** The panel was opened: the counts go if they are due (the first use of a day), so a day without a task still counts. */
+    opened(): void {
+        if (this.state === 'on') {
+            void this.flush();
         }
     }
 
@@ -210,7 +245,7 @@ export class Telemetry {
             return;
         }
         const last = this.context.globalState.get<number>(SENT) ?? 0;
-        if (!force && Date.now() - last < SEND_EVERY_MS) {
+        if (!force && !reportDue(last)) {
             return;
         }
         const report = this.report();

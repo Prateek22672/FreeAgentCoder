@@ -117,6 +117,19 @@ export class ShadowCheckpoints {
   }
 
   /**
+   * What a restore would change, as git names it: "M server/app.ts", "A client/new.tsx" (A: added since, so removed by
+   * the restore). Shown before restoring (Cline's and Roo's Compare), at most `limit` lines.
+   */
+  changes(sha: string, limit = 12): Promise<string[]> {
+    return this.serial(async () => {
+      if (!/^[0-9a-f]{7,40}$/.test(sha) || this.off || !(await this.init())) return [];
+      await this.git(['add', '-A', '--', '.']);
+      const diff = await this.git(['diff', '--cached', '--name-status', '--no-renames', sha]);
+      return diff.code === 0 ? diff.out.split('\n').filter(Boolean).slice(0, limit).map((line) => line.replace(/\t/, ' ')) : [];
+    });
+  }
+
+  /**
    * Puts the project back as it was at a checkpoint: changed files as they were, files added since removed (only those
    * the checkpoints knew about; ignored and excluded files are left alone). The present is recorded first.
    */

@@ -1,0 +1,220 @@
+import { spawn } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import { COMPANION_DIR } from './desktop';
+
+/**
+ * "Add Fyx to your desktop": offered in Fyx's own words at a moment it would have helped, never as an advert.
+ *
+ * - away: a task ran a minute or more while the person was in another app (they came back to check on it);
+ * - browser: they opened their app in the browser to check it (if something is wrong there, Ctrl+Alt+S shows it);
+ * - screenshot: they pasted a screenshot (Fyx sends part of the screen in one step, from any app);
+ * - tasks: someone who does none of that, after five tasks.
+ *
+ * Each moment is used once at most, never twice within three days, and after two "Not now"s never again. Nothing is
+ * offered until Fyx has a store page to add it from, nor where it already runs, nor off Windows (its only desktop for
+ * now). Offered and taken are counted in the anonymous report.
+ */
+
+declare const __FYX_URL__: string | undefined;
+
+/**
+ * Where "Get Fyx" goes: the Microsoft Store page, once Fyx is listed (ms-windows-store://pdp/?ProductId=…). Empty: no
+ * offer anywhere. Until then only a test build has one, a local installer named when it is built (FYX_TEST_INSTALLER).
+ */
+export const FYX_STORE_URL = typeof __FYX_URL__ === 'string' ? __FYX_URL__ : '';
+export const GET_FYX_COMMAND = 'freeagentcoder.getFyx';
+
+export type OfferMoment = 'away' | 'browser' | 'screenshot' | 'tasks';
+
+const OFFERS = 'freeagentcoder.fyx.offers';
+const NOT_NOW = 'freeagentcoder.fyx.notNow';
+const CLICKED = 'freeagentcoder.fyx.clicked';
+const OPENED = 'freeagentcoder.fyx.opened';
+const NEW_OVER = 'freeagentcoder.fyx.newOver';
+const NEW_SINCE = 'freeagentcoder.fyx.newSince';
+const NEW_LASTS_MS = 14 * 24 * 3_600_000;
+const TASKS_DONE = 'freeagentcoder.fyx.tasksDone';
+/** A minute away during a task is the moment; five tasks for someone who shows no other one. */
+export const AWAY_MS = 60_000;
+export const OFFER_AFTER = 5;
+const GAP_MS = 3 * 24 * 60 * 60 * 1000;
+const MAX_NOT_NOW = 2;
+
+export interface OfferState {
+    url: string;
+    platform: string;
+    installed: boolean;
+    clicked: boolean;
+    /** When each moment was used to offer it. */
+    offers: Partial<Record<OfferMoment, number>>;
+    notNow: number;
+    now: number;
+}
+
+export function offerState(context: vscode.ExtensionContext): { offered: boolean; clicked: boolean; opened: boolean } {
+    const offers = context.globalState.get<Partial<Record<OfferMoment, number>>>(OFFERS) ?? {};
+    return { offered: Object.keys(offers).length > 0, clicked: context.globalState.get<boolean>(CLICKED) === true, opened: context.globalState.get<boolean>(OPENED) === true };
+}
+
+/**
+ * Whether the new-chat page still says "New" about Fyx: until it is installed, the person waves it away, or two weeks
+ * have gone by. Opening its card once used to end it, so it was seen once and easily missed after that.
+ */
+export function fyxIsNew(context: vscode.ExtensionContext, now = Date.now()): boolean {
+    if (context.globalState.get<boolean>(NEW_OVER) === true || fyxInstalled()) {
+        return false;
+    }
+    const since = context.globalState.get<number>(NEW_SINCE);
+    if (since === undefined) {
+        void context.globalState.update(NEW_SINCE, now);
+        return true;
+    }
+    return now - since < NEW_LASTS_MS;
+}
+
+export async function fyxCardOpened(context: vscode.ExtensionContext): Promise<void> {
+    await context.globalState.update(OPENED, true);
+}
+
+export async function fyxNewDismissed(context: vscode.ExtensionContext): Promise<void> {
+    await context.globalState.update(NEW_OVER, true);
+}
+
+interface FyxUsage {
+    exe?: unknown;
+    keys?: { bar?: unknown; show?: unknown };
+}
+
+function fyxUsage(dir: string): FyxUsage | undefined {
+    try {
+        return JSON.parse(fs.readFileSync(path.join(dir, 'fyx-usage.json'), 'utf8'));
+    } catch {
+        return undefined;
+    }
+}
+
+/** Fyx writes a heartbeat every 30 seconds while it runs and removes it when it quits. */
+function fyxRunning(dir: string, now: number): boolean {
+    try {
+        const beat = Number(fs.readFileSync(path.join(dir, 'fyx-alive'), 'utf8'));
+        return Number.isFinite(beat) && now - beat < 90_000;
+    } catch {
+        return false;
+    }
+}
+
+/** A file that may be unreadable to us (a Store app's folder is) still counts: only "no such file" means gone. */
+function isThere(file: string): boolean {
+    try {
+        fs.statSync(file);
+        return true;
+    } catch (e) {
+        const code = (e as NodeJS.ErrnoException).code;
+        return code !== 'ENOENT' && code !== 'ENOTDIR';
+    }
+}
+
+/**
+ * Whether the Fyx app is on this computer: running now, or its program still where it said it lives or where its
+ * installer puts it. Fyx's data files stay behind after an uninstall (so a new install keeps the to-dos), so they say
+ * nothing about this.
+ */
+export function fyxInstalled(dir = COMPANION_DIR, now = Date.now(), appData = process.env.LOCALAPPDATA): boolean {
+    if (fyxRunning(dir, now)) {
+        return true;
+    }
+    const exe = fyxUsage(dir)?.exe;
+    const said = typeof exe === 'string' && path.isAbsolute(exe) && /\.exe$/i.test(exe) && !exe.startsWith('\\\\') ? exe : '';
+    return [said, appData ? path.join(appData, 'Programs', 'fyx-desktop', 'Fyx.exe') : ''].some((file) => !!file && isThere(file));
+}
+
+/** Fyx for the panel's button and card: out (has a store page), on this computer, running now, and its shortcuts. */
+export function fyxState(dir = COMPANION_DIR, now = Date.now(), appData = process.env.LOCALAPPDATA): { out: boolean; installed: boolean; running: boolean; keys: { bar: string; show: string } } {
+    const usage = fyxUsage(dir);
+    const running = fyxRunning(dir, now);
+    const key = (value: unknown, fallback: string) => (typeof value === 'string' && /^[\w+ ]{3,40}$/.test(value) ? value : fallback);
+    return {
+        out: !!FYX_STORE_URL,
+        installed: fyxInstalled(dir, now, appData),
+        running,
+        keys: { bar: key(usage?.keys?.bar, 'Ctrl+Alt+Space'), show: key(usage?.keys?.show, 'Ctrl+Alt+S') },
+    };
+}
+
+/** Whether this moment may bring the offer. */
+export function mayOffer(moment: OfferMoment, s: OfferState): boolean {
+    if (!s.url || s.platform !== 'win32' || s.installed || s.clicked || s.notNow >= MAX_NOT_NOW || s.offers[moment]) {
+        return false;
+    }
+    const last = Math.max(0, ...Object.values(s.offers).map(Number));
+    return s.now - last >= GAP_MS;
+}
+
+/** The words for each moment: what Fyx would have done just then. */
+export function offerText(moment: OfferMoment, awayMs = 0): string {
+    const minutes = Math.round(awayMs / 60_000);
+    switch (moment) {
+        case 'away':
+            return `While you were in another app, that took ${minutes <= 1 ? 'a minute' : `${minutes} minutes`}. Next time I can show you how it's going and take your OK right there, so you don't have to come back to check. Add Fyx to your desktop? One click.`;
+        case 'browser':
+            return "Checking it in the browser? If something looks wrong there, press Ctrl+Alt+S with Fyx, drag a box round it, and I'll fix it: no screenshot to paste, nothing to describe. Add Fyx to your desktop? One click.";
+        case 'screenshot':
+            return 'Next time, skip the screenshot: with Fyx on your desktop, Ctrl+Alt+S picks that part of any screen and sends it to me in one step. Add Fyx? One click.';
+        default:
+            return "Want me on your desktop too? I'm Fyx: I show you how a task is going while you're in another app, take your OK from there, and fix whatever you show me with Ctrl+Alt+S. One click to add me.";
+    }
+}
+
+function state(context: vscode.ExtensionContext): OfferState {
+    return {
+        url: FYX_STORE_URL,
+        platform: process.platform,
+        installed: fyxInstalled(),
+        clicked: context.globalState.get<boolean>(CLICKED) === true,
+        offers: context.globalState.get<Partial<Record<OfferMoment, number>>>(OFFERS) ?? {},
+        notNow: context.globalState.get<number>(NOT_NOW) ?? 0,
+        now: Date.now(),
+    };
+}
+
+/** One click: the store page opens with its Get button. */
+export async function getFyx(context: vscode.ExtensionContext): Promise<void> {
+    if (!FYX_STORE_URL) {
+        await vscode.window.showInformationMessage('Fyx for the desktop is not out yet.');
+        return;
+    }
+    await context.globalState.update(CLICKED, true);
+    if (/^[a-z]:\\.*\.exe$/i.test(FYX_STORE_URL)) {
+        spawn(FYX_STORE_URL, [], { detached: true, stdio: 'ignore' }).unref();
+        void vscode.window.showInformationMessage('Installing Fyx. It starts by itself when it is ready.');
+        return;
+    }
+    await vscode.env.openExternal(vscode.Uri.parse(FYX_STORE_URL));
+}
+
+/** The offer, if this moment may bring it. */
+export async function offerAt(context: vscode.ExtensionContext, moment: OfferMoment, awayMs = 0): Promise<void> {
+    const s = state(context);
+    if (!mayOffer(moment, s)) {
+        return;
+    }
+    await context.globalState.update(OFFERS, { ...s.offers, [moment]: s.now });
+    const pick = await vscode.window.showInformationMessage(offerText(moment, awayMs), 'Add Fyx to my desktop', 'Not now');
+    if (pick === 'Add Fyx to my desktop') {
+        await getFyx(context);
+    } else if (pick === 'Not now') {
+        await context.globalState.update(NOT_NOW, s.notNow + 1);
+    }
+}
+
+/** After a finished task: the moment it was, if any (away first, then a pasted screenshot, then five tasks). */
+export async function afterTaskDone(context: vscode.ExtensionContext, awayMs = 0, hadScreenshot = false): Promise<void> {
+    const tasksDone = (context.globalState.get<number>(TASKS_DONE) ?? 0) + 1;
+    await context.globalState.update(TASKS_DONE, tasksDone);
+    const moment: OfferMoment | undefined = awayMs >= AWAY_MS ? 'away' : hadScreenshot ? 'screenshot' : tasksDone >= OFFER_AFTER ? 'tasks' : undefined;
+    if (moment) {
+        await offerAt(context, moment, awayMs);
+    }
+}

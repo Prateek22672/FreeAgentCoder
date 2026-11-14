@@ -27,6 +27,16 @@ const EXPENSE: ResourceArgs = {
 };
 // One a user for each month, as the extend scenario asks for: saving a month that has one changes it.
 const BUDGET: ResourceArgs = { name: 'budget', fields: [{ name: 'month', type: 'month', required: true }, { name: 'limit', type: 'number', required: true }], onePer: 'month' };
+// A link (0.6.9): a task belongs to one of the user's own projects.
+const PROJECT: ResourceArgs = { name: 'project', fields: [{ name: 'name', type: 'text', required: true }, { name: 'due', type: 'date' }] };
+const TASK: ResourceArgs = {
+    name: 'task',
+    fields: [
+        { name: 'title', type: 'text', required: true },
+        { name: 'project', type: 'ref', to: 'project', required: true },
+        { name: 'done', type: 'boolean' },
+    ],
+};
 
 /** Signed up as a new user, a budget saved for a month twice: one budget, changed, and the list filtered by month. */
 async function oneAMonth(base: string, signal?: AbortSignal): Promise<string[]> {
@@ -94,7 +104,7 @@ describe.skipIf(!LIVE)('a fresh full-stack starter with two add_resource records
         expect(made.isError).toBeFalsy();
 
         const specs: Record<string, ResourceSpec> = {};
-        for (const resource of [EXPENSE, BUDGET]) {
+        for (const resource of [EXPENSE, BUDGET, PROJECT, TASK]) {
             const added = await run(addResourceTool, resource, ctx);
             console.log(added.content);
             expect(added.content).toMatch(/^Added/);
@@ -108,6 +118,7 @@ describe.skipIf(!LIVE)('a fresh full-stack starter with two add_resource records
         expect(report).toMatch(/START spendwise\/server: .* GET \/api\/health → 200/);
         expect(report).toMatch(/✓ signed in, GET \/api\/expenses → 200/);
         expect(report).toMatch(/✓ signed in, GET \/api\/budgets → 200/);
+        expect(report).toMatch(/✓ signed in, GET \/api\/tasks → 200/);
 
         // Every resource used the way the app uses it, on a server started the same way.
         const server = { dir: path.join(root, 'spendwise', 'server'), name: 'spendwise/server', scripts: { dev: 'tsx watch src/index.ts' }, deps: ['express'] };
@@ -122,5 +133,9 @@ describe.skipIf(!LIVE)('a fresh full-stack starter with two add_resource records
         console.log(used.lines.join('\n'));
         expect(used.problems).toEqual([]);
         expect(used.lines.join('\n')).toMatch(/✓ B cannot delete it: DELETE \/api\/budgets\//);
+        // The link: a project made for the task, the task made, and B refused a task linked to A's project.
+        expect(used.lines.join('\n')).toMatch(/✓ A makes one to link to: POST \/api\/projects → 201/);
+        expect(used.lines.join('\n')).toMatch(/✓ A creates: POST \/api\/tasks → 201/);
+        expect(used.lines.join('\n')).toMatch(/✓ B cannot link to A's record: POST \/api\/tasks → 400/);
     }, 20 * 60_000);
 });

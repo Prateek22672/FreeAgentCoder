@@ -124,6 +124,10 @@ export function isUnreachable(error: ProviderError): boolean {
   );
 }
 const MAX_TRANSIENT_COOLDOWN_MS = 5 * 60_000;
+/** A day's rate limit parks the model this long when the provider names no reset: it will not come back sooner. */
+const DAY_PARK_MS = 3 * 3_600_000;
+/** A minute's rate limit shorter than this is waited out on the same model once, rather than switching. */
+const SHORT_WAIT_MS = 20_000;
 /** How long a busy model is set aside; doubles while it stays busy. */
 const OVERLOAD_PARK_MS = 10 * 60_000;
 const MAX_OVERLOAD_PARK_MS = 30 * 60_000;
@@ -439,7 +443,9 @@ export class ModelRouter {
   }
 
   /** A model that keeps hitting rate limits while others can answer is parked longer each time. */
-  private rateLimitCooldown(entry: RouterEntry, retryAfter: number | undefined, hasAlternative: boolean): number {
+  private rateLimitCooldown(entry: RouterEntry, retryAfter: number | undefined, hasAlternative: boolean, scope?: 'minute' | 'day'): number {
+    // A day's limit parks the model until the provider says, or for hours: waiting on it is never worth it.
+    if (scope === 'day') return Math.max(retryAfter ?? 0, DAY_PARK_MS);
     const base = retryAfter ?? 60_000;
     if (!hasAlternative) return base;
     const streak = (this.failStreak.get(entry) ?? 0) + 1;
@@ -500,12 +506,22 @@ export class ModelRouter {
             throw error;
           case 'rate_limit': {
             const retryAfter = error.retryAfterMs;
-            if (!hasAlternative && retryAfter !== undefined && retryAfter <= this.maxInlineWaitMs && attempt < 2) {
+            // A minute's limit that ends soon: wait once on the same model, even when another could answer, and
+            // switch on the second. Every switch started a model cold on the whole history (run 5: 32 switches
+            // across 12 models; the 0.6.8 full-stack run 53). All three of Cline, Roo and Kilo wait on the model.
+            const short = error.scope !== 'day' && (retryAfter ?? SHORT_WAIT_MS) <= Math.min(this.maxInlineWaitMs, SHORT_WAIT_MS);
+            if (short && attempt === 0 && hasAlternative) {
+              const wait = retryAfter ?? SHORT_WAIT_MS / 2;
+              yield { type: 'notice', message: `${nameOf(entry)} hit its per-minute limit; waiting ${Math.max(1, Math.ceil(wait / 1000))}s on it rather than switching models…` };
+              await this.sleep(wait + 250, req.signal);
+              continue;
+            }
+            if (!hasAlternative && error.scope !== 'day' && retryAfter !== undefined && retryAfter <= this.maxInlineWaitMs && attempt < 2) {
               yield { type: 'notice', message: `${nameOf(entry)} rate-limited; retrying in ${Math.max(1, Math.ceil(retryAfter / 1000))}s…` };
               await this.sleep(retryAfter + 250, req.signal);
               continue;
             }
-            this.cooldownUntil.set(entry, this.now() + this.rateLimitCooldown(entry, retryAfter, hasAlternative));
+            this.cooldownUntil.set(entry, this.now() + this.rateLimitCooldown(entry, retryAfter, hasAlternative, error.scope));
             return { ok: false, error };
           }
           case 'too_large':

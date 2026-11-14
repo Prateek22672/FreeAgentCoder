@@ -42,6 +42,15 @@ const KEPT = 'Your keys, chats and settings are kept.';
  * the headline (all the corner notification shows), and the card on the panel lists the rest under it.
  */
 const WHATS_NEW: Record<string, string> = {
+    '0.6.9': [
+        'FreeAgentCoder 0.6.9: proof you can see, and an agent that never claims what did not happen. Every task ends with what was really checked (types, build, server, API, page), from the checks themselves.',
+        'Fyx is back in the header, as a beta: your coding agent on your desktop, with its widgets and your OK from anywhere.',
+        'Change an app that is there: new fields on records you have, with your data kept, from the same tested recipe.',
+        'Edits that land the first time, fewer model switches, cheaper follow-ups, and the rules files you bring from Cline, Roo, Kilo or Cursor followed.',
+        'Undo one file, restore files and chat together, wrap up a paused task cleanly, and see what fills the context.',
+        'Works in editors built on an older VS Code (1.90 and up).',
+        KEPT,
+    ].join('\n'),
     '0.4.0':
         'FreeAgentCoder 0.4.0: Fyx does everyday chores (zip, git, install, run your project) in seconds with zero tokens, tasks work with no key on the free trial, and the free keys that work are listed plainly.',
     '0.4.2':
