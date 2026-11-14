@@ -30,16 +30,22 @@ type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
 const TABS: [SettingsSection, string, IconName][] = [
     ['overview', 'Overview', 'grid'],
     ['keys', 'API Keys', 'key'],
+    ['model', 'Model', 'spark'],
+    ['permissions', 'Permissions', 'shield'],
+    ['history', 'History', 'history'],
     ['mcp', 'MCP servers', 'target'],
     ['plans', 'Plans', 'layers'],
     ['usage', 'Usage', 'gauge'],
     ['health', 'Health', 'health'],
     ['learning', 'Learning', 'brain'],
-    ['history', 'History', 'history'],
-    ['model', 'Model', 'spark'],
-    ['permissions', 'Permissions', 'shield'],
     ['logs', 'Logs', 'pulse'],
 ];
+
+/**
+ * What a newcomer needs, always in view; the rest under More (0.6.9 plan: eleven sections were heavy for someone new).
+ * A section under More is shown while it is open, and More says when Logs has errors not recovered.
+ */
+const ESSENTIAL = new Set<SettingsSection>(['overview', 'keys', 'model', 'permissions', 'history']);
 
 const DESCRIPTIONS: Record<SettingsSection, string> = {
     learning: 'What FreeAgentCoder has learned from your tasks on this computer, and whether it is getting better at them.',
@@ -698,6 +704,8 @@ export class SettingsPanel {
     private readonly healthOpen = new Set<string>();
     private readonly testResults = new Map<string, { ok: boolean; message: string }>();
     private active: SettingsSection = 'overview';
+    /** More opened by a press, so its sections stay listed. */
+    private moreOpen = false;
     private logFilter: 'all' | LogKind = 'all';
     private data?: SettingsView;
     private historyState?: Msg<'history'>;
@@ -1120,24 +1128,48 @@ export class SettingsPanel {
     }
 
     private renderTabs(): void {
-        this.nav.replaceChildren(
-            ...TABS.map(([id, label, iconName]) => {
-                const count = id === 'logs' ? (this.logsState?.stats.unresolved ?? 0) : 0;
-                const chip = h(
-                    'button',
-                    {
-                        class: `nav-chip${this.active === id ? ' active' : ''}`,
-                        title: count ? `${label}: ${count} not recovered today` : label,
-                        attrs: { type: 'button', role: 'tab', 'aria-selected': String(this.active === id), 'aria-label': label },
-                    },
-                    icon(iconName),
-                    h('span', { class: 'nav-label', text: label }),
-                    count ? h('span', { class: 'nav-count', text: String(count) }) : null,
-                );
-                chip.addEventListener('click', () => this.setActive(id));
-                return chip;
-            }),
+        const unresolved = this.logsState?.stats.unresolved ?? 0;
+        const showMore = this.moreOpen || !ESSENTIAL.has(this.active);
+        const more = h(
+            'button',
+            {
+                class: `nav-chip nav-more${showMore ? ' open' : ''}`,
+                title: showMore ? 'Fewer sections' : `More: MCP servers, Plans, Usage, Health, Learning, Logs${unresolved ? ` (${unresolved} not recovered today)` : ''}`,
+                attrs: { type: 'button', 'aria-expanded': String(showMore), 'aria-label': 'More sections' },
+            },
+            icon(showMore ? 'chevronDown' : 'chevron'),
+            h('span', { class: 'nav-label', text: showMore ? 'Fewer' : 'More' }),
+            !showMore && unresolved ? h('span', { class: 'nav-count', text: String(unresolved) }) : null,
         );
+        more.addEventListener('click', () => {
+            // Closing More while one of its sections is open goes back to the overview.
+            this.moreOpen = !showMore;
+            if (!this.moreOpen && !ESSENTIAL.has(this.active)) {
+                this.setActive('overview');
+                return;
+            }
+            this.renderTabs();
+        });
+        const chip = ([id, label, iconName]: (typeof TABS)[number]) => {
+            const count = id === 'logs' ? unresolved : 0;
+            const el = h(
+                'button',
+                {
+                    class: `nav-chip${this.active === id ? ' active' : ''}`,
+                    title: count ? `${label}: ${count} not recovered today` : label,
+                    attrs: { type: 'button', role: 'tab', 'aria-selected': String(this.active === id), 'aria-label': label },
+                },
+                icon(iconName),
+                h('span', { class: 'nav-label', text: label }),
+                count ? h('span', { class: 'nav-count', text: String(count) }) : null,
+            );
+            el.addEventListener('click', () => this.setActive(id));
+            return el;
+        };
+        // The essentials first, then More, then what More holds.
+        const essentials = TABS.filter(([id]) => ESSENTIAL.has(id)).map(chip);
+        const rest = showMore ? TABS.filter(([id]) => !ESSENTIAL.has(id)).map(chip) : [];
+        this.nav.replaceChildren(...essentials, more, ...rest);
     }
 
     private openAddKey(provider?: string): void {

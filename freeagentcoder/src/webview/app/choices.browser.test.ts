@@ -93,6 +93,82 @@ describe.skipIf(!built)('the panel, pressed', () => {
         expect((await sent()).filter((m) => m.type === 'send')).toHaveLength(1);
     }, 30_000);
 
+    it('"grill me": the usual answers are picked, one can be changed, and Build sends them all once', async () => {
+        if (!browser) {
+            return;
+        }
+        const turnId = 'turn-grill';
+        const questions = [
+            { id: 'how', question: 'Who uses it, and where is its data kept?', choices: ['Just for me, saved in this browser', 'Many people, each with an account'], pick: 0 },
+            { id: 'look', question: 'How should it look?', choices: ['You pick a look that suits it', 'Dark'], pick: 0 },
+        ];
+        await post({ type: 'turnStart', turnId, prompt: 'make me a habit tracker app', tier: 'fast', tierReason: '', pinned: false, playbooks: [], at: 2, quiet: true });
+        await post({ type: 'assistant', turnId, content: 'A few quick choices before I build.' });
+        await post({ type: 'grill', turnId, prompt: 'make me a habit tracker app', intro: '', questions });
+        await post({ type: 'turnEnd', turnId, reason: 'completed', steps: 0, durationMs: 1, tokens: 0, files: [], canUndo: false, quiet: true });
+        expect(await evaluate<string[]>(`[...document.querySelectorAll('.grill-opt.on')].map((b) => b.textContent)`)).toEqual(['Just for me, saved in this browser', 'You pick a look that suits it']);
+
+        const before = (await sent()).filter((m) => m.type === 'send').length;
+        await press('.grill-q:nth-child(2) .grill-opt:nth-child(2)');
+        await press('.grill-actions .btn');
+        const asked = (await sent()).filter((m) => m.type === 'send').slice(before);
+        expect(asked).toEqual([
+            { type: 'send', text: 'make me a habit tracker app\n\nMy answers:\n- Who uses it, and where is its data kept? Just for me, saved in this browser\n- How should it look? Dark' },
+        ]);
+        await press('.grill-actions .btn:nth-child(2)');
+        expect((await sent()).filter((m) => m.type === 'send').slice(before)).toHaveLength(1);
+    }, 30_000);
+
+    it('Settings shows the essentials first, and the rest under More', async () => {
+        if (!browser) {
+            return;
+        }
+        const tabs = () => evaluate<string[]>(`[...document.querySelectorAll('.settings-nav button')].map((b) => b.getAttribute('aria-label'))`);
+        await post({ type: 'showSettings' });
+        expect(await tabs()).toEqual(['Overview', 'API Keys', 'Model', 'Permissions', 'History', 'More sections']);
+        await press('.settings-nav .nav-more');
+        expect((await tabs()).slice(6)).toEqual(['MCP servers', 'Plans', 'Usage', 'Health', 'Learning', 'Logs']);
+        await press('.settings-nav .nav-more');
+        expect(await tabs()).toHaveLength(6);
+        // A section under More opened from elsewhere shows with the rest of More.
+        await post({ type: 'showSettings', section: 'logs' });
+        expect(await tabs()).toContain('Logs');
+        await press('.settings-back');
+    }, 30_000);
+
+    it('the first-run checklist: Show me puts the request in the box, the test step runs, and Hide sends it away', async () => {
+        if (!browser) {
+            return;
+        }
+        await post({ type: 'reset' });
+        const firstRun = [
+            { id: 'ask', title: 'Ask about this project', why: 'It reads the code first.', done: true, prompt: 'Explain this project.' },
+            { id: 'build', title: 'Change something, with proof', why: 'Every change is checked.', done: false, prompt: 'Find one small, useful fix in this project, make it, and prove it works.' },
+            { id: 'test', title: 'Test your project', why: 'Runs your checks.', done: false },
+        ];
+        // Settings the test leaves out read as empty, at any depth (as scripts/gallery/make.mjs does), so the home screen draws.
+        await evaluate(`(() => {
+            const forgiving = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.iterator ? function* () {} : k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : forgiving(), apply: () => forgiving() });
+            const deep = (o) => Array.isArray(o) ? o : new Proxy(o, { get: (t, k) => (k in t ? (t[k] && typeof t[k] === 'object' ? deep(t[k]) : t[k]) : typeof k === 'symbol' ? undefined : forgiving()) });
+            window.dispatchEvent(new MessageEvent('message', { data: { type: 'settings', settings: deep(${JSON.stringify({ usableKeys: 1, keys: [], providers: [], firstRun })}) } }));
+            return new Promise((r) => setTimeout(r, 150));
+        })()`);
+        // The Settings panel itself may not draw from the stand-in; the server list's refresh redraws the home screen.
+        await post({ type: 'servers', servers: [] });
+        expect(await evaluate<string>(`document.querySelector('.first-run .first-count')?.textContent`)).toBe('1 of 3');
+        // A done step has no Show me.
+        expect(await evaluate<number>(`document.querySelectorAll('.first-run .first-step.done .btn').length`)).toBe(0);
+        await press('.first-run .first-step:nth-child(2) .btn');
+        expect(await evaluate<string>(`document.querySelector('textarea').value`)).toBe('Find one small, useful fix in this project, make it, and prove it works.');
+        const before = (await sent()).length;
+        await press('.first-run .first-step:nth-child(3) .btn');
+        expect((await sent()).slice(before).map((m) => m.type)).toContain('testProject');
+        await press('.first-run .card-head button');
+        expect((await sent()).map((m) => m.type)).toContain('dismissFirstRun');
+        expect(await evaluate<number>(`document.querySelectorAll('.first-run').length`)).toBe(0);
+        await evaluate(`document.querySelector('textarea').value = ''`);
+    }, 30_000);
+
     it('exports the chat from Chat history, and not from the header', async () => {
         if (!browser) {
             return;

@@ -23,7 +23,7 @@ import { readInBrowser } from './preview/checkPage';
 import { ServersFeature } from './servers/feature';
 import { reportUrl } from './feedback';
 import { siteImageSearch } from './attachments/stockImages';
-import { answerTo, firstQuestion, projectsIn, type Answer, type Choice, type Clarifying } from './agent/clarify';
+import { answerTo, firstQuestion, grillFor, projectsIn, type Answer, type Choice, type Clarifying, type Grill } from './agent/clarify';
 import { documentsNamed, documentUnderstanding, editsADocument, keepOriginals, opensADocument, pickDocument, workingDocuments, workingFilesBlock } from './agent/documentEdit';
 import { asksForTheLink, asksWhatIsRunning, planFyx, wantsChatExport, type FyxContext, type FyxPlan } from './fyx/plan';
 import { chatText, chatTurns } from './history/chatText';
@@ -36,10 +36,12 @@ import { mcpTip } from './mcp/tips';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
+import { companionOff, companionState, ensureCompanion, tryCompanion } from './fyx/companion';
 import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt } from './fyx/offer';
 import { LiveFeed } from './fyx/live';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
+import { afterTask, FIRST_RUN_KEY, firstRunView, type FirstRunState } from './welcome/firstRun';
 import { LearnedCommands, sharedChore } from './fyx/learned';
 import { classifyTask, FYX_CHOICE, isFollowUp, isValidModelChoice, KEY_PROVIDERS, parseModelChoice, planRoute, providerLabel, providerViews } from './agent/catalog';
 import { ChainBuilder, isAuthFailure, verifyKey, type CallResult, type RoutableKey, startTrialTask } from './agent/chain';
@@ -52,6 +54,7 @@ import { detectChecks, structureMap, type ProjectCheck } from './agent/projectCh
 import { detectStack } from './agent/projectSnapshot';
 import { structureBlock, TEST_PROMPT, testBrief, testPlaybook } from './agent/testing';
 import { AgentSession, type SessionLogEntry, type TurnPlan } from './agent/session';
+import { phaseAgentPrompt, phaseGate, phaseLabel, PHASES, STEP_BY_STEP_SETTING } from './agent/phases';
 import { projectNames } from './agent/gates';
 import { afterTokenLimit, isLimitFailure } from './agent/recovery';
 import { PDF_READER_MODEL, PDF_READER_MODELS, planVisionRoute } from './agent/visionRoute';
@@ -116,6 +119,7 @@ const TRANSCRIPT_TYPES = new Set<ToWebview['type']>([
     'todos',
     'agenticTest',
     'choices',
+    'grill',
     'notice',
     'error',
     'turnEnd',
@@ -243,6 +247,8 @@ export class Controller implements vscode.Disposable {
     private chatId = newChatId();
     /** The question this chat just asked before starting: the next message answers it. */
     private pendingAsk?: Clarifying & { prompt: string; chat: string };
+    /** The agentic test ran in this turn: the first-run checklist's third step. */
+    private turnTested = false;
     /** The file this chat was last exported to: exporting again brings it up to date. */
     private exportedChat?: { chat: string; file: string };
     private chatCreatedAt = Date.now();
@@ -294,7 +300,11 @@ export class Controller implements vscode.Disposable {
     /** Set while Fyx is doing a task, so it is counted as Fyx's and not as a model's. */
     private fyxTurn?: { kind: string; saved: number; prompt: string; learned: boolean };
     /** The request and the commands the agent ran this turn, so Fyx can learn one-command chores. */
-    private turnWatch: { prompt: string; runs: { command: string; ok: boolean }[]; edits: number; okAfterEdit?: boolean; correction?: boolean } = { prompt: '', runs: [], edits: 0 };
+    private turnWatch: { prompt: string; runs: { command: string; ok: boolean }[]; edits: number; okAfterEdit?: boolean; correction?: boolean; api?: boolean } = { prompt: '', runs: [], edits: 0 };
+    /** Each message the person sends starts a new chain: a step-by-step build stops when they ask for something else. */
+    private chainId = 0;
+    /** How the last task ended, for the step-by-step builder. */
+    private lastEndReason?: string;
     private learnedCommands?: LearnedCommands;
     private fleet: FleetSender;
     /** The kind of the running task and the model that answered last, for its outcome. */
@@ -333,7 +343,7 @@ export class Controller implements vscode.Disposable {
     }
 
     private postFyx(): void {
-        this.sink?.post({ type: 'fyx', ...fyxState(), fresh: fyxIsNew(this.context) });
+        this.sink?.post({ type: 'fyx', ...fyxState(), fresh: fyxIsNew(this.context), companion: companionState(this.context) });
     }
 
     constructor(private readonly context: vscode.ExtensionContext) {
@@ -358,10 +368,12 @@ export class Controller implements vscode.Disposable {
         this.disposables.push(this.liveFeed, vscode.window.onDidChangeWindowState((state) => this.liveFeed.focus(state.focused)));
         // Fyx installed, started or quit: the button and its card say so at once, and a new Fyx gets today's work
         // without anyone reloading anything.
-        let fyxSeen = JSON.stringify(fyxState());
+        let fyxSeen = JSON.stringify([fyxState(), companionState(context)]);
+        // Fyx beside VS Code, if the person turned it on: started with VS Code.
+        ensureCompanion(context);
         const followFyx = setInterval(() => {
             const now = fyxState();
-            const seen = JSON.stringify(now);
+            const seen = JSON.stringify([now, companionState(context)]);
             if (seen !== fyxSeen) {
                 fyxSeen = seen;
                 this.postFyx();
@@ -398,6 +410,13 @@ export class Controller implements vscode.Disposable {
             checkpoints: true,
             mcp: this.mcp.hub,
             skills: () => this.skills,
+            // The explore helper answers broad questions about the code on a fast model, apart from the task's context.
+            explorer: async () => {
+                const keys = await this.routableKeys();
+                const route = planRoute(keys, AUTO_MODEL, 'fast', (id) => this.usage.today(id).requests, { fast: ['groq', 'nvidia'] }, this.usage.slowProviders());
+                const entries = this.chain.build(route.steps);
+                return entries.length ? new ModelRouter(entries) : undefined;
+            },
             router: this.router,
             diffs: this.diffs,
             post: (message) => this.post(message),
@@ -590,6 +609,14 @@ export class Controller implements vscode.Disposable {
                 await getFyx(this.context);
                 this.postFyx();
                 return;
+            case 'tryCompanion':
+                await tryCompanion(this.context);
+                this.postFyx();
+                return;
+            case 'companionOff':
+                await companionOff(this.context);
+                this.postFyx();
+                return;
             case 'fyxState':
                 this.postFyx();
                 return;
@@ -726,6 +753,12 @@ export class Controller implements vscode.Disposable {
                 await this.context.globalState.update(FYX_TEASER_DISMISSED, true);
                 this.scheduleSettings(true);
                 return;
+            case 'dismissFirstRun': {
+                const state = this.context.globalState.get<FirstRunState>(FIRST_RUN_KEY);
+                await this.context.globalState.update(FIRST_RUN_KEY, { done: [], tasks: 0, ...state, hidden: true });
+                this.scheduleSettings(true);
+                return;
+            }
             case 'fyxTeaserShown':
                 // Today noted once, not re-sent: the panel keeps it for this visit, and the next visit reads the days.
                 await this.context.globalState.update(FYX_TEASER_DAYS_SEEN, teaserSeenOn(this.context.globalState.get<string[]>(FYX_TEASER_DAYS_SEEN) ?? [], localDay()));
@@ -972,6 +1005,7 @@ export class Controller implements vscode.Disposable {
 
     private async send(text: string, attachments: AttachmentInput[], explicitCorrection: boolean, options: { test?: boolean } = {}): Promise<void> {
         const test = options.test === true;
+        const chain = ++this.chainId;
         // What the user typed, as the chat shows it; `prompt` is what it asks for (a "yes" to an offer is the offer).
         const typed = text.trim() || (attachments.length ? `Take a look at the attached file${attachments.length === 1 ? '' : 's'}.` : '');
         let prompt = typed;
@@ -1060,6 +1094,8 @@ export class Controller implements vscode.Disposable {
         if (!this.resuming && typed !== CONTINUE_PROMPT && typed !== WRAP_UP_PROMPT) {
             startTrialTask(crypto.randomUUID());
             this.router.newTask();
+            // Fyx beside VS Code, if on: back for the new task if it was closed.
+            ensureCompanion(this.context);
         }
         const fyxPicked = this.model === FYX_CHOICE;
         let fyxHandover = false;
@@ -1094,6 +1130,12 @@ export class Controller implements vscode.Disposable {
                 await this.replyAtOnce(typed, question.question, question.choices);
                 return;
             }
+        }
+        // A big build that says little: a few questions, the usual answers picked, before anything is spent on a guess.
+        const grill = startingOut && !answered && !planned ? grillFor(prompt) : undefined;
+        if (grill) {
+            await this.replyAtOnce(typed, grill.intro, undefined, { prompt, grill });
+            return;
         }
 
         // Understand the request before deciding anything: misreading it is worse than a useless task.
@@ -1512,7 +1554,21 @@ export class Controller implements vscode.Disposable {
         }
         // Either reading is enough: the model's ("build" = make something new) catches a brief the keywords misread.
         const newBuild = asksForSomethingNew(prompt) || understood?.kind === 'build';
-        await this.session.run(cwd, typed, {
+        // The step-by-step builder (an opt-in): a new full-stack app as contract, backend, API check, frontend, connect.
+        const stepByStep =
+            !test &&
+            !planned &&
+            !correction &&
+            !attachments.length &&
+            !general &&
+            newBuild &&
+            !this.session.hasHistory &&
+            playbooks.some((p) => p.id === 'fullstack') &&
+            vscode.workspace.getConfiguration('freeagentcoder').get<boolean>(STEP_BY_STEP_SETTING, false);
+        if (stepByStep) {
+            notes.push(`Step by step (opt-in): ${PHASES.map((p) => p.title).join(', ')}, each fresh, with a check by a tool between steps`);
+        }
+        const turnPlan: TurnPlan = {
             tier,
             grade: graded.grade,
             tierReason: hard ? graded.reason : reason,
@@ -1575,12 +1631,70 @@ export class Controller implements vscode.Disposable {
                       ['run', 'setup', 'build', 'change', 'fix', 'design', 'refactor', 'data', 'documents', 'correction'].includes(understood.kind) &&
                       !(understood.kind === 'run' && this.session.servingAddress())
                     : asksForSomethingNew(prompt) || correction),
-        });
+        };
+        await this.session.run(cwd, typed, stepByStep ? { ...turnPlan, agentPrompt: phaseAgentPrompt(turnPlan.agentPrompt, 0) } : turnPlan);
+        if (stepByStep) {
+            await this.runSteps(cwd, turnPlan, chain);
+        }
         if (planned && existsSync(path.join(cwd, PLAN_FILE)) && this.session.lastTurnId) {
             // The plan is there to read (and change) in the project; one press builds it.
             this.post({ type: 'choices', turnId: this.session.lastTurnId, choices: [{ label: 'Build this', detail: `Builds what ${PLAN_FILE} says, as it is now`, prompt: BUILD_PLAN }] });
         }
         this.sendQueued();
+    }
+
+    /**
+     * The step-by-step builder's later steps: after each, a gate a tool decides (a compile, a build, the step's own
+     * check_api); passed, the next step starts fresh with only the request and its own instruction; failed, the step is
+     * tried once more, fresh, with only the failure, and then the build stops and says why. Anything the person sends
+     * meanwhile, Stop, or a pause at the token limit ends the chain.
+     */
+    private async runSteps(cwd: string, plan: TurnPlan, chain: number): Promise<void> {
+        const base = plan.agentPrompt;
+        for (let index = 0; index < PHASES.length; index++) {
+            let failure: string | undefined;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                if (index > 0 || attempt > 0) {
+                    if (chain !== this.chainId) {
+                        return;
+                    }
+                    const label = attempt ? `${phaseLabel(index)}, once more` : phaseLabel(index);
+                    this.turnWatch = { prompt: label, runs: [], edits: 0 };
+                    await this.session.run(cwd, label, { ...plan, agentPrompt: phaseAgentPrompt(base, index, failure), fresh: true, prepare: undefined, knownFiles: [], timeCheckAt: undefined, capacity: undefined });
+                }
+                const turnId = this.session.lastTurnId;
+                if (chain !== this.chainId || this.lastEndReason !== 'completed') {
+                    if (turnId && this.lastEndReason === 'budget' && index < PHASES.length - 1) {
+                        this.post({ type: 'notice', turnId, level: 'info', message: `The step-by-step build paused in ${phaseLabel(index).toLowerCase()}. Continue finishes this step; the steps after it (${PHASES.slice(index + 1).map((p) => p.title).join(', ')}) are then yours to ask for.` });
+                    }
+                    return;
+                }
+                const gate = await phaseGate(PHASES[index]!.id, cwd, { apiOk: this.turnWatch.api });
+                if (chain !== this.chainId) {
+                    return;
+                }
+                if (gate.ok) {
+                    if (turnId && gate.detail) {
+                        this.post({ type: 'notice', turnId, level: 'info', message: `${phaseLabel(index)} checked: ${gate.detail}.${index < PHASES.length - 1 ? ` Next: ${PHASES[index + 1]!.title}.` : ''}` });
+                    }
+                    break;
+                }
+                failure = gate.detail;
+                if (turnId) {
+                    this.post({
+                        type: 'notice',
+                        turnId,
+                        level: 'warn',
+                        message: attempt
+                            ? `${phaseLabel(index)} failed its check twice, so the build stopped here: ${gate.detail.split('\n')[0]} Say "fix it and carry on" to go on in one go.`
+                            : `${phaseLabel(index)} failed its check: ${gate.detail.split('\n')[0]} Trying it once more, fresh, with only that.`,
+                    });
+                }
+                if (attempt) {
+                    return;
+                }
+            }
+        }
     }
 
     /**
@@ -1637,13 +1751,16 @@ export class Controller implements vscode.Disposable {
      * A short message answered here at once: no model, no tokens, and not part of what the agent remembers, the
      * chat's title or its saving on its own (a chat of only "hi" is not kept).
      */
-    private async replyAtOnce(prompt: string, reply: string, choices?: Choice[]): Promise<void> {
+    private async replyAtOnce(prompt: string, reply: string, choices?: Choice[], asked?: { prompt: string; grill: Grill }): Promise<void> {
         const turnId = `turn-${Date.now().toString(36)}-quick${++this.quickTurns}`;
         const at = Date.now();
         this.post({ type: 'turnStart', turnId, prompt, tier: 'fast', tierReason: 'Answered at once on this computer, with no AI model', pinned: false, playbooks: [], at, quiet: true });
         this.post({ type: 'assistant', turnId, content: reply });
         if (choices?.length) {
             this.post({ type: 'choices', turnId, choices });
+        }
+        if (asked) {
+            this.post({ type: 'grill', turnId, prompt: asked.prompt, intro: asked.grill.intro, questions: asked.grill.questions });
         }
         this.post({ type: 'turnEnd', turnId, reason: 'completed', steps: 0, durationMs: Date.now() - at, tokens: 0, files: [], canUndo: false, quiet: true });
         await this.saveChat();
@@ -2283,6 +2400,9 @@ export class Controller implements vscode.Disposable {
             if (this.turnWatch.edits > 0) {
                 this.turnWatch.okAfterEdit = message.ok;
             }
+        } else if (message.tool === 'check_api') {
+            // The step-by-step builder's API step passes on its last check_api.
+            this.turnWatch.api = message.ok;
         } else if (message.ok && !LOOK_ONLY_TOOLS.has(message.tool)) {
             // make_deck, find_image, write_file, edit_file…: the task did work beyond its commands, so it is no chore.
             this.turnWatch.edits++;
@@ -2818,6 +2938,13 @@ export class Controller implements vscode.Disposable {
             if (end.reason === 'completed' && !this.release) {
                 void afterTaskDone(this.context, this.liveFeed.awayDuringTask(), this.turnHadImage);
             }
+            if (!this.release) {
+                // The first-run checklist: a question answered, a change made, or a test run, ticked off.
+                const tested = watched.prompt === TEST_PROMPT || this.turnTested;
+                const next = afterTask(this.context.globalState.get<FirstRunState>(FIRST_RUN_KEY), { completed: end.reason === 'completed', changedCode: whole.changedCode, tested });
+                void this.context.globalState.update(FIRST_RUN_KEY, next);
+            }
+            this.turnTested = false;
         }
         this.lastFailure = undefined;
         void vscode.commands.executeCommand('setContext', 'freeagentcoder.hasRunTask', true);
@@ -3307,6 +3434,7 @@ export class Controller implements vscode.Disposable {
             mode: this.mode,
             model: this.model,
             fyx: this.fyxEnabled(),
+            firstRun: root ? firstRunView(this.context.globalState.get<FirstRunState>(FIRST_RUN_KEY), { emptyFolder: !project || project.empty, canTest }) : undefined,
             fyxTeaser: showFyxTeaser({
                 dismissed: this.context.globalState.get<boolean>(FYX_TEASER_DISMISSED) === true,
                 days: this.context.globalState.get<string[]>(FYX_TEASER_DAYS_SEEN) ?? [],
@@ -3567,6 +3695,9 @@ export class Controller implements vscode.Disposable {
     }
 
     private post(message: ToWebview): void {
+        if (message.type === 'agenticTest') {
+            this.turnTested = true;
+        }
         if (!this.release) {
             this.liveFeed.message(message);
         }
@@ -3602,6 +3733,7 @@ export class Controller implements vscode.Disposable {
         this.sink?.post(message);
         // A reply given here is no task: no habits, outcomes, timings or learning from it.
         if (message.type === 'turnEnd' && !message.quiet) {
+            this.lastEndReason = message.reason;
             if (message.preview?.auto && vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('openPreview', true)) {
                 void this.openPreview(message.preview.kind, message.preview.target, true);
             }

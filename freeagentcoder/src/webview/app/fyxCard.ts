@@ -186,6 +186,29 @@ export function openFyx(): void {
                 h('span', { text: 'In beta with testers now. The download opens here, with a Get Fyx button, as soon as it is public.' }),
             );
 
+    // Fyx beside VS Code: no install, follows the task over any app, closes with VS Code.
+    const beside = !s.installed && s.companion?.available
+        ? s.companion.on && s.companion.running
+            ? h(
+                  'div',
+                  { class: 'fyx-beside' },
+                  h('div', { class: 'fyx-status on' }, h('span', { class: 'fyx-dot', attrs: { 'aria-hidden': 'true' } }), h('span', { text: 'Beside VS Code now. It closes when VS Code does.' })),
+                  button('Turn off', 'secondary small', () => {
+                      send({ type: 'companionOff' });
+                      close();
+                  }),
+              )
+            : h(
+                  'div',
+                  { class: 'fyx-beside' },
+                  button(s.companion.on ? 'Start it beside VS Code' : 'Try it beside VS Code', 'secondary fyx-try', () => {
+                      send({ type: 'tryCompanion' });
+                      close();
+                  }),
+                  h('div', { class: 'fyx-free', text: 'No install: your task’s progress and its OK over any app, and it closes with VS Code.' }),
+              )
+        : null;
+
     const dialog = h(
         'div',
         { class: 'crocs-dialog fyx-dialog', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'fyx-title' } },
@@ -198,6 +221,7 @@ export function openFyx(): void {
             h('figcaption', { text: 'Classic, Studio, Night' }),
         ),
         top,
+        beside,
         h(
             'div',
             { class: 'fyx-shows' },

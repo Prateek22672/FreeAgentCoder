@@ -48,6 +48,8 @@ const shared = {
 		// Where Get Fyx goes: the public download (the Store's web installer or the release feed), set at release time as
 		// FYX_STORE_URL. Until then Get Fyx and the "New" badge stay hidden. FYX_TEST_INSTALLER is for test builds only.
 		__FYX_URL__: JSON.stringify(process.env.FYX_STORE_URL || process.env.FYX_TEST_INSTALLER || ''),
+		// The portable Fyx beside VS Code (src/fyx/companion.ts): its public download, or a local copy in a test build.
+		__FYX_COMPANION__: JSON.stringify(process.env.FYX_COMPANION_URL || process.env.FYX_TEST_COMPANION || ''),
 	},
 	minify: production,
 	sourcemap: !production,

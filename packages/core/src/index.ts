@@ -1,6 +1,7 @@
 export * from './types';
 export { bestMatches, matchScore, MATCH_THRESHOLD, words } from './util/match';
 export { Agent, announcesAction, announcesPlan, errorSignature, tooSmallMessage, type AgentEvent, type AgentOptions, type RunOptions } from './agent/agent';
+export { exploreTool, exploreTools, type ExploreArgs } from './agent/explore';
 export {
   PermissionPolicy,
   PERMISSION_MODES,

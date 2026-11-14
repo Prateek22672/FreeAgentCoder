@@ -15,9 +15,9 @@ export const QUICK_TOOLS = ['read_file', 'edit_file', 'write_file', 'list_dir', 
 /** A question about this computer: it looks (commands and files) and changes nothing; no edits, no process control. */
 export const MACHINE_TOOLS = ['run_command', 'read_file', 'list_dir'];
 /** Understanding a project: it reads, searches and checks docs; it changes nothing. */
-export const READ_TOOLS = ['read_file', 'list_dir', 'glob', 'grep', 'search_code', 'library_docs'];
+export const READ_TOOLS = ['read_file', 'list_dir', 'glob', 'grep', 'search_code', 'explore', 'library_docs'];
 /** A new project has nothing to search or diagnose yet. */
-const NOT_FOR_NEW = new Set(['search_code', 'grep', 'get_problems']);
+const NOT_FOR_NEW = new Set(['search_code', 'grep', 'explore', 'get_problems']);
 /** Only a new project is set up from a known-good starting point. */
 const NEW_BUILD_TOOLS = ['create_project'];
 export const ALL_TOOLS = [
@@ -29,6 +29,7 @@ export const ALL_TOOLS = [
     'grep',
     'todo_write',
     'search_code',
+    'explore',
     'run_command',
     'process',
     'diagnose',

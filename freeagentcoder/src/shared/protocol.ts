@@ -186,6 +186,8 @@ export interface SettingsView {
     fyx: boolean;
     /** The "Coming soon" note about Fyx on the home screen: its first five days, where Fyx will run, until dismissed. */
     fyxTeaser?: boolean;
+    /** The first-run checklist: three things to try, ticked off as done; absent once done, hidden, or not new. */
+    firstRun?: { id: 'ask' | 'build' | 'test'; title: string; why: string; done: boolean; prompt?: string }[];
     providers: ProviderView[];
     keys: KeyView[];
     usage: UsageView;
@@ -531,11 +533,13 @@ export type ToWebview =
     | { type: 'todos'; turnId: string; todos: TodoView[] }
     /** Answers to the question just asked, as buttons: each one sends its prompt. */
     | { type: 'choices'; turnId: string; choices: { label: string; detail?: string; prompt: string }[] }
+    /** "Grill me": a few questions before a big build that says little, the usual answers picked; one press sends them. */
+    | { type: 'grill'; turnId: string; prompt: string; intro: string; questions: { id: string; question: string; choices: string[]; pick: number }[] }
     /** The agentic test: every button and link pressed in a real browser, counted as it goes. */
     | { type: 'agenticTest'; turnId: string; state: 'running' | 'done' | 'stopped'; done: number; total: number; now?: string; page?: string; pages: number; problems: { where: string; what: string }[]; watching?: boolean }
     | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn'; action?: { label: string; mcp: string } }
     /** Fyx on the desktop, for the header's button and its card. */
-    | { type: 'fyx'; out: boolean; installed: boolean; running: boolean; fresh: boolean; keys: { bar: string; show: string } }
+    | { type: 'fyx'; out: boolean; installed: boolean; running: boolean; fresh: boolean; keys: { bar: string; show: string }; companion?: { available: boolean; on: boolean; running: boolean } }
     | {
           type: 'error';
           turnId?: string;
@@ -680,6 +684,10 @@ export type FromWebview =
     | { type: 'welcomeChoice'; share: boolean }
     | { type: 'openChangelog' }
     | { type: 'dismissFyxTeaser' }
+    | { type: 'dismissFirstRun' }
+    /** Fyx beside VS Code, with nothing installed: turned on (fetched and started), or off. */
+    | { type: 'tryCompanion' }
+    | { type: 'companionOff' }
     /** The teaser was shown on a visit to the home screen: today is noted, so it goes after five days. */
     | { type: 'fyxTeaserShown' }
     | { type: 'claimBonus' }

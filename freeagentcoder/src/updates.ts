@@ -48,6 +48,8 @@ const WHATS_NEW: Record<string, string> = {
         'Change an app that is there: new fields on records you have, with your data kept, from the same tested recipe.',
         'Edits that land the first time, fewer model switches, cheaper follow-ups, and the rules files you bring from Cline, Roo, Kilo or Cursor followed.',
         'Undo one file, restore files and chat together, wrap up a paused task cleanly, and see what fills the context.',
+        'A few quick questions before a big build that says little, with the usual answers already picked, and Settings that start with what you need.',
+        'Fewer tokens for the same work: reads go to the error, a fast helper answers broad questions about your code, and three things to try when you start.',
         'Works in editors built on an older VS Code (1.90 and up).',
         KEPT,
     ].join('\n'),

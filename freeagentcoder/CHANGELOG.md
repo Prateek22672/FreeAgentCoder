@@ -33,6 +33,12 @@
 - **Page checks can type and press keys.** A page check can now use `keyboard.press` and `keyboard.type`, which models kept reaching for and failing on.
 - **Stop knows its own servers.** A server started together with others ("npm run dev" that starts the site and its API) is no longer called "not started by FreeAgentCoder" when you stop it. It stops without the warning and tells you the command that starts it again.
 - **Fyx, by name.** The tag under the Fyx orb in the header says Fyx; the Beta badge is in the card it opens.
+- **A few questions before a big build.** "Make me a habit tracker" gets a short card first: who uses it and where its data lives, what matters most in the first version, and how it should look. The usual answer is already picked, so one press starts it; Skip lets the agent decide. A request that already says enough, or is not an app, is never asked about. No tokens, no model.
+- **Settings that start with what you need.** Overview, API Keys, Model, Permissions and History are in view; MCP servers, Plans, Usage, Health, Learning and Logs are under More, which shows when Logs has errors.
+- **Three things to try.** A new user's home screen has a short checklist (ask about the project, change something with proof, test it), each with Show me. Each is ticked off once done, and the list goes when all three are, or when hidden.
+- **A fast helper for broad questions.** "Where is sign-in handled?" goes to a read-only helper on a fast model, which searches and reads on its own and hands back a few lines with file and line numbers. The task keeps the answer, not every file it took to find it.
+- **Step by step, as an experiment.** With `freeagentcoder.stepByStepBuilder` on, a new full-stack app is built as the contract, the backend, an API check, the frontend, then connect and prove. Each step starts fresh, and a real check (the types compile, the API check passes, the client builds) decides when the next may start. Off by default until it proves cheaper and more reliable than one go.
+- **Fyx beside VS Code, with nothing installed.** On Windows, the Fyx card can start a portable Fyx that shows a task's progress and takes your OK from any app, and closes with VS Code. Offered once its download is public.
 
 ## 0.6.8 — 2026-11-06
 

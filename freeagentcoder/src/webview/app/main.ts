@@ -431,6 +431,7 @@ function renderWelcome(): void {
         // After what a new person must do first (a folder, a key), before the chats to go back to.
         // The teaser says "coming soon"; once Fyx can be downloaded, the header's icon and the new-chat edge tab offer it.
         teaserOnThisVisit() && !fyxOut() ? fyxTeaser() : null,
+        hasWorkspace && !needsKey && settings?.firstRun?.length ? firstRunCard(settings.firstRun) : null,
         hasWorkspace ? recentChats(paused, settings?.welcome?.recent ?? []) : null,
         hasWorkspace && settings?.welcome && ideas.length
             ? personalSuggestions(settings.welcome.heading, ideas, needsKey)
@@ -638,6 +639,54 @@ function fyxSuggestion(): HTMLElement {
 }
 
 /** Runs the project's own checks and explains any failure, without the user having to know the commands. */
+/**
+ * The first-run checklist: three things to try, each with Show me, ticked off as they are done (the extension keeps
+ * what is done). Show me puts the request in the box to read and send; the test step runs the project's checks.
+ */
+function firstRunCard(steps: NonNullable<SettingsView['firstRun']>): HTMLElement {
+    const done = steps.filter((step) => step.done).length;
+    const card = h(
+        'section',
+        { class: 'card first-run', attrs: { 'aria-label': 'Three things to try' } },
+        h(
+            'div',
+            { class: 'card-head' },
+            icon('spark'),
+            h('span', { class: 'card-title', text: 'Three things to try' }),
+            h('span', { class: 'first-count', text: `${done} of ${steps.length}` }),
+            iconButton('close', 'Hide this list', () => {
+                card.remove();
+                send({ type: 'dismissFirstRun' });
+            }),
+        ),
+        h(
+            'ol',
+            { class: 'first-steps' },
+            ...steps.map((step) =>
+                h(
+                    'li',
+                    { class: `first-step${step.done ? ' done' : ''}` },
+                    h('span', { class: 'first-tick', attrs: { 'aria-label': step.done ? 'Done' : 'Not yet' } }, step.done ? icon('check') : null),
+                    h('div', { class: 'first-text' }, h('b', { text: step.title }), h('span', { text: step.why })),
+                    step.done
+                        ? null
+                        : button('Show me', 'secondary small', () => {
+                              if (step.prompt) {
+                                  input.value = step.prompt;
+                                  autosize();
+                                  renderComposer();
+                                  input.focus();
+                              } else {
+                                  send({ type: 'testProject' });
+                              }
+                          }),
+                ),
+            ),
+        ),
+    );
+    return card;
+}
+
 function testSuggestion(): HTMLElement {
     const el = h(
         'button',

@@ -20,6 +20,7 @@ import {
     type ModelRouter,
     type SearchHit,
     type Todo,
+    exploreTool,
 } from '@agentic/core';
 import { createLocalAgent, loadConfig, madeScriptIn, ShadowCheckpoints, webFetchTool, webSearchTool, type AgenticConfig, type Checkpoint, type LocalAgent } from '@agentic/core/node';
 import { compactNumber, errorMessage } from '../shared/format';
@@ -275,6 +276,8 @@ export interface SessionOptions {
     mcp?: McpHub;
     /** The person's skills, read through use_skill. */
     skills?: () => Skill[];
+    /** A fast model's router for the explore helper (see core's explore.ts), or undefined when none is ready. */
+    explorer?: () => Promise<ModelRouter | undefined>;
 }
 
 /** One conversation with the engine: runs turns and translates its events for the webview. */
@@ -2000,6 +2003,7 @@ export class AgentSession implements vscode.Disposable {
                     makeDeckTool(this.options.reviewDocument),
                     ...(this.options.mcp ? [mcpTool(this.options.mcp)] : []),
                     skillTool(() => this.options.skills?.() ?? []),
+                    ...(this.options.explorer ? [exploreTool(this.options.explorer)] : []),
                 ],
                 guardWrite: (abs, content) => this.guardWrite(abs, content),
                 afterEdit: editorProblemsAfterEdit(cwd, () => vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('editorErrorsAfterEdit', true)),

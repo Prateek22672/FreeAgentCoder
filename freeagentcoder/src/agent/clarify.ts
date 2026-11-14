@@ -133,6 +133,81 @@ function whatToImprove(prompt: string): Clarifying | undefined {
     };
 }
 
+/**
+ * "Grill me": a few questions before a big build that says little ("make me a habit tracker"), each with the usual
+ * answer already picked, so one press starts it (0.6.9 plan, section 7: people make about 70% of the "what" decisions,
+ * and a wrong guess on a big build wastes the most). Rules only: free, at once, and never for a request that already
+ * says how it should work. Every question can be skipped, and so can all of them.
+ */
+export interface GrillQuestion {
+    id: string;
+    question: string;
+    choices: string[];
+    /** The usual answer, picked already. */
+    pick: number;
+}
+
+export interface Grill {
+    intro: string;
+    questions: GrillQuestion[];
+}
+
+/** A message that already answered the questions, or skipped them: never asked again. */
+export const GRILLED = /\n\nMy answers:|\(you decide\)\s*$/;
+
+const APP = /\b(?:app|application|web\s*app|tracker|dashboard|portal|platform|system|shop|store|e-?commerce|crm|clone|saas|full[\s-]?stack|mern|booking|marketplace)\b/i;
+/** Not an app with data: a page, a document, a game, a script. */
+const NOT_AN_APP = /\b(?:landing\s+page|portfolio|resume|cv|presentation|deck|slides?|document|report|poster|logo|script|function|component|game|chrome\s+extension|cli|bot|calculator)\b/i;
+const SAYS_HOW = /\b(?:log\s*in|login|sign[\s-]?(?:in|up)|auth\w*|accounts?|users?|database|mongo\w*|postgres\w*|mysql|sqlite|supabase|firebase|backend|back[\s-]end|server|api|local\s*storage|offline)\b/i;
+const MANY_USERS = /\b(?:shop|store|e-?commerce|booking|crm|blog|chat|forum|marketplace|social|team|clinic|salon|restaurant|school|hotel)\b/i;
+
+const KINDS: { re: RegExp; first: string[] }[] = [
+    { re: /\bhabit/i, first: ['Daily check-offs with streaks', 'Reminders at set times', 'Charts of progress over weeks'] },
+    { re: /\b(?:shop|store|e-?commerce|marketplace)\b/i, first: ['Products, cart and checkout (no real payment)', 'An admin page to add products', 'Search and filters'] },
+    { re: /\b(?:booking|appointment|reservation|salon|clinic)/i, first: ['Pick a free slot and book it', 'A calendar of bookings for the owner', 'Cancel and reschedule'] },
+    { re: /\bcrm\b|\b(?:contacts?|leads?|clients?)\b/i, first: ['Contacts with notes and follow-ups', 'A pipeline of deals by stage', 'Search and tags'] },
+    { re: /\bblog\b/i, first: ['Posts with comments', 'Writing posts with a rich editor', 'Tags and search'] },
+    { re: /\bquiz/i, first: ['Take a quiz and see the score', 'Make your own quizzes', 'A leaderboard'] },
+    { re: /\bnotes?\b/i, first: ['Write, edit and search notes', 'Folders or tags', 'Pin and colour notes'] },
+    { re: /\b(?:expenses?|budget|spending|finance)\b/i, first: ['Add expenses and see the month’s total', 'A budget per category, with a warning when over', 'Charts by category'] },
+    { re: /\b(?:to-?do|task)s?\b/i, first: ['Add, tick off and filter tasks', 'Due dates and reminders', 'Projects or lists'] },
+    { re: /\bchat\b|\bmessag/i, first: ['One-to-one messages', 'Group rooms', 'Messages that arrive live'] },
+];
+
+const HOW = ['Just for me, saved in this browser', 'Just for me, with a database', 'Many people, each with an account'];
+const LOOK = ['You pick a look that suits it', 'Clean and light', 'Dark', 'Bold and colourful'];
+const MOST_WORDS = 18;
+
+export function grillFor(prompt: string): Grill | undefined {
+    const text = prompt.trim();
+    const words = text.split(/\s+/).length;
+    // Features listed ("with streaks, reminders and charts") or a long brief: it says enough to start.
+    const listed = (text.match(/,/g)?.length ?? 0) + (text.match(/\band\b/gi)?.length ?? 0) >= 2 || /\n\s*(?:[-*•]|\d+[.)])\s/.test(text);
+    if (GRILLED.test(text) || words > MOST_WORDS || listed || !NEW_WORK.test(text) || !APP.test(text) || NOT_AN_APP.test(text)) {
+        return undefined;
+    }
+    const questions: GrillQuestion[] = [];
+    if (!SAYS_HOW.test(text)) {
+        questions.push({ id: 'how', question: 'Who uses it, and where is its data kept?', choices: HOW, pick: MANY_USERS.test(text) ? 2 : 0 });
+    }
+    const kind = KINDS.find((k) => k.re.test(text));
+    if (kind) {
+        questions.push({ id: 'first', question: 'What matters most in the first version?', choices: kind.first, pick: 0 });
+    }
+    questions.push({ id: 'look', question: 'How should it look?', choices: LOOK, pick: 0 });
+    // One question about looks alone is not worth stopping for.
+    if (questions.length < 2) {
+        return undefined;
+    }
+    return { intro: 'A few quick choices before I build, so I don’t guess. The usual answer is picked: change any, or skip them.', questions };
+}
+
+/** The request with the answers, as it is sent: the person sees exactly what the agent reads. */
+export function withAnswers(prompt: string, grill: Grill, picked: Record<string, number>): string {
+    const lines = grill.questions.map((q) => `- ${q.question} ${q.choices[picked[q.id] ?? q.pick] ?? q.choices[q.pick]}`);
+    return `${prompt.trim()}\n\nMy answers:\n${lines.join('\n')}`;
+}
+
 /** The first thing worth asking about this request, or undefined when it is clear enough to start. */
 export function firstQuestion(prompt: string, projects: string[]): Clarifying | undefined {
     return whichProject(prompt, projects) ?? whatToImprove(prompt);

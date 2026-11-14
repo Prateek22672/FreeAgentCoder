@@ -233,6 +233,12 @@
           "scope": "application",
           "markdownDescription": "Before the agent may call a plain web page done, load it in a hidden browser (Chrome, Edge, Brave or Chromium already on this computer) and send any error back to be fixed. The page is served from this computer only (127.0.0.1) and nothing is sent anywhere. Skipped when no such browser is installed."
         },
+        "freeagentcoder.stepByStepBuilder": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "**Experimental.** Build a new full-stack app step by step: the contract, the backend, an API check, the frontend, then connect and prove. Each step starts fresh with only what it needs, and a real check (the types compile, the API check passes, the client builds) decides when it may go on. Off until it proves cheaper and more reliable than building in one go."
+        },
         "freeagentcoder.mcpServers": {
           "type": "object",
           "default": {},

@@ -113,3 +113,45 @@ describe('the answer', () => {
         expect(answerTo('actually build me a new landing page for my bakery in Pune please', pending)).toBeUndefined();
     });
 });
+
+describe('"grill me": a few questions before a big build that says little', () => {
+    it('asks about a short app request, with the usual answer picked', async () => {
+        const { grillFor } = await import('./clarify');
+        const habit = grillFor('make me a habit tracker app');
+        expect(habit?.questions.map((q) => q.id)).toEqual(['how', 'first', 'look']);
+        expect(habit?.questions[0]!.choices[habit.questions[0]!.pick]).toBe('Just for me, saved in this browser');
+        expect(habit?.questions[1]!.choices[0]).toBe('Daily check-offs with streaks');
+        // A shop is for many people: accounts are the usual answer.
+        const shop = grillFor('build an online shop');
+        expect(shop?.questions[0]!.choices[shop.questions[0]!.pick]).toBe('Many people, each with an account');
+    });
+
+    it('never asks about a request that says enough, or is not an app', async () => {
+        const { grillFor } = await import('./clarify');
+        for (const prompt of [
+            'build a habit tracker with streaks, reminders and charts',
+            'fix the login bug',
+            'make a landing page for my bakery',
+            'create a presentation about climate change',
+            'improve it',
+            'build a full stack todo app with login and a MongoDB database and a dark theme and charts of what got done each week, please',
+        ]) {
+            expect(grillFor(prompt), prompt).toBeUndefined();
+        }
+    });
+
+    it('skips what the request already says, and stops for looks alone', async () => {
+        const { grillFor } = await import('./clarify');
+        expect(grillFor('build a notes app with login')?.questions.map((q) => q.id)).toEqual(['first', 'look']);
+        expect(grillFor('build a full stack app with login')).toBeUndefined();
+    });
+
+    it('sends the answers with the request, and never asks again', async () => {
+        const { grillFor, withAnswers } = await import('./clarify');
+        const grill = grillFor('make me a habit tracker app')!;
+        const sent = withAnswers('make me a habit tracker app', grill, { how: 2 });
+        expect(sent).toBe('make me a habit tracker app\n\nMy answers:\n- Who uses it, and where is its data kept? Many people, each with an account\n- What matters most in the first version? Daily check-offs with streaks\n- How should it look? You pick a look that suits it');
+        expect(grillFor(sent)).toBeUndefined();
+        expect(grillFor('make me a habit tracker app (you decide)')).toBeUndefined();
+    });
+});

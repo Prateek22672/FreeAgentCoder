@@ -467,6 +467,16 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .transcript .card.edit, .transcript .card.command { content-visibility: auto; contain-intrinsic-size: auto 38px; }
 .card-head { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 6px 10px; font-size: 12px; }
 .card-head > .icon { color: var(--muted); }
+/* The first-run checklist: three things to try, each ticked off once done. */
+.first-run .first-count { color: var(--muted); font-size: 11.5px; }
+.first-steps { display: grid; gap: 2px; margin: 0; padding: 2px 6px 8px; list-style: none; }
+.first-step { display: flex; align-items: center; gap: 9px; padding: 6px 4px; }
+.first-tick { display: grid; flex: none; place-items: center; width: 16px; height: 16px; border: 1.5px solid var(--border-soft); border-radius: 50%; }
+.first-step.done .first-tick { border-color: var(--good, var(--accent)); background: var(--good, var(--accent)); color: #fff; }
+.first-tick .icon { width: 11px; height: 11px; }
+.first-text { display: grid; flex: 1; min-width: 0; gap: 1px; font-size: 12px; }
+.first-text span { color: var(--muted); font-size: 11.5px; }
+.first-step.done .first-text b { color: var(--muted); font-weight: 500; text-decoration: line-through; }
 .card-title { flex: 1; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .card-title .file-ref { color: var(--accent); font-family: var(--mono); font-size: var(--mono-size); text-decoration: none; }
 .card-title .file-ref:hover { text-decoration: underline; }
@@ -1067,6 +1077,9 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 /* Settings tabs */
 .nav-chip .icon { flex: none; width: 16px; height: 16px; }
 .nav-chip.active { background: var(--surface-3); color: var(--fg); box-shadow: inset 2px 0 0 var(--accent); }
+/* More: the sections a newcomer does not need, below a line. */
+.nav-more { margin-top: 4px; border-top: 1px solid var(--border-soft); }
+.nav-more.open { color: var(--fg); }
 .nav-count { position: absolute; top: 4px; left: 24px; min-width: 14px; padding: 0 4px; border-radius: 999px; background: var(--bad); color: #fff; font-size: 9.5px; line-height: 14px; text-align: center; }
 .settings-section[hidden] { display: none; }
 
@@ -1443,7 +1456,20 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 /* Answers to a question, one press each. */
 .choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
 .choices.chosen .btn:not(.picked) { opacity: .45; }
+/* Fyx beside VS Code, under Get Fyx in its card. */
+.fyx-beside { display: grid; gap: 6px; justify-items: start; margin-top: 8px; }
 .choices .btn.picked { border-color: var(--accent, var(--vscode-focusBorder)); }
+/* "Grill me": a few questions before a big build, the usual answer picked. */
+.grill { display: grid; gap: 10px; margin: 8px 0 4px; padding: 10px 12px; border: 1px solid var(--vscode-widget-border, rgba(127, 127, 127, .25)); border-radius: 10px; }
+.grill-label { font-size: 12px; font-weight: 600; margin-bottom: 5px; }
+.grill-opts { display: flex; flex-wrap: wrap; gap: 5px; }
+.grill-opt { padding: 4px 9px; border: 1px solid var(--vscode-widget-border, rgba(127, 127, 127, .35)); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.grill-opt:hover:not(:disabled) { border-color: var(--vscode-focusBorder); }
+.grill-opt.on { border-color: var(--accent, var(--vscode-focusBorder)); background: color-mix(in srgb, var(--accent, var(--vscode-focusBorder)) 16%, transparent); }
+.grill-opt:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.grill-actions { display: flex; gap: 6px; }
+.grill.chosen .grill-opt:not(.on) { opacity: .45; }
+.grill.chosen .grill-opt, .grill.chosen .btn { cursor: default; }
 
 /* The agentic test, counted as it goes. */
 .atest { display: grid; gap: 6px; margin: 6px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 12px; }

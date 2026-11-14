@@ -346,6 +346,10 @@ export class Transcript {
                 this.turn(message.turnId).choices(message.choices);
                 this.scroll();
                 break;
+            case 'grill':
+                this.turn(message.turnId).grill(message);
+                this.scroll();
+                break;
             case 'notice':
                 this.turn(message.turnId).notice(message.message, message.level, message.action);
                 break;
@@ -881,6 +885,41 @@ class TurnView {
         });
         row.append(...buttons);
         this.append(row);
+    }
+
+    /** "Grill me": each question's answers as a row, the usual one picked; Build sends them all, Skip lets the agent decide. */
+    grill(message: Msg<'grill'>): void {
+        this.closeThinking();
+        this.closeGroup();
+        const picked: Record<string, number> = Object.fromEntries(message.questions.map((q) => [q.id, q.pick]));
+        const all: HTMLButtonElement[] = [];
+        const rows = message.questions.map((q, n) => {
+            const options = q.choices.map((choice, i) => {
+                const option = h('button', { class: `grill-opt${i === q.pick ? ' on' : ''}`, text: choice, attrs: { type: 'button', role: 'radio', 'aria-checked': String(i === q.pick) } }) as HTMLButtonElement;
+                option.addEventListener('click', () => {
+                    picked[q.id] = i;
+                    options.forEach((o, j) => {
+                        o.classList.toggle('on', j === i);
+                        o.setAttribute('aria-checked', String(j === i));
+                    });
+                });
+                all.push(option);
+                return option;
+            });
+            return h('div', { class: 'grill-q' }, h('div', { class: 'grill-label', text: `${n + 1}. ${q.question}` }), h('div', { class: 'grill-opts', attrs: { role: 'radiogroup', 'aria-label': q.question } }, ...options));
+        });
+        const done = (text: string) => {
+            card.classList.add('chosen');
+            [...all, go, skip].forEach((b) => (b.disabled = true));
+            send({ type: 'send', text });
+        };
+        const go = button('Build with these', 'primary small', () => {
+            const lines = message.questions.map((q) => `- ${q.question} ${q.choices[picked[q.id] ?? q.pick]}`);
+            done(`${message.prompt.trim()}\n\nMy answers:\n${lines.join('\n')}`);
+        });
+        const skip = button('Skip, you decide', 'secondary small', () => done(`${message.prompt.trim().replace(/[.!?]+$/, '')} (you decide)`));
+        const card = h('div', { class: 'grill' }, ...rows, h('div', { class: 'grill-actions' }, go, skip));
+        this.append(card);
     }
 
     agenticTest(message: Msg<'agenticTest'>): void {
