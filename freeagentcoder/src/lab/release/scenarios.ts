@@ -267,6 +267,67 @@ export const SCENARIOS: Scenario[] = [
             { type: 'limit', label: '0.6.9 aim: within 900K tokens and 25 minutes', tokens: 900_000, minutes: 25, warn: true },
         ],
     },
+    // More than one kind of app (the owner, 14 Nov: "not just only expense tracker, try other concepts for a better look
+    // and understanding"): measured runs rotate through these, each a build and then a change to it, judged on the look
+    // as well as the checks. The shop desk follows the owner's own jewellery billing app.
+    {
+        id: 'shop-desk',
+        title: 'Jewellery shop desk: inventory, billing with GST and a dashboard, then pricing margins',
+        prompts: [
+            'Build a jewellery shop desk with sign-in. Inventory: products with a name, a category (coins, earrings, bangles, chains, pendants, rings), weight in grams, cost price, stock and a reorder level. A billing desk: find products by name or category, add them to a bill, a discount, 3% GST, and completing the bill lowers the stock. A dashboard: today’s sales, gross profit, pieces in stock, stock value at cost, and the items at or below their reorder level.',
+            'Now add pricing: a default profit margin, a margin for each category, and a product’s own margin that wins over both. Selling prices on the billing desk follow these.',
+        ],
+        continues: 3,
+        minutes: 50,
+        graders: [
+            { type: 'file', label: 'Set up with the full-stack starter', path: 'server/src/db.ts' },
+            { type: 'command', label: 'Server and client build', command: 'npm run build', timeout: 420 },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'api', label: 'Sign-up and sign-in work against the real API', start: 'npm start' },
+            { type: 'text', label: 'GST, the reorder level and the margins are in the app', contains: ['GST', 'reorder', 'margin'] },
+            { type: 'limit', label: 'Within 2M tokens, 50 minutes, two pauses', tokens: 2_000_000, minutes: 50, pauses: 2 },
+            { type: 'used', label: 'Records from add_resource', tool: 'add_resource', warn: true },
+            { type: 'limit', label: '0.6.9 aim: within 900K tokens and 25 minutes', tokens: 900_000, minutes: 25, warn: true },
+        ],
+    },
+    {
+        id: 'clinic-bookings',
+        title: 'Dental clinic bookings, then cancel and reschedule',
+        prompts: [
+            'Build a booking app for a small dental clinic with sign-in. Patients see each dentist’s free 30-minute slots for the next 7 days and book one with a reason; a slot can never be booked twice. The clinic’s staff see today’s appointments by dentist.',
+            'Now let a patient cancel or reschedule their own booking up to 2 hours before it, and free the old slot.',
+        ],
+        continues: 3,
+        minutes: 50,
+        graders: [
+            { type: 'file', label: 'Set up with the full-stack starter', path: 'server/src/db.ts' },
+            { type: 'command', label: 'Server and client build', command: 'npm run build', timeout: 420 },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'api', label: 'Sign-up and sign-in work against the real API', start: 'npm start' },
+            { type: 'text', label: 'Rescheduling is in the app', contains: ['reschedule'] },
+            { type: 'limit', label: 'Within 2M tokens, 50 minutes, two pauses', tokens: 2_000_000, minutes: 50, pauses: 2 },
+            { type: 'limit', label: '0.6.9 aim: within 900K tokens and 25 minutes', tokens: 900_000, minutes: 25, warn: true },
+        ],
+    },
+    {
+        id: 'quiz-maker',
+        title: 'Quiz maker for a classroom, then a leaderboard',
+        prompts: [
+            'Build a quiz app for a classroom with sign-in. A teacher makes a quiz of multiple-choice questions with one right answer each; a student takes it once and sees their score and the right answers at the end.',
+            'Now add a leaderboard for each quiz: the top scores, fastest first when scores tie.',
+        ],
+        continues: 3,
+        minutes: 50,
+        graders: [
+            { type: 'file', label: 'Set up with the full-stack starter', path: 'server/src/db.ts' },
+            { type: 'command', label: 'Server and client build', command: 'npm run build', timeout: 420 },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'api', label: 'Sign-up and sign-in work against the real API', start: 'npm start' },
+            { type: 'text', label: 'The leaderboard is in the app', contains: ['leaderboard'] },
+            { type: 'limit', label: 'Within 2M tokens, 50 minutes, two pauses', tokens: 2_000_000, minutes: 50, pauses: 2 },
+            { type: 'limit', label: '0.6.9 aim: within 900K tokens and 25 minutes', tokens: 900_000, minutes: 25, warn: true },
+        ],
+    },
     {
         id: 'landing',
         title: 'Landing page for a small business',
