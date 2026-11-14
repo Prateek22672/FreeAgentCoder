@@ -72,6 +72,72 @@ const SAY_TEST = args.includes('--say-test') ? args[args.indexOf('--say-test') +
 /** --brain-test "<request>": prints the plan Fyx would make for it, and does nothing. */
 const BRAIN_TEST = args.includes('--brain-test') ? args[args.indexOf('--brain-test') + 1] : '';
 
+/**
+ * --companion --parent <pid>: Fyx beside VS Code for someone without the full app (the owner's call, 6 Nov): a portable
+ * copy FreeAgentCoder starts, with nothing installed and nothing started with Windows. Only the agent's card runs: the
+ * task's progress, its OK and how it ended, over whatever app is in front (the one Fyx piece that floats over apps). It
+ * quits when every VS Code window that started it has closed. It never writes Fyx's heartbeat or where its program is,
+ * so FreeAgentCoder never takes it for the installed app.
+ */
+const COMPANION = args.includes('--companion');
+const COMPANION_ALIVE = 'fyx-companion-alive';
+
+/** The VS Code windows (their extension hosts) the companion follows; it quits when none is left. */
+const companionParents = new Set();
+function parentIn(argv) {
+    const i = argv.indexOf('--parent');
+    const pid = i >= 0 ? Number(argv[i + 1]) : 0;
+    return Number.isInteger(pid) && pid > 0 ? pid : 0;
+}
+
+function startCompanion() {
+    const first = parentIn(args);
+    if (first) {
+        companionParents.add(first);
+    }
+    const beat = () => {
+        try {
+            fs.writeFileSync(path.join(DIR, COMPANION_ALIVE), String(Date.now()));
+        } catch {
+            // Written again in 30 seconds.
+        }
+    };
+    beat();
+    setInterval(beat, 30_000);
+    setInterval(() => {
+        for (const pid of companionParents) {
+            try {
+                process.kill(pid, 0);
+            } catch {
+                companionParents.delete(pid);
+            }
+        }
+        if (!companionParents.size) {
+            quittingQuietly = true;
+            app.quit();
+        }
+    }, 3000);
+    // Only a way to close it: everything else is the full app's.
+    tray = new Tray(markIcon());
+    tray.setToolTip('Fyx beside VS Code');
+    tray.setContextMenu(Menu.buildFromTemplate([
+        { label: 'Fyx beside VS Code', enabled: false },
+        { type: 'separator' },
+        { label: 'Close it (it comes back with the next task)', click: () => {
+            quittingQuietly = true;
+            app.quit();
+        } },
+    ]));
+    setInterval(() => void followAgent(), 2000);
+    app.on('will-quit', () => {
+        try {
+            fs.unlinkSync(path.join(DIR, COMPANION_ALIVE));
+        } catch {
+            // Already gone.
+        }
+    });
+}
+
 /** A file another program runs: PowerShell cannot look inside the app's archive, so these are kept beside it. */
 const outsideApp = (file) => file.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 
@@ -4225,7 +4291,17 @@ if (args.includes('--icon')) {
 } else if (!SNAPSHOT && !app.requestSingleInstanceLock()) {
     app.quit();
 } else {
-    app.on('second-instance', () => show('today'));
+    app.on('second-instance', (_event, argv) => {
+        // Another VS Code window started the companion too: it is followed as well.
+        if (COMPANION) {
+            const pid = parentIn(argv);
+            if (pid) {
+                companionParents.add(pid);
+            }
+            return;
+        }
+        void show('today');
+    });
     // Fyx closing: it says so on the laptop first, and a press on that starts it again, even with Fyx gone.
     app.on('before-quit', (e) => {
         if (quittingQuietly || !fyxRunning || TEST_HOME || DEMO || SNAPSHOT || !Notification.isSupported()) {
@@ -4239,6 +4315,24 @@ if (args.includes('--icon')) {
         setTimeout(() => app.quit(), 350);
     });
     app.whenReady().then(async () => {
+        if (COMPANION) {
+            if (IS_MAC) {
+                app.dock?.hide();
+            }
+            log.start(path.join(DIR, 'fyx-companion-log.txt'));
+            log.note(`companion started ${VERSION}`);
+            process.on('uncaughtException', (error) => log.note(`error: ${error.message}`));
+            process.on('unhandledRejection', (error) => log.note(`error: ${error?.message ?? error}`));
+            if (process.platform === 'win32') {
+                app.setAppUserModelId(process.execPath);
+            }
+            // The secret the extension needs to take its OKs and show its progress is made here, as the full app does.
+            prepare();
+            createWindow();
+            wireIpc();
+            startCompanion();
+            return;
+        }
         fyxRunning = true;
         if (IS_MAC) {
             app.dock?.hide();
