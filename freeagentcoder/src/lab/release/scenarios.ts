@@ -310,6 +310,26 @@ export const SCENARIOS: Scenario[] = [
         ],
     },
     {
+        // The owner's own chatbot task cost 3.09M tokens on 7 Nov; this measures it on every release.
+        id: 'chatbot',
+        title: 'AI chatbot with saved conversations, then titles and search',
+        prompts: [
+            'Build an AI chatbot app with sign-in. Each user chats with an assistant on a chat page, sees their past conversations in a side list and can open or delete one. Replies come from the Gemini API when GEMINI_API_KEY is set in the server’s .env, and from a short built-in reply otherwise, so it works without a key.',
+            'Now give each conversation a title made from its first message, and add a search box that finds past conversations by what was said in them.',
+        ],
+        continues: 3,
+        minutes: 50,
+        graders: [
+            { type: 'file', label: 'Set up with the full-stack starter', path: 'server/src/db.ts' },
+            { type: 'command', label: 'Server and client build', command: 'npm run build', timeout: 420 },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'api', label: 'Sign-up and sign-in work against the real API', start: 'npm start' },
+            { type: 'text', label: 'Conversations and their search are in the app', contains: ['conversation', 'search'] },
+            { type: 'limit', label: 'Within 2M tokens, 50 minutes, two pauses', tokens: 2_000_000, minutes: 50, pauses: 2 },
+            { type: 'limit', label: '0.6.9 aim: within 900K tokens and 25 minutes', tokens: 900_000, minutes: 25, warn: true },
+        ],
+    },
+    {
         id: 'quiz-maker',
         title: 'Quiz maker for a classroom, then a leaderboard',
         prompts: [
