@@ -35,6 +35,10 @@ const clockNow = () => {
 
 /** The pill's two lines: the time and date, then what matters now: what the agent is on, else what Fyx picked for today. */
 function barLines(p) {
+    // An important mail just in: what it is, then its subject.
+    if (p.flash) {
+        return [esc(p.flash.title), esc(p.flash.text)];
+    }
     const st = p.now.status;
     if (!st) {
         return [clockNow(), esc(p.line || (p.total ? `${p.done} of ${p.total} done today` : 'Tap to ask'))];
@@ -47,10 +51,14 @@ function barLines(p) {
 
 function drawButton(p) {
     const st = p.now.status;
-    let inner = `<span class="fface">${faceFor(p)}${ringFor(st)}${st?.state === 'waiting' ? '<span class="fbadge">1</span>' : ''}</span>`;
+    // A × on hover hides it for two hours (the owner, 14 Nov: no way to close or hide it was found; the menu's choices were
+    // a right-click away). Not while the agent waits for an OK: that must stay in sight.
+    const hide = st?.state === 'waiting' ? '' : '<button class="fhide" type="button" tabindex="-1" title="Hide for 2 hours (right-click for more)" aria-label="Hide the Fyx button for 2 hours">×</button>';
+    let inner = `<span class="fface">${faceFor(p)}${ringFor(st)}${st?.state === 'waiting' ? '<span class="fbadge">1</span>' : ''}${hide}</span>`;
     if (p.style === 'bar') {
         const [title, line] = barLines(p);
-        inner += `<span class="ftxt"><b data-clock>${esc(title)}</b><span title="${esc(line.replace(/<[^>]*>/g, ''))}">${line}</span></span>`;
+        // The flash's title is already safe; the clock's is the time.
+        inner += `<span class="ftxt${p.flash ? ' fflash' : ''}"><b ${p.flash ? '' : 'data-clock'}>${p.flash ? title : esc(title)}</b><span title="${esc(line.replace(/<[^>]*>/g, ''))}">${line}</span></span>`;
     }
     fab.innerHTML = inner;
     fab.setAttribute('aria-label', st ? `Fyx: ${AGENT_STATE[st.state] || ''}` : 'Fyx');
@@ -76,7 +84,7 @@ function drawMenu(p) {
         <div class="fask"><button class="fsay" data-do="talk" role="menuitem">${ICONS.mic}Talk</button><button class="fsay soft" data-do="ask" role="menuitem">${ICONS.keys}Type</button></div>
         <div class="fgrid">${tile('mail', ICONS.chat, 'Mail')}${tile('show', ICONS.scan, 'Show it')}${tile('today', ICONS.list, 'Today', p.total ? `${p.done}/${p.total}` : '')}
           ${tile('vscode', ICONS.code, 'VS Code')}${tile('newtask', ICONS.plus, 'New task')}${tile('settings', ICONS.gear, 'Settings')}</div>
-        <div class="ffoot"><button data-do="hour">Hide for 1 hour</button><button data-do="off">Turn off</button></div>`;
+        <div class="ffoot"><button data-do="hide2h">Hide for 2 hours</button><button data-do="tomorrow">Until tomorrow</button><button data-do="off">Turn off</button></div>`;
 }
 
 function apply(p) {
@@ -124,6 +132,11 @@ fab.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) {
         return;
     }
+    if (e.target.closest('.fhide')) {
+        e.stopPropagation();
+        void window.fyx.floatAct('hide2h');
+        return;
+    }
     window.fyx.pressed('button down');
     fab.setPointerCapture(e.pointerId);
     press = { x: e.screenX, y: e.screenY, moved: false };
@@ -149,7 +162,7 @@ const letGo = (cancelled) => {
         window.fyx.floatDrag('end');
     } else if (!cancelled) {
         // A press goes straight to asking. The menu is a right-click away.
-        void window.fyx.floatAct(shown?.open ? 'toggle' : 'siri');
+        void window.fyx.floatAct(shown?.flash ? 'flash' : shown?.open ? 'toggle' : 'siri');
     }
 };
 fab.addEventListener('pointerup', () => letGo(false));

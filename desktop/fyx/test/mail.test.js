@@ -35,7 +35,9 @@ test('a very long message still makes a link that opens', () => {
 });
 
 test('the link to a mail goes to that mail, in that account', () => {
-    assert.equal(gmailLink('1790000000000000003', 'maya@example.com'), `https://mail.google.com/mail/u/maya%40example.com/#all/${BigInt('1790000000000000003').toString(16)}`);
+    // ?authuser=, not /u/name%40school.in/ (a Workspace account got Gmail's "Temporary Error (404)" that way).
+    assert.equal(gmailLink('1790000000000000003', 'maya@example.com'), `https://mail.google.com/mail/?authuser=maya%40example.com#all/${BigInt('1790000000000000003').toString(16)}`);
+    assert.equal(gmailLink('', 'maya@example.com', '<CAF=abc@mail.gmail.com>'), 'https://mail.google.com/mail/?authuser=maya%40example.com#search/rfc822msgid%3ACAF%3Dabc%40mail.gmail.com');
     assert.ok(gmailLink('', '').endsWith('#inbox'));
 });
 
@@ -151,4 +153,29 @@ test('a server that says nothing does not hang Fyx', async () => {
     assert.ok(Date.now() - started < 2000);
     silent.close();
     silent.unref();
+});
+
+test('an event goes to Google Calendar filled in: an hour at its time, or the whole day', () => {
+    const { calendarUrl } = require('../lib/mail');
+    const at = new Date(2026, 10, 3, 15, 0).getTime();
+    const timed = new URL(calendarUrl({ title: 'Exam: DBMS', at, timed: true, details: 'Hall 2' }, 'me@school.in'));
+    assert.equal(timed.hostname, 'calendar.google.com');
+    assert.equal(timed.searchParams.get('action'), 'TEMPLATE');
+    assert.equal(timed.searchParams.get('text'), 'Exam: DBMS');
+    assert.equal(timed.searchParams.get('authuser'), 'me@school.in');
+    const [start, end] = timed.searchParams.get('dates').split('/');
+    assert.match(start, /^\d{8}T\d{6}Z$/);
+    assert.equal(Date.parse(`${end.slice(0, 4)}-${end.slice(4, 6)}-${end.slice(6, 8)}T${end.slice(9, 11)}:${end.slice(11, 13)}:00Z`) - at, 60 * 60 * 1000);
+    const day = new URL(calendarUrl({ title: 'Holiday', at: new Date(2026, 10, 3).getTime(), timed: false }));
+    assert.equal(day.searchParams.get('dates'), '20261103/20261104');
+});
+
+test('a reminder comes before the event, the evening before an exam, and never in the past', () => {
+    const { remindAt } = require('../lib/mail');
+    const now = new Date(2026, 10, 2, 9, 0).getTime();
+    assert.equal(remindAt({ at: new Date(2026, 10, 3, 15, 0).getTime(), timed: true }, now), new Date(2026, 10, 3, 14, 0).getTime());
+    assert.equal(remindAt({ at: new Date(2026, 10, 4).getTime(), kind: 'exam' }, now), new Date(2026, 10, 3, 19, 0).getTime());
+    assert.equal(remindAt({ at: new Date(2026, 10, 4).getTime(), kind: 'deadline' }, now), new Date(2026, 10, 4, 9, 0).getTime());
+    assert.equal(remindAt({ at: new Date(2026, 10, 2, 9, 30).getTime(), timed: true }, now), now + 10 * 60 * 1000);
+    assert.equal(remindAt({ at: 0 }, now), 0);
 });

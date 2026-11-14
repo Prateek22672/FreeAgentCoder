@@ -51,10 +51,63 @@ function whatsappUrl({ to = '', body = '' }) {
     return `https://wa.me/${digits.length >= 7 && digits.length <= 15 ? digits : ''}${query ? `?${query}` : ''}`;
 }
 
-/** This one mail in Gmail, in the right account. */
-function gmailLink(id, user = '') {
-    const account = validAddress(user) ? encodeURIComponent(user.trim()) : '0';
-    return /^\d+$/.test(String(id || '')) ? `https://mail.google.com/mail/u/${account}/#all/${BigInt(id).toString(16)}` : `https://mail.google.com/mail/u/${account}/#inbox`;
+/**
+ * This one mail in Gmail, in the right account. The account goes in ?authuser=, the form Google supports: in the path
+ * as /u/name%40school.in/ a Workspace account got Gmail's "Temporary Error (404)" page (the owner, 14 Nov). Without
+ * Gmail's own id, the mail is found by its Message-ID.
+ */
+function gmailLink(id, user = '', messageId = '') {
+    const account = validAddress(user) ? `?authuser=${encodeURIComponent(user.trim())}` : '';
+    if (/^\d+$/.test(String(id || ''))) {
+        return `https://mail.google.com/mail/${account}#all/${BigInt(id).toString(16)}`;
+    }
+    const mid = String(messageId || '').trim().replace(/^<|>$/g, '');
+    return mid ? `https://mail.google.com/mail/${account}#search/${encodeURIComponent(`rfc822msgid:${mid}`)}` : `https://mail.google.com/mail/${account}#inbox`;
+}
+
+/**
+ * Google Calendar's "new event" page with the mail's event filled in: an hour at its time, or the whole day. Nothing is
+ * saved until the person presses Save there; Fyx has no access to the calendar.
+ */
+function calendarUrl({ title = '', at = 0, timed = false, details = '' }, user = '') {
+    const pad = (n) => String(n).padStart(2, '0');
+    const day = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+    const utc = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const start = new Date(at);
+    const next = new Date(at);
+    next.setDate(next.getDate() + 1);
+    const q = new URLSearchParams({ action: 'TEMPLATE', text: String(title).slice(0, 200), dates: timed ? `${utc(at)}/${utc(at + 60 * 60 * 1000)}` : `${day(start)}/${day(next)}` });
+    if (details) {
+        q.set('details', String(details).slice(0, 1500));
+    }
+    if (validAddress(user)) {
+        q.set('authuser', user.trim());
+    }
+    return `https://calendar.google.com/calendar/render?${q}`;
+}
+
+/**
+ * When to remind about a mail's event: an hour before a time, 9 in the morning of a day (the evening before for an exam
+ * or an interview, which need getting ready), and never in the past: then in ten minutes.
+ */
+function remindAt({ at = 0, timed = false, kind = '' }, now = Date.now()) {
+    if (!at) {
+        return 0;
+    }
+    let when;
+    if (timed) {
+        when = at - 60 * 60 * 1000;
+    } else {
+        const d = new Date(at);
+        if (kind === 'exam' || kind === 'interview') {
+            d.setDate(d.getDate() - 1);
+            d.setHours(19, 0, 0, 0);
+        } else {
+            d.setHours(9, 0, 0, 0);
+        }
+        when = d.getTime();
+    }
+    return when > now ? when : now + 10 * 60 * 1000;
 }
 
 // ---- What a mail says: headers and parts, into plain text ----
@@ -422,4 +475,4 @@ function mailProblem(error) {
     return 'Could not reach Gmail just now. Check your connection and try again.';
 }
 
-module.exports = { HOST, PORT, APP_PASSWORDS_PAGE, validAddress, composeUrl, whatsappUrl, gmailLink, decodeHeader, parseAddress, htmlToText, parseMail, checkAccount, listMail, searchMail, readMail, mailProblem };
+module.exports = { HOST, PORT, APP_PASSWORDS_PAGE, validAddress, composeUrl, whatsappUrl, gmailLink, calendarUrl, remindAt, decodeHeader, parseAddress, htmlToText, parseMail, checkAccount, listMail, searchMail, readMail, mailProblem };

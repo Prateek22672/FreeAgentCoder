@@ -1489,10 +1489,17 @@ function mailListView() {
     const tabs = searching || !m.mails?.length ? '' : `<div class="mtabs" role="tablist">
         <button class="mtab ${tab === 'important' ? 'on' : ''}" role="tab" data-act="mailtab" data-v="important">Important<i>${important.length}</i></button>
         <button class="mtab ${tab === 'regular' ? 'on' : ''}" role="tab" data-act="mailtab" data-v="regular">Regular<i>${regular.length}</i></button></div>`;
+    // Close to important, and not an advert: asked once rather than guessed (14 Nov).
+    const unsure = searching || tab !== 'important' ? [] : regular.filter((x) => x.sense?.unsure).slice(0, 3);
+    const ask = unsure.length
+        ? `<div class="munsure"><p>Not sure about ${unsure.length === 1 ? 'this one' : `these ${unsure.length}`}. Tell me once and I’ll remember mail like it.</p>${unsure
+              .map((x) => `<div class="maskrow"><button class="mrowmail" data-act="mailopen" data-v="${x.uid}"><span class="mfrom"><i></i><b>${esc(x.from)}</b><time>${esc(mailWhen(x.at))}</time></span><span class="msubj">${esc(x.subject)}</span></button><div class="mask"><button class="mini" data-act="mailjudge" data-uid="${x.uid}" data-v="1">Important</button><button class="mini" data-act="mailjudge" data-uid="${x.uid}" data-v="-1">Not important</button></div></div>`)
+              .join('')}</div>`
+        : '';
     const rows = shown.map((x) => `<button class="mrowmail ${x.unread ? 'unread' : ''} ${x.sense?.urgent ? 'urgent' : ''}" data-act="mailopen" data-v="${x.uid}"><span class="mfrom"><i></i><b>${esc(x.from)}</b><time>${esc(mailWhen(x.at))}</time></span>${x.sense?.headline ? `<span class="mwhy">${esc(x.sense.headline)}${x.sense.hasLogin ? ' · login details inside' : ''}</span>` : ''}<span class="msubj">${esc(x.subject)}</span>${x.snippet ? `<small>${esc(x.snippet)}</small>` : ''}</button>`).join('');
     return `<h1>${m.words?.length ? 'Found in your mail' : 'Your mail'}</h1><div class="msub">${m.words?.length ? `Looked for ${esc(m.words.join(', '))}` : esc(m.user || '')}</div>
         <div class="right left mwrite"><button class="btn primary small" data-act="maildraft" data-v="mail">New email</button><button class="btn ghost small" data-act="maildraft" data-v="whatsapp">WhatsApp</button><span class="spacer"></span><button class="mini" data-act="mailrefresh">Refresh</button></div>
-        ${mailNote()}${tabs}
+        ${mailNote()}${tabs}${ask}
         ${m.busy && !m.mails ? '<p class="said">Looking…</p>' : rows ? `<div class="mlist">${rows}</div>` : m.note ? '' : `<p class="said">${searching ? 'Nothing in your mail has those words.' : m.mails?.length ? (tab === 'important' ? 'Nothing here needs you right now.' : 'Nothing else came in.') : 'Your inbox is empty.'}</p>`}`;
 }
 
@@ -1505,7 +1512,14 @@ function mailReadView() {
         ${mailDetails(x.details, m.showSecret)}
         <div class="mbody">${esc((x.details?.password && !m.showSecret ? x.text?.split(x.details.password).join('••••••••') : x.text) || 'This mail has no text to show. Open it in Gmail to see it.')}</div>
         ${x.cut ? '<small class="mfine">It’s long, so this is the first part. Gmail has the rest.</small>' : ''}
-        <div class="right left mwrite"><button class="btn primary small" data-act="mailreply">Reply</button><button class="btn ghost small" data-act="mailgmail">Open in Gmail</button></div>`;
+        <div class="right left mwrite"><button class="btn primary small" data-act="mailreply">Reply</button><button class="btn ghost small" data-act="mailremind">Remind me</button>${x.facts?.at ? '<button class="btn ghost small" data-act="mailcal">Add to Calendar</button>' : ''}<button class="btn ghost small" data-act="mailgmail">Open in Gmail</button></div>`;
+}
+
+/** What the mail is called on a to-do or in the calendar: its label and subject, without "Fwd: IMP:". */
+function mailTitle(x) {
+    const about = String(x.subject || '').replace(/^(?:\s*(?:re|fwd?)\s*:)*\s*(?:[[(*]*(?:imp|important|urgent|attention)[\])*]*\s*[:!\-–|]\s*)?/i, '').trim() || 'Mail';
+    const label = x.facts?.label && x.facts.label !== 'Important' && !about.toLowerCase().includes(x.facts.label.toLowerCase()) ? `${x.facts.label}: ` : '';
+    return `${label}${about}`;
 }
 
 function mailDraftView() {
@@ -1522,6 +1536,8 @@ function mailDraftView() {
 
 function mailView() {
     const m = state.mail || (state.mail = { view: 'list' });
+    // A mail being written holds the box open: a click outside must not lose it.
+    window.fyx.holdOpen?.(m.view === 'draft');
     const page = { connect: mailConnectView, list: mailListView, read: mailReadView, draft: mailDraftView }[m.view] || mailListView;
     return `<div class="mail">${header()}${page()}</div>`;
 }
@@ -1579,7 +1595,8 @@ function mailFactsBlock(f) {
     }
     const important = f.tier === 'important';
     const chip = [important ? 'Important' : 'Regular', important && f.label && f.label !== 'Important' ? f.label : '', f.when].filter(Boolean).join(' · ');
-    const teach = f.taught
+    // A leaning from other mails is not an answer about this one: it can still be answered.
+    const teach = Math.abs(f.taught || 0) >= 1
         ? `<button class="mini" data-act="mailteach" data-v="0">Undo</button>`
         : `<button class="mini" data-act="mailteach" data-v="${important ? -1 : 1}">${important ? 'Not important' : 'Mark as important'}</button>`;
     return `<div class="mbrief ${important ? 'imp' : ''}"><div class="mbrieftop"><span class="mchip">${esc(chip)}</span>${teach}</div>${f.point ? `<p>${esc(f.point)}</p>` : ''}</div>`;
@@ -2389,9 +2406,22 @@ content.addEventListener('click', async (e) => {
                 return undefined;
             }
             const value = Number(el.dataset.v);
-            await window.fyx.mail('teach', { address: open.address, value });
+            await window.fyx.mail('teach', { address: open.address, subject: open.subject, value });
             const tier = value > 0 ? 'important' : value < 0 ? 'regular' : open.facts?.tier;
-            state.mail = { ...state.mail, open: { ...open, facts: { ...open.facts, tier, taught: value } }, note: value ? { text: value > 0 ? `Mail from ${open.from} now counts as important.` : `Mail from ${open.from} now goes to Regular.` } : null, mails: null };
+            state.mail = { ...state.mail, open: { ...open, facts: { ...open.facts, tier, taught: value } }, note: value ? { text: value > 0 ? `Mail like this from ${open.from} now counts as important.` : `Mail like this from ${open.from} now goes to Regular.` } : null, mails: null };
+            return render();
+        }
+        case 'mailjudge': {
+            // Answered from the list: "Not sure about these".
+            const uid = Number(el.dataset.uid);
+            const value = Number(el.dataset.v);
+            const x = (state.mail?.mails || []).find((m) => m.uid === uid);
+            if (!x) {
+                return undefined;
+            }
+            await window.fyx.mail('teach', { address: x.address, subject: x.subject, value });
+            const mails = state.mail.mails.map((m) => (m.uid === uid ? { ...m, sense: { ...m.sense, important: value > 0, unsure: false, taught: value, headline: value > 0 ? m.sense.headline || 'Important' : '' } } : m));
+            state.mail = { ...state.mail, mails, note: { text: value > 0 ? `Got it: mail like this from ${x.from} is important.` : `Got it: mail like this from ${x.from} goes to Regular.` } };
             return render();
         }
         case 'updcheck':
@@ -2457,6 +2487,25 @@ content.addEventListener('click', async (e) => {
         }
         case 'mailgmail':
             return window.fyx.mail('gmail', { gmailId: state.mail.open?.gmailId });
+        case 'mailremind': {
+            const x = state.mail.open;
+            if (!x) {
+                return undefined;
+            }
+            const out = await window.fyx.mail('remind', { uid: x.uid, title: mailTitle(x), at: x.facts?.at || 0, timed: !!x.facts?.timed, kind: x.facts?.kind || '' });
+            const when = out?.dueAt ? new Date(out.dueAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+            state.mail = { ...state.mail, note: { text: when ? `Added to your to-dos. I’ll remind you ${when}.` : 'Added to your to-dos.' } };
+            return render();
+        }
+        case 'mailcal': {
+            const x = state.mail.open;
+            if (!x?.facts?.at) {
+                return undefined;
+            }
+            await window.fyx.mail('calendar', { title: mailTitle(x), at: x.facts.at, timed: !!x.facts.timed, details: [x.facts.point, `From ${x.from}`].filter(Boolean).join('\n\n') });
+            state.mail = { ...state.mail, note: { text: 'Opened Google Calendar with it filled in. Press Save there.' } };
+            return render();
+        }
         case 'mailsend': {
             keepDraft();
             const draft = state.mail.draft;
@@ -2985,7 +3034,10 @@ document.addEventListener('pointerenter', stay, true);
 document.addEventListener('keydown', stay, true);
 
 window.fyx.onBlur(() => {
-    if (!IS_WIDGET && state.mode === 'bar' && !live() && !state.voice) {
+    // The bar, and the panels opened from it (Settings, the mail box, Today), go when you go back to your app. A mail being
+    // written stays, so nothing typed is lost.
+    const panel = ['settings', 'mail', 'today'].includes(state.mode) && !(state.mode === 'mail' && state.mail?.view === 'draft');
+    if (!IS_WIDGET && (state.mode === 'bar' || panel) && !live() && !state.voice) {
         window.fyx.hide();
     }
 });

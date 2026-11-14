@@ -72,3 +72,11 @@ test('what the person goes to most comes sooner', () => {
     const out = decide({ ...base, widgets: ['now', 'projects', 'clock'], use: { clock: 9, projects: 1 } });
     assert.deepEqual(out.order.filter((id) => id !== 'hint'), ['now', 'clock', 'projects']);
 });
+
+test('what a cut-out date leaves empty goes too (14 Nov: "(Application Deadline: )" on Today)', () => {
+    const now = Date.parse('2026-11-14T10:00:00');
+    assert.equal(todoWhen('PayPal AI Hackathon 2026 (Application Deadline: 20 Nov)', now).text, 'PayPal AI Hackathon 2026');
+    assert.equal(todoWhen('Register (TCS HackQuest) - deadline: 18 November', now).text, 'Register (TCS HackQuest)');
+    assert.equal(todoWhen('Submit report (draft) by Friday', now).text, 'Submit report (draft)');
+    assert.equal(todoWhen('Meet (room 4)', now).text, 'Meet (room 4)');
+});

@@ -25,6 +25,16 @@ body.tucked[data-h="left"] #fab { transform: translateX(calc(-12px - var(--fw) +
 .fface .sphere:hover svg { transform: none; }
 /* It sits over the person's work all day: the sphere turns only while the agent does. */
 body.float:not([data-state="working"]) .sphere .rib { animation-play-state: paused; }
+/* The × that hides the button: only on hover, in its top corner, small enough never to be pressed by mistake. */
+.fhide { position: absolute; top: -4px; right: -4px; z-index: 2; width: 18px; height: 18px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; font: 600 12px/1 system-ui, sans-serif; color: #fff; background: rgba(20, 20, 22, .82); box-shadow: 0 1px 4px rgba(0, 0, 0, .4); cursor: pointer; opacity: 0; transform: scale(.8); transition: opacity .15s ease, transform .15s ease; }
+body.over .fhide { opacity: 1; transform: scale(1); }
+.fhide:hover { background: #d33; }
+body.dragging .fhide, body.open .fhide, body.tucked .fhide { display: none; }
+/* An important mail on the button: the pill slides out with it, in the accent, for a few seconds. */
+.ftxt.fflash b { color: var(--a, #f97); }
+body.float .ftxt.fflash { animation: fflash-in .4s cubic-bezier(.3, 1.15, .5, 1) both; }
+@keyframes fflash-in { from { opacity: 0; transform: translateX(8px); } }
+@media (prefers-reduced-motion: reduce) { body.float .ftxt.fflash { animation: none; } }
 .disc { position: absolute; inset: 5%; display: grid; place-items: center; border-radius: 50%; color: var(--disc-ink); background: radial-gradient(circle at 34% 24%, color-mix(in srgb, var(--disc) 80%, #fff), var(--disc) 62%); box-shadow: 0 4px 10px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .28); }
 .disc svg { width: 46%; height: 46%; fill: currentColor; }
 

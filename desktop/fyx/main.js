@@ -21,8 +21,9 @@ const cloud = require('./lib/cloud-voice');
 const { helloLine } = require('./lib/greet');
 const { dueAt, firstGood, messages, offlinePlan, parsePlan, plainMailQuestion, quickPlan, wantsTheMailItself, withoutStrayCoding } = require('./lib/brain');
 const { whatsOn, whatsOnPlan, whatsOnQuestion } = require('./lib/whatsOn');
-const { APP_PASSWORDS_PAGE, checkAccount, composeUrl, gmailLink, listMail, mailProblem, readMail, searchMail, validAddress, whatsappUrl } = require('./lib/mail');
+const { APP_PASSWORDS_PAGE, checkAccount, composeUrl, gmailLink, listMail, mailProblem, readMail, searchMail, validAddress, whatsappUrl, calendarUrl, remindAt } = require('./lib/mail');
 const { rankMails, mailBrief, mailFacts, mainPoint, nameOf, senseMail } = require('./lib/mailSense');
+const { topicWords, teach: teachExample, taughtFor } = require('./lib/mailTeach');
 const { createUpdater } = require('./lib/update');
 const { paletteFromPixels } = require('./lib/wallColors');
 const { appKind, decide, dueSoon } = require('./lib/decide');
@@ -728,7 +729,17 @@ function senderMark(address) {
     return crypto.createHash('sha256').update(`${s.mailSalt}:${String(address || '').toLowerCase()}`).digest('hex').slice(0, 24);
 }
 
-const taughtOf = (mail) => (settings().mailTaught || {})[senderMark(mail.address)] || 0;
+/** A subject's topic words, each kept only as a salted mark, as the sender is. */
+function wordMarks(subject, salt = settings().mailSalt) {
+    return topicWords(subject).map((w) => crypto.createHash('sha256').update(`${salt}:w:${w}`).digest('hex').slice(0, 10));
+}
+
+/** What the person taught about mail like this one: by this sender and topic it decides, by sender only it leans. */
+function taughtOf(mail) {
+    const sender = senderMark(mail.address);
+    const s = settings();
+    return taughtFor(s.mailTopics, sender, wordMarks(mail.subject, s.mailSalt), (s.mailTaught || {})[sender] || 0);
+}
 
 /** Important mail with a card of its own: all of it until it is over or waved away, what came since they last looked marked new. */
 /** A reminder about the same thing comes with the same subject: once it is not for them, neither is that. Kept only as a salted hash. */
@@ -914,17 +925,33 @@ async function briefOfMail() {
 }
 
 /** Something pressing has arrived: said once, however Fyx is being used, and never for the same mail twice. */
+/** Mails already said on the button this run: each once. */
+const mailFlashed = new Set();
+const FLASH_NEW_FOR = 2 * 60 * 60 * 1000;
+
 function tellAboutMail(quiet = false) {
     const told = new Set(settings().mailTold || []);
     const gone = new Set(settings().mailDone || []);
     const notMine = new Set(settings().mailNotMine || []);
-    const fresh = mailTop().filter((m) => m.urgent && !told.has(m.uid) && !gone.has(m.uid) && !notMine.has(subjectMark(m.subject)));
+    const top = mailTop().filter((m) => !gone.has(m.uid) && !notMine.has(subjectMark(m.subject)));
+    const fresh = top.filter((m) => m.urgent && !told.has(m.uid));
     if (!fresh.length) {
+        // Important and just in, though not pressing: said on the button only, once, while you work in another app.
+        const justIn = top.find((m) => m.unread && !mailFlashed.has(m.uid) && Date.now() - (m.at || 0) < FLASH_NEW_FOR);
+        if (justIn) {
+            mailFlashed.add(justIn.uid);
+            flashOnFloat(justIn);
+        }
         return;
     }
     saveSettings({ mailTold: [...told, ...fresh.map((m) => m.uid)].slice(-200) });
     noteMailShown(fresh);
     const first = fresh[0];
+    // Said on the button too, where your eyes are while you work in another app.
+    for (const m of fresh) {
+        mailFlashed.add(m.uid);
+    }
+    flashOnFloat(first);
     if (!quiet && Notification.isSupported() && !TEST_HOME) {
         const note = new Notification({ title: first.headline, body: `${first.subject}${fresh.length > 1 ? ` · and ${fresh.length - 1} more` : ''}` });
         note.on('click', () => void show('mail', false, false, { mail: { view: 'list' } }));
@@ -959,8 +986,19 @@ async function mailAct(what, value = {}) {
             await shell.openExternal(whatsappUrl(value));
             return { ok: true };
         case 'gmail':
-            await shell.openExternal(gmailLink(String(value.gmailId || ''), user));
+            await shell.openExternal(gmailLink(String(value.gmailId || ''), user, String(value.messageId || '')));
             return { ok: true };
+        case 'calendar':
+            await shell.openExternal(calendarUrl({ title: String(value.title || ''), at: Number(value.at) || Date.now(), timed: !!value.timed, details: String(value.details || '') }, user));
+            return { ok: true };
+        case 'remind': {
+            // A to-do from the mail, due before its event; ticked off like any other, and the mail is one press away.
+            const at = Number(value.at) || 0;
+            const due = remindAt({ at, timed: !!value.timed, kind: String(value.kind || '') });
+            const text = String(value.title || 'Mail').slice(0, 140);
+            saveTodos([...todos(), { id: crypto.randomUUID(), text, done: false, at: Date.now(), ...(due ? { dueAt: due } : {}), mailUid: Number(value.uid) || undefined }]);
+            return { ok: true, dueAt: due };
+        }
         case 'disconnect':
             saveSettings({ mail: null });
             mailKnown = [];
@@ -984,15 +1022,26 @@ async function mailAct(what, value = {}) {
             return { ok: true };
         }
         case 'teach': {
-            // 1: mail from them matters. -1: it does not. 0: back to working it out.
-            const mark = senderMark(value.address);
-            const taught = { ...(settings().mailTaught || {}) };
-            if (Number(value.value)) {
-                taught[mark] = Number(value.value) > 0 ? 1 : -1;
+            // 1: mail like this from them matters. -1: it does not. 0: back to working it out. Kept by sender and topic, so
+            // one office's placement drive and its fest night are answered apart (14 Nov).
+            const sender = senderMark(value.address);
+            const v = Number(value.value) || 0;
+            const s = settings();
+            const words = wordMarks(value.subject, s.mailSalt);
+            const legacy = { ...(s.mailTaught || {}) };
+            if (words.length) {
+                // The sender-only answer gives way to the answers by topic.
+                delete legacy[sender];
+                saveSettings({ mailTaught: legacy, mailTopics: teachExample(s.mailTopics, sender, words, v) });
             } else {
-                delete taught[mark];
+                // A subject with nothing to go by: the answer is about the sender.
+                if (v) {
+                    legacy[sender] = v > 0 ? 1 : -1;
+                } else {
+                    delete legacy[sender];
+                }
+                saveSettings({ mailTaught: legacy });
             }
-            saveSettings({ mailTaught: taught });
             refreshSoon();
             return { ok: true };
         }
@@ -1675,7 +1724,15 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     } else if (mode === 'bar' || !auto) {
         win.focus();
     }
+    // Settings, the mail box and Today go when you click anywhere else, your app included, as a menu does: they stayed on
+    // top of the app you went back to (the owner, 14 Nov). Not while a mail is being written: that would be lost.
+    if (!quiet && POPUP_MODES.has(mode) && extra.mail?.view !== 'draft') {
+        watchOutsideBox();
+    }
 }
+
+/** Fyx's panels that close on a click outside them. */
+const POPUP_MODES = new Set(['settings', 'mail', 'today']);
 
 // ---- The box ----
 // The box is an ordinary window: it takes the keyboard when it opens, so you type into it the normal way, and Windows hands
@@ -2838,7 +2895,44 @@ function floatDisplay() {
 
 function floatHome() {
     const s = settings();
-    return buttonBounds(s.floatPos, buttonBox(s.floatSize, s.floatStyle), floatDisplay().workArea);
+    // While it shows an important mail it is a pill, wide enough for who sent it and what it is about.
+    return buttonBounds(s.floatPos, buttonBox(s.floatSize, floatFlash ? 'bar' : s.floatStyle), floatDisplay().workArea);
+}
+
+/**
+ * An important mail, said on the button while you work in another app (the owner, 14 Nov: "it should show the text by
+ * the icon, which feels lively"): it slides out as a pill with what the mail is and its subject for 15 seconds; a click
+ * opens that mail. Never over a full-screen app, and never while its menu is open.
+ */
+let floatFlash = null;
+let floatFlashTimer = 0;
+const FLASH_FOR = 15_000;
+
+function flashOnFloat(mail) {
+    if (!floatUp() || !settings().float || settings().floatHiddenUntil > Date.now() || floatOpen) {
+        return;
+    }
+    clearTimeout(floatFlashTimer);
+    floatFlash = { title: mail.headline || 'Important mail', text: mail.subject || '', uid: mail.uid };
+    floatUsedAt = Date.now();
+    setFloatTuck(false);
+    if (floater.isVisible()) {
+        floater.setBounds(floatHome());
+    }
+    sendFloat();
+    floatFlashTimer = setTimeout(endFloatFlash, FLASH_FOR);
+}
+
+function endFloatFlash() {
+    clearTimeout(floatFlashTimer);
+    if (!floatFlash) {
+        return;
+    }
+    floatFlash = null;
+    if (floatUp() && floater.isVisible() && !floatOpen && !floatDragging) {
+        floater.setBounds(floatHome());
+    }
+    sendFloat();
 }
 
 /** What matters now, in a line: what Fyx decided if it has, otherwise the next to-do. */
@@ -2864,7 +2958,7 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     const midnight = new Date().setHours(0, 0, 0, 0);
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
-        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: s.floatColor, style: s.floatStyle, size: buttonBox(s.floatSize, 'icon').width - PAD * 2, barWidth: BAR, opacity: s.floatOpacity,
+        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: s.floatColor, style: floatFlash ? 'bar' : s.floatStyle, size: buttonBox(s.floatSize, 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash ? 100 : s.floatOpacity, flash: floatFlash,
         done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list),
     });
 }
@@ -2914,7 +3008,7 @@ function followPointer() {
             floatUsedAt = now;
             setFloatTuck(false);
         }
-    } else if (floatKeepOut.tuck && floatState !== 'waiting' && now - floatUsedAt >= (floatKeepOut.pill ? PILL_SHOWS : TUCK_AFTER)) {
+    } else if (floatKeepOut.tuck && floatState !== 'waiting' && !floatFlash && now - floatUsedAt >= (floatKeepOut.pill ? PILL_SHOWS : TUCK_AFTER)) {
         setFloatTuck(true);
     }
 }
@@ -3150,7 +3244,13 @@ function floatSet(patch = {}) {
 async function floatAct(action) {
     const now = currentTask(readLive(FILES.live));
     const leave = { talk: () => openBox({ hear: true }), mail: () => show('mail'), ask: () => openBox(), siri: () => openBox(), show: () => startCapture(), today: () => show('today'), settings: () => show('settings'), newtask: () => show('bar', false, false, { newTask: true }), vscode: () => agentAct('open', now.key) };
+    if (action === 'flash') {
+        const uid = floatFlash?.uid;
+        endFloatFlash();
+        return show('mail', false, false, { mail: Number(uid) ? { view: 'opening', uid: Number(uid) } : { view: 'list' } });
+    }
     if (action === 'toggle') {
+        endFloatFlash();
         return floatOpen ? closeFloatMenu() : openFloatMenu();
     }
     if (action === 'close') {
@@ -3162,9 +3262,15 @@ async function floatAct(action) {
         followFloat();
         return leave[action]();
     }
-    if (action === 'hour') {
-        saveSettings({ floatHiddenUntil: Date.now() + 60 * 60 * 1000 });
+    if (action === 'hour' || action === 'hide2h' || action === 'tomorrow') {
+        // Two hours from the × or the menu; "until tomorrow" is 7 in the morning of the next day.
+        const morning = new Date();
+        morning.setDate(morning.getDate() + 1);
+        morning.setHours(7, 0, 0, 0);
+        const until = action === 'tomorrow' ? morning.getTime() : Date.now() + (action === 'hour' ? 1 : 2) * 60 * 60 * 1000;
+        saveSettings({ floatHiddenUntil: until });
         closeFloatMenu();
+        buildTrayMenuSoon();
         return followFloat();
     }
     if (action === 'off') {
@@ -3437,6 +3543,11 @@ function buildTray() {
                 ],
             },
             { label: 'Floating button', type: 'checkbox', checked: settings().float, click: (item) => floatSet({ float: item.checked }) },
+            ...(settings().float
+                ? settings().floatHiddenUntil > Date.now()
+                    ? [{ label: 'Show the button now', click: () => floatSet({ float: true }) }]
+                    : [{ label: 'Hide the button for 2 hours', click: () => void floatAct('hide2h') }]
+                : []),
             { label: 'Run the setup again', click: () => show('setup') },
             { label: 'Start with my computer', type: 'checkbox', checked: settings().startAtLogin, click: (item) => (saveSettings({ startAtLogin: item.checked }), setLogin(item.checked)) },
             ...(process.platform === 'win32' ? [{ label: 'Listen for "Hey Fyx"', type: 'checkbox', checked: settings().wakeWord, click: (item) => (saveSettings({ wakeWord: item.checked }), item.checked ? startWake() : stopWake()) }] : []),
@@ -3456,6 +3567,14 @@ function wireIpc() {
     ipcMain.handle('fyx:today', () => today());
     // The widget goes away only by its own buttons (minimise, an hour, close), never as a side effect.
     ipcMain.on('fyx:hide', (e) => !(widget && e.sender === widget.webContents) && hide());
+    // A mail being written: clicks outside no longer close the box; back to the list, they do again.
+    ipcMain.on('fyx:holdOpen', (_e, on) => {
+        if (on) {
+            clearInterval(boxOutside);
+        } else if (win?.isVisible() && POPUP_MODES.has(winMode) && !boxQuiet) {
+            watchOutsideBox();
+        }
+    });
     // The widget's size is the person's: only the card sizes itself to what it shows.
     ipcMain.on('fyx:resize', (e, height) => win && e.sender === win.webContents && place(Math.ceil(height)));
     ipcMain.on('fyx:drawn', (e) => {

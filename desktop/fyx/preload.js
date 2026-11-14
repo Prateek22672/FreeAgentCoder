@@ -85,6 +85,7 @@ contextBridge.exposeInMainWorld('fyx', {
     notify: (title, body) => ipcRenderer.send('fyx:notify', { title, body }),
     today: () => ipcRenderer.invoke('fyx:today'),
     hide: () => ipcRenderer.send('fyx:hide'),
+    holdOpen: (on) => ipcRenderer.send('fyx:holdOpen', !!on),
     resize: (height) => ipcRenderer.send('fyx:resize', height),
     painted: () => ipcRenderer.send('fyx:painted'),
     ask: (text, opts) => ipcRenderer.invoke('fyx:ask', text, opts),

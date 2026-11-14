@@ -16,7 +16,7 @@ const KINDS = [
     { kind: 'deadline', label: 'Deadline', base: 55, re: /\b(?:deadlines?|due (?:date|on|by|today|tomorrow)|last da(?:te|y)|submit by|expires? (?:on|today|tomorrow)|renew by|(?:apply|register) (?:by|before)|registrations? (?:closes?|ends?)|closes? on|(?:open|available|active|live|valid) (?:till|until|upto|up to))\b/i },
     { kind: 'bill', label: 'Bill', base: 50, re: /\b(?:invoice|bill (?:is )?due|payment (?:is )?due|overdue|emi|outstanding balance)\b/i },
     { kind: 'security', label: 'Security', base: 50, re: /\b(?:security alert|new sign-?in|suspicious|password (?:was )?changed|verification code|one[- ]time password|otp)\b/i },
-    { kind: 'meeting', label: 'Meeting', base: 45, re: /\b(?:meeting|webinar|lecture|appointment|calendar invite|invitation:)\b/i },
+    { kind: 'meeting', label: 'Meeting', base: 45, re: /\b(?:meeting|webinar|lecture|seminar|workshop|orientation|induction|appointment|calendar invite|invitation:)\b/i },
     { kind: 'holiday', label: 'Holiday', base: 40, re: /\b(?:holidays?|no classes|(?:office|college|school|campus)(?: is| will be)? closed|vacation)\b/i },
     { kind: 'delivery', label: 'Delivery', base: 15, re: /\b(?:out for delivery|delivered|shipped|arriving)\b/i },
 ];
@@ -152,6 +152,13 @@ const GROUP_FOOTER = /You received this message because[\s\S]*$|To unsubscribe f
 const JUST_NEWS = /\b(?:fest|cultural|carnival|club|movie|film|screening|celebrat\w+|contest|lights,? camera|fun|happy (?:birthday|diwali|new year|holi|independence)|wishes|greetings on|tickets? (?:are|now) (?:on sale|available)|come join us|talent show)\b/i;
 // Words that write to this person, rather than to everyone.
 const TO_YOU = /\b(?:your (?:application|exam|test|interview|account|payment|fee|registration|login|result|offer|slot)|you have been|you are (?:required|shortlisted|selected|invited)|you must|you need to|please (?:register|submit|complete|confirm|attend|fill|pay|respond|reply)|kindly (?:register|submit|complete|confirm|attend|fill|pay|respond|reply)|eligible students?|all students?|students? (?:are|must|should))\b/i;
+// Already done: a paid invoice, a receipt, an order placed. Nothing left for the person to do (14 Nov: a "your invoice"
+// receipt was said as a bill to pay).
+const SETTLED = /\b(?:paid|payment (?:received|successful|confirmed|complete)|receipt|thank you for your (?:payment|order|purchase)|order (?:confirmed|placed)|auto-?debit(?:ed)? successful(?:ly)?|has been (?:paid|debited|credited))\b/i;
+// Something to read about a kind, not the thing itself: "Interview tips", "10 exam questions", "How to crack placements".
+const ABOUT_IT = /\b(?:tips|tricks|guide|how to|top \d+|\d+\s+(?:\w+\s+){0,2}(?:ways|questions|things|mistakes)|(?:interview|exam|placement|aptitude) (?:questions|prep)|questions? (?:and|&) answers|prep(?:aration)? (?:kit|course|plan|series)|course|blog|article|podcast|episode|digest|roundup|weekly|newsletter|crack(?:ing)?|masterclass|free webinar)\b/i;
+/** Below this a mail is Regular; between this and important, Fyx is not sure and asks once. */
+const UNSURE_FROM = 22;
 const AUTOMATED = /(?:no-?reply|newsletter|marketing|mailer|notifications?|updates?|promo|offers?)@/i;
 // "IMP:", "Urgent -", "Action required": whoever sent it says it matters, in the subject.
 const MARKED = /^(?:\s*(?:re|fwd?)\s*:)*\s*[[(*]*(?:imp|important|urgent|attention)[\])*]*\s*[:!\-–|]|\b(?:action required|immediate action|urgent)\b/i;
@@ -264,6 +271,15 @@ function senseMail(mail, now = Date.now(), taught = 0) {
     if (selling) {
         score -= 100;
     }
+    // A receipt is about something done; only a bill still to pay is a bill.
+    if (found?.kind === 'bill' && SETTLED.test(all) && !/\b(?:overdue|due (?:on|by|today|tomorrow)|outstanding)\b/i.test(all)) {
+        score -= 60;
+    }
+    // Reading about exams or interviews is not having one, unless the mail asks them to do something by a date.
+    const aboutIt = !!named && ABOUT_IT.test(subject) && !marked && !(dated && !passed(dated) && TO_YOU.test(text));
+    if (aboutIt) {
+        score -= 70;
+    }
     // Sent to a list: a code or a bill is still theirs, a talk or a day off is for everybody.
     if (mail.bulk && (!inSubject || !['exam', 'interview', 'deadline', 'bill', 'security'].includes(found?.kind))) {
         score -= 40;
@@ -272,18 +288,25 @@ function senseMail(mail, now = Date.now(), taught = 0) {
     if (found?.kind === 'delivery') {
         score = Math.min(score, days === 0 ? 45 : 30);
     }
-    if (taught) {
+    // What the person said. About this sender and this topic, it decides; about the sender only, it leans (see mailTeach).
+    const sure = Math.abs(taught) >= 1;
+    if (sure) {
         score = taught > 0 ? Math.max(score, 50) + 15 : Math.min(score, 39) - 40;
+    } else if (taught) {
+        score += taught > 0 ? 25 : -30;
     }
 
     const important = score >= IMPORTANT_FROM;
+    // Not important by the rules, but close, and not an advert: rather than guess, Fyx asks once (the owner, 14 Nov: a
+    // missed important mail costs more than a question).
+    const unsure = !important && !sure && !selling && !over && !aboutIt && found?.kind !== 'delivery' && score >= UNSURE_FROM && (!!found || (person && !promo));
     // Nothing is claimed about a mail that does not matter: an advert's "exam today" is not said at all.
     const label = important ? found?.label || 'Important' : '';
     const spoken = whenText(when, now);
     const details = found && ['exam', 'interview', 'placement', 'meeting', 'important'].includes(found.kind) ? findDetails(text) : { links: [] };
     const hasLogin = !!(details.id || details.password);
     const headline = label ? (spoken && !over ? `${label} ${spoken}` : label) : '';
-    return { kind: important ? found?.kind || 'important' : 'other', label, score, urgent: score >= 60, important, taught, timed: !!when?.hasTime && !over, headline, when: over ? 'over' : important ? spoken : '', at: when?.at || 0, hasLogin, why };
+    return { kind: important ? found?.kind || 'important' : 'other', label, score, urgent: score >= 60, important, unsure, taught, timed: !!when?.hasTime && !over, headline, when: over ? 'over' : important ? spoken : '', at: when?.at || 0, hasLogin, why };
 }
 
 /** The mails worth showing, most pressing first. */
@@ -372,7 +395,9 @@ function mailFacts(mail, now = Date.now(), taught = 0) {
     const sense = senseMail(mail, now, taught);
     const text = String(mail.text ?? '').replace(GROUP_FOOTER, '');
     const { links } = findDetails(text);
-    return { tier: sense.important ? 'important' : 'regular', label: sense.label, when: sense.when && sense.when !== 'over' ? sense.when : '', over: sense.when === 'over', point: mainPoint(mail, now), link: links[0] || '', taught };
+    // When it is, for "Remind me" and "Add to Calendar": only a date read from the mail, and only one still to come.
+    const coming = sense.at && sense.when !== 'over' ? { at: sense.at, timed: sense.timed } : { at: 0, timed: false };
+    return { tier: sense.important ? 'important' : 'regular', kind: sense.kind, label: sense.label, when: sense.when && sense.when !== 'over' ? sense.when : '', over: sense.when === 'over', point: mainPoint(mail, now), link: links[0] || '', taught, ...coming };
 }
 
-module.exports = { aboutOf, senseMail, rankMails, findDetails, whenText, datesIn, timesIn, mainPoint, mailBrief, mailFacts, nameOf };
+module.exports = { IMPORTANT_FROM, UNSURE_FROM, aboutOf, senseMail, rankMails, findDetails, whenText, datesIn, timesIn, mainPoint, mailBrief, mailFacts, nameOf };

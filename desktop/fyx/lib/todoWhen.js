@@ -42,6 +42,13 @@ function todoWhen(text, now = Date.now()) {
         rest = `${rest.slice(0, from).replace(/\b(?:at|on|by)\s*$/i, '')} ${rest.slice(to)}`;
     }
     rest = rest.replace(/\s+/g, ' ').replace(/\s+([,.!?])/g, '$1').replace(/[,\s]+$/, '').trim();
+    // What the date leaves empty goes too: "PayPal AI Hackathon 2026 (Application Deadline: 20 Nov)" was shown as
+    // "… (Application Deadline: )" on Today (the owner, 14 Nov). The deadline is the to-do's due time now.
+    rest = rest
+        .replace(/\s*[([]\s*[^()[\]]{0,40}?[:\-–]?\s*[)\]]/g, (m) => (/[a-z0-9]\s*[)\]]$/i.test(m) && !/[:\-–]\s*[)\]]$/.test(m) ? m : ''))
+        .replace(/[\s:\-–]*(?:the\s+)?(?:deadline|due(?:\s+date)?|last\s+date)\s*[:\-–]?\s*$/i, '')
+        .replace(/\s*[:\-–]\s*$/, '')
+        .trim();
     // Nothing left means the whole line was the time: keep what they said.
     return noReminder ? { text: rest || line } : { text: rest || line, dueAt: at.getTime() };
 }
