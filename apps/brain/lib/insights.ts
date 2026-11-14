@@ -87,6 +87,14 @@ const name = (provider: string) => PROVIDER_NAMES[provider] ?? provider;
 const isPhoto = (provider: string) => (PHOTO_PROVIDERS as readonly string[]).includes(provider);
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 const n = (value: number) => Math.round(value).toLocaleString('en-US');
+
+/** The kinds of a pause at the token limit the person left, as 0.6.9 reports them. */
+const STOP_KINDS: Record<string, string> = {
+    'no-progress': 'paused with no progress',
+    'max-parts': 'paused after 3 automatic continues',
+    countdown: 'new request typed over the automatic continue',
+    'auto-off': 'automatic continue switched off',
+};
 const sum = (values: number[]) => values.reduce((s, v) => s + v, 0);
 const RANK: Record<Severity, number> = { act: 0, watch: 1, good: 2 };
 
@@ -308,9 +316,25 @@ export function insights(input: InsightInput): Insight[] {
         else if (rate >= 85) add({ id: 'success-high', severity: 'good', title: `${rate}% of tasks finished this week`, detail: `${n(done)} of ${n(ended)} tasks from installs that share counts.` });
     }
     const allFailures = sum(input.failures.map((x) => x.times));
-    const top = input.failures[0];
-    if (top && allFailures >= 10 && pct(top.times, allFailures) >= 25) {
-        add({ id: 'top-failure', severity: 'watch', title: `Most common reason tasks stop: ${top.cause}`, detail: `${pct(top.times, allFailures)}% of reported stops (${n(top.times)} times). Fixing this one cause helps the most.`, action: { label: 'See the system map', href: '/admin/system' } });
+    // From 0.6.9 a cause may carry its kind ("token-limit:no-progress"): grouped by the cause, with the kinds after it.
+    const groups = new Map<string, { times: number; kinds: Map<string, number> }>();
+    for (const f of input.failures) {
+        const [cause, kind] = f.cause.split(':', 2) as [string, string | undefined];
+        const g = groups.get(cause) ?? { times: 0, kinds: new Map<string, number>() };
+        g.times += f.times;
+        if (kind) g.kinds.set(kind, (g.kinds.get(kind) ?? 0) + f.times);
+        groups.set(cause, g);
+    }
+    const [topCause, top] = [...groups].sort((a, b) => b[1].times - a[1].times)[0] ?? [];
+    if (topCause && top && allFailures >= 10 && pct(top.times, allFailures) >= 25) {
+        const kinds = [...top.kinds].sort((a, b) => b[1] - a[1]).map(([kind, times]) => `${STOP_KINDS[kind] ?? kind} ${n(times)}`);
+        add({
+            id: 'top-failure',
+            severity: 'watch',
+            title: `Most common reason tasks stop: ${topCause}`,
+            detail: `${pct(top.times, allFailures)}% of reported stops (${n(top.times)} times).${kinds.length ? ` By kind (from 0.6.9): ${kinds.join(', ')}.` : ''} Fixing this one cause helps the most.`,
+            action: { label: 'See the system map', href: '/admin/system' },
+        });
     }
     const scored = input.models.filter((m) => m.tasks >= 20);
     for (const m of scored.filter((x) => x.completed / x.tasks < 0.6).slice(0, 3)) {

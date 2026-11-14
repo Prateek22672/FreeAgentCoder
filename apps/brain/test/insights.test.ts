@@ -116,6 +116,25 @@ describe('admin insights', () => {
     });
 });
 
+describe('the most common reason tasks stop', () => {
+    it('groups the kinds of a pause 0.6.9 reports under their cause, and names each kind', () => {
+        const out = insights(
+            base({
+                failures: [
+                    { cause: 'token-limit', times: 30 },
+                    { cause: 'token-limit:no-progress', times: 12 },
+                    { cause: 'token-limit:countdown', times: 5 },
+                    { cause: 'model-error', times: 20 },
+                ],
+            }),
+        );
+        const top = out.find((x) => x.id === 'top-failure');
+        expect(top?.title).toBe('Most common reason tasks stop: token-limit');
+        expect(top?.detail).toContain('70% of reported stops (47 times)');
+        expect(top?.detail).toContain('paused with no progress 12, new request typed over the automatic continue 5');
+    });
+});
+
 describe('keys with no plan', () => {
     it('says a Mistral key needs billing, and is not read as a bad key', async () => {
         const { zeroAllowance } = await import('../lib/keyhealth');
