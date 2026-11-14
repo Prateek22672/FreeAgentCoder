@@ -766,7 +766,7 @@ export function deckProblems(spec: DeckSpec): { errors: string[]; advice: string
                 break;
             case 'sources':
                 needs('items', 'items');
-                if (s.items?.some((it) => it.length < 25 || !/(?:19|20)\d{2}/.test(it))) {
+                if (s.items?.some((it) => it.length < 25 || !/\b(?:19|20)\d{2}\b/.test(it))) {
                     advice.push(`${at}: write each source as a full citation (who, what, year), e.g. "World Economic Forum, The Future of Jobs Report 2025"; "Wikimedia images" or "X data" is not a source. List only what the slides cite.`);
                 }
                 break;

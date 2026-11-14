@@ -244,6 +244,9 @@ export function briefColour(brief: string): string | undefined {
  * to it, text colours moved until they read (ink 7:1, quiet text and the accent as words 4.5:1 on the page and on
  * cards, text on the accent 4.5:1, chart series and input borders 3:1), a font pair and corners from the family's.
  */
+/** A brief that asks for a loud look: neon, glass, glow, futuristic. */
+const BOLD_LOOK = /\b(?:neon|glow(?:ing)?|glass(?:y|morphism)?|futuristic|cyber\w*|crypto|gaming|gamer|sci-?fi|vibrant|bold|flashy)\b/i;
+
 export function composeScheme(family: AppFamily, seed: string, brand?: string): AppScheme {
   const range = pick(family.accent.hues, `range:${seed}`);
   const along = (hash(`hue:${seed}`) % 1000) / 1000;
@@ -315,7 +318,9 @@ export function composeScheme(family: AppFamily, seed: string, brand?: string): 
     family: family.id,
     theme: family.theme,
     fonts: { display, body, mono: 'JetBrains Mono', serif: pick(['Instrument Serif', 'Playfair Display', 'Fraunces'], `serif:${seed}`) },
-    look: pick(LOOKS_FOR[family.id], `look:${seed}`),
+    // Calm unless asked (14 Nov, the owner: our apps looked "vibrant and hard" beside ChatGPT's): glow and glass only
+    // when the brief wants that feel, otherwise the family's quiet look.
+    look: BOLD_LOOK.test(seed) ? pick(LOOKS_FOR[family.id], `look:${seed}`) : (LOOKS_FOR[family.id].find((l) => l === 'canvas' || l === 'editorial') ?? 'canvas'),
     displayWeight: family.displayWeight,
     displayCase: family.displayCase,
     colors: { paper, surface, surface2, ink, muted, line, lineStrong, accent, onAccent, accentText, accentSoft, success: status(150), warning: status(70), danger: status(25), chart },

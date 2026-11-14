@@ -184,7 +184,7 @@ export class ServersFeature implements vscode.Disposable {
                 }
             });
         } else if (together) {
-            const how = together.command.split(/\s*(?:&&|&|;)\s*/).find((part) => /(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start)/.test(part)) ?? together.command;
+            const how = together.command.split(/\s*(?:&&|&|;)\s*/).find((part) => /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start)\b/.test(part)) ?? together.command;
             this.host.toast(`Stopped ${shown.tool} on ${address} (${shown.project}). FreeAgentCoder started it with "${how.trim().slice(0, 60)}", which runs the others too: run that again to start it.`, 'info');
         } else {
             this.host.toast(`Stopped ${shown.tool} on ${address} (${shown.project}).`, 'info');
