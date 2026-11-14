@@ -5,7 +5,7 @@
  * Add an entry when a finding is acted on; keep the numbers measured, never estimated without saying so.
  */
 
-export type FindingStage = 'Request' | 'Decide' | 'Models' | 'Do and check' | 'Result and learning' | 'Trial and hosting';
+export type FindingStage = 'Request' | 'Decide' | 'Models' | 'Do and check' | 'Result and learning' | 'Trial and hosting' | 'Fyx';
 export type FindingStatus = 'live' | 'in 0.6.9' | 'planned';
 
 export interface Finding {
@@ -20,6 +20,24 @@ export interface Finding {
 }
 
 export const FINDINGS: Finding[] = [
+    {
+        date: '2026-11-14',
+        stage: 'Fyx',
+        title: 'After two weeks, the owner used Fyx only for important mail',
+        evidence:
+            'Owner\'s own review after 1-2 weeks of daily use: the novelty wore off, the desktop widget was opened only to check important mail. Taught by sender only, one college office\'s placement drive and its fest night were the same answer, so marking one got the other wrong.',
+        method:
+            'Mail is the core, so it got the work (Fyx 0.8.22): answers kept by sender AND topic (subject words as salted marks), a sender-only answer only leans; close calls (score 22-39) are asked once in "Not sure about these" instead of guessed; receipts are not bills and "10 interview questions" is not an interview; important mail slides out beside the floating button while working in another app; an opened mail becomes a reminder (before its event, the evening before an exam) or a Google Calendar event in one press.',
+        status: 'in 0.6.9',
+    },
+    {
+        date: '2026-11-14',
+        stage: 'Fyx',
+        title: 'Open in Gmail led to Gmail\'s 404 page',
+        evidence: 'The link put the account in the path (/mail/u/name@school.in/), which Gmail answers with "Temporary Error (404)" for a Workspace account.',
+        method: 'The account goes in ?authuser=, the form Google supports, and the mail is found by its Gmail id (#all/<hex>), else by its Message-ID.',
+        status: 'in 0.6.9',
+    },
     {
         date: '2026-11-14',
         stage: 'Do and check',
