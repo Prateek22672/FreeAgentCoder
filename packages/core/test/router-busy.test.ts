@@ -48,6 +48,28 @@ describe('busy models', () => {
     expect((await drive(router)).message.content).toBe('newest is back');
   });
 
+  it('goes back once to the model a task left only because it was busy, and never after a failure (14 Nov)', async () => {
+    // Gemini busy for a minute kept a whole build on a model that made one call a step: 138 steps, 3.06M tokens.
+    let now = 0;
+    const gemini = entry(new ScriptedProvider([silent, say('gemini is back'), say('gemini again'), () => new ProviderError('internal', 'server', { status: 500 })], 'gemini'), 'gemini-3.8-flash');
+    const nvidia = entry(new ScriptedProvider([say('n1'), say('n2'), say('n3'), say('n4')], 'nvidia'), 'nemotron');
+    const router = new ModelRouter([gemini, nvidia], { now: () => now, sleep: async () => {} });
+
+    expect((await drive(router)).message.content).toBe('n1');
+    now += 60_000;
+    // Still set aside: the task stays where it is.
+    expect((await drive(router)).message.content).toBe('n2');
+    now += 10 * 60_000;
+    const back = await drive(router);
+    expect(back.message.content).toBe('gemini is back');
+    expect(back.events).toContainEqual({ type: 'notice', message: 'gemini:gemini-3.8-flash can answer again, so the task goes back to it.' });
+    expect((await drive(router)).message.content).toBe('gemini again');
+    // A failure moves it on, and it stays on the new one: only one return a task.
+    expect((await drive(router)).message.content).toBe('n3');
+    now += 60 * 60_000;
+    expect((await drive(router)).message.content).toBe('n4');
+  });
+
   it("gives the provider's other models a shorter wait while one has just been busy, for five minutes", async () => {
     // Four Gemini models in a row each got 40 to 56 seconds; the task's first reply came after nearly three minutes.
     let now = 0;

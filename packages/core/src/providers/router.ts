@@ -212,6 +212,9 @@ export class ModelRouter {
   private onCall?: (record: CallRecord) => void;
   /** The model that answered this task's last step. */
   private lastGood?: RouterEntry;
+  /** The model this task left only because it was busy; it goes back to it once (see stream). */
+  private leftBusy?: RouterEntry;
+  private wentBack = false;
 
   constructor(entries: RouterEntry[], opts: RouterOptions = {}) {
     this.entries = [...entries];
@@ -283,6 +286,8 @@ export class ModelRouter {
   /** A new task: it starts on the best model again, not on the one the last task ended on. */
   newTask(): void {
     this.lastGood = undefined;
+    this.leftBusy = undefined;
+    this.wentBack = false;
   }
 
   /** Move a model to the front (the /model command). */
@@ -327,8 +332,13 @@ export class ModelRouter {
     const failures: { ref: string; error: ProviderError }[] = [];
     // Ready models first, weak fallbacks after strong ones; cooling models last, waiting for the soonest.
     // A step fixing a repeated error instead waits for a strong model that is cooling before any fallback.
+    // Back to the model the task left only because it was busy, once, when it can answer again: on 14 Nov Gemini was
+    // busy for a minute and a whole build stayed on a model that made one call a step (138 steps, 3.06M tokens, where
+    // the same scenario on Gemini took 25 steps and 445K). Only once a task, and never after a failure or a limit, so a
+    // task does not go back and forth (0.6.7: each model reads the whole task afresh).
+    const back = !req.otherModel && !this.wentBack && this.leftBusy && this.leftBusy !== this.lastGood && fitting.includes(this.leftBusy) && !this.resting(this.leftBusy) ? this.leftBusy : undefined;
     // The model that answered the last step goes first while it can answer (a step needing a strong model leaves a fallback).
-    const stays = (e: RouterEntry) => !req.otherModel && e === this.lastGood && !this.resting(e) && !(req.strong && e.fallback);
+    const stays = (e: RouterEntry) => (back ? e === back : !req.otherModel && e === this.lastGood && !this.resting(e) && !(req.strong && e.fallback));
     // A second opinion comes from another provider when one can answer: the same model would repeat its own mistake.
     const same = (e: RouterEntry) => (req.otherModel && this.lastGood && e.provider.id === this.lastGood.provider.id ? 4 : 0);
     const rank = (e: RouterEntry) =>
@@ -380,6 +390,11 @@ export class ModelRouter {
       }
 
       const hasAlternative = order.slice(i + 1).some((e) => !this.resting(e));
+      if (entry === back) {
+        this.wentBack = true;
+        this.leftBusy = undefined;
+        yield { type: 'notice', message: `${nameOf(entry)} can answer again, so the task goes back to it.` };
+      }
       const outcome = yield* this.attempt(entry, req, estimate, hasAlternative);
       if (outcome.ok) {
         if (!req.otherModel) this.lastGood = entry;
@@ -424,6 +439,8 @@ export class ModelRouter {
   }
 
   private parkBusy(entry: RouterEntry): void {
+    // The task's own model, left only because its provider was busy: the task goes back to it once it is ready.
+    if (entry === this.lastGood || (!this.lastGood && !this.leftBusy)) this.leftBusy ??= entry;
     const ref = refOf(entry);
     const streak = (this.busyStreak.get(ref) ?? 0) + 1;
     this.busyStreak.set(ref, streak);
