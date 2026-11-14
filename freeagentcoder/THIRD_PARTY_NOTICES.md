@@ -225,12 +225,14 @@ Neither project has a NOTICE file. Their licence text follows once, as both use 
    limitations under the License.
 ```
 
-## Source Serif 4 (font)
+## Inter (font)
 
-The panel's serif, for the agent's replies and for headings, shipped unmodified in `dist/fonts` (the Latin and Latin Extended files of the `@fontsource-variable/source-serif-4` package, from Google Fonts; the typeface is Adobe's Source Serif 4). Licensed under the SIL Open Font License, Version 1.1, as the package's licence states:
+The panel's font, shipped unmodified in `dist/fonts` (the Latin and Latin Extended files of the
+`@fontsource-variable/inter` package). Licensed under the SIL Open Font License, Version 1.1, as the package's licence
+states:
 
 ```
-Google Inc.
+Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
@@ -324,4 +326,3 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
-

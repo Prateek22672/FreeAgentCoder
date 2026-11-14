@@ -1,6 +1,6 @@
 :root {
-    /* The serif of the agent's replies and of headings (fonts.css); everything else keeps VS Code's own fonts. */
-    --serif: 'Source Serif 4 Variable', 'Source Serif 4', Georgia, 'Times New Roman', serif;
+    /* The panel's one font, close to ChatGPT's (fonts.css), with the editor's own as the fallback; code stays monospace. */
+    --sans: 'Inter Variable', var(--vscode-font-family), system-ui, sans-serif;
     --fg: var(--vscode-foreground);
     --muted: var(--vscode-descriptionForeground);
     --bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
@@ -41,7 +41,7 @@ body {
     overflow: hidden;
     color: var(--fg);
     background: var(--bg);
-    font-family: var(--vscode-font-family);
+    font-family: var(--sans);
     font-size: var(--vscode-font-size, 13px);
     line-height: 1.5;
 }
@@ -141,7 +141,7 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 
 .welcome { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px 10px; text-align: center; }
 .welcome h1 { margin: 8px 0 0; font-size: 17px; font-weight: 600; }
-.welcome h1.welcome-brand { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 0; font-family: var(--serif); font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+.welcome h1.welcome-brand { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 19px; font-weight: 600; letter-spacing: -0.02em; }
 .welcome-brand .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
 .welcome-brand .working-mark { width: 18px; height: 18px; }
 /* On the home screen the mark moves once, a little after the panel opens, then rests. */
@@ -296,13 +296,10 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .md > :last-child { margin-bottom: 0; }
 .md p { margin: 0 0 8px; }
 .md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 14px 0 6px; font-weight: 600; line-height: 1.3; }
-/* The agent's own words read like Claude's: a text serif, a touch larger, with room between the lines. Code, tables of
-   figures and the panel around them stay in the editor's fonts. */
-.md.reply { font-family: var(--serif); font-size: 14.5px; line-height: 1.62; font-optical-sizing: auto; letter-spacing: 0.002em; }
-.md.reply h1, .md.reply h2, .md.reply h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.005em; }
-.md.reply strong { font-weight: 650; }
-.md.reply code, .md.reply pre, .md.reply .code-block, .md.reply kbd { font-family: var(--mono); }
-.md.reply .code-head, .md.reply .code-more, .md.reply table { font-family: var(--vscode-font-family); }
+/* The agent's own words, as ChatGPT sets its replies: the panel's font a touch larger, with room between the lines. */
+.md.reply { font-size: 14px; line-height: 1.6; letter-spacing: -0.003em; }
+.md.reply h1, .md.reply h2, .md.reply h3 { font-weight: 600; letter-spacing: -0.012em; }
+.md.reply strong { font-weight: 600; }
 .md h1 { font-size: 1.25em; }
 .md h2 { padding-bottom: 4px; border-bottom: 1px solid var(--border-soft); font-size: 1.15em; }
 .md h3 { font-size: 1.03em; }
@@ -386,7 +383,7 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .server-url { justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--muted); font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: copy; }
 .server-url:hover .server-port { text-decoration: underline; }
 .server-port { color: var(--fg); font-weight: 700; }
-.server-copied { margin-left: 6px; color: var(--ok); font-family: var(--vscode-font-family, sans-serif); font-size: 11px; }
+.server-copied { margin-left: 6px; color: var(--ok); font-family: var(--sans); font-size: 11px; }
 .server-copy-icon { display: inline-flex; margin-left: 5px; vertical-align: -2px; opacity: 0; transition: opacity .12s; }
 .server-copy-icon .icon { width: 12px; height: 12px; }
 .server-url:hover .server-copy-icon, .server-url:focus-visible .server-copy-icon { opacity: 1; }
@@ -576,7 +573,7 @@ details[open] > summary .caret { transform: rotate(90deg); }
     border-radius: 999px;
     background: var(--surface-3);
     color: var(--muted);
-    font-family: var(--vscode-font-family);
+    font-family: var(--sans);
     font-size: 10.5px;
     white-space: nowrap;
 }
@@ -931,7 +928,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .nav-chip .nav-label { display: none; }
 .settings-scroll { flex: 1; min-width: 0; min-height: 0; padding: 0 14px 28px; overflow-y: auto; }
 .settings-section { padding: 14px 0 12px; }
-.section-head { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--serif); font-size: 16px; font-weight: 600; }
+.section-head { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
 .section-head .icon { width: 15px; height: 15px; color: var(--muted); }
 .section-desc { margin: 4px 0 14px; color: var(--muted); font-size: 12px; line-height: 1.45; }
 /* A wide panel has room for the names beside the icons. */
@@ -1369,7 +1366,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .crocs-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; background: color-mix(in srgb, var(--bg) 55%, transparent); backdrop-filter: blur(3px); }
 .crocs-dialog { width: 100%; max-width: 460px; padding: 18px 18px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35); font-size: 12.5px; line-height: 1.5; }
 .crocs-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.crocs-head h2 { margin: 0; font-family: var(--serif); font-size: 18px; font-weight: 600; letter-spacing: 0; }
+.crocs-head h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
 .crocs-sub { font-size: 11px; color: var(--muted); }
 .crocs-badge { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .crocs-badge .icon { width: 18px; height: 18px; }
