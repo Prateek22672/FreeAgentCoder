@@ -676,6 +676,25 @@ const BUILD_INTENT =
 const DOCUMENT_OBJECT =
     /\b(?:create|make|build|generate|prepare|design|write|need|want|give\s+me)\b(?:\s+(?!(?:that|which|who|to|with|for|and|app|apps|application|web|website|site|tool|bot|dashboard|platform|extension|game|system|api|service|page)\b)[\w-]+){0,4}?\s+(?:presentation|deck|slides?|slide\s*deck|pptx?|power\s*point|report|pdf|word\s+(?:doc|document|file)|docx|spreadsheets?|workbooks?|excel|xlsx)\b/i;
 const CHANGE_INTENT = /\b(?:fix|debug|refactor|upgrade|migrate|implement|add|integrate|optimi[sz]e|improve)\b/i;
+/** What is being made is an app or a site: a page, a framework, a dashboard. */
+const APP_TARGET = /\b(?:website|web\s*site|web\s*page|web\s*app|single[\s-]page|landing\s+page|react|vue|angular|svelte|next\.?js|vite|front[\s-]?end|apps?|application|dashboard|portal|tool)\b/i;
+/** "I want a single page website", "I need an app for my shop": asking for one is building one. */
+const WANTS_ONE = /\b(?:want|need)\s+(?:a|an)\b[\s\S]{0,60}?\b(?:app|application|website|site|web\s*app|web\s*page|dashboard|tool|tracker|portal|page)\b/i;
+
+/**
+ * The document is the thing asked for, not a feature of an app: named before any app or site ("create a presentation
+ * for my React app launch"), or the request names no app at all. "A single-page React demo … generate a PDF invoice"
+ * and "I want a single page website … a PDF will be generated" are apps with a PDF in them (14 Nov: both got the
+ * documents guide, the agent built them as documents, and two people got a broken app and a blank page).
+ */
+export function documentIsTheThing(prompt: string): boolean {
+    const doc = DOCUMENT_OBJECT.exec(prompt);
+    const app = APP_TARGET.exec(prompt);
+    if (doc) {
+        return !app || doc.index < app.index;
+    }
+    return !app && !BUILD_INTENT.test(prompt);
+}
 const RELEASE_INTENT = /\b(?:publish\w*|release|production|deploy\w*|play\s*store|app\s*store|apk|aab|ready\s+to\s+(?:ship|launch))\b/i;
 const MOBILE = /\b(?:mobile|android|ios|iphone|cross-platform)\s+(?:app|application)\b|\bapp\s+for\s+(?:android|ios)\b/i;
 const OTHER_MOBILE = /\b(?:react\s*native|expo|kotlin|swift(?:ui)?|jetpack\s+compose|ionic|capacitor|xamarin|maui)\b/i;
@@ -703,10 +722,10 @@ export function choosePlaybooks(prompt: string, tier: Tier, rootFiles: ReadonlyS
     // guide, with the documents one when what it makes is a workbook or a report. In Python, unless the request or the
     // project says otherwise: a Node project's "automate the release notes" is not a Python job.
     const chore = AUTOMATION.request.test(prompt) && (/\bpython\b/i.test(prompt) || (!OTHER_LANGUAGE.test(prompt) && !rootFiles.has('package.json')));
-    if (DOCUMENTS.request.test(prompt) && (DOCUMENT_INTENT.test(prompt) || chore) && (DOCUMENT_OBJECT.test(prompt) || !BUILD_INTENT.test(prompt))) {
+    if (DOCUMENTS.request.test(prompt) && (DOCUMENT_INTENT.test(prompt) || chore) && documentIsTheThing(prompt)) {
         return chore ? [AUTOMATION, DOCUMENTS] : [DOCUMENTS];
     }
-    const build = BUILD_INTENT.test(prompt) || RELEASE_INTENT.test(prompt);
+    const build = BUILD_INTENT.test(prompt) || WANTS_ONE.test(prompt) || RELEASE_INTENT.test(prompt);
     if (chore && !build) {
         return [AUTOMATION];
     }

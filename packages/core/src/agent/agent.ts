@@ -163,6 +163,9 @@ const NUDGE_EMPTY =
   'Your last reply was empty. Continue the task using the tools, or if it is complete, give a brief summary of what you did.';
 const NUDGE_CUT_OFF =
   'Your reply was cut off by the output limit. Be concise: one step at a time and short explanations. Write a large file in parts: the first part with write_file, then the rest with edit_file.';
+/** Said when a task set up to read and answer is asked to write or run something (see execute). */
+export const READ_ONLY_STOP =
+  'I read this as a question, so I only looked and changed no files. Say **build it** and I will create the files, run them and check them, instead of writing the code here.';
 const NUDGE_REPEAT =
   "You've made the same tool call three times in a row and got the same result. Repeating it won't help: try a different approach, or tell the user what's blocking you.";
 
@@ -302,6 +305,8 @@ export class Agent {
   private planAtReminder = '';
   /** The plan reminder asked to mark steps once this turn already. */
   private planNudgedThisTurn = false;
+  /** This step asked a read-only task to write or run something: the turn ends after it (see READ_ONLY_STOP). */
+  private misreadAsReadOnly = false;
   /** The tools and reasoning effort of the turn being run. */
   private turnSchemas: ToolSchema[];
   private turnEffort?: RunOptions['effort'];
@@ -758,6 +763,15 @@ export class Agent {
         });
       }
 
+      // Read as a question, asked to build: the turn ends here with a plain way on, instead of the model printing every file
+      // into the chat (14 Nov: a pasted app brief was read as "explain this file" and two people got their app as text).
+      if (this.misreadAsReadOnly) {
+        this.misreadAsReadOnly = false;
+        this.messages.push({ role: 'assistant', content: READ_ONLY_STOP });
+        yield { type: 'text', delta: READ_ONLY_STOP };
+        yield { type: 'done', reason: 'completed', steps: step };
+        return;
+      }
       if (repeated && repeated.count >= SAME_ERROR_STOP) {
         yield {
           type: 'error',
@@ -859,6 +873,14 @@ export class Agent {
     if (!tool || !this.turnSchemas.some((t) => t.name === call.name)) {
       yield { type: 'tool_start', call, label: call.name };
       const available = this.turnSchemas.map((t) => t.name).join(', ');
+      // A task set up to read and answer, asked to write or run: it was misread (see READ_ONLY_STOP).
+      const changes = (t: Tool | undefined, args?: unknown) => {
+        const kind = t && (typeof t.kind === 'function' ? (args === undefined ? 'exec' : t.kind(args as never)) : t.kind);
+        return kind === 'write' || kind === 'exec';
+      };
+      if (tool && changes(tool, call.args) && !this.turnSchemas.some((t) => changes(this.toolMap.get(t.name)))) {
+        this.misreadAsReadOnly = true;
+      }
       return yield* finish(
         call.name,
         toolError(tool ? `${call.name} is not available for this quick task. Use one of: ${available}, or say what you need it for.` : `Unknown tool "${call.name}". Available tools: ${available}.`),
@@ -921,7 +943,7 @@ export class Agent {
     const outsideProject = paths.some((p) => !this.workspace.isInside(p));
     const command = tool.command?.(args);
     const url = tool.url?.(args);
-    const verdict = this.permissions.evaluate({ kind, command, url, outsideProject });
+    const verdict = this.permissions.evaluate({ kind, command, url, outsideProject, projectRoot: this.workspace.root });
 
     if (verdict.action === 'deny') {
       return yield* finish(

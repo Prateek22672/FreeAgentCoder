@@ -49,7 +49,7 @@ import { gradeTask, type Grade } from './agent/difficulty';
 import { correctionBrief, isCorrection, learnPrompt, LEARN_SYSTEM, parseLessons, rememberCommand } from './agent/correction';
 import { DIFF_SCHEME, DiffDocuments } from './agent/diffDocuments';
 import { mentionBlock, mentionedPaths, rankFiles } from './agent/mentions';
-import { buildBrief, choosePlaybooks, DOCUMENT_EDIT, playbookById, releaseIntent, runChecks } from './agent/playbooks';
+import { buildBrief, choosePlaybooks, DOCUMENT_EDIT, playbookById, releaseIntent, runChecks, documentIsTheThing } from './agent/playbooks';
 import { detectChecks, structureMap, type ProjectCheck } from './agent/projectChecks';
 import { detectStack } from './agent/projectSnapshot';
 import { structureBlock, TEST_PROMPT, testBrief, testPlaybook } from './agent/testing';
@@ -1003,9 +1003,17 @@ export class Controller implements vscode.Disposable {
         }
     }
 
-    private async send(text: string, attachments: AttachmentInput[], explicitCorrection: boolean, options: { test?: boolean } = {}): Promise<void> {
+    private async send(sentText: string, sentAttachments: AttachmentInput[], explicitCorrection: boolean, options: { test?: boolean } = {}): Promise<void> {
         const test = options.test === true;
         const chain = ++this.chainId;
+        // A paste with nothing typed beside it is the request itself (14 Nov: two people pasted a brief for an app; it
+        // went in as "Take a look at the attached file", was read as a request to explain it, and with no tools to
+        // write files the model printed the whole app into the chat).
+        const pastedOnly = !sentText.trim() && sentAttachments.length > 0 && sentAttachments.every((a) => a.kind === 'text') && sentAttachments.reduce((n, a) => n + a.data.length, 0) <= PASTE_AS_REQUEST;
+        const text = pastedOnly ? sentAttachments.map((a) => a.data.trim()).join('\n\n') : sentText;
+        const attachments = pastedOnly ? [] : sentAttachments;
+        // Pasted text beside a short note ("build this"): what it describes counts when the kind of work is chosen.
+        const pastedBrief = text.trim().split(/\s+/).length <= 12 ? attachments.filter((a) => a.kind === 'text').map((a) => a.data.slice(0, 4_000)).join('\n') : '';
         // What the user typed, as the chat shows it; `prompt` is what it asks for (a "yes" to an offer is the offer).
         const typed = text.trim() || (attachments.length ? `Take a look at the attached file${attachments.length === 1 ? '' : 's'}.` : '');
         let prompt = typed;
@@ -1289,14 +1297,14 @@ export class Controller implements vscode.Disposable {
                 ? [DOCUMENT_EDIT]
               : carryChecks
                 ? this.session.lastPlaybooks
-                : understood?.kind === 'documents'
+                : understood?.kind === 'documents' && documentIsTheThing(`${prompt}\n${pastedBrief}\n${understood.request}`)
                   ? [playbookById('documents')!]
                   : understood?.kind === 'run' || understood?.kind === 'setup'
                     ? [
                           playbookById('run')!,
                           ...runChecks(choosePlaybooks(`${prompt}\n${understood.request}`, tier, await projectNames(cwd))),
                       ]
-                    : choosePlaybooks(understood ? `${prompt}\n${understood.request}` : prompt, tier, await projectNames(cwd));
+                    : choosePlaybooks(`${prompt}${pastedBrief ? `\n${pastedBrief}` : ''}${understood ? `\n${understood.request}` : ''}`, tier, await projectNames(cwd));
         const release = !test && senior && (carryChecks ? this.session.lastRelease : releaseIntent(prompt));
         const notes = route.note ? [route.note] : [];
         if (fyxHandover) {
@@ -2234,6 +2242,7 @@ export class Controller implements vscode.Disposable {
                     packageManager: inside.has('pnpm-lock.yaml') ? 'pnpm' : inside.has('yarn.lock') ? 'yarn' : inside.has('bun.lockb') || inside.has('bun.lock') ? 'bun' : 'npm',
                     scripts: Object.keys(pkg.scripts ?? {}),
                     dependencies: dependencyNames(pkg),
+                    installed: inside.has('node_modules'),
                 });
             } catch {
                 // No package.json in this folder.
@@ -3813,6 +3822,8 @@ const WELCOME_VERSION = '0.6.1';
 const WELCOME_SEEN = 'freeagentcoder.welcomeSeen';
 /** The home screen's "Coming next: Fyx (Beta)" banner was waved away. */
 const FYX_TEASER_DISMISSED = 'freeagentcoder.fyxTeaserDismissed';
+/** A paste up to this long, with nothing typed beside it, is sent as the request itself. */
+const PASTE_AS_REQUEST = 12_000;
 /** The days the teaser was shown on (it goes after five). */
 const FYX_TEASER_DAYS_SEEN = 'freeagentcoder.fyxTeaserDays';
 const BONUS_CLAIMED = 'freeagentcoder.bonusClaimed';

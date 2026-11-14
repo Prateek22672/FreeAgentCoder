@@ -65,9 +65,27 @@ function lastRequestIndex(messages: Message[]): number {
     return -1;
 }
 
-/** run_command answers "Exit code: 0" first when it worked; background starts say they started (after any note on the port). */
-function succeeded(content: string): boolean {
-    return /^Exit code: 0\b/.test(content) || /(?:^|\n)Started background process\b/.test(content);
+/**
+ * run_command answers "Exit code: 0" first when it worked. A background start worked when it serves, or is still
+ * running with no error in what it printed: one that already exited, or printed "failed to load config", did not
+ * (14 Nov: Fyx said "Started dev … it keeps running" over Vite's own failure).
+ */
+export function succeeded(content: string): boolean {
+    if (/^Exit code: 0\b/.test(content)) {
+        return true;
+    }
+    if (!/(?:^|\n)Started background process\b/.test(content)) {
+        return false;
+    }
+    if (/\nIt is serving at /.test(content)) {
+        return true;
+    }
+    const exited = /It already exited with code (-?\d+)/.exec(content);
+    if (exited && exited[1] !== '0') {
+        return false;
+    }
+    const output = content.split(/\nOutput so far:\n/)[1] ?? '';
+    return !/\b(?:failed to (?:load|start|compile|resolve)|error:|ERR!|Cannot find module|is not recognized as|command not found|EADDRINUSE|ELIFECYCLE)\b/i.test(output);
 }
 
 function failure(plan: FyxPlan, step: number, content: string): string {

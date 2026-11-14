@@ -141,6 +141,22 @@ export function loginMistake(command: string): string | undefined {
     : undefined;
 }
 
+/** A scaffold command's new folder: `npm create vite@latest shop -- …`, `npx create-react-app shop`. */
+const SCAFFOLD_TARGET = /\b(?:npm|pnpm|yarn|bun)\s+(?:create|init)\s+(?!-)\S+\s+(?:--\s+)?["']?([\w.@-]+)["']?|\bnpx\s+(?:(?:--yes|-y)\s+)?create-[\w-]+(?:@\S+)?\s+["']?([\w.-]+)["']?/i;
+
+/**
+ * A new project made inside the open folder under the open folder's own name: `npm create vite@latest test_fyx` run in
+ * test_fyx made test_fyx/test_fyx, and the task then lost track of which one held the app (14 Nov). The open folder is
+ * the project: it is made here.
+ */
+export function nestedProjectMistake(command: string, cwd: string): string | undefined {
+  const match = SCAFFOLD_TARGET.exec(command);
+  const target = match?.[1] ?? match?.[2];
+  const here = path.basename(cwd);
+  if (!target || target === '.' || target.toLowerCase() !== here.toLowerCase()) return undefined;
+  return `Not run: you are already in ${here}, so this would make ${here}/${here}. The open folder is the project: make it here (create_project, or "." as the folder name), or give the new project a different name if it really belongs in a sub-folder.`;
+}
+
 export function scaffoldMistake(command: string, offered?: ReadonlySet<string>): string | undefined {
   if (MADE_UP_STARTER.test(command)) return offered?.has('create_project') ? STARTER_IS_A_TOOL : STARTER_NOT_HERE;
   return offered?.has('create_project') && HAND_SCAFFOLD.test(command) ? USE_CREATE_PROJECT : undefined;

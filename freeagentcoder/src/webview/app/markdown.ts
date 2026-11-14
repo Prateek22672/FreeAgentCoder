@@ -271,6 +271,12 @@ function fileRefHtml(reference: string, label: string): string {
     return `<a class="file-ref" href="#" data-path="${escapeHtml(path)}"${line ? ` data-line="${line[1]}"` : ''}>${label}</a>`;
 }
 
+/** Longer than this, a code block in a reply is folded (14 Nov: a whole app printed into the chat, file after file). */
+export const FOLD_LINES = 20;
+
 function codeBlock(code: string, lang: string): string {
-    return `<div class="code-block"><div class="code-head"><span>${escapeHtml(lang || 'code')}</span><button class="code-copy" type="button">Copy</button></div><pre><code>${highlight(code, lang)}</code></pre></div>`;
+    const lines = code.replace(/\n+$/, '').split('\n').length;
+    const folded = lines > FOLD_LINES;
+    const more = folded ? `<button class="code-more" type="button" aria-expanded="false">Show all ${lines} lines</button>` : '';
+    return `<div class="code-block${folded ? ' folded' : ''}"><div class="code-head"><span>${escapeHtml(lang || 'code')}${folded ? ` · ${lines} lines` : ''}</span><button class="code-copy" type="button">Copy</button></div><pre><code>${highlight(code, lang)}</code></pre>${more}</div>`;
 }

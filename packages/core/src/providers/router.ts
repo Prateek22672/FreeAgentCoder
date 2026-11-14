@@ -26,6 +26,38 @@ import type { ChatRequest, Provider, StreamEvent } from './types';
  *   newTask() starts the next task on the best model again.
  */
 
+/**
+ * A reply going round in circles: the same sentence, at least 20 characters, a sixth time. On 14 Nov a model wrote "We
+ * need to ensure we are not adding anything that would break the final client acceptance." about 60 times over nearly
+ * four minutes. The attempt is stopped and counts as failed, so the step goes to another model.
+ */
+export class LoopWatch {
+  private pending = '';
+  private readonly counts = new Map<string, number>();
+  repeated = '';
+
+  static readonly TIMES = 6;
+  static readonly SHORTEST = 20;
+
+  /** True once a sentence has come back too often. */
+  feed(delta: string): boolean {
+    this.pending += delta;
+    const parts = this.pending.split(/\n+|(?<=[.!?])\s+/);
+    this.pending = parts.pop() ?? '';
+    for (const part of parts) {
+      const sentence = part.trim().toLowerCase().replace(/\s+/g, ' ');
+      if (sentence.length < LoopWatch.SHORTEST || /^[`|\-=*#>\s]+$/.test(sentence)) continue;
+      const count = (this.counts.get(sentence) ?? 0) + 1;
+      this.counts.set(sentence, count);
+      if (count >= LoopWatch.TIMES) {
+        this.repeated = part.trim();
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
 export interface RouterEntry {
   provider: Provider;
   model: string;
@@ -505,7 +537,11 @@ export class ModelRouter {
       try {
         const temperature = lastError?.kind === 'bad_tool_call' ? 0.2 : entry.temperature;
         const firstReplyMs = hasAlternative ? this.firstReplyWindow(entry, estimate) : undefined;
+        const loop = new LoopWatch();
         for await (const event of entry.provider.stream({ ...req, model: entry.model, temperature, firstReplyMs })) {
+          if ((event.type === 'text' || event.type === 'reasoning') && loop.feed(event.delta)) {
+            throw new ProviderError(`${entry.provider.id}: the model wrote the same sentence over and over ("${loop.repeated.slice(0, 60)}")`, 'server');
+          }
           if (event.type === 'done') {
             this.cooldownUntil.delete(entry);
             this.failStreak.delete(entry);
@@ -606,6 +642,7 @@ export class ModelRouter {
 function describe(error: ProviderError): string {
   if (error.overloaded) return `${/in (\d+)s/.exec(error.message)?.[1] ?? 'no'}s with no reply: busy at the provider`;
   if (isOverloaded(error)) return 'busy at the provider';
+  if (error.message.includes('the same sentence over and over')) return 'it wrote the same sentence over and over';
   switch (error.kind) {
     case 'rate_limit':
       return 'rate limit';

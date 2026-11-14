@@ -25,7 +25,7 @@ export interface FyxContext {
     scripts: string[];
     git: boolean;
     /** Projects in folders one level down, for a repository whose app is not at the root. */
-    subprojects?: { dir: string; packageManager: 'npm' | 'pnpm' | 'yarn' | 'bun'; scripts: string[]; dependencies?: string[] }[];
+    subprojects?: { dir: string; packageManager: 'npm' | 'pnpm' | 'yarn' | 'bun'; scripts: string[]; dependencies?: string[]; installed?: boolean }[];
     /** The packages the root package.json depends on (and its dev dependencies), when there is one. */
     dependencies?: string[];
     /** Where this project's dev server is running now, if it is. */
@@ -270,14 +270,16 @@ interface Project {
     scripts: string[];
     /** Its packages, when known. */
     dependencies?: string[];
+    /** Its node_modules is there: false when it was never installed. */
+    installed?: boolean;
 }
 
 /** Which project a request means: one it names, else the root one, else the only one in a subfolder. */
 function projectFor(text: string, ctx: FyxContext): Project | undefined {
-    const subs = (ctx.subprojects ?? []).map((p) => ({ dir: p.dir, pm: p.packageManager, scripts: p.scripts, dependencies: p.dependencies }));
+    const subs = (ctx.subprojects ?? []).map((p) => ({ dir: p.dir, pm: p.packageManager, scripts: p.scripts, dependencies: p.dependencies, installed: p.installed }));
     const named = subs.find((p) => new RegExp(`(^|[\\s"'\`/])${escape(p.dir.toLowerCase())}([\\s"'\`/.,]|$)`).test(text.toLowerCase()));
     if (named) {return named;}
-    if (ctx.packageManager) {return { dir: '.', pm: ctx.packageManager, scripts: ctx.scripts, dependencies: ctx.dependencies };}
+    if (ctx.packageManager) {return { dir: '.', pm: ctx.packageManager, scripts: ctx.scripts, dependencies: ctx.dependencies, installed: ctx.dirs.includes('node_modules') };}
     return subs.length === 1 ? subs[0] : undefined;
 }
 
@@ -344,10 +346,13 @@ function packagePlan(text: string, ctx: FyxContext): FyxPlan | undefined {
         if (!wanted || !project.scripts.includes(wanted)) {return undefined;}
         const background = wanted === 'dev' || wanted === 'start' || wanted === 'preview';
         const args = pm === 'npm' ? (wanted === 'test' || wanted === 'start' ? wanted : `run ${wanted}`) : `run ${wanted}`;
+        // Never installed (14 Nov: "run it" started Vite in a folder with no node_modules, it failed to load its config,
+        // and Fyx said it was running): its packages go in first.
+        const install = project.installed === false && (project.dependencies?.length ?? 0) > 0 ? [{ command: inProject(project, 'install'), timeout: 600 }] : [];
         return {
             kind: `run-${wanted}`,
-            intro: background ? `Starting ${wanted}${where} in the background.` : `Running ${wanted}${where}.`,
-            steps: [{ command: inProject(project, args), background, timeout: background ? undefined : 600 }],
+            intro: background ? `${install.length ? `Installing its packages, then starting` : 'Starting'} ${wanted}${where} in the background.` : `${install.length ? 'Installing its packages, then running' : 'Running'} ${wanted}${where}.`,
+            steps: [...install, { command: inProject(project, args), background, timeout: background ? undefined : 600 }],
             done: background
                 ? `Started ${wanted}${where} in the background; it keeps running while you work.`
                 : `Ran ${wanted}${where}.`,

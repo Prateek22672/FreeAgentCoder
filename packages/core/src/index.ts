@@ -7,6 +7,7 @@ export {
   PERMISSION_MODES,
   isReadOnlyCommand,
   dangerousReason,
+  deletesProject,
   catastrophicReason,
   commandPrefix,
   type PermissionMode,

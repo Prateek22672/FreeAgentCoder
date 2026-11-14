@@ -7,7 +7,7 @@ import { toolError, type Tool, type ToolContext, type ToolResult } from '../tool
 import { cookieJarsIn, cookieReadMistake, CURL_JAR_HEADER, hideCookies } from '../util/cookies';
 import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
 import { commandFolder, expectedPort, forgetServer, knownServers, portOf, portOwner, rememberServer, stopPid, withoutFolderFlag } from './servers';
-import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake } from './toolchain-mistakes';
+import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake, nestedProjectMistake } from './toolchain-mistakes';
 import { moveToTrash, plainDelete } from './trash';
 import { collapseCarriageReturns, stripAnsi, truncateMiddle } from '../util/text';
 
@@ -663,6 +663,20 @@ const EXIT_GRACE_MS = 2_000;
 const LEFT_RUNNING =
   '[The command ended, but something it started is still running and holding its output. A server or watcher belongs in the background (background=true); a script that starts a database or a helper should stop it before it exits.]';
 
+/**
+ * A tool that stopped at a question nobody could answer still exits 0: `npm create vite .` in a folder that is not empty
+ * prints "Operation cancelled" and does nothing (14 Nov: read as done, the task wrote into a folder with no project
+ * and then deleted the folder to start again, five times).
+ */
+const GAVE_UP = /(?:^|\n)[\s└│◇■×x]*(?:operation\s+cancell?ed|cancell?ed\s+by\s+(?:the\s+)?user|aborted\s+by\s+(?:the\s+)?user|prompt\s+(?:was\s+)?cancell?ed)\b/i;
+const CANCELLED_NOTE =
+  'Nothing was done: the command stopped at a question it could not ask here (often "the folder is not empty"). Use create_project for a new app, or run it in a new, empty folder inside the project, or give it the flag that answers the question.';
+
+/** Exit 0, but it gave up at a question. */
+export function gaveUp(output: string, exit: number | null): boolean {
+  return exit === 0 && GAVE_UP.test(output);
+}
+
 /** Package installs and restores: slow on a first run, never a reason to stop early. */
 const INSTALL =
   /(?:^|[\s;&|(])(?:npm\s+(?:install|i|ci|add)|pnpm\s+(?:install|i|add)|yarn(?:\s+(?:install|add))?(?=\s|$)|bun\s+(?:install|i|add)|pip3?\s+install|uv\s+(?:sync|pip\s+install)|poetry\s+install|dotnet\s+restore|flutter\s+pub\s+get)\b/i;
@@ -687,9 +701,10 @@ async function runForeground(shell: ShellInfo, command: string, cwd: string, tim
   const code = typeof run.exit === 'number' ? run.exit : null;
   // A session cookie's value never reaches the chat; the names stay, so a check still shows that one was set.
   const output = hideCookies(run.output);
+  const cancelled = gaveUp(output, code);
   return {
-    content: `${status}\n${truncateMiddle(output, 8_000, 0.25) || '(no output)'}`,
-    isError: run.timedOut || run.interrupted || code !== 0,
+    content: `${cancelled ? `${CANCELLED_NOTE}\n` : ''}${status}\n${truncateMiddle(output, 8_000, 0.25) || '(no output)'}`,
+    isError: run.timedOut || run.interrupted || code !== 0 || cancelled,
     summary: run.timedOut ? 'timed out' : run.interrupted ? 'interrupted' : `exit ${run.exit}`,
     display: { type: 'command', command, output: output.slice(-4000), exitCode: code, timedOut: run.timedOut },
   };
@@ -769,6 +784,7 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
         cookieReadMistake(args.command) ??
         shellMistake(shell, args.command) ??
         sdkGuard(args.command) ??
+        nestedProjectMistake(args.command, cwd) ??
         scaffoldMistake(args.command, ctx.offered) ??
         killAllMistake(args.command) ??
         loginMistake(args.command) ??

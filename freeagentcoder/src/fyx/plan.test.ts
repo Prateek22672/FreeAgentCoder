@@ -248,6 +248,30 @@ describe('planFyx: a project in a subfolder', () => {
     it('asks the model when it cannot tell which project', () => {
         expect(planFyx('run the website locally', repo)).toBeUndefined();
     });
+
+    it('installs a project that was never installed before starting it (14 Nov: Vite failed with no node_modules)', () => {
+        const fresh: FyxContext = { ...repo, subprojects: [{ dir: '1-dash-gram', packageManager: 'npm', scripts: ['dev', 'build'], dependencies: ['react', 'vite'], installed: false }] };
+        const plan = planFyx('run it', fresh);
+        expect(plan?.steps.map((s) => s.command)).toEqual(['npm --prefix "1-dash-gram" install', 'npm --prefix "1-dash-gram" run dev']);
+        expect(plan?.intro).toBe('Installing its packages, then starting dev in 1-dash-gram in the background.');
+        // Installed already: started at once.
+        const ready: FyxContext = { ...fresh, subprojects: [{ ...fresh.subprojects![0]!, installed: true }] };
+        expect(planFyx('run it', ready)?.steps).toHaveLength(1);
+    });
+});
+
+describe('Fyx says a start failed when it did', () => {
+    it('never calls a background start that already failed a success', async () => {
+        const { succeeded } = await import('./provider');
+        const failedVite = 'Started background process p1: npm --prefix "1-dash-gram" run dev\nIt already exited with code 1.\nOutput so far:\nfailed to load config from c:\\new-test\\1-dash-gram\\vite.config.ts';
+        expect(succeeded(failedVite)).toBe(false);
+        const stillRunningButBroken = 'Started background process p1: npm run dev\nIt is still running. Use the process tool to read more output or stop it.\nOutput so far:\nfailed to load config from vite.config.ts\nerror when starting dev server';
+        expect(succeeded(stillRunningButBroken)).toBe(false);
+        expect(succeeded('Started background process p1: npm run dev\nIt is still running.\nIt is serving at http://localhost:5173/\nOutput so far:\n  VITE ready in 300 ms')).toBe(true);
+        expect(succeeded('Started background process p1: npm run dev\nIt is still running. Use the process tool to read more output or stop it.\nOutput so far:\n> dev\n> vite')).toBe(true);
+        expect(succeeded('Exit code: 0\nok')).toBe(true);
+        expect(succeeded('Exit code: 1\nnope')).toBe(false);
+    });
 });
 
 describe('planFyx: running and opening the app, the way people ask', () => {

@@ -13,6 +13,20 @@ describe('requests that used to be misread', () => {
         expect(chooseSpecialist(presentation)?.id).not.toBe('data');
     });
 
+    it('an app with a PDF in it is an app, not a document (14 Nov: two jewellery-shop briefs got the documents guide)', () => {
+        const ids = (p: string) => choosePlaybooks(p, 'deep', new Set()).map((x) => x.id);
+        const brief =
+            'Hello bro, I want a single page website. No backend, no database, no authentication, no nothing. Simple front-end page on React, and will be deployed on Vercel. A small bill will be generated in the website, and also a PDF will be generated. Format it nicely to a PDF and send it to the customer.';
+        expect(ids(brief)).not.toContain('documents');
+        expect(ids(brief)).toContain('web');
+        expect(ids('Create a single-page React demo for a 1 gram jewellery shop with inventory, search and a cart. On checkout generate a PDF invoice and open WhatsApp.')).not.toContain('documents');
+        expect(ids('Build the complete single-page React application for the shop. You will get: a React project with PDF invoice generation and a WhatsApp receipt link.')).not.toContain('documents');
+        // A document that is the thing asked for stays one, even when an app is named after it.
+        expect(ids('Create a presentation about our sales')).toEqual(['documents']);
+        expect(ids('Generate a PDF report of last month expenses')).toEqual(['documents']);
+        expect(ids('create a presentation for the launch of my React app')).toEqual(['documents']);
+    });
+
     it('still knows real machine-learning work', () => {
         expect(chooseSpecialist('train a classification model on churn.csv')?.id).toBe('data');
         expect(choosePlaybooks('build a prediction model for house prices', 'deep', new Set()).length).toBeGreaterThan(0);

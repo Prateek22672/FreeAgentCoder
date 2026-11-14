@@ -140,6 +140,28 @@ describe.skipIf(!built)('the panel, pressed', () => {
         ]);
     }, 30_000);
 
+    it('folds a long code block in a reply, opens it on press, and copies all of it (14 Nov)', async () => {
+        if (!browser) {
+            return;
+        }
+        const code = Array.from({ length: 40 }, (_, i) => `const line${i} = ${i};`).join('\n');
+        await post({ type: 'turnStart', turnId: 'turn-fold', prompt: 'show me', tier: 'fast', tierReason: '', pinned: false, playbooks: [], at: 4, quiet: true });
+        await post({ type: 'assistant', turnId: 'turn-fold', content: `Here it is:\n\n\`\`\`ts\n${code}\n\`\`\`\n\nAnd a short one:\n\n\`\`\`ts\nconst a = 1;\n\`\`\`` });
+        await post({ type: 'turnEnd', turnId: 'turn-fold', reason: 'completed', steps: 0, durationMs: 1, tokens: 0, files: [], canUndo: false, quiet: true });
+        await evaluate(`[...document.querySelectorAll('.code-block')].slice(-2).forEach((b, i) => (b.id = 'fold-' + i))`);
+        expect(await evaluate<boolean>(`document.querySelector('#fold-0').classList.contains('folded')`)).toBe(true);
+        expect(await evaluate<boolean>(`document.querySelector('#fold-1').classList.contains('folded')`)).toBe(false);
+        expect(await evaluate<string>(`document.querySelector('#fold-0 .code-more').textContent`)).toBe('Show all 40 lines');
+        const height = () => evaluate<number>(`document.querySelector('#fold-0 pre').getBoundingClientRect().height`);
+        const folded = await height();
+        await press('#fold-0 .code-more');
+        expect(await height()).toBeGreaterThan(folded * 2);
+        expect(await evaluate<string>(`document.querySelector('#fold-0 .code-more').textContent`)).toBe('Show less');
+        await press('#fold-0 .code-copy');
+        const copied = (await sent()).filter((m) => m.type === 'copy').at(-1) as { text?: string } | undefined;
+        expect(copied?.text?.split('\n')).toHaveLength(40);
+    }, 30_000);
+
     it('Settings shows the essentials first, and the rest under More', async () => {
         if (!browser) {
             return;

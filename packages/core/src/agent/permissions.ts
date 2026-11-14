@@ -37,6 +37,42 @@ export interface PermissionInput {
   command?: string;
   url?: string;
   outsideProject: boolean;
+  /** The project folder, so a command that deletes the folder itself is never run. */
+  projectRoot?: string;
+}
+
+/** The folders a delete command names (rm -r, rmdir /s, rd /s, Remove-Item -Recurse), as written. */
+function deletedFolders(command: string): string[] {
+  const out: string[] = [];
+  for (const part of command.split(/&&|\|\||;|\|/)) {
+    const words = part.trim().match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+    const verb = (words[0] ?? '').toLowerCase();
+    const flags = words.filter((w) => /^-/.test(w) || /^\/[a-z]$/i.test(w)).join(' ');
+    const recursive = verb === 'rm' ? /-\w*[rR]/.test(flags) : verb === 'rmdir' || verb === 'rd' ? /\/s/i.test(flags) || verb === 'rmdir' : verb === 'remove-item' ? /-recurse/i.test(flags) : false;
+    if (!recursive) continue;
+    for (const word of words.slice(1)) {
+      if (/^-/.test(word) || /^\/[a-z]$/i.test(word)) continue;
+      out.push(word.replace(/^["']|["']$/g, ''));
+    }
+  }
+  return out;
+}
+
+/** Same folder, or one of its parents: separators, case (Windows) and a trailing slash do not count. */
+function coversFolder(target: string, root: string): boolean {
+  const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const t = norm(target);
+  const r = norm(root);
+  return !!t && (r === t || r.startsWith(`${t}/`));
+}
+
+/**
+ * Deleting the project folder itself, or a folder above it, by its path ("rm -rf /Users/me/test_fyx && npm create
+ * vite …"): never run. On 14 Nov a task in Full auto deleted its own project folder five times to start the starter
+ * over, and every file it had written went with it.
+ */
+export function deletesProject(command: string, projectRoot: string): boolean {
+  return deletedFolders(command).some((target) => /^(?:[a-zA-Z]:)?[\\/]/.test(target) && coversFolder(target, projectRoot)) || deletedFolders(command).some((target) => /^\.\.(?:[\\/]|$)/.test(target));
 }
 
 /** Never run, whatever the mode. */
@@ -156,6 +192,12 @@ export class PermissionPolicy {
     if (kind === 'exec' && command) {
       const blocked = catastrophicReason(command);
       if (blocked) return { action: 'deny', reason: blocked };
+      if (input.projectRoot && deletesProject(command, input.projectRoot)) {
+        return {
+          action: 'deny',
+          reason: 'would delete the project folder itself, and everything written in it. Delete only what is inside it, by name, or make the new project in a folder inside it',
+        };
+      }
       const risky = dangerousReason(command);
       if (risky) return { action: 'ask', reason: risky, canRemember: false };
     }

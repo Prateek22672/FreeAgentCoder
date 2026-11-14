@@ -244,7 +244,8 @@ describe('Token use', () => {
 
   it('stops instead of summarizing in circles when the models are too small for the task', async () => {
     // A summary that is itself as big as the limit: nothing more can be dropped.
-    const summary = () => ({ role: 'assistant' as const, content: `SUMMARY ${'the user wants the big file inspected. '.repeat(500)}` });
+    // Each sentence its own (the same sentence over and over is stopped as a loop, see router-loop.test.ts).
+    const summary = () => ({ role: 'assistant' as const, content: `SUMMARY ${Array.from({ length: 500 }, (_, i) => `${i}: the big file is inspected.`).join(' ')}` });
     const reads = () => calls([1, 2].map((n) => ['read_file', { path: `big${n}.txt` }]));
     const { agent, provider } = setup([reads(), summary, reads(), summary, say('never reached')], {
       maxContextTokens: 4_000,

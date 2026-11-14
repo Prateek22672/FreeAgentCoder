@@ -76,6 +76,15 @@ export function fileLink(path: string, line?: number): HTMLAnchorElement {
 /** Delegated handler for copy buttons, file references and external links inside rendered content. */
 export function handleContentClick(event: Event): void {
     const target = event.target as HTMLElement | null;
+    // A folded code block opens and closes in place; Copy always copies all of it.
+    const more = target?.closest<HTMLButtonElement>('.code-more');
+    if (more) {
+        const block = more.closest('.code-block');
+        const open = !!block?.classList.toggle('open');
+        more.setAttribute('aria-expanded', String(open));
+        more.textContent = open ? 'Show less' : `Show all ${block?.querySelector('code')?.textContent?.replace(/\n+$/, '').split('\n').length ?? ''} lines`;
+        return;
+    }
     const copy = target?.closest<HTMLButtonElement>('.code-copy');
     if (copy) {
         const code = copy.closest('.code-block')?.querySelector('code')?.textContent ?? '';
