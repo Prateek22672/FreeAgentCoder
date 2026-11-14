@@ -656,7 +656,7 @@ class TurnView {
         this.closeGroup();
         this.fallback = undefined;
         if (!this.text) {
-            const el = h('div', { class: 'md' });
+            const el = h('div', { class: 'md reply' });
             this.append(el);
             this.text = { el, raw: '' };
         }
@@ -680,7 +680,7 @@ class TurnView {
     assistant(content: string): void {
         const hasContent = !!content.trim();
         if (!this.text && hasContent) {
-            const el = h('div', { class: 'md' });
+            const el = h('div', { class: 'md reply' });
             this.append(el);
             this.text = { el, raw: '' };
         }

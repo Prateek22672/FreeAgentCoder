@@ -27,7 +27,7 @@ import { SCENARIOS, type Scenario } from './scenarios';
 const EXTENSION = path.resolve(__dirname, '..');
 const TASK_NAME = 'FreeAgentCoder release check';
 /** What the package ships (see .vscodeignore): a scenario's window runs a copy of exactly this. */
-const SHIPPED = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'SUPPORT.md', 'dist/extension.js', 'dist/pdf.js', 'dist/ocr.js', 'dist/ocr-worker.js', 'dist/webview.js', 'dist/webview.css', 'media'];
+const SHIPPED = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'SUPPORT.md', 'dist/extension.js', 'dist/pdf.js', 'dist/ocr.js', 'dist/ocr-worker.js', 'dist/webview.js', 'dist/webview.css', 'dist/fonts', 'media'];
 
 interface Options {
     only?: string[];

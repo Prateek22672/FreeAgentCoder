@@ -120,8 +120,10 @@ async function main() {
 			platform: 'browser',
 			target: 'es2022',
 			outfile: 'dist/webview.js',
-			// Fyx's pictures travel inside the script, which the panel already loads (its CSP allows data: images).
-			loader: { '.webp': 'dataurl' },
+			// Fyx's pictures travel inside the script, which the panel already loads (its CSP allows data: images). The serif's
+			// files go beside the styles, in dist/fonts, which the panel's CSP allows (font-src is the extension).
+			loader: { '.webp': 'dataurl', '.woff2': 'file' },
+			assetNames: 'fonts/[name]',
 		}),
 	]);
 	if (watch) {

@@ -28,3 +28,4 @@ dist/**
 !dist/ocr-worker.js
 !dist/webview.js
 !dist/webview.css
+!dist/fonts/**

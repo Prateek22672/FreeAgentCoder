@@ -1,3 +1,4 @@
+import './fonts.css';
 import './styles.css';
 import { mentionAtCaret } from '../../agent/mentions';
 import { compactNumber, formatAgo } from '../../shared/format';
