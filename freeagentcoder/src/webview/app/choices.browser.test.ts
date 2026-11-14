@@ -117,6 +117,27 @@ describe.skipIf(!built)('the panel, pressed', () => {
         ]);
         await press('.grill-actions .btn:nth-child(2)');
         expect((await sent()).filter((m) => m.type === 'send').slice(before)).toHaveLength(1);
+        // A long answer shows its name, and what it means beneath; the agent still gets it whole.
+        await post({ type: 'turnStart', turnId: 'turn-scope', prompt: 'make a habit tracker', tier: 'fast', tierReason: '', pinned: false, playbooks: [], at: 3, quiet: true });
+        await post({
+            type: 'grill',
+            turnId: 'turn-scope',
+            prompt: 'make a habit tracker',
+            intro: '',
+            questions: [{ id: 'scope', question: 'What should I build?', choices: ['Just the product: the app itself, in this browser', 'The complete full-stack app: a landing page, sign-in and a database'], pick: 0 }],
+        });
+        await post({ type: 'turnEnd', turnId: 'turn-scope', reason: 'completed', steps: 0, durationMs: 1, tokens: 0, files: [], canUndo: false, quiet: true });
+        await evaluate(`[...document.querySelectorAll('.grill')].at(-1).id = 'scope-card'`);
+        const scope = '#scope-card';
+        expect(await evaluate<string[]>(`[...document.querySelectorAll('${scope} .grill-opt')].map((b) => b.textContent)`)).toEqual(['Just the product', 'The complete full-stack app']);
+        expect(await evaluate<string>(`document.querySelector('${scope} .grill-means').textContent`)).toBe('the app itself, in this browser');
+        await press(`${scope} .grill-opt:nth-child(2)`);
+        expect(await evaluate<string>(`document.querySelector('${scope} .grill-means').textContent`)).toBe('a landing page, sign-in and a database');
+        const sentBefore = (await sent()).filter((m) => m.type === 'send').length;
+        await press(`${scope} .grill-actions .btn`);
+        expect((await sent()).filter((m) => m.type === 'send').slice(sentBefore)).toEqual([
+            { type: 'send', text: 'make a habit tracker\n\nMy answers:\n- What should I build? The complete full-stack app: a landing page, sign-in and a database' },
+        ]);
     }, 30_000);
 
     it('Settings shows the essentials first, and the rest under More', async () => {

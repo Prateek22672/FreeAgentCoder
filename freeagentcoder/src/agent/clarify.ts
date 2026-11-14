@@ -155,10 +155,13 @@ export interface Grill {
 /** A message that already answered the questions, or skipped them: never asked again. */
 export const GRILLED = /\n\nMy answers:|\(you decide\)\s*$/;
 
-const APP = /\b(?:app|application|web\s*app|tracker|dashboard|portal|platform|system|shop|store|e-?commerce|crm|clone|saas|full[\s-]?stack|mern|booking|marketplace)\b/i;
+const APP = /\b(?:app|application|web\s*app|tool|tracker|dashboard|portal|platform|system|manager|planner|organi[sz]er|shop|store|e-?commerce|crm|clone|saas|full[\s-]?stack|mern|booking|marketplace)\b/i;
 /** Not an app with data: a page, a document, a game, a script. */
 const NOT_AN_APP = /\b(?:landing\s+page|portfolio|resume|cv|presentation|deck|slides?|document|report|poster|logo|script|function|component|game|chrome\s+extension|cli|bot|calculator)\b/i;
-const SAYS_HOW = /\b(?:log\s*in|login|sign[\s-]?(?:in|up)|auth\w*|accounts?|users?|database|mongo\w*|postgres\w*|mysql|sqlite|supabase|firebase|backend|back[\s-]end|server|api|local\s*storage|offline)\b/i;
+/** The request already says what it needs: accounts, a database, a server, the whole stack, or that it stays in the browser. */
+const SAYS_HOW = /\b(?:log\s*in|login|sign[\s-]?(?:in|up)|auth\w*|accounts?|users?|database|db|mongo\w*|postgres\w*|mysql|sqlite|supabase|firebase|backend|back[\s-]end|server|api|full[\s-]?stack|mern|landing|local\s*storage|offline|front[\s-]?end only|no (?:login|sign[\s-]?in|database|backend))\b/i;
+/** "Just build it", "no questions": asked to start, it starts. */
+const INSISTS = /\b(?:just|only)\s+(?:build|make|create|do|start|code)\b|\bdon'?t\s+ask\b|\bno\s+(?:more\s+)?questions\b|\bdirectly\b|\bright\s+away\b|\bstraight\s+away\b|\bwithout\s+asking\b/i;
 const MANY_USERS = /\b(?:shop|store|e-?commerce|booking|crm|blog|chat|forum|marketplace|social|team|clinic|salon|restaurant|school|hotel)\b/i;
 
 const KINDS: { re: RegExp; first: string[] }[] = [
@@ -174,32 +177,50 @@ const KINDS: { re: RegExp; first: string[] }[] = [
     { re: /\bchat\b|\bmessag/i, first: ['One-to-one messages', 'Group rooms', 'Messages that arrive live'] },
 ];
 
-const HOW = ['Just for me, saved in this browser', 'Just for me, with a database', 'Many people, each with an account'];
+/**
+ * What to build (the owner, 14 Nov: "people often want only the product, not sign-in and a database"): the product
+ * alone is built fastest and for the fewest tokens; the complete app gets the full-stack recipe. The words are what the
+ * agent reads: the product's never name sign-in (which would pick the full-stack recipe), the complete one does.
+ */
+export const SCOPE = [
+    'Just the product: the app itself, ready to use, with its data saved in this browser (no accounts, no server)',
+    'The complete full-stack app: a landing page, sign-up and sign-in, a database, and every page it needs',
+];
 const LOOK = ['You pick a look that suits it', 'Clean and light', 'Dark', 'Bold and colourful'];
 const MOST_WORDS = 18;
+const SHORT_WORDS = 10;
 
 export function grillFor(prompt: string): Grill | undefined {
     const text = prompt.trim();
-    const words = text.split(/\s+/).length;
-    // Features listed ("with streaks, reminders and charts") or a long brief: it says enough to start.
-    const listed = (text.match(/,/g)?.length ?? 0) + (text.match(/\band\b/gi)?.length ?? 0) >= 2 || /\n\s*(?:[-*•]|\d+[.)])\s/.test(text);
-    if (GRILLED.test(text) || words > MOST_WORDS || listed || !NEW_WORK.test(text) || !APP.test(text) || NOT_AN_APP.test(text)) {
+    if (GRILLED.test(text) || INSISTS.test(text) || !NEW_WORK.test(text) || !APP.test(text) || NOT_AN_APP.test(text)) {
         return undefined;
     }
     const questions: GrillQuestion[] = [];
+    // Whatever its length, a request that does not say whether it needs accounts and a database is asked: building
+    // sign-in and a server nobody wanted costs the most tokens and time.
     if (!SAYS_HOW.test(text)) {
-        questions.push({ id: 'how', question: 'Who uses it, and where is its data kept?', choices: HOW, pick: MANY_USERS.test(text) ? 2 : 0 });
+        questions.push({ id: 'scope', question: 'What should I build?', choices: SCOPE, pick: MANY_USERS.test(text) ? 1 : 0 });
     }
-    const kind = KINDS.find((k) => k.re.test(text));
-    if (kind) {
-        questions.push({ id: 'first', question: 'What matters most in the first version?', choices: kind.first, pick: 0 });
+    // Features listed ("with streaks, reminders and charts") or a long brief says enough about the rest.
+    const listed = (text.match(/,/g)?.length ?? 0) + (text.match(/\band\b/gi)?.length ?? 0) >= 2 || /\n\s*(?:[-*•]|\d+[.)])\s/.test(text);
+    // A request that names its scope has said a good deal already: only a very short one is asked the rest.
+    const most = questions.length ? MOST_WORDS : SHORT_WORDS;
+    if (text.split(/\s+/).length <= most && !listed) {
+        const kind = KINDS.find((k) => k.re.test(text));
+        if (kind) {
+            questions.push({ id: 'first', question: 'What matters most in the first version?', choices: kind.first, pick: 0 });
+        }
+        questions.push({ id: 'look', question: 'How should it look?', choices: LOOK, pick: 0 });
     }
-    questions.push({ id: 'look', question: 'How should it look?', choices: LOOK, pick: 0 });
-    // One question about looks alone is not worth stopping for.
-    if (questions.length < 2) {
+    // The scope is worth a question by itself; looks alone are not.
+    if (!questions.length || (questions.length === 1 && questions[0]!.id === 'look')) {
         return undefined;
     }
-    return { intro: 'A few quick choices before I build, so I don’t guess. The usual answer is picked: change any, or skip them.', questions };
+    const intro =
+        questions.length === 1
+            ? 'One quick choice before I build, so I build what you need and nothing more. The usual answer is picked.'
+            : 'A few quick choices before I build, so I don’t guess. The usual answer is picked: change any, or skip them.';
+    return { intro, questions };
 }
 
 /** The request with the answers, as it is sent: the person sees exactly what the agent reads. */

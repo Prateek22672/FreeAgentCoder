@@ -1467,6 +1467,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .grill-opt:hover:not(:disabled) { border-color: var(--vscode-focusBorder); }
 .grill-opt.on { border-color: var(--accent, var(--vscode-focusBorder)); background: color-mix(in srgb, var(--accent, var(--vscode-focusBorder)) 16%, transparent); }
 .grill-opt:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.grill-means { margin-top: 5px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
 .grill-actions { display: flex; gap: 6px; }
 .grill.chosen .grill-opt:not(.on) { opacity: .45; }
 .grill.chosen .grill-opt, .grill.chosen .btn { cursor: default; }

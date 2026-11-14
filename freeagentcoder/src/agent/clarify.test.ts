@@ -114,27 +114,40 @@ describe('the answer', () => {
     });
 });
 
-describe('"grill me": a few questions before a big build that says little', () => {
-    it('asks about a short app request, with the usual answer picked', async () => {
-        const { grillFor } = await import('./clarify');
+describe('"grill me": what to build, asked before a build that does not say', () => {
+    it('asks whether to build just the product or the complete app, with the usual answer picked', async () => {
+        const { grillFor, SCOPE } = await import('./clarify');
         const habit = grillFor('make me a habit tracker app');
-        expect(habit?.questions.map((q) => q.id)).toEqual(['how', 'first', 'look']);
-        expect(habit?.questions[0]!.choices[habit.questions[0]!.pick]).toBe('Just for me, saved in this browser');
+        expect(habit?.questions.map((q) => q.id)).toEqual(['scope', 'first', 'look']);
+        expect(habit?.questions[0]!.choices).toEqual(SCOPE);
+        expect(habit?.questions[0]!.choices[habit.questions[0]!.pick]).toMatch(/^Just the product/);
         expect(habit?.questions[1]!.choices[0]).toBe('Daily check-offs with streaks');
-        // A shop is for many people: accounts are the usual answer.
+        // A shop is for many people: the complete app is the usual answer.
         const shop = grillFor('build an online shop');
-        expect(shop?.questions[0]!.choices[shop.questions[0]!.pick]).toBe('Many people, each with an account');
+        expect(shop?.questions[0]!.choices[shop.questions[0]!.pick]).toMatch(/^The complete full-stack app/);
     });
 
-    it('never asks about a request that says enough, or is not an app', async () => {
+    it('asks only what to build when the request is long or lists its features (the owner, 14 Nov)', async () => {
+        const { grillFor } = await import('./clarify');
+        const listed = grillFor('build a habit tracker with streaks, reminders and charts');
+        expect(listed?.questions.map((q) => q.id)).toEqual(['scope']);
+        expect(listed?.intro).toMatch(/^One quick choice/);
+        const long = grillFor('Create a jewellery shop billing tool where I pick products by category, add them to a bill with a discount and 3% GST, and the stock goes down when the bill is done');
+        expect(long?.questions.map((q) => q.id)).toEqual(['scope']);
+    });
+
+    it('never asks when the request says what it needs, insists, or is not an app', async () => {
         const { grillFor } = await import('./clarify');
         for (const prompt of [
-            'build a habit tracker with streaks, reminders and charts',
+            'build a full stack todo app with login and a MongoDB database and a dark theme and charts of what got done each week, please',
+            'Build a full-stack expense tracker with sign-in: each person adds what they spent.',
+            'build a habit tracker with no login, just in the browser',
+            'just build a habit tracker app',
+            'make me a notes app directly, no questions',
             'fix the login bug',
             'make a landing page for my bakery',
             'create a presentation about climate change',
             'improve it',
-            'build a full stack todo app with login and a MongoDB database and a dark theme and charts of what got done each week, please',
         ]) {
             expect(grillFor(prompt), prompt).toBeUndefined();
         }
@@ -146,12 +159,18 @@ describe('"grill me": a few questions before a big build that says little', () =
         expect(grillFor('build a full stack app with login')).toBeUndefined();
     });
 
-    it('sends the answers with the request, and never asks again', async () => {
+    it('sends the answers with the request, and the words pick the right recipe', async () => {
         const { grillFor, withAnswers } = await import('./clarify');
+        const { choosePlaybooks } = await import('./playbooks');
         const grill = grillFor('make me a habit tracker app')!;
-        const sent = withAnswers('make me a habit tracker app', grill, { how: 2 });
-        expect(sent).toBe('make me a habit tracker app\n\nMy answers:\n- Who uses it, and where is its data kept? Many people, each with an account\n- What matters most in the first version? Daily check-offs with streaks\n- How should it look? You pick a look that suits it');
-        expect(grillFor(sent)).toBeUndefined();
+        const product = withAnswers('make me a habit tracker app', grill, {});
+        expect(product).toBe(
+            'make me a habit tracker app\n\nMy answers:\n- What should I build? Just the product: the app itself, ready to use, with its data saved in this browser (no accounts, no server)\n- What matters most in the first version? Daily check-offs with streaks\n- How should it look? You pick a look that suits it',
+        );
+        const complete = withAnswers('make me a habit tracker app', grill, { scope: 1 });
+        expect(choosePlaybooks(product, 'deep', new Set()).map((p) => p.id)).not.toContain('fullstack');
+        expect(choosePlaybooks(complete, 'deep', new Set()).map((p) => p.id)).toContain('fullstack');
+        expect(grillFor(product)).toBeUndefined();
         expect(grillFor('make me a habit tracker app (you decide)')).toBeUndefined();
     });
 });

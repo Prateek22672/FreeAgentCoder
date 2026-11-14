@@ -893,11 +893,19 @@ class TurnView {
         this.closeGroup();
         const picked: Record<string, number> = Object.fromEntries(message.questions.map((q) => [q.id, q.pick]));
         const all: HTMLButtonElement[] = [];
+        // A long answer ("Just the product: the app itself, …") shows its name on the button and what it means beneath;
+        // the agent gets it whole.
+        const parts = (choice: string) => {
+            const at = choice.indexOf(': ');
+            return at > 0 ? { name: choice.slice(0, at), means: choice.slice(at + 2) } : { name: choice, means: '' };
+        };
         const rows = message.questions.map((q, n) => {
+            const means = h('div', { class: 'grill-means', text: parts(q.choices[q.pick] ?? '').means });
             const options = q.choices.map((choice, i) => {
-                const option = h('button', { class: `grill-opt${i === q.pick ? ' on' : ''}`, text: choice, attrs: { type: 'button', role: 'radio', 'aria-checked': String(i === q.pick) } }) as HTMLButtonElement;
+                const option = h('button', { class: `grill-opt${i === q.pick ? ' on' : ''}`, text: parts(choice).name, title: choice, attrs: { type: 'button', role: 'radio', 'aria-checked': String(i === q.pick) } }) as HTMLButtonElement;
                 option.addEventListener('click', () => {
                     picked[q.id] = i;
+                    means.textContent = parts(choice).means;
                     options.forEach((o, j) => {
                         o.classList.toggle('on', j === i);
                         o.setAttribute('aria-checked', String(j === i));
@@ -906,7 +914,13 @@ class TurnView {
                 all.push(option);
                 return option;
             });
-            return h('div', { class: 'grill-q' }, h('div', { class: 'grill-label', text: `${n + 1}. ${q.question}` }), h('div', { class: 'grill-opts', attrs: { role: 'radiogroup', 'aria-label': q.question } }, ...options));
+            return h(
+                'div',
+                { class: 'grill-q' },
+                h('div', { class: 'grill-label', text: message.questions.length > 1 ? `${n + 1}. ${q.question}` : q.question }),
+                h('div', { class: 'grill-opts', attrs: { role: 'radiogroup', 'aria-label': q.question } }, ...options),
+                q.choices.some((choice) => parts(choice).means) ? means : null,
+            );
         });
         const done = (text: string) => {
             card.classList.add('chosen');
