@@ -14,15 +14,23 @@ import { Link, NavLink } from 'react-router';
 
 const SERIES = ['var(--color-chart-1)', 'var(--color-chart-2)', 'var(--color-chart-3)', 'var(--color-chart-4)', 'var(--color-chart-5)'];
 
-/** A key figure on a tile of its own colour (deepened so white words read on it), with a soft wave of its trend. */
-export function KpiTile({ label, value, note, tone = 0, trend }: { label: string; value: string; note?: string; tone?: number; trend?: number[] }) {
-  const colour = SERIES[tone % SERIES.length]!;
+/**
+ * A key figure on a calm card: its label, the figure in ink, a note, and a faint trend in the accent. Every tile the
+ * same, so a row of them reads as one thing (14 Nov: four tiles in four deepened colours looked pasted together).
+ * \`tone\` is kept for older pages and changes nothing; \`icon\` sits in a soft accent chip.
+ */
+export function KpiTile({ label, value, note, trend, icon }: { label: string; value: string; note?: string; tone?: number; trend?: number[]; icon?: ReactNode }) {
   return (
-    <div className="relative overflow-hidden rounded-card p-5 text-white shadow-card" style={{ background: 'linear-gradient(140deg, color-mix(in oklab, ' + colour + ' 72%, black), color-mix(in oklab, ' + colour + ' 48%, black))' }}>
-      <p className="text-sm opacity-85">{label}</p>
-      <p className="mt-2 font-display text-3xl tabular-nums">{value}</p>
-      {note && <p className="mt-1 text-xs opacity-80">{note}</p>}
-      {trend && trend.length > 1 && <Wave values={trend} className="absolute inset-x-0 bottom-0 h-16 w-full opacity-35" />}
+    <div className="relative overflow-hidden rounded-card border border-line bg-surface p-5 shadow-card">
+      <span className="mb-4 grid size-9 place-items-center rounded-xl bg-accent-soft text-accent-text" aria-hidden="true">
+        {icon ?? (
+          <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19V9m6 10V5m6 14v-7m4 7H3" /></svg>
+        )}
+      </span>
+      <p className="text-sm text-muted">{label}</p>
+      <p className="mt-1 font-display text-3xl tabular-nums text-ink">{value}</p>
+      {note && <p className="mt-1 text-xs text-muted">{note}</p>}
+      {trend && trend.length > 1 && <Wave values={trend} className="pointer-events-none absolute inset-x-0 bottom-0 h-12 w-full text-accent opacity-[0.08]" />}
     </div>
   );
 }

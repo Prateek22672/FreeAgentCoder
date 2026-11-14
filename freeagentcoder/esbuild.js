@@ -45,6 +45,9 @@ const shared = {
 	// When this build was made: shown beside the version in Settings, so a test install can be told from another.
 	define: {
 		__FAC_BUILT__: JSON.stringify(new Date().toISOString()),
+		// The Fyx beta in the panel (the header orb, its card, Try it beside VS Code, the offers): held back to 0.7.0 so
+		// 0.6.9 ships as a fix release (the owner, 14 Nov). FYX_BETA=1 turns it on, as a test build or 0.7.0 does.
+		__FYX_BETA__: JSON.stringify(process.env.FYX_BETA === '1'),
 		// Where Get Fyx goes: the public download (the Store's web installer or the release feed), set at release time as
 		// FYX_STORE_URL. Until then Get Fyx and the "New" badge stay hidden. FYX_TEST_INSTALLER is for test builds only.
 		__FYX_URL__: JSON.stringify(process.env.FYX_STORE_URL || process.env.FYX_TEST_INSTALLER || ''),

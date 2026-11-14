@@ -1,3 +1,4 @@
+import { FYX_BETA } from '../../fyx/beta';
 import type { ToWebview } from '../../shared/protocol';
 import { button, h, send } from './dom';
 import buttonPic from './fyx/button.webp';
@@ -81,7 +82,7 @@ function openFromPage(): void {
 
 /** "New" shows on the new-chat page, for someone who can get Fyx and has not looked yet. */
 function showNew(): void {
-    const isNew = onNewChat && !!state && state.out && !state.installed && state.fresh;
+    const isNew = FYX_BETA && onNewChat && !!state && state.out && !state.installed && state.fresh;
     headerButton.classList.toggle('fresh', isNew);
     if (isNew === !edge.hidden) {
         return;
@@ -126,8 +127,9 @@ export function setFyx(next: FyxState): void {
     const said = (s?: FyxState) => JSON.stringify(s && [s.out, s.installed, s.running, s.keys]);
     const changed = said(next) !== said(state);
     state = next;
-    // Always there once the panel knows about Fyx; Get Fyx and the "New" badge wait for a public download (out).
-    headerButton.hidden = false;
+    // There once the panel knows about Fyx, in a build with the beta (0.7.0); Get Fyx and the "New" badge wait for a
+    // public download (out).
+    headerButton.hidden = !FYX_BETA;
     headerButton.classList.toggle('on', next.installed && next.running);
     showNew();
     // Drawn again only when something it says has changed.

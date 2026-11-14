@@ -296,8 +296,18 @@ export function composeScheme(family: AppFamily, seed: string, brand?: string): 
   const accentText = readable(accentColour, worst([paper, surface, surface2, accentSoft]), 4.6);
 
   const status = (h: number) => readable({ l: dark ? 0.75 : 0.52, c: 0.15, h }, worse, 4.6);
-  const offsets = [0, 150, 215, 60, 300];
-  const chart = offsets.map((o) => readable({ l: dark ? 0.72 : 0.6, c: 0.15, h: (hue + o) % 360 }, worse, 3));
+  // One colour family, not a rainbow (14 Nov, the owner: the expense dashboard looked "like cut pieces from different
+  // places stuck together", its donut in five unrelated hues; ChatGPT's jewellery desk was calm because its charts were
+  // one green in steps). The accent, a lighter and a deeper step, a neighbouring hue, and one quiet counter-tone.
+  const base = dark ? 0.72 : 0.58;
+  const steps = [
+    { l: base, c: 0.14, h: hue },
+    { l: base + (dark ? -0.14 : 0.14), c: 0.09, h: hue },
+    { l: base + (dark ? 0.1 : -0.1), c: 0.11, h: (hue + 32) % 360 },
+    { l: base + (dark ? -0.24 : 0.24), c: 0.06, h: hue },
+    { l: base, c: 0.05, h: (hue + 180) % 360 },
+  ];
+  const chart = steps.map((step) => readable(step, worse, 3));
 
   const pair = family.fonts.filter(([display, body]) => fontHas(display, { weights: [family.displayWeight] }) && fontHas(body, { weights: [400, 500, 600] }));
   const [display, body] = pick(pair.length ? pair : family.fonts, `fonts:${seed}`);

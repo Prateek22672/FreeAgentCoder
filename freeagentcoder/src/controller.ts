@@ -37,6 +37,7 @@ import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
 import { companionOff, companionState, ensureCompanion, tryCompanion } from './fyx/companion';
+import { FYX_BETA } from './fyx/beta';
 import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt } from './fyx/offer';
 import { LiveFeed } from './fyx/live';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
@@ -369,8 +370,10 @@ export class Controller implements vscode.Disposable {
         // Fyx installed, started or quit: the button and its card say so at once, and a new Fyx gets today's work
         // without anyone reloading anything.
         let fyxSeen = JSON.stringify([fyxState(), companionState(context)]);
-        // Fyx beside VS Code, if the person turned it on: started with VS Code.
-        ensureCompanion(context);
+        // Fyx beside VS Code, if the person turned it on: started with VS Code (a build with the beta).
+        if (FYX_BETA) {
+            ensureCompanion(context);
+        }
         const followFyx = setInterval(() => {
             const now = fyxState();
             const seen = JSON.stringify([now, companionState(context)]);
@@ -866,7 +869,9 @@ export class Controller implements vscode.Disposable {
                     await vscode.env.openExternal(vscode.Uri.parse(message.url));
                     // Their own app, opened in the browser to check it: where Fyx's Ctrl+Alt+S would help.
                     if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(message.url)) {
-                        void offerAt(this.context, 'browser');
+                        if (FYX_BETA) {
+                            void offerAt(this.context, 'browser');
+                        }
                     }
                 }
                 return;
@@ -1103,7 +1108,9 @@ export class Controller implements vscode.Disposable {
             startTrialTask(crypto.randomUUID());
             this.router.newTask();
             // Fyx beside VS Code, if on: back for the new task if it was closed.
-            ensureCompanion(this.context);
+            if (FYX_BETA) {
+                ensureCompanion(this.context);
+            }
         }
         const fyxPicked = this.model === FYX_CHOICE;
         let fyxHandover = false;
@@ -2945,7 +2952,9 @@ export class Controller implements vscode.Disposable {
                 whole,
             );
             if (end.reason === 'completed' && !this.release) {
-                void afterTaskDone(this.context, this.liveFeed.awayDuringTask(), this.turnHadImage);
+                if (FYX_BETA) {
+                    void afterTaskDone(this.context, this.liveFeed.awayDuringTask(), this.turnHadImage);
+                }
             }
             if (!this.release) {
                 // The first-run checklist: a question answered, a change made, or a test run, ticked off.
