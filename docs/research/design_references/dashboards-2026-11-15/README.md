@@ -29,5 +29,5 @@ Rules for all of them:
 | zz-freeagentcoder-jewel-shop-15nov-BEFORE.png | What FreeAgentCoder built from the same brief before the desk family: the gap to close | — | — |
 
 **To do:** the ten pictures the owner sent on 15 Nov came in mid-task and were not saved to disk. Put them here under
-the names above. `scripts/sample-references.py` will then read their exact colours, and the "~" colours in
+the names above. `python docs/research/design_references/sample-references.py` will then read their exact colours, and the "~" colours in
 references.ts will be replaced by measured ones.

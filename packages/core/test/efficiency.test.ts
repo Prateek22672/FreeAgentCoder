@@ -88,12 +88,32 @@ describe('what each request carries', () => {
     ];
     // A partial read does not stand in for the full one.
     expect(JSON.stringify(requestView(messages))).toContain('OLD BODY');
+    // Read again in full: the older read gives way to the newer.
+    const again = [...messages, ...step('d', 'read_file', { path: './src/app.ts' }, 'NEW BODY')];
+    const reread = JSON.stringify(requestView(again));
+    expect(reread).not.toContain('OLD BODY');
+    expect(reread).toContain('[Outdated: src/app.ts was read again or changed later');
+    expect(reread).toContain('NEW BODY');
+    // Edited: the read stays, marked as before the edit, so the next edit needs no new read (15 Nov: 53 reads, 17 edits).
     const edited = [...messages, ...step('d', 'edit_file', { path: './src/app.ts', old_string: 'a', new_string: 'b' }, 'Edited src/app.ts.')];
     const view = JSON.stringify(requestView(edited));
-    expect(view).not.toContain('OLD BODY');
-    expect(view).not.toContain('PART');
-    expect(view).toContain('[Outdated: src/app.ts was read again or changed later');
+    expect(view).toContain('OLD BODY');
+    expect(view).toContain('src/app.ts as read at step 1, before your edits at step 4');
     expect(view).toContain('OTHER BODY');
+    // Rewritten whole: the new file stands in for the read.
+    const rewritten = [...messages, ...step('d', 'write_file', { path: 'src/app.ts', content: 'x' }, 'Wrote src/app.ts.')];
+    expect(JSON.stringify(requestView(rewritten))).toContain('[Outdated: src/app.ts');
+  });
+
+  it('keeps the newest read of a file being worked on whole for ten steps, four files at most', () => {
+    const body = `START${'x'.repeat(20_000)}END`;
+    const messages = [...step('a', 'read_file', { path: 'src/big.ts' }, body)];
+    for (let i = 0; i < 6; i++) messages.push(...step(`e${i}`, 'edit_file', { path: 'src/big.ts', old_string: `${i}`, new_string: `${i + 1}` }, 'Edited src/big.ts.'));
+    const kept = requestView(messages).find((m) => m.role === 'tool' && m.content.includes('START'))!.content;
+    expect(kept.length).toBeGreaterThan(20_000);
+    for (let i = 0; i < 6; i++) messages.push(...step(`f${i}`, 'list_dir', { path: '.' }, 'a.ts'));
+    const later = requestView(messages).find((m) => m.role === 'tool' && m.content.includes('START'))!.content;
+    expect(later.length).toBeLessThan(4_200);
   });
 
   it('sends nothing new when there is nothing to trim', () => {

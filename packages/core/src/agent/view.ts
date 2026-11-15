@@ -33,6 +33,13 @@ export const OLD_RESULT_CHARS = 4_000;
 export const OLD_OUTPUT_CHARS = 2_000;
 /** Steps whose results count as recent. */
 const RECENT_STEPS = 2;
+/**
+ * The newest read of a file the task is working on stays whole this many steps, for this many files at once. Cut after
+ * two steps, a 526-line file lost its middle and was read again before every edit: 53 reads and 17 edits of one file in
+ * one task (15 Nov), each read a step of about 20K tokens. Keeping it in view costs far less than reading it again.
+ */
+const READ_KEEP_STEPS = 10;
+const READ_KEEP_FILES = 4;
 /** Steps the agent's own notes stay whole, and the length under which one is left as it is. */
 /** How the agent's own notes start in the request: from FreeAgentCoder, not from the person. */
 export const SYSTEM_NOTE = '[Note from FreeAgentCoder, not from the person] ';
@@ -74,16 +81,33 @@ export function requestView(messages: Message[]): Message[] {
   }
   const lastStep = step;
 
-  // For each file, the step of its newest read or change.
+  // For each file, the step of its newest whole read, and the steps it was changed at. A change no longer makes the read
+  // outdated: the edit's own result shows what changed, and the read stays as the rest of the file (see READ_KEEP_STEPS).
   const newest = new Map<string, number>();
+  const changes = new Map<string, number[]>();
   for (const m of messages) {
     if (m.role !== 'tool' || m.isError) continue;
     const call = calls.get(m.toolCallId);
     const path = pathOf(call);
-    // A read of only part of a file does not stand in for an earlier read of more of it.
-    const whole = WRITES.has(m.name) || (READS.has(m.name) && call?.args.offset === undefined && call?.args.limit === undefined);
-    if (path && whole) newest.set(path, Math.max(newest.get(path) ?? 0, stepOf.get(m.toolCallId) ?? 0));
+    if (!path) continue;
+    const at = stepOf.get(m.toolCallId) ?? 0;
+    if (WRITES.has(m.name)) {
+      changes.set(path, [...(changes.get(path) ?? []), at]);
+      // A whole new file stands in for any read before it.
+      if (m.name === 'write_file') newest.set(path, Math.max(newest.get(path) ?? 0, at));
+    } else if (READS.has(m.name) && call?.args.offset === undefined && call?.args.limit === undefined) {
+      // A read of only part of a file does not stand in for an earlier read of more of it.
+      newest.set(path, Math.max(newest.get(path) ?? 0, at));
+    }
   }
+  // The files kept whole: the newest reads, most recent first.
+  const keptWhole = new Set(
+    [...newest.entries()]
+      .filter(([, at]) => lastStep - at < READ_KEEP_STEPS)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, READ_KEEP_FILES)
+      .map(([path]) => path),
+  );
 
   let changed = false;
   let seen = 0;
@@ -125,6 +149,14 @@ export function requestView(messages: Message[]): Message[] {
     if (READS.has(m.name) && !m.isError && path && (newest.get(path) ?? 0) > at) {
       changed = true;
       return { ...m, content: `[Outdated: ${path} was read again or changed later; the newer content is further down.]` };
+    }
+    if (READS.has(m.name) && !m.isError && path && keptWhole.has(path) && newest.get(path) === at) {
+      const after = (changes.get(path) ?? []).filter((step) => step > at);
+      const note = after.length ? `[${path} as read at step ${at}, before your edits at step${after.length > 1 ? 's' : ''} ${after.join(', ')}: their results show what changed. Read it again only for the exact text of a part you edited.]\n` : '';
+      const body = m.content.length > RECENT_READ_CHARS ? cut(m.content, RECENT_READ_CHARS) : m.content;
+      if (!note && body === m.content) return m;
+      changed = true;
+      return { ...m, content: `${note}${body}` };
     }
     const recent = lastStep - at < RECENT_STEPS;
     const max = READS.has(m.name) ? (recent ? RECENT_READ_CHARS : OLD_RESULT_CHARS) : recent ? RECENT_RESULT_CHARS : OLD_OUTPUT_CHARS;
