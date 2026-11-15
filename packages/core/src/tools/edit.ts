@@ -1,3 +1,4 @@
+import { leftOutProblem } from '../util/text';
 import { displayPath } from '../workspace/types';
 import { checkFreshness, markWritten, numberedLines, suggestSimilar } from './common';
 import { bracketsBroken } from '../util/brackets';
@@ -67,6 +68,12 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
   const abs = ws.resolve(args.path);
   const shown = displayPath(ws, abs);
   const st = await ws.stat(abs);
+  // A note that stands in the history for text left out is never the text (see omittedNote).
+  const leftOut =
+    leftOutProblem(args.new_string, 'new_string') ??
+    leftOutProblem(args.old_string, 'old_string') ??
+    (args.edits ?? []).map((b) => leftOutProblem(b.new_string, 'new_string') ?? leftOutProblem(b.old_string, 'old_string')).find(Boolean);
+  if (leftOut) return toolError(leftOut);
 
   if (!st) {
     if (!args.old_string && args.start_line === undefined && !args.edits?.length && args.new_string !== undefined) return createFile(ctx, abs, shown, args.new_string);

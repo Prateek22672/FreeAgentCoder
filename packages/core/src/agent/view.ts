@@ -1,3 +1,4 @@
+import { omittedNote } from '../util/text';
 import type { Message, ToolCall } from '../types';
 
 /**
@@ -121,7 +122,7 @@ export function requestView(messages: Message[]): Message[] {
         if (!big.length) return call;
         trimmed = true;
         const args = { ...call.args };
-        for (const key of big) args[key] = `[${(call.args[key] as string).length} characters omitted]`;
+        for (const key of big) args[key] = omittedNote((call.args[key] as string).length);
         return { ...call, args };
       });
       if (!trimmed) return m;

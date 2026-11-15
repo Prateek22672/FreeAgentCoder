@@ -5,6 +5,7 @@ import { isPrepared, type Tool, type ToolContext, type ToolResult } from '../src
 import { validateArgs } from '../src/tools/schema';
 import { MemoryWorkspace } from '../src/workspace/memory';
 import type { Todo } from '../src/types';
+import { omittedNote } from '../src/util/text';
 
 let ws: MemoryWorkspace;
 let ctx: ToolContext;
@@ -164,6 +165,25 @@ describe('write_file', () => {
     const fine = await run('write_file', { path: 'src/lib/split.ts', content: `export const lines = (s: string) => s.split('\\n');\nexport const join = (a: string[]) => a.join('\\n');\n` });
     expect(fine.isError).toBeFalsy();
     expect(await ws.readFile('/src/lib/split.ts')).toContain("s.split('\\n')");
+  });
+
+  it("refuses the history's note for text left out, sent back as a file's content or an edit's text", async () => {
+    // 15 Nov: "[8830 characters omitted]" came back as write_file content three times in one task (copied from the history).
+    for (const content of ['[8830 characters omitted]', omittedNote(8830)]) {
+      const refused = await run('write_file', { path: 'src/pages/Inventory.tsx', content });
+      expect(refused.isError).toBe(true);
+      expect(refused.content).toContain('stands in the history for text left out');
+    }
+    // In a .css file the parser would not have caught it.
+    const css = await run('write_file', { path: 'src/styles.css', content: omittedNote(1200) });
+    expect(css.isError).toBe(true);
+    expect(await ws.stat('/src/styles.css')).toBeFalsy();
+    // Text copied from a shortened read: the part between is missing.
+    const copied = await run('write_file', { path: 'src/big.ts', content: 'export const a = 1;\n\n… [3000 characters omitted] …\n\nexport const z = 26;\n' });
+    expect(copied.content).toContain('the part it stands for is missing');
+    const edit = await run('edit_file', { path: 'src/app.ts', old_string: '[523 characters omitted]', new_string: 'x' });
+    expect(edit.isError).toBe(true);
+    expect(edit.content).toContain('old_string you sent');
   });
 
   it('shows the line it could not parse, as it was sent', async () => {

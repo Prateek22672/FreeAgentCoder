@@ -3,6 +3,31 @@ export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 3.5);
 }
 
+/**
+ * What stands in the history for a big argument of an old call (a file's content, an edit's text): a note that says it
+ * is one. On 15 Nov a model copied the old form, "[8830 characters omitted]", as the content of its next write_file,
+ * three times in one task, and each refusal cost a round trip.
+ */
+export function omittedNote(chars: number): string {
+  return `[note from FreeAgentCoder: ${chars} characters left out of the history to save space; already applied. Never send this note as content]`;
+}
+
+/** The notes that stand for text left out (omittedNote, truncateMiddle's, and the older form), anywhere in a text. */
+export const LEFT_OUT = /\[(?:\d+ characters omitted|note from FreeAgentCoder: \d+ characters left out of the history[^\]]*)\]/;
+
+/**
+ * Says why a file's content or an edit's text that carries one of those notes is refused: it is the note, or a copy of
+ * text that was shortened (the part between is missing), never the real thing. Undefined when there is none.
+ */
+export function leftOutProblem(text: string | undefined, what: string): string | undefined {
+  if (!text) return undefined;
+  const found = LEFT_OUT.exec(text);
+  if (!found) return undefined;
+  return text.trim() === found[0]
+    ? `Not done: the ${what} you sent is FreeAgentCoder's note "${found[0].slice(0, 60)}…", which stands in the history for text left out to save space. It is not the text itself. Send the whole ${what}.`
+    : `Not done: the ${what} you sent has "${found[0].slice(0, 60)}…" in it: that marks where text was shortened when it was shown, so the part it stands for is missing. Read the file (or the lines) again and send the ${what} whole.`;
+}
+
 /** Keep the start and (larger) end of a long text; errors and summaries live at the end. */
 export function truncateMiddle(text: string, maxChars: number, headRatio = 0.25): string {
   if (text.length <= maxChars) return text;

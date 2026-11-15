@@ -1,6 +1,6 @@
 import { kitRewrite, passOnDropped } from './kit-misuse';
 import { displayPath } from '../workspace/types';
-import { countLines, plural } from '../util/text';
+import { countLines, leftOutProblem, plural } from '../util/text';
 import { checkFreshness, markWritten } from './common';
 import { bracketsBroken } from '../util/brackets';
 import { syntaxBroken, syntaxError } from '../util/syntax';
@@ -118,6 +118,8 @@ export const writeFileTool: Tool<Args> = {
       if (stale) return stale;
       before = await ws.readFile(abs);
     }
+    const leftOut = leftOutProblem(args.content, 'content');
+    if (leftOut) return toolError(leftOut);
     const first = unwrapContent(abs, args.content);
     const repaired = repairEscaped(abs, first.content);
     const unwrapped = repaired

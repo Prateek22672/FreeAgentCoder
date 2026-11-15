@@ -78,6 +78,49 @@ const ICON_PATHS: Record<DeskIcon, string> = {
   records: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
 };
 
+/**
+ * The everyday icons a page reaches for, under their lucide-style names: on 15 Nov a billing page asked the desk's Icon
+ * for "trash-2", "download", "send", "receipt-text" and "check-circle-2", and each one failed the build.
+ */
+const MORE_PATHS: Record<string, string> = {
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  x: 'M18 6 6 18M6 6l12 12',
+  check: 'M20 6 9 17l-5-5',
+  'check-circle': 'M22 11.1V12a10 10 0 1 1-5.9-9.1M22 4 12 14l-3-3',
+  'check-circle-2': 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9 12l2 2 4-4',
+  trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6',
+  'trash-2': 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6',
+  edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  pencil: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
+  filter: 'M22 3H2l8 9.5V19l4 2v-8.5z',
+  download: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+  upload: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12',
+  send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
+  share: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+  'message-circle': 'M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5z',
+  printer: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
+  receipt: 'M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1zM8 8h8M8 12h8M8 16h5',
+  'receipt-text': 'M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1zM8 8h8M8 12h8M8 16h5',
+  'file-text': 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8',
+  tag: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01',
+  percent: 'M19 5 5 19M6.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM17.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  gem: 'M6 3h12l4 6-10 13L2 9zM2 9h20M12 22 8 9l4-6 4 6z',
+  package: 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
+  'shopping-cart': 'M3 4h2l2.4 11h11.2L21 7H6.2M9 20h.01M18 20h.01',
+  'trending-up': 'M22 7 13.5 15.5 8.5 10.5 2 17M16 7h6v6',
+  'alert-triangle': 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01',
+  info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01',
+  calendar: 'M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z',
+  phone: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z',
+  user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  'chevron-right': 'M9 18l6-6-6-6',
+  'chevron-down': 'M6 9l6 6 6-6',
+  'arrow-left': 'M19 12H5M12 19l-7-7 7-7',
+  sparkles: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
+};
+
 /** src/data/app.ts: the desk's parts, in the order of its side panel and the phone's tab bar. */
 export function deskAppTs(sections: DeskSection[]): string {
   const icons = [...new Set(sections.map((s) => s.icon))].map((icon) => `'${icon}'`).join(' | ');
@@ -115,8 +158,8 @@ export function deskSiteTs(name: string, description: string, tagline: string): 
 
 /** src/components/desk.tsx: the frame's parts every page uses. */
 export function deskKitTsx(): string {
-  const paths = Object.entries(ICON_PATHS)
-    .map(([icon, d]) => `  ${icon}: '${d}',`)
+  const paths = Object.entries({ ...ICON_PATHS, ...MORE_PATHS })
+    .map(([icon, d]) => `  ${/^[a-z]+$/.test(icon) ? icon : `'${icon}'`}: '${d}',`)
     .join('\n');
   return (
     String.raw`import type { ReactNode } from 'react';
@@ -137,10 +180,15 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, className = 'size-5' }: { name: IconName; className?: string }) {
+/**
+ * An icon by its name (the parts' icons and the everyday ones, lucide-style: plus, trash-2, download, send, receipt…).
+ * A name it does not know draws a small dot instead of failing the build; use one of IconName for a real icon.
+ */
+export function Icon({ name, className = 'size-5' }: { name: IconName | (string & {}); className?: string }) {
+  const d = (PATHS as Record<string, string>)[name];
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={PATHS[name]} />
+      {d ? <path d={d} /> : <circle cx="12" cy="12" r="2.5" />}
     </svg>
   );
 }

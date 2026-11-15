@@ -36,7 +36,8 @@ describe('what each request carries', () => {
     ];
     const view = requestView([...write('a', 'one.html'), ...write('b', 'two.html'), ...write('c', 'three.html')]);
     const args = view.filter((m) => m.role === 'assistant').map((m) => (m as unknown as { toolCalls: { args: { path: string; content: string } }[] }).toolCalls[0]!.args);
-    expect(args[0]).toEqual({ path: 'one.html', content: '[20000 characters omitted]' });
+    // A note that says it is one: the bare "[20000 characters omitted]" was copied by a model as its next file's content.
+    expect(args[0]).toEqual({ path: 'one.html', content: '[note from FreeAgentCoder: 20000 characters left out of the history to save space; already applied. Never send this note as content]' });
     expect(args[1]!.content).toBe(body);
     expect(args[2]!.content).toBe(body);
     // A signature belongs to the call as it was.
