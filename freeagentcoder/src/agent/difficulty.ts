@@ -1,4 +1,4 @@
-import { withoutRuledOut } from './ruledOut';
+import { asAskedNow } from './ruledOut';
 /**
  * How hard a task is, beyond quick or deep: a hard task starts on the strongest models with deeper thinking from
  * its first step, instead of reaching them only after an error repeats. Hard is what our own outcomes show going
@@ -63,7 +63,7 @@ export function gradeTask(input: GradeInput): { grade: Grade; reason: string } {
     if (input.followUp && input.previous) {return { grade: input.previous, reason: 'Continuing the same task' };}
     if (input.test) {return { grade: 'standard', reason: 'Standard: your project’s own checks' };}
     // What the request rules out ("no authentication") is not graded as asked for.
-    const text = withoutRuledOut(`${input.prompt}\n${input.request ?? ''}`);
+    const text = asAskedNow(`${input.prompt}\n${input.request ?? ''}`);
     const hard = (why: string) => ({ grade: 'hard' as const, reason: `Hard: ${why}. The strongest models, with deeper thinking, from the first step` });
     const words = input.prompt.split(/\s+/).filter(Boolean).length;
     if (COSMETIC.test(input.prompt) && !ADDING.test(input.prompt) && words <= 20 && !input.correction) {return { grade: 'standard', reason: '' };}

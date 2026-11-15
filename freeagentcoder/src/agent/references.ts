@@ -1,6 +1,7 @@
 import { bestMatches, FONT_LIBRARY, fontsFor, landingKind, LOOKS, pickDirection, pickRecipe, readAsk } from '@agentic/core';
 import { BUILT_IN_DESIGNS, DOMAIN_BLUEPRINTS } from './domains';
 import { asksForSomethingNew } from './intent';
+import { asAskedNow } from './ruledOut';
 import type { RemoteReference } from './remoteConfig';
 
 /**
@@ -218,7 +219,10 @@ const OWN_COLOURS = /\b(?:colou?rs?|palette|colou?r\s+scheme)\s*(?::|[-–—]\s
  * blueprints when none of those fit. A design reference only for work on how
  * something looks.
  */
-export function matchLibrary(text: string, library: RemoteReference[] = []): Matched {
+export function matchLibrary(asked: string, library: RemoteReference[] = []): Matched {
+    // What the request asks for now: "no backend" and "after the deal we will build the full-stack app" brought in the
+    // backend guide for a front end (15 Nov), resent with every request.
+    const text = asAskedNow(asked);
     const remote = bestMatches(
         library.filter((r) => r.kind !== 'design' && stackFits(text, r)),
         text,
@@ -235,7 +239,9 @@ export function matchLibrary(text: string, library: RemoteReference[] = []): Mat
     const notSoftware = kind !== undefined && kind !== 'saas' && kind !== 'app';
     const builtIn = blueprintsFor(text).filter((b) => (building || !DOMAIN_BLUEPRINTS.includes(b)) && !(notSoftware && b.id === 'saas-landing'));
     const blueprints = remote.length ? remote : builtIn;
-    const designs = wantsDesign(text) ? designFor(text, library.filter((r) => r.kind === 'design')) : [];
+    // A web page "shown on a mobile phone" is not a native app: its platform conventions only when one is named.
+    const native = /\b(?:react\s*native|expo|flutter|swift\s*ui|kotlin|android\s+app|ios\s+app|iphone\s+app|native\s+app|play\s+store|app\s+store)\b/i.test(text);
+    const designs = (wantsDesign(text) ? designFor(text, library.filter((r) => r.kind === 'design')) : []).filter((d) => native || d.id !== 'native-mobile');
     return { blueprints, designs };
 }
 

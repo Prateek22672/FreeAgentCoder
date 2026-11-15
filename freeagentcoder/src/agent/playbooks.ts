@@ -1,4 +1,4 @@
-import { frontEndOnly, withoutRuledOut } from './ruledOut';
+import { asAskedNow, frontEndOnly } from './ruledOut';
 import type { Tier } from '../shared/protocol';
 import { onlyADeck, wantsAnalysis } from './toolsets';
 
@@ -727,7 +727,7 @@ export function choosePlaybooks(asked: string, tier: Tier, rootFiles: ReadonlySe
         return [];
     }
     // What the request rules out ("no backend, no database, no authentication") is not matched as asked for.
-    const prompt = withoutRuledOut(asked);
+    const prompt = asAskedNow(asked);
     const frontOnly = frontEndOnly(asked);
     // A chore script ("a python script that renames my photos by date", "automate the weekly sales workbook"): its own
     // guide, with the documents one when what it makes is a workbook or a report. In Python, unless the request or the
