@@ -11,7 +11,7 @@ import { fontHas } from './fonts';
  * Every app used to start with the same palette (Inter, near-black ink, one orange accent).
  */
 
-export type AppFamilyId = 'soft-saas' | 'editorial-luxe' | 'airy' | 'night' | 'warm-playful' | 'corporate';
+export type AppFamilyId = 'soft-saas' | 'editorial-luxe' | 'airy' | 'night' | 'warm-playful' | 'corporate' | 'desk';
 
 export interface AppFamily {
   id: AppFamilyId;
@@ -33,11 +33,41 @@ export interface AppFamily {
   fonts: [display: string, body: string][];
   displayWeight: number;
   displayCase: 'none' | 'uppercase';
+  /** A second, quiet colour for small details (eyebrows, a mark, highlights): gold beside a deep green. */
+  detail?: { hue: number; l: number; c: number };
   signature: string[];
   avoid: string[];
 }
 
 export const APP_FAMILIES: AppFamily[] = [
+  {
+    // A shop's or studio's own back office, after ChatGPT's 1 Dash Gram jewellery desk (15 Nov, the owner's bar): a
+    // calm green-tinted page, white outlined cards, a deep primary with a gold detail, a serif title over a quiet sans.
+    id: 'desk',
+    name: 'Shop desk',
+    fits: "a shop's or studio's own back office: point of sale and billing, inventory and stock, orders and restocking; a jewellery, boutique, pharmacy, salon or café desk",
+    tags: ['inventory', 'stock', 'billing', 'bill', 'invoice', 'pos', 'point of sale', 'cashier', 'counter', 'restock', 'reorder', 'sku', 'jewellery', 'jewelry', 'jewel', 'gold', 'boutique', 'pharmacy', 'salon', 'cafe', 'shop', 'store', 'orders', 'gst', 'cart', 'desk'],
+    theme: 'light',
+    page: { l: 0.972, c: 0.007, hue: 125 },
+    surface: 'outlined',
+    accent: { hues: [[152, 166], [236, 250], [330, 344]], l: 0.33, c: 0.055 },
+    radius: [12, 14],
+    density: 'regular',
+    nav: 'sidebar',
+    fonts: [['Playfair Display', 'DM Sans'], ['Fraunces', 'Manrope'], ['Playfair Display', 'Manrope']],
+    displayWeight: 600,
+    displayCase: 'none',
+    detail: { hue: 80, l: 0.72, c: 0.08 },
+    signature: [
+      'a top bar in the accent: the brand mark on a small tile in the detail colour, the shop name in letter-spaced capitals with a smaller line under it, a quiet "demo" or status pill and the avatar on the right',
+      'a white sidebar on the page colour: a small letter-spaced "WORKSPACE" label, nav items with an icon each, the current one on bg-accent-soft in the accent, a soft help card near the bottom and Settings last',
+      'every page head the same: an eyebrow in the detail colour (small, bold, letter-spaced capitals: the date or the section), the title in the display serif, one muted line under it, and one primary action (bg-accent) on the right',
+      'KPI cards in a row: white, one hairline border, an icon on a small bg-accent-soft chip, a small muted label, the figure large in ink, a muted note; never a coloured or gradient card',
+      'a bar trend in the accent in steps (the latest or today strongest, the rest lighter) with the figures above the bars, and an attention list with a count chip and one outlined button per row',
+      'product cards: an emoji or icon on a soft cream well with the category in small capitals, the name bold and the weight on the right, the SKU and stock muted, the price large, and Add on a soft chip; filter pills, the current one filled in the accent',
+    ],
+    avoid: ['gradients on cards or tiles', 'more than one bright colour', 'a dark sidebar', 'shadows heavier than a hairline', 'orange or yellow pages', 'emoji in headings'],
+  },
   {
     id: 'soft-saas',
     name: 'Soft SaaS',
@@ -199,6 +229,8 @@ export interface AppScheme {
     onAccent: string;
     accentText: string;
     accentSoft: string;
+    /** Small details: eyebrows, a mark, highlights (the family's detail colour, or the accent's text colour). */
+    detail: string;
     success: string;
     warning: string;
     danger: string;
@@ -323,7 +355,7 @@ export function composeScheme(family: AppFamily, seed: string, brand?: string): 
     look: BOLD_LOOK.test(seed) ? pick(LOOKS_FOR[family.id], `look:${seed}`) : (LOOKS_FOR[family.id].find((l) => l === 'canvas' || l === 'editorial') ?? 'canvas'),
     displayWeight: family.displayWeight,
     displayCase: family.displayCase,
-    colors: { paper, surface, surface2, ink, muted, line, lineStrong, accent, onAccent, accentText, accentSoft, success: status(150), warning: status(70), danger: status(25), chart },
+    colors: { paper, surface, surface2, ink, muted, line, lineStrong, accent, onAccent, accentText, accentSoft, detail: family.detail ? readable({ l: family.detail.l, c: family.detail.c, h: family.detail.hue }, worse, 3) : accentText, success: status(150), warning: status(70), danger: status(25), chart },
     radius: pick(family.radius, `radius:${seed}`),
     density: family.density,
     nav: family.nav,
@@ -364,6 +396,7 @@ export function schemeCss(s: AppScheme, family: AppFamily): string {
   --color-on-accent: ${c.onAccent};
   --color-accent-text: ${c.accentText};
   --color-accent-soft: ${c.accentSoft};
+  --color-detail: ${c.detail};
   --color-success: ${c.success};
   --color-warning: ${c.warning};
   --color-danger: ${c.danger};

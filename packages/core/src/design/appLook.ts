@@ -23,6 +23,7 @@ export const LOOKS_FOR: Record<AppFamilyId, LookStyle[]> = {
   night: ['glow', 'glass'],
   'warm-playful': ['canvas', 'editorial'],
   corporate: ['canvas', 'glass'],
+  desk: ['canvas', 'editorial'],
 };
 
 /** src/styles/look.css. The style is the data-look attribute on <html> (canvas when there is none). */

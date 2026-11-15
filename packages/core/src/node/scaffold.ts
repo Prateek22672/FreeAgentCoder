@@ -984,8 +984,36 @@ export function checksFor(kind: ProjectKind, dir: string, chat?: { stack: ChatSt
  * hero before, whatever it was for; then the same bakery asked for twice came out as one page in two colours, so the
  * description is part of the choice too. A personal site has none: the portfolio starter is for that.
  */
+/**
+ * A business's own back office (its stock, bills, orders, a dashboard), not its page for customers: an app, not a
+ * business site. "1 Gram Jewelry Shop" with inventory, billing and a cart started as a jewellery shop's marketing page
+ * (hero, offers, FAQ), and the agent built the whole desk by hand beside it (15 Nov).
+ */
+const BACK_OFFICE: RegExp[] = [
+  /\binventory\b/i,
+  /\bstock\b/i,
+  /\bbill(?:s|ing)?\b/i,
+  /\binvoices?\b/i,
+  /\b(?:point[\s-]of[\s-]sale|pos|cashier|counter)\b/i,
+  /\bcart\b/i,
+  /\borders\b/i,
+  /\b(?:dashboard|admin)\b/i,
+  /\b(?:reorder|restock|sku)\b/i,
+  /\bledger\b/i,
+];
+const FOR_CUSTOMERS = /\b(?:landing\s+page|marketing\s+(?:site|page)|home\s*page|portfolio|for\s+(?:my|our)\s+customers|show(?:case)?\s+(?:my|our)\s+(?:menu|services|work))\b/i;
+/** A software company's own site: "invoices for small teams, a SaaS platform" is a product to sell, with a page for it. */
+const SOFTWARE_PRODUCT = /\b(?:saas|platform|for\s+(?:small\s+)?(?:teams|businesses|startups)|startups?)\b/i;
+
+/** Two signs of running the business (its stock, bills, orders), and nothing of a page for customers or a product to sell. */
+export function backOffice(text: string): boolean {
+  return BACK_OFFICE.filter((sign) => sign.test(text)).length >= 2 && !FOR_CUSTOMERS.test(text) && !SOFTWARE_PRODUCT.test(text);
+}
+
 export function landingPlan(name: string, description: string, starter?: string, direction?: string): LandingPlan | undefined {
-  const kind = starter === 'portfolio' ? undefined : landingKind(`${name}. ${description}`);
+  const text = `${name}. ${description}`;
+  if (backOffice(text)) return undefined;
+  const kind = starter === 'portfolio' ? undefined : landingKind(text);
   if (!kind) return undefined;
   const seed = `${name}|${description}`;
   const chosen = landingDirection(kind, seed, direction, LOOKS);
