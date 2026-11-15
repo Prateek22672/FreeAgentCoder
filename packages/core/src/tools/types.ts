@@ -72,6 +72,8 @@ export interface ToolContext {
   onOutput?: (chunk: string) => void;
   /** Refuses a write by returning why (see AgentOptions.guardWrite). */
   guardWrite?: (absPath: string, content: string) => string | undefined;
+  /** The task's request in the person's own words (see AgentOptions.request). */
+  request?: string;
   /** The tools this turn offers, so one tool can point to another that does the job better. */
   offered?: ReadonlySet<string>;
   /** What the latest failed check printed (a build or type error), so a read can go to the lines it names. */

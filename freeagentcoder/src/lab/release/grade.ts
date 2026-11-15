@@ -142,6 +142,58 @@ export interface GradeInput {
     shots: string;
 }
 
+/**
+ * The folder to grade: the scenario's own, or the one project inside it when the agent made its project in a folder of
+ * its own (15 Nov: "1-gram-jewelry/" in the empty folder, and "It builds" failed only for finding no package.json).
+ */
+export async function projectRoot(folder: string): Promise<string> {
+    const has = (dir: string, file: string) => fs.access(path.join(dir, file)).then(() => true, () => false);
+    if ((await has(folder, 'package.json')) || (await has(folder, 'index.html'))) {
+        return folder;
+    }
+    const inside = (await fs.readdir(folder, { withFileTypes: true }).catch(() => []))
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules');
+    const projects: string[] = [];
+    for (const entry of inside) {
+        if (await has(path.join(folder, entry.name), 'package.json')) {
+            projects.push(path.join(folder, entry.name));
+        }
+    }
+    return projects.length === 1 ? projects[0]! : folder;
+}
+
+/** Says so when a built page (dist/…) is older than the newest source file: the build that would show the work failed. */
+export async function staleBuild(root: string, page: string): Promise<string | undefined> {
+    const [first] = page.split(/[\\/]/);
+    if (!first || !['dist', 'build', 'out'].includes(first)) {
+        return undefined;
+    }
+    const built = await fs.stat(path.join(root, page)).then((s) => s.mtimeMs, () => undefined);
+    if (built === undefined) {
+        return undefined;
+    }
+    let newest = 0;
+    let newestFile = '';
+    const walk = async (dir: string, depth: number): Promise<void> => {
+        for (const entry of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                if (depth < 6) {await walk(full, depth + 1);}
+            } else {
+                const at = (await fs.stat(full)).mtimeMs;
+                if (at > newest) {
+                    newest = at;
+                    newestFile = full;
+                }
+            }
+        }
+    };
+    await walk(path.join(root, 'src'), 0);
+    return newest > built + 1000
+        ? `the screenshots show an old build: ${page} is from before the last change (${path.relative(root, newestFile).replace(/\\/g, '/')}), so the build that would show the work failed`
+        : undefined;
+}
+
 export async function grade(input: GradeInput): Promise<{ checks: CheckOutcome[]; screenshots: string[] }> {
     const checks: CheckOutcome[] = [];
     const screenshots: string[] = [];
@@ -269,6 +321,12 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
                 return { passed: false, warn: true, detail: 'there is no Chrome, Edge or Brave on this computer to check the page with' };
             }
             screenshots.push(...(await shoot(root, grader.page, input.shots, scenario.id)));
+            // A build older than the code is the starter's or an earlier one (the last build failed): its pictures are
+            // not the agent's work, and on 15 Nov they looked like a pass.
+            const stale = await staleBuild(root, grader.page);
+            if (stale) {
+                return { passed: false, detail: stale };
+            }
             const problem = pageProblem(report, true);
             const more = [...report.errors.slice(1, 3), ...report.phoneLayout.slice(0, 2).map((item) => `on a phone: ${item}`)];
             return { passed: !problem, detail: problem ? [problem, ...more].join('; ') : undefined };

@@ -3,7 +3,7 @@ import { displayPath } from '../workspace/types';
 import { countLines, plural } from '../util/text';
 import { checkFreshness, markWritten } from './common';
 import { bracketsBroken } from '../util/brackets';
-import { syntaxBroken } from '../util/syntax';
+import { syntaxBroken, syntaxError } from '../util/syntax';
 import { addEsmExtensions, esmNote } from '../util/esmImports';
 import { newlyMissing, packageNote } from '../util/packageCheck';
 import { fixIconImports, iconNote } from '../util/iconCheck';
@@ -23,8 +23,71 @@ const MULTI_LINE = /\.(?:[cm]?[jt]sx?|css|scss|less|html?|vue|svelte|astro|py|go
  * the fourth try came out in 135 lines.
  */
 export function escapedLineBreaks(path: string, content: string): number {
-  if (content.includes('\n') || content.length < 200 || !MULTI_LINE.test(path)) return 0;
+  // A real line break at the very end (or two) does not make it a file of lines.
+  if (content.trimEnd().split('\n').length > 2 || content.length < 200 || !MULTI_LINE.test(path)) return 0;
   return content.split('\\n').length - 1;
+}
+
+/** The two-character escapes a model leaves in a file it escaped twice, undone in one pass ("\\n" stays a backslash and n). */
+function unescapeOnce(text: string): string {
+  const map: Record<string, string> = { n: '\n', r: '', t: '\t', '"': '"', "'": "'", '\\': '\\', '`': '`', '/': '/' };
+  return text.replace(/\\(["'\\`/nrt])/g, (_m, c: string) => map[c]!);
+}
+
+/**
+ * A whole file escaped twice, put right when that is certain: its line breaks came as "\n" (or the whole file as one
+ * quoted string), and undone it is code that parses where the text as sent did not (or was only a string). Saved as
+ * meant, a round trip is saved too: refused, the model sends the whole file again, thousands of tokens each time.
+ */
+export function repairEscaped(path: string, content: string): string | undefined {
+  if (!MULTI_LINE.test(path) || content.length < 200 || content.trimEnd().split('\n').length > 2) return undefined;
+  const trimmed = content.trim();
+  let fixed: string | undefined;
+  if (/^"[\s\S]*"$/.test(trimmed)) {
+    try {
+      const value: unknown = JSON.parse(trimmed);
+      if (typeof value === 'string') fixed = value;
+    } catch {
+      // not one JSON string
+    }
+  }
+  if (fixed === undefined && escapedLineBreaks(path, content) >= 3) fixed = unescapeOnce(content.trimEnd());
+  if (fixed === undefined || fixed.split('\n').length < 4) return undefined;
+  if (CODE.test(path) && /\.[cm]?[jt]sx?$/i.test(path) && syntaxError(path, fixed)) return undefined;
+  return fixed.endsWith('\n') ? fixed : `${fixed}\n`;
+}
+
+/** Code files, where several statements on one line never come from a person. */
+const CODE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|go|rs|java|kt|rb|php|cs)$/i;
+const STATEMENT = /(?:^|[;{}\s])(?:import|export|const|let|function|interface|type|return|class|def|from)\s/g;
+/** Content refused once as one line, per file: sent again unchanged, it is saved (a minified file is allowed). */
+const oneLineRefused = new Map<string, string>();
+
+/**
+ * A code file that came with its line breaks lost: several statements on one line. On 15 Nov a model's whole files came
+ * this way: with semicolons they parsed and were saved as one line (types.ts, store.ts), a `//` comment on that line
+ * hid everything after it, and without semicolons they were refused as "would not parse ... line 1" fifteen times.
+ */
+export function lostLineBreaks(path: string, content: string): boolean {
+  if (content.includes('\n') || content.length < 200 || !CODE.test(path) || /\.min\.[cm]?js$/i.test(path)) return false;
+  return (content.match(STATEMENT)?.length ?? 0) >= 4;
+}
+
+/**
+ * What a model wraps around a whole file by mistake, taken off: a markdown code fence (it parses as JavaScript, so it was
+ * saved and broke the build later) or a first line that is only the file's own path.
+ */
+export function unwrapContent(path: string, content: string): { content: string; note?: string } {
+  if (/\.(?:md|mdx|markdown|txt)$/i.test(path)) return { content };
+  const fenced = /^\s*```[\w.+-]*[ \t]*\r?\n([\s\S]*?)\r?\n```\s*$/.exec(content);
+  if (fenced) return { content: `${fenced[1]}\n`, note: ' The ``` fence around the content was taken off: send a file\'s content as it is.' };
+  // A bare path only: as a `//` comment it is a harmless header many people write.
+  const first = /^([^\n]*)\r?\n/.exec(content)?.[1]?.trim();
+  const normalized = path.replace(/\\/g, '/');
+  if (first && !/\s/.test(first) && first.includes('.') && (normalized.endsWith(`/${first.replace(/^\.?\//, '')}`) || normalized === first)) {
+    return { content: content.slice(content.indexOf('\n') + 1), note: ' Its first line was only the file\'s path, so it was left out.' };
+  }
+  return { content };
 }
 
 export const writeFileTool: Tool<Args> = {
@@ -55,7 +118,12 @@ export const writeFileTool: Tool<Args> = {
       if (stale) return stale;
       before = await ws.readFile(abs);
     }
-    let content = args.content;
+    const first = unwrapContent(abs, args.content);
+    const repaired = repairEscaped(abs, first.content);
+    const unwrapped = repaired
+      ? { content: repaired, note: ' It came escaped twice (its line breaks written as \\n), so it was saved with real line breaks: send a file\'s content as it is.' }
+      : first;
+    let content = unwrapped.content;
     // Keep the file's existing line-ending style.
     if (before.includes('\r\n') && !content.includes('\r\n')) content = content.replace(/\n/g, '\r\n');
     const esm = await addEsmExtensions(ws, abs, content);
@@ -68,6 +136,12 @@ export const writeFileTool: Tool<Args> = {
     const escaped = escapedLineBreaks(abs, content);
     if (escaped >= 3) {
       return toolError(`Not written: ${shown} came as one line of ${content.length} characters with ${escaped} "\\n" in it, so its line breaks were escaped twice and the file would be a single line. Send the content again with real line breaks.`);
+    }
+    if (lostLineBreaks(abs, content) && oneLineRefused.get(abs) !== content) {
+      oneLineRefused.set(abs, content);
+      return toolError(
+        `Not written: ${shown} came as one line of ${content.length} characters with several statements on it: its line breaks were lost, so it would be saved as a single line (a // comment on it would hide everything after it). Send the content again with each statement on its own line, as the file should look.`,
+      );
     }
     const broken =
       (st ? (kitRewrite(shown, before) ?? passOnDropped(shown, before, content) ?? bracketsBroken(abs, before, content, shown)) : undefined) ??
@@ -85,7 +159,7 @@ export const writeFileTool: Tool<Args> = {
         ctx.files.markLinesFresh(abs);
         const lines = plural(countLines(content), 'line');
         return {
-          content: `${st ? 'Rewrote' : 'Created'} ${shown} (${lines}).${esmNote(esm.fixed)}${iconNote(icons)}${packages}`,
+          content: `${st ? 'Rewrote' : 'Created'} ${shown} (${lines}).${unwrapped.note ?? ''}${esmNote(esm.fixed)}${iconNote(icons)}${packages}`,
           summary: `${st ? 'rewrote' : 'created'}, ${lines}`,
           display,
         };

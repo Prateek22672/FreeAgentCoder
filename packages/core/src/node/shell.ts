@@ -7,7 +7,7 @@ import { toolError, type Tool, type ToolContext, type ToolResult } from '../tool
 import { cookieJarsIn, cookieReadMistake, CURL_JAR_HEADER, hideCookies } from '../util/cookies';
 import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
 import { commandFolder, expectedPort, forgetServer, knownServers, portOf, portOwner, rememberServer, stopPid, withoutFolderFlag } from './servers';
-import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake, nestedProjectMistake } from './toolchain-mistakes';
+import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake, nestedProjectMistake, typecheckThatChecks } from './toolchain-mistakes';
 import { moveToTrash, plainDelete } from './trash';
 import { collapseCarriageReturns, stripAnsi, truncateMiddle } from '../util/text';
 
@@ -792,14 +792,18 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
         prismaSqliteMistake(args.command, cwd);
       if (mistake) return toolError(mistake);
       registry.noteCookieJars(cookieJarsIn(args.command), cwd);
-      const command = windowsSwitches(shell, args.command);
+      // A type check that would check nothing runs as the one that does (Vite's tsconfig.json: see typecheckThatChecks).
+      const typecheck = typecheckThatChecks(args.command, cwd);
+      const command = windowsSwitches(shell, typecheck?.command ?? args.command);
       const background = args.background || isLongRunning(args.command) || extractsBigArchive(args.command, cwd);
       return {
-        preview: { type: 'command', command: args.command, output: '', exitCode: null, background },
-        run: () =>
-          background
-            ? runBackground(registry, shell, command, cwd, ctx.signal)
-            : runForeground(shell, command, cwd, args.timeout ?? defaultTimeout(args.command), ctx),
+        preview: { type: 'command', command: typecheck?.command ?? args.command, output: '', exitCode: null, background },
+        run: async () => {
+          const result = background
+            ? await runBackground(registry, shell, command, cwd, ctx.signal)
+            : await runForeground(shell, command, cwd, args.timeout ?? defaultTimeout(args.command), ctx);
+          return typecheck ? { ...result, content: `${result.content}\n\n${typecheck.note}` } : result;
+        },
       };
     },
   };

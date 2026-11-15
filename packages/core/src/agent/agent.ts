@@ -81,6 +81,11 @@ export interface AgentOptions {
    * the write (the model gets it as the tool's error); undefined lets it through.
    */
   guardWrite?: (absPath: string, content: string) => string | undefined;
+  /**
+   * The task's request in the person's own words (not the prompt with the editor's notes around it), for tools that
+   * plan from it: create_project lays out a back office's parts from what was asked, not from the model's one line.
+   */
+  request?: () => string | undefined;
 }
 
 export type CompletionReview = string | { feedback: string; notice?: string } | undefined;
@@ -851,6 +856,7 @@ export class Agent {
       files: this.files,
       checkpoints: this.checkpoints,
       guardWrite: this.opts.guardWrite,
+      request: this.opts.request?.(),
       offered: new Set(this.turnSchemas.map((t) => t.name)),
       lastFailure: this.recentFailure(),
       todos: {

@@ -28,7 +28,7 @@ export function KpiTile({ label, value, note, trend, icon }: { label: string; va
         )}
       </span>
       <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 font-display text-3xl tabular-nums text-ink">{value}</p>
+      <p className="mt-1 font-display text-3xl tabular-nums lining-nums text-ink">{value}</p>
       {note && <p className="mt-1 text-xs text-muted">{note}</p>}
       {trend && trend.length > 1 && <Wave values={trend} className="pointer-events-none absolute inset-x-0 bottom-0 h-12 w-full text-accent opacity-[0.08]" />}
     </div>
@@ -60,16 +60,11 @@ export function AreaChart({ labels, series, height = 180 }: { labels: string[]; 
   return (
     <figure className="m-0">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ height }} className="w-full" role="img" aria-label={series.map((s) => s.name).join(' and ') + ', by ' + labels.join(', ')}>
-        <defs>
-          <linearGradient id="area-fill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="var(--color-chart-1)" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="var(--color-chart-1)" stopOpacity="0" />
-          </linearGradient>
-        </defs>
         {[25, 50, 75].map((g) => (
           <line key={g} x1="0" x2="100" y1={g} y2={g} stroke="var(--color-line)" strokeWidth="0.4" vectorEffect="non-scaling-stroke" />
         ))}
-        {series[0] && <path d={path(series[0].values) + ' L100 100 L0 100 Z'} fill="url(#area-fill)" />}
+        {/* A solid, faint fill: the owner's rule is solid colours only, never a gradient on a chart (15 Nov). */}
+        {series[0] && <path d={path(series[0].values) + ' L100 100 L0 100 Z'} fill="var(--color-chart-1)" fillOpacity="0.1" />}
         {series.map((s, i) => (
           <path key={s.name} d={path(s.values)} fill="none" stroke={SERIES[i % SERIES.length]} strokeWidth="2" strokeDasharray={i ? '4 4' : undefined} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
         ))}

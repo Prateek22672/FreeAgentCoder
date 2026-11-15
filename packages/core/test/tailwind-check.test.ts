@@ -86,6 +86,14 @@ describe('Tailwind colours the project never defines', () => {
     expect(await check(plain)).toEqual([]);
   });
 
+  it('finds a gradient in an app whose design was composed', async () => {
+    const tile = ['export function Tile() {', '  return <div className="bg-gradient-to-br from-accent to-surface rounded-card">Sales</div>;', '}'].join('\n');
+    const composed = await project('gradient', { 'src/index.css': `@import "tailwindcss";\n/* This app's design: Shop desk. */\n@theme { --color-surface: #fff; --color-accent: #183e2b; }`, 'src/Tile.tsx': tile });
+    const found = await check(composed);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('src/Tile.tsx:2 bg-gradient-to-br: a gradient');
+  });
+
   it('stays out of a project with a tailwind.config, whose colours it cannot see', async () => {
     const dir = await project('configured', { 'tailwind.config.js': 'export default {}', 'src/index.css': '@import "tailwindcss";', 'src/A.tsx': '<div className="bg-brand" />' });
     expect(await check(dir)).toEqual([]);
@@ -98,6 +106,7 @@ describe('Tailwind colours the project never defines', () => {
       ['salon', 'react', 'Glow Hair Salon', 'A hair salon in Pune with cuts, colour and bridal styling.'],
       ['habits', 'react', 'Habit Tracker', 'Track daily habits.'],
       ['booking', 'fullstack', 'Glow Hair Salon', 'Book a haircut at a salon in Pune.'],
+      ['desk', 'react', '1 Gram Jewelry Shop', 'A jewellery shop desk with inventory, billing with GST invoices and pricing margins.'],
     ] as const) {
       const dir = path.join(root, folder);
       await writeFiles(kind, dir, name, description);

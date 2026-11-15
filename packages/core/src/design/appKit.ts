@@ -82,7 +82,7 @@ export function StatCard({ label, value, delta, trend, goodWhenDown }: { label: 
   return (
     <Card>
       <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 font-display text-3xl text-ink">{value}</p>
+      <p className="mt-1 font-display text-3xl tabular-nums lining-nums text-ink">{value}</p>
       {delta !== undefined && (
         <span className={cx('mt-2 inline-flex rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold', good ? 'text-success' : 'text-danger')}>
           {delta >= 0 ? '+' : ''}

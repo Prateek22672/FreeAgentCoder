@@ -164,6 +164,8 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     return written ? written[2] : t;
   };
   const field = (given) => {
+    // An element a locator found already (page.getByLabel('Email').fill(...)).
+    if (given && given.nodeType === 1) return given;
     const target = spoken(given);
     const t = norm(target);
     const el = css(target);
@@ -288,6 +290,70 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
         await rest(200);
       },
     },
+  });
+  // Playwright's locators, by what a person sees. page.getByRole('button', { name: 'Add' }).click() was refused in real
+  // runs ("page.getByRole is not available", release check 4), and a text= match that hit several elements failed run 9:
+  // a text match here is the innermost element that says it, and .first() / .nth(i) pick among several.
+  const ROLES = {
+    button: 'button,[role=button],input[type=submit],input[type=button]',
+    link: 'a,[role=link]',
+    textbox: 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]),textarea,[role=textbox]',
+    searchbox: 'input[type=search],[role=searchbox]',
+    checkbox: 'input[type=checkbox],[role=checkbox]',
+    radio: 'input[type=radio],[role=radio]',
+    combobox: 'select,[role=combobox]',
+    heading: 'h1,h2,h3,h4,h5,h6,[role=heading]',
+    tab: '[role=tab]',
+    listitem: 'li,[role=listitem]',
+    row: 'tr,[role=row]',
+    cell: 'td,th,[role=cell]',
+    dialog: 'dialog,[role=dialog]',
+    img: 'img,[role=img]',
+  };
+  const accName = (el) => norm(el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].innerText) || el.innerText || el.value || el.placeholder || el.title || el.alt || '');
+  const matches = (value, want, exact) => (want instanceof RegExp ? want.test(value) : exact ? value === norm(want) : value.includes(norm(want)));
+  const saying = (text, exact) => {
+    const found = Array.from(document.body ? document.body.querySelectorAll('*') : []).filter((el) => shown(el) && matches(norm(el.innerText), text, exact));
+    return found.filter((el) => !found.some((other) => other !== el && el.contains(other)));
+  };
+  const locate = (find, describe) => {
+    const all = () => find().filter(shown);
+    const make = (pick) => {
+      const get = () => wait(pick, 3000, () => 'Nothing on the page is ' + describe + '. Buttons and links on the page: ' + list(clickables(), clickName) + '.');
+      return {
+        click: async () => { (await get()).click(); await rest(400); },
+        fill: async (value) => helpers.fill(await get(), value),
+        type: async (value) => helpers.fill(await get(), value),
+        check: async () => helpers.fill(await get(), true),
+        selectOption: async (value) => helpers.fill(await get(), value),
+        press: async (key) => { (await get()).focus(); await helpers.press(key); },
+        waitFor: async () => { await get(); },
+        textContent: async () => (await get()).innerText,
+        innerText: async () => (await get()).innerText,
+        inputValue: async () => (await get()).value,
+        getAttribute: async (name) => (await get()).getAttribute(name),
+        isVisible: async () => !!pick(),
+        count: async () => all().length,
+        first: () => make(() => all()[0]),
+        last: () => make(() => all()[all().length - 1]),
+        nth: (i) => make(() => all()[i < 0 ? all().length + i : i]),
+        filter: (options) => locate(() => all().filter((el) => !options || options.hasText == null || matches(norm(el.innerText), options.hasText, false)), describe + ' (filtered)'),
+      };
+    };
+    return make(() => all()[0]);
+  };
+  Object.assign(helpers, {
+    getByRole: (role, options) => {
+      const name = options && options.name;
+      return locate(() => Array.from(document.querySelectorAll(ROLES[role] || '[role=' + role + ']')).filter((el) => name == null || matches(accName(el), name, options.exact)), 'a ' + role + (name != null ? ' named "' + name + '"' : ''));
+    },
+    getByText: (text, options) => locate(() => saying(text, options && options.exact), '"' + text + '"'),
+    getByLabel: (text) => locate(() => { const f = field(String(text)); return f ? [f] : []; }, 'a field labelled "' + text + '"'),
+    getByPlaceholder: (text) => locate(() => fields().filter((f) => matches(norm(f.placeholder), text, false)), 'a field with the placeholder "' + text + '"'),
+    getByTestId: (id) => locate(() => Array.from(document.querySelectorAll('[data-testid="' + id + '"]')), 'the test id ' + id),
+    locator: (target) => locate(() => {
+      try { return Array.from(document.querySelectorAll(target)); } catch (error) { const el = clickable(target) || field(target); return el ? [el] : []; }
+    }, '"' + target + '"'),
   });
   const known = Object.keys(helpers).join(', ');
   return new Proxy(helpers, {

@@ -77,6 +77,8 @@ export interface LocalAgentOptions {
   afterEdit?: AgentOptions['afterEdit'];
   /** See AgentOptions.guardWrite. */
   guardWrite?: AgentOptions['guardWrite'];
+  /** See AgentOptions.request. */
+  request?: AgentOptions['request'];
 }
 
 export interface LocalAgent {
@@ -142,6 +144,7 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
     settlePlan: opts.settlePlan,
     afterEdit: opts.afterEdit,
     guardWrite: opts.guardWrite,
+    request: opts.request,
   });
   return { agent, workspace, shell, processes, codeIndex, instructionsFile: instructions?.file, warnings };
 }

@@ -32,6 +32,11 @@ const LABELS: Record<CheckKind, string> = {
     build: 'Build',
 };
 
+/** A tsconfig.json that checks no files itself and only points to others ("files": [], "references": […]), as Vite's does. */
+function referencesOnly(tsconfig: string): boolean {
+    return /"files"\s*:\s*\[\s*\]/.test(tsconfig) && /"references"\s*:\s*\[\s*\{/.test(tsconfig) && !/"include"\s*:/.test(tsconfig);
+}
+
 function check(stack: string, kind: CheckKind, command: string, matches: RegExp): ProjectCheck {
     const cost = kind === 'test' || kind === 'build' ? 'slow' : 'fast';
     return { kind, label: LABELS[kind], command, matches, cost, stack };
@@ -298,7 +303,10 @@ async function nodeChecks(project: ProjectRoot): Promise<ProjectCheck[]> {
     const typecheckCommand = typecheckScript
         ? run(typecheckScript)
         : project.files.has('tsconfig.json') && 'typescript' in deps
-          ? `${exec} tsc --noEmit`
+          ? // Vite's tsconfig.json lists no files and points to others: there `tsc --noEmit` checks nothing and always passes.
+            referencesOnly(await project.read('tsconfig.json'))
+              ? `${exec} tsc -b`
+              : `${exec} tsc --noEmit`
           : undefined;
     if (typecheckCommand) {
         const alternatives = [nodeScriptRun(TYPECHECK_SCRIPTS), nodeTools(NODE_TYPECHECK_TOOLS)];

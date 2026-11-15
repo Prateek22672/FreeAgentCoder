@@ -17,6 +17,12 @@ const KEYWORDS = new Set(['black', 'white', 'transparent', 'current', 'inherit',
 const RAW =
   /\b(?:bg|text|border|ring|fill|stroke|from|via|to|outline|decoration|shadow|accent|caret)-\[(?:#[0-9a-fA-F]{3,8}|(?:rgb|rgba|hsl|hsla|oklch)\([^\]]*\))\]|\bfont-\[['"]?[A-Za-z][^\]]*\]|\b(?:color|background|backgroundColor|borderColor|fill|stroke)\s*:\s*['"`](?:#[0-9a-fA-F]{3,8}|(?:rgb|rgba|hsl|hsla)\()|\bfontFamily\s*:\s*['"`]/g;
 
+/**
+ * A gradient, as a class or in CSS: in a composed app every surface is a solid colour (the owner's rule after comparing
+ * the builds with ChatGPT's desk on 15 Nov: gradients on cards, tiles and charts read as cheap and "cut pieces").
+ */
+const GRADIENT = /\b(?:bg-gradient-to-[a-z]+|bg-linear-(?:to-[a-z]+|\d+)|bg-radial(?:-\[[^\]]*\])?|bg-conic(?:-\d+)?)(?![\w-])|\b(?:repeating-)?(?:linear|radial|conic)-gradient\(|<(?:linear|radial)Gradient\b/g;
+
 /** Where a Tailwind 4 project keeps its theme. */
 const CSS_FILES = ['src/index.css', 'src/styles.css', 'src/app.css', 'src/App.css', 'src/globals.css', 'src/styles/globals.css', 'app/globals.css', 'styles/globals.css', 'src/kit/kit.css'];
 
@@ -123,6 +129,16 @@ export async function tailwindCheck(ws: Workspace, part: { dir: string; name: st
           file: shown,
           line: text.slice(0, raw[0]!.index).split('\n').length,
           message: `${found.slice(0, 4).join(', ')}${found.length > 4 ? ` and ${found.length - 4} more` : ''}: a colour or font outside this app's design. Use its tokens (bg-accent, text-muted, bg-surface, font-display…; see the Design part of AGENTS.md), so the whole app stays one design; a colour it lacks goes under @theme in src/index.css.`,
+        });
+      }
+      const gradients = [...text.matchAll(GRADIENT)];
+      if (gradients.length) {
+        problems.push({
+          part: part.name,
+          stage: 'design',
+          file: shown,
+          line: text.slice(0, gradients[0]!.index).split('\n').length,
+          message: `${[...new Set(gradients.map((m) => m[0]))].slice(0, 3).join(', ')}: a gradient. This app's design is solid colours only: a card, tile, button or chart takes one colour (bg-surface, bg-accent-soft, bg-accent; a chart's area a faint solid fill), never a gradient.`,
         });
       }
     }

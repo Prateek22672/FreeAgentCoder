@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { APP_KIT_TSX, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, fontFamily, fontLinkTags, pickAppFamily, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
+import { APP_KIT_TSX, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, DESK_LAYOUT_TSX, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, fontFamily, fontLinkTags, pickAppFamily, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
 import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, type Look, type Picture, type Signature } from '../design';
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES, AUTH_SITE_ROUTER_TSX } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult, type WrittenFile } from '../tools/types';
@@ -59,6 +59,23 @@ export function meansWorkspace(asked: string, root: string, entries: string[]): 
 
 /** Files that may already be in a folder that is "empty" for a new project. */
 const IGNORABLE = /^(?:\.git|\.gitignore|\.vscode|\.idea|\.DS_Store|Thumbs\.db|\.freeagentcoder|README\.md|LICENSE)$/i;
+/**
+ * Vite's tsconfig.app.json with its lint switches off: an unused import or parameter, or a type imported without
+ * `type`, no longer fails the build (isolatedModules keeps what the bundler needs). Comments and the rest stay as they are.
+ */
+export function relaxAppTsconfig(text: string): string {
+  return text
+    .replace(/"noUnusedLocals"\s*:\s*true/, '"noUnusedLocals": false')
+    .replace(/"noUnusedParameters"\s*:\s*true/, '"noUnusedParameters": false')
+    .replace(/"verbatimModuleSyntax"\s*:\s*true(\s*,?)/, (_m, comma: string) =>
+      /"isolatedModules"/.test(text) ? `"verbatimModuleSyntax": false${comma}` : `"verbatimModuleSyntax": false,\n    "isolatedModules": true${comma.includes(',') ? ',' : ''}`,
+    );
+}
+
+/** A workspace with nothing in it but what may already be in a new project's folder (.git, README.md, editor settings). */
+export function emptyWorkspace(entries: string[]): boolean {
+  return entries.every((entry) => IGNORABLE.test(entry));
+}
 const INSTALL_MS = 600_000;
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
@@ -1010,6 +1027,18 @@ export function backOffice(text: string): boolean {
   return BACK_OFFICE.filter((sign) => sign.test(text)).length >= 2 && !FOR_CUSTOMERS.test(text) && !SOFTWARE_PRODUCT.test(text);
 }
 
+/**
+ * The parts of a front-end business tool's desk frame (a back office, or a brief the desk family was picked for), or
+ * undefined for any other app, which keeps the app starter's own home page. The parts come from the person's own words
+ * when the task has them: on 15 Nov the model's one-line description left out "pricing", so the desk had no Pricing page.
+ */
+export function deskFor(name: string, description: string, family: string, request?: string): DeskSection[] | undefined {
+  const text = `${name}. ${description}`;
+  const asked = request && request.trim().length > text.length ? request : undefined;
+  if (family !== 'desk' && !backOffice(text) && !(asked && backOffice(asked))) return undefined;
+  return deskSections(asked ? `${text}\n${asked}` : text);
+}
+
 export function landingPlan(name: string, description: string, starter?: string, direction?: string): LandingPlan | undefined {
   const text = `${name}. ${description}`;
   if (backOffice(text)) return undefined;
@@ -1062,7 +1091,7 @@ export interface LandingPlan {
   signature: Signature;
 }
 
-export async function writeFiles(kind: ProjectKind, dir: string, name: string, description: string, starter?: Args['starter'], direction?: string, stack: ChatStack = 'node'): Promise<string[]> {
+export async function writeFiles(kind: ProjectKind, dir: string, name: string, description: string, starter?: Args['starter'], direction?: string, stack: ChatStack = 'node', request?: string): Promise<string[]> {
   const written: string[] = [];
   const put = async (relative: string, content: string) => {
     const file = path.join(dir, relative);
@@ -1102,6 +1131,14 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     await fs.rm(path.join(dir, client, leftover), { force: true });
   }
   await fs.rm(path.join(dir, client, 'src/assets'), { recursive: true, force: true });
+  // Vite's lint switches fail the whole build over an unused import or a type imported without `type`: on 15 Nov a run
+  // spent its builds on "'Send' is declared but its value is never read". They are lint, not errors; the linter keeps them.
+  const appConfig = path.join(dir, client, 'tsconfig.app.json');
+  const config = await fs.readFile(appConfig, 'utf8').catch(() => undefined);
+  if (config !== undefined) {
+    const relaxed = relaxAppTsconfig(config);
+    if (relaxed !== config) await put(`${client}tsconfig.app.json`, relaxed);
+  }
   await put(`${client}vite.config.ts`, VITE_CONFIG(fullstack));
   await put(`${client}index.html`, INDEX_HTML(name, description));
   await put(`${client}public/favicon.svg`, FAVICON(name));
@@ -1142,20 +1179,33 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     await put(`${client}public/favicon.svg`, FAVICON(name, design.scheme.colors.accent, design.scheme.colors.onAccent));
     await put(`${client}src/components/ui.tsx`, APP_KIT_TSX);
     await put(`${client}src/components/widgets.tsx`, APP_WIDGETS_TSX);
-    await put(`${client}src/components/sections.tsx`, APP_SECTIONS_TSX);
     await put(`${client}src/styles/look.css`, LOOK_CSS);
     await put(`${client}src/main.tsx`, withLookCss(fullstack ? AUTH_MAIN_TSX : MAIN_TSX));
-    await put(`${client}src/data/site.ts`, lookSiteTs(name, description, fullstack));
-    await put(`${client}src/components/Layout.tsx`, lookLayoutTsx(fullstack));
-    await put(`${client}src/pages/Home.tsx`, lookHomeTsx(fullstack, heroFor(design.scheme.look, `${name}. ${description}`)));
-    if (!fullstack) await put('AGENTS.md', `# ${name}: how this project is built\n\nVite, React, TypeScript, Tailwind CSS 4 (its theme under @theme in src/index.css; no tailwind.config.js) and React Router: routes in src/router.tsx, pages in src/pages/, the frame in src/components/Layout.tsx.\n\n${schemeNotes(design.scheme, design.family)}\n`);
+    const desk = fullstack ? undefined : deskFor(name, description, design.family.id, request);
+    if (desk) {
+      // A business tool opens on its work: the desk frame and a page per part, never a hero page (see deskFrame.ts).
+      await put('src/data/app.ts', deskAppTs(desk));
+      await put('src/data/site.ts', deskSiteTs(name, description, deskTagline(`${name}. ${description}`)));
+      await put('src/components/desk.tsx', deskKitTsx());
+      await put('src/components/Layout.tsx', DESK_LAYOUT_TSX);
+      await put('src/router.tsx', deskRouterTsx(desk));
+      await put('src/pages/Home.tsx', deskHomeTsx(desk));
+      for (const section of desk.slice(1)) await put(`src/pages/${section.page}.tsx`, deskPageTsx(section));
+      await put('AGENTS.md', `# ${name}: how this project is built\n\nVite, React, TypeScript, Tailwind CSS 4 (its theme under @theme in src/index.css; no tailwind.config.js) and React Router: routes in src/router.tsx, pages in src/pages/, the frame in src/components/Layout.tsx.\n\n${schemeNotes(design.scheme, design.family, '', `${name}. ${description}`)}\n\n${deskNotes(desk)}\n`);
+    } else {
+      await put(`${client}src/components/sections.tsx`, APP_SECTIONS_TSX);
+      await put(`${client}src/data/site.ts`, lookSiteTs(name, description, fullstack));
+      await put(`${client}src/components/Layout.tsx`, lookLayoutTsx(fullstack));
+      await put(`${client}src/pages/Home.tsx`, lookHomeTsx(fullstack, heroFor(design.scheme.look, `${name}. ${description}`)));
+      if (!fullstack) await put('AGENTS.md', `# ${name}: how this project is built\n\nVite, React, TypeScript, Tailwind CSS 4 (its theme under @theme in src/index.css; no tailwind.config.js) and React Router: routes in src/router.tsx, pages in src/pages/, the frame in src/components/Layout.tsx.\n\n${schemeNotes(design.scheme, design.family, '', `${name}. ${description}`)}\n`);
+    }
   }
   if (fullstack) {
     await put('client/src/lib/api.ts', API_TS);
     await put('client/src/shared/api.ts', ANSWERS_TS);
     for (const [relative, content] of Object.entries(AUTH_CLIENT_FILES)) await put(`client/${relative}`, content);
     await put('package.json', ROOT_PACKAGE(packageName(name)));
-    await put('AGENTS.md', FULLSTACK_AGENTS(name, design ? schemeNotes(design.scheme, design.family, 'client/') : undefined));
+    await put('AGENTS.md', FULLSTACK_AGENTS(name, design ? schemeNotes(design.scheme, design.family, 'client/', `${name}. ${description}`) : undefined));
     await mergeLines(path.join(dir, '.gitignore'), ROOT_GITIGNORE);
     written.push('.gitignore');
     await put('server/package.json', SERVER_PACKAGE(packageName(name)));
@@ -1225,6 +1275,12 @@ export function appDesign(name: string, description: string, starter?: string, d
   return { family, scheme: composeScheme(family, `${name}|${description}`, briefColour(description)) };
 }
 
+/** The desk frame's parts for a react app that gets one (see deskFor). */
+function deskOf(name: string, description: string, starter?: string, direction?: string, request?: string): DeskSection[] | undefined {
+  const design = appDesign(name, description, starter, direction);
+  return design ? deskFor(name, description, design.family.id, request) : undefined;
+}
+
 /** The <link>s for a scheme's fonts, after a preconnect. */
 function designFonts(scheme: AppScheme): string {
   const uses = [
@@ -1260,7 +1316,7 @@ const LANDING_WORDS = [
   'Set no font sizes for headings: each section sizes its own, and the kit makes a long headline smaller so its words never break.',
 ].join(' ');
 
-export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPlan, chat?: { stack: ChatStack; shell: ShellInfo }, design?: { family: AppFamily; scheme: AppScheme }): string {
+export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPlan, chat?: { stack: ChatStack; shell: ShellInfo }, design?: { family: AppFamily; scheme: AppScheme }, desk?: DeskSection[]): string {
   const cd = folder === '.' ? '' : `${folder}/`;
   switch (kind) {
     case 'chat':
@@ -1300,6 +1356,20 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
           `Its signature, from the attributes on <body> in ${cd}index.html: ${describeSignature(landing.signature)}. Keep those attributes; a section you add gets the signature by using the same pieces (div.ph frames, p.eyebrow labels, one <em> word in a heading, a.btn.btn-primary with <i>→</i>).`,
           `Keep the sections that fit the request, drop those that do not (the file and its line in Home.tsx), and add one the brief needs as a new file in src/sections/, written in the same style. Restyle through the tokens in src/index.css (colours, fonts, radius), never by editing src/styles/sections.css. Other section designs in the library: ${sectionCatalog()}. Another page: its component in src/pages/ and a route in src/router.tsx.`,
           `Then: npm run build in ${folder}, start npm run dev with background=true, and check the running app with check_page and its address, once plain and once with a script that uses the main controls.`,
+        ].join('\n');
+      }
+      if (desk && design) {
+        return [
+          `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 (its theme under @theme in ${cd}src/index.css; no tailwind.config.js) and React Router, set up as a business tool: it opens on its work, in a frame laid out like the owner's reference desk.`,
+          `The frame: ${cd}src/components/Layout.tsx (a top bar in the accent, the parts in a side panel under "Workspace", a tab bar along the bottom on a phone), src/components/desk.tsx (Icon, PageHead, Panel, Action, Badge), src/data/app.ts (the parts: ${desk.map((s) => s.label).join(', ')}) and src/router.tsx (a route for each).`,
+          `Each part has a starter page in src/pages/ (${desk.map((s) => `${s.page}.tsx`).join(', ')}): fill each one and keep its PageHead. The dashboard (Home.tsx) keeps its layout: four tiles with the app's real figures, a wide panel (a chart) beside a narrow one (what needs attention).`,
+          'Data: one typed store module, src/lib/store.ts, saved to localStorage (no server, no sign-in). Write it first, then the pages that use it, each page under about 250 lines.',
+          `Then: npx tsc -b in ${folder} while working (in this project tsc --noEmit checks nothing), npm run build once at the end, start npm run dev with background=true, and check the running app with check_page and its address.`,
+          '',
+          designSet(design, ''),
+          kitApi(TSX_KIT),
+          '',
+          'Keep to this: no landing page, hero or footer; every page in this frame, built from desk.tsx and the kit; never a second palette, frame or design system beside them.',
         ].join('\n');
       }
       return [
@@ -1434,7 +1504,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
       type: 'object',
       properties: {
         kind: { type: 'string', enum: KINDS, description: 'static, react, fullstack, next, chat or extension' },
-        folder: { type: 'string', description: 'New folder, e.g. "gym-tracker"; "." for the empty workspace itself' },
+        folder: { type: 'string', description: 'New folder, e.g. "gym-tracker"; "." for the workspace itself (an empty workspace is always used itself)' },
         name: { type: 'string', description: 'The name people see, e.g. "Gym Tracker"' },
         description: { type: 'string', description: 'What it is and for whom, one sentence ("A neighbourhood bakery with sourdough and coffee"); it picks the page a business site starts as' },
         starter: {
@@ -1476,7 +1546,10 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
       if (!KINDS.includes(args.kind)) return toolError(`kind must be one of ${KINDS.join(', ')}.`);
       const workspace = ctx.workspace;
       const entries = await fs.readdir(workspace.root).catch(() => ['?']);
-      const redirected = meansWorkspace(args.folder, workspace.root, entries);
+      // An empty folder opened for the work is where the project goes, whatever name the model gives it: on 15 Nov the
+      // owner's brief ("I cloned the repo and have VS Code open") got 1-gram-jewelry/ inside it, so the repo root that
+      // Vercel deploys had no app, and every check run at the root found no package.json.
+      const redirected = meansWorkspace(args.folder, workspace.root, entries) || emptyWorkspace(entries);
       const dir = workspace.resolve(redirected ? '.' : args.folder.trim() || '.');
       if (!workspace.isInside(dir) && dir !== workspace.root) return toolError(`${args.folder} is outside the project folder.`);
       const inRoot = path.resolve(dir) === path.resolve(workspace.root);
@@ -1501,7 +1574,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
           let failed = await runSteps(shell, steps.create, ctx, log);
           if (!failed) {
             if (staged) await unstage(dir, name);
-            await writeFiles(args.kind, dir, name, description, args.starter, args.direction, chat.stack).then((files) => written.push(...files));
+            await writeFiles(args.kind, dir, name, description, args.starter, args.direction, chat.stack, ctx.request).then((files) => written.push(...files));
             failed = await runSteps(shell, steps.install, ctx, log);
           }
           if (failed?.offline) {
@@ -1531,7 +1604,13 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
           const report = [
             // Said first, because the call and its label still read "in portfolio": the model then cd'd into a folder that is not there.
             ...(redirected
-              ? [`Set up in the workspace itself: it is the empty folder named ${path.basename(workspace.root)}, so there is no ${path.basename(workspace.root)}/ subfolder. Every path and command starts here, with no cd.`]
+              ? [
+                  (() => {
+                    // The name the model asked for, which it then tried to cd into (15 Nov: "cd 1-dash-gram && npm install" failed).
+                    const asked = args.folder.trim().replace(/^\.[\\/]/, '').replace(/[\\/]+$/, '') || path.basename(workspace.root);
+                    return `Set up in the workspace itself (the empty folder ${path.basename(workspace.root)} that is open), not in a new ${asked}/ folder: there is no ${asked}/. Every path and command starts here, with no cd.`;
+                  })(),
+                ]
               : !inRoot && args.starter === 'portfolio' && args.kind === 'react'
                 ? [`Set up in ${folder}/: the paths below are inside it, so run commands there (cd ${folder}).`]
                 : []),
@@ -1545,6 +1624,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
                     args.kind === 'static' || args.kind === 'react' || args.kind === 'fullstack' ? landingPlan(name, description, args.starter, args.direction) : undefined,
                     chat,
                     args.kind === 'react' || args.kind === 'fullstack' ? appDesign(name, description, args.starter, args.direction) : undefined,
+                    args.kind === 'react' ? deskOf(name, description, args.starter, args.direction, ctx.request) : undefined,
                   ),
             '',
             'Steps:',

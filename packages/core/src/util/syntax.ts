@@ -29,8 +29,27 @@ function pluginsFor(file: string, decorators: ParserPlugin): ParserPlugin[] | un
 
 /** The first syntax error in a source text, as "line N: message"; undefined when it parses (or is not JS/TS). */
 export function syntaxError(file: string, text: string): string | undefined {
+  const found = firstSyntaxError(file, text);
+  return found && `line ${found.line ?? '?'}: ${found.message}`;
+}
+
+/**
+ * The text around a syntax error, as the model sent it, so it sees what is wrong (15 Nov: "line 1: Unexpected token,
+ * expected ','" came back again and again with nothing to show what line 1 said).
+ */
+export function syntaxExcerpt(text: string, line?: number, column?: number): string | undefined {
+  if (!line) return undefined;
+  const raw = text.split('\n')[line - 1];
+  if (raw === undefined) return undefined;
+  const at = Math.max(0, Math.min(raw.length, column ?? 0));
+  const from = Math.max(0, at - 70);
+  const shown = `${from > 0 ? '…' : ''}${raw.slice(from, at)}⟨here⟩${raw.slice(at, at + 50)}${at + 50 < raw.length ? '…' : ''}`;
+  return shown.replace(/\t/g, ' ').replace(/\r/g, '');
+}
+
+function firstSyntaxError(file: string, text: string): { line?: number; column?: number; message: string } | undefined {
   if (text.length > 1_500_000) return undefined;
-  let first: string | undefined;
+  let first: { line?: number; column?: number; message: string } | undefined;
   // Decorators come in two incompatible styles (NestJS/Angular's legacy one, and the standard one): either will do.
   for (const decorators of ['decorators-legacy', ['decorators', { decoratorsBeforeExport: true }]] as ParserPlugin[]) {
     const plugins = pluginsFor(file, decorators);
@@ -51,8 +70,8 @@ export function syntaxError(file: string, text: string): string | undefined {
       if (!real) return undefined;
       throw real;
     } catch (e) {
-      const err = e as { message?: string; loc?: { line: number } };
-      first ??= `line ${err.loc?.line ?? '?'}: ${String(err.message ?? e).replace(/\s*\(\d+:\d+\)\s*$/, '')}`;
+      const err = e as { message?: string; loc?: { line: number; column?: number } };
+      first ??= { line: err.loc?.line, column: err.loc?.column, message: String(err.message ?? e).replace(/\s*\(\d+:\d+\)\s*$/, '') };
     }
   }
   return first;
@@ -65,15 +84,18 @@ export function syntaxError(file: string, text: string): string | undefined {
 export function syntaxBroken(file: string, before: string | undefined, after: string, shown = file): string | undefined {
   if (!pluginsFor(file, 'decorators-legacy')) return undefined;
   if (before !== undefined && syntaxError(file, before)) return undefined;
-  const problem = syntaxError(file, after);
-  if (!problem) return undefined;
+  const found = firstSyntaxError(file, after);
+  if (!found) return undefined;
+  const problem = `line ${found.line ?? '?'}: ${found.message}`;
   const hash = createHash('sha1').update(after).digest('hex');
   const seen = refused.get(file) ?? new Set<string>();
   if (seen.has(hash)) return undefined;
   seen.add(hash);
   refused.set(file, seen);
+  const excerpt = syntaxExcerpt(after, found.line, found.column);
   return (
     `Not changed: ${shown} would not parse after this change (${problem}). Nothing was saved. ` +
+    (excerpt ? `Line ${found.line} as sent: ${excerpt} ` : '') +
     'Fix the syntax in your change (a missing bracket, comma or quote, or JSX in a .ts file) and send it again.'
   );
 }

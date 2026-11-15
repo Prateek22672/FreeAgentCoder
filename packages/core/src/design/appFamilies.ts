@@ -452,7 +452,7 @@ body {
 }
 
 /** The scheme in words, for the project's AGENTS.md: what each colour is for, the fonts, and the family's rules. */
-export function schemeNotes(s: AppScheme, family: AppFamily, prefix = ''): string {
+export function schemeNotes(s: AppScheme, family: AppFamily, prefix = '', brief = ''): string {
   return [
     `## Design: ${family.name}`,
     `For ${family.fits}. Its tokens are in ${prefix}src/index.css and its fonts are linked in ${prefix}index.html; use them as Tailwind classes, never a raw colour, font or arbitrary value.`,
@@ -464,7 +464,7 @@ export function schemeNotes(s: AppScheme, family: AppFamily, prefix = ''): strin
     `- Never: ${family.avoid.join(', ')}.`,
     // A real dashboard the owner chose, in this family: its layout and parts (src/design/references.ts).
     ...(() => {
-      const ref = referenceFor(family.id, `${s.colors.accent}|${s.fonts.display}|${s.radius}`);
+      const ref = referenceFor(family.id, `${s.colors.accent}|${s.fonts.display}|${s.radius}`, brief);
       return ref ? [referenceNotes(ref)] : [];
     })(),
   ].join('\n');

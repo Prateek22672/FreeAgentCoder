@@ -282,6 +282,8 @@ export const SCENARIOS: Scenario[] = [
             { type: 'command', label: 'It builds', command: 'npm run build', timeout: 420 },
             { type: 'imports', label: 'Every import is there' },
             { type: 'text', label: 'Inventory, cart, GST invoice, PDF and WhatsApp are in the app', contains: ['inventory', 'cart', 'GST', 'PDF', 'WhatsApp'] },
+            // Its pictures at desktop and phone width, kept with the report for the side-by-side with ChatGPT's desk.
+            { type: 'page', label: 'The built app is clean on desktop and phone (screenshots saved)', page: 'dist/index.html', warn: true },
             { type: 'limit', label: 'Within 1.5M tokens, 40 minutes, two pauses', tokens: 1_500_000, minutes: 40, pauses: 2 },
             { type: 'limit', label: '0.6.9 aim: within 700K tokens and 20 minutes', tokens: 700_000, minutes: 20, warn: true },
         ],

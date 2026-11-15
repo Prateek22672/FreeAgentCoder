@@ -2,7 +2,7 @@ import { execFile, spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { grade, totals } from './grade';
+import { grade, projectRoot, totals } from './grade';
 import { jobFile, writeJob, type ReleaseResult } from './job';
 import { compareReports, exitCode, pickBaseline, ran, reportMarkdown, scenarioPassed, type ReleaseReport, type ScenarioReport } from './report';
 import { SCENARIOS, type Scenario } from './scenarios';
@@ -189,7 +189,7 @@ async function runScenario(options: Options, runId: string, scenario: Scenario, 
     const transcript = path.join(reports, runId, `${scenario.id}.md`);
     await fs.writeFile(transcript, `# ${scenario.title}\n${result.transcript}\n`, 'utf8');
     console.log('  graded…');
-    const { checks, screenshots } = await grade({ root: folder, scenario, result, shots: path.join(reports, runId) });
+    const { checks, screenshots } = await grade({ root: await projectRoot(folder), scenario, result, shots: path.join(reports, runId) });
     const report: ScenarioReport = {
         ...base,
         ...totals(result.turns),

@@ -187,6 +187,39 @@ function typescriptFolders(root: string): string[] {
   return found;
 }
 
+/** A tsc run that checks the folder's tsconfig.json as it is: no -p, --project, -b or --build. */
+const TSC_PLAIN = /((?:^|&&|;|\|\|)\s*(?:npx\s+(?:(?:--yes|-y)\s+)?)?)tsc((?:\s+(?!-p\b|--project\b|-b\b|--build\b|\d?>)[^\s&;|>]+)*)(?=\s*(?:[&;|]|\d?>|$))/;
+
+/** A tsconfig.json that checks no files itself and only points to others ("files": [], "references": […]), as Vite's does. */
+export function referencesOnly(dir: string): boolean {
+  try {
+    const text = readFileSync(path.join(dir, 'tsconfig.json'), 'utf8');
+    return /"files"\s*:\s*\[\s*\]/.test(text) && /"references"\s*:\s*\[\s*\{/.test(text) && !/"include"\s*:/.test(text);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `tsc --noEmit` in a Vite project checks nothing: its tsconfig.json lists no files and only points to tsconfig.app.json
+ * and tsconfig.node.json, so tsc finds nothing to check and exits 0 every time. On 15 Nov it passed six times in one
+ * task while `npm run build` (tsc -b, which follows the references) failed each time, and the model rewrote whole files
+ * blind for 1.5M tokens. Run as `tsc -b` instead, the check the build itself starts with, and say so.
+ */
+export function typecheckThatChecks(command: string, cwd: string): { command: string; note: string } | undefined {
+  const plain = TSC_PLAIN.exec(command);
+  if (!plain || !/--noEmit\b/.test(plain[2] ?? '')) return undefined;
+  const cd = CD_FIRST.exec(command);
+  const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+  if (!referencesOnly(dir)) return undefined;
+  const pretty = /--pretty(?:[=\s]+false)?\b/.exec(plain[2] ?? '')?.[0];
+  const fixed = command.slice(0, plain.index) + `${plain[1]}tsc -b${pretty ? ` ${pretty}` : ''}` + command.slice(plain.index + plain[0].length);
+  return {
+    command: fixed,
+    note: 'Ran `tsc -b` instead of `tsc --noEmit`: this tsconfig.json lists no files and only points to tsconfig.app.json and tsconfig.node.json, so `tsc --noEmit` here checks nothing and always passes. `tsc -b` is the check `npm run build` starts with; use it for types in this project.',
+  };
+}
+
 export function toolchainMistake(command: string, cwd: string): string | undefined {
   if (NPX_TSC.test(command) && !NAMES_TYPESCRIPT.test(command)) {
     const cd = CD_FIRST.exec(command);

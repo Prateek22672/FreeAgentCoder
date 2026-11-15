@@ -83,6 +83,14 @@ describe('detectChecks: Node', () => {
         expect(summary(await detectChecks(root))).toEqual(['node lint: npm run lint']);
     });
 
+    it("checks a Vite project's types with tsc -b: there tsc --noEmit checks nothing (15 Nov: it passed six times while the build failed)", async () => {
+        const vite = await project({
+            'package.json': pkg({ scripts: { build: 'tsc -b && vite build' }, devDependencies: { typescript: '~5.9.0' } }),
+            'tsconfig.json': pkg({ files: [], references: [{ path: './tsconfig.app.json' }, { path: './tsconfig.node.json' }] }),
+        });
+        expect(byKind(await detectChecks(vite), 'typecheck').command).toBe('npx tsc -b');
+    });
+
     it('falls back to tsc when there is a tsconfig and typescript but no typecheck script', async () => {
         const files = { 'package.json': pkg({ scripts: { build: 'vite build' }, devDependencies: { typescript: '^5.4.0' } }), 'tsconfig.json': '{}' };
         const npm = await project(files);

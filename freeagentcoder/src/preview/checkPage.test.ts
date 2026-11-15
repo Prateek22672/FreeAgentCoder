@@ -572,6 +572,19 @@ describe('loading a real page', async () => {
                 const said = await previews.check(base, 'trips.html', undefined, `await page.click(${JSON.stringify(target)});`);
                 expect(said?.scriptError).toBeUndefined();
             }
+            // Playwright's locators, as models write them from habit (release check 4: "page.getByRole is not available").
+            const located = await previews.check(
+                base,
+                'trips.html',
+                undefined,
+                "await page.getByLabel('Email').fill('demo@example.com'); await page.getByLabel('Password').fill('Demo-pass-123');" +
+                    " await page.getByRole('button', { name: 'Sign in' }).click(); await page.getByText('Your trips').waitFor();" +
+                    " await page.locator('text=New trip').click(); await page.getByPlaceholder('Trip name').fill('Goa'); await page.getByLabel('Destination').fill('Panaji');" +
+                    " await page.getByLabel('Start date').fill('2026-12-01'); await page.getByRole('button', { name: 'Create' }).first().click();" +
+                    " return { trips: await page.getByText('Goa to Panaji').count(), title: await page.getByRole('heading').first().textContent() };",
+            );
+            expect(located?.scriptError).toBeUndefined();
+            expect(JSON.parse(located!.scriptResult!).trips).toBe(1);
             const noField = await previews.check(base, 'trips.html', undefined, "await page.fill('Phone', '1');");
             expect(noField?.scriptError).toBe('No field "Phone". Fields on the page: Email, Password.');
             // Google's button found on the sign-in page.
@@ -598,8 +611,11 @@ describe('loading a real page', async () => {
             const used = await previews.check(base, 'trips.html', undefined, script);
             expect(used?.scriptError).toBeUndefined();
             expect(JSON.parse(used!.scriptResult!)).toMatch(/\/trips\?x=1$/);
-            const unknown = await previews.check(base, 'trips.html', undefined, "await page.locator('#save').click();");
-            expect(unknown?.scriptError).toMatch(/^page\.locator is not available in this check\. page has: sleep, text, url, fill, click, waitFor, goto, press, type, check, selectOption, waitForTimeout, waitForSelector, waitForURL, goBack/);
+            const unknown = await previews.check(base, 'trips.html', undefined, "await page.dragAndDrop('#a', '#b');");
+            expect(unknown?.scriptError).toMatch(/^page\.dragAndDrop is not available in this check\. page has: sleep, text, url, fill, click, waitFor, goto, press, type, check, selectOption, waitForTimeout, waitForSelector, waitForURL, goBack, keyboard, getByRole, getByText, getByLabel, getByPlaceholder, getByTestId, locator/);
+            // A locator that finds nothing names what is there.
+            const absent = await previews.check(base, 'trips.html', undefined, "await page.locator('#nothing-here').click();");
+            expect(absent?.scriptError).toMatch(/^Nothing on the page is "#nothing-here"\. Buttons and links on the page: Sign in/);
             previews.dispose();
         },
         90_000,

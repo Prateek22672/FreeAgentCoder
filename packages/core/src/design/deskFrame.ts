@@ -1,0 +1,414 @@
+/**
+ * The frame a business tool starts in (a shop's desk, a clinic's front desk, an office's records): the app itself on its
+ * first screen, never a landing page. On 15 Nov the owner's jewellery desk brief got the app starter's marketing hero
+ * ("Get started" over a picture of a dashboard) and a site header and footer; the agent then built the desk by hand
+ * beside them, for 2.38M tokens, and it still opened on the hero. ChatGPT's 1 Dash Gram desk, the owner's reference,
+ * opens on the work: a top bar in the deep primary with the brand in the detail colour, a white side panel of the shop's
+ * parts under a small "Workspace" label, and pages that each start with the date in small capitals, a serif title, one
+ * line on what the page is for, and its one main action. On a phone the parts are a tab bar along the bottom.
+ *
+ * Everything here is drawn from the scheme's tokens (bg-accent, bg-detail, border-card-line, font-display…), so the
+ * family and reference still decide the colours, fonts and radius. Written by create_project kind react for a back
+ * office; the pages are starters the agent fills from the kit.
+ */
+
+export type DeskIcon = 'dashboard' | 'inventory' | 'billing' | 'orders' | 'pricing' | 'customers' | 'bookings' | 'activity' | 'settings' | 'records';
+
+export interface DeskSection {
+  /** The page's component and file name, e.g. "Inventory". */
+  page: string;
+  to: string;
+  label: string;
+  icon: DeskIcon;
+  /** One line under the page's title: what the page is for. */
+  sub: string;
+}
+
+/** The parts a brief can name, in the order a desk shows them, each with the words that name it. */
+const PARTS: { words: RegExp; section: Omit<DeskSection, 'page'> & { page: string } }[] = [
+  { words: /\b(?:inventory|stock|products?|catalog(?:ue)?|items)\b/i, section: { page: 'Inventory', to: '/inventory', label: 'Inventory', icon: 'inventory', sub: 'Every item, how many are left, and what each costs.' } },
+  { words: /\b(?:bill(?:s|ing)?|invoices?|cart|checkout|point[\s-]of[\s-]sale|pos|cashier|sales?)\b/i, section: { page: 'Billing', to: '/billing', label: 'Billing', icon: 'billing', sub: 'Add items to a bill and finish the sale.' } },
+  { words: /\borders?\b/i, section: { page: 'Orders', to: '/orders', label: 'Orders', icon: 'orders', sub: 'Every order and where it stands.' } },
+  { words: /\b(?:appointments?|bookings?|reservations?|schedule)\b/i, section: { page: 'Bookings', to: '/bookings', label: 'Bookings', icon: 'bookings', sub: 'Who is coming, and when.' } },
+  // The people themselves as records (a list, a register, a CRM), not a receipt sent to a customer.
+  { words: /\b(?:customers?|clients?|patients?|members?|students?)\s+(?:list|lists|records?|register|database|directory|details|profiles?|management|accounts?)\b|\bmanage\s+(?:customers|clients|patients|members|students)\b|\bcrm\b/i, section: { page: 'Customers', to: '/customers', label: 'Customers', icon: 'customers', sub: 'The people you serve, and what they have had.' } },
+  { words: /\b(?:pricing|prices?|margins?|discounts?|profit)\b/i, section: { page: 'Pricing', to: '/pricing', label: 'Pricing', icon: 'pricing', sub: 'Margins, discounts and the price that goes on the bill.' } },
+  { words: /\b(?:logs?|history|activity|ledger|audit|reports?)\b/i, section: { page: 'Activity', to: '/activity', label: 'Activity', icon: 'activity', sub: 'What happened, newest first.' } },
+  { words: /\bsettings?\b/i, section: { page: 'Settings', to: '/settings', label: 'Settings', icon: 'settings', sub: 'The details the rest of the app uses.' } },
+];
+
+/** A part a brief named in a "no …" (no customers visiting, no login) is not one it asked for. */
+const RULED_OUT = /\b(?:no|without|not)\s+(?:real\s+)?([a-z]+)/gi;
+
+/** The desk's parts for a brief: the dashboard first, then each part it names, at most five more (a phone's tab bar). */
+export function deskSections(text: string): DeskSection[] {
+  const ruled = new Set([...text.matchAll(RULED_OUT)].map((m) => m[1]!.toLowerCase()));
+  const named = PARTS.filter((part) => {
+    const found = [...text.matchAll(new RegExp(part.words.source, 'gi'))].map((m) => m[0].toLowerCase());
+    return found.some((word) => !ruled.has(word));
+  }).map((part) => part.section);
+  const parts = named.length ? named.slice(0, 4) : [{ page: 'Records', to: '/records', label: 'Records', icon: 'records' as const, sub: 'Everything you keep, in one list.' }];
+  return [{ page: 'Home', to: '/', label: 'Dashboard', icon: 'dashboard', sub: 'The day at a glance.' }, ...parts];
+}
+
+/** The small line under the name in the top bar, after the kind of business when the brief says it. */
+export function deskTagline(text: string): string {
+  const kinds: [RegExp, string][] = [
+    [/\bjewel/i, 'Jewellery desk'],
+    [/\b(?:clinic|doctor|dental|patients?)\b/i, 'Front desk'],
+    [/\b(?:restaurant|caf[eé]|kitchen|menu)\b/i, 'Restaurant desk'],
+    [/\b(?:salon|spa|barber)\b/i, 'Salon desk'],
+    [/\b(?:pharmacy|chemist|medical store)\b/i, 'Pharmacy desk'],
+    [/\b(?:shop|store|boutique|retail)\b/i, 'Shop desk'],
+    [/\b(?:warehouse|logistics|shipments?)\b/i, 'Warehouse desk'],
+  ];
+  return kinds.find(([words]) => words.test(text))?.[1] ?? 'Back office';
+}
+
+const ICON_PATHS: Record<DeskIcon, string> = {
+  dashboard: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
+  inventory: 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
+  billing: 'M3 4h2l2.4 11h11.2L21 7H6.2M9 20h.01M18 20h.01',
+  orders: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  pricing: 'M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4',
+  customers: 'M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM21 19v-1a4 4 0 0 0-3-3.9M16 4.1a3.5 3.5 0 0 1 0 6.8',
+  bookings: 'M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 12h3M8 16h6',
+  activity: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2',
+  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1',
+  records: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+};
+
+/** src/data/app.ts: the desk's parts, in the order of its side panel and the phone's tab bar. */
+export function deskAppTs(sections: DeskSection[]): string {
+  const icons = [...new Set(sections.map((s) => s.icon))].map((icon) => `'${icon}'`).join(' | ');
+  const rows = sections.map((s) => `  { to: ${JSON.stringify(s.to)}, label: ${JSON.stringify(s.label)}, icon: ${JSON.stringify(s.icon)} },`).join('\n');
+  return `/**
+ * The app's parts, in the order of its side panel (on a phone, its tab bar: the first five). Add a part: a line here,
+ * its route in src/router.tsx, and its page in src/pages/ (start it with PageHead from src/components/desk.tsx).
+ */
+import type { IconName } from '../components/desk';
+
+export interface AppSection {
+  to: string;
+  label: string;
+  icon: IconName;
+}
+
+export const appSections: AppSection[] = [
+${rows}
+];
+
+// The icons the parts use now: ${icons}.
+`;
+}
+
+/** src/data/site.ts: the name and the lines the frame shows. */
+export function deskSiteTs(name: string, description: string, tagline: string): string {
+  const site = {
+    name,
+    tagline,
+    description,
+    note: { title: 'Kept on this device', text: 'What you add is saved in this browser, so it is still here next time.' },
+  };
+  return `/** The app's name and the words its frame shows (the top bar, the side panel's note). */\nexport const site = ${JSON.stringify(site, null, 2)};\n`;
+}
+
+/** src/components/desk.tsx: the frame's parts every page uses. */
+export function deskKitTsx(): string {
+  const paths = Object.entries(ICON_PATHS)
+    .map(([icon, d]) => `  ${icon}: '${d}',`)
+    .join('\n');
+  return (
+    String.raw`import type { ReactNode } from 'react';
+
+/**
+ * The desk's own parts, drawn from the tokens in src/index.css: Icon, PageHead (every page starts with it), Panel (a
+ * titled card), Action (a page's one main button) and Badge. Build pages from these and the kit (ui.tsx, widgets.tsx).
+ */
+
+// The kit's common parts, from here too: "import { Card } from './desk'" failed a build on 15 Nov.
+export { Button, Card, EmptyState, Pill } from './ui';
+
+const PATHS = {
+` +
+    paths +
+    String.raw`
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, className = 'size-5' }: { name: IconName; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
+
+/** The head of every page: the date in small capitals, the title in the display face, one line on what the page is for, its one main action. */
+export function PageHead({ title, sub, action, eyebrow, children }: { title: string; sub?: string; action?: ReactNode; eyebrow?: string; children?: ReactNode }) {
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  return (
+    <header className="grid gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">{eyebrow ?? today}</p>
+          <h1 className="mt-2 font-display text-3xl leading-tight tracking-tight text-ink md:text-4xl">{title}</h1>
+          {sub && <p className="mt-2 max-w-2xl text-sm text-muted md:text-base">{sub}</p>}
+        </div>
+        {action}
+      </div>
+      {/* Filters or tabs that belong to the head, under it. */}
+      {children}
+    </header>
+  );
+}
+
+/** A titled card: its title and one line under it, something small on the right (a count, a link), then its content. */
+export function Panel({ title, sub, aside, children, className = '' }: { title: string; sub?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={'rounded-card border border-card-line bg-surface p-5 md:p-6 ' + className}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-ink">{title}</h2>
+          {sub && <p className="mt-1 text-sm text-muted">{sub}</p>}
+        </div>
+        {aside}
+      </div>
+      <div className="mt-5">{children}</div>
+    </section>
+  );
+}
+
+/** A page's one main action, in the accent; quiet for a second one beside it. */
+export function Action({ children, onClick, icon, quiet, type = 'button', disabled }: { children: ReactNode; onClick?: () => void; icon?: IconName; quiet?: boolean; type?: 'button' | 'submit'; disabled?: boolean }) {
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      className={
+        'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ' +
+        (quiet ? 'border border-line-strong bg-surface text-ink hover:bg-surface-2' : 'bg-accent text-on-accent shadow-card hover:opacity-90')
+      }
+    >
+      {icon && <Icon name={icon} className="size-4" />}
+      {children}
+    </button>
+  );
+}
+
+/** A small count or state beside a title: neutral, or in the detail colour to draw the eye once. */
+export function Badge({ children, tone = 'quiet' }: { children: ReactNode; tone?: 'quiet' | 'detail' | 'danger' }) {
+  const tones = { quiet: 'bg-surface-2 text-muted', detail: 'bg-detail/20 text-ink', danger: 'bg-danger/10 text-danger' };
+  return <span className={'inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold ' + tones[tone]}>{children}</span>;
+}
+`
+  );
+}
+
+/** src/components/Layout.tsx: the top bar, the side panel (a tab bar on a phone), the page. */
+export const DESK_LAYOUT_TSX = String.raw`import { NavLink, Outlet } from 'react-router';
+import { appSections } from '../data/app';
+import { site } from '../data/site';
+import { Icon } from './desk';
+
+/**
+ * The app's frame: a top bar in the accent with the name, the parts in a side panel under "Workspace" (a tab bar along
+ * the bottom on a phone), and the page on paper. No landing page, hero or footer: the app opens on its work.
+ */
+export function Layout() {
+  const initials = site.name
+    .split(/\s+/)
+    .filter((word) => /[a-z0-9]/i.test(word))
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join('');
+  return (
+    <div className="min-h-svh bg-paper text-ink">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-ink focus:px-4 focus:py-2 focus:text-paper">
+        Skip to content
+      </a>
+      <header className="sticky top-0 z-30 bg-accent text-on-accent">
+        <div className="flex h-16 items-center justify-between gap-4 px-4 md:h-18 md:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-xl bg-detail font-display text-base font-semibold text-accent">
+              {initials}
+            </span>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-semibold uppercase tracking-[0.14em]">{site.name}</p>
+              <p className="truncate text-[11px] uppercase tracking-[0.22em] opacity-70">{site.tagline}</p>
+            </div>
+          </div>
+        </div>
+      </header>
+      <div className="md:grid md:grid-cols-[248px_minmax(0,1fr)]">
+        <aside className="hidden border-r border-line bg-surface md:block">
+          <div className="sticky top-18 flex h-[calc(100svh-72px)] flex-col gap-2 overflow-y-auto p-4">
+            <p className="px-3 pb-2 pt-4 text-xs font-semibold uppercase tracking-[0.18em] text-muted">Workspace</p>
+            <nav aria-label="Sections" className="grid gap-1">
+              {appSections.map((section) => (
+                <NavLink
+                  key={section.to}
+                  to={section.to}
+                  end={section.to === '/'}
+                  className={({ isActive }) =>
+                    'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[0.95rem] transition ' + (isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2 hover:text-ink')
+                  }
+                >
+                  <Icon name={section.icon} />
+                  {section.label}
+                </NavLink>
+              ))}
+            </nav>
+            <div className="mt-auto rounded-card border border-line bg-surface-2 p-4 text-sm">
+              <p className="font-semibold text-ink">{site.note.title}</p>
+              <p className="mt-1 text-muted">{site.note.text}</p>
+            </div>
+          </div>
+        </aside>
+        <main id="main" className="min-w-0 px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-9">
+          <div className="mx-auto grid max-w-6xl gap-6">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+      <nav
+        aria-label="Sections"
+        className="fixed inset-x-0 bottom-0 z-30 grid border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        style={{ gridTemplateColumns: 'repeat(' + Math.min(appSections.length, 5) + ', minmax(0, 1fr))' }}
+      >
+        {appSections.slice(0, 5).map((section) => (
+          <NavLink
+            key={section.to}
+            to={section.to}
+            end={section.to === '/'}
+            className={({ isActive }) => 'flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium ' + (isActive ? 'text-accent-text' : 'text-muted')}
+          >
+            <Icon name={section.icon} />
+            {section.label}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  );
+}
+`;
+
+/** src/pages/Home.tsx: the dashboard, laid out as the reference's: four tiles, a chart beside a list. */
+export function deskHomeTsx(sections: DeskSection[]): string {
+  const tiles = sections
+    .slice(1, 5)
+    .map((s) => `  { label: ${JSON.stringify(TILE_LABEL[s.icon])}, icon: ${JSON.stringify(s.icon)} as const },`);
+  while (tiles.length < 4) tiles.push(`  { label: ${JSON.stringify(['Today', 'This week', 'This month', 'All time'][tiles.length])}, icon: 'dashboard' as const },`);
+  return (
+    String.raw`import { EmptyState } from '../components/ui';
+import { KpiTile } from '../components/widgets';
+import { Icon, PageHead, Panel } from '../components/desk';
+import { site } from '../data/site';
+
+/**
+ * The first screen: the day at a glance, in the reference's layout (four tiles, then a chart beside a list).
+ * Starter: give each tile its real figure from the app's store (src/lib/store.ts) as the parts come in, put a chart
+ * (AreaChart or MiniBars from the kit) in the wide panel and the items that need attention in the narrow one.
+ */
+const TILES = [
+` +
+    tiles.join('\n') +
+    String.raw`
+];
+
+export function Home() {
+  return (
+    <>
+      <PageHead title="Overview" sub={site.description} />
+      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+        {TILES.map((tile) => (
+          <KpiTile key={tile.label} label={tile.label} value="0" icon={<Icon name={tile.icon} className="size-[18px]" />} />
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <Panel title="This week" sub="Day by day">
+          <EmptyState title="Nothing yet" text="The week fills in as the work comes in." />
+        </Panel>
+        <Panel title="Needs attention" sub="What to deal with first">
+          <EmptyState title="All clear" />
+        </Panel>
+      </div>
+    </>
+  );
+}
+`
+  );
+}
+
+const TILE_LABEL: Record<DeskIcon, string> = {
+  dashboard: 'Today',
+  inventory: 'Items in stock',
+  billing: "Today's sales",
+  orders: 'Open orders',
+  pricing: 'Average margin',
+  customers: 'Customers',
+  bookings: "Today's bookings",
+  activity: 'Changes today',
+  settings: 'Settings',
+  records: 'Records',
+};
+
+/** src/pages/<Part>.tsx: a part's page, started with its head and an empty panel for the agent to fill. */
+export function deskPageTsx(section: DeskSection): string {
+  return String.raw`import { EmptyState } from '../components/ui';
+import { PageHead, Panel } from '../components/desk';
+
+/** Starter: build this part here from the kit, its data in the app's store (src/lib/store.ts). Keep the PageHead. */
+export function ${section.page}() {
+  return (
+    <>
+      <PageHead title=${JSON.stringify(section.label)} sub=${JSON.stringify(section.sub)} />
+      <Panel title=${JSON.stringify(section.label)}>
+        <EmptyState title="Nothing here yet" />
+      </Panel>
+    </>
+  );
+}
+`;
+}
+
+/** src/router.tsx: every part's page in the frame. */
+export function deskRouterTsx(sections: DeskSection[]): string {
+  const imports = sections.map((s) => `import { ${s.page} } from './pages/${s.page}';`).join('\n');
+  const routes = sections.map((s) => (s.to === '/' ? `      { index: true, element: <${s.page} /> },` : `      { path: ${JSON.stringify(s.to.slice(1))}, element: <${s.page} /> },`)).join('\n');
+  return `import { createBrowserRouter } from 'react-router';
+import { Layout } from './components/Layout';
+${imports}
+import { NotFound } from './pages/NotFound';
+
+/** Every page of the app, in its frame: add a part in src/data/app.ts, its route here, its page in src/pages/. */
+export const router = createBrowserRouter([
+  {
+    path: '/',
+    element: <Layout />,
+    children: [
+${routes}
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+]);
+`;
+}
+
+/** What AGENTS.md says about the frame, after the design notes. */
+export function deskNotes(sections: DeskSection[]): string {
+  return [
+    "## The app's frame",
+    '',
+    'This is an app, so it opens on its work, never on a landing page: no hero, no marketing sections, no footer.',
+    '',
+    '- src/components/Layout.tsx: the top bar in the accent (the name, the tagline), the side panel of parts under "Workspace", a tab bar along the bottom on a phone. Keep it.',
+    '- src/components/desk.tsx: Icon, PageHead (every page starts with it), Panel (a titled card), Action (a page\'s one main button), Badge.',
+    `- src/data/app.ts: the parts (${sections.map((s) => s.label).join(', ')}). Add one: a line there, its route in src/router.tsx, its page in src/pages/.`,
+    '- Each part has its page in src/pages/ with its PageHead: fill those pages, from the kit (src/components/ui.tsx, widgets.tsx) and desk.tsx.',
+    '- Data: one typed store module, src/lib/store.ts, saved to localStorage; pages read and change it through it.',
+    '- Mobile first: every page works at 390px wide above the tab bar; tables become cards on a phone.',
+  ].join('\n');
+}

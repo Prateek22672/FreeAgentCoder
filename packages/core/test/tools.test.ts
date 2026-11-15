@@ -144,15 +144,62 @@ describe('write_file', () => {
     expect(blocked.isError).toBe(true);
   });
 
-  it('refuses a code file whose line breaks were escaped twice, and writes one that only mentions "\\n"', async () => {
+  it('saves a code file escaped twice with real line breaks when that is certain, refuses it when not, and writes one that only mentions "\\n"', async () => {
     // As a real task sent its API client three times: the whole file on one line, every break the two characters \n.
-    const oneLine = Array.from({ length: 12 }, (_, i) => `export const route${i} = '/api/items/${i}';`).join('\\n');
-    const refused = await run('write_file', { path: 'src/lib/api.ts', content: oneLine });
+    const lines = Array.from({ length: 12 }, (_, i) => `export const route${i} = '/api/items/${i}';`);
+    const repaired = await run('write_file', { path: 'src/lib/api.ts', content: lines.join('\\n') });
+    expect(repaired.isError).toBeFalsy();
+    expect(repaired.content).toContain('escaped twice');
+    expect(await ws.readFile('/src/lib/api.ts')).toBe(`${lines.join('\n')}\n`);
+    // The whole file as one quoted string, with a line break only at its end: the same.
+    const quoted = await run('write_file', { path: 'src/lib/quoted.ts', content: `${JSON.stringify(`${lines.join('\n')}\n`)}\n` });
+    expect(quoted.isError).toBeFalsy();
+    expect(await ws.readFile('/src/lib/quoted.ts')).toBe(`${lines.join('\n')}\n`);
+    // Undone it still would not parse: refused, as before.
+    const broken = [...lines.slice(0, 11), 'export const = ;'].join('\\n');
+    const refused = await run('write_file', { path: 'src/lib/broken.ts', content: broken });
     expect(refused.isError).toBe(true);
     expect(refused.content).toMatch(/one line of \d+ characters with 11 "\\n".*real line breaks/);
-    expect(await ws.stat('/src/lib/api.ts')).toBeFalsy();
+    expect(await ws.stat('/src/lib/broken.ts')).toBeFalsy();
     const fine = await run('write_file', { path: 'src/lib/split.ts', content: `export const lines = (s: string) => s.split('\\n');\nexport const join = (a: string[]) => a.join('\\n');\n` });
     expect(fine.isError).toBeFalsy();
+    expect(await ws.readFile('/src/lib/split.ts')).toContain("s.split('\\n')");
+  });
+
+  it('shows the line it could not parse, as it was sent', async () => {
+    const sent = "import { useState, useMemo } from 'react';\nexport function Cart() {\n  const [open, setOpen] = useState(false)\n  return <div>{open ? 'a' : 'b'</div>;\n}\n";
+    const refused = await run('write_file', { path: 'src/Cart.tsx', content: sent });
+    expect(refused.isError).toBe(true);
+    expect(refused.content).toMatch(/Line 4 as sent: .*⟨here⟩/);
+  });
+
+  it('refuses a code file whose line breaks were lost, once, and takes the same content sent again', async () => {
+    // 15 Nov: whole files came with no line breaks at all; with semicolons they parsed and were saved as one line, and a
+    // `//` comment on that line hid everything after it.
+    const lost = "import { create } from 'zustand'; // the shop's state\nexport interface Item { id: string; name: string; } export const useStore = create(() => ({ items: [] as Item[] })); export function total(items: Item[]) { return items.length; } export const SHOP = 'One Gram Jewellery';".replace('\n', ' ');
+    const refused = await run('write_file', { path: 'src/lib/store.ts', content: lost });
+    expect(refused.isError).toBe(true);
+    expect(refused.content).toContain('its line breaks were lost');
+    expect(await ws.stat('/src/lib/store.ts')).toBeFalsy();
+    // Sent again unchanged (a file that really is one line): written, so the guard never blocks for good.
+    expect((await run('write_file', { path: 'src/lib/store.ts', content: lost })).isError).toBeFalsy();
+  });
+
+  it('takes off a code fence around a whole file, and a first line that is only its path', async () => {
+    const body = "export const a = 1;\nexport const b = 2;\n";
+    const fenced = await run('write_file', { path: 'src/fenced.ts', content: '```ts\n' + body + '```' });
+    expect(fenced.isError).toBeFalsy();
+    expect(fenced.content).toContain('fence around the content was taken off');
+    expect(await ws.readFile('/src/fenced.ts')).toBe(body);
+    const pathed = await run('write_file', { path: 'src/pathed.ts', content: 'src/pathed.ts\n' + body });
+    expect(await ws.readFile('/src/pathed.ts')).toBe(body);
+    expect(pathed.content).toContain("first line was only the file's path");
+    // A path as a comment is a header people write: kept.
+    await run('write_file', { path: 'src/header.ts', content: '// src/header.ts\n' + body });
+    expect(await ws.readFile('/src/header.ts')).toBe('// src/header.ts\n' + body);
+    // In markdown a fence is content.
+    await run('write_file', { path: 'notes.md', content: '```ts\n' + body + '```' });
+    expect(await ws.readFile('/notes.md')).toContain('```ts');
   });
 
   it("keeps the starter's line passing every server type to the client, unless the same change is sent again", async () => {

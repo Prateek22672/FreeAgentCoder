@@ -187,13 +187,26 @@ export const DESIGN_REFERENCES: DesignReference[] = [
   },
 ];
 
-/** A family's references, and the one this project wears (the same name always picks the same one). */
-export function referenceFor(family: AppFamilyId, seed: string): DesignReference | undefined {
+/** How many words of a reference's "fits" line the brief uses (a word counts by its first five letters: clinic, clinics). */
+export function referenceScore(ref: DesignReference, brief: string): number {
+  const text = ` ${brief.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  const words = new Set(ref.fits.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4));
+  return [...words].filter((w) => text.includes(` ${w.slice(0, 5)}`)).length;
+}
+
+/**
+ * A family's references, and the one this project wears: the one whose "fits" line the brief matches best (a travel
+ * app no longer gets the learning recipe because of a hash), and among equals the same seed always picks the same one.
+ */
+export function referenceFor(family: AppFamilyId, seed: string, brief = ''): DesignReference | undefined {
   const own = DESIGN_REFERENCES.filter((r) => r.family === family);
   if (!own.length) return undefined;
+  const scores = own.map((r) => referenceScore(r, brief));
+  const top = Math.max(...scores);
+  const best = own.filter((_, i) => scores[i] === top);
   let h = 0x811c9dc5;
   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 0x01000193);
-  return own[(h >>> 0) % own.length];
+  return best[(h >>> 0) % best.length];
 }
 
 /** The recipe as design notes for the project's AGENTS.md. */

@@ -27,4 +27,14 @@ describe('the owner\u2019s reference dashboards in the design engine (15 Nov)', 
       expect(/(?<!no |never a |not a |free )gradient(?! on)/i.test(text.replace(/gradient-free/g, '')), ref.id).toBe(false);
     }
   });
+
+  it('picks the reference the brief fits, not one a hash lands on', () => {
+    // Every seed gives the same answer once the brief decides it.
+    for (const seed of ['a', 'b', 'c', 'd']) {
+      expect(referenceFor('airy', seed, 'A CRM for our sales team: contacts, deals and follow-ups')?.id).toBe('crm-frosted');
+      expect(referenceFor('airy', seed, 'A meditation and journaling app for calm evenings')?.id).toBe('wellness-soft');
+      expect(referenceFor('corporate', seed, 'Clinic appointments and patient records')?.id).toBe('clinic-calm');
+      expect(referenceFor('corporate', seed, 'Invoices, accounting and investments for a small firm')?.id).toBe('fintech-mono');
+    }
+  });
 });

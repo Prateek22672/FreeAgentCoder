@@ -300,6 +300,8 @@ export class AgentSession implements vscode.Disposable {
     private shadow?: ShadowCheckpoints;
     /** The checks of the task's earlier parts (before a Continue or Wrap up), which its summary may name. */
     private taskRuns: SequencedRun[] = [];
+    /** The task's request in the person's own words, kept through Continue (AgentOptions.request). */
+    private taskRequest: string | undefined;
     /** How long the agent's history was at each checkpoint of this window: "restore files and chat" sets it back. */
     private readonly chatAt = new Map<string, number>();
     private creating?: Promise<LocalAgent>;
@@ -560,6 +562,8 @@ export class AgentSession implements vscode.Disposable {
         // back for a check_api that had run in the part before it).
         if (prompt !== CONTINUE_PROMPT && prompt !== WRAP_UP_PROMPT) {
             this.taskRuns = [];
+            // The task's request in the person's words, for tools that plan from it (Continue keeps the one it carries on).
+            this.taskRequest = prompt;
         }
         const turnId = `turn-${Date.now().toString(36)}-${++this.turnCount}`;
         this.endedTurnId = turnId;
@@ -2006,6 +2010,7 @@ export class AgentSession implements vscode.Disposable {
                     ...(this.options.explorer ? [exploreTool(this.options.explorer)] : []),
                 ],
                 guardWrite: (abs, content) => this.guardWrite(abs, content),
+                request: () => this.taskRequest,
                 afterEdit: editorProblemsAfterEdit(cwd, () => vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('editorErrorsAfterEdit', true)),
             });
             this.local = local;
