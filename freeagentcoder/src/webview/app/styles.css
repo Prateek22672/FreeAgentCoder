@@ -1,6 +1,6 @@
 :root {
-    /* The panel's one font, close to ChatGPT's (fonts.css), with the editor's own as the fallback; code stays monospace. */
-    --sans: 'Inter Variable', var(--vscode-font-family), system-ui, sans-serif;
+    /* The panel's one font (fonts.css): Switzer, with Inter behind it for the rupee sign; code stays monospace. */
+    --sans: 'Switzer', 'Inter Variable', var(--vscode-font-family), system-ui, sans-serif;
     --fg: var(--vscode-foreground);
     --muted: var(--vscode-descriptionForeground);
     --bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
