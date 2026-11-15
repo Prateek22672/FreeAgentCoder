@@ -162,6 +162,30 @@ describe.skipIf(!built)('the panel, pressed', () => {
         expect(copied?.text?.split('\n')).toHaveLength(40);
     }, 30_000);
 
+    it('back-to-back thoughts are one row; a thought after a visible step keeps its own (15 Nov)', async () => {
+        if (!browser) {
+            return;
+        }
+        const turnId = 'turn-think';
+        await post({ type: 'turnStart', turnId, prompt: 'build it', tier: 'deep', tierReason: '', pinned: false, playbooks: [], at: 5, quiet: true });
+        // Three thoughts with only plan updates between them (nothing shown): one row.
+        for (const [n, call] of [
+            [1, 'p1'],
+            [2, 'p2'],
+            [3, 'p3'],
+        ] as const) {
+            await post({ type: 'reasoning', turnId, delta: `thought ${n}` });
+            await post({ type: 'toolStart', turnId, callId: call, tool: 'todo_write', label: 'Update plan', args: {} });
+        }
+        // A file read shows a row: the thought after it is its own.
+        await post({ type: 'toolStart', turnId, callId: 'r1', tool: 'read_file', label: 'Read src/App.tsx', args: { path: 'src/App.tsx' } });
+        await post({ type: 'reasoning', turnId, delta: 'thought 4' });
+        await post({ type: 'turnEnd', turnId, reason: 'completed', steps: 4, durationMs: 1, tokens: 0, files: [], canUndo: false, quiet: true });
+        const rows = await evaluate<string[]>(`[...document.querySelectorAll('.thinking')].slice(-2).map((d) => d.querySelector('.thinking-text').textContent)`);
+        expect(rows[0]).toBe('thought 1\n\nthought 2\n\nthought 3');
+        expect(rows[1]).toBe('thought 4');
+    }, 30_000);
+
     it('Settings shows the essentials first, and the rest under More', async () => {
         if (!browser) {
             return;

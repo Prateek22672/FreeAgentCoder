@@ -430,7 +430,11 @@ class TurnView {
     private startedAt = Date.now();
     private plan?: PlanCard;
     private text?: { el: HTMLElement; raw: string; timer?: number };
-    private thinking?: { label: HTMLElement; pre: HTMLElement; raw: string; startedAt: number };
+    private thinking?: { el: HTMLElement; label: HTMLElement; pre: HTMLElement; raw: string; startedAt: number; before: number };
+    /** The last thought row, closed, with its time so far: a thought right after it joins it (see reasoning). */
+    private lastThought?: { el: HTMLElement; label: HTMLElement; pre: HTMLElement; raw: string; ms: number };
+    /** The last row added to the turn, to tell whether anything came between two thoughts. */
+    private lastNode?: Node;
     private group?: ExploreGroup;
     private fallback?: { label: HTMLElement; list: HTMLElement; count: number };
     private setup?: { label: HTMLElement; list: HTMLElement; method: string; estimate: string };
@@ -644,6 +648,7 @@ class TurnView {
     }
 
     append(node: Node): void {
+        this.lastNode = node;
         if (this.status) {
             this.body.insertBefore(node, this.status.el);
         } else {
@@ -697,11 +702,20 @@ class TurnView {
     }
 
     reasoning(delta: string): void {
+        // Thoughts one after another with nothing between are one row (15 Nov: ten "Thought process" rows stacked up);
+        // a thought after an edit or a command keeps its own place.
+        const last = this.lastThought;
+        if (!this.thinking && last && this.lastNode === last.el) {
+            last.label.textContent = 'Thinking…';
+            this.thinking = { el: last.el, label: last.label, pre: last.pre, raw: `${last.raw}\n\n`, startedAt: Date.now(), before: last.ms };
+            this.lastThought = undefined;
+        }
         if (!this.thinking) {
             const label = h('span', { text: 'Thinking…' });
             const pre = h('div', { class: 'thinking-text' });
-            this.append(h('details', { class: 'thinking' }, h('summary', {}, icon('chevron', 'caret'), label), pre));
-            this.thinking = { label, pre, raw: '', startedAt: Date.now() };
+            const el = h('details', { class: 'thinking' }, h('summary', {}, icon('chevron', 'caret'), label), pre);
+            this.append(el);
+            this.thinking = { el, label, pre, raw: '', startedAt: Date.now(), before: 0 };
         }
         this.thinking.raw += delta;
         this.thinking.pre.textContent = this.thinking.raw.length > 6_000 ? `…${this.thinking.raw.slice(-6_000)}` : this.thinking.raw;
@@ -1269,8 +1283,10 @@ class TurnView {
 
     private closeThinking(): void {
         if (this.thinking) {
-            const ms = Date.now() - this.thinking.startedAt;
-            this.thinking.label.textContent = ms >= 1_000 ? `Thought for ${formatDuration(ms)}` : 'Thought process';
+            const thinking = this.thinking;
+            const ms = thinking.before + Date.now() - thinking.startedAt;
+            thinking.label.textContent = ms >= 1_000 ? `Thought for ${formatDuration(ms)}` : 'Thought process';
+            this.lastThought = { el: thinking.el, label: thinking.label, pre: thinking.pre, raw: thinking.raw, ms };
             this.thinking = undefined;
         }
     }
