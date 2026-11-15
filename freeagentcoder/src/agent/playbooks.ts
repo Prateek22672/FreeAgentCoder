@@ -1,3 +1,4 @@
+import { frontEndOnly, withoutRuledOut } from './ruledOut';
 import type { Tier } from '../shared/protocol';
 import { onlyADeck, wantsAnalysis } from './toolsets';
 
@@ -714,10 +715,13 @@ export function fullstackOnDisk(names: ReadonlySet<string>): boolean {
     return [...names].some((name) => /(?:^|\/)client$/.test(name) && names.has(name.replace(/client$/, 'server')));
 }
 
-export function choosePlaybooks(prompt: string, tier: Tier, rootFiles: ReadonlySet<string>): Playbook[] {
+export function choosePlaybooks(asked: string, tier: Tier, rootFiles: ReadonlySet<string>): Playbook[] {
     if (tier !== 'deep') {
         return [];
     }
+    // What the request rules out ("no backend, no database, no authentication") is not matched as asked for.
+    const prompt = withoutRuledOut(asked);
+    const frontOnly = frontEndOnly(asked);
     // A chore script ("a python script that renames my photos by date", "automate the weekly sales workbook"): its own
     // guide, with the documents one when what it makes is a workbook or a report. In Python, unless the request or the
     // project says otherwise: a Node project's "automate the release notes" is not a Python job.
@@ -760,8 +764,12 @@ export function choosePlaybooks(prompt: string, tier: Tier, rootFiles: ReadonlyS
     // sign in, add habits…" got the general guide, and its dashboard crashed after every sign-in on a { habits } the
     // page read as a list, which the full-stack guide warns of and has it prove through the screens.
     const accounts = build && ACCOUNTS.test(prompt) && !MOBILE.test(prompt);
-    if (!matched.includes(FULLSTACK) && matched.every((playbook) => playbook === WEB || playbook === NODE_API) && (fullstackOnDisk(rootFiles) || accounts)) {
+    if (!frontOnly && !matched.includes(FULLSTACK) && matched.every((playbook) => playbook === WEB || playbook === NODE_API) && (fullstackOnDisk(rootFiles) || accounts)) {
         matched = [FULLSTACK, ...matched.filter((playbook) => playbook === WEB)];
+    }
+    // A front end only, said outright: the web guide, never the full-stack one.
+    if (frontOnly && matched.includes(FULLSTACK)) {
+        matched = [WEB, ...matched.filter((playbook) => playbook !== FULLSTACK && playbook !== WEB)];
     }
     if (!matched.length && MOBILE.test(prompt) && !OTHER_MOBILE.test(prompt)) {
         matched.push(FLUTTER);

@@ -141,7 +141,10 @@ function zipPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
     if (!/\b(zip|compress|archive)\b/i.test(text) || /\b(unzip|extract|decompress|delete|remove|erase|trash)\b/i.test(text)) {return undefined;}
     const whole = /\b(this|the|current|whole|entire)\s+(project|folder|directory|repo|workspace)\b|\beverything\b/i.test(text) || BARE_ZIP.test(text.trim());
     // "new2 zip" in the folder new2: the project, by its own name ("new2 zip" went to a model).
-    const named = !!ctx.name && SAFE_NAME.test(ctx.name) && new RegExp(`(^|[\\s"'\`])${escape(ctx.name.toLowerCase())}([\\s"'\`.,]|$)`).test(text.toLowerCase());
+    // Spaces, hyphens and underscores alike: "make a zip file for the new test-2" in new-test-2 went to a model, which
+    // zipped node_modules for minutes (15 Nov).
+    const loose = (value: string) => ` ${value.toLowerCase().replace(/[\s_\-"'`.,!?]+/g, ' ').trim()} `;
+    const named = !!ctx.name && SAFE_NAME.test(ctx.name) && loose(text).includes(loose(ctx.name));
     const dir = findDir(text, ctx) ?? (whole || named ? '.' : undefined);
     if (!dir || !SAFE_NAME.test(dir)) {return undefined;}
     const rootName = ctx.name && SAFE_NAME.test(ctx.name) && !/[\\/]/.test(ctx.name) ? ctx.name : undefined;

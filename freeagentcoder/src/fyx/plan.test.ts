@@ -89,6 +89,15 @@ describe('planFyx: zipping', () => {
         expect(commands('zip this project')?.[0]).toMatch(/-f "project.zip" .* "\."$/);
     });
 
+    it('knows the project by its name however it is spaced (15 Nov: "the new test-2" went to a model for minutes)', () => {
+        const ctx = { ...win, name: 'new-test-2' };
+        for (const prompt of ['make a zip file for the new test-2', 'make a zip file for the new-test-2', 'zip new_test_2']) {
+            expect(planFyx(prompt, ctx)?.steps[0]!.command, prompt).toBe(`C:/Windows/System32/tar.exe -a -c -f "new-test-2.zip" ${HEAVY_OUT} ${PRIVATE} --exclude="new-test-2.zip" -C ".." "new-test-2"`);
+        }
+        // Another name is still not this project.
+        expect(planFyx('make a zip file for the new test-3', ctx)).toBeUndefined();
+    });
+
     it('does not guess a folder that is not there', () => {
         expect(planFyx('zip the photos folder', win)).toBeUndefined();
         expect(planFyx('i mean zip the new3 fodler', { ...win, name: 'new2' })).toBeUndefined();

@@ -1,3 +1,4 @@
+import { withoutRuledOut } from './ruledOut';
 /**
  * How hard a task is, beyond quick or deep: a hard task starts on the strongest models with deeper thinking from
  * its first step, instead of reaching them only after an error repeats. Hard is what our own outcomes show going
@@ -11,7 +12,8 @@ export type Grade = 'quick' | 'standard' | 'hard';
 /** Parts that are hard on their own: easy to get subtly wrong, and costly when they are. */
 const RISKY: [RegExp, string][] = [
     [/\b(?:sign[\s-]?(?:in|up)|log[\s-]?in|login|auth(?:entication|orization)?|oauth|jwt|sessions?|passwords?|user accounts?|roles? and permissions?)\b/i, 'sign-in'],
-    [/\b(?:payments?|stripe|razorpay|paypal|checkout|subscriptions?|billing|invoices?)\b/i, 'payments'],
+    // Real money: a gateway, cards, subscriptions. A shop demo's bill, invoice or checkout is not (15 Nov).
+    [/\b(?:payments?|stripe|razorpay|paypal|payment\s+gateways?|subscriptions?|card\s+payments?|upi)\b/i, 'payments'],
     [/\b(?:real[\s-]?time|websockets?|socket\.io|live (?:updates|chat|data)|multiplayer|collaborative editing)\b/i, 'real-time updates'],
     [/\b(?:migrat(?:e|ion|ions|ing)|schema change|upgrade (?:from|to) (?:react|next|node|python|angular|vue)\s*\d*)\b/i, 'a migration'],
 ];
@@ -60,7 +62,8 @@ export function gradeTask(input: GradeInput): { grade: Grade; reason: string } {
     if (input.tier === 'fast') {return { grade: 'quick', reason: 'Quick: answered on a fast model' };}
     if (input.followUp && input.previous) {return { grade: input.previous, reason: 'Continuing the same task' };}
     if (input.test) {return { grade: 'standard', reason: 'Standard: your project’s own checks' };}
-    const text = `${input.prompt}\n${input.request ?? ''}`;
+    // What the request rules out ("no authentication") is not graded as asked for.
+    const text = withoutRuledOut(`${input.prompt}\n${input.request ?? ''}`);
     const hard = (why: string) => ({ grade: 'hard' as const, reason: `Hard: ${why}. The strongest models, with deeper thinking, from the first step` });
     const words = input.prompt.split(/\s+/).filter(Boolean).length;
     if (COSMETIC.test(input.prompt) && !ADDING.test(input.prompt) && words <= 20 && !input.correction) {return { grade: 'standard', reason: '' };}
