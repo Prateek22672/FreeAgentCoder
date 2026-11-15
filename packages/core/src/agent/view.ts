@@ -41,6 +41,11 @@ const RECENT_STEPS = 2;
  */
 const READ_KEEP_STEPS = 10;
 const READ_KEEP_FILES = 4;
+/**
+ * At most this much of those reads, together. Without it, four 640-line pages rode along whole in every request of a
+ * Continue: about 31K tokens a request on 15 Nov, against 15K before them. A file bigger than this is cut as before.
+ */
+const READ_KEEP_CHARS = 24_000;
 /** Steps the agent's own notes stay whole, and the length under which one is left as it is. */
 /** How the agent's own notes start in the request: from FreeAgentCoder, not from the person. */
 export const SYSTEM_NOTE = '[Note from FreeAgentCoder, not from the person] ';
@@ -86,6 +91,8 @@ export function requestView(messages: Message[]): Message[] {
   // outdated: the edit's own result shows what changed, and the read stays as the rest of the file (see READ_KEEP_STEPS).
   const newest = new Map<string, number>();
   const changes = new Map<string, number[]>();
+  /** The length of each file's newest whole read (0 for a write, which has no read to keep). */
+  const readSize = new Map<string, number>();
   for (const m of messages) {
     if (m.role !== 'tool' || m.isError) continue;
     const call = calls.get(m.toolCallId);
@@ -95,20 +102,28 @@ export function requestView(messages: Message[]): Message[] {
     if (WRITES.has(m.name)) {
       changes.set(path, [...(changes.get(path) ?? []), at]);
       // A whole new file stands in for any read before it.
-      if (m.name === 'write_file') newest.set(path, Math.max(newest.get(path) ?? 0, at));
+      if (m.name === 'write_file' && at >= (newest.get(path) ?? 0)) {
+        newest.set(path, at);
+        readSize.set(path, 0);
+      }
     } else if (READS.has(m.name) && call?.args.offset === undefined && call?.args.limit === undefined) {
       // A read of only part of a file does not stand in for an earlier read of more of it.
-      newest.set(path, Math.max(newest.get(path) ?? 0, at));
+      if (at >= (newest.get(path) ?? 0)) {
+        newest.set(path, at);
+        readSize.set(path, Math.min(m.content.length, RECENT_READ_CHARS));
+      }
     }
   }
-  // The files kept whole: the newest reads, most recent first.
-  const keptWhole = new Set(
-    [...newest.entries()]
-      .filter(([, at]) => lastStep - at < READ_KEEP_STEPS)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, READ_KEEP_FILES)
-      .map(([path]) => path),
-  );
+  // The files kept whole: the newest reads, most recent first, while they fit in READ_KEEP_CHARS together.
+  const keptWhole = new Set<string>();
+  let keptChars = 0;
+  for (const [path] of [...newest.entries()].filter(([, at]) => lastStep - at < READ_KEEP_STEPS).sort((a, b) => b[1] - a[1])) {
+    if (keptWhole.size >= READ_KEEP_FILES) break;
+    const size = readSize.get(path) ?? 0;
+    if (keptChars + size > READ_KEEP_CHARS) continue;
+    keptChars += size;
+    keptWhole.add(path);
+  }
 
   let changed = false;
   let seen = 0;

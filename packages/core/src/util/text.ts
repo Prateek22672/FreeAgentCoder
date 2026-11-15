@@ -13,7 +13,7 @@ export function omittedNote(chars: number): string {
 }
 
 /** The notes that stand for text left out (omittedNote, truncateMiddle's, and the older form), anywhere in a text. */
-export const LEFT_OUT = /\[(?:\d+ characters omitted|note from FreeAgentCoder: \d+ characters left out of the history[^\]]*)\]/;
+export const LEFT_OUT = /\[(?:\d+ characters omitted|\d+ characters left out to save tokens[^\]]*|note from FreeAgentCoder: \d+ characters left out of the history[^\]]*)\]/;
 
 /**
  * Says why a file's content or an edit's text that carries one of those notes is refused: it is the note, or a copy of

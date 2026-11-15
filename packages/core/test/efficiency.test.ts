@@ -117,6 +117,22 @@ describe('what each request carries', () => {
     expect(later.length).toBeLessThan(4_200);
   });
 
+  it('keeps whole reads only while they fit 24K characters together, newest first', () => {
+    // 15 Nov: four 640-line pages rode along whole, about 31K tokens a request.
+    const page = (tag: string) => `${tag}${'y'.repeat(15_000)}`;
+    const messages = [...step('a', 'read_file', { path: 'src/Pricing.tsx' }, page('PRICING')), ...step('b', 'read_file', { path: 'src/Billing.tsx' }, page('BILLING'))];
+    for (let i = 0; i < 3; i++) messages.push(...step(`e${i}`, 'edit_file', { path: 'src/Billing.tsx', old_string: `${i}`, new_string: `${i + 1}` }, 'Edited src/Billing.tsx.'));
+    const view = requestView(messages);
+    const sizeOf = (tag: string) => view.find((m) => m.role === 'tool' && m.content.includes(tag))!.content.length;
+    // The newest (Billing) is kept whole; the older one no longer fits beside it and is cut as before.
+    expect(sizeOf('BILLING')).toBeGreaterThan(15_000);
+    expect(sizeOf('PRICING')).toBeLessThan(4_200);
+    // One file bigger than the whole budget is cut as before.
+    const huge = [...step('h', 'read_file', { path: 'src/Huge.tsx' }, page('HUGE').repeat(2))];
+    for (let i = 0; i < 3; i++) huge.push(...step(`g${i}`, 'list_dir', { path: '.' }, 'a.ts'));
+    expect(requestView(huge).find((m) => m.role === 'tool' && m.content.includes('HUGE'))!.content.length).toBeLessThan(4_200);
+  });
+
   it('sends nothing new when there is nothing to trim', () => {
     const messages = step('a', 'read_file', { path: 'a.ts' }, 'short');
     expect(requestView(messages)).toBe(messages);
