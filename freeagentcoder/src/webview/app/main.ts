@@ -398,6 +398,7 @@ function renderWelcome(): void {
     const items = settings?.welcome?.items ?? [];
     const paused = items.filter((item) => item.action === 'openChat' && item.chatId);
     const ideas = items.filter((item) => !paused.includes(item));
+    const checklist = hasWorkspace && !needsKey && settings?.firstRun?.length ? firstRunCard(settings.firstRun) : null;
     fill(
         welcome,
         fyxEdge(),
@@ -429,19 +430,21 @@ function renderWelcome(): void {
             : null,
         needsKey ? h('p', { class: 'welcome-note' }, icon('lock'), 'Keys stay on this device, encrypted in VS Code Secret Storage. ', crocsLink()) : null,
         needsKey ? freeKeysCard() : null,
-        // After what a new person must do first (a folder, a key), before the chats to go back to.
-        // The teaser says "coming soon"; once Fyx can be downloaded, the header's icon and the new-chat edge tab offer it.
-        teaserOnThisVisit() && !fyxOut() ? fyxTeaser() : null,
-        hasWorkspace && !needsKey && settings?.firstRun?.length ? firstRunCard(settings.firstRun) : null,
+        // One order, nothing twice (the owner, 21 Nov: "prioritizing and managing them, not clumsy and stacked"): what a
+        // new person must do first (a folder, a key, above), then their next step (the checklist), then the chats to go
+        // back to, then suggestions (only once the checklist is done: it already holds them), and Fyx last.
+        checklist,
         hasWorkspace ? recentChats(paused, settings?.welcome?.recent ?? []) : null,
-        hasWorkspace && settings?.welcome && ideas.length
+        checklist
+            ? null
+            : hasWorkspace && settings?.welcome && ideas.length
             ? personalSuggestions(settings.welcome.heading, ideas, needsKey)
             : h(
                   'div',
                   { class: 'suggestions' },
                   hasWorkspace && !needsKey ? testSuggestion() : null,
                   hasWorkspace && settings?.fyx !== false ? fyxSuggestion() : null,
-                  ...SUGGESTIONS.map((text) => {
+                  ...SUGGESTIONS.slice(0, 2).map((text) => {
                       const suggestion = h('button', { class: 'suggestion', attrs: { type: 'button' } }, icon('spark'), h('span', { text }));
                       suggestion.addEventListener('click', () => {
                           input.value = text;
@@ -452,6 +455,9 @@ function renderWelcome(): void {
                       return suggestion;
                   }),
               ),
+        // Fyx, coming soon: one quiet line, after everything there is to do now. Once it can be downloaded, the
+        // header's icon and the new-chat edge tab offer it.
+        teaserOnThisVisit() && !fyxOut() ? fyxTeaser() : null,
         // The keys and the model are said once, in the footer and on the model button, not again here.
     );
 }
