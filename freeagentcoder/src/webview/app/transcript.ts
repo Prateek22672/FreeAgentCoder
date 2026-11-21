@@ -4,7 +4,7 @@ import { RATING_REASONS, type ApprovalView, type AttachmentView, type DiffLineVi
 import { button, fileLink, h, handleContentClick, iconButton, openSettingsEvent, send } from './dom';
 import { icon, type IconName } from './icons';
 import { renderMarkdown } from './markdown';
-import { PlanCard } from './plan';
+import { PlanRoute } from './plan';
 import { outputSummary } from './commandSummary';
 import { plainStep } from './plainStep';
 import { nextMotion, nextWord, WORD_EVERY_MS, workingMark } from './working';
@@ -239,6 +239,8 @@ export class Transcript {
     /** A Continue the task will send by itself, shown with its time until it happens or is called off. */
     private resume?: { el: HTMLElement; settle: (how: ResumeEnd) => void };
     private firstRequest?: string;
+    /** The plan as it last stood, so a continued part picks up the route where the paused one left it. */
+    private lastTodos?: TodoView[];
 
     private settleResume(how: ResumeEnd): void {
         this.resume?.settle(how);
@@ -305,6 +307,12 @@ export class Transcript {
                 }
                 this.turn(message.turnId).start(message);
                 this.onPlan(undefined);
+                // Continue carries the route on: the same stops, the one at work open, the rest one line each.
+                if (!message.quiet && CONTINUE.test(message.prompt.trim()) && this.lastTodos?.some((t) => t.status !== 'completed')) {
+                    this.onPlan({ todos: this.lastTodos, head: this.turn(message.turnId).todos(this.lastTodos).head });
+                } else if (!message.quiet) {
+                    this.lastTodos = undefined;
+                }
                 this.onChange();
                 this.scroll(true);
                 return;
@@ -365,6 +373,7 @@ export class Transcript {
                 this.turn(message.turnId).approvalResolved(message.id, message.allowed);
                 break;
             case 'todos':
+                this.lastTodos = message.todos;
                 this.onPlan({ todos: message.todos, head: this.turn(message.turnId).todos(message.todos).head });
                 break;
             case 'agenticTest':
@@ -457,7 +466,7 @@ class TurnView {
     private readonly allowed: string[] = [];
     private offer?: HTMLElement;
     private startedAt = Date.now();
-    private plan?: PlanCard;
+    private plan?: PlanRoute;
     private text?: { el: HTMLElement; raw: string; timer?: number };
     private thinking?: { el: HTMLElement; label: HTMLElement; pre: HTMLElement; raw: string; startedAt: number; before: number };
     /** The last thought row, closed, with its time so far: a thought right after it joins it (see reasoning). */
@@ -750,8 +759,8 @@ class TurnView {
             card.estimate.hidden = false;
             this.progress.big = Number(estimate[2]) > MOST_MINUTES;
         }
-        if (CARD_TIP.test(message)) card.tips++;
-        else card.notes++;
+        if (CARD_TIP.test(message)) {card.tips++;}
+        else {card.notes++;}
         card.list.append(h('div', { text: message }));
         card.details.hidden = false;
         card.summary.textContent = card.tips ? `Details and ${card.tips} tip${card.tips === 1 ? '' : 's'}` : 'Details';
@@ -778,6 +787,13 @@ class TurnView {
 
     append(node: Node): void {
         this.lastNode = node;
+        // With a plan, the work goes under the stop at work (see PlanRoute); after the last stop, under the route.
+        const stop = this.plan?.target();
+        if (stop) {
+            stop.append(node);
+            this.plan!.added();
+            return;
+        }
         if (this.status) {
             this.body.insertBefore(node, this.status.el);
         } else {
@@ -894,14 +910,27 @@ class TurnView {
         this.setStatus(THINKING);
     }
 
-    todos(todos: TodoView[]): PlanCard {
+    todos(todos: TodoView[]): PlanRoute {
         this.progress.done = todos.filter((t) => t.status === 'completed').length;
         this.progress.total = todos.length;
         if (!this.plan) {
-            this.plan = new PlanCard();
-            this.body.prepend(this.plan.el);
+            this.plan = new PlanRoute();
+            // The rows from before the plan go under "Getting ready"; the task card, cards and warnings stay where they are.
+            const earlier = [...this.body.children].filter(
+                (el) => el !== this.status?.el && el !== this.footer && !el.matches('.task-card, .notice.warn, .card.offer, .card.resume, .card.approval, .card.capacity-warning, .card.error-card'),
+            );
+            this.plan.adoptEarlier(earlier);
+            this.body.insertBefore(this.plan.el, this.status?.el ?? null);
         }
+        const before = this.plan.target();
         this.plan.update(todos);
+        // A new stop at work: what comes next starts fresh under it (a thought or a group of reads never runs across two).
+        if (this.plan.target() !== before) {
+            this.closeThinking();
+            this.closeGroup();
+            this.lastThought = undefined;
+            this.lastNode = undefined;
+        }
         return this.plan;
     }
 
@@ -956,8 +985,7 @@ class TurnView {
         }
         // The same word again, with nothing in between: one line that counts. "3 providers in a row could not be reached"
         // stood four times in a row, the last copy on the line that shows the task at work.
-        const last = this.status ? this.status.el.previousElementSibling : this.body.lastElementChild;
-        if (this.lastNotice && this.lastNotice.text === message && this.lastNotice.el === last) {
+        if (this.lastNotice && this.lastNotice.text === message && this.lastNotice.el === this.lastNode) {
             this.lastNotice.count++;
             this.lastNotice.times.textContent = `${this.lastNotice.count} times`;
             this.lastNotice.times.hidden = false;

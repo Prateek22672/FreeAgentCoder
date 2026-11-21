@@ -19,23 +19,130 @@ function planSteps(todos: TodoView[]): HTMLElement[] {
     ];
 }
 
-export class PlanCard {
-    readonly el = h('div', { class: 'card plan' });
+interface Stop {
+    content: string;
+    status: TodoView['status'];
+    el: HTMLElement;
+    head: HTMLButtonElement;
+    name: HTMLElement;
+    meta: HTMLElement;
+    steps: HTMLElement;
+    /** Rows the task added under this stop, and when the first and the last came. */
+    count: number;
+    first?: number;
+    last?: number;
+    /** Opened or closed by the person: kept over later updates. */
+    chosen?: boolean;
+}
+
+function span(ms: number): string {
+    if (ms < 45_000) {return 'under a minute';}
+    const minutes = Math.round(ms / 60_000);
+    return `${minutes} min`;
+}
+
+/**
+ * The plan as a route the work runs along (the owner, 21 Nov): a stop for each step of the plan on one line, done
+ * ones green and folded to "5 steps · 2 min", the one at work open with its rows under it, the ones to come grey. Rows
+ * go under the stop at work when they are added and never move after; work from before the plan sits under "Getting
+ * ready". Before, the plan was a card at the top and the work one long list under it, to be matched up by eye.
+ */
+export class PlanRoute {
+    readonly el = h('div', { class: 'route', attrs: { role: 'region', 'aria-label': 'Plan' } });
     private readonly count = h('span', { class: 'plan-count' });
     /** The title row with the count, which the plan bar watches. */
-    readonly head = h('div', { class: 'card-head' }, icon('list'), h('span', { class: 'card-title', text: 'Plan' }), this.count);
+    readonly head = h('div', { class: 'route-head' }, icon('list'), h('span', { class: 'card-title', text: 'Plan' }), this.count);
     private readonly fill = h('div', { class: 'progress-fill' });
-    private readonly items = h('ol', { class: 'plan-items' });
+    private readonly list = h('ol', { class: 'route-stops' });
+    private stops: Stop[] = [];
+    private ready?: Stop;
 
     constructor() {
-        this.el.append(this.head, h('div', { class: 'progress' }, this.fill), this.items);
+        this.el.append(this.head, h('div', { class: 'progress' }, this.fill), this.list);
     }
 
+    private stop(content: string, status: TodoView['status']): Stop {
+        const name = h('span', { class: 'stop-name', text: content });
+        const meta = h('span', { class: 'stop-meta' });
+        const head = h('button', { class: 'stop-head', attrs: { type: 'button', 'aria-expanded': 'false' } }, name, meta) as HTMLButtonElement;
+        const steps = h('div', { class: 'stop-steps' });
+        const el = h('li', { class: 'stop' }, h('span', { class: 'stop-dot', attrs: { 'aria-hidden': 'true' } }), head, steps);
+        const stop: Stop = { content, status, el, head, name, meta, steps, count: 0 };
+        head.addEventListener('click', () => {
+            if (!stop.count) {return;}
+            stop.chosen = steps.hidden;
+            this.draw(stop);
+        });
+        return stop;
+    }
+
+    /** A stop as it stands: its dot, its line of facts, and its rows open (at work, or opened) or folded. */
+    private draw(stop: Stop): void {
+        stop.el.className = `stop ${stop.status}${stop.count ? ' has-steps' : ''}`;
+        stop.name.textContent = stop.content;
+        const took = stop.first !== undefined && stop.last !== undefined ? span(stop.last - stop.first) : '';
+        stop.meta.textContent =
+            stop.status === 'in_progress'
+                ? stop.count ? `now · ${stop.count} step${stop.count === 1 ? '' : 's'} so far` : 'now'
+                : stop.count ? `${stop.count} step${stop.count === 1 ? '' : 's'}${took ? ` · ${took}` : ''}` : '';
+        const open = stop.chosen ?? (stop.status === 'in_progress' || (stop.status === 'pending' && stop.count > 0));
+        stop.steps.hidden = !open || !stop.count;
+        stop.head.setAttribute('aria-expanded', String(open && stop.count > 0));
+        stop.el.setAttribute('aria-label', `${stop.content}, ${stop.status.replace('_', ' ')}${stop.meta.textContent ? `, ${stop.meta.textContent}` : ''}`);
+    }
+
+    /** Rows from before the plan existed (reading the project, setting up): under "Getting ready", folded. */
+    adoptEarlier(nodes: Node[]): void {
+        if (!nodes.length) {return;}
+        this.ready = this.stop('Getting ready', 'completed');
+        for (const node of nodes) {this.ready.steps.append(node);}
+        this.ready.count = nodes.length;
+        this.draw(this.ready);
+        this.list.prepend(this.ready.el);
+    }
+
+    /**
+     * The plan again (a step done, the next begun, or the plan rewritten): stops are matched by their words, a renamed
+     * one keeps its place while it has no rows, and a stop that ran but left the plan stays, done, before the rest.
+     */
     update(todos: TodoView[]): void {
+        const old = this.stops;
+        const used = new Set<Stop>();
+        const next = todos.map((todo, i) => {
+            let stop = old.find((s) => !used.has(s) && s.content === todo.content);
+            if (!stop && old[i] && !used.has(old[i]!) && old[i]!.count === 0) {stop = old[i];}
+            stop ??= this.stop(todo.content, todo.status);
+            used.add(stop);
+            stop.content = todo.content;
+            stop.status = todo.status;
+            return stop;
+        });
+        const ran = old.filter((s) => !used.has(s) && s.count > 0);
+        for (const stop of ran) {stop.status = 'completed';}
+        this.stops = [...ran, ...next];
+        this.list.replaceChildren(...(this.ready ? [this.ready.el] : []), ...this.stops.map((s) => s.el));
+        for (const stop of this.stops) {this.draw(stop);}
         const done = todos.filter((t) => t.status === 'completed').length;
         this.count.textContent = `${done} of ${todos.length} done`;
         this.fill.style.width = `${todos.length ? (done / todos.length) * 100 : 0}%`;
-        this.items.replaceChildren(...planSteps(todos));
+        this.el.classList.toggle('finished', todos.length > 0 && done === todos.length);
+    }
+
+    /** Where a new row goes: the stop at work, or the first one not done; none once every stop is done. */
+    target(): HTMLElement | undefined {
+        const stop = this.stops.find((s) => s.status === 'in_progress') ?? this.stops.find((s) => s.status !== 'completed');
+        return stop?.steps;
+    }
+
+    /** A row went under the stop at work: its count and time move on. */
+    added(): void {
+        const stop = this.stops.find((s) => s.status === 'in_progress') ?? this.stops.find((s) => s.status !== 'completed');
+        if (!stop) {return;}
+        const now = Date.now();
+        stop.count++;
+        stop.first ??= now;
+        stop.last = now;
+        this.draw(stop);
     }
 }
 
