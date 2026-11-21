@@ -69,8 +69,11 @@ export class PlanRoute {
         const el = h('li', { class: 'stop' }, h('span', { class: 'stop-dot', attrs: { 'aria-hidden': 'true' } }), head, steps);
         const stop: Stop = { content, status, el, head, name, meta, steps, count: 0 };
         head.addEventListener('click', () => {
-            if (!stop.count) {return;}
-            stop.chosen = steps.hidden;
+            if (!stop.count) {
+                return;
+            }
+            // Folded now, so opened by the press (and the other way round).
+            stop.chosen = Boolean(steps.hidden);
             this.draw(stop);
         });
         return stop;
