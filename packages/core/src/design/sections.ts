@@ -1202,6 +1202,11 @@ const KINDS: [string, RegExp][] = [
 ];
 const PERSONAL = /\b(?:portfolio|resume|résumé|cv|personal (?:site|website|page)|about me|my work)\b/i;
 
+/** Words that say the request is the tool itself: something to track, plan or manage one's own things with. */
+const USE_IT = /\b(?:track(?:s|er|ers|ing)?|planner|keep track|manage (?:my|our|your|their)|log (?:my|our|your)|personal (?:dashboard|tracker|planner|app)|my (?:own )?(?:courses|lessons|posts|money|budget|expenses|tasks|habits|workouts|notes|clients|orders)|(?:web )?(?:app|application) (?:to|that|where)|an? [\w-]+ (?:web )?app\b(?! (?:store|launch)))/i;
+/** Words that say it is a page about a product or a business, whatever it tracks. */
+const ABOUT_IT = /\b(?:landing page|marketing (?:site|page)|home ?page|website (?:for|about|of)|waitlist|launch page|sign-?up page|promote|showcase)\b/i;
+
 /** Words that say "a business" without saying which: its page is the local business one. */
 const BUSINESS = /\b(?:business|company|services?|landing page|small business|shop front|website for)\b/i;
 
@@ -1210,7 +1215,10 @@ const BUSINESS = /\b(?:business|company|services?|landing page|small business|sh
  * when nothing says what the site is for, where a guess would be wrong more often than right.
  */
 export function landingKind(text: string): string | undefined {
-  if (PERSONAL.test(text)) {
+  // The tool itself (a tracker, a planner, something to manage one's own things) is an app, not a page about one: on
+  // 21 Nov "a study planner to track my courses" got a course seller's landing page and "a personal dashboard to track
+  // social media reach" a SaaS one, which the agent would then have torn down, as it did the jewellery desk's hero.
+  if (PERSONAL.test(text) || (USE_IT.test(text) && !ABOUT_IT.test(text))) {
     return undefined;
   }
   return KINDS.find(([, words]) => words.test(text))?.[0] ?? (BUSINESS.test(text) ? 'local' : undefined);

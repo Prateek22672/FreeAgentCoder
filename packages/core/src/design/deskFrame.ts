@@ -156,22 +156,16 @@ export function deskSiteTs(name: string, description: string, tagline: string): 
   return `/** The app's name and the words its frame shows (the top bar, the side panel's note). */\nexport const site = ${JSON.stringify(site, null, 2)};\n`;
 }
 
-/** src/components/desk.tsx: the frame's parts every page uses. */
-export function deskKitTsx(): string {
+/**
+ * The icon set every app's ui.tsx carries (the desk's parts and the everyday ones, under their lucide-style names), as
+ * source: PATHS, IconName and Icon. An unknown name draws a dot instead of failing the build.
+ */
+export function iconSource(): string {
   const paths = Object.entries({ ...ICON_PATHS, ...MORE_PATHS })
     .map(([icon, d]) => `  ${/^[a-z]+$/.test(icon) ? icon : `'${icon}'`}: '${d}',`)
     .join('\n');
   return (
-    String.raw`import type { ReactNode } from 'react';
-
-/**
- * The desk's own parts, drawn from the tokens in src/index.css: Icon, PageHead (every page starts with it), Panel (a
- * titled card), Action (a page's one main button) and Badge. Build pages from these and the kit (ui.tsx, widgets.tsx).
- */
-
-// The kit's common parts, from here too: "import { Card } from './desk'" failed a build on 15 Nov.
-export { Button, Card, EmptyState, Pill } from './ui';
-
+    String.raw`
 const PATHS = {
 ` +
     paths +
@@ -181,8 +175,8 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 
 /**
- * An icon by its name (the parts' icons and the everyday ones, lucide-style: plus, trash-2, download, send, receipt…).
- * A name it does not know draws a small dot instead of failing the build; use one of IconName for a real icon.
+ * An icon by its name (plus, trash-2, download, send, receipt, inventory, billing…). A name it does not know draws a
+ * small dot instead of failing the build; use one of IconName for a real icon.
  */
 export function Icon({ name, className = 'size-5' }: { name: IconName | (string & {}); className?: string }) {
   const d = (PATHS as Record<string, string>)[name];
@@ -192,6 +186,22 @@ export function Icon({ name, className = 'size-5' }: { name: IconName | (string 
     </svg>
   );
 }
+`
+  );
+}
+
+/** src/components/desk.tsx: the frame's parts every page uses. */
+export function deskKitTsx(): string {
+  return String.raw`import type { ComponentProps, ReactNode } from 'react';
+import { Icon, type IconName } from './ui';
+
+/**
+ * The desk's own parts, drawn from the tokens in src/index.css: PageHead (every page starts with it), Panel (a titled
+ * card) and Action (a page's one main button). Build pages from these and the kit (ui.tsx, widgets.tsx).
+ */
+
+// The kit's common parts, from here too: "import { Card } from './desk'" failed a build on 15 Nov.
+export { Badge, Button, Card, EmptyState, Field, Icon, Input, Pill, Select, Textarea, type IconName } from './ui';
 
 /** The head of every page: the date in small capitals, the title in the display face, one line on what the page is for, its one main action. */
 export function PageHead({ title, sub, action, eyebrow, children }: { title: string; sub?: string; action?: ReactNode; eyebrow?: string; children?: ReactNode }) {
@@ -213,9 +223,9 @@ export function PageHead({ title, sub, action, eyebrow, children }: { title: str
 }
 
 /** A titled card: its title and one line under it, something small on the right (a count, a link), then its content. */
-export function Panel({ title, sub, aside, children, className = '' }: { title: string; sub?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
+export function Panel({ title, sub, aside, children, className = '' }: { title: ReactNode; sub?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={'rounded-card border border-card-line bg-surface p-5 md:p-6 ' + className}>
+    <section className={'min-w-0 rounded-card border border-card-line bg-surface p-5 md:p-6 ' + className}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-ink">{title}</h2>
@@ -228,31 +238,25 @@ export function Panel({ title, sub, aside, children, className = '' }: { title: 
   );
 }
 
-/** A page's one main action, in the accent; quiet for a second one beside it. */
-export function Action({ children, onClick, icon, quiet, type = 'button', disabled }: { children: ReactNode; onClick?: () => void; icon?: IconName; quiet?: boolean; type?: 'button' | 'submit'; disabled?: boolean }) {
+/** A page's one main action, in the accent; quiet (or variant "secondary") for a second one beside it. */
+export function Action({ children, icon, quiet, variant, className = '', type = 'button', ...rest }: { children?: ReactNode; icon?: IconName | (string & {}) | ReactNode; quiet?: boolean; variant?: string } & Omit<ComponentProps<'button'>, 'children'>) {
+  const second = quiet || (variant !== undefined && variant !== 'primary' && variant !== 'default');
   return (
     <button
       type={type}
-      onClick={onClick}
-      disabled={disabled}
+      {...rest}
       className={
         'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ' +
-        (quiet ? 'border border-line-strong bg-surface text-ink hover:bg-surface-2' : 'bg-accent text-on-accent shadow-card hover:opacity-90')
+        (second ? 'border border-line-strong bg-surface text-ink hover:bg-surface-2 ' : 'bg-accent text-on-accent shadow-card hover:opacity-90 ') +
+        className
       }
     >
-      {icon && <Icon name={icon} className="size-4" />}
+      {typeof icon === 'string' ? <Icon name={icon} className="size-4" /> : icon}
       {children}
     </button>
   );
 }
-
-/** A small count or state beside a title: neutral, or in the detail colour to draw the eye once. */
-export function Badge({ children, tone = 'quiet' }: { children: ReactNode; tone?: 'quiet' | 'detail' | 'danger' }) {
-  const tones = { quiet: 'bg-surface-2 text-muted', detail: 'bg-detail/20 text-ink', danger: 'bg-danger/10 text-danger' };
-  return <span className={'inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold ' + tones[tone]}>{children}</span>;
-}
-`
-  );
+`;
 }
 
 /** src/components/Layout.tsx: the top bar, the side panel (a tab bar on a phone), the page. */
@@ -316,7 +320,7 @@ export function Layout() {
           </div>
         </aside>
         <main id="main" className="min-w-0 px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-9">
-          <div className="mx-auto grid max-w-6xl gap-6">
+          <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-6">
             <Outlet />
           </div>
         </main>

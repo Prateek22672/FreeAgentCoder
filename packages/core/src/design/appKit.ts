@@ -5,7 +5,9 @@
  * result rows with a route line, an empty state). Tested parts the model composes, as make_deck's layouts are for a
  * deck; they use only the theme's tokens, so each app's family restyles them. Keyboard and screen-reader ready.
  */
-export const APP_KIT_TSX = String.raw`import type { ReactNode } from 'react';
+import { iconSource } from './deskFrame';
+
+export const APP_KIT_TSX = String.raw`import type { ComponentProps, ReactNode } from 'react';
 
 /**
  * This app's building blocks: compose screens from these, styled only by the tokens in src/index.css, so every screen
@@ -18,7 +20,7 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
 
 /** A surface for one piece of the screen. */
 export function Card({ children, className, as: Tag = 'section' }: { children: ReactNode; className?: string; as?: 'section' | 'div' | 'li' | 'article' }) {
-  return <Tag className={cx('rounded-card border border-card-line bg-surface p-5 shadow-card', className)}>{children}</Tag>;
+  return <Tag className={cx('min-w-0 rounded-card border border-card-line bg-surface p-5 shadow-card', className)}>{children}</Tag>;
 }
 
 /** A page's title, a quiet line above it, and its actions on the right. */
@@ -34,21 +36,79 @@ export function PageHeader({ eyebrow, title, actions }: { eyebrow?: ReactNode; t
   );
 }
 
-/** The one main action of a screen, or a quiet one beside it. */
-export function Button({ children, onClick, type = 'button', quiet, disabled }: { children: ReactNode; onClick?: () => void; type?: 'button' | 'submit'; quiet?: boolean; disabled?: boolean }) {
+const VARIANTS = {
+  primary: 'bg-accent text-on-accent hover:opacity-90',
+  secondary: 'border border-line-strong bg-surface text-ink hover:bg-surface-2',
+  ghost: 'text-ink hover:bg-surface-2',
+  link: 'px-0 text-accent-text underline-offset-4 hover:underline',
+  danger: 'bg-danger text-white hover:opacity-90',
+} as const;
+/** The names models use for the same looks (shadcn's among them). */
+const VARIANT_OF: Record<string, keyof typeof VARIANTS> = { default: 'primary', primary: 'primary', secondary: 'secondary', outline: 'secondary', quiet: 'secondary', ghost: 'ghost', link: 'link', danger: 'danger', destructive: 'danger' };
+const SIZES = { sm: 'min-h-8 px-3 text-xs', md: 'min-h-10 px-4 text-sm', lg: 'min-h-12 px-6 text-base', icon: 'size-10 p-0' } as const;
+
+/**
+ * The one main action of a screen (primary), or a quieter one beside it (secondary, ghost, link), or danger. An icon by
+ * its name (icon="plus") or as an element; every button attribute (className, title, aria-label…) passes through.
+ */
+export function Button({ children, variant, quiet, size = 'md', icon, className, type = 'button', ...rest }: { children?: ReactNode; variant?: string; quiet?: boolean; size?: keyof typeof SIZES | (string & {}); icon?: IconName | (string & {}) | ReactNode } & Omit<ComponentProps<'button'>, 'children'>) {
+  const look = VARIANTS[VARIANT_OF[quiet ? 'quiet' : (variant ?? 'primary')] ?? 'primary'];
   return (
     <button
       type={type}
-      onClick={onClick}
-      disabled={disabled}
+      {...rest}
       className={cx(
-        'rounded-full px-4 py-2 text-sm font-semibold transition disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-        quiet ? 'border border-line-strong text-ink hover:bg-surface-2' : 'bg-accent text-on-accent hover:opacity-90',
+        'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+        SIZES[size as keyof typeof SIZES] ?? SIZES.md,
+        look,
+        className,
       )}
     >
+      {typeof icon === 'string' ? <Icon name={icon} className="size-4" /> : icon}
       {children}
     </button>
   );
+}
+
+/** A small count or state beside a title: neutral, or a colour that means something. */
+const BADGES = { quiet: 'bg-surface-2 text-muted', neutral: 'bg-surface-2 text-muted', detail: 'bg-detail/20 text-ink', accent: 'bg-accent-soft text-accent-text', success: 'bg-success/10 text-success', warning: 'bg-warning/10 text-warning', danger: 'bg-danger/10 text-danger' } as const;
+export function Badge({ children, tone = 'quiet', className }: { children: ReactNode; tone?: keyof typeof BADGES | (string & {}); className?: string }) {
+  return <span className={cx('inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold', BADGES[tone as keyof typeof BADGES] ?? BADGES.quiet, className)}>{children}</span>;
+}
+
+const FIELD = 'min-h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-offset-1 focus:outline-accent disabled:opacity-60';
+
+/** A label over its control, with a hint or an error under it. */
+export function Field({ label, hint, error, children, className }: { label?: ReactNode; hint?: ReactNode; error?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <label className={cx('grid gap-1.5 text-sm font-medium text-ink', className)}>
+      {label}
+      {children}
+      {error ? <span className="text-xs font-normal text-danger">{error}</span> : hint ? <span className="text-xs font-normal text-muted">{hint}</span> : null}
+    </label>
+  );
+}
+
+/** A text, number, date or search input; with a label, hint or error it comes in its own Field. */
+export function Input({ label, hint, error, className, ...rest }: { label?: ReactNode; hint?: ReactNode; error?: ReactNode } & ComponentProps<'input'>) {
+  const input = <input {...rest} className={cx(FIELD, error ? 'border-danger' : '', className)} />;
+  return label || hint || error ? <Field label={label} hint={hint} error={error}>{input}</Field> : input;
+}
+
+/** A choice from a list: options as strings or { value, label }, or <option> children. */
+export function Select({ label, hint, error, options, className, children, ...rest }: { label?: ReactNode; hint?: ReactNode; error?: ReactNode; options?: (string | { value: string; label: string })[] } & ComponentProps<'select'>) {
+  const select = (
+    <select {...rest} className={cx(FIELD, 'pr-8', className)}>
+      {options ? options.map((o) => (typeof o === 'string' ? <option key={o} value={o}>{o}</option> : <option key={o.value} value={o.value}>{o.label}</option>)) : children}
+    </select>
+  );
+  return label || hint || error ? <Field label={label} hint={hint} error={error}>{select}</Field> : select;
+}
+
+/** Longer text, a few lines high. */
+export function Textarea({ label, hint, error, className, ...rest }: { label?: ReactNode; hint?: ReactNode; error?: ReactNode } & ComponentProps<'textarea'>) {
+  const area = <textarea {...rest} className={cx(FIELD, 'min-h-24 py-2.5', className)} />;
+  return label || hint || error ? <Field label={label} hint={hint} error={error}>{area}</Field> : area;
 }
 
 const TONES = {
@@ -60,8 +120,8 @@ const TONES = {
 } as const;
 
 /** A status in a few words ("Confirmed", "Pending", "Cancelled"), coloured by what it means. */
-export function Pill({ tone = 'neutral', children }: { tone?: keyof typeof TONES; children: ReactNode }) {
-  return <span className={cx('inline-flex items-center rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold', TONES[tone])}>{children}</span>;
+export function Pill({ tone = 'neutral', children, className }: { tone?: keyof typeof TONES | (string & {}); children: ReactNode; className?: string }) {
+  return <span className={cx('inline-flex items-center rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold', TONES[tone as keyof typeof TONES] ?? TONES.neutral, className)}>{children}</span>;
 }
 
 /** A row of small bars for a trend, in the accent: the last one full. */
@@ -247,4 +307,4 @@ export function EmptyState({ title, text, action }: { title: string; text?: stri
     </div>
   );
 }
-`;
+` + iconSource();

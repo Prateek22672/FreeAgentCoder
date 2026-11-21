@@ -6,6 +6,7 @@ import { typecheckThatChecks } from '../src/node/toolchain-mistakes';
 import { appDesign, deskFor, emptyWorkspace, nextSteps, relaxAppTsconfig } from '../src/node/scaffold';
 import { DESK_LAYOUT_TSX, deskAppTs, deskHomeTsx, deskKitTsx, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs } from '../src/design/deskFrame';
 import { syntaxError } from '../src/util/syntax';
+import { landingKind } from '../src/design/sections';
 import { APP_KIT_TSX } from '../src/design/appKit';
 import { APP_WIDGETS_TSX } from '../src/design/appWidgets';
 
@@ -45,6 +46,19 @@ describe('a type check that checks something', () => {
     expect(typecheckThatChecks('cd app && npm run build', root)).toBeUndefined();
     const plain = project({ compilerOptions: { strict: true }, include: ['src'] });
     expect(typecheckThatChecks('cd app && npx tsc --noEmit', plain)).toBeUndefined();
+  });
+});
+
+describe('the tool itself is an app, not a page about it (21 Nov)', () => {
+  it('gives no landing page to a tracker, a planner or an app, and keeps it for a page about a product or a business', () => {
+    expect(landingKind('A study planner to track my courses, lessons and progress')).toBeUndefined();
+    expect(landingKind('A personal dashboard to track social media reach and engagement')).toBeUndefined();
+    expect(landingKind('An analytics app for social media teams to follow reach and engagement')).toBeUndefined();
+    expect(landingKind('A fitness tracker for my gym workouts')).toBeUndefined();
+    expect(landingKind('A landing page for my analytics startup')).toBe('saas');
+    expect(landingKind('A website for my yoga studio where members can track their classes')).toBe('local');
+    expect(landingKind('Online courses in watercolour painting, with lessons and a coach')).toBe('course');
+    expect(landingKind('A neighbourhood bakery with sourdough and coffee')).toBe('food');
   });
 });
 
