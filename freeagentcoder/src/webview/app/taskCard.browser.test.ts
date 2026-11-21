@@ -82,17 +82,30 @@ describe.skipIf(!built)('the task card', () => {
             };
         })()`);
         expect(view.title).toBe('Create a mobile-friendly single-page React demo for a 1-gram jewellery shop: inventory, cart, a GST invoice as a PDF sent on WhatsApp, and pricing with margins.');
-        expect(view.facts).toEqual(['Web app', 'thinks harder', 'about 12–25 min', 'Gemini · gemini-3.7-flash']);
+        expect(view.facts).toEqual(['Web app', 'thinks harder', 'about 12–25 min', 'Gemini 3.7 Flash']);
         expect(view.summary).toBe('Details and 2 tips');
         expect(view.switched).toBe(true);
         // No setup rows, no switch row, no chips in the header: the card holds them.
         expect(view.rows).toBe(0);
         expect(view.headerChips).toBe(0);
         expect(view.details).toBe(5);
-        // Once work begins, a switch is a row of its own again.
+        // During work too, waits and switches never become rows (21 Nov: four "per-minute limit; waiting 10s" rows and raw ids
+        // read as failures): the model in the card follows, and a wait says so on the status line.
         await post({ type: 'toolStart', turnId, callId: 'c1', tool: 'list_dir', label: 'List .' });
         await post({ type: 'notice', turnId, level: 'info', message: 'gemini:gemini-3.7-flash (Agentic CLI) failed (rate limit); switching to nvidia:nvidia/nemotron-3-ultra-550b-a55b (Agentic CLI).' });
-        expect(await evaluate<number>("document.querySelectorAll('.agent-body > .fallback').length")).toBe(1);
+        await post({ type: 'notice', turnId, level: 'info', message: 'nvidia:nvidia/nemotron-3-ultra-550b-a55b (Agentic CLI) hit its per-minute limit; waiting 10s on it rather than switching models…' });
+        const waiting = await evaluate<string>("document.querySelector('.status-line, .status')?.textContent ?? ''");
+        await post({ type: 'notice', turnId, level: 'info', message: 'nvidia:z-ai/glm-5.3 (Agentic CLI) is unavailable; using nvidia:nvidia/nemotron-3-ultra-550b-a55b instead.' });
+        await post({ type: 'notice', turnId, level: 'info', message: 'Gemini · Agentic CLI is out of today’s free requests, so your other keys carry on.' });
+        const after = await evaluate<{ rows: string[]; model: string; title: string }>(`(() => ({
+            rows: [...document.querySelectorAll('.agent-body > .fallback, .agent-body > .notice')].map((r) => r.textContent),
+            model: document.querySelector('.task-model-name')?.textContent ?? '',
+            title: document.querySelector('.task-model')?.title ?? '',
+        }))()`);
+        expect(after.rows).toEqual([]);
+        expect(after.model).toBe('Nemotron 3 Ultra');
+        expect(after.title).toMatch(/^Switched 3 times: free models take turns/);
+        expect(waiting).toContain('Waiting 10s for the model');
         if (process.env.FAC_CARD_SHOT) {
             await post({ type: 'toolEnd', turnId, callId: 'c1', ok: true, summary: '25 entries', content: 'a', display: undefined });
             const shot = await send<{ data: string }>('Page.captureScreenshot', { format: 'png' });

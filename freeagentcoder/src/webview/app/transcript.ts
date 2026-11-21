@@ -165,6 +165,30 @@ function modelName(target: string): string {
     return match ? `${PROVIDERS[match[1]!] ?? match[1]} · ${match[2]}` : target;
 }
 
+const ACRONYMS = new Set(['glm', 'gpt', 'oss', 'ai', 'llm', 'qwq', 'r1', 'v3', 'ui']);
+/**
+ * A model as a person reads it: "nemotron-3-ultra-550b-a55b" as "Nemotron 3 Ultra", "gemini-3.7-flash" as
+ * "Gemini 3.7 Flash", "glm-5.3" as "GLM 5.3". Sizes ("550b", "a55b") go when the name says enough without them.
+ */
+export function friendlyModel(id: string): string {
+    if (/^trial:/.test(id)) {
+        return 'Free trial';
+    }
+    const bare = (/^[\w-]+:(?:[\w.-]+\/)?(\S+)/.exec(id)?.[1] ?? id.split('/').pop() ?? id).replace(/\s*\(.*\)$/, '');
+    const words = bare.split(/[-_]/).filter(Boolean);
+    const sized = words.filter((w) => !/^a?\d+(?:\.\d+)?[bm]$/i.test(w));
+    return (sized.length >= 2 ? sized : words).map((w) => (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : /^\d/.test(w) ? w.toUpperCase().replace(/B$/, 'B') : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+}
+
+/**
+ * The model router's messages (a wait on a busy model, a switch to another, one unavailable, one back): routine, and
+ * never rows of their own (21 Nov: four "hit its per-minute limit; waiting 10s" rows and raw ids looked like failures).
+ */
+const ROUTE_WAIT = /waits \d+s for .+ instead of going to a fallback|^Every model is cooling down; waiting \d+s|hit its per-minute limit; waiting (\d+)s|rate-limited; retrying in (\d+)s/;
+const ROUTE_TO = /; switching to (.+)\.$|is unavailable; using (\S+) instead\.$/;
+const ROUTE_BACK = /^(.+?) can answer again, so the task goes back to it\.$/;
+const ROUTE_NOTE = /out of today['\u2019]s free requests|used today|^Every model is cooling down/;
+
 /**
  * A changed file as its name, then its folder in a quieter colour that gives way first. In a narrow panel, 24 rows
  * of "packlight/server/s…" all looked the same.
@@ -447,7 +471,7 @@ class TurnView {
      * The task's card (21 Nov: six rows came before any work): what it is doing as its title, its facts in one quiet line
      * (playbook, effort, estimate, model), and the notes on how it is run, with the tips, behind Details.
      */
-    private card?: { root: HTMLElement; title: HTMLElement; facts: HTMLElement; estimate: HTMLElement; model: HTMLElement; switched: HTMLElement; details: HTMLElement; summary: HTMLElement; list: HTMLElement; tips: number; notes: number };
+    private card?: { root: HTMLElement; title: HTMLElement; facts: HTMLElement; estimate: HTMLElement; model: HTMLElement; switched: HTMLElement; details: HTMLElement; summary: HTMLElement; list: HTMLElement; tips: number; notes: number; switches: number };
     /** Work has begun (a step, a thought, a reply): notes and model switches from here on are rows of their own. */
     private working = false;
     private readonly tools = new Map<string, ToolView>();
@@ -599,8 +623,8 @@ class TurnView {
             bubble.append(userActions(message.prompt));
             this.root.prepend(bubble);
         }
-        if (!message.quiet && !continued) {
-            this.taskCard(message);
+        if (!message.quiet) {
+            this.taskCard(message, continued);
             this.setStatus('Starting…');
             return;
         }
@@ -655,7 +679,7 @@ class TurnView {
     }
 
     /** The card a new task opens with: its facts now, its title and estimate as their notes come. */
-    private taskCard(message: Msg<'turnStart'>): void {
+    private taskCard(message: Msg<'turnStart'>, continued = false): void {
         const effort = message.pinned ? 'pinned' : message.grade === 'hard' ? 'hard' : message.tier === 'fast' ? 'fast' : 'deep';
         const fact = (text: string, title?: string) => h('span', { class: 'task-fact', text, ...(title ? { title } : {}) });
         const estimate = h('span', { class: 'task-fact', hidden: true });
@@ -664,7 +688,7 @@ class TurnView {
         const facts = h(
             'p',
             { class: 'task-facts' },
-            ...(message.playbooks.length ? [fact(message.playbooks.join(' + '), 'Senior mode: stack playbook, required quality checks and a publishing checklist')] : []),
+            ...(message.playbooks.length && !continued ? [fact(message.playbooks.join(' + '), 'Senior mode: stack playbook, required quality checks and a publishing checklist')] : []),
             ...(message.correction ? [fact('correction', 'Each point you raised is fixed and verified separately')] : []),
             ...(message.test ? [fact('test run', "Runs your project's own checks and explains every failure")] : []),
             ...(message.lessons ? [fact(`${message.lessons} lesson${message.lessons === 1 ? '' : 's'}`, 'Lessons from your earlier corrections were added to this task')] : []),
@@ -677,8 +701,38 @@ class TurnView {
         const list = h('div', { class: 'fallback-list' });
         const details = h('details', { class: 'task-details', hidden: true }, h('summary', {}, summary, icon('chevron', 'caret')), list);
         const root = h('div', { class: 'task-card' }, title, facts, details);
-        this.card = { root, title, facts, estimate, model, switched, details, summary, list, tips: 0, notes: 0 };
+        this.card = { root, title, facts, estimate, model, switched, details, summary, list, tips: 0, notes: 0, switches: 0 };
         this.append(root);
+    }
+
+    /**
+     * A message from the model router, kept out of the rows: the model in the card follows it (a dot once it has
+     * switched, the reasons in Details and on hover), and a wait says so on the status line. False when it is not one.
+     */
+    private route(message: string): boolean {
+        const card = this.card!;
+        const wait = ROUTE_WAIT.exec(message);
+        const to = ROUTE_TO.exec(message);
+        const back = ROUTE_BACK.exec(message);
+        if (!wait && !to && !back && !ROUTE_NOTE.test(message)) {
+            return false;
+        }
+        card.list.append(h('div', { text: message }));
+        card.details.hidden = false;
+        const target = to?.[1] ?? to?.[2] ?? back?.[1];
+        if (target) {
+            const name = friendlyModel(target);
+            card.switches++;
+            card.model.hidden = false;
+            (card.model.lastChild as HTMLElement).textContent = name;
+            card.switched.hidden = false;
+            card.model.title = `${card.switches === 1 ? 'Switched once' : `Switched ${card.switches} times`}: free models take turns when one is busy. Latest: ${message}`;
+            this.setStatus(back ? `Back on ${name}…` : `Switched to ${name}…`);
+        } else if (wait) {
+            const seconds = wait[1] ?? wait[2];
+            this.setStatus(seconds ? `Waiting ${seconds}s for the model…` : 'Waiting a moment for the model…');
+        }
+        return true;
     }
 
     /** A note on how the task is run, into its card: the title, the estimate, or Details. */
@@ -707,7 +761,7 @@ class TurnView {
         const model = message.model.split('/').pop() ?? message.model;
         if (this.card) {
             this.card.model.hidden = false;
-            (this.card.model.lastChild as HTMLElement).textContent = `${message.providerLabel} · ${model}`;
+            (this.card.model.lastChild as HTMLElement).textContent = friendlyModel(model);
             this.card.model.title = `${message.providerLabel} · ${message.model} · key "${message.keyLabel}"`;
             if (!this.text) {
                 this.setStatus(THINKING);
@@ -884,16 +938,10 @@ class TurnView {
             this.append(h('div', { class: `notice ${level} notice-action` }, icon('bulb'), h('span', { text: message }), go));
             return;
         }
-        const switching = /; switching to (.+)\.$/.exec(message);
-        // Before any work, a switch is a dot on the model in the card (it says why), not a row: nothing was lost.
-        if (switching && this.card && !this.working) {
-            this.card.switched.hidden = false;
-            this.card.switched.title = message;
-            this.card.list.append(h('div', { text: message }));
-            this.card.details.hidden = false;
-            this.setStatus(`Switching to ${modelName(switching[1]!)}…`);
+        if (this.card && this.route(message)) {
             return;
         }
+        const switching = /; switching to (.+)\.$/.exec(message);
         if (switching) {
             this.fallbackNotice(message, switching[1]);
             return;

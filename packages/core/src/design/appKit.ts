@@ -9,6 +9,9 @@ import { iconSource } from './deskFrame';
 
 export const APP_KIT_TSX = String.raw`import type { ComponentProps, ReactNode } from 'react';
 
+// The dashboard parts, from here too: models import them from either file (21 Nov: "KpiTile" from ui failed a build).
+export { AreaChart, Donut, Gauge, KpiTile, MiniCalendar, RankedList, TaskList, ToggleRow, Wave } from './widgets';
+
 /**
  * This app's building blocks: compose screens from these, styled only by the tokens in src/index.css, so every screen
  * keeps the app's design. Add a variant here rather than restyling one in a page.

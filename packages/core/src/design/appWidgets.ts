@@ -8,7 +8,7 @@ export const APP_WIDGETS_TSX = String.raw`import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router';
 
 // The kit's figure parts, from here too: "import { MiniBars } from '../components/widgets'" failed a build (21 Nov).
-export { MiniBars, StatCard } from './ui';
+export { Badge, Button, Card, EmptyState, Icon, Input, MiniBars, Pill, Select, StatCard } from './ui';
 
 /**
  * This app's dashboard parts: tiles, charts and dials drawn on its own tokens. Give them the app's real figures; the
