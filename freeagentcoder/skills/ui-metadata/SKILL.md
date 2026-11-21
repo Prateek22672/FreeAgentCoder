@@ -1,6 +1,6 @@
 ---
 name: ui-metadata
-description: Page titles, descriptions, social cards, favicons, canonical URLs and structured data; read it when shipping a public page or fixing how links preview when shared.
+description: Titles, descriptions, social cards, favicons and structured data; read when shipping a public page.
 ---
 
 # Metadata

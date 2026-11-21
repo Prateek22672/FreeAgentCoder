@@ -1,6 +1,6 @@
 ---
 name: design-md
-description: Write or update a project's DESIGN.md (its colours, type, shape and rules) from the code, so later work and other tools keep its design; read it when asked to document a design or when a project has none.
+description: Write or update the project's DESIGN.md from its tokens and kit; read when documenting a design.
 ---
 
 # DESIGN.md

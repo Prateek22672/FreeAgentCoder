@@ -255,7 +255,7 @@ export function SearchCard({ fields, onSearch, label = 'Search' }: { fields: Sea
       aria-label={label}
     >
       {fields.map((f) => (
-        <label key={f.label} className="flex-1 rounded-card px-3 py-2 hover:bg-surface-2">
+        <label key={f.label} className="flex-1 rounded-card px-3 py-2 hover:bg-surface-2 focus-within:bg-surface-2 focus-within:outline-2 focus-within:outline-accent">
           <span className="block text-xs font-semibold uppercase tracking-wide text-muted">{f.label}</span>
           <input
             type={f.type ?? 'text'}

@@ -262,11 +262,26 @@ export function thingOf(name: string, description: string): { one: string; many:
   const single = (word: string) => (/ies$/i.test(word) ? `${word.slice(0, -3)}y` : /(?:ss|us|is)$/i.test(word) ? word : word.replace(/(?:(?<=(?:x|ch|sh))es|s)$/i, ''));
   const verb = /\b(?:track|tracks|tracking|manage|manages|managing|log|logs|logging|organi[sz]e|keep|keeps|save|saves|plan|plans|collect|collects|store|stores|sell|sells|book|books|share|shares|write|writes|record|records|list|lists|find|finds)\s+(?:(?:your|my|their|the|all|daily|every|new|own|team's|family's)\s+)*([a-z]{3,}s)\b/i.exec(description);
   if (verb && !NOT_A_THING.test(verb[1]!)) return { one: single(verb[1]!.toLowerCase()), many: verb[1]!.toLowerCase() };
+  const as = (word: string) => {
+    const w = word.toLowerCase();
+    return /s$/.test(w) && !/(?:ss|us|is)$/.test(w) ? { one: single(w), many: w } : { one: w, many: plural(w) };
+  };
+  // "a money tracker with budgets, goals…" → budgets (21 Nov: it read "Items").
+  const kept = /\bwith\s+(?:(?:your|my|their|its|daily|simple|smart)\s+)*([a-z]{3,}s)\b/i.exec(description);
+  if (kept && !NOT_A_THING.test(kept[1]!) && !UNCOUNTED.test(kept[1]!)) return as(kept[1]!);
+  // "a task board", "a habit tracker", "Notes App": the word before the kind of app (21 Nov: "Taskbloom" read
+  // "Taskblooms", the brand name taken for the thing).
+  const kind = /\b([a-z]{3,})\s+(?:tracker|manager|planner|board|log|list|app|organi[sz]er|journal|keeper|box|book|hub|desk)\b/i.exec(`${description} ${name}`);
+  if (kind && !NOT_A_THING.test(kind[1]!) && !UNCOUNTED.test(kind[1]!)) return as(kind[1]!);
+  // A name of words people use ("Recipe Box", "Notes"), never a coined brand on its own ("Vault", "Taskbloom").
   const words = name.split(/[\s-]+/).filter((w) => /^[a-z]{3,}$/i.test(w) && !NOT_A_THING.test(w));
-  const last = words.at(-1)?.toLowerCase();
-  if (!last) return { one: 'item', many: 'items' };
-  return /s$/.test(last) && !/(?:ss|us|is)$/.test(last) ? { one: single(last), many: last } : { one: last, many: plural(last) };
+  const last = words.at(-1);
+  if (!last || (words.length === 1 && name.trim().split(/\s+/).length === 1 && !new RegExp(`\\b${last}`, 'i').test(description))) return { one: 'item', many: 'items' };
+  return as(last);
 }
+
+/** Words that do not count ("money", "time", "small teams"): never the thing an app keeps. */
+const UNCOUNTED = /^(?:money|time|cash|spending|progress|work|stuff|data|info|information|teams?|people|friends|families|users|customers|clients|small|personal|simple)$/i;
 
 /** The hero's drawing of this app: its own sections and words, small believable figures, marked a preview. */
 export function previewOf(name: string, description: string, accounts: boolean) {

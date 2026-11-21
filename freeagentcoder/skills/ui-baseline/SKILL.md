@@ -1,6 +1,6 @@
 ---
 name: ui-baseline
-description: The UI baseline for any screen you build or polish (spacing, type, layout, states, colour); read it before a UI cleanup or a "make it look better" task.
+description: The UI baseline for any screen (spacing, type, states, colour, motion); read before building or polishing a screen.
 ---
 
 # UI baseline

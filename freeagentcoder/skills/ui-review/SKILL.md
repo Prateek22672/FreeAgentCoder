@@ -1,6 +1,6 @@
 ---
 name: ui-review
-description: Review an existing screen against its own design (tokens, kit, DESIGN.md) and fix the few problems that matter most; read it when asked to improve, refine or clean up an interface without changing its identity.
+description: Review a screen against its own design and fix the problems you can prove; read when asked to improve or clean up a UI.
 ---
 
 # Review and improve a screen

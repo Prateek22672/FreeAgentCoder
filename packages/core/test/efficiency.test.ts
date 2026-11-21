@@ -270,6 +270,27 @@ describe('the plan reminder', () => {
     expect(unique[0]).toBe('[Plan: 0/2 done; in progress: "Build the dashboard"]');
     expect(unique.some((text) => text.includes('It has not changed for a while: mark the steps that are done with todo_write now'))).toBe(true);
   });
+
+  it('asks up to three times a turn, to mark steps alongside the next tool call (21 Nov: 42 steps under "0 of 5 done")', async () => {
+    const files = Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`/src/part${i}.ts`, `export const part${i} = ${i};\n`]));
+    const { agent, provider } = setup(
+      [
+        call('todo_write', { todos: [{ content: 'Build the tracker', status: 'in_progress' }, { content: 'Add streaks', status: 'pending' }, { content: 'Check it', status: 'pending' }] }),
+        ...Array.from({ length: 45 }, (_, i) => call('read_file', { path: `src/part${i}.ts` })),
+        say('Stopping here.'),
+        say('Stopping here.'),
+        say('Stopping here.'),
+      ],
+      files,
+    );
+    await collect(agent.run('build it'));
+    // Each request carries the history (older reminders shortened), so count them in each request.
+    const counts = provider.requests.map((r) => r.messages.filter((m) => m.role === 'user' && m.content.includes('It has not changed for a while')).length);
+    expect(Math.max(...counts)).toBe(3);
+    // The request right after the first reminder carries it in full.
+    const first = provider.requests[counts.indexOf(1)]!.messages.filter((m) => m.role === 'user' && m.content.includes('It has not changed for a while'));
+    expect(first.at(-1)!.content).toContain('in the same reply as your next tool call, so it costs no extra step');
+  });
 });
 
 describe('the token estimate', () => {

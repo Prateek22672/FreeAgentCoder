@@ -260,6 +260,50 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Anthropic skills: frontend-design (Apache License 2.0)
+
+https://github.com/anthropics/skills, skills/frontend-design.
+
+- The built-in skill `skills/ui-distinct` is adapted from it: shortened, and told to keep the design family an app was
+  composed with (spending distinctiveness on the hero's subject, layout, content and words instead). The Apache
+  License 2.0 text is above, under Cline and Roo Code. No NOTICE file is part of that skill.
+
+## Vercel: Web Interface Guidelines, react-best-practices, composition-patterns (MIT License)
+
+https://github.com/vercel-labs/web-interface-guidelines and https://github.com/vercel-labs/agent-skills.
+
+- `skills/ui-interactions` is adapted from the Web Interface Guidelines (forms, navigation, touch, content, locale,
+  copy), without the rules ui-baseline and ui-accessibility already hold. Four of its anti-patterns (transition: all,
+  disabled zoom, a div or span with onClick, outline-none with no focus style) are checks in
+  packages/core/src/node/uiCheck.ts.
+- `skills/react-performance` is condensed from react-best-practices and composition-patterns; their Next.js and
+  server-component rules are left out. That repository states MIT in its README and in each skill's front matter and
+  has no licence file of its own; the text below is the one in web-interface-guidelines.
+
+```text
+MIT License
+
+Copyright (c) 2025 Vercel Labs
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Switzer (font)
 
 The panel's font, shipped in `dist/fonts` as the official variable files from Fontshare (Indian Type Foundry), exactly

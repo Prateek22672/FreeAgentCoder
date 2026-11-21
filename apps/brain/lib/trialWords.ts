@@ -13,7 +13,7 @@ export const WORKER_WHY: Record<string, string> = {
 
 /** Why a request fell back to this site, as the extension said it (x-fac-fallback-why, chain.ts fallbackWhy). */
 export function fellBackWords(why: string): string {
-    if (why === 'set-aside') return 'Cloudflare set aside for 10 minutes after 3 failures in a row';
+    if (why === 'set-aside') return 'Cloudflare set aside for a few minutes after 3 failures in a row (3 minutes from 0.6.9, 10 before)';
     if (why === 'network') return 'Cloudflare not reached';
     if (why === 'unknown') return 'no reason given';
     if (why.startsWith('worker-')) return `the Worker: ${WORKER_WHY[why.slice(7)] ?? why.slice(7)}`;

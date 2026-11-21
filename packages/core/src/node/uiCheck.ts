@@ -59,6 +59,32 @@ function iconOnlyButton(text: string): number | undefined {
   return undefined;
 }
 
+/**
+ * A div or span with onClick and no role: not a button to the keyboard or a screen reader. A full-screen backdrop that
+ * closes a dialog (fixed or absolute inset-0, or aria-hidden) is left alone; Escape and a close button do that job.
+ */
+function clickableBox(text: string): number | undefined {
+  for (const tag of [...tags(text, 'div'), ...tags(text, 'span')].sort((a, b) => a.at - b.at)) {
+    if (!/\bonClick\s*=/.test(tag.attrs) || /\brole\s*=|\baria-hidden\s*=|\binset-0\b/.test(tag.attrs)) continue;
+    return tag.at;
+  }
+  return undefined;
+}
+
+/** outline-none in a class list that gives focus nothing else to show (no focus-visible:, focus: ring or border). */
+function outlineGone(text: string): number | undefined {
+  for (const m of text.matchAll(/\bclass(?:Name)?\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*["'`]([^"'`]*)["'`]\s*\})/g)) {
+    const list = m[1] ?? m[2] ?? m[3] ?? '';
+    if (!/(?:^|\s)(?:focus:|focus-visible:)?outline-none(?:\s|$)/.test(list)) continue;
+    if (/\bfocus-visible:|\bfocus:(?:ring|border|outline-(?!none)|shadow|bg|underline)|\bfocus-within:/.test(list)) continue;
+    // Inside a <label> or wrapper that shows focus-within: the field's own outline is not needed.
+    const before = text.slice(Math.max(0, m.index - 600), m.index);
+    if (/focus-within:/.test(before.slice(before.lastIndexOf('<label') >= 0 ? before.lastIndexOf('<label') : before.length))) continue;
+    return m.index;
+  }
+  return undefined;
+}
+
 /** An <input> or <textarea> with no label of its own: no aria-label, no id a <label htmlFor> names, not inside a <label>. */
 function unlabelledInput(text: string): number | undefined {
   const named = new Set([...text.matchAll(/htmlFor\s*=\s*\{?\s*["'`]([\w-]+)/g)].map((m) => m[1]));
@@ -101,6 +127,26 @@ const RULES: Rule[] = [
     id: 'layout-animation',
     test: first(/(?<![\w-])transition-(?:\[(?:width|height|top|left|right|bottom|margin|padding)[^\]]*\]|(?:width|height|spacing|size|inset))(?![\w-])|transition\s*:\s*["'`]?\s*(?:width|height|top|left|margin|padding)\b/g),
     say: 'an animation of size or position (width, height, top, left, margin, padding): it reflows the page on every frame and stutters. Animate transform or opacity instead.',
+  },
+  {
+    id: 'transition-all',
+    test: first(/(?<![\w-:])transition-all(?![\w-])|transition\s*:\s*all\b|transition:\s*["'`]all\b/g),
+    say: 'transition-all (transition: all): it animates every property that changes, layout included. Name them: transition-colors, transition-opacity, transition-transform.',
+  },
+  {
+    id: 'no-zoom',
+    test: first(/user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\.0)?(?![\d.])/g),
+    say: 'zoom is switched off (user-scalable=no or maximum-scale=1): people who need larger text cannot pinch to zoom. Keep only width=device-width, initial-scale=1.',
+  },
+  {
+    id: 'div-button',
+    test: clickableBox,
+    say: 'a div or span with onClick: the keyboard cannot reach it and a screen reader does not call it a button. Use <button type="button"> for an action, a Link for navigation.',
+  },
+  {
+    id: 'outline-none',
+    test: outlineGone,
+    say: 'outline-none with no focus style in its place: a keyboard user loses where they are. Add focus-visible:outline-2 focus-visible:outline-accent (or a ring) beside it.',
   },
   {
     id: 'z-index',

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProviderError } from '@agentic/core';
-import { ChainBuilder, fallbackWhy, PlaceHealth, SET_ASIDE_AFTER, SET_ASIDE_MS, startTrialTask } from './chain';
+import { ChainBuilder, fallbackWhy, PlaceHealth, placeFailed, SET_ASIDE_AFTER, SET_ASIDE_MS, startTrialTask } from './chain';
 
 describe('the free trial provider', () => {
     afterEach(() => vi.unstubAllGlobals());
@@ -198,6 +198,15 @@ describe('a configured trial address that keeps failing', () => {
         await ask();
         await ask();
         expect(seen).toEqual(['worker', 'worker']);
+    });
+
+    it('does not count slow models against the place, and sets it aside for minutes, not ten (21 Nov: 191 of 211 fallbacks)', () => {
+        const slow = new ProviderError('trial: no reply from the model in 60s', 'network', { provider: 'trial', overloaded: true });
+        expect(placeFailed(slow)).toBe(false);
+        expect(placeFailed(new ProviderError('trial: fetch failed', 'network', { provider: 'trial' }))).toBe(true);
+        expect(placeFailed(new ProviderError('error code: 1102', 'server', { status: 500 }))).toBe(true);
+        expect(placeFailed(new ProviderError('The free trial could not get an answer (no model answered)', 'server', { status: 502 }))).toBe(false);
+        expect(SET_ASIDE_MS).toBe(3 * 60_000);
     });
 
     it('is not set aside by answers from the trial itself, nor by a failure now and then', () => {

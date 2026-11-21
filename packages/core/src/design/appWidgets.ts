@@ -164,7 +164,7 @@ export function ToggleRow({ title, note, on, onChange, icon }: { title: string; 
         onClick={() => onChange(!on)}
         className={'relative h-6 w-11 shrink-0 rounded-full transition ' + (on ? 'bg-accent' : 'bg-surface-2')}
       >
-        <span className={'absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ' + (on ? 'left-[22px]' : 'left-0.5')} />
+        <span aria-hidden="true" className={'absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition-transform ' + (on ? 'translate-x-5' : 'translate-x-0')} />
       </button>
     </div>
   );

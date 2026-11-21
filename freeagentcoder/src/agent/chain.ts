@@ -43,6 +43,11 @@ export function placeFailed(error: unknown): boolean {
     if (!(error instanceof ProviderError)) {
         return true;
     }
+    // No first word in time ("no reply from the model in 60s") is the models being slow, not the place: the site calls
+    // the same models, and set aside for it the Worker sent 150 to 500 requests a day to Vercel (admin, 15-21 Nov).
+    if (error.overloaded) {
+        return false;
+    }
     if (error.kind === 'network' || /error code:\s*1\d{3}\b/i.test(error.message)) {
         return true;
     }
@@ -80,8 +85,12 @@ export function fallbackWhy(error: unknown): string {
 
 /** After this many failures in a row at the configured trial address, it is set aside... */
 export const SET_ASIDE_AFTER = 3;
-/** ...for this long, and requests go straight to the site (no wait on a place that is down); then it is tried again. */
-export const SET_ASIDE_MS = 10 * 60_000;
+/**
+ * ...for this long, and requests go straight to the site (no wait on a place that is down); then it is tried again.
+ * Three minutes, not ten: a blip sent every request of the next ten minutes to Vercel (191 of 211 fallbacks on 21 Nov
+ * were these), while a Worker that stays down costs one failed try every three minutes.
+ */
+export const SET_ASIDE_MS = 3 * 60_000;
 
 /**
  * How the configured trial address is doing, for every model and key that uses it: three failures in a row set it

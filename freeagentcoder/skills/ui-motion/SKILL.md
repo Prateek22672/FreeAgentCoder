@@ -1,6 +1,6 @@
 ---
 name: ui-motion
-description: Animation that stays smooth (what to animate, scroll effects, blur, measuring); read it before adding or fixing any animation or transition.
+description: Smooth animation (what to animate, scroll effects, blur); read before adding or fixing animation.
 ---
 
 # Motion that stays smooth

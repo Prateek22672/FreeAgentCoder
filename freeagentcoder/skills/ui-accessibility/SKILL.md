@@ -1,6 +1,6 @@
 ---
 name: ui-accessibility
-description: Accessibility for buttons, links, forms, dialogs, menus and tabs (names, keyboard, focus, errors, contrast); read it when adding controls or forms, or fixing accessibility.
+description: Names, keyboard, focus, dialogs and form errors; read when adding controls, forms or dialogs.
 ---
 
 # Accessibility

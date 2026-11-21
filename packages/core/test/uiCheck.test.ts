@@ -12,6 +12,20 @@ describe('the UI baseline check', () => {
     expect(uiMistakes('<input onPaste={(e) => e.preventDefault()} aria-label="Code" />')).toEqual(['paste']);
     expect(uiMistakes('<div className="transition-[width] duration-300">')).toEqual(['layout-animation']);
     expect(uiMistakes('<div className="fixed z-[999]">')).toEqual(['z-index']);
+    // From Vercel's Web Interface Guidelines' anti-patterns.
+    expect(uiMistakes('<span className="transition-all duration-200">')).toEqual(['transition-all']);
+    expect(uiMistakes('<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />')).toEqual(['no-zoom']);
+    expect(uiMistakes('<div className="card" onClick={() => open(item.id)}>{item.name}</div>')).toEqual(['div-button']);
+    expect(uiMistakes('<button className="rounded px-3 outline-none">Save</button>')).toEqual(['outline-none']);
+  });
+
+  it('lets the right versions of those through', () => {
+    expect(uiMistakes('<span className="transition-transform translate-x-5">')).toEqual([]);
+    expect(uiMistakes('<meta name="viewport" content="width=device-width, initial-scale=1.0" />')).toEqual([]);
+    expect(uiMistakes('<div className="fixed inset-0 bg-ink/40" onClick={close} />')).toEqual([]);
+    expect(uiMistakes('<div role="button" tabIndex={0} onClick={go} onKeyDown={key}>Go</div>')).toEqual([]);
+    expect(uiMistakes('<button className="outline-none focus-visible:outline-2 focus-visible:outline-accent">Save</button>')).toEqual([]);
+    expect(uiMistakes('<label className="rounded focus-within:outline-2"><span>Where</span><input aria-label="Where" className="bg-transparent focus:outline-none" /></label>')).toEqual([]);
   });
 
   it('leaves the right way alone', () => {
@@ -33,6 +47,11 @@ describe("the hero's drawing of the app", () => {
     expect(thingOf('Pantry', 'Track your groceries and what runs out')).toEqual({ one: 'grocery', many: 'groceries' });
     expect(thingOf('Recipe Box', 'Cook more at home')).toEqual({ one: 'recipe', many: 'recipes' });
     expect(thingOf('My App', '')).toEqual({ one: 'item', many: 'items' });
+    // 21 Nov kit gallery: a money tracker read "Items" and a task board took its brand name.
+    expect(thingOf('Vault', 'A personal money tracker with budgets, goals and spending')).toEqual({ one: 'budget', many: 'budgets' });
+    expect(thingOf('Taskbloom', 'A project and task board for small teams')).toEqual({ one: 'task', many: 'tasks' });
+    expect(thingOf('Ledgerly', 'Track invoices, expenses and cash flow for a small accounting firm')).toEqual({ one: 'invoice', many: 'invoices' });
+    expect(thingOf('Mint', 'A money tracker for students')).toEqual({ one: 'item', many: 'items' });
     const preview = previewOf('Notes App', 'Write and keep your notes', true);
     expect(preview.figures[0]!.label).toBe('Notes');
     expect(preview.list[0]).toBe('A new note added');

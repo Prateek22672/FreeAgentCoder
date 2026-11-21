@@ -198,6 +198,8 @@ const FAILED_STEPS_GUIDE = 3;
 const FAILED_STEPS_STOP = 6;
 /** How often an open plan is shown again, in steps. */
 const PLAN_REMINDER_EVERY = 8;
+/** How many times a turn the plan reminder may ask for finished steps to be marked. */
+const PLAN_NUDGES = 3;
 /**
  * Old tool output and file bodies are blanked once the conversation passes
  * this size, well before it nears a model's limit: every step resends the
@@ -309,8 +311,8 @@ export class Agent {
   private maskedAt = 0;
   /** The plan as it stood at the last reminder, to tell a plan nobody updates from one that moves. */
   private planAtReminder = '';
-  /** The plan reminder asked to mark steps once this turn already. */
-  private planNudgedThisTurn = false;
+  /** How many times this turn the plan reminder asked for steps to be marked (at most PLAN_NUDGES). */
+  private planNudgesThisTurn = 0;
   /** This step asked a read-only task to write or run something: the turn ends after it (see READ_ONLY_STOP). */
   private misreadAsReadOnly = false;
   /** The tools and reasoning effort of the turn being run. */
@@ -485,7 +487,7 @@ export class Agent {
 
   private async *loop(input: string, signal: AbortSignal, images?: ImagePart[], timeCheckAt?: number, focusAfterReads?: number): AsyncGenerator<AgentEvent> {
     this.checkpoints.beginTurn();
-    this.planNudgedThisTurn = false;
+    this.planNudgesThisTurn = 0;
     const request: UserMessage = { role: 'user', content: input };
     if (images?.length) request.images = images.map(normalizeImage);
     this.messages.push(request);
@@ -839,15 +841,17 @@ export class Agent {
         // The same plan as at the last reminder: a full-stack task built five screens under "7/13; in progress:
         // Develop the Dashboard" and never marked one, so the plan the user watched stood still.
         const plan = JSON.stringify(this.todos);
-        // Asked once a turn, and not for the last open step (the end of the task settles it): the nudge cost a todo_write
-        // step each time, five in one task (14 Nov) while "Test and verify" was the only step left.
-        const unchanged = plan === this.planAtReminder && open.length > 1 && !this.planNudgedThisTurn;
-        if (unchanged) this.planNudgedThisTurn = true;
+        // Not for the last open step (the end of the task settles it): the nudge cost a todo_write step each time, five in
+        // one task (14 Nov) while "Test and verify" was the only step left. Once a turn was too few: on 21 Nov a habit
+        // tracker ran 42 steps under "0 of 5 done". Now up to PLAN_NUDGES a turn, and the update rides along with the
+        // next tool call, so it costs no step of its own.
+        const unchanged = plan === this.planAtReminder && open.length > 1 && this.planNudgesThisTurn < PLAN_NUDGES;
+        if (unchanged) this.planNudgesThisTurn++;
         this.planAtReminder = plan;
         this.messages.push({
           role: 'user',
           synthetic: true,
-          content: `[Plan: ${this.todos.length - open.length}/${this.todos.length} done${doing ? `; in progress: "${doing.content}"` : ''}]${unchanged ? ' It has not changed for a while: mark the steps that are done with todo_write now, since the user follows this plan.' : ''}`,
+          content: `[Plan: ${this.todos.length - open.length}/${this.todos.length} done${doing ? `; in progress: "${doing.content}"` : ''}]${unchanged ? ' It has not changed for a while: mark the steps that are done with todo_write now, since the user follows this plan. Call it in the same reply as your next tool call, so it costs no extra step.' : ''}`,
         });
       }
     }

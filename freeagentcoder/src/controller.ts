@@ -84,6 +84,9 @@ import { besideChat } from './webview/columns';
 import { BUILT_AT } from './build';
 
 /** When each MCP server was suggested in the chat (once each, never two in a day). */
+/** A request about an interface, whatever the playbook: the built-in UI skills are offered for it. */
+const UI_WORDS = /\b(?:ui|ux|design|redesign|page|screen|landing|website|site|button|form|layout|css|style|styling|theme|dashboard|component|frontend|front-end|react|html|hero|navbar|modal|animation|responsive|mobile view|looks?)\b/i;
+
 const MCP_TIPS = 'freeagentcoder.mcpTips';
 const MODE_KEY = 'freeagentcoder.mode';
 const ALLOW_REST = 'Allow all for this task';
@@ -1503,8 +1506,10 @@ export class Controller implements vscode.Disposable {
             if (servers) {
                 agentPrompt += `\n\n${servers}`;
             }
-            // The built-in UI rules (skills/ in the extension) come after the person's own, which win on a name.
-            this.skills = await findSkills(cwd, undefined, path.join(this.context.extensionPath, 'skills')).catch(() => []);
+            // The built-in UI rules (skills/ in the extension) come after the person's own, which win on a name, and only
+            // on work with an interface: their lines ride in every request, so a script or an API task does not pay for them.
+            const uiWork = playbooks.some((p) => p.id === 'web' || p.id === 'fullstack' || p.id === 'chat') || UI_WORDS.test(prompt);
+            this.skills = await findSkills(cwd, undefined, uiWork ? path.join(this.context.extensionPath, 'skills') : undefined).catch(() => []);
             const skills = skillsBlock(this.skills);
             if (skills) {
                 agentPrompt += `\n\n${skills}`;

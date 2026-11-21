@@ -264,7 +264,7 @@ iframe { width: ${712 / PANEL_SCALE}px; height: ${980 / PANEL_SCALE}px; border: 
   <h1>${scene.title}</h1>
   <p class="sub">${scene.sub}</p>
   <ul>${scene.bullets.map((b, i) => `<li><span class="badge">${badge(i)}</span><span>${b}</span></li>`).join('')}</ul>
-  <div class="foot">${scene.footer ?? 'Free · Open source (MIT) · No subscription'}</div>
+  <div class="foot">${scene.footer ?? 'Free · Private: keys and chats stay on your device · No subscription'}</div>
 </div>
 ${right}
 ${toast}

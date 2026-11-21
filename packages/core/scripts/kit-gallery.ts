@@ -10,7 +10,7 @@
  * The base project lends its package.json and node_modules (a project create_project made: React, React Router,
  * Tailwind 4, Vite). By default the newest release-check project that has node_modules.
  */
-import { execSync, spawn } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import { existsSync, promises as fs, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -20,6 +20,8 @@ import { APP_SECTIONS_TSX } from '../src/design/appSections';
 import { DESIGN_REFERENCES } from '../src/design/references';
 import { deskKitTsx } from '../src/design/deskFrame';
 import { appDesign, deskFor, landingPlan, writeFiles } from '../src/node/scaffold';
+// The panel's own DevTools pipe (node built-ins only), for pictures that wait for the page's styles and fonts.
+import { BrowserPipe } from '../../../freeagentcoder/src/preview/browserPipe';
 
 const HERE = import.meta.dirname;
 const REPO = path.resolve(HERE, '..', '..', '..');
@@ -42,8 +44,9 @@ function findEdge(): string | undefined {
   const candidates =
     process.platform === 'win32'
       ? [
-          path.join(process.env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+          // Chrome first, as the panel's own checks do: on 21 Nov Edge exited at launch (an update waiting for a restart).
           path.join(process.env.PROGRAMFILES ?? 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+          path.join(process.env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
         ]
       : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
   return candidates.find((c) => existsSync(c));
@@ -103,18 +106,36 @@ function serve(dir: string): Promise<{ origin: string; close: () => void }> {
   }));
 }
 
-function shoot(browser: string, url: string, file: string, width: number, height: number): Promise<void> {
-  const profile = path.join(tmpdir(), 'fac-kit-gallery', `profile-${Math.round(Math.random() * 1e9)}`);
-  return new Promise((resolve) => {
-    const child = spawn(browser, ['--headless', '--disable-gpu', '--no-first-run', '--hide-scrollbars', '--force-prefers-reduced-motion', `--user-data-dir=${profile}`, `--window-size=${width},${height}`, '--virtual-time-budget=7000', `--screenshot=${file}`, url], { stdio: 'ignore', windowsHide: true });
-    const timer = setTimeout(() => child.kill(), 90_000);
-    child.on('close', () => {
-      clearTimeout(timer);
-      void fs.rm(profile, { recursive: true, force: true }).catch(() => undefined);
-      resolve();
-    });
-    child.on('error', () => resolve());
-  });
+/**
+ * A picture of one page, through the browser's DevTools pipe (the panel's own BrowserPipe): Edge's one-shot
+ * --screenshot mode stopped writing files on 21 Nov, or wrote them before the stylesheet loaded.
+ */
+async function shoot(browser: string, url: string, file: string, width: number, height: number): Promise<void> {
+  let pipe: BrowserPipe | undefined;
+  try {
+    pipe = await BrowserPipe.open(browser, { width, height });
+    const { targetId } = await pipe.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await pipe.send<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true });
+    const send = <T>(method: string, params: Record<string, unknown> = {}) => pipe!.send<T>(method, params, sessionId);
+    await send('Page.enable');
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await send('Page.navigate', { url });
+    // The page, its stylesheet and its web fonts.
+    await send('Runtime.enable');
+    for (let i = 0; i < 40; i++) {
+      const ready = await send<{ result?: { value?: boolean } }>('Runtime.evaluate', { expression: "document.readyState === 'complete' && document.fonts.status === 'loaded'", returnByValue: true });
+      if (ready.result?.value) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    await new Promise((r) => setTimeout(r, 600));
+    const shot = await send<{ data: string }>('Page.captureScreenshot', { format: 'png' });
+    await fs.writeFile(file, Buffer.from(shot.data, 'base64'));
+  } catch (error) {
+    console.error(`  no picture of ${url}: ${(error as Error).message}`);
+  } finally {
+    await pipe?.close();
+  }
 }
 
 interface FamilyResult {

@@ -60,10 +60,19 @@ async function readDir(dir: string, scope: Skill['scope']): Promise<Skill[]> {
  * replaces ours.
  */
 export async function findSkills(root: string | undefined, home = homedir(), builtIn?: string): Promise<Skill[]> {
+    // .agents/skills is where `npx skills add <owner/repo>` installs a pack for any agent (21 Nov: a pack installed
+    // that way was ignored).
     const dirs: [string, Skill['scope']][] = [
-        ...(root ? ([[path.join(root, '.freeagentcoder', 'skills'), 'project'], [path.join(root, '.claude', 'skills'), 'project']] as [string, Skill['scope']][]) : []),
+        ...(root
+            ? ([
+                  [path.join(root, '.freeagentcoder', 'skills'), 'project'],
+                  [path.join(root, '.claude', 'skills'), 'project'],
+                  [path.join(root, '.agents', 'skills'), 'project'],
+              ] as [string, Skill['scope']][])
+            : []),
         [path.join(home, '.freeagentcoder', 'skills'), 'yours'],
         [path.join(home, '.claude', 'skills'), 'yours'],
+        [path.join(home, '.agents', 'skills'), 'yours'],
         ...(builtIn ? ([[builtIn, 'built-in']] as [string, Skill['scope']][]) : []),
     ];
     const skills: Skill[] = [];
