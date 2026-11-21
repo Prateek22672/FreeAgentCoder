@@ -22,7 +22,7 @@ import {
     type Todo,
     exploreTool,
 } from '@agentic/core';
-import { createLocalAgent, loadConfig, madeScriptIn, ShadowCheckpoints, webFetchTool, webSearchTool, type AgenticConfig, type Checkpoint, type LocalAgent } from '@agentic/core/node';
+import { createLocalAgent, loadConfig, madeScriptIn, pageIdNote, ShadowCheckpoints, webFetchTool, webSearchTool, type AgenticConfig, type Checkpoint, type LocalAgent } from '@agentic/core/node';
 import { compactNumber, errorMessage } from '../shared/format';
 import type { ApprovalView, AttachmentView, ChangedFile, PermissionMode, PreviewView, Tier, ToolDisplayView, ToWebview, TurnEndReason } from '../shared/protocol';
 import type { DiffDocuments } from './diffDocuments';
@@ -2011,7 +2011,7 @@ export class AgentSession implements vscode.Disposable {
                 ],
                 guardWrite: (abs, content) => this.guardWrite(abs, content),
                 request: () => this.taskRequest,
-                afterEdit: editorProblemsAfterEdit(cwd, () => vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('editorErrorsAfterEdit', true)),
+                afterEdit: withPageIds(editorProblemsAfterEdit(cwd, () => vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('editorErrorsAfterEdit', true))),
             });
             this.local = local;
             this.localRoot = cwd;
@@ -2085,4 +2085,15 @@ export function expectsWork(turn: { expectsWork: boolean; playbooks: { id: strin
 /** Something was done: a file written or a command that succeeded (scaffolds and installs write files the tools do not see). */
 export function didWork(turn: { files: Map<string, unknown>; runs: { exitCode: number | null; background: boolean }[] }): boolean {
     return turn.files.size > 0 || turn.runs.some((r) => r.exitCode === 0 || r.background);
+}
+
+/**
+ * The editor's problems after a write, and for a plain page (an .html file and its scripts, no package.json) the ids its
+ * scripts look up that the page does not have, all at once (21 Nov: eight found one at a time over 100 steps).
+ */
+function withPageIds(editor: (paths: string[], signal: AbortSignal) => Promise<string | undefined>): (paths: string[], signal: AbortSignal) => Promise<string | undefined> {
+    return async (paths, signal) => {
+        const [problems, ids] = await Promise.all([editor(paths, signal).catch(() => undefined), pageIdNote(paths).catch(() => undefined)]);
+        return [problems, ids].filter(Boolean).join('\n\n') || undefined;
+    };
 }

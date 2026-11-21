@@ -16,7 +16,7 @@ import { LabRecorder } from './lab/recorder';
 import { CONTINUE_PROMPT, PAUSED, takeJob, WRAP_UP_PROMPT, type ReleaseResult } from './lab/release/job';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { bestMatches, hideSecrets, ModelRouter, PRESETS, tokenize, type SearchHit } from '@agentic/core';
+import { bestMatches, hideSecrets, ModelRouter, PRESETS, readAsk, tokenize, type SearchHit } from '@agentic/core';
 import { configPath, detectShell, expectedPort, isGitRepo, keyFiles, loadConfig, loadProjectInstructions, readPage, repoMap, useImageSearch, type AgenticConfig } from '@agentic/core/node';
 import { pagesBlock, WEB_SYSTEM, webRequest } from './agent/webRequest';
 import { readInBrowser } from './preview/checkPage';
@@ -1493,7 +1493,9 @@ export class Controller implements vscode.Disposable {
         const withReferences =
             !followUp && !test && !correction && (understood ? wantsReferences(understood.kind) : tier === 'deep' || (asksForSomethingNew(prompt) && wantsDesign(prompt)));
         if (withReferences && !attachments.length) {
-            const reference = referenceBlock(prompt, '', this.remoteConfig.references, { app: playbooks.some((p) => p.id === 'fullstack') });
+            // An app made with create_project, full stack or front end only: its look is composed in code (21 Nov: a
+            // front-end booking app got a website direction to copy by hand, and no starter).
+            const reference = referenceBlock(prompt, '', this.remoteConfig.references, { app: playbooks.some((p) => p.id === 'fullstack') || readAsk(prompt).goal === 'app' });
             if (reference) {
                 agentPrompt += `\n\n${reference}`;
                 notes.push(referenceNote(prompt, '', this.remoteConfig.references));

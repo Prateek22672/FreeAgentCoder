@@ -33,8 +33,13 @@ export function recoveryFor(message: string, attempt: number): { delayMs: number
     };
 }
 
-/** Continues a task sends itself after its token limit while it makes progress, before it waits for the user. */
-export const MAX_BUDGET_RESUMES = 3;
+/**
+ * Continues a task sends itself after its token limit while it makes progress, before it waits for the user. Ten, not
+ * three: stopped after three, a pet salon's app sat half built with the page broken, and the person tested it thinking
+ * it was done (the owner, 22 Nov: "pausing at the crucial step… he assumes the product has been completed"). A part with
+ * no progress still stops at once, so this only lets a task that is getting somewhere finish.
+ */
+export const MAX_BUDGET_RESUMES = 10;
 
 /**
  * After a task paused at its token limit: go on by itself, or say why not. Asked once, a task should finish
@@ -49,8 +54,8 @@ export function afterTokenLimit(part: { worked?: boolean; files: number }, resum
     return {
         resume: false,
         note: progress
-            ? `Not continuing by itself again: it already went on ${MAX_BUDGET_RESUMES} times for this request. Press Continue to go on, or say what to change.`
-            : 'Not continuing by itself: that part changed no files and passed no check, so more of the same is unlikely to help. Say what to look at, or press Continue to try once more.',
+            ? `Not finished yet. It went on by itself ${MAX_BUDGET_RESUMES} times and is still working, so it stopped to ask before using more: press Continue to finish it, or Wrap up for what works and what is left.`
+            : 'Not finished yet. The last part changed no files and passed no check, so more of the same is unlikely to help: say what to look at, or press Continue to try once more.',
     };
 }
 

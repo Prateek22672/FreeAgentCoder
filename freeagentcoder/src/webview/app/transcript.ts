@@ -1289,8 +1289,10 @@ class TurnView {
     private buildFooter(message: Msg<'turnEnd'>): HTMLElement {
         const outcomes: Record<TurnEndReason, [IconName, string, string]> = {
             completed: ['check', 'Done', 'ok'],
-            max_steps: ['alert', 'Paused at the step limit', 'warn'],
-            budget: ['alert', 'Paused at the token limit', 'warn'],
+            // "Not finished" first: "Paused at the token limit" read as the end, and the person tested a half-built app
+            // (22 Nov).
+            max_steps: ['alert', 'Not finished · paused at the step limit', 'warn'],
+            budget: ['alert', 'Not finished · paused at the token limit', 'warn'],
             aborted: ['stop', 'Stopped', 'muted'],
             error: ['close', 'Failed', 'bad'],
         };

@@ -144,8 +144,12 @@ export function readAsk(text: string): DesignAsk {
       : /\b(?:event|conference|festival|meetup|summit|wedding|launch\s+party)\b/i.test(text)
         ? 'event'
         : undefined;
+  // An app that also asks for "a simple landing page" is still an app: two or more things to do to its records (add,
+  // edit, cancel…). On 21 Nov a pet salon's booking app was read as a website, got the SaaS launch recipe and its
+  // Cinema direction (dark, a terminal mock-up, giant type), and was hand-written without the app's kit.
+  const actions = new Set((text.match(/\b(?:add|edit|update|delete|remove|cancel|mark|reschedule|book|track|manage)\b/gi) ?? []).map((w) => w.toLowerCase()));
   return {
-    goal: app && !site ? 'app' : 'website',
+    goal: app && (!site || actions.size >= 2) ? 'app' : 'website',
     idea: text,
     kind,
     style: STYLE_WORDS.find(([, words]) => words.test(text))?.[0],

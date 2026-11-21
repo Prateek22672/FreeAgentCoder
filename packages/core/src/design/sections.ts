@@ -1203,7 +1203,11 @@ const KINDS: [string, RegExp][] = [
 const PERSONAL = /\b(?:portfolio|resume|résumé|cv|personal (?:site|website|page)|about me|my work)\b/i;
 
 /** Words that say the request is the tool itself: something to track, plan or manage one's own things with. */
-const USE_IT = /\b(?:track(?:s|er|ers|ing)?|planner|keep track|manage (?:my|our|your|their)|log (?:my|our|your)|personal (?:dashboard|tracker|planner|app)|my (?:own )?(?:courses|lessons|posts|money|budget|expenses|tasks|habits|workouts|notes|clients|orders)|(?:web )?(?:app|application) (?:to|that|where)|an? [\w-]+ (?:web )?app\b(?! (?:store|launch)))/i;
+const USE_IT = /\b(?:track(?:s|er|ers|ing)?|planner|keep track|manage (?:my|our|your|their)|log (?:my|our|your)|personal (?:dashboard|tracker|planner|app)|my (?:own )?(?:courses|lessons|posts|money|budget|expenses|tasks|habits|workouts|notes|clients|orders)|(?:web )?(?:app|application) (?:to|that|where|for)\b|an? [\w-]+ (?:web )?app\b(?! (?:store|launch))|\b(?:booking|bookings|appointments?|reservations?|scheduling|ordering|inventory|stock|billing|invoicing|attendance|queue) (?:web )?(?:app|application|system|tool|manager|desk)\b)/i;
+/** Two or more things to do to its records ("add, edit or cancel a booking"): an app, even when it asks for a landing page too. */
+const RECORD_ACTIONS = /\b(?:add|edit|update|delete|remove|cancel|reschedule|mark)\b/gi;
+/** A landing page as one part of the app ("a booking app with a landing page"), not the thing asked for. */
+const LANDING_AS_PART = /\b(?:with|and|plus|including|also)\s+(?:an?\s+)?(?:simple\s+|small\s+|short\s+|nice\s+)?(?:landing|home)\s*page\b/i;
 /** Words that say it is a page about a product or a business, whatever it tracks. */
 const ABOUT_IT = /\b(?:landing page|marketing (?:site|page)|home ?page|website (?:for|about|of)|waitlist|launch page|sign-?up page|promote|showcase)\b/i;
 
@@ -1218,7 +1222,10 @@ export function landingKind(text: string): string | undefined {
   // The tool itself (a tracker, a planner, something to manage one's own things) is an app, not a page about one: on
   // 21 Nov "a study planner to track my courses" got a course seller's landing page and "a personal dashboard to track
   // social media reach" a SaaS one, which the agent would then have torn down, as it did the jewellery desk's hero.
-  if (PERSONAL.test(text) || (USE_IT.test(text) && !ABOUT_IT.test(text))) {
+  // An app that also wants a landing page keeps the app (21 Nov: a pet salon's booking app with "a simple landing page"
+  // got a business page and was hand-written without the kit).
+  const actions = new Set((text.match(RECORD_ACTIONS) ?? []).map((w) => w.toLowerCase())).size;
+  if (PERSONAL.test(text) || (USE_IT.test(text) && (!ABOUT_IT.test(text) || actions >= 2 || LANDING_AS_PART.test(text)))) {
     return undefined;
   }
   return KINDS.find(([, words]) => words.test(text))?.[0] ?? (BUSINESS.test(text) ? 'local' : undefined);

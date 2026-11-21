@@ -266,7 +266,7 @@ export function referenceBlock(prompt: string, documentText = '', library: Remot
             // An app made with create_project gets its look in code from the direction: told to restyle it by hand, a
             // real run read every page and restyled them, and spent its steps there instead of on the app.
             parts.push(
-                `The design direction for this project: ${design.name}, made for ${design.fits}. Pass direction "${design.id}" to create_project: it composes the app's own palette, fonts, landing page, sign-in pages and building blocks in this direction, ready and checked, and writes the design up in AGENTS.md. After that the design is set: build every screen with its tokens and the kit in src/components/ui.tsx, rewrite the words in src/data/site.ts for the brief, and never restyle src/index.css or src/styles/look.css.`,
+                `Start with create_project: kind "react" for an app that keeps its data in the browser (localStorage), kind "fullstack" when it needs accounts or a server. Never hand-write the app as plain HTML, CSS and JS: the starter brings the kit, the design and the checks. The design direction for this project: ${design.name}, made for ${design.fits}. Pass direction "${design.id}" to create_project: it composes the app's own palette, fonts, landing page, sign-in pages and building blocks in this direction, ready and checked, and writes the design up in AGENTS.md. After that the design is set: build every screen with its tokens and the kit in src/components/ui.tsx, rewrite the words in src/data/site.ts for the brief, and never restyle src/index.css or src/styles/look.css.`,
             );
             continue;
         }

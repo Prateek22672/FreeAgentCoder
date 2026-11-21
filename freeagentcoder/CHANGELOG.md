@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.9 — unreleased
+## 0.6.9 — 22 November 2026
 
 A fix release: the Fyx beta in the panel moves to 0.7.0, so this one is about builds that work.
 
@@ -11,6 +11,8 @@ A fix release: the Fyx beta in the panel moves to 0.7.0, so this one is about bu
 - **Every app has its own DESIGN.md.** An app with a composed design gets a DESIGN.md at its root: its colours, fonts and corners as tokens, and what each is for, so a later chat or another tool keeps the design.
 - **No more made-up figures on the landing page.** The hero's drawing of the product used the same numbers on every app (1,284 · 312 · 86%). It now shows the app's own things ("Notes", "A new note added", "Notes over the year") with small figures, marked Preview, from `site.preview`, which the agent fills for the brief.
 - **Files land in your project, not a copy of its folder.** In a folder named `fullstack`, a path written as `fullstack/client/src/…` made a second `fullstack/` inside it and the task spent dozens of steps finding its own page; new files now go where the folder already is. A type check after `cd` into a path with escaped spaces (`My\ App`, Git Bash's `/c/Users/…`) runs in that folder instead of being refused as "TypeScript is not installed".
+- **An app is built as an app, even with a landing page.** "A booking app for a pet salon… and a simple landing page" was read as a website: it got a dark developer-launch look and was hand-written as plain HTML without the starter. An app that adds, edits or cancels its records now starts with create_project (front end only keeps its data in the browser), in a design made for its subject, with the kit and the checks.
+- **A page's script and its HTML are checked against each other.** When a plain site's script looks for elements the page does not have, every missing one is named at once right after the write, instead of the page sitting on "Loading…" while they are found one by one.
 - **The free trial stays on its fast route.** When the trial's models were slow to start answering, three slow replies set the Cloudflare route aside for ten minutes and every request went the long way round (150 to 500 a day). Slow models no longer count against the route, and a real failure sets it aside for three minutes, not ten.
 - **Plainer labels.** The free trial's model reads "Free trial" on the task card (not "Deep" or "Strong"), and a check on a running server says "Check the dev server" instead of "Check p2".
 - **Type checks that check.** In a Vite project `tsc --noEmit` checks nothing and always passes (its tsconfig.json only points to others), so a task could see "no errors" six times while the build failed. It now runs as `tsc -b`, the check the build itself runs, and the agent is told why.

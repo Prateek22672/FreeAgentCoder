@@ -100,7 +100,10 @@ describe('afterTokenLimit', () => {
         expect(afterTokenLimit({ worked: true, files: 0 }, 0)).toEqual({ resume: true, why: 'it is making progress' });
     });
 
-    it('waits for the user after three continues of its own', () => {
-        expect(afterTokenLimit({ worked: true, files: 2 }, 3)).toMatchObject({ resume: false, note: expect.stringContaining('already went on 3 times') });
+    it('keeps going while it makes progress, up to ten continues, and then says it is not finished (22 Nov: stopped after three, it looked done)', () => {
+        expect(afterTokenLimit({ worked: true, files: 2 }, 3)).toMatchObject({ resume: true });
+        expect(afterTokenLimit({ worked: true, files: 2 }, 9)).toMatchObject({ resume: true });
+        expect(afterTokenLimit({ worked: true, files: 2 }, 10)).toMatchObject({ resume: false, note: expect.stringMatching(/^Not finished yet\. It went on by itself 10 times/) });
+        expect(afterTokenLimit({ worked: false, files: 0 }, 0)).toMatchObject({ resume: false, note: expect.stringMatching(/^Not finished yet\./) });
     });
 });
