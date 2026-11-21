@@ -690,18 +690,22 @@ class TurnView {
     /** The card a new task opens with: its facts now, its title and estimate as their notes come. */
     private taskCard(message: Msg<'turnStart'>, continued = false): void {
         const effort = message.pinned ? 'pinned' : message.grade === 'hard' ? 'hard' : message.tier === 'fast' ? 'fast' : 'deep';
-        const fact = (text: string, title?: string) => h('span', { class: 'task-fact', text, ...(title ? { title } : {}) });
-        const estimate = h('span', { class: 'task-fact', hidden: true });
+        // Each fact with its own small icon and no dots between: wrapped in a narrow panel, a line began with a stray "·"
+        // and read as crowded (21 Nov).
+        const fact = (name: Parameters<typeof icon>[0], text: string, title?: string) =>
+            h('span', { class: 'task-fact', ...(title ? { title } : {}) }, icon(name), h('span', { class: 'task-fact-text', text }));
+        const estimate = fact('history', '');
+        estimate.hidden = true;
         const switched = h('span', { class: 'task-switched', hidden: true });
-        const model = h('span', { class: 'task-fact task-model', hidden: true }, switched, h('span', { class: 'task-model-name' }));
+        const model = h('span', { class: 'task-fact task-model', hidden: true }, icon('layers'), h('span', { class: 'task-model-name' }), switched);
         const facts = h(
             'p',
             { class: 'task-facts' },
-            ...(message.playbooks.length && !continued ? [fact(message.playbooks.join(' + '), 'Senior mode: stack playbook, required quality checks and a publishing checklist')] : []),
-            ...(message.correction ? [fact('correction', 'Each point you raised is fixed and verified separately')] : []),
-            ...(message.test ? [fact('test run', "Runs your project's own checks and explains every failure")] : []),
-            ...(message.lessons ? [fact(`${message.lessons} lesson${message.lessons === 1 ? '' : 's'}`, 'Lessons from your earlier corrections were added to this task')] : []),
-            fact(EFFORT[effort]!, message.tierReason),
+            ...(message.playbooks.length && !continued ? [fact('shield', message.playbooks.join(' + '), 'Senior mode: stack playbook, required quality checks and a publishing checklist')] : []),
+            ...(message.correction ? [fact('target', 'correction', 'Each point you raised is fixed and verified separately')] : []),
+            ...(message.test ? [fact('shield', 'test run', "Runs your project's own checks and explains every failure")] : []),
+            ...(message.lessons ? [fact('brain', `${message.lessons} lesson${message.lessons === 1 ? '' : 's'}`, 'Lessons from your earlier corrections were added to this task')] : []),
+            fact('gauge', EFFORT[effort]!, message.tierReason),
             estimate,
             model,
         );
@@ -733,7 +737,7 @@ class TurnView {
             const name = friendlyModel(target);
             card.switches++;
             card.model.hidden = false;
-            (card.model.lastChild as HTMLElement).textContent = name;
+            (card.model.querySelector('.task-model-name') as HTMLElement).textContent = name;
             card.switched.hidden = false;
             card.model.title = `${card.switches === 1 ? 'Switched once' : `Switched ${card.switches} times`}: free models take turns when one is busy. Latest: ${message}`;
             this.setStatus(back ? `Back on ${name}…` : `Switched to ${name}…`);
@@ -754,7 +758,7 @@ class TurnView {
         }
         const estimate = /^Estimate: about (\d+) to (\d+) minutes/.exec(message);
         if (estimate) {
-            card.estimate.textContent = `about ${estimate[1]}–${estimate[2]} min`;
+            (card.estimate.lastChild as HTMLElement).textContent = `${estimate[1]}–${estimate[2]} min`;
             card.estimate.title = message;
             card.estimate.hidden = false;
             this.progress.big = Number(estimate[2]) > MOST_MINUTES;
@@ -770,7 +774,7 @@ class TurnView {
         const model = message.model.split('/').pop() ?? message.model;
         if (this.card) {
             this.card.model.hidden = false;
-            (this.card.model.lastChild as HTMLElement).textContent = friendlyModel(model);
+            (this.card.model.querySelector('.task-model-name') as HTMLElement).textContent = friendlyModel(model);
             this.card.model.title = `${message.providerLabel} · ${message.model} · key "${message.keyLabel}"`;
             if (!this.text) {
                 this.setStatus(THINKING);

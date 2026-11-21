@@ -82,7 +82,7 @@ describe.skipIf(!built)('the task card', () => {
             };
         })()`);
         expect(view.title).toBe('Create a mobile-friendly single-page React demo for a 1-gram jewellery shop: inventory, cart, a GST invoice as a PDF sent on WhatsApp, and pricing with margins.');
-        expect(view.facts).toEqual(['Web app', 'thinks harder', 'about 12–25 min', 'Gemini 3.7 Flash']);
+        expect(view.facts).toEqual(['Web app', 'thinks harder', '12–25 min', 'Gemini 3.7 Flash']);
         expect(view.summary).toBe('Details and 2 tips');
         expect(view.switched).toBe(true);
         // No setup rows, no switch row, no chips in the header: the card holds them.
@@ -106,8 +106,17 @@ describe.skipIf(!built)('the task card', () => {
         expect(after.model).toBe('Nemotron 3 Ultra');
         expect(after.title).toMatch(/^Switched 3 times: free models take turns/);
         expect(waiting).toContain('Waiting 10s for the model');
+        // In a narrow panel (21 Nov, about 330 px) the facts wrap with no stray separator starting a line.
+        await send('Emulation.setDeviceMetricsOverride', { width: 330, height: 640, deviceScaleFactor: 1, mobile: false });
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        const lineStarts = await evaluate<string[]>(`(() => {
+            const facts = [...document.querySelectorAll('.task-fact:not([hidden])')];
+            const tops = facts.map((f) => f.getBoundingClientRect().top);
+            return facts.filter((f, i) => i === 0 || tops[i] > tops[i - 1] + 2).map((f) => f.textContent.trim());
+        })()`);
+        expect(lineStarts.every((t) => /^[A-Za-z0-9]/.test(t))).toBe(true);
         if (process.env.FAC_CARD_SHOT) {
-            await post({ type: 'toolEnd', turnId, callId: 'c1', ok: true, summary: '25 entries', content: 'a', display: undefined });
+            await post({ type: 'toolEnd', turnId, callId: 'c1', tool: 'list_dir', label: 'List .', ok: true, denied: false, summary: '25 entries' });
             const shot = await send<{ data: string }>('Page.captureScreenshot', { format: 'png' });
             writeFileSync(process.env.FAC_CARD_SHOT, Buffer.from(shot.data, 'base64'));
         }
