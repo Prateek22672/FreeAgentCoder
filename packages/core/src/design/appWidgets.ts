@@ -7,6 +7,9 @@
 export const APP_WIDGETS_TSX = String.raw`import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 
+// The kit's figure parts, from here too: "import { MiniBars } from '../components/widgets'" failed a build (21 Nov).
+export { MiniBars, StatCard } from './ui';
+
 /**
  * This app's dashboard parts: tiles, charts and dials drawn on its own tokens. Give them the app's real figures; the
  * series colours are chart-1 to chart-5 from src/index.css, in order.
@@ -19,9 +22,9 @@ const SERIES = ['var(--color-chart-1)', 'var(--color-chart-2)', 'var(--color-cha
  * same, so a row of them reads as one thing (14 Nov: four tiles in four deepened colours looked pasted together).
  * \`tone\` is kept for older pages and changes nothing; \`icon\` sits in a soft accent chip.
  */
-export function KpiTile({ label, value, note, trend, icon }: { label: string; value: string; note?: string; tone?: number; trend?: number[]; icon?: ReactNode }) {
+export function KpiTile({ label, value, note, trend, icon, className }: { label: ReactNode; value: ReactNode; note?: ReactNode; tone?: number | string; iconTone?: string; trend?: number[]; icon?: ReactNode; className?: string; [extra: string]: unknown }) {
   return (
-    <div className="relative overflow-hidden rounded-card border border-line bg-surface p-5 shadow-card">
+    <div className={'relative min-w-0 overflow-hidden rounded-card border border-line bg-surface p-5 shadow-card ' + (className ?? '')}>
       <span className="mb-4 grid size-9 place-items-center rounded-xl bg-accent-soft text-accent-text" aria-hidden="true">
         {icon ?? (
           <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19V9m6 10V5m6 14v-7m4 7H3" /></svg>

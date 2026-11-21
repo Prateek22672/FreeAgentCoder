@@ -96,9 +96,9 @@ export function Input({ label, hint, error, className, ...rest }: { label?: Reac
 }
 
 /** A choice from a list: options as strings or { value, label }, or <option> children. */
-export function Select({ label, hint, error, options, className, children, ...rest }: { label?: ReactNode; hint?: ReactNode; error?: ReactNode; options?: (string | { value: string; label: string })[] } & ComponentProps<'select'>) {
+export function Select({ label, hint, error, options, className, children, onValueChange, onChange, ...rest }: { label?: ReactNode; hint?: ReactNode; error?: ReactNode; options?: (string | { value: string; label: string })[]; onValueChange?: (value: string) => void } & ComponentProps<'select'>) {
   const select = (
-    <select {...rest} className={cx(FIELD, 'pr-8', className)}>
+    <select {...rest} onChange={(e) => { onChange?.(e); onValueChange?.(e.target.value); }} className={cx(FIELD, 'pr-8', className)}>
       {options ? options.map((o) => (typeof o === 'string' ? <option key={o} value={o}>{o}</option> : <option key={o.value} value={o.value}>{o.label}</option>)) : children}
     </select>
   );

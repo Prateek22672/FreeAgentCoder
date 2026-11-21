@@ -36,6 +36,7 @@ import { PermissionPolicy, type ApprovalDecision, type ApprovalRequest } from '.
 import { CheckpointStore, FileReadTracker, type UndoResult } from './state';
 import { extractTextToolCalls } from './textcalls';
 import { requestView } from './view';
+import { contractNote } from './contract';
 import { fakeToolOutput, NUDGE_FAKE_OUTPUT, withoutFakeOutput } from './honesty';
 
 export interface AgentOptions {
@@ -563,9 +564,12 @@ export class Agent {
       try {
         const strong = strongSteps > 0 || this.turnStrong;
         if (strongSteps > 0) strongSteps--;
+        const view = requestView(this.turnHistory === undefined ? this.messages : recentExchanges(this.messages, this.turnHistory));
+        // The shared code's API as it is on disk now, so files written later use the same names (see contract.ts).
+        const contract = this.turnSchemas.length ? await contractNote(this.workspace, this.messages).catch(() => undefined) : undefined;
         const stream = this.router.stream({
           system: this.turnSystem ?? this.systemPrompt,
-          messages: requestView(this.turnHistory === undefined ? this.messages : recentExchanges(this.messages, this.turnHistory)),
+          messages: contract ? [...view, contract] : view,
           tools: this.turnSchemas,
           signal,
           effort: strong ? 'high' : this.turnEffort,
