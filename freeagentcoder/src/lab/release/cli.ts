@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import * as path from 'node:path';
+import { archiveName, archiveProject, backfillArchives, writeIndex } from './archive';
 import { grade, projectRoot, totals } from './grade';
 import { jobFile, writeJob, type ReleaseResult } from './job';
 import { compareReports, exitCode, pickBaseline, ran, reportMarkdown, scenarioPassed, type ReleaseReport, type ScenarioReport } from './report';
@@ -19,8 +20,10 @@ import { SCENARIOS, type Scenario } from './scenarios';
  *   node dist/release-check.js --installed       the extension installed in VS Code
  *   node dist/release-check.js --schedule 02:30  every night at 02:30 (Windows)
  *   node dist/release-check.js --unschedule
+ *   node dist/release-check.js --index         zip earlier runs' projects and rebuild reports/index.html, nothing run
  *
- * Reports go to ~/.freeagentcoder/release-check/reports (or --out); it exits
+ * Reports go to ~/.freeagentcoder/release-check/reports (or --out), with each scenario's project zipped beside its
+ * transcript and screenshots, and reports/index.html listing every run; it exits
  * with 1 when a scenario failed or something got worse than the last release.
  */
 
@@ -40,6 +43,8 @@ interface Options {
     keep: boolean;
     /** Only the shared free-trial pool: the person's own keys stay out of the measurement. */
     pool: boolean;
+    /** Only zip earlier runs' projects and rebuild the index page. */
+    index: boolean;
 }
 
 function parse(argv: string[]): Options & { schedule?: string; unschedule: boolean } {
@@ -59,6 +64,7 @@ function parse(argv: string[]): Options & { schedule?: string; unschedule: boole
         baseline: value('--baseline'),
         keep: argv.includes('--keep'),
         pool: argv.includes('--pool'),
+        index: argv.includes('--index'),
         schedule: value('--schedule'),
         unschedule: argv.includes('--unschedule'),
     };
@@ -208,6 +214,9 @@ async function runScenario(options: Options, runId: string, scenario: Scenario, 
     for (const check of checks) {
         console.log(`  ${check.passed ? '✓' : check.warn ? '⚠' : '✕'} ${check.label}${check.passed ? '' : ` — ${(check.detail ?? '').split('\n')[0]}`}`);
     }
+    // The project as the agent left it, kept with the report (the run folder can be cleared; the zip stays).
+    const zip = await archiveProject(folder, archiveName(reports, runId, scenario.id));
+    console.log(zip ? `  saved: ${zip}` : '  the project could not be zipped; it is still in its folder');
     return { report, version: result.version };
 }
 
@@ -250,10 +259,30 @@ async function schedule(at: string | undefined, remove: boolean): Promise<void> 
     console.log(`Every night at ${at}, while you are signed in. Log: ${log}`);
 }
 
+/** The owner's bar, shown at the top of the index page: ChatGPT's 1 Dash Gram desk, from the repo's references. */
+async function references(): Promise<{ label: string; file: string }[]> {
+    const dir = path.join(EXTENSION, '..', 'docs', 'research', 'design_references', 'dashboards-2026-11-15');
+    const out: { label: string; file: string }[] = [];
+    for (const page of ['dashboard', 'inventory', 'billing', 'pricing']) {
+        const file = path.join(dir, `00-chatgpt-1dashgram-${page}.png`);
+        if (await fs.access(file).then(() => true, () => false)) {
+            out.push({ label: `ChatGPT · ${page}`, file });
+        }
+    }
+    return out;
+}
+
 async function main(): Promise<number> {
     const options = parse(process.argv.slice(2));
     if (options.schedule || options.unschedule) {
         await schedule(options.schedule, options.unschedule);
+        return 0;
+    }
+    if (options.index) {
+        const reports = path.join(options.out, 'reports');
+        const made = await backfillArchives(reports, options.runs);
+        const page = await writeIndex(reports, options.runs, await references());
+        console.log(`Zipped ${made} earlier project${made === 1 ? '' : 's'}. Every run: ${page}`);
         return 0;
     }
     const scenarios = SCENARIOS.filter((s) => !options.only || options.only.includes(s.id));
@@ -303,6 +332,10 @@ async function main(): Promise<number> {
         console.log(`${change.kind === 'regression' ? 'Worse' : 'Better'} · ${change.scenario}: ${change.text}`);
     }
     console.log(`\nReport: ${path.join(reports, `${runId}.md`)}`);
+    const page = await writeIndex(reports, options.runs, await references()).catch(() => undefined);
+    if (page) {
+        console.log(`Every run: ${page}`);
+    }
     return exitCode(report);
 }
 
