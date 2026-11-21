@@ -15,6 +15,22 @@ describe('how long a task will take', () => {
         expect(estimate('fix', mine, NOW)).toEqual({ low: 4, high: 6, basis: 'yours', count: 3 });
     });
 
+    it("reads the owner's front-end brief as a long build, not a document or a full-stack app (21 Nov: it said 2 to 10 minutes for 18)", () => {
+        const brief =
+            'Hello bro, I want a single page website. No backend, no database, no authentication, no nothing. Simple front-end page on React. ' +
+            'Inventory of seven items with a search bar, billing with a cart, a small bill and a PDF sent to the customer on WhatsApp, pricing with margins and discounts. '.repeat(10) +
+            'After receiving the complete requirements and finalizing the deal, we will build the entire full-stack application with backend server and everything.';
+        expect(estimateKind('documents', brief)).toBe('build-large');
+        expect(estimateKind('build', brief)).toBe('build-large');
+        expect(estimate('build-large', [], NOW)).toEqual({ low: 12, high: 25, basis: 'typical' });
+        // A real document stays a document; a short app request stays a build.
+        expect(estimateKind('documents', 'Make a PDF report of last month’s sales')).toBe('documents');
+        expect(estimateKind('build', 'make a habit tracker')).toBe('build');
+        // A long brief may say up to 25 minutes, like a full-stack build.
+        const mine = [task('build-large', 16), task('build-large', 18), task('build-large', 22)];
+        expect(estimate('build-large', mine, NOW)).toEqual({ low: 13, high: 18, basis: 'yours', count: 3 });
+    });
+
     it('never says more than 15 minutes, or 25 for a full-stack build', () => {
         // Builds that ran long over several Continues made "about 30 to 60 minutes", a reason to give up before starting.
         const long = [task('build-fullstack', 30), task('build-fullstack', 45), task('build-fullstack', 60)];

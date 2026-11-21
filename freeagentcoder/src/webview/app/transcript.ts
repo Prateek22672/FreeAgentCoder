@@ -151,6 +151,11 @@ function resumeCard(at: number, why: string): { el: HTMLElement; settle: (how: R
 
 /** Notices about how a task is run rather than what it found: folded into one line (the request as understood stays out). */
 const SETUP_NOTICE = /^(?:Method: |Estimate: |Following the proven structure for: |Working from the requirements: )/;
+/** Notes about how a task is run, kept in its card's Details before work begins; the last two kinds are tips. */
+const CARD_NOTE = /^(?:Understood: |Estimate: |Method: |Following the proven structure for: |Working from the requirements: |Platform notes: |Optional: )/;
+const CARD_TIP = /^(?:Platform notes: |Optional: )/;
+/** How much thinking a task gets, in words: "Hard" in the accent read as a warning. */
+const EFFORT: Record<string, string> = { fast: 'quick', deep: 'thorough', hard: 'thinks harder', pinned: 'your model' };
 
 const PROVIDERS: Record<string, string> = { gemini: 'Gemini', groq: 'Groq', nvidia: 'NVIDIA', openrouter: 'OpenRouter', mistral: 'Mistral', openai: 'OpenAI', anthropic: 'Claude', cerebras: 'Cerebras', trial: 'Free trial' };
 
@@ -438,6 +443,13 @@ class TurnView {
     private group?: ExploreGroup;
     private fallback?: { label: HTMLElement; list: HTMLElement; count: number };
     private setup?: { label: HTMLElement; list: HTMLElement; method: string; estimate: string };
+    /**
+     * The task's card (21 Nov: six rows came before any work): what it is doing as its title, its facts in one quiet line
+     * (playbook, effort, estimate, model), and the notes on how it is run, with the tips, behind Details.
+     */
+    private card?: { root: HTMLElement; title: HTMLElement; facts: HTMLElement; estimate: HTMLElement; model: HTMLElement; switched: HTMLElement; details: HTMLElement; summary: HTMLElement; list: HTMLElement; tips: number; notes: number };
+    /** Work has begun (a step, a thought, a reply): notes and model switches from here on are rows of their own. */
+    private working = false;
     private readonly tools = new Map<string, ToolView>();
     private readonly approvals = new Map<string, HTMLElement>();
     private status?: StatusLine;
@@ -587,6 +599,11 @@ class TurnView {
             bubble.append(userActions(message.prompt));
             this.root.prepend(bubble);
         }
+        if (!message.quiet && !continued) {
+            this.taskCard(message);
+            this.setStatus('Starting…');
+            return;
+        }
         if (message.correction) {
             this.header.insertBefore(
                 h('span', { class: 'chip correction', title: 'Correction mode: each point you raised is fixed and verified separately' }, icon('target'), 'Correction'),
@@ -637,8 +654,66 @@ class TurnView {
         this.setStatus('Starting…');
     }
 
+    /** The card a new task opens with: its facts now, its title and estimate as their notes come. */
+    private taskCard(message: Msg<'turnStart'>): void {
+        const effort = message.pinned ? 'pinned' : message.grade === 'hard' ? 'hard' : message.tier === 'fast' ? 'fast' : 'deep';
+        const fact = (text: string, title?: string) => h('span', { class: 'task-fact', text, ...(title ? { title } : {}) });
+        const estimate = h('span', { class: 'task-fact', hidden: true });
+        const switched = h('span', { class: 'task-switched', hidden: true });
+        const model = h('span', { class: 'task-fact task-model', hidden: true }, switched, h('span', { class: 'task-model-name' }));
+        const facts = h(
+            'p',
+            { class: 'task-facts' },
+            ...(message.playbooks.length ? [fact(message.playbooks.join(' + '), 'Senior mode: stack playbook, required quality checks and a publishing checklist')] : []),
+            ...(message.correction ? [fact('correction', 'Each point you raised is fixed and verified separately')] : []),
+            ...(message.test ? [fact('test run', "Runs your project's own checks and explains every failure")] : []),
+            ...(message.lessons ? [fact(`${message.lessons} lesson${message.lessons === 1 ? '' : 's'}`, 'Lessons from your earlier corrections were added to this task')] : []),
+            fact(EFFORT[effort]!, message.tierReason),
+            estimate,
+            model,
+        );
+        const title = h('p', { class: 'task-title', hidden: true });
+        const summary = h('span', { text: 'Details' });
+        const list = h('div', { class: 'fallback-list' });
+        const details = h('details', { class: 'task-details', hidden: true }, h('summary', {}, summary, icon('chevron', 'caret')), list);
+        const root = h('div', { class: 'task-card' }, title, facts, details);
+        this.card = { root, title, facts, estimate, model, switched, details, summary, list, tips: 0, notes: 0 };
+        this.append(root);
+    }
+
+    /** A note on how the task is run, into its card: the title, the estimate, or Details. */
+    private cardNote(message: string): void {
+        const card = this.card!;
+        if (message.startsWith('Understood: ')) {
+            card.title.textContent = message.slice('Understood: '.length).split(/\s+You will get:/)[0]!.trim();
+            card.title.title = message;
+            card.title.hidden = false;
+        }
+        const estimate = /^Estimate: about (\d+) to (\d+) minutes/.exec(message);
+        if (estimate) {
+            card.estimate.textContent = `about ${estimate[1]}–${estimate[2]} min`;
+            card.estimate.title = message;
+            card.estimate.hidden = false;
+            this.progress.big = Number(estimate[2]) > MOST_MINUTES;
+        }
+        if (CARD_TIP.test(message)) card.tips++;
+        else card.notes++;
+        card.list.append(h('div', { text: message }));
+        card.details.hidden = false;
+        card.summary.textContent = card.tips ? `Details and ${card.tips} tip${card.tips === 1 ? '' : 's'}` : 'Details';
+    }
+
     model(message: Msg<'model'>): void {
         const model = message.model.split('/').pop() ?? message.model;
+        if (this.card) {
+            this.card.model.hidden = false;
+            (this.card.model.lastChild as HTMLElement).textContent = `${message.providerLabel} · ${model}`;
+            this.card.model.title = `${message.providerLabel} · ${message.model} · key "${message.keyLabel}"`;
+            if (!this.text) {
+                this.setStatus(THINKING);
+            }
+            return;
+        }
         this.modelChip.hidden = false;
         this.modelChip.textContent = `${message.providerLabel} · ${model} · ${message.keyLabel}`;
         this.modelChip.title = `${message.providerLabel} · ${message.model} · key "${message.keyLabel}"`;
@@ -657,6 +732,7 @@ class TurnView {
     }
 
     textDelta(delta: string): void {
+        this.working = true;
         this.closeThinking();
         this.closeGroup();
         this.fallback = undefined;
@@ -702,6 +778,7 @@ class TurnView {
     }
 
     reasoning(delta: string): void {
+        this.working = true;
         // Thoughts one after another with nothing between are one row (15 Nov: ten "Thought process" rows stacked up);
         // a thought after an edit or a command keeps its own place.
         const last = this.lastThought;
@@ -727,6 +804,7 @@ class TurnView {
     }
 
     toolStart(message: Msg<'toolStart'>): void {
+        this.working = true;
         this.closeThinking();
         this.fallback = undefined;
         if (message.tool === 'todo_write') {
@@ -807,8 +885,21 @@ class TurnView {
             return;
         }
         const switching = /; switching to (.+)\.$/.exec(message);
+        // Before any work, a switch is a dot on the model in the card (it says why), not a row: nothing was lost.
+        if (switching && this.card && !this.working) {
+            this.card.switched.hidden = false;
+            this.card.switched.title = message;
+            this.card.list.append(h('div', { text: message }));
+            this.card.details.hidden = false;
+            this.setStatus(`Switching to ${modelName(switching[1]!)}…`);
+            return;
+        }
         if (switching) {
             this.fallbackNotice(message, switching[1]);
+            return;
+        }
+        if (this.card && !this.working && level === 'info' && CARD_NOTE.test(message)) {
+            this.cardNote(message);
             return;
         }
         if (level === 'info' && SETUP_NOTICE.test(message)) {
