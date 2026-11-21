@@ -106,7 +106,7 @@ function serve(dir: string): Promise<{ origin: string; close: () => void }> {
 function shoot(browser: string, url: string, file: string, width: number, height: number): Promise<void> {
   const profile = path.join(tmpdir(), 'fac-kit-gallery', `profile-${Math.round(Math.random() * 1e9)}`);
   return new Promise((resolve) => {
-    const child = spawn(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars', '--force-prefers-reduced-motion', `--user-data-dir=${profile}`, `--window-size=${width},${height}`, '--virtual-time-budget=7000', `--screenshot=${file}`, url], { stdio: 'ignore', windowsHide: true });
+    const child = spawn(browser, ['--headless', '--disable-gpu', '--no-first-run', '--hide-scrollbars', '--force-prefers-reduced-motion', `--user-data-dir=${profile}`, `--window-size=${width},${height}`, '--virtual-time-budget=7000', `--screenshot=${file}`, url], { stdio: 'ignore', windowsHide: true });
     const timer = setTimeout(() => child.kill(), 90_000);
     child.on('close', () => {
       clearTimeout(timer);

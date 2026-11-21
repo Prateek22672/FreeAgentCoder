@@ -774,7 +774,8 @@ class TurnView {
         const model = message.model.split('/').pop() ?? message.model;
         if (this.card) {
             this.card.model.hidden = false;
-            (this.card.model.querySelector('.task-model-name') as HTMLElement).textContent = friendlyModel(model);
+            // The trial's models are tiers ("deep", "strong"), not names: they read as the free trial (21 Nov: "Deep").
+            (this.card.model.querySelector('.task-model-name') as HTMLElement).textContent = message.providerLabel === 'Free trial' ? 'Free trial' : friendlyModel(model);
             this.card.model.title = `${message.providerLabel} · ${message.model} · key "${message.keyLabel}"`;
             if (!this.text) {
                 this.setStatus(THINKING);

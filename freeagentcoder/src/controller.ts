@@ -1503,11 +1503,15 @@ export class Controller implements vscode.Disposable {
             if (servers) {
                 agentPrompt += `\n\n${servers}`;
             }
-            this.skills = await findSkills(cwd).catch(() => []);
+            // The built-in UI rules (skills/ in the extension) come after the person's own, which win on a name.
+            this.skills = await findSkills(cwd, undefined, path.join(this.context.extensionPath, 'skills')).catch(() => []);
             const skills = skillsBlock(this.skills);
             if (skills) {
                 agentPrompt += `\n\n${skills}`;
-                notes.push(`Skills you wrote: ${this.skills.map((s) => s.name).join(', ')}`);
+                const own = this.skills.filter((s) => s.scope !== 'built-in');
+                if (own.length) {
+                    notes.push(`Skills you wrote: ${own.map((s) => s.name).join(', ')}`);
+                }
             }
             // One level down too: a project made in its own folder is deployed from there.
             const platforms = platformBlock(understood ? `${prompt}\n${understood.request}` : prompt, await projectNames(cwd));

@@ -7,6 +7,7 @@ import { securityScan } from './securityScan';
 import { reachCheck } from './reachCheck';
 import { routeCheck } from './routeCheck';
 import { tailwindCheck } from './tailwindCheck';
+import { uiCheck } from './uiCheck';
 import { execShell, type ShellInfo } from './shell';
 
 /**
@@ -238,6 +239,8 @@ export async function diagnose(
     problems.push(...(await securityScan(ws, part, files)));
     // Colour classes Tailwind drops without a word: the page builds and quietly loses its colours.
     problems.push(...(await tailwindCheck(ws, part, files)));
+    // The UI baseline the code shows: h-screen, unnamed icon buttons, unlabelled inputs, blocked paste, layout animation.
+    problems.push(...(await uiCheck(ws, part, files)));
     // A page no link, menu or redirect points to: built, checked, and out of everyone's reach.
     problems.push(...(await reachCheck(ws, part, files)));
     // A fixed path below a parameter path on the same router: Express never reaches it.

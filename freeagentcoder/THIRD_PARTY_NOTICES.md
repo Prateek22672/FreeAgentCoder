@@ -225,6 +225,41 @@ Neither project has a NOTICE file. Their licence text follows once, as both use 
    limitations under the License.
 ```
 
+## ui-skills (MIT License)
+
+https://github.com/ibelick/ui-skills, commit 7ef0076fce1dfa39dd2bc43b7dc13add6eda8a41.
+
+- The built-in skills in `skills/` (ui-baseline, ui-accessibility, ui-motion, ui-metadata, ui-review, design-md) are
+  adapted from its `baseline-ui`, `fixing-accessibility`, `fixing-motion-performance`, `fixing-metadata`,
+  `improve-ui` and `create-design-md` skills, rewritten for FreeAgentCoder's kit and tokens.
+- The checks in packages/core/src/node/uiCheck.ts, the craft line in each app's design notes, the kit's defaults
+  (named icon buttons, ConfirmDialog, balanced headings, reduced motion) and each app's DESIGN.md follow those rules.
+- No brand DESIGN.md files, fonts, images or site code were taken.
+
+```text
+MIT License
+
+Copyright (c) 2026 Julien Thibeaut
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Switzer (font)
 
 The panel's font, shipped in `dist/fonts` as the official variable files from Fontshare (Indian Type Foundry), exactly

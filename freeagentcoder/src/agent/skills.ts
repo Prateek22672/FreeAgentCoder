@@ -14,8 +14,8 @@ export interface Skill {
     name: string;
     description: string;
     file: string;
-    /** "project" or "yours" (the home folder). */
-    scope: 'project' | 'yours';
+    /** "project", "yours" (the home folder), or "built-in" (shipped with FreeAgentCoder: the UI rules). */
+    scope: 'project' | 'yours' | 'built-in';
 }
 
 const MAX_SKILLS = 25;
@@ -54,12 +54,17 @@ async function readDir(dir: string, scope: Skill['scope']): Promise<Skill[]> {
     return out;
 }
 
-/** The project's skills first, then the person's own; one name once. */
-export async function findSkills(root: string | undefined, home = homedir()): Promise<Skill[]> {
+/**
+ * The project's skills first, then the person's own, then the ones FreeAgentCoder ships (skills/ in the extension: the
+ * UI baseline, accessibility, motion, metadata, review and DESIGN.md); one name once, so a person's own ui-baseline
+ * replaces ours.
+ */
+export async function findSkills(root: string | undefined, home = homedir(), builtIn?: string): Promise<Skill[]> {
     const dirs: [string, Skill['scope']][] = [
         ...(root ? ([[path.join(root, '.freeagentcoder', 'skills'), 'project'], [path.join(root, '.claude', 'skills'), 'project']] as [string, Skill['scope']][]) : []),
         [path.join(home, '.freeagentcoder', 'skills'), 'yours'],
         [path.join(home, '.claude', 'skills'), 'yours'],
+        ...(builtIn ? ([[builtIn, 'built-in']] as [string, Skill['scope']][]) : []),
     ];
     const skills: Skill[] = [];
     for (const [dir, scope] of dirs) {
@@ -77,10 +82,14 @@ export function skillsBlock(skills: Skill[]): string | undefined {
     if (!skills.length) {
         return undefined;
     }
+    const own = skills.filter((s) => s.scope !== 'built-in');
+    const ours = skills.filter((s) => s.scope === 'built-in');
     return [
         '<skills source="FreeAgentCoder">',
-        'Skills the person wrote for jobs like this. When the task is one of them, read it first with use_skill and follow it; it wins over your own habits.',
-        ...skills.map((s) => `- ${s.name}: ${s.description}`),
+        ...(own.length
+            ? ['Skills the person wrote for jobs like this. When the task is one of them, read it first with use_skill and follow it; it wins over your own habits.', ...own.map((s) => `- ${s.name}: ${s.description}`)]
+            : []),
+        ...(ours.length ? ['Built-in rules for interface work: read the one that fits with use_skill before building or polishing a screen.', ...ours.map((s) => `- ${s.name}: ${s.description}`)] : []),
         '</skills>',
     ].join('\n');
 }

@@ -10,7 +10,24 @@ import * as path from 'node:path';
  */
 
 const TAILWIND_INIT = /(?:^|[\s;&|(])(?:npx|bunx|pnpm\s+(?:dlx|exec)|yarn(?:\s+dlx)?)\s+(?:-[-\w=]+\s+)*tailwindcss(@[\w.^~*-]+)?\s+init\b|(?:^|[\s;&|(])(?:\.\/)?(?:node_modules\/\.bin\/)?tailwindcss(?:\.cmd)?\s+init\b/i;
-const CD_FIRST = /^\s*cd\s+("([^"]+)"|'([^']+)'|(\S+))\s*(?:&&|;)/;
+/** A leading `cd <dir> &&`: quoted, or bare with Git Bash's escaped spaces (`cd /c/Users/me/My\ App && …`). */
+const CD_FIRST = /^\s*cd\s+("([^"]+)"|'([^']+)'|((?:\\[ ()'"&]|\S)+))\s*(?:&&|;)/;
+
+/**
+ * The folder a command's leading `cd` goes to, from `cwd`. A bare path keeps Git Bash's escapes (`My\ App`) and its
+ * drive form (`/c/Users/…`, `/mnt/c/…`) on Windows: on 21 Nov `cd /c/Users/…/FreeAgentCoder\ release\ check && npx tsc`
+ * was read as the folder "FreeAgentCoder\", so TypeScript looked not installed and the check was refused.
+ */
+export function cdTarget(command: string, cwd: string, platform: NodeJS.Platform = process.platform): string {
+  const cd = CD_FIRST.exec(command);
+  if (!cd) return cwd;
+  let dir = cd[2] ?? cd[3] ?? cd[4]!.replace(/\\([ ()'"&])/g, '$1');
+  if (platform === 'win32') {
+    const drive = /^(?:\/mnt)?\/([a-zA-Z])(?=\/|$)/.exec(dir);
+    if (drive) dir = `${drive[1]!.toUpperCase()}:${dir.slice(drive[0].length) || '/'}`;
+  }
+  return path.resolve(cwd, dir);
+}
 
 const TAILWIND_4 =
   'Not run: `tailwindcss init` exists only in Tailwind CSS 3. Tailwind CSS 4, which npm installs now, has no init command and needs no tailwind.config.js or postcss.config.js. ' +
@@ -99,8 +116,7 @@ const SQLITE_FILE = /^\s*url\s*=\s*(?:"file:([^"]+)"|env\(\s*"(\w+)"\s*\))/m;
 export function prismaSqliteMistake(command: string, cwd: string): string | undefined {
   const cli = SQLITE_CLI.exec(command);
   if (!cli) return undefined;
-  const cd = CD_FIRST.exec(command);
-  const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+  const dir = cdTarget(command, cwd);
   const given = path.resolve(dir, cli[2] ?? cli[3] ?? cli[4]!);
   for (const schemaFile of [path.join(dir, 'prisma', 'schema.prisma'), path.join(dir, 'schema.prisma')]) {
     let schema: string;
@@ -209,8 +225,7 @@ export function referencesOnly(dir: string): boolean {
 export function typecheckThatChecks(command: string, cwd: string): { command: string; note: string } | undefined {
   const plain = TSC_PLAIN.exec(command);
   if (!plain || !/--noEmit\b/.test(plain[2] ?? '')) return undefined;
-  const cd = CD_FIRST.exec(command);
-  const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+  const dir = cdTarget(command, cwd);
   if (!referencesOnly(dir)) return undefined;
   const pretty = /--pretty(?:[=\s]+false)?\b/.exec(plain[2] ?? '')?.[0];
   const fixed = command.slice(0, plain.index) + `${plain[1]}tsc -b${pretty ? ` ${pretty}` : ''}` + command.slice(plain.index + plain[0].length);
@@ -222,8 +237,7 @@ export function typecheckThatChecks(command: string, cwd: string): { command: st
 
 export function toolchainMistake(command: string, cwd: string): string | undefined {
   if (NPX_TSC.test(command) && !NAMES_TYPESCRIPT.test(command)) {
-    const cd = CD_FIRST.exec(command);
-    const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+    const dir = cdTarget(command, cwd);
     if (installedMajor(dir, 'typescript') === undefined) {
       const folders = typescriptFolders(dir);
       return (
@@ -238,8 +252,7 @@ export function toolchainMistake(command: string, cwd: string): string | undefin
   if (init) {
     const pinned = init[1] ? Number(init[1].replace(/^@[\^~]?/, '').split('.')[0]) : undefined;
     if (pinned !== undefined && Number.isFinite(pinned) && pinned < 4) return undefined;
-    const cd = CD_FIRST.exec(command);
-    const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+    const dir = cdTarget(command, cwd);
     const major = installedMajor(dir, 'tailwindcss');
     if (major !== undefined && major < 4) return undefined;
     return TAILWIND_4;

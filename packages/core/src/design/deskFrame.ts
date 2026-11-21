@@ -201,7 +201,7 @@ import { Icon, type IconName } from './ui';
  */
 
 // The kit's common parts, from here too: "import { Card } from './desk'" failed a build on 15 Nov.
-export { Badge, Button, Card, EmptyState, Field, Icon, Input, Pill, Select, Textarea, type IconName } from './ui';
+export { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Icon, Input, Pill, Select, Textarea, type IconName } from './ui';
 
 /** The head of every page: the date in small capitals, the title in the display face, one line on what the page is for, its one main action. */
 export function PageHead({ title, sub, action, eyebrow, children }: { title: string; sub?: string; action?: ReactNode; eyebrow?: string; children?: ReactNode }) {

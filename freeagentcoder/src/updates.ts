@@ -45,6 +45,7 @@ const WHATS_NEW: Record<string, string> = {
     '0.6.9': [
         'FreeAgentCoder 0.6.9: proof you can see, and an agent that never claims what did not happen. Every task ends with what was really checked (types, build, server, API, page), from the checks themselves.',
         'Builds that do what you asked: a pasted brief is the request, an app with a PDF in it is built as an app, and your project folder is never deleted to start over.',
+        'Interfaces with care built in: UI, accessibility and motion rules (after ui-skills) the agent reads and a check after every build, a DESIGN.md in every app, and landing pages that show your app instead of made-up figures.',
         'Change an app that is there: new fields on records you have, with your data kept, from the same tested recipe.',
         'Edits that land the first time, fewer model switches, cheaper follow-ups, and the rules files you bring from Cline, Roo, Kilo or Cursor followed.',
         'Undo one file, restore files and chat together, wrap up a paused task cleanly, and see what fills the context.',

@@ -40,4 +40,29 @@ describe('skills', () => {
         expect((await read('Tests')).content).toBe('Always vitest.');
         expect((await read('nope')).content).toContain('There is no skill called "nope". The skills: google-login, deploy, tests.');
     });
+
+    it('ships the UI rules as built-in skills, after the person’s own, which win on a name', async () => {
+        const home = mkdtempSync(path.join(tmpdir(), 'fac-home-'));
+        mkdirSync(path.join(home, '.freeagentcoder', 'skills'), { recursive: true });
+        writeFileSync(path.join(home, '.freeagentcoder', 'skills', 'ui-baseline.md'), SKILL('ui-baseline', 'My own UI rules'));
+        const skills = await findSkills(undefined, home, path.resolve(__dirname, '../../skills'));
+        expect(skills.map((s) => [s.name, s.scope])).toEqual([
+            ['ui-baseline', 'yours'],
+            ['design-md', 'built-in'],
+            ['ui-accessibility', 'built-in'],
+            ['ui-metadata', 'built-in'],
+            ['ui-motion', 'built-in'],
+            ['ui-review', 'built-in'],
+        ]);
+        const block = skillsBlock(skills)!;
+        expect(block).toContain('- ui-baseline: My own UI rules');
+        expect(block).toContain('Built-in rules for interface work');
+        // Each line short: the block goes into every request.
+        expect(skills.every((s) => s.description.length <= 240)).toBe(true);
+        const tool = skillTool(() => skills);
+        const prepared = await tool.prepare({ name: 'ui-accessibility' }, {} as never);
+        const read = 'run' in prepared ? await prepared.run() : prepared;
+        expect(read.content).toContain('icon-only button gets aria-label');
+        expect(read.content).toContain('MIT');
+    });
 });

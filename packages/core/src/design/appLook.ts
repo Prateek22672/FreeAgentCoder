@@ -254,6 +254,37 @@ function splitTitle(title: string): [string, string] {
   return [words.slice(0, -1).join(' '), key];
 }
 
+const NOT_A_THING = /^(?:app|apps|application|tracker|manager|planner|hub|pro|desk|studio|book|board|kit|tool|tools|online|my|the|a|an|your|daily|simple|smart|mini|lite|plus|web|site|dashboard|portal|system|platform|organiser|organizer|log|keeper|journal|list|space|base|box|jar|bin|vault|bank|shelf|binder|folder|center|centre|corner|nest|cloud|go|now|ai)$/i;
+
+/** "Notes App" → notes, "Habit Tracker" → habits, "Recipe Box" → recipes: what the app keeps, for its hero's drawing. */
+export function thingOf(name: string, description: string): { one: string; many: string } {
+  const plural = (word: string) => (/(?:s|x|ch|sh)$/i.test(word) ? `${word}es` : /[^aeiou]y$/i.test(word) ? `${word.slice(0, -1)}ies` : `${word}s`);
+  const single = (word: string) => (/ies$/i.test(word) ? `${word.slice(0, -3)}y` : /(?:ss|us|is)$/i.test(word) ? word : word.replace(/(?:(?<=(?:x|ch|sh))es|s)$/i, ''));
+  const verb = /\b(?:track|tracks|tracking|manage|manages|managing|log|logs|logging|organi[sz]e|keep|keeps|save|saves|plan|plans|collect|collects|store|stores|sell|sells|book|books|share|shares|write|writes|record|records|list|lists|find|finds)\s+(?:(?:your|my|their|the|all|daily|every|new|own|team's|family's)\s+)*([a-z]{3,}s)\b/i.exec(description);
+  if (verb && !NOT_A_THING.test(verb[1]!)) return { one: single(verb[1]!.toLowerCase()), many: verb[1]!.toLowerCase() };
+  const words = name.split(/[\s-]+/).filter((w) => /^[a-z]{3,}$/i.test(w) && !NOT_A_THING.test(w));
+  const last = words.at(-1)?.toLowerCase();
+  if (!last) return { one: 'item', many: 'items' };
+  return /s$/.test(last) && !/(?:ss|us|is)$/.test(last) ? { one: single(last), many: last } : { one: last, many: plural(last) };
+}
+
+/** The hero's drawing of this app: its own sections and words, small believable figures, marked a preview. */
+export function previewOf(name: string, description: string, accounts: boolean) {
+  const { one, many } = thingOf(name, description);
+  const Many = many[0]!.toUpperCase() + many.slice(1);
+  return {
+    menu: ['Home', Many, 'This week', accounts ? 'Account' : 'Settings'],
+    figures: [
+      { label: Many, value: '24', delta: '+5 this week' },
+      { label: 'This week', value: '5', delta: '+2 on last week' },
+      { label: 'Done', value: '18', delta: '3 to go' },
+      { label: 'Waiting', value: '3', delta: '1 due today' },
+    ],
+    chart: `${Many} over the year`,
+    list: [`A new ${one} added`, `Two ${many} done today`, `One ${one} waiting on you`, 'Your week at a glance'],
+  };
+}
+
 /** src/data/site.ts for an app with a designed landing page: every word of the page in one place, to rewrite for the brief. */
 export function lookSiteTs(name: string, description: string, accounts: boolean): string {
   const short = description.trim().replace(/[.!]+$/, '');
@@ -303,10 +334,13 @@ export function lookSiteTs(name: string, description: string, accounts: boolean)
           { title: 'Come back any time', text: 'It is always one link away.' },
         ],
     cta: accounts ? { title: 'Ready when you are.', label: 'Create your account', to: '/signup' } : { title: 'Ready when you are.', label: 'Get started', to: '/' },
+    preview: previewOf(name, description, accounts),
   };
   return `/**
  * Every word of the site in one place: the name, the navigation and the landing page (hero, features, steps, the
- * closing call to action). Rewrite them for what this app is for; the pages read them from here.
+ * closing call to action). Rewrite them for what this app is for; the pages read them from here. preview is the
+ * hero's drawing of the product: name this app's own sections, figures and latest events in it (no invented
+ * customers, prices or ratings; the drawing says "Preview").
  */
 export const site = ${JSON.stringify(site, null, 2)};
 `;
@@ -441,9 +475,9 @@ export function heroFor(look: LookStyle, brief: string): HeroKind {
 }
 
 const HERO_CALL: Record<HeroKind, string> = {
-  'glass-kpi': '<HeroGlassKpi hero={hero} />',
-  'product-glow': '<HeroProductGlow hero={hero} brand={site.name} />',
-  floating: '<HeroFloatingCards hero={hero} brand={site.name} />',
+  'glass-kpi': '<HeroGlassKpi hero={hero} preview={site.preview} />',
+  'product-glow': '<HeroProductGlow hero={hero} brand={site.name} preview={site.preview} />',
+  floating: '<HeroFloatingCards hero={hero} brand={site.name} preview={site.preview} />',
   split: '<HeroSplitControl hero={hero} />',
   editorial: "<HeroEditorial hero={hero} pick={{ label: 'First step', title: steps[0]!.title, note: steps[0]!.text }} />",
 };
@@ -928,10 +962,10 @@ function SampleDashboard({ title, pages }: { title: string; pages: AppSection[] 
         </div>
       )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiTile label="This week" value="1,284" note="+8.2% on last week" tone={0} trend={[4, 6, 5, 8, 7, 9, 11]} />
-        <KpiTile label="Active" value="312" note="+4.1%" tone={1} trend={[6, 5, 7, 6, 8, 9, 8]} />
-        <KpiTile label="Done" value="86%" note="+2.4%" tone={2} trend={[3, 4, 6, 5, 7, 8, 9]} />
-        <KpiTile label="Waiting" value="18" note="-3 since Monday" tone={3} trend={[9, 8, 8, 7, 6, 6, 5]} />
+        <KpiTile label={pages[0]?.label ?? 'All'} value="24" note="+5 this week" tone={0} trend={[4, 6, 5, 8, 7, 9, 11]} />
+        <KpiTile label="This week" value="5" note="+2 on last week" tone={1} trend={[6, 5, 7, 6, 8, 9, 8]} />
+        <KpiTile label="Done" value="18" note="3 to go" tone={2} trend={[3, 4, 6, 5, 7, 8, 9]} />
+        <KpiTile label="Waiting" value="3" note="1 due today" tone={3} trend={[9, 8, 8, 7, 6, 6, 5]} />
       </div>
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.7fr_1fr]">
         <Card>

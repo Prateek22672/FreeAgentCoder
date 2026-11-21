@@ -394,7 +394,18 @@ describe('the look of an app made with create_project', () => {
       expect(await read('src/pages/Login.tsx')).toContain("import { AuthShell } from '../components/AuthShell';");
       expect(await read('src/pages/Dashboard.tsx')).toContain('<DashboardShell');
       expect(await read('src/data/site.ts')).toContain('"hero": {');
+      // The hero draws this app (trips), not one sample every app shared (21 Nov: 1,284 / 312 / 86% on a notes app).
+      expect(await read('src/data/site.ts')).toContain('"label": "Trips"');
+      expect(await read('src/components/sections.tsx')).not.toMatch(/1,284|Asha R\./);
+      expect(await read('src/pages/Home.tsx')).toContain('preview={site.preview}');
       expect(await read('src/index.css')).toContain('--look-deep-base:');
+      expect(await read('src/index.css')).toContain('prefers-reduced-motion');
+      expect(await read('src/components/ui.tsx')).toContain('export function ConfirmDialog');
+      // Its design written down at the project's root, tokens in the front matter.
+      const design = await readFile(path.join(root, 'DESIGN.md'), 'utf8');
+      expect(design).toMatch(/^---\nversion: alpha\nname: "Skyline Trips"\n/);
+      expect(design).toMatch(/\ncolors:\n  paper: "#[0-9a-f]{6}"/i);
+      expect(design).toContain('client/src/index.css');
     } finally {
       await rm(root, { recursive: true, force: true });
     }

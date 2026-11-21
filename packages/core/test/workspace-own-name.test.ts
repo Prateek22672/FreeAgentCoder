@@ -17,6 +17,12 @@ describe("a path that starts with the project's own name (14 Nov: seven failed r
     expect(ws.resolve('fullstack-extend/client')).toBe(path.join(root, 'client'));
     expect(ws.resolve('fullstack-extend')).toBe(root);
   });
+  it('writes a new file inside the project too (21 Nov: a second fullstack/ was made inside fullstack)', () => {
+    expect(ws.resolve('fullstack-extend/client/src/pages/HabitTracker.tsx')).toBe(path.join(root, 'client', 'src', 'pages', 'HabitTracker.tsx'));
+    expect(ws.resolve('fullstack-extend/NOTES.md')).toBe(path.join(root, 'NOTES.md'));
+    // A folder that is not in the project stays where it was asked for.
+    expect(ws.resolve('fullstack-extend/docs/plan.md')).toBe(path.join(root, 'fullstack-extend', 'docs', 'plan.md'));
+  });
   it('leaves a real folder of that name alone, and paths that are not there', () => {
     mkdirSync(path.join(root, 'fullstack-extend'));
     expect(ws.resolve('fullstack-extend')).toBe(path.join(root, 'fullstack-extend'));

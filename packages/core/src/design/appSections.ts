@@ -52,22 +52,26 @@ function Actions({ hero, centre }: { hero: HeroCopy; centre?: boolean }) {
   );
 }
 
-const SAMPLE = {
-  figures: [
-    { label: 'This week', value: '1,284', delta: '+8.2%' },
-    { label: 'Active', value: '312', delta: '+4.1%' },
-    { label: 'Done', value: '86%', delta: '+2.4%' },
-    { label: 'Waiting', value: '18', delta: '-3.0%' },
-  ],
-  lines: [
-    [12, 18, 15, 22, 28, 26, 34, 38, 36, 44, 48, 52],
-    [10, 14, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43],
-  ],
-  list: ['A new one added', 'Two finished today', 'One waiting on you', 'Weekly summary ready'],
-};
+/**
+ * What the hero's drawing of the product shows: this app's own things (its sections, what it counts, what happens in
+ * it), from site.preview in src/data/site.ts, never one sample shared by every app (21 Nov: a notes app showed
+ * the same four made-up figures as every other app).
+ */
+export interface Preview {
+  menu: string[];
+  figures: { label: string; value: string; delta: string }[];
+  chart: string;
+  list: string[];
+}
+
+const LINES = [
+  [12, 18, 15, 22, 28, 26, 34, 38, 36, 44, 48, 52],
+  [10, 14, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43],
+];
 
 /** A huge headline on a deep band with a beam of the accent, and a frosted card with one figure and its trend. */
-export function HeroGlassKpi({ hero, figure = { label: 'This month', value: '1,284', delta: '+32.4%', note: 'vs. last month' } }: { hero: HeroCopy; figure?: { label: string; value: string; delta: string; note: string } }) {
+export function HeroGlassKpi({ hero, preview }: { hero: HeroCopy; preview: Preview }) {
+  const figure = preview.figures[0]!;
   const bars = [4, 7, 5, 9, 6, 11, 8, 12, 7, 10, 14, 9, 13, 16, 11, 15, 18, 12, 17, 20, 14, 19];
   return (
     <section className="look-band look-hero">
@@ -87,7 +91,7 @@ export function HeroGlassKpi({ hero, figure = { label: 'This month', value: '1,2
           <p className="mt-3 font-display text-5xl tabular-nums tracking-tight">{figure.value}</p>
           <p className="mt-3 flex items-center gap-2 text-xs">
             <span className="rounded-md bg-white/15 px-2 py-0.5">{figure.delta}</span>
-            <span className="look-quiet">{figure.note}</span>
+            <span className="look-quiet">{preview.chart}</span>
           </p>
           <div className="mt-6 flex h-24 items-end gap-[3px]">
             {bars.map((b, i) => (
@@ -107,7 +111,7 @@ export function HeroGlassKpi({ hero, figure = { label: 'This month', value: '1,2
 }
 
 /** Centred words over the product: a dashboard in a frame, with a glow of the accent behind it. */
-export function HeroProductGlow({ hero, brand }: { hero: HeroCopy; brand: string }) {
+export function HeroProductGlow({ hero, brand, preview }: { hero: HeroCopy; brand: string; preview: Preview }) {
   return (
     <section className="look-band look-hero">
       <div className="mx-auto max-w-6xl px-5 pb-6 pt-40 text-center sm:pt-44">
@@ -123,7 +127,7 @@ export function HeroProductGlow({ hero, brand }: { hero: HeroCopy; brand: string
               <span />
               <span />
             </div>
-            <DashboardPreview brand={brand} figures={SAMPLE.figures} lines={SAMPLE.lines} list={SAMPLE.list} />
+            <DashboardPreview brand={brand} figures={preview.figures} lines={LINES} list={preview.list} menu={preview.menu} chart={preview.chart} />
           </div>
         </div>
       </div>
@@ -132,7 +136,7 @@ export function HeroProductGlow({ hero, brand }: { hero: HeroCopy; brand: string
 }
 
 /** The product in a rounded canvas, with cards tilted off its corners: a figure, a person, a chart. */
-export function HeroFloatingCards({ hero, brand }: { hero: HeroCopy; brand: string }) {
+export function HeroFloatingCards({ hero, brand, preview }: { hero: HeroCopy; brand: string; preview: Preview }) {
   return (
     <section className="look-band look-hero">
       <div className="mx-auto max-w-6xl px-5 pb-10 pt-16 text-center sm:pt-24">
@@ -142,24 +146,24 @@ export function HeroFloatingCards({ hero, brand }: { hero: HeroCopy; brand: stri
         <Actions hero={hero} centre />
         <div className="look-proof mt-16 text-left" aria-hidden="true">
           <div className="look-card look-frame">
-            <DashboardPreview brand={brand} figures={SAMPLE.figures.slice(0, 3)} lines={SAMPLE.lines} list={SAMPLE.list} />
+            <DashboardPreview brand={brand} figures={preview.figures.slice(0, 3)} lines={LINES} list={preview.list} menu={preview.menu} chart={preview.chart} />
           </div>
           <div className="look-card look-float look-float-a">
             <p className="flex items-center gap-2 font-display text-xl tabular-nums">
-              <span className="grid h-7 w-7 place-items-center rounded-full bg-accent text-sm text-on-accent">+</span>
-              +347
+              <span className="grid size-7 place-items-center rounded-full bg-accent text-sm text-on-accent">+</span>
+              {(preview.figures[1] ?? preview.figures[0]!).value} {(preview.figures[1] ?? preview.figures[0]!).label.toLowerCase()}
             </p>
           </div>
           <div className="look-card look-float look-float-b">
-            <p className="text-xs font-semibold">The last six months</p>
-            <MiniBars values={[3, 6, 2, 7, 5, 4]} label="The last six months" />
+            <p className="text-xs font-semibold">{preview.chart}</p>
+            <MiniBars values={[3, 6, 2, 7, 5, 4]} label={preview.chart} />
           </div>
           <div className="look-card look-float look-float-c">
             <p className="flex items-center gap-3">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-accent-soft font-semibold text-accent-text">AR</span>
+              <span className="grid size-9 place-items-center rounded-full bg-accent-soft font-semibold text-accent-text">{brand.slice(0, 1)}</span>
               <span>
-                <span className="block text-sm font-semibold">Asha R.</span>
-                <span className="look-quiet block text-xs">Added just now</span>
+                <span className="block text-sm font-semibold">{preview.list[0]}</span>
+                <span className="look-quiet block text-xs">Just now</span>
               </span>
             </p>
           </div>
@@ -421,7 +425,7 @@ export function CtaPanel({ title, sub, action }: { title: string; sub?: string; 
   return (
     <section className="px-3 py-10">
       <div className="look-cta relative mx-auto max-w-6xl overflow-hidden rounded-[32px] px-6 py-20 text-center">
-        <div className="relative z-[1]">
+        <div className="relative z-10">
           <h2 className="look-title mx-auto max-w-3xl">{title}</h2>
           {sub && <p className="mx-auto mt-4 max-w-md opacity-80">{sub}</p>}
           <Link to={action.to} className="look-btn mt-8">

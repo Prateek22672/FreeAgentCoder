@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake } from '../src/node/toolchain-mistakes';
+import { cdTarget, killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake } from '../src/node/toolchain-mistakes';
 
 function project(tailwind?: string): string {
     const root = mkdtempSync(path.join(tmpdir(), 'fac-tw-'));
@@ -32,6 +32,21 @@ describe('npx tsc where TypeScript is not installed', () => {
         expect(toolchainMistake('npx -p typescript tsc --noEmit', root)).toBeUndefined();
         expect(toolchainMistake('npx --prefix packlight/client tsc --noEmit', root)).toBeUndefined();
         expect(toolchainMistake('npm run build --prefix packlight/client', root)).toBeUndefined();
+    });
+
+    it("follows Git Bash's escaped spaces and drive paths in the cd (21 Nov: refused as not installed)", () => {
+        const spaced = mkdtempSync(path.join(tmpdir(), 'fac tsc '));
+        const app = path.join(spaced, 'FreeAgentCoder release check');
+        mkdirSync(path.join(app, 'node_modules', 'typescript'), { recursive: true });
+        writeFileSync(path.join(app, 'node_modules', 'typescript', 'package.json'), '{"version":"5.9.3"}');
+        const escaped = app.replace(/ /g, '\\ ');
+        expect(cdTarget(`cd ${escaped} && npx tsc --noEmit`, root)).toBe(app);
+        expect(toolchainMistake(`cd ${escaped} && npx tsc --noEmit`, root)).toBeUndefined();
+        expect(toolchainMistake(`cd "${app}" && npx tsc --noEmit`, root)).toBeUndefined();
+        // /c/Users/… is C:/Users/… on Windows; elsewhere a path like any other.
+        expect(cdTarget('cd /c/Users/me/My\\ App && npx tsc', 'C:\\work', 'win32').replace(/\\/g, '/')).toBe('C:/Users/me/My App');
+        expect(cdTarget('cd /mnt/d/site && ls', 'C:\\work', 'win32').replace(/\\/g, '/')).toBe('D:/site');
+        expect(cdTarget('npx tsc', root)).toBe(root);
     });
 });
 

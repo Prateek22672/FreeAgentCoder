@@ -860,7 +860,13 @@ export function processTool(registry: ProcessRegistry): Tool<ProcessArgs> {
       required: ['action'],
     },
     kind: 'meta',
-    label: (a) => (a.action === 'list' ? 'List background processes' : `${a.action === 'stop' ? 'Stop' : 'Check'} ${a.id ?? ''}`.trim()),
+    // What the process is, not its id (21 Nov: "Check p2 · running" three times meant nothing to the person).
+    label: (a) => {
+      if (a.action === 'list') return 'List background processes';
+      const proc = a.id ? registry.get(a.id) : undefined;
+      const what = proc ? (/\b(?:dev|start|serve|preview|vite|next|nodemon|tsx\s+watch)\b/.test(proc.command) ? 'the dev server' : `\`${proc.command.replace(/^cd\s+\S+\s*&&\s*/, '').slice(0, 40)}\``) : (a.id ?? '');
+      return `${a.action === 'stop' ? 'Stop' : 'Check'} ${what}`.trim();
+    },
     async prepare(args, ctx) {
       return {
         run: async () => {

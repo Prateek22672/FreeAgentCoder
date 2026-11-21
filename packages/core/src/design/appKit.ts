@@ -7,7 +7,7 @@
  */
 import { iconSource } from './deskFrame';
 
-export const APP_KIT_TSX = String.raw`import type { ComponentProps, ReactNode } from 'react';
+export const APP_KIT_TSX = String.raw`import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 
 // The dashboard parts, from here too: models import them from either file (21 Nov: "KpiTile" from ui failed a build).
 export { AreaChart, Donut, Gauge, KpiTile, MiniCalendar, RankedList, TaskList, ToggleRow, Wave } from './widgets';
@@ -32,7 +32,7 @@ export function PageHeader({ eyebrow, title, actions }: { eyebrow?: ReactNode; t
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div>
         {eyebrow && <p className="mb-1 text-sm text-muted">{eyebrow}</p>}
-        <h1 className="text-3xl tracking-tight text-ink">{title}</h1>
+        <h1 className="text-balance text-3xl tracking-tight text-ink">{title}</h1>
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </header>
@@ -54,11 +54,14 @@ const SIZES = { sm: 'min-h-8 px-3 text-xs', md: 'min-h-10 px-4 text-sm', lg: 'mi
  * The one main action of a screen (primary), or a quieter one beside it (secondary, ghost, link), or danger. An icon by
  * its name (icon="plus") or as an element; every button attribute (className, title, aria-label…) passes through.
  */
-export function Button({ children, variant, quiet, size = 'md', icon, className, type = 'button', ...rest }: { children?: ReactNode; variant?: string; quiet?: boolean; size?: keyof typeof SIZES | (string & {}); icon?: IconName | (string & {}) | ReactNode } & Omit<ComponentProps<'button'>, 'children'>) {
+export function Button({ children, variant, quiet, size = 'md', icon, className, type = 'button', 'aria-label': named, ...rest }: { children?: ReactNode; variant?: string; quiet?: boolean; size?: keyof typeof SIZES | (string & {}); icon?: IconName | (string & {}) | ReactNode } & Omit<ComponentProps<'button'>, 'children'>) {
   const look = VARIANTS[VARIANT_OF[quiet ? 'quiet' : (variant ?? 'primary')] ?? 'primary'];
+  // An icon with no words still has a name for screen readers: its title, or the icon's own name.
+  const label = named ?? (children == null || children === false ? rest.title ?? (typeof icon === 'string' ? icon.replace(/-/g, ' ') : undefined) : undefined);
   return (
     <button
       type={type}
+      aria-label={label}
       {...rest}
       className={cx(
         'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
@@ -76,7 +79,7 @@ export function Button({ children, variant, quiet, size = 'md', icon, className,
 /** A small count or state beside a title: neutral, or a colour that means something. */
 const BADGES = { quiet: 'bg-surface-2 text-muted', neutral: 'bg-surface-2 text-muted', detail: 'bg-detail/20 text-ink', accent: 'bg-accent-soft text-accent-text', success: 'bg-success/10 text-success', warning: 'bg-warning/10 text-warning', danger: 'bg-danger/10 text-danger' } as const;
 export function Badge({ children, tone = 'quiet', className }: { children: ReactNode; tone?: keyof typeof BADGES | (string & {}); className?: string }) {
-  return <span className={cx('inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold', BADGES[tone as keyof typeof BADGES] ?? BADGES.quiet, className)}>{children}</span>;
+  return <span className={cx('inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums', BADGES[tone as keyof typeof BADGES] ?? BADGES.quiet, className)}>{children}</span>;
 }
 
 const FIELD = 'min-h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-offset-1 focus:outline-accent disabled:opacity-60';
@@ -87,21 +90,21 @@ export function Field({ label, hint, error, children, className }: { label?: Rea
     <label className={cx('grid gap-1.5 text-sm font-medium text-ink', className)}>
       {label}
       {children}
-      {error ? <span className="text-xs font-normal text-danger">{error}</span> : hint ? <span className="text-xs font-normal text-muted">{hint}</span> : null}
+      {error ? <span role="alert" className="text-xs font-normal text-danger">{error}</span> : hint ? <span className="text-xs font-normal text-muted">{hint}</span> : null}
     </label>
   );
 }
 
 /** A text, number, date or search input; with a label, hint or error it comes in its own Field. */
 export function Input({ label, hint, error, className, ...rest }: { label?: ReactNode; hint?: ReactNode; error?: ReactNode } & ComponentProps<'input'>) {
-  const input = <input {...rest} className={cx(FIELD, error ? 'border-danger' : '', className)} />;
+  const input = <input aria-invalid={error ? true : undefined} {...rest} className={cx(FIELD, error ? 'border-danger' : '', className)} />;
   return label || hint || error ? <Field label={label} hint={hint} error={error}>{input}</Field> : input;
 }
 
 /** A choice from a list: options as strings or { value, label }, or <option> children. */
 export function Select({ label, hint, error, options, className, children, onValueChange, onChange, ...rest }: { label?: ReactNode; hint?: ReactNode; error?: ReactNode; options?: (string | { value: string; label: string })[]; onValueChange?: (value: string) => void } & ComponentProps<'select'>) {
   const select = (
-    <select {...rest} onChange={(e) => { onChange?.(e); onValueChange?.(e.target.value); }} className={cx(FIELD, 'pr-8', className)}>
+    <select aria-invalid={error ? true : undefined} {...rest} onChange={(e) => { onChange?.(e); onValueChange?.(e.target.value); }} className={cx(FIELD, 'pr-8', className)}>
       {options ? options.map((o) => (typeof o === 'string' ? <option key={o} value={o}>{o}</option> : <option key={o.value} value={o.value}>{o.label}</option>)) : children}
     </select>
   );
@@ -110,7 +113,7 @@ export function Select({ label, hint, error, options, className, children, onVal
 
 /** Longer text, a few lines high. */
 export function Textarea({ label, hint, error, className, ...rest }: { label?: ReactNode; hint?: ReactNode; error?: ReactNode } & ComponentProps<'textarea'>) {
-  const area = <textarea {...rest} className={cx(FIELD, 'min-h-24 py-2.5', className)} />;
+  const area = <textarea aria-invalid={error ? true : undefined} {...rest} className={cx(FIELD, 'min-h-24 py-2.5', className)} />;
   return label || hint || error ? <Field label={label} hint={hint} error={error}>{area}</Field> : area;
 }
 
@@ -304,10 +307,46 @@ export function RouteRow({ from, to, fromNote, toNote, middle, price, action }: 
 export function EmptyState({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
   return (
     <div className="rounded-card border border-dashed border-line-strong px-6 py-12 text-center">
-      <p className="font-display text-lg text-ink">{title}</p>
-      {text && <p className="mx-auto mt-1 max-w-md text-muted">{text}</p>}
+      <p className="text-balance font-display text-lg text-ink">{title}</p>
+      {text && <p className="mx-auto mt-1 max-w-md text-pretty text-muted">{text}</p>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
+  );
+}
+
+/**
+ * Asks before anything that cannot be undone (delete, clear, cancel an order): the browser's own modal dialog, so focus
+ * stays inside, Escape cancels and focus goes back to the button that opened it. The safe choice has the focus.
+ */
+export function ConfirmDialog({ open, title, text, confirmLabel = 'Delete', cancelLabel = 'Cancel', danger = true, onConfirm, onCancel }: { open: boolean; title: ReactNode; text?: ReactNode; confirmLabel?: string; cancelLabel?: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    if (open && !node.open) node.showModal();
+    if (!open && node.open) node.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault();
+        onCancel();
+      }}
+      className="m-auto w-[min(92vw,26rem)] rounded-card border border-card-line bg-surface p-6 text-ink shadow-card backdrop:bg-ink/40"
+      aria-labelledby="confirm-title"
+    >
+      <h2 id="confirm-title" className="text-balance font-display text-lg">{title}</h2>
+      {text && <p className="mt-2 text-pretty text-sm text-muted">{text}</p>}
+      <div className="mt-6 flex flex-wrap justify-end gap-2">
+        <Button variant="secondary" onClick={onCancel} autoFocus>
+          {cancelLabel}
+        </Button>
+        <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </dialog>
   );
 }
 ` + iconSource();

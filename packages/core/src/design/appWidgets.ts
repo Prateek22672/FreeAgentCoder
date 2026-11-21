@@ -8,7 +8,7 @@ export const APP_WIDGETS_TSX = String.raw`import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router';
 
 // The kit's figure parts, from here too: "import { MiniBars } from '../components/widgets'" failed a build (21 Nov).
-export { Badge, Button, Card, EmptyState, Icon, Input, MiniBars, Pill, Select, StatCard } from './ui';
+export { Badge, Button, Card, ConfirmDialog, EmptyState, Icon, Input, MiniBars, Pill, Select, StatCard } from './ui';
 
 /**
  * This app's dashboard parts: tiles, charts and dials drawn on its own tokens. Give them the app's real figures; the
@@ -338,12 +338,12 @@ export function AppShell({ brand, sections, account, onSignOut, children }: { br
 }
 
 /** A drawing of a dashboard for a landing page's hero: a sidebar, four figures, a forecast and a list. Not data. */
-export function DashboardPreview({ brand, figures, lines, list }: { brand: string; figures: { label: string; value: string; delta: string }[]; lines: number[][]; list: string[] }) {
+export function DashboardPreview({ brand, figures, lines, list, menu = ['Home', 'Insights', 'Reports', 'Settings'], chart = 'Over the year' }: { brand: string; figures: { label: string; value: string; delta: string }[]; lines: number[][]; list: string[]; menu?: string[]; chart?: string }) {
   return (
     <div className="grid min-h-[340px] grid-cols-[150px_1fr] gap-3 rounded-card bg-paper p-3 text-left text-ink max-sm:grid-cols-1">
       <div className="rounded-xl bg-surface-2 p-3 max-sm:hidden">
         <p className="font-display text-sm font-semibold">{brand}</p>
-        {['Home', 'Insights', 'Reports', 'Settings'].map((s, i) => (
+        {menu.map((s, i) => (
           <p key={s} className={'mt-2 rounded-lg px-2 py-1.5 text-xs ' + (i === 0 ? 'bg-accent text-on-accent' : 'text-muted')}>
             {s}
           </p>
@@ -362,7 +362,7 @@ export function DashboardPreview({ brand, figures, lines, list }: { brand: strin
         <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
           <div className="rounded-xl border border-line p-3">
             <p className="flex items-center justify-between gap-2 text-xs font-semibold">
-              Forecast
+              {chart}
               <em className="text-[10px] font-normal not-italic uppercase tracking-[0.08em] text-muted">Preview</em>
             </p>
             <AreaChart labels={['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov']} series={lines.map((values, i) => ({ name: i ? 'Expected' : 'Actual', values }))} height={110} />
