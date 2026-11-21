@@ -167,11 +167,39 @@ function renderRunning(): void {
         runningButton.setAttribute('aria-expanded', 'false');
     }
     if (!runningPanel.hidden) {
-        fill(runningPanel, h('div', { class: 'running-head' }, h('span', { text: 'Running on this computer' }), button('Refresh', 'link-button', () => send({ type: 'refreshServers' }))), serverList(servers));
+        // A close button beside Refresh (22 Nov): the only way to put it away was the header's chip again.
+        const close = iconButton('close', 'Close', closeRunning);
+        fill(
+            runningPanel,
+            h('div', { class: 'running-head' }, h('span', { text: 'Running on this computer' }), h('span', { class: 'running-actions' }, button('Refresh', 'link-button', () => send({ type: 'refreshServers' })), close)),
+            serverList(servers),
+        );
     }
 }
 
+/** The servers panel takes or gives back height: someone following the newest rows stays with them. */
+function keepFollowing(): void {
+    const following = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    if (following) {
+        requestAnimationFrame(() => (scroller.scrollTop = scroller.scrollHeight));
+    }
+}
+
+function closeRunning(): void {
+    keepFollowing();
+    runningPanel.hidden = true;
+    runningButton.setAttribute('aria-expanded', 'false');
+    runningButton.focus();
+}
+
+runningPanel.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+        closeRunning();
+    }
+});
+
 runningButton.addEventListener('click', () => {
+    keepFollowing();
     runningPanel.hidden = !runningPanel.hidden;
     runningButton.setAttribute('aria-expanded', String(!runningPanel.hidden));
     renderRunning();

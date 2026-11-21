@@ -393,6 +393,7 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .running-pill.has-failed .running-dot { background: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 20%, transparent); }
 .running-panel { margin: 0 10px 8px; padding: 8px 10px; border: 1px solid var(--border, var(--vscode-panel-border)); border-radius: 8px; background: var(--vscode-editorWidget-background, var(--bg)); }
 .running-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.running-actions { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; }
 .server-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .server-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .server-main { display: grid; flex: 1; min-width: 0; }
@@ -612,7 +613,22 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .stop-dot { position: absolute; left: -20px; top: 6px; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2); box-sizing: border-box; }
 .stop.completed .stop-dot { border-color: var(--ok); background: var(--ok); }
 .stop.in_progress .stop-dot { border: 2px solid var(--accent); background: var(--bg); }
-@media (prefers-reduced-motion: no-preference) { .stop.in_progress .stop-dot { animation: stop-pulse 1.6s ease-in-out infinite; } }
+/*
+ * The blinking dot follows the newest work, as in Claude Code (the owner, 22 Nov): on the route's line beside the latest
+ * row of the step at work while the task runs. The step's own dot stays a quiet ring; before any row, it blinks itself.
+ */
+.stop.in_progress .stop-steps > :last-child:not(.group),
+.stop.in_progress .stop-steps > .group:last-child .group-rows > :last-child { position: relative; }
+/* A row of its own: the dot on the route's line. A row in a group (reads, searches): on the group's own line. */
+.turn.live .stop.in_progress .stop-steps > :last-child:not(.group)::before,
+.turn.live .stop.in_progress .stop-steps > .group:last-child .group-rows > :last-child::before { content: ''; position: absolute; left: -22px; top: 11px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.turn.live .stop.in_progress .stop-steps > .group:last-child .group-rows > :last-child::before { left: -16.5px; top: 7px; }
+@media (prefers-reduced-motion: no-preference) {
+  .turn.live .stop.in_progress .stop-steps > :last-child:not(.group)::before,
+  .turn.live .stop.in_progress .stop-steps > .group:last-child .group-rows > :last-child::before { animation: newest-blink 1.1s ease-in-out infinite; }
+  .turn.live .stop.in_progress:not(.has-steps) .stop-dot { animation: stop-pulse 1.6s ease-in-out infinite; }
+}
+@keyframes newest-blink { 50% { opacity: 0.2; } }
 @keyframes stop-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); } }
 .stop-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; width: 100%; min-width: 0; padding: 3px 4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg); font: inherit; font-size: 12.5px; text-align: left; cursor: default; }
 .stop.has-steps .stop-head { cursor: pointer; }
@@ -646,7 +662,9 @@ details[open] > summary .caret { transform: rotate(90deg); }
 @keyframes step-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 7px transparent; } }
 @media (prefers-reduced-motion: reduce) { .todo.in_progress .step-node { animation: none; } }
 /* The plan in sight while the chat grows: a bar over the top of the chat once the plan card scrolls out of view. */
-.plan-bar { position: absolute; top: 6px; left: 10px; right: 10px; z-index: 5; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--vscode-editorWidget-background, var(--bg)); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28); }
+.plan-bar { position: absolute; bottom: 6px; left: 10px; right: 10px; z-index: 5; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--vscode-editorWidget-background, var(--bg)); box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.28); }
+/* The bar sits at the bottom of the chat: the last rows scroll clear of it. */
+.chat-body:has(.plan-bar:not([hidden])) .transcript { padding-bottom: 46px; }
 .plan-bar-head { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; padding: 6px 10px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .plan-bar-head:hover { background: var(--surface-2); }
 .plan-bar-head:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
@@ -655,7 +673,9 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .plan-bar-label { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 .plan-bar-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .plan-bar-head .caret { flex: none; color: var(--muted); }
-.plan-bar.open .plan-bar-head .caret { transform: rotate(180deg); }
+/* It opens upward: the caret points up while closed, down while open. */
+.plan-bar .plan-bar-head .caret { transform: rotate(180deg); }
+.plan-bar.open .plan-bar-head .caret { transform: none; }
 .plan-bar .progress { height: 2px; margin: 0; border-radius: 0; }
 .plan-bar-list { max-height: 50vh; overflow-y: auto; }
 .plan-bar-list .plan-items { padding: 10px 10px 0; }

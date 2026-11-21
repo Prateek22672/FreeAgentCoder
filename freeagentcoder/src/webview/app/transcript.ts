@@ -456,7 +456,8 @@ interface ToolView {
 
 class TurnView {
     private testCard?: AgenticTestCard;
-    readonly root = h('section', { class: 'turn' });
+    /** live while it works: the newest row on the plan's route blinks then (styles.css, .turn.live). */
+    readonly root = h('section', { class: 'turn live' });
     private readonly header = h('div', { class: 'agent-header' });
     private readonly body = h('div', { class: 'agent-body' });
     private readonly modelChip = h('span', { class: 'chip', hidden: true });
@@ -1139,6 +1140,7 @@ class TurnView {
     }
 
     end(message: Msg<'turnEnd'>): void {
+        this.root.classList.remove('live');
         this.closeThinking();
         this.closeGroup();
         if (this.text) {

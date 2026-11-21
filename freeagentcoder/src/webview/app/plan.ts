@@ -179,7 +179,9 @@ export class PlanBar {
             },
             { root: scroller, threshold: [0, 1] },
         );
-        this.el.append(this.toggle, h('div', { class: 'progress' }, this.fill), this.list);
+        // At the bottom of the chat, over the status line (22 Nov: at the top it covered the newest rows' neighbours and
+        // the running-servers panel): the steps open upward, above the bar.
+        this.el.append(this.list, h('div', { class: 'progress' }, this.fill), this.toggle);
         this.toggle.addEventListener('click', () => this.setOpen(!this.el.classList.contains('open')));
         this.el.addEventListener('keydown', (event) => {
             if (event.key === 'Escape' && !this.list.hidden) {
@@ -213,7 +215,14 @@ export class PlanBar {
             this.setOpen(false);
             return;
         }
-        this.el.hidden = false;
+        if (this.el.hidden) {
+            // The bar takes room at the bottom: someone following the newest rows stays with them.
+            const following = this.scroller.scrollHeight - this.scroller.scrollTop - this.scroller.clientHeight < 80;
+            this.el.hidden = false;
+            if (following) {
+                requestAnimationFrame(() => (this.scroller.scrollTop = this.scroller.scrollHeight));
+            }
+        }
         this.el.classList.toggle('finished', status.finished);
         this.toggle.replaceChildren(icon(status.finished ? 'check' : 'list'), h('span', { class: 'plan-bar-label', text: status.label }), h('span', { class: 'plan-bar-detail', text: status.detail }), icon('chevronDown', 'caret'));
         this.toggle.setAttribute('aria-label', `Plan: ${status.label}, ${status.detail}`);
