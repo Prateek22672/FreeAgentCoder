@@ -29,6 +29,34 @@ export interface Standing {
   problem?: string;
 }
 
+/** Where the note for the next session lives: the dot-agents memory folder every agent reads. */
+export const MEMORY_NOTE = '.agents/memory/where-it-stands.md';
+
+const STOPPED: Record<string, string> = { budget: 'paused at the token limit', max_steps: 'paused at the step limit', aborted: 'stopped by you', error: 'stopped on an error' };
+
+/**
+ * The note a new chat starts from when the last task did not finish (the dot-agents convention, the owner's find, 22 Nov):
+ * the task, when and why it stopped, and where it stands. Removed when a task finishes, so it never tells of old work.
+ */
+export function memoryNote(standing: Standing, task: string, reason: string, at: Date): string {
+  const lines = [
+    '# Where the last task stands',
+    '',
+    '<!-- Written by FreeAgentCoder when a task stopped before it was finished; removed when a task finishes. -->',
+    '',
+    `Task: ${task.replace(/\s+/g, ' ').trim().slice(0, 300)}`,
+    `Stopped: ${at.toISOString().slice(0, 16).replace('T', ' ')} UTC, ${STOPPED[reason] ?? reason}.`,
+    '',
+    ...(standing.total ? [`- Done: ${standing.done} of ${standing.total} steps of the plan.`] : []),
+    ...(standing.doing ? [`- It was on: ${standing.doing}`] : []),
+    ...(standing.left.length ? [`- Not started yet: ${standing.left.join('; ')}`] : []),
+    ...(standing.problem ? [`- Still not working: ${standing.problem}`] : []),
+    '',
+    'Pick up from the step it was on; do not redo what is done.',
+  ];
+  return `${lines.join('\n')}\n`;
+}
+
 /** For spreading into the end message: the standing, or nothing. */
 export const withStanding = (standing: Standing | undefined): { standing?: Standing } => (standing ? { standing } : {});
 

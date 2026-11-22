@@ -51,7 +51,7 @@ import { mcpTool } from '../mcp/tool';
 import { skillTool, type Skill } from './skills';
 import { checkAccount, googleButtonScript, googleSignInState, googleVerdict, hasSignIn, signedInProblem, signInScript, signUp, type Account, loginIn, signInStage } from './signInCheck';
 import { silentApis } from './apiTargets';
-import { CHECKING_TOOLS, problemLine, standingOf, withStanding } from './standing';
+import { CHECKING_TOOLS, MEMORY_NOTE, memoryNote, problemLine, standingOf, withStanding } from './standing';
 
 type ToolEndEvent = Extract<AgentEvent, { type: 'tool_end' }>;
 type RawDisplay = NonNullable<ToolEndEvent['result']['display']>;
@@ -1021,6 +1021,8 @@ export class AgentSession implements vscode.Disposable {
 
         const agent = this.local?.agent;
         const tokens = agent ? agent.usage.inputTokens + agent.usage.outputTokens - turn.tokensAtStart : 0;
+        const standing = reason !== 'completed' ? standingOf(agent?.todos ?? [], this.problemThisTurn?.text) : undefined;
+        await this.noteForNextSession(standing, reason, turn.said ?? '').catch(() => undefined);
         const canUndo = files.length > 0 && !!agent?.canUndo;
         if (canUndo) {
             this.undoableTurn = turn.id;
@@ -1046,9 +1048,29 @@ export class AgentSession implements vscode.Disposable {
             }),
             ...(turn.rate && reason !== 'aborted' ? { rate: true } : {}),
             // A task that did not finish says where it stands: the plan and the last check that failed.
-            ...(reason !== 'completed' ? withStanding(standingOf(agent?.todos ?? [], this.problemThisTurn?.text)) : {}),
+            ...withStanding(standing),
         });
         this.options.post({ type: 'usage', ...this.usageInfo() });
+    }
+
+    /**
+     * The dot-agents memory note (MEMORY_NOTE): written when a task stops before it is finished, removed when one
+     * finishes. Only in a project that keeps agent notes (a .agents folder or an AGENTS.md), never anywhere else.
+     */
+    private async noteForNextSession(standing: ReturnType<typeof standingOf>, reason: TurnEndReason, task: string): Promise<void> {
+        const root = this.localRoot;
+        if (!root || !(existsSync(path.join(root, '.agents')) || existsSync(path.join(root, 'AGENTS.md')))) {
+            return;
+        }
+        const file = path.join(root, ...MEMORY_NOTE.split('/'));
+        if (!standing) {
+            if (reason === 'completed') {
+                await fs.rm(file, { force: true });
+            }
+            return;
+        }
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, memoryNote(standing, task.split('\n')[0] ?? task, reason, new Date()));
     }
 
     /** Files the task wrote that are gone by the time it ends. */

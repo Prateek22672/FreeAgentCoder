@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemLine, standingOf } from './standing';
+import { memoryNote, problemLine, standingOf } from './standing';
 
 describe('where a task that did not finish stands (22 Nov: nine pauses with no word of what was done)', () => {
   it('says what is done, what it was on and what never started, from the plan', () => {
@@ -18,5 +18,12 @@ describe('where a task that did not finish stands (22 Nov: nine pauses with no w
     expect(problemLine(page)).toBe('Pressing "Complete Sale" made the app throw TypeError: onCompleteSale is not a function (BillingDesk.jsx near line 169)');
     expect(problemLine('$ npm run build\nExit code 1\nsrc/App.tsx(4,10): error TS2305: Module has no exported member.')).toBe('src/App.tsx(4,10): error TS2305: Module has no exported member.');
     expect(standingOf([], 'Build fails')).toEqual({ done: 0, total: 0, left: [], problem: 'Build fails' });
+  });
+
+  it('writes the note a new chat starts from, in the dot-agents memory folder', () => {
+    const note = memoryNote({ done: 2, total: 3, doing: 'Wire the returns screen', left: [], problem: 'Build fails' }, 'Upgrade the shop app', 'budget', new Date(Date.UTC(2026, 10, 22, 12, 30)));
+    expect(note).toContain('Task: Upgrade the shop app');
+    expect(note).toContain('Stopped: 2026-11-22 12:30 UTC, paused at the token limit.');
+    expect(note).toContain('- Done: 2 of 3 steps of the plan.\n- It was on: Wire the returns screen\n- Still not working: Build fails');
   });
 });

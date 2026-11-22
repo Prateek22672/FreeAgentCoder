@@ -16,6 +16,21 @@ function project(name: string, files: Record<string, string>): string {
   return root;
 }
 
+describe('the dot-agents folder (the owner, 22 Nov)', () => {
+  it('reads .agents rules and the memory a stopped task left, first among the other agents\' rules', async () => {
+    const root = project('dot-agents', {
+      'AGENTS.md': '# Shop\nnpm run build checks it.',
+      '.agents/rules.md': 'Never add a package without asking.',
+      '.agents/memory/where-it-stands.md': '# Where the last task stands\n- It was on: Wire the returns screen',
+      '.clinerules': 'Use tabs.',
+    });
+    const loaded = await loadProjectInstructions(root);
+    expect(loaded!.content).toContain('### .agents/rules.md\nNever add a package without asking.');
+    expect(loaded!.content).toContain('### .agents/memory/where-it-stands.md\n# Where the last task stands');
+    expect(loaded!.content.indexOf('.agents/rules.md')).toBeLessThan(loaded!.content.indexOf('.clinerules'));
+  });
+});
+
 describe("rules people bring from other agents' files", () => {
   it('reads Cline, Roo, Kilo and Cursor rules in order, once each, after AGENTS.md', async () => {
     const root = project('mixed', {

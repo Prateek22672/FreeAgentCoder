@@ -25,6 +25,11 @@ async function instructionsIn(dir: string): Promise<{ name: string; content: str
  * names are conventions, not code: nothing is owed for them.
  */
 const RULE_SOURCES: { path: string; folder: boolean; unless?: string }[] = [
+  // The dot-agents convention, shared by every agent: its rules, and its memory (what was done, decided, and is next),
+  // which FreeAgentCoder also writes when a task stops before it is finished (the owner, 22 Nov).
+  { path: '.agents/rules.md', folder: false },
+  { path: '.agents/rules', folder: true },
+  { path: '.agents/memory', folder: true },
   { path: '.clinerules', folder: false },
   { path: '.clinerules', folder: true },
   { path: '.cline/rules', folder: true },
