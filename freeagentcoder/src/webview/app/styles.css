@@ -781,6 +781,11 @@ details[open] > summary .caret { transform: rotate(90deg); }
 
 .turn-end { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--border-soft); font-size: 12px; }
 .turn-end-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* Where a task that did not finish stands. */
+.standing { display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 5%, transparent); font-size: 12px; line-height: 1.45; }
+.standing ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; }
+.standing .standing-problem { color: var(--warn); }
+.standing p { margin: 0; }
 /* The proof: what was really checked, one quiet chip each; a check from before the last change is dimmed. */
 .proof { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; }
 .proof-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: 999px; font-size: 11px; line-height: 1.6; color: var(--fg); background: color-mix(in srgb, var(--fg) 6%, transparent); }

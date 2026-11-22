@@ -51,6 +51,7 @@ import { mcpTool } from '../mcp/tool';
 import { skillTool, type Skill } from './skills';
 import { checkAccount, googleButtonScript, googleSignInState, googleVerdict, hasSignIn, signedInProblem, signInScript, signUp, type Account, loginIn, signInStage } from './signInCheck';
 import { silentApis } from './apiTargets';
+import { CHECKING_TOOLS, problemLine, standingOf, withStanding } from './standing';
 
 type ToolEndEvent = Extract<AgentEvent, { type: 'tool_end' }>;
 type RawDisplay = NonNullable<ToolEndEvent['result']['display']>;
@@ -320,6 +321,8 @@ export class AgentSession implements vscode.Disposable {
     private checkLogin?: Account;
     /** Normalised errors seen in the current task, for fleet learning: signature → tool and how often. */
     private errorsThisTurn = new Map<string, { tool: string; count: number }>();
+    /** The last check of the task that failed and has not passed since (a build, a page check, diagnose): for "where it stands". */
+    private problemThisTurn?: { tool: string; text: string };
     private local?: LocalAgent;
     /** The id of the task that ran last. */
     private endedTurnId?: string;
@@ -463,6 +466,7 @@ export class AgentSession implements vscode.Disposable {
 
     run(cwd: string, prompt: string, plan: TurnPlan): Promise<void> {
         this.errorsThisTurn = new Map();
+        this.problemThisTurn = undefined;
         this.runPromise = this.execute(cwd, prompt, plan);
         return this.runPromise;
     }
@@ -868,6 +872,14 @@ export class AgentSession implements vscode.Disposable {
                     const seen = this.errorsThisTurn.get(signature);
                     this.errorsThisTurn.set(signature, { tool: event.call.name, count: (seen?.count ?? 0) + 1 });
                 }
+                // The checks that say whether the work works: the last one that failed, until the same check passes.
+                if (event.type === 'tool_end' && !event.denied && CHECKING_TOOLS.has(event.call.name)) {
+                    if (event.result.isError) {
+                        this.problemThisTurn = { tool: event.call.name, text: problemLine(event.result.content) };
+                    } else if (this.problemThisTurn?.tool === event.call.name) {
+                        this.problemThisTurn = undefined;
+                    }
+                }
                 this.forward(turnId, event);
             }
         }
@@ -1033,6 +1045,8 @@ export class AgentSession implements vscode.Disposable {
                 pressed: turn.pressSeq !== undefined ? { ok: !turn.appTest, seq: turn.pressSeq, problems: turn.appTest ? 'problems found' : undefined } : undefined,
             }),
             ...(turn.rate && reason !== 'aborted' ? { rate: true } : {}),
+            // A task that did not finish says where it stands: the plan and the last check that failed.
+            ...(reason !== 'completed' ? withStanding(standingOf(agent?.todos ?? [], this.problemThisTurn?.text)) : {}),
         });
         this.options.post({ type: 'usage', ...this.usageInfo() });
     }

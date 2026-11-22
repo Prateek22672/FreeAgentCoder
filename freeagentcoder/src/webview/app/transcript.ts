@@ -1311,6 +1311,28 @@ class TurnView {
             { class: `turn-end ${tone}` },
             h('div', { class: 'turn-end-line' }, icon(iconName), h('strong', { text: label }), h('span', { class: 'muted', text: stats })),
         );
+        // Where a task that did not finish stands: what is done, what it was on, what is left, and what is still broken.
+        const s = message.standing;
+        if (s) {
+            const lines: HTMLElement[] = [];
+            if (s.total) {
+                lines.push(h('li', { text: `Done: ${s.done} of ${s.total} steps of the plan.` }));
+            }
+            if (s.doing) {
+                lines.push(h('li', { text: `It was on: ${s.doing}` }));
+            }
+            if (s.left.length) {
+                lines.push(h('li', { text: `Not started yet: ${s.left.join('; ')}` }));
+            }
+            if (s.problem) {
+                lines.push(h('li', { class: 'standing-problem', text: `Still not working: ${s.problem}` }));
+            }
+            const next =
+                message.reason === 'aborted'
+                    ? 'Send a message to carry on from here, or Wrap up for what works and what is left.'
+                    : 'Continue finishes it from here; Wrap up gives you what works and what is left, without more building.';
+            footer.append(h('div', { class: 'standing' }, h('b', { text: 'Where it stands' }), h('ul', {}, ...lines), h('p', { class: 'muted', text: next })));
+        }
         // The proof: what was really checked and how it went, one chip each (master plan §5.2 #14).
         if (message.proof?.length) {
             footer.append(

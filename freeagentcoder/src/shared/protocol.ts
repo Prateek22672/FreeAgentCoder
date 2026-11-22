@@ -570,6 +570,11 @@ export type ToWebview =
           quiet?: boolean;
           /** What was really checked and how it went (types, build, server, API, page…), from tool results only. */
           proof?: { label: string; ok: boolean; stale?: boolean; detail?: string }[];
+          /**
+           * Where a task that did not finish stands, from its plan and its last failed check, never from a model: a
+           * tester's upgrade (22 Nov) ended nine times on "Paused after 1M tokens" with no word of what was done.
+           */
+          standing?: { done: number; total: number; doing?: string; left: string[]; problem?: string };
       }
     | { type: 'undone'; turnId: string; restored: string[]; deleted: string[] }
     | { type: 'fileUndone'; turnId: string; path: string }
