@@ -353,7 +353,8 @@ export function lookSiteTs(name: string, description: string, accounts: boolean)
   };
   return `/**
  * Every word of the site in one place: the name, the navigation and the landing page (hero, features, steps, the
- * closing call to action). Rewrite them for what this app is for; the pages read them from here. preview is the
+ * closing call to action). Rewrite the words for what this app is for, and keep every key and its shape: Layout reads
+ * nav (add a { to, label } for each page), Home reads hero, features, steps, cta and preview. preview is the
  * hero's drawing of the product: name this app's own sections, figures and latest events in it (no invented
  * customers, prices or ratings; the drawing says "Preview").
  */

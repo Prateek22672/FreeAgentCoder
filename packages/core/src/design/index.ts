@@ -19,7 +19,7 @@ export { describeSignature, KIND_NAMES, landingDirection, landingHtml, landingKi
 export { SECTIONS_CSS } from './sectionStyles';
 export { APP_FAMILIES, appFamily, briefColour, composeScheme, pickAppFamily, designMd, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from './appFamilies';
 export { contrast, hexOklch, oklchHex, readable, type Oklch } from './color';
-export { APP_KIT_TSX } from './appKit';
+export { APP_KIT_TSX, KIT_API } from './appKit';
 export { APP_SECTIONS_TSX } from './appSections';
 export { APP_WIDGETS_TSX } from './appWidgets';
 export { DESK_LAYOUT_TSX, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection } from './deskFrame';

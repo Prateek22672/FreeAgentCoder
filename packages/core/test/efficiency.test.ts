@@ -7,6 +7,7 @@ import { fileTools } from '../src/tools/index';
 import type { Message } from '../src/types';
 import { MemoryWorkspace } from '../src/workspace/memory';
 import { call, calls, collect, say, ScriptedProvider, type Step } from './helpers';
+import { omittedNote } from '../src/util/text';
 
 function setup(script: Step[], files: Record<string, string> = { '/src/app.ts': 'const a = 1;\n' }, extra: { settlePlan?: (open: unknown[]) => boolean } = {}) {
   const provider = new ScriptedProvider(script);
@@ -503,5 +504,22 @@ describe("an app's design reference after the project is under way (research, 22
 
   it("keeps a website's direction whole: it is followed by hand", () => {
     expect(requestView([{ role: 'user', content: site }, ...steps(13)])[0]!.content).toBe(site);
+  });
+});
+
+describe("the history's note sent back as an argument (22 Nov: refused three times in one run)", () => {
+  it('is replaced by the text it stood for, from the earlier call of the same length', async () => {
+    const long = `export const rows = [\n${Array.from({ length: 20 }, (_, i) => `  { id: ${i}, name: 'Row ${i}' },`).join('\n')}\n];\n`;
+    const { agent } = setup([
+      call('write_file', { path: 'src/rows.ts', content: long }),
+      call('list_dir', { path: '.' }),
+      call('list_dir', { path: 'src' }),
+      call('write_file', { path: 'src/rows-copy.ts', content: omittedNote(long.length) }),
+      say('Done.'),
+    ]);
+    await collect(agent.run('make the rows'));
+    const results = agent.messages.filter((m) => m.role === 'tool' && m.name === 'write_file').map((m) => m.content);
+    expect(results[1]).not.toContain('Not done');
+    expect(results[1]).toMatch(/Created src\/rows-copy\.ts|Wrote src\/rows-copy\.ts|src\/rows-copy\.ts/);
   });
 });

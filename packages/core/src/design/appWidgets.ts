@@ -338,7 +338,7 @@ export function AppShell({ brand, sections, account, onSignOut, children }: { br
 }
 
 /** A drawing of a dashboard for a landing page's hero: a sidebar, four figures, a forecast and a list. Not data. */
-export function DashboardPreview({ brand, figures, lines, list, menu = ['Home', 'Insights', 'Reports', 'Settings'], chart = 'Over the year' }: { brand: string; figures: { label: string; value: string; delta: string }[]; lines: number[][]; list: string[]; menu?: string[]; chart?: string }) {
+export function DashboardPreview({ brand, figures, lines, list, menu = ['Home', 'Insights', 'Reports', 'Settings'], chart = 'Over the year' }: { brand: string; figures: readonly { label: string; value: string; delta: string }[]; lines: number[][]; list: readonly string[]; menu?: readonly string[]; chart?: string }) {
   return (
     <div className="grid min-h-[340px] grid-cols-[150px_1fr] gap-3 rounded-card bg-paper p-3 text-left text-ink max-sm:grid-cols-1">
       <div className="rounded-xl bg-surface-2 p-3 max-sm:hidden">

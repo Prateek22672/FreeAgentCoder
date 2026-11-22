@@ -937,6 +937,25 @@ export class Agent {
       return yield* finish(call.name, toolError(`Invalid arguments for ${call.name}: ${errors.join('; ')}.`));
     }
 
+    // The history's note for a long argument sent back as the argument itself: the model copied its own earlier call,
+    // whose text the request had shortened. The note says how long the text was, and the whole call is kept here, so
+    // that text is used (22 Nov: refused three times in one release check, a step each).
+    for (const key of ['content', 'new_string', 'old_string'] as const) {
+      const sent = (args as Record<string, unknown>)[key];
+      const note = typeof sent === 'string' ? /^\[note from FreeAgentCoder: (\d+) characters left out of the history[^\]]*\]$/.exec(sent.trim()) : null;
+      if (!note) continue;
+      const length = Number(note[1]);
+      for (let i = this.messages.length - 1; i >= 0 && note; i--) {
+        const earlier = this.messages[i]!;
+        if (earlier.role !== 'assistant' || !earlier.toolCalls) continue;
+        const match = earlier.toolCalls.find((c) => c.name === call.name && typeof c.args[key] === 'string' && (c.args[key] as string).length === length);
+        if (match) {
+          (args as Record<string, unknown>)[key] = match.args[key];
+          break;
+        }
+      }
+    }
+
     if (writesHiddenSecret(args as Record<string, unknown>)) {
       yield { type: 'tool_start', call, label: call.name };
       return yield* finish(

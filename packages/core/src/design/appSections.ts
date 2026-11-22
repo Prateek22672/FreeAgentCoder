@@ -58,10 +58,10 @@ function Actions({ hero, centre }: { hero: HeroCopy; centre?: boolean }) {
  * the same four made-up figures as every other app).
  */
 export interface Preview {
-  menu: string[];
-  figures: { label: string; value: string; delta: string }[];
+  menu: readonly string[];
+  figures: readonly { label: string; value: string; delta: string }[];
   chart: string;
-  list: string[];
+  list: readonly string[];
 }
 
 const LINES = [
@@ -256,7 +256,7 @@ export function HeroEditorial({ hero, image, pick }: { hero: HeroCopy; image?: {
 }
 
 /** What it does, in cards of two sizes: the first one wide, with its own small picture. */
-export function FeatureBento({ title, eyebrow, features, icons = [] }: { title: string; eyebrow?: string; features: { title: string; text: string }[]; icons?: ReactNode[] }) {
+export function FeatureBento({ title, eyebrow, features, icons = [] }: { title: string; eyebrow?: string; features: readonly { title: string; text: string }[]; icons?: ReactNode[] }) {
   return (
     <section className="mx-auto max-w-6xl px-5 py-20">
       {eyebrow && <span className="look-eyebrow look-eyebrow-page">{eyebrow}</span>}
@@ -290,7 +290,7 @@ function Dot() {
 }
 
 /** How it works, three steps joined by a dotted line, each in a round icon. */
-export function Steps({ title, steps }: { title: string; steps: { title: string; text: string }[] }) {
+export function Steps({ title, steps }: { title: string; steps: readonly { title: string; text: string }[] }) {
   return (
     <section className="mx-auto max-w-6xl px-5 py-20 text-center">
       <h2 className="font-display text-4xl tracking-tight text-ink sm:text-5xl">{title}</h2>
@@ -313,14 +313,14 @@ export interface Plan {
   price: string;
   per?: string;
   note: string;
-  points: string[];
+  points: readonly string[];
   action: Action;
   /** The one to choose: marked, and its button in the accent. */
   popular?: boolean;
 }
 
 /** Plans side by side, the middle one marked and lifted. */
-export function Pricing({ title, sub, plans }: { title: string; sub?: string; plans: Plan[] }) {
+export function Pricing({ title, sub, plans }: { title: string; sub?: string; plans: readonly Plan[] }) {
   return (
     <section className="mx-auto max-w-6xl px-5 py-20">
       <div className="text-center">
@@ -360,7 +360,7 @@ export function Pricing({ title, sub, plans }: { title: string; sub?: string; pl
 }
 
 /** What each plan includes, row by row: a tick, a dash, or the words. */
-export function Comparison({ plans, rows }: { plans: string[]; rows: { label: string; values: (boolean | string)[] }[] }) {
+export function Comparison({ plans, rows }: { plans: readonly string[]; rows: readonly { label: string; values: readonly (boolean | string)[] }[] }) {
   return (
     <section className="mx-auto max-w-6xl overflow-x-auto px-5 py-10">
       <table className="w-full min-w-[560px] border-collapse text-sm">
@@ -392,7 +392,7 @@ export function Comparison({ plans, rows }: { plans: string[]; rows: { label: st
 }
 
 /** What people say, in cards of different heights. */
-export function Testimonials({ title, quotes }: { title: string; quotes: { text: string; name: string; role: string }[] }) {
+export function Testimonials({ title, quotes }: { title: string; quotes: readonly { text: string; name: string; role: string }[] }) {
   return (
     <section className="mx-auto max-w-6xl px-5 py-20">
       <h2 className="text-center font-display text-4xl tracking-tight text-ink sm:text-5xl">{title}</h2>
@@ -444,7 +444,7 @@ export function CtaPanel({ title, sub, action }: { title: string; sub?: string; 
 }
 
 /** The footer: what it is, the links in columns, and the name set very large along the bottom. */
-export function BigFooter({ name, description, columns }: { name: string; description: string; columns: { title: string; links: Action[] }[] }) {
+export function BigFooter({ name, description, columns }: { name: string; description: string; columns: readonly { title: string; links: readonly Action[] }[] }) {
   const year = new Date().getFullYear();
   return (
     <footer className="look-band overflow-hidden">

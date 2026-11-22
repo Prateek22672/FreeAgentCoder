@@ -2,6 +2,7 @@ import { referenceFor, referenceNotes } from './references';
 import { contrast, hexOklch, oklchHex, readable, type Oklch } from './color';
 import { LOOKS_FOR, type LookStyle } from './appLook';
 import { fontHas } from './fonts';
+import { KIT_API } from './appKit';
 
 /**
  * Looks for the inside of an app (dashboards, bookings, trackers, shops), distilled from twelve app screens a person
@@ -549,7 +550,9 @@ export function schemeNotes(s: AppScheme, family: AppFamily, prefix = '', brief 
     `For ${family.fits}. Its tokens are in ${prefix}src/index.css and its fonts are linked in ${prefix}index.html; use them as Tailwind classes, never a raw colour, font or arbitrary value.`,
     `- Colours: bg-paper for the page, bg-surface for cards (rounded-card shadow-card${s.shadow === 'none' ? ' border border-line' : ''}), bg-surface-2 for hover and wells; text-ink for text, text-muted for quieter text; border-line to divide, border-line-strong around fields; bg-accent text-on-accent for the one main action and the current item, text-accent-text for links, bg-accent-soft behind chips; text-detail for eyebrows and small highlights; text-success, text-warning, text-danger for status; chart-1 to chart-5 for chart series, in order.`,
     `- Type: ${s.fonts.display} ${s.displayWeight} for headings${s.displayCase === 'uppercase' ? ' (uppercase, tracked)' : ''}, ${s.fonts.body} for text (font-display, font-sans).`,
-    `- Building blocks in ${prefix}src/components/ui.tsx: Card, PageHeader, Button (variant primary | secondary | ghost | link | danger, size, icon="plus" by name, any button attribute), Input, Select (options), Textarea and Field (each with label, hint, error), Badge, Icon (name="trash-2", "download", "send"…), Pill (status), StatCard (a figure with its change and trend), MiniBars, Chips (filters with counts), Segmented (7d/30d/90d), DateStrip, SearchCard (the search as the hero), RouteRow (a result from one place or time to another), EmptyState, ConfirmDialog (open, title, onConfirm, onCancel). Compose screens from them; add a variant there rather than restyling one in a page.`,
+    // The kit's parts with their exact props (KIT_API): the names alone sent a model reading ui.tsx a dozen times.
+    `- Building blocks: compose screens from them, and add a variant in ${prefix}src/components/ui.tsx rather than restyling one in a page.
+${KIT_API}`,
     // The UI baseline (after ui-skills, MIT, tuned to this kit), short for free models; uiCheck flags the checkable ones after a build.
     `- Craft, on every screen: min-h-dvh, never h-screen; an icon-only button has a name (Button gives it one from icon or title; a bare <button> needs aria-label); every input has a label (Input label="…"); delete and anything that cannot be undone asks first with ConfirmDialog; an error sits next to the field or action it is about; figures and money in tabular-nums; one accent colour per view; an empty list says what to do next with one button; animate only transform and opacity, 200ms at most for feedback, nothing the person did not ask to move; z-index only 10, 20, 30, 40, 50; never block paste; no glow or blur as decoration.`,
     `- Shape: corners ${s.radius}px, ${s.density} spacing, navigation as ${s.nav === 'sidebar' ? 'a sidebar (a bottom tab bar on phones)' : s.nav === 'pill' ? 'a pill bar with the current item filled' : 'a top bar'}.`,

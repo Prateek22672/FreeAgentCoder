@@ -7,6 +7,23 @@
  */
 import { iconSource } from './deskFrame';
 
+/**
+ * The kit's parts with their exact props, for the agent: with only their names, a model read ui.tsx (406 lines) a dozen
+ * times in parts to find them and still passed props they do not take (22 Nov, the pet salon release check: about 15
+ * steps and two rounds of type errors). Kept short: it rides in AGENTS.md and the create_project result.
+ */
+export const KIT_API = [
+  "The kit, exactly (import from 'src/components/ui' by a relative path; there is no need to read ui.tsx or widgets.tsx):",
+  "- Button({ variant: 'primary'|'secondary'|'ghost'|'link'|'danger', size: 'sm'|'md'|'lg'|'icon', icon: an icon name, onClick, disabled, type, aria-label }); its words are its children.",
+  "- Card({ className, as: 'section'|'div'|'li'|'article' }), PageHeader({ eyebrow, title, actions }), EmptyState({ title, text, action }).",
+  "- Field({ label, hint, error }); Input and Textarea({ label, hint, error, and the element's own props }); Select({ label, options: string[] or { value, label }[], value, onValueChange }).",
+  "- Badge({ tone: 'quiet'|'accent'|'success'|'warning'|'danger' }), Pill({ tone: 'neutral'|'accent'|'success'|'warning'|'danger' }).",
+  '- ConfirmDialog({ open, title, text, confirmLabel, onConfirm, onCancel }): before a delete or a cancel.',
+  '- StatCard({ label, value, delta: number, trend: number[] }), KpiTile({ label, value, note, trend }), Chips({ label, options: { value, label, count }[], selected, onToggle }), Segmented({ label, options, value, onChange }).',
+  '- AreaChart({ labels, series: { name, values }[] }), Donut({ label, total, parts: { name, value }[] }), RankedList({ items: { name, value }[] }), MiniCalendar({ marked: day numbers }).',
+  '- Icon({ name, className }), names: plus, minus, x, check, edit, pencil, trash-2, search, filter, calendar, user, phone, bookings, settings, tag, download, send, receipt, package, shopping-cart, trending-up, info, alert-triangle, chevron-right, arrow-left, sparkles.',
+].join('\n');
+
 export const APP_KIT_TSX = String.raw`import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 
 // The dashboard parts, from here too: models import them from either file (21 Nov: "KpiTile" from ui failed a build).
@@ -47,15 +64,17 @@ const VARIANTS = {
   danger: 'bg-danger text-white hover:opacity-90',
 } as const;
 /** The names models use for the same looks (shadcn's among them). */
-const VARIANT_OF: Record<string, keyof typeof VARIANTS> = { default: 'primary', primary: 'primary', secondary: 'secondary', outline: 'secondary', quiet: 'secondary', ghost: 'ghost', link: 'link', danger: 'danger', destructive: 'danger' };
+const VARIANT_OF: Record<string, keyof typeof VARIANTS> = { default: 'primary', primary: 'primary', accent: 'primary', success: 'primary', secondary: 'secondary', outline: 'secondary', neutral: 'secondary', quiet: 'secondary', ghost: 'ghost', link: 'link', danger: 'danger', destructive: 'danger', warning: 'danger' };
 const SIZES = { sm: 'min-h-8 px-3 text-xs', md: 'min-h-10 px-4 text-sm', lg: 'min-h-12 px-6 text-base', icon: 'size-10 p-0' } as const;
 
 /**
  * The one main action of a screen (primary), or a quieter one beside it (secondary, ghost, link), or danger. An icon by
  * its name (icon="plus") or as an element; every button attribute (className, title, aria-label…) passes through.
  */
-export function Button({ children, variant, quiet, size = 'md', icon, className, type = 'button', 'aria-label': named, ...rest }: { children?: ReactNode; variant?: string; quiet?: boolean; size?: keyof typeof SIZES | (string & {}); icon?: IconName | (string & {}) | ReactNode } & Omit<ComponentProps<'button'>, 'children'>) {
-  const look = VARIANTS[VARIANT_OF[quiet ? 'quiet' : (variant ?? 'primary')] ?? 'primary'];
+export function Button({ children, label: text, variant, tone, quiet, size = 'md', icon, className, type = 'button', 'aria-label': named, ...rest }: { children?: ReactNode; label?: ReactNode; variant?: string; tone?: string; quiet?: boolean; size?: keyof typeof SIZES | (string & {}); icon?: IconName | (string & {}) | ReactNode } & Omit<ComponentProps<'button'>, 'children'>) {
+  // The names models reach for: tone="danger" for variant, label="Save" for the words (22 Nov: both failed a type check).
+  const look = VARIANTS[VARIANT_OF[quiet ? 'quiet' : (variant ?? tone ?? 'primary')] ?? 'primary'];
+  if (children == null && text != null) children = text;
   // An icon with no words still has a name for screen readers: its title, or the icon's own name.
   const label = named ?? (children == null || children === false ? rest.title ?? (typeof icon === 'string' ? icon.replace(/-/g, ' ') : undefined) : undefined);
   return (

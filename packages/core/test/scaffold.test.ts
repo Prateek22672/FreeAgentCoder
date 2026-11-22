@@ -406,6 +406,10 @@ describe('the look of an app made with create_project', () => {
       expect(design).toMatch(/^---\nversion: alpha\nname: "Skyline Trips"\n/);
       expect(design).toMatch(/\ncolors:\n  paper: "#[0-9a-f]{6}"/i);
       expect(design).toContain('client/src/index.css');
+      // The kit's parts with their props, so the agent need not read ui.tsx to learn them (22 Nov: a dozen partial reads).
+      const agents = await readFile(path.join(root, 'AGENTS.md'), 'utf8');
+      expect(agents).toContain("- Button({ variant: 'primary'|'secondary'|'ghost'|'link'|'danger'");
+      expect(agents).toContain('ConfirmDialog({ open, title, text, confirmLabel, onConfirm, onCancel })');
     } finally {
       await rm(root, { recursive: true, force: true });
     }
