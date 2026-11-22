@@ -47,6 +47,19 @@ describe('whether Fyx is on this computer', () => {
         expect(fyxState(dir, now, appData).installed).toBe(true);
     });
 
+    it('the pill, where its portable copy unpacks itself, is not the installed app (22 Nov: "Installed, not running")', () => {
+        const { dir, appData } = folders();
+        // A long random name, as the portable copy gives its folder (never a real one: a running pill lives there).
+        const unpacked = path.join(os.tmpdir(), `FacTest${Math.random().toString(36).slice(2).replace(/[^a-z0-9]/gi, '')}${Date.now()}`);
+        const exe = place(unpacked, 'Fyx.exe');
+        try {
+            fs.writeFileSync(path.join(dir, 'fyx-usage.json'), JSON.stringify({ exe }));
+            expect(fyxState(dir, now, appData).installed).toBe(false);
+        } finally {
+            fs.rmSync(unpacked, { recursive: true, force: true });
+        }
+    });
+
     it('running counts only while its heartbeat is fresh', () => {
         const { dir, appData } = folders();
         fs.writeFileSync(path.join(dir, 'fyx-alive'), String(now - 30_000));

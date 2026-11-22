@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { COMPANION_DIR } from './desktop';
@@ -131,7 +132,14 @@ export function fyxInstalled(dir = COMPANION_DIR, now = Date.now(), appData = pr
         return true;
     }
     const exe = fyxUsage(dir)?.exe;
-    const said = typeof exe === 'string' && path.isAbsolute(exe) && /\.exe$/i.test(exe) && !exe.startsWith('\\\\') ? exe : '';
+    // A program in a temporary folder is the pill (a portable copy unpacks itself there), never the installed app: Fyx
+    // 0.8.24 wrote its own path once it showed, and the card said "Installed, not running" and hid the pill (22 Nov).
+    // Exactly where a portable copy unpacks itself: a folder with a long random name straight inside the temp folder.
+    const temporary = (file: string) => {
+        const folder = path.dirname(path.resolve(file));
+        return path.dirname(folder).toLowerCase() === path.resolve(os.tmpdir()).toLowerCase() && /^[A-Za-z0-9]{20,}$/.test(path.basename(folder));
+    };
+    const said = typeof exe === 'string' && path.isAbsolute(exe) && /\.exe$/i.test(exe) && !exe.startsWith('\\\\') && !temporary(exe) ? exe : '';
     return [said, appData ? path.join(appData, 'Programs', 'fyx-desktop', 'Fyx.exe') : ''].some((file) => !!file && isThere(file));
 }
 
@@ -208,7 +216,11 @@ export async function getFyx(context: vscode.ExtensionContext): Promise<void> {
     }
     await context.globalState.update(CLICKED, true);
     if (/^[a-z]:\\.*\.exe$/i.test(FYX_STORE_URL)) {
-        spawn(FYX_STORE_URL, [], { detached: true, stdio: 'ignore' }).unref();
+        // Without VS Code's ELECTRON_RUN_AS_NODE: the installer starts Fyx when it is done, and Fyx with it set starts as
+        // plain Node and quits at once ("installed, but it never opened", 22 Nov).
+        const env = { ...process.env };
+        delete env.ELECTRON_RUN_AS_NODE;
+        spawn(FYX_STORE_URL, [], { detached: true, stdio: 'ignore', env }).unref();
         void vscode.window.showInformationMessage('Installing Fyx. It starts by itself when it is ready.');
         return;
     }
