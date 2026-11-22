@@ -44,6 +44,18 @@ describe('whole calls to copy, once a model copied a trimmed one (tuition releas
     // Three at most: the oldest stays trimmed.
     expect(textOf(after, 'e1')).toBeUndefined();
   });
+
+  it('keeps one whole write too, after a write came without its content (upgrade release check, 22 Nov)', () => {
+    const page = 'export default function Page() {\n  return <main>Hello</main>;\n}\n'.repeat(8);
+    const history: Message[] = [
+      ...step0('w1', 'write_file', { path: 'src/One.jsx', content: page }, 'Created src/One.jsx.'),
+      ...step0('r1', 'read_file', { path: 'src/One.jsx' }, '1\texport default function Page() {'),
+      ...step0('r2', 'read_file', { path: 'src/App.jsx' }, '1\timport'),
+      ...step0('x', 'write_file', { path: 'src/Two.jsx' }, 'Not done: no text was sent. write_file needs the file\'s whole text in content.').map((m) => (m.role === 'tool' ? { ...m, isError: true } : m)),
+    ];
+    const write = requestView(history).flatMap((m) => (m.role === 'assistant' ? (m.toolCalls ?? []) : [])).find((c) => c.id === 'w1')!;
+    expect(write.args.content).toBe(page);
+  });
 });
 
 describe('what each request carries', () => {

@@ -81,6 +81,7 @@ const OLD_BODY_OVER = 160;
 /** After a call came without its text: how many recent good edits keep theirs, and up to what size (see requestView). */
 const EXAMPLE_EDITS = 3;
 const EXAMPLE_MAX_CHARS = 2_000;
+const EXAMPLE_WRITE_CHARS = 5_000;
 
 function cut(text: string, max: number): string {
   if (text.length <= max) return text;
@@ -223,12 +224,21 @@ export function requestView(messages: Message[]): Message[] {
   const failed = new Set(messages.filter((m): m is ToolMessage => m.role === 'tool' && !!m.isError).map((m) => m.toolCallId));
   const copiedShape = messages.some((m) => m.role === 'tool' && m.isError && /Not done: no text was sent|Give new_string/.test(m.content));
   const examples = new Set<string>();
-  for (let i = messages.length - 1; copiedShape && i >= 0 && examples.size < EXAMPLE_EDITS; i--) {
+  let writeExample = false;
+  for (let i = messages.length - 1; copiedShape && i >= 0 && (examples.size < EXAMPLE_EDITS || !writeExample); i--) {
     const m = messages[i]!;
     if (m.role !== 'assistant' || !m.toolCalls) continue;
     for (const call of m.toolCalls) {
+      if (failed.has(call.id)) continue;
       const text = call.args.new_string;
-      if (call.name === 'edit_file' && typeof text === 'string' && text.length <= EXAMPLE_MAX_CHARS && !failed.has(call.id) && examples.size < EXAMPLE_EDITS) examples.add(call.id);
+      if (call.name === 'edit_file' && typeof text === 'string' && text.length <= EXAMPLE_MAX_CHARS && examples.size < EXAMPLE_EDITS) examples.add(call.id);
+      // One whole write too, for a model that copied the trimmed write_file calls (the upgrade release check, 22 Nov,
+      // stopped on five write_file calls with no content).
+      const content = call.args.content;
+      if (call.name === 'write_file' && typeof content === 'string' && content.length <= EXAMPLE_WRITE_CHARS && !writeExample) {
+        writeExample = true;
+        examples.add(call.id);
+      }
     }
   }
 

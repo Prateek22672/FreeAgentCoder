@@ -19,6 +19,7 @@ export const KIT_API = [
   "- Field({ label, hint, error }); Input and Textarea({ label, hint, error, and the element's own props }); Select({ label, options: string[] or { value, label }[], value, onValueChange }).",
   "- Badge({ tone: 'quiet'|'accent'|'success'|'warning'|'danger' }), Pill({ tone: 'neutral'|'accent'|'success'|'warning'|'danger' }).",
   '- ConfirmDialog({ open, title, text, confirmLabel, onConfirm, onCancel }): before a delete or a cancel.',
+  '- Dialog (also Modal)({ open, title, description, footer, onClose or onOpenChange, children }): a form or details over the page.',
   '- StatCard({ label, value, delta: number, trend: number[] }), KpiTile({ label, value, note, trend }), Chips({ label, options: { value, label, count }[], selected, onToggle }), Segmented({ label, options, value, onChange }).',
   '- AreaChart({ labels, series: { name, values }[] }), Donut({ label, total, parts: { name, value }[] }), RankedList({ items: { name, value }[] }), MiniCalendar({ marked: day numbers }).',
   '- Icon({ name, className }), names: plus, minus, x, check, edit, pencil, trash-2, search, filter, calendar, user, phone, bookings, settings, tag, download, send, receipt, package, shopping-cart, trending-up, info, alert-triangle, chevron-right, arrow-left, sparkles.',
@@ -375,4 +376,43 @@ export function ConfirmDialog({ open, title, text, confirmLabel = 'Delete', canc
     </dialog>
   );
 }
+
+/**
+ * A dialog for a form or details: Escape and its close button close it. It takes onClose, or shadcn's onOpenChange(false),
+ * since models write either (22 Nov: a tuition app imported Dialog from here and its build failed on it).
+ */
+export function Dialog({ open, title, description, children, footer, onClose, onOpenChange, className }: { open: boolean; title?: ReactNode; description?: ReactNode; children?: ReactNode; footer?: ReactNode; onClose?: () => void; onOpenChange?: (open: boolean) => void; className?: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const close = () => (onClose ? onClose() : onOpenChange?.(false));
+  useEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    if (open && !node.open) node.showModal();
+    if (!open && node.open) node.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      className={cx('m-auto w-[min(92vw,32rem)] rounded-card border border-card-line bg-surface p-6 text-ink shadow-card backdrop:bg-ink/40', className)}
+      aria-label={typeof title === 'string' ? title : undefined}
+    >
+      <div className="flex items-start justify-between gap-4">
+        {title && <h2 className="text-balance font-display text-lg">{title}</h2>}
+        <button type="button" onClick={close} aria-label="Close" className="-mr-2 -mt-1 rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink">
+          ×
+        </button>
+      </div>
+      {description && <p className="mt-1 text-pretty text-sm text-muted">{description}</p>}
+      <div className="mt-4">{children}</div>
+      {footer && <div className="mt-6 flex flex-wrap justify-end gap-2">{footer}</div>}
+    </dialog>
+  );
+}
+
+/** The same dialog under the other name models use. */
+export const Modal = Dialog;
 ` + iconSource();
