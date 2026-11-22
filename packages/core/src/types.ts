@@ -11,6 +11,11 @@ export interface ToolCall {
   args: Record<string, unknown>;
   /** Set when the model's arguments were not valid JSON; `args` is then `{}`. */
   argsError?: string;
+  /**
+   * Big arguments compaction took out of `args` for good (name and length), said in the call's result instead of in
+   * the arguments: never sent to a provider as part of the call (see leftOutLine).
+   */
+  leftOut?: Record<string, number>;
 }
 
 /**

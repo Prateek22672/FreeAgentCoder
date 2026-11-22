@@ -12,6 +12,17 @@ export function omittedNote(chars: number): string {
   return `[note from FreeAgentCoder: ${chars} characters left out of the history to save space; already applied. Never send this note as content]`;
 }
 
+/**
+ * What an old call's result says when its big arguments are left out of the history: they are taken out of the call
+ * itself, not replaced by a note. A note in their place was copied as the text of new edits, five times in one release
+ * check, which then stopped (22 Nov: "[note from FreeAgentCoder: 837 characters left out…]" as new_string). A model
+ * that copies a call with no text gets "give new_string" and sends it; there is no note left to copy.
+ */
+export function leftOutLine(leftOut: Record<string, number>): string {
+  const parts = Object.entries(leftOut).map(([key, chars]) => `${key} (${chars} characters)`);
+  return `[The ${parts.join(' and ')} of this call ${parts.length > 1 ? 'are' : 'is'} left out of the history to save space. Read the file for its current text.]`;
+}
+
 /** The notes that stand for text left out (omittedNote, truncateMiddle's, and the older form), anywhere in a text. */
 export const LEFT_OUT = /\[(?:\d+ characters omitted|\d+ characters left out to save tokens[^\]]*|note from FreeAgentCoder: \d+ characters left out of the history[^\]]*)\]/;
 

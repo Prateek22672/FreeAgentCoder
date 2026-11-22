@@ -4,8 +4,9 @@ import { PermissionPolicy } from '../src/agent/permissions';
 import { EARLIER_KEEP_CHARS, requestView, SYSTEM_NOTE } from '../src/agent/view';
 import { ModelRouter } from '../src/providers/router';
 import { fileTools } from '../src/tools/index';
-import type { Message } from '../src/types';
+import type { Message, ToolCall } from '../src/types';
 import { MemoryWorkspace } from '../src/workspace/memory';
+import { microCompact } from '../src/agent/context';
 import { call, calls, collect, say, ScriptedProvider, type Step } from './helpers';
 import { omittedNote } from '../src/util/text';
 
@@ -37,13 +38,31 @@ describe('what each request carries', () => {
     ];
     const view = requestView([...write('a', 'one.html'), ...write('b', 'two.html'), ...write('c', 'three.html')]);
     const args = view.filter((m) => m.role === 'assistant').map((m) => (m as unknown as { toolCalls: { args: { path: string; content: string } }[] }).toolCalls[0]!.args);
-    // A note that says it is one: the bare "[20000 characters omitted]" was copied by a model as its next file's content.
-    expect(args[0]).toEqual({ path: 'one.html', content: '[note from FreeAgentCoder: 20000 characters left out of the history to save space; already applied. Never send this note as content]' });
+    // Taken out of the call, said in its result: a note in its place was copied by models as the text of new edits,
+    // five times in one release check (22 Nov).
+    expect(args[0]).toEqual({ path: 'one.html' });
+    expect((view[1] as { content: string }).content).toBe('[The content (20000 characters) of this call is left out of the history to save space. Read the file for its current text.]\nCreated one.html.');
+    expect((view[3] as { content: string }).content).toBe('Created two.html.');
     expect(args[1]!.content).toBe(body);
     expect(args[2]!.content).toBe(body);
     // A signature belongs to the call as it was.
     expect((view[0] as { echo?: unknown }).echo).toBeUndefined();
     expect((view[2] as { echo?: unknown }).echo).toBeDefined();
+  });
+
+  it('takes an old body out of the call for good when the history is compacted, and its result says so in every request', () => {
+    const body = 'z'.repeat(5_000);
+    const messages: Message[] = [];
+    for (const id of ['a', 'b', 'c', 'd']) messages.push(...step0(id, 'edit_file', { path: `${id}.ts`, old_string: 'q', new_string: body }, `Edited ${id}.ts.`));
+    microCompact(messages, 6);
+    const first = (messages[0] as { toolCalls: ToolCall[] }).toolCalls[0]!;
+    expect(first.args).toEqual({ path: 'a.ts', old_string: 'q' });
+    expect(first.leftOut).toEqual({ new_string: 5_000 });
+    const view = requestView(messages);
+    expect(JSON.stringify(view)).not.toMatch(/note from FreeAgentCoder/);
+    expect((view[1] as { content: string }).content).toBe('[The new_string (5000 characters) of this call is left out of the history to save space. Read the file for its current text.]\nEdited a.ts.');
+    // Never sent to a provider as part of the call.
+    expect(JSON.stringify((view[0] as { toolCalls: ToolCall[] }).toolCalls[0]!.args)).toBe('{"path":"a.ts","old_string":"q"}');
   });
 
   it('cuts old command output harder than an old file, and leaves what was sent alone', () => {
@@ -141,13 +160,17 @@ describe('what each request carries', () => {
 
   it('is what the agent actually sends', async () => {
     const big = `${'line of code\n'.repeat(2_000)}`;
-    const { agent, provider } = setup([call('read_file', { path: 'big.ts' }), call('read_file', { path: 'big.ts' }), say('Done.')], { '/big.ts': big });
+    // Changed between the reads, so the second is a real one (unchanged, it is answered from the first).
+    const { agent, provider } = setup(
+      [call('read_file', { path: 'big.ts' }), call('edit_file', { path: 'big.ts', start_line: 1, end_line: 1, new_string: 'first line' }), call('read_file', { path: 'big.ts' }), say('Done.')],
+      { '/big.ts': big },
+    );
     await collect(agent.run('look twice'));
-    // The second request carries the first read cut down; the third has it replaced by the second.
+    // The second request carries the first read cut down; the last has it replaced by the newer one.
     expect(sent(provider, 1).length).toBeLessThan(12_000);
-    expect(sent(provider, 2)).toContain('[Outdated: big.ts');
+    expect(sent(provider, 3)).toContain('[Outdated: big.ts');
     // The kept history still has both reads in full.
-    expect(JSON.stringify(agent.messages).length).toBeGreaterThan(sent(provider, 2).length + 5_000);
+    expect(JSON.stringify(agent.messages).length).toBeGreaterThan(sent(provider, 3).length + 5_000);
   });
 
   it('reads a long file in a first page that starts with its outline', async () => {
@@ -549,5 +572,16 @@ describe('a range of a file whose whole read is above (22 Nov: 23 window reads o
     await collect(agent.run('look'));
     const second = p.requests[2]!.messages.filter((m) => m.role === 'tool' && m.name === 'read_file').at(-1)!.content;
     expect(second).toMatch(/^Not read again: src\/app\.ts has not changed since you read it 1 step ago, and that read is still in full above, every line numbered/);
+  });
+
+  it('says what to do next when it is asked for again after being told (22 Nov: router.tsx six times running)', async () => {
+    const { agent, provider: p } = setup([call('read_file', { path: 'src/app.ts' }), call('read_file', { path: 'src/app.ts' }), call('read_file', { path: './src/app.ts' }), say('Done.')]);
+    await collect(agent.run('look'));
+    const answers = p.requests[3]!.messages.filter((m) => m.role === 'tool' && m.name === 'read_file').map((m) => m.content);
+    // The real read stays in view: the answers that point to it are not newer reads of the file.
+    expect(answers[0]).toContain('const a = 1;');
+    expect(answers[0]).not.toContain('Outdated');
+    expect(answers[1]).toContain('Use it: the lines you asked for are there.');
+    expect(answers[2]).toContain('This is the 2nd time you have asked for it since; reading it again cannot show you more. Move on: make the change');
   });
 });

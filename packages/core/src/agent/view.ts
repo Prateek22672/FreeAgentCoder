@@ -1,6 +1,6 @@
-import { omittedNote } from '../util/text';
+import { leftOutLine } from '../util/text';
 import { WHOLE_READ } from '../tools/read';
-import type { Message, ToolCall } from '../types';
+import type { Message, ToolCall, ToolMessage } from '../types';
 
 /**
  * What is sent to the model, as opposed to what is kept. The conversation
@@ -13,10 +13,11 @@ import type { Message, ToolCall } from '../types';
  * - A file read is replaced by a short note once the file has been read again
  *   or changed: the newer content is in the conversation, and the old copy
  *   would be paid for on every remaining step.
- * - What older steps wrote (the body of a write_file or edit_file call) gives way
- *   to a note: a model writing a 20,000-character page sent it again on every
- *   step until the conversation was big enough to be trimmed, about 5,000 tokens
- *   a step for each such file. It can read the file if it needs it again.
+ * - What older steps wrote (the body of a write_file or edit_file call) is taken
+ *   out of the call, and its result says so: a model writing a 20,000-character
+ *   page sent it again on every step until the conversation was big enough to be
+ *   trimmed, about 5,000 tokens a step for each such file. It can read the file
+ *   if it needs it again.
  * - Older output that is not a file (commands, searches, listings) is cut harder
  *   than older files: what a build printed five steps ago is rarely read again.
  *
@@ -61,8 +62,16 @@ const REFERENCE_FOLDED =
   '<reference source="FreeAgentCoder">[The design reference from the start of this task, folded to save tokens: the project\'s design is in its code, DESIGN.md and AGENTS.md. Keep to those: its tokens and the kit in src/components/ui.tsx.]</reference>';
 
 const READS = new Set(['read_file']);
-/** A read of the whole file: no range asked, or a short file read_file returned whole although one was (WHOLE_READ). */
+/** How a read answered from the one above starts (agent.ts): it holds no file. */
+export const NOT_READ_AGAIN = 'Not read again: ';
+/**
+ * A read of the whole file: no range asked, or a short file read_file returned whole although one was (WHOLE_READ).
+ * Never a "Not read again" answer: counted as the newest read, it marked the real one above "[Outdated: … the newer
+ * content is further down]", so the file was nowhere in view while the answer said it was above, and the model asked for
+ * it again and again (22 Nov: src/router.tsx six times running).
+ */
 function isWholeRead(call: ToolCall | undefined, content: string): boolean {
+  if (content.startsWith(NOT_READ_AGAIN)) return false;
   return (call?.args.offset === undefined && call?.args.limit === undefined) || content.startsWith(WHOLE_READ);
 }
 const WRITES = new Set(['write_file', 'edit_file']);
@@ -138,6 +147,19 @@ export function wholeReadInView(messages: Message[], path: string): number | und
   return undefined;
 }
 
+/** How many times a read of this file was answered "Not read again" since it was last really read. */
+export function timesToldInView(messages: Message[], path: string): number {
+  const want = path.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  const calls = new Map<string, ToolCall>();
+  let told = 0;
+  for (const m of messages) {
+    if (m.role === 'assistant') for (const c of m.toolCalls ?? []) calls.set(c.id, c);
+    if (m.role !== 'tool' || !READS.has(m.name) || m.isError || pathOf(calls.get(m.toolCallId)) !== want) continue;
+    told = m.content.startsWith(NOT_READ_AGAIN) ? told + 1 : 0;
+  }
+  return told;
+}
+
 export function requestView(messages: Message[]): Message[] {
   // Which call produced each result, and the order of steps.
   const calls = new Map<string, ToolCall>();
@@ -194,6 +216,9 @@ export function requestView(messages: Message[]): Message[] {
 
   let changed = false;
   let seen = 0;
+  /** The line each result carries for its call's text left out (see leftOutLine), by call id. */
+  const leftOut = new Map<string, string>();
+  for (const call of calls.values()) if (call.leftOut) leftOut.set(call.id, leftOutLine(call.leftOut));
   const out = messages.map((m) => {
     if (m.role === 'assistant' && m.toolCalls?.length) {
       seen++;
@@ -204,7 +229,12 @@ export function requestView(messages: Message[]): Message[] {
         if (!big.length) return call;
         trimmed = true;
         const args = { ...call.args };
-        for (const key of big) args[key] = omittedNote((call.args[key] as string).length);
+        const sizes: Record<string, number> = { ...call.leftOut };
+        for (const key of big) {
+          sizes[key] = (call.args[key] as string).length;
+          delete args[key];
+        }
+        leftOut.set(call.id, leftOutLine(sizes));
         return { ...call, args };
       });
       if (!trimmed) return m;
@@ -235,6 +265,15 @@ export function requestView(messages: Message[]): Message[] {
       return { ...m, content: `${SYSTEM_NOTE}${m.content}` };
     }
     if (m.role !== 'tool') return m;
+    const shown = resultView(m);
+    const line = leftOut.get(m.toolCallId);
+    if (!line || shown.content.includes(line)) return shown;
+    changed = true;
+    return { ...shown, content: `${line}\n${shown.content}` };
+  });
+  return pruneEarlierTurns(out) ?? (changed ? out : messages);
+
+  function resultView(m: ToolMessage): ToolMessage {
     const at = stepOf.get(m.toolCallId) ?? lastStep;
     const path = pathOf(calls.get(m.toolCallId));
     if (READS.has(m.name) && !m.isError && path && (newest.get(path) ?? 0) > at) {
@@ -254,8 +293,7 @@ export function requestView(messages: Message[]): Message[] {
     if (m.content.length <= max) return m;
     changed = true;
     return { ...m, content: cut(m.content, max) };
-  });
-  return pruneEarlierTurns(out) ?? (changed ? out : messages);
+  }
 }
 
 /** Of the earlier turns' tool output, this much (the newest) stays on a follow-up request; the rest becomes a line. */

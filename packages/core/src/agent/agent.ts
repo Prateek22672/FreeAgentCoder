@@ -35,7 +35,7 @@ import {
 import { PermissionPolicy, type ApprovalDecision, type ApprovalRequest } from './permissions';
 import { CheckpointStore, FileReadTracker, type UndoResult } from './state';
 import { extractTextToolCalls } from './textcalls';
-import { requestView, wholeReadInView } from './view';
+import { NOT_READ_AGAIN, requestView, timesToldInView, wholeReadInView } from './view';
 import { contractNote } from './contract';
 import { fakeToolOutput, NUDGE_FAKE_OUTPUT, withoutFakeOutput } from './honesty';
 
@@ -1004,9 +1004,16 @@ export class Agent {
         const abs = this.workspace.resolve(a.path!);
         const st = await this.workspace.stat(abs).catch(() => null);
         if (st && st.mtimeMs === this.files.readMtime(abs)) {
+          // Asked for again after being told: the model is going round. Saying "above" once more kept it going (22 Nov:
+          // src/router.tsx asked for six times running under "Build and verify"), so this says what to do next.
+          const told = timesToldInView(this.messages, a.path!);
+          const doing = this.todos.find((t) => t.status === 'in_progress')?.content;
+          const next = told
+            ? ` This is the ${told + 1}${told === 1 ? 'nd' : told === 2 ? 'rd' : 'th'} time you have asked for it since; reading it again cannot show you more. Move on${doing ? ` with "${doing}"` : ''}: make the change you were checking for, or run the build or check the page to see whether it works.`
+            : ' Use it: the lines you asked for are there.';
           return yield* finish(label, {
-            content: `Not read again: ${a.path} has not changed since you read it ${ago === 0 ? 'in this step' : `${ago} step${ago === 1 ? '' : 's'} ago`}, and that read is still in full above, every line numbered. Use it: the lines you asked for are there.`,
-            summary: 'already in view',
+            content: `${NOT_READ_AGAIN}${a.path} has not changed since you read it ${ago === 0 ? 'in this step' : `${ago} step${ago === 1 ? '' : 's'} ago`}, and that read is still in full above, every line numbered.${next}`,
+            summary: told ? `already in view (asked ${told + 1} times)` : 'already in view',
           });
         }
       }

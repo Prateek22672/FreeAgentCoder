@@ -1,6 +1,6 @@
 import { describeImages, imageTokens, withoutImages } from '../providers/images';
 import type { Message } from '../types';
-import { estimateTokens, omittedNote, truncateMiddle } from '../util/text';
+import { estimateTokens, truncateMiddle } from '../util/text';
 
 /**
  * Context management. Two stages, cheapest first:
@@ -80,9 +80,10 @@ export function microCompact(messages: Message[], keepRecentTools = 6): number {
         for (const key of BULKY_ARGS) {
           const value = call.args[key];
           if (typeof value === 'string' && value.length > OLD_BODY_OVER) {
-            const note = omittedNote(value.length);
-            saved += estimateTokens(value) - estimateTokens(note);
-            call.args[key] = note;
+            // Taken out of the call, not replaced by a note a model could copy; the result says so (leftOutLine).
+            saved += estimateTokens(value) - 25;
+            call.leftOut = { ...call.leftOut, [key]: value.length };
+            delete call.args[key];
             delete m.echo;
           }
         }
