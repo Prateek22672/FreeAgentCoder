@@ -213,6 +213,8 @@ export const APP_FAMILIES: AppFamily[] = [
 export interface AppScheme {
   family: AppFamilyId;
   theme: 'light' | 'dark';
+  /** What the brief is a product of, from the design knowledge (productDesign.ts), when one matched. */
+  product?: { type: string; customerFacing: boolean; notes: string; pattern?: string };
   /** serif: the italic serif some headlines end in (Pyko, GroundAI, VineWinner). */
   fonts: { display: string; body: string; mono: string; serif: string };
   /** The style of its landing page, frame and sign-in pages (src/styles/look.css). */
@@ -516,6 +518,7 @@ export function designMd(s: AppScheme, family: AppFamily, name: string, descript
     '## Overview',
     '',
     `${name}: ${description.trim()} Its design is ${family.name}, for ${family.fits}: ${s.theme === 'dark' ? 'a dark' : 'a light'} theme, ${s.density} spacing, solid colours.`,
+    ...(s.product ? ['', '## What kind of product', '', s.product.notes, '', 'Colours, fonts and the guidance above are from UI/UX Pro Max (MIT) for this kind of product.'] : []),
     '',
     '## Colors',
     '',
@@ -558,6 +561,8 @@ ${KIT_API}`,
     `- Shape: corners ${s.radius}px, ${s.density} spacing, navigation as ${s.nav === 'sidebar' ? 'a sidebar (a bottom tab bar on phones)' : s.nav === 'pill' ? 'a pill bar with the current item filled' : 'a top bar'}.`,
     `- What makes it this family: ${family.signature.join('; ')}.`,
     `- Never: ${family.avoid.join(', ')}.`,
+    // What kind of product it is, from the design knowledge (productDesign.ts): its colours and fonts are above.
+    ...(s.product ? [s.product.notes] : []),
     // A real dashboard the owner chose, in this family: its layout and parts (src/design/references.ts).
     ...(() => {
       const ref = referenceFor(family.id, `${s.colors.accent}|${s.fonts.display}|${s.radius}`, brief);

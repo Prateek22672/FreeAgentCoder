@@ -215,3 +215,4 @@ export function staticKitApi(): string {
 - Pure CSS: k-cells (1px hairline grid), <a class="k-cta" href="#contact">Book <i>→</i></a> (pill with an arrow circle; set --cta-bg and --cta-fg), k-wipe (hover fill), k-glass, k-grain (inside a position:relative section), k-cue (scroll cue), k-outline (outlined display text), <div class="k-faq"><details><summary>Question</summary><div class="k-faq-a"><div>Answer</div></div></details></div>.`;
 }
 export { DESIGN_REFERENCES, referenceFor, referenceNotes, type DesignReference } from './references';
+export { customerFacing, matchProduct, productColors, productFonts, productNotes, withProduct, type ProductMatch } from './productDesign';

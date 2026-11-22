@@ -260,6 +260,39 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## UI/UX Pro Max (MIT License)
+
+https://github.com/nextlevelbuilder/ui-ux-pro-max-skill, commit 6ec2bb58334ca3014573c4cbd4834ee3a40afd9d.
+
+- packages/core/src/design/productKnowledge.ts is converted from its data files (product types with their palettes,
+  styles, landing patterns and things to avoid; font pairings; landing patterns). packages/core/src/design/productDesign.ts
+  matches a brief to that knowledge and applies it to an app's colours, fonts, hero and design notes.
+- None of its scripts, images or site code were taken.
+
+```text
+MIT License
+
+Copyright (c) 2024 Next Level Builder
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Anthropic skills: frontend-design (Apache License 2.0)
 
 https://github.com/anthropics/skills, skills/frontend-design.

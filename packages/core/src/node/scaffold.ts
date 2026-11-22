@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { APP_KIT_TSX, KIT_API, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, DESK_LAYOUT_TSX, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, designMd, fontFamily, fontLinkTags, pickAppFamily, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
+import { APP_KIT_TSX, KIT_API, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, DESK_LAYOUT_TSX, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, customerFacing, designMd, fontFamily, matchProduct, withProduct, fontLinkTags, pickAppFamily, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
 import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, type Look, type Picture, type Signature } from '../design';
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES, AUTH_SITE_ROUTER_TSX } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult, type WrittenFile } from '../tools/types';
@@ -1036,6 +1036,9 @@ export function deskFor(name: string, description: string, family: string, reque
   const text = `${name}. ${description}`;
   const asked = request && request.trim().length > text.length ? request : undefined;
   if (family !== 'desk' && !backOffice(text) && !(asked && backOffice(asked))) return undefined;
+  // A business whose customers see its pages, moved out of the desk family by appDesign (a pet salon with a landing
+  // page): its words name bookings and services, but it is not a back office.
+  if (family !== 'desk' && CUSTOMERS_SEE.test(`${text}\n${request ?? ''}`)) return undefined;
   return deskSections(asked ? `${text}\n${asked}` : text);
 }
 
@@ -1171,7 +1174,7 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     if (fullstack) await put('client/src/router.tsx', AUTH_SITE_ROUTER_TSX);
   }
   // An app (not a business's site): its own look, composed in code from the family its brief points to.
-  const design = landing ? undefined : appDesign(name, description, starter, direction);
+  const design = landing ? undefined : appDesign(name, description, starter, direction, request);
   if (design) {
     await put(`${client}src/index.css`, schemeCss(design.scheme, design.family));
     // The look of its own pages (look.css on <html data-look>), the kit, and the landing page made from its sections.
@@ -1196,9 +1199,9 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
       await put('AGENTS.md', `# ${name}: how this project is built\n\nVite, React, TypeScript, Tailwind CSS 4 (its theme under @theme in src/index.css; no tailwind.config.js) and React Router: routes in src/router.tsx, pages in src/pages/, the frame in src/components/Layout.tsx.\n\n${schemeNotes(design.scheme, design.family, '', `${name}. ${description}`)}\n\n${deskNotes(desk)}\n`);
     } else {
       await put(`${client}src/components/sections.tsx`, APP_SECTIONS_TSX);
-      await put(`${client}src/data/site.ts`, lookSiteTs(name, description, fullstack));
+      await put(`${client}src/data/site.ts`, lookSiteTs(name, description, fullstack, design.scheme.product?.customerFacing));
       await put(`${client}src/components/Layout.tsx`, lookLayoutTsx(fullstack));
-      await put(`${client}src/pages/Home.tsx`, lookHomeTsx(fullstack, heroFor(design.scheme.look, `${name}. ${description}`)));
+      await put(`${client}src/pages/Home.tsx`, lookHomeTsx(fullstack, heroFor(design.scheme.look, `${name}. ${description}`, design.scheme.product?.customerFacing, design.scheme.product?.pattern)));
       if (!fullstack) await put('AGENTS.md', `# ${name}: how this project is built\n\nVite, React, TypeScript, Tailwind CSS 4 (its theme under @theme in src/index.css; no tailwind.config.js) and React Router: routes in src/router.tsx, pages in src/pages/, the frame in src/components/Layout.tsx.\n\n${schemeNotes(design.scheme, design.family, '', `${name}. ${description}`)}\n`);
     }
   }
@@ -1270,11 +1273,39 @@ const FAMILY_OF_DIRECTION: Record<string, AppFamilyId> = {
  * An app's design: the family (named, from a site direction the task named, or from the brief's words) and the scheme
  * composed for this project. None for a portfolio or a business's site, which have designed starters of their own.
  */
-export function appDesign(name: string, description: string, starter?: string, direction?: string): { family: AppFamily; scheme: AppScheme } | undefined {
+export function appDesign(name: string, description: string, starter?: string, direction?: string, request?: string): { family: AppFamily; scheme: AppScheme } | undefined {
   if (starter === 'portfolio' || landingPlan(name, description, starter, direction)) return undefined;
   const asked = direction ? (appFamily(direction) ?? (FAMILY_OF_DIRECTION[direction] ? appFamily(FAMILY_OF_DIRECTION[direction]) : undefined)) : undefined;
-  const family = asked ?? pickAppFamily(`${name}. ${description}`, `${name}|${description}`);
-  return { family, scheme: composeScheme(family, `${name}|${description}`, briefColour(description)) };
+  let family = asked ?? pickAppFamily(`${name}. ${description}`, `${name}|${description}`);
+  const brand = briefColour(description);
+  const words = `${name}. ${description}. ${request ?? ''}`;
+  const matched = brand ? undefined : matchProduct(words);
+  // A business customers visit or book that asks for pages its customers see (a pet salon "with a simple landing
+  // page"): not the back-office desk, whose sidebar and figures made it look like a SaaS dashboard (22 Nov), but the
+  // family its kind of product suits. A back office alone (stock, billing, invoices) keeps the desk.
+  if (family.id === 'desk' && !asked && matched && customerFacing(matched.product) && CUSTOMERS_SEE.test(words)) {
+    family = appFamily(familyForStyle(matched.product.style)) ?? family;
+  }
+  const scheme = composeScheme(family, `${name}|${description}`, brand);
+  // The colours, fonts and notes of what it is a product of (a pet salon, a tuition class, a restaurant), from the
+  // design knowledge, so different kinds of app stop sharing one look (22 Nov). Not for a back office, whose desk
+  // look is the owner's reference, nor when the brief gives its own colour.
+  const product = family.id === 'desk' ? undefined : matched;
+  return { family, scheme: product ? withProduct(scheme, product, `${name}|${description}`) : scheme };
+}
+
+/** Pages its customers see: a landing page, a website, booking or ordering by the customers themselves. */
+const CUSTOMERS_SEE = /\b(?:landing|home ?page|web ?site|public|customers? (?:can )?(?:book|see|browse|order)|clients? (?:can )?book|online booking)\b/i;
+
+/** The app family whose feel a product's recommended style has (UI/UX Pro Max's style names). */
+function familyForStyle(style: string): AppFamilyId {
+  const s = style.toLowerCase();
+  if (/dark|cinema|oled|cyber/.test(s)) return 'night';
+  if (/luxur|editorial|elegan|serif|premium/.test(s)) return 'editorial-luxe';
+  if (/clay|vibrant|playful|block|memphis|fun|cartoon/.test(s)) return 'warm-playful';
+  if (/trust|accessib|corporate|ethical|government|swiss/.test(s)) return 'corporate';
+  if (/soft|neumorph|glass|wellness/.test(s)) return 'soft-saas';
+  return 'airy';
 }
 
 /** The desk frame's parts for a react app that gets one (see deskFor). */

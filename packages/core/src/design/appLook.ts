@@ -198,7 +198,8 @@ export const LOOK_CSS = String.raw`/*
   .look-float-c { right: -24px; bottom: 6%; transform: rotate(-3deg); }
   .look-split { box-shadow: 0 1px 0 var(--look-line), 0 40px 90px -60px rgb(20 20 30 / 0.45); border: 1px solid var(--look-line); }
   .look-arch { border-radius: 999px 999px var(--look-radius) var(--look-radius); box-shadow: var(--look-shadow); }
-  .look-arch-fill { background: radial-gradient(70% 55% at 50% 28%, color-mix(in oklab, var(--color-accent) 40%, var(--color-paper)), transparent 70%), linear-gradient(180deg, color-mix(in oklab, var(--color-accent) 22%, var(--color-paper)), color-mix(in oklab, var(--color-accent) 55%, var(--color-ink))); }
+  /* Solid, as every surface (the owner's rule): the place for the business's own photo until it is set. */
+  .look-arch-fill { background: color-mix(in oklab, var(--color-accent) 16%, var(--color-paper)); }
   .look-eyebrow-page { border-color: var(--look-line); background: var(--look-surface); color: var(--look-muted); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .look-steps-line { display: none; position: absolute; top: 28px; left: 18%; right: 18%; border-top: 2px dashed var(--look-line); }
   @media (min-width: 640px) { .look-steps-line { display: block; } }
@@ -266,6 +267,9 @@ export function thingOf(name: string, description: string): { one: string; many:
     const w = word.toLowerCase();
     return /s$/.test(w) && !/(?:ss|us|is)$/.test(w) ? { one: single(w), many: w } : { one: w, many: plural(w) };
   };
+  // "Students and monthly fees for a tuition teacher" → students (22 Nov: it read "Items").
+  const leading = /^\s*(?:(?:the|your|my|our)\s+)?([a-z]{3,}s)\b/i.exec(description);
+  if (leading && !NOT_A_THING.test(leading[1]!) && !UNCOUNTED.test(leading[1]!) && !/(?:ss|us|is)$/i.test(leading[1]!)) return as(leading[1]!);
   // "a money tracker with budgets, goals…" → budgets (21 Nov: it read "Items").
   const kept = /\bwith\s+(?:(?:your|my|their|its|daily|simple|smart)\s+)*([a-z]{3,}s)\b/i.exec(description);
   if (kept && !NOT_A_THING.test(kept[1]!) && !UNCOUNTED.test(kept[1]!)) return as(kept[1]!);
@@ -301,7 +305,7 @@ export function previewOf(name: string, description: string, accounts: boolean) 
 }
 
 /** src/data/site.ts for an app with a designed landing page: every word of the page in one place, to rewrite for the brief. */
-export function lookSiteTs(name: string, description: string, accounts: boolean): string {
+export function lookSiteTs(name: string, description: string, accounts: boolean, customerFacing = false): string {
   const short = description.trim().replace(/[.!]+$/, '');
   const words = short.split(/\s+/).length;
   const asTitle = words >= 3 && words <= 6 ? short : name;
@@ -321,10 +325,21 @@ export function lookSiteTs(name: string, description: string, accounts: boolean)
           : accounts
             ? 'Create your account in a minute; what you add stays yours, on any screen.'
             : 'It opens in any browser, on any screen, with nothing to install.',
-      primary: accounts ? { label: 'Create your account', to: '/signup' } : { label: 'Get started', to: '/' },
-      secondary: accounts ? { label: 'Sign in', to: '/login' } : undefined,
+      primary: customerFacing ? { label: 'Book a visit', to: '/' } : accounts ? { label: 'Create your account', to: '/signup' } : { label: 'Get started', to: '/' },
+      secondary: customerFacing ? { label: 'See services and prices', to: '/' } : accounts ? { label: 'Sign in', to: '/login' } : undefined,
+      // The business's own photo: its file in public/ (e.g. /salon.jpg) and what it shows. Empty, the hero says so.
+      image: { src: '', alt: '' },
     },
-    features: accounts
+    // A business people book (a salon, a clinic, a restaurant): what its customers get from these pages, said plainly
+    // and true of the app itself; no made-up praise, ratings or years (22 Nov: a pet salon read like a SaaS site).
+    features: customerFacing
+      ? [
+          { title: 'Book in a minute', text: 'Pick a service and a time that suits you.' },
+          { title: 'Prices upfront', text: 'Every service with its price, before you come.' },
+          { title: 'Change or cancel', text: 'Move or cancel a visit yourself.' },
+          { title: 'Find us easily', text: 'Where we are, how to reach us, and our hours.' },
+        ]
+      : accounts
       ? [
           { title: 'Yours, behind your own sign-in', text: 'Everything you add is kept with your account, and nobody else can see it or change it.' },
           { title: 'Saved as you go', text: 'Every change is stored straight away, so it is there next time.' },
@@ -337,7 +352,13 @@ export function lookSiteTs(name: string, description: string, accounts: boolean)
           { title: 'Quick to use', text: 'The main things are one or two taps away.' },
           { title: 'Made to grow', text: 'New parts fit in without starting again.' },
         ],
-    steps: accounts
+    steps: customerFacing
+      ? [
+          { title: 'Pick a service', text: 'With its price and how long it takes.' },
+          { title: 'Choose a time', text: 'Any free slot that suits you.' },
+          { title: 'See you there', text: 'Your booking is kept; change it any time.' },
+        ]
+      : accounts
       ? [
           { title: 'Create your account', text: 'An email and a password, or Google.' },
           { title: 'Add your first one', text: 'It takes a few seconds.' },
@@ -348,7 +369,7 @@ export function lookSiteTs(name: string, description: string, accounts: boolean)
           { title: 'Use it', text: 'The main things come first.' },
           { title: 'Come back any time', text: 'It is always one link away.' },
         ],
-    cta: accounts ? { title: 'Ready when you are.', label: 'Create your account', to: '/signup' } : { title: 'Ready when you are.', label: 'Get started', to: '/' },
+    cta: customerFacing ? { title: 'Ready for a visit?', label: 'Book a visit', to: '/' } : accounts ? { title: 'Ready when you are.', label: 'Create your account', to: '/signup' } : { title: 'Ready when you are.', label: 'Get started', to: '/' },
     preview: previewOf(name, description, accounts),
   };
   return `/**
@@ -483,10 +504,17 @@ export function Layout() {
 }
 
 /** The hero each look opens with, and the one for apps that control things (devices, rooms, a home). */
-export type HeroKind = 'glass-kpi' | 'product-glow' | 'floating' | 'split' | 'editorial';
+export type HeroKind = 'glass-kpi' | 'product-glow' | 'floating' | 'split' | 'editorial' | 'minimal';
 
-export function heroFor(look: LookStyle, brief: string): HeroKind {
+export function heroFor(look: LookStyle, brief: string, customerFacing = false, pattern = ''): HeroKind {
   if (/\b(?:smart home|home automation|devices?|thermostat|iot|lights?|rooms?|appliances?|sensors?)\b/i.test(brief)) return 'split';
+  // A business customers visit or book (a salon, a clinic, a restaurant): its first screen is about it, with a picture
+  // and its next step, never a drawing of a software dashboard (22 Nov: a pet salon looked like a SaaS site).
+  if (customerFacing) return 'editorial';
+  // The landing pattern the design knowledge recommends for this kind of product: a story for a course or a cause,
+  // one calm column for a personal tool, the product's dashboard only where the product is its data.
+  if (/storytelling|social proof|trust|testimonial|community/i.test(pattern)) return 'editorial';
+  if (/minimal|single column|simple/i.test(pattern)) return 'minimal';
   return look === 'glass' ? 'glass-kpi' : look === 'glow' ? 'product-glow' : look === 'editorial' ? 'editorial' : 'floating';
 }
 
@@ -495,7 +523,8 @@ const HERO_CALL: Record<HeroKind, string> = {
   'product-glow': '<HeroProductGlow hero={hero} brand={site.name} preview={site.preview} />',
   floating: '<HeroFloatingCards hero={hero} brand={site.name} preview={site.preview} />',
   split: '<HeroSplitControl hero={hero} />',
-  editorial: "<HeroEditorial hero={hero} pick={{ label: 'First step', title: steps[0]!.title, note: steps[0]!.text }} />",
+  editorial: '<HeroEditorial hero={hero} image={hero.image} pick={{ label: features[0]!.title, title: steps[0]!.title, note: steps[0]!.text }} />',
+  minimal: '<HeroMinimal hero={hero} points={features} />',
 };
 
 const HERO_NAME: Record<HeroKind, string> = {
@@ -504,6 +533,7 @@ const HERO_NAME: Record<HeroKind, string> = {
   floating: 'HeroFloatingCards',
   split: 'HeroSplitControl',
   editorial: 'HeroEditorial',
+  minimal: 'HeroMinimal',
 };
 
 /** The landing page: the look's hero with the product as proof, a bento of features, three steps and a closing panel. */

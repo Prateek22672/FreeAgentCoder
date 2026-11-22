@@ -240,7 +240,14 @@ export function HeroEditorial({ hero, image, pick }: { hero: HeroCopy; image?: {
         </div>
         <div className="relative">
           <div className="look-arch aspect-[4/5] w-full overflow-hidden">
-            {image ? <img src={image.src} alt={image.alt} className="h-full w-full object-cover" /> : <div className="look-arch-fill h-full w-full" aria-hidden="true" />}
+            {image && image.src ? (
+              <img src={image.src} alt={image.alt} className="h-full w-full object-cover" />
+            ) : (
+              // An honest place for the business's own photo (site.hero.image), not a decoration standing in for one.
+              <div className="look-arch-fill grid h-full w-full place-items-center p-8 text-center">
+                <p className="look-quiet max-w-[14rem] text-sm">A photo of this place goes here: set hero.image in src/data/site.ts.</p>
+              </div>
+            )}
           </div>
           {pick && (
             <div className="absolute -bottom-6 left-4 max-w-[220px] rounded-card bg-ink p-5 text-paper shadow-card">
@@ -250,6 +257,32 @@ export function HeroEditorial({ hero, image, pick }: { hero: HeroCopy; image?: {
             </div>
           )}
         </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * One calm column: the headline, a line, the next step and three things it does, with no drawing of the product. For a
+ * personal tool (notes, a habit, a journal) whose knowledge recommends a minimal single column, so it does not open
+ * like a SaaS product (22 Nov: every kind of app opened with the same dashboard drawing).
+ */
+export function HeroMinimal({ hero, points }: { hero: HeroCopy; points: readonly { title: string; text: string }[] }) {
+  return (
+    <section className="look-band look-hero">
+      <div className="mx-auto max-w-3xl px-5 pb-20 pt-28 text-center md:pt-36">
+        {hero.eyebrow && <span className="look-eyebrow">{hero.eyebrow}</span>}
+        <Title hero={hero} className="mx-auto mt-6 max-w-2xl" />
+        <p className="look-quiet mx-auto mt-6 max-w-xl text-lg">{hero.sub}</p>
+        <Actions hero={hero} centre />
+        <ul className="mx-auto mt-14 grid max-w-2xl gap-6 text-left sm:grid-cols-3">
+          {points.slice(0, 3).map((point) => (
+            <li key={point.title}>
+              <p className="font-semibold">{point.title}</p>
+              <p className="look-quiet mt-1 text-sm">{point.text}</p>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
