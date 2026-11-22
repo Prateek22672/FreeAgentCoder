@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { toolError, type Tool } from '@agentic/core';
+import { toolError, wiringIssues, type Tool } from '@agentic/core';
 import { typeCheck, type Problem as CoreProblem, type ShellInfo } from '@agentic/core/node';
 import { CHECKED_FILES, editNote, introduced, listProblems, type Problem } from './problems';
 
@@ -161,6 +161,12 @@ export function getProblemsTool(shell?: ShellInfo): Tool<{ path?: string; warnin
             return {
                 run: async () => {
                     let problems: Problem[];
+                    // Components never given what they call: no type check sees it in JavaScript (22 Nov, a jewellery
+                    // desk's "no errors" while every sale threw "onCompleteSale is not a function").
+                    const named = file ? workspace.relative(file).split(path.sep).join('/') : undefined;
+                    const wired: Problem[] = (await wiringIssues(workspace).catch(() => []))
+                        .filter((i) => !named || i.parent === named || i.componentFile === named)
+                        .map((i) => ({ file: i.parent, line: i.line, column: 1, severity: 'error' as const, message: `Not wired: ${i.message}`, source: 'wiring' }));
                     // TypeScript in the project: its type check answers for it, not the editor (see above).
                     const checked = shell && (!file || TYPESCRIPT.test(file)) ? await typeCheck(workspace, shell, ctx) : undefined;
                     if (checked) {
@@ -173,7 +179,7 @@ export function getProblemsTool(shell?: ShellInfo): Tool<{ path?: string; warnin
                                   .getDiagnostics()
                                   .filter(([uri]) => uri.scheme === 'file' && workspace.isInside(uri.fsPath) && !/[\\/]node_modules[\\/]/.test(uri.fsPath) && !TYPESCRIPT.test(uri.fsPath))
                                   .flatMap(([uri, list]) => problemsOf(workspace.root, uri, list, !!args.warnings));
-                        problems = [...types, ...others];
+                        problems = [...wired, ...types, ...others];
                         const errors = problems.filter((p) => p.severity === 'error').length;
                         const where = relative ?? 'the project';
                         return {
@@ -199,6 +205,7 @@ export function getProblemsTool(shell?: ShellInfo): Tool<{ path?: string; warnin
                             .filter(([uri]) => uri.scheme === 'file' && workspace.isInside(uri.fsPath) && !/[\\/]node_modules[\\/]/.test(uri.fsPath))
                             .flatMap(([uri, list]) => problemsOf(workspace.root, uri, list, !!args.warnings));
                     }
+                    problems = [...wired, ...problems];
                     const errors = problems.filter((p) => p.severity === 'error').length;
                     const where = args.path ?? 'the files the editor has checked';
                     return {

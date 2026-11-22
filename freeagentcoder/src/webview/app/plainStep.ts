@@ -23,6 +23,14 @@ export function plainStep(tool: string, error: string): string {
         if (/^Not loaded again/.test(text)) {
             return 'Nothing has changed since it last looked at this page, so it does not load it again.';
         }
+        // Using the app broke it: the cause, not the text that never came (22 Nov, eight times "2000" did not show up).
+        const pressed = /\b(Pressing|Filling|Opening) ("[^"]{1,60}"|[\w/.-]{1,60}) made the app throw/.exec(text);
+        if (pressed) {
+            return `Tried it in the browser: ${pressed[1]!.toLowerCase()} ${pressed[2]} breaks the app, so it fixes that code next.`;
+        }
+        if (/the app's own code threw/.test(text)) {
+            return 'Tried it in the browser: the app breaks when it is used, so it fixes that code next.';
+        }
         if (/crashed while drawing|error page|error screen|Vite shows an error/i.test(text)) {
             return 'A screen breaks in the browser, so it is fixing that next.';
         }

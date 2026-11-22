@@ -10,6 +10,9 @@ import { startStaticServer, type StaticServer } from './staticServer';
  * server at a time, moved when a page in another project folder is asked for.
  */
 
+/** What a Vite dev server says while it prepares its packages on a first load, not a fault in the app. */
+const COLD_START = /can't detect preamble|Outdated Optimize Dep|optimized dependencies changed|new dependencies optimized/i;
+
 /** The folder to serve for a page, and the page's address inside it. */
 export function previewLocation(workspace: string, target: string): { root: string; urlPath: string } | undefined {
     const relative = path.relative(workspace, path.resolve(workspace, target));
@@ -79,7 +82,11 @@ export class PagePreviews {
         const target = new URL(url);
         const proxy = await startProbeProxy(target.origin, probeScript(script, target.origin), OBSERVER_SHIM);
         try {
-            return await checkPage(browser, `${proxy.origin}${target.pathname}${target.search}`, signal, scripted(script));
+            const address = `${proxy.origin}${target.pathname}${target.search}`;
+            const report = await checkPage(browser, address, signal, scripted(script));
+            // A dev server's first load after a start, while Vite prepares its packages and reloads the page: the error
+            // is not the app's (22 Nov, a cold start read as "can't detect preamble"). Once more, now that it is ready.
+            return report.errors.some((error) => COLD_START.test(error)) && !signal?.aborted ? await checkPage(browser, address, signal, scripted(script)) : report;
         } finally {
             proxy.close();
         }

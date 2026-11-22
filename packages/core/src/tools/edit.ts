@@ -8,6 +8,7 @@ import { addEsmExtensions, esmNote } from '../util/esmImports';
 import { newlyMissing, packageNote } from '../util/packageCheck';
 import { fixIconImports, iconNote } from '../util/iconCheck';
 import { routerNote, withRouterImports } from '../util/routerImports';
+import { wiringNote } from '../util/wiring';
 import { toolError, type PreparedCall, type Tool, type ToolContext, type ToolResult } from './types';
 
 interface Block {
@@ -127,6 +128,7 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
   const display = { type: 'diff' as const, path: shown, before: raw, after, created: false };
   const replaced = args.replace_all ? count : 1;
   const packages = packageNote(await newlyMissing(ws, abs, raw, after));
+  const wiring = await wiringNote(ws, abs, after);
 
   return {
     preview: display,
@@ -140,7 +142,7 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
         else ctx.files.markLinesMoved(abs, at);
       }
       return {
-        content: `Edited ${shown}${replaced > 1 ? ` (${replaced} replacements)` : ''}${normalized}.${esmNote(esm.fixed)}${iconNote(icons)}${routerNote(icons)}${packages} The changed region now reads:\n${regionAround(updated, first, newS.length)}`,
+        content: `Edited ${shown}${replaced > 1 ? ` (${replaced} replacements)` : ''}${normalized}.${esmNote(esm.fixed)}${iconNote(icons)}${routerNote(icons)}${packages} The changed region now reads:\n${regionAround(updated, first, newS.length)}${wiring}`,
         summary: replaced > 1 ? `${replaced} replacements` : 'edited',
         display,
       };
@@ -190,6 +192,7 @@ async function prepareMultiEdit(blocks: Block[], ctx: ToolContext, abs: string, 
   if (broken) return toolError(broken);
   const display = { type: 'diff' as const, path: shown, before: raw, after, created: false };
   const packages = packageNote(await newlyMissing(ws, abs, raw, after));
+  const wiring = await wiringNote(ws, abs, after);
   // Where each change now is, for the lines shown back.
   let shift = 0;
   const regions = spans.map((span) => {
@@ -212,7 +215,7 @@ async function prepareMultiEdit(blocks: Block[], ctx: ToolContext, abs: string, 
           `Edited ${shown}: ${spans.length} of ${blocks.length} block${blocks.length === 1 ? '' : 's'} applied${hows.length ? ` (${hows.join('; ')})` : ''}.${esmNote(esm.fixed)}${iconNote(icons)}${routerNote(icons)}${packages}`,
           ...(failed.length ? ['Not applied:', ...failed] : []),
           'The changed regions now read:',
-          shownRegions.join('\n…\n'),
+          shownRegions.join('\n…\n') + wiring,
         ].join('\n'),
         summary: failed.length ? `${spans.length} of ${blocks.length} blocks` : `${spans.length} block${spans.length === 1 ? '' : 's'}`,
         display,
@@ -309,6 +312,7 @@ async function prepareLineEdit(args: Args, ctx: ToolContext, abs: string, shown:
   const display = { type: 'diff' as const, path: shown, before: raw, after, created: false };
   const replacedCount = end - start + 1;
   const packages = packageNote(await newlyMissing(ws, abs, raw, after));
+  const wiring = await wiringNote(ws, abs, after);
   return {
     preview: display,
     run: async () => {
@@ -321,7 +325,7 @@ async function prepareLineEdit(args: Args, ctx: ToolContext, abs: string, shown:
       }
       const shownEnd = start + Math.max(inserted.length, 1) - 1;
       return {
-        content: `Edited ${shown}: lines ${start}-${end} replaced with ${inserted.length} line${inserted.length === 1 ? '' : 's'}${shifted.trim() ? shifted : ''}.${esmNote(esm.fixed)}${iconNote(icons)}${routerNote(icons)}${packages} They now read:\n${numberedLines(updatedLines, Math.max(0, start - 3), shownEnd + 2)}`,
+        content: `Edited ${shown}: lines ${start}-${end} replaced with ${inserted.length} line${inserted.length === 1 ? '' : 's'}${shifted.trim() ? shifted : ''}.${esmNote(esm.fixed)}${iconNote(icons)}${routerNote(icons)}${packages} They now read:\n${numberedLines(updatedLines, Math.max(0, start - 3), shownEnd + 2)}${wiring}`,
         summary: `lines ${start}-${end}`,
         display,
       };

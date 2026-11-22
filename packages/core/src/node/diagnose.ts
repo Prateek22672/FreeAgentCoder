@@ -9,6 +9,7 @@ import { routeCheck } from './routeCheck';
 import { tailwindCheck } from './tailwindCheck';
 import { uiCheck } from './uiCheck';
 import { execShell, type ShellInfo } from './shell';
+import { wiringIssues } from '../util/wiring';
 
 /**
  * diagnose: every check a project has, in one call, and every problem at once, root causes first, each with the code
@@ -30,7 +31,7 @@ interface Part {
 
 export interface Problem {
   part: string;
-  stage: 'install' | 'types' | 'build' | 'start' | 'routes' | 'security' | 'design';
+  stage: 'install' | 'types' | 'build' | 'start' | 'routes' | 'security' | 'design' | 'wiring';
   file?: string;
   line?: number;
   code?: string;
@@ -196,7 +197,8 @@ async function report(ws: Workspace, parts: Part[], fixed: string[], problems: P
     const key = `${p.stage}|${p.code ?? ''}|${p.message.replace(/'[^']*'|"[^"]*"/g, '…')}`;
     groups.set(key, [...(groups.get(key) ?? []), p]);
   }
-  const rank = (p: Problem) => (p.stage === 'install' ? 0 : p.code && ROOT_CODES.test(p.code) ? 1 : p.stage === 'types' ? 2 : p.stage === 'security' || p.stage === 'design' ? 4 : 3);
+  // A component never given what it calls breaks the app when used: before polish, which waits until the app works.
+  const rank = (p: Problem) => (p.stage === 'install' ? 0 : p.code && ROOT_CODES.test(p.code) ? 1 : p.stage === 'types' || p.stage === 'wiring' ? 2 : p.stage === 'security' || p.stage === 'design' ? 4 : 3);
   const ordered = [...groups.values()].sort((a, b) => rank(a[0]!) - rank(b[0]!) || b.length - a.length);
   const lines = [head, `${groups.size} problem${groups.size === 1 ? '' : 's'} (${problems.length} error${problems.length === 1 ? '' : 's'}), root causes first.`, ...fixed];
   let shown = 0;
@@ -275,6 +277,11 @@ export async function diagnose(
     problems.push(...(await reachCheck(ws, part, files)));
     // A fixed path below a parameter path on the same router: Express never reaches it.
     problems.push(...(await routeCheck(ws, part, files)));
+    // A component and the place that draws it disagreeing on its props: no build or JavaScript check sees it.
+    const base = ws.relative(part.dir);
+    for (const issue of await wiringIssues(ws, part.dir, files)) {
+      problems.push({ part: part.name, stage: 'wiring', file: base && issue.parent.startsWith(`${base}/`) ? issue.parent.slice(base.length + 1) : issue.parent, line: issue.line, message: `NOT WIRED: ${issue.message}` });
+    }
     const types = await typeCheckPart(ws, shell, part, ctx);
     if (types) {
       ran.push(`${part.name}: type check`);
@@ -297,7 +304,7 @@ export async function diagnose(
   const server = options.boot === false ? undefined : (only ? parts : all).find(isServerPart);
   if (server && !ctx.signal.aborted) {
     // A security finding never stops the start: only what stops the server from building does.
-    if (problems.some((p) => p.stage !== 'security' && p.stage !== 'design' && p.stage !== 'routes')) notes.push(`START not tried yet: once the problems below are fixed, diagnose starts ${server.name}/ and checks it answers.`);
+    if (problems.some((p) => p.stage !== 'security' && p.stage !== 'design' && p.stage !== 'routes' && p.stage !== 'wiring')) notes.push(`START not tried yet: once the problems below are fixed, diagnose starts ${server.name}/ and checks it answers.`);
     else {
       const outcome = await bootCheck(ws, shell, server, ctx, options.contract);
       ran.push(`${server.name}: start`);

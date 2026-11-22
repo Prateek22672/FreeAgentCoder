@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { uiMistakes } from '../src/node/uiCheck';
+import { uiCheck, uiMistakeLines, uiMistakes } from '../src/node/uiCheck';
+import { MemoryWorkspace } from '../src/workspace/memory';
 import { previewOf, thingOf } from '../src/design/appLook';
 
 describe('the UI baseline check', () => {
+  it('names every line a mistake is on, so one edit fixes a file (22 Nov: 40 steps, one line each)', async () => {
+    const page = ['<form>', '  <input placeholder="Name" />', '  <input placeholder="Phone" />', '  <button onClick={close}><X /></button>', '  <input aria-label="Email" />', '  <button onClick={drop}><Trash /></button>', '</form>'].join('\n');
+    expect(uiMistakeLines(page)).toEqual({ 'icon-button': [4, 6], 'input-label': [2, 3] });
+    const ws = new MemoryWorkspace({ 'src/Form.jsx': page });
+    const [problem] = await uiCheck(ws, { dir: ws.root, name: '.' }, [ws.resolve('src/Form.jsx')]);
+    expect(problem!.line).toBe(2);
+    expect(problem!.message).toContain('(lines 2, 3)');
+    expect(problem!.message).toContain('(lines 4, 6)');
+    expect(problem!.message).toContain('in one edit_file call with edits');
+  });
+
   it('flags what a phone or a screen reader trips on', () => {
     expect(uiMistakes('<div className="flex h-screen">')).toEqual(['h-screen']);
     expect(uiMistakes('<div className="min-h-screen">')).toEqual(['h-screen']);

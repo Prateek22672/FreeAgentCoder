@@ -16,6 +16,10 @@ describe('a step that did not work, in plain words', () => {
         expect(plainStep('check_page', report('Nothing to click called "Create New Trip". Buttons and links on the page: My Trips, New Trip.'))).toContain('another name');
         expect(plainStep('check_page', 'Loaded x in a browser: 1 error.\n- The app crashed while drawing this screen, so React Router shows its error page')).toBe('A screen breaks in the browser, so it is fixing that next.');
         expect(plainStep('check_page', 'Not loaded again: http://localhost:5173 was already checked')).toContain('does not load it again');
+        // The cause, when using the app broke it (a jewellery desk, 22 Nov).
+        expect(
+            plainStep('check_page', report('"2000" never appeared. The reason: Pressing "Complete Sale" made the app throw TypeError: onCompleteSale is not a function (handleCheckout, src/components/BillingDesk.jsx near line 175). Fix that code')),
+        ).toBe('Tried it in the browser: pressing "Complete Sale" breaks the app, so it fixes that code next.');
     });
 
     it('never says a tool word', () => {

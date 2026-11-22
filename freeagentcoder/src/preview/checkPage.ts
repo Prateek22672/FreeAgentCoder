@@ -42,6 +42,8 @@ export interface PageReport {
     scriptResult?: string;
     /** Why the caller's script failed, when it threw. */
     scriptError?: string;
+    /** What the app's own code threw while the script used it, with the file it came from. */
+    thrown?: string[];
 }
 
 const PROBE_ID = '__fac_probe';
@@ -203,6 +205,32 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     }
   };
   const body = () => norm(document.body && document.body.innerText);
+  // What the app's own code throws while the script uses it. On 22 Nov pressing a jewellery desk's Complete Sale called
+  // a function its parent never passed; each check said only that "2000" never appeared, eight checks running, and
+  // the agent restyled the page instead. The error is the cause, so a wait that fails names it, with where it came from.
+  const thrown = [];
+  let doing = '';
+  let cause = '';
+  const appFrame = (stack) => {
+    const text = String(stack || '');
+    const re = /at (?:([\w$.<>]+) \()?(?:https?:\/\/[^\/\s)]+)?(\/[^\s?):]+)(?:\?[^\s):]*)?:(\d+):\d+/g;
+    for (let m = re.exec(text); m; m = re.exec(text)) {
+      if (/node_modules|\/@vite\/|\/@react-refresh|\/@fs\/|\/\.vite\/|\/__/.test(m[2])) continue;
+      const fn = m[1] && !/^(?:Object|HTMLUnknownElement|HTMLButtonElement|eval)(?:\.|$)/.test(m[1]) ? m[1] + ', ' : '';
+      return ' (' + fn + m[2].replace(/^\//, '') + ' near line ' + m[3] + ')';
+    }
+    return '';
+  };
+  const caught = (error) => {
+    const message = error && error.message ? (error.name && error.name !== 'Error' ? error.name + ': ' : '') + error.message : String(error);
+    const said = message.slice(0, 200) + appFrame(error && error.stack);
+    if (!thrown.includes(said)) thrown.push(said);
+    if (doing) cause = doing + ' made the app throw ' + said;
+  };
+  window.addEventListener('error', (event) => caught(event.error || event.message));
+  window.addEventListener('unhandledrejection', (event) => caught(event.reason));
+  window.__facThrown = thrown;
+  const because = () => (cause ? ' The reason: ' + cause + '. Fix that code (often a function the component calls that its parent never passed, or data in another shape), not the styles; then check again.' : '');
   // A page with no fields at all is the wrong page for a form: name the links that lead to one. A real run filled
   // "Email" on an app's landing page, whose Sign in and Create account are links to other pages (release check 11).
   const hrefOf = (c) => { const h = c.getAttribute && c.getAttribute('href'); return h && h.charAt(0) === '/' ? h : ''; };
@@ -221,7 +249,8 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     text: () => (document.body ? document.body.innerText : '').replace(/\n\s*\n+/g, '\n').trim().slice(0, 1800),
     url: here,
     async fill(target, value) {
-      const el = await wait(() => field(target), 3000, () => noField(target));
+      const el = await wait(() => field(target), 3000, () => noField(target) + because());
+      doing = 'Filling "' + target + '"';
       if (el.type === 'checkbox' || el.type === 'radio') {
         if (el.checked !== Boolean(value)) el.click();
         return;
@@ -247,19 +276,21 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
         const said = /\b(?:no [a-z]+(?: [a-z]+)? (?:yet|today|found|scheduled|booked|added)|nothing (?:here|yet|to show|booked)|(?:is|are) empty)\b/i.exec(body());
         return said ? ' The page says "' + said[0] + '": make one first in this script (fill the form and press its button), then press it.' : '';
       };
-      const el = await wait(() => clickable(target), 3000, () => 'Nothing to click called "' + target + '". Buttons and links on the page: ' + list(clickables(), clickName) + '.' + empty());
+      const el = await wait(() => clickable(target), 3000, () => 'Nothing to click called "' + target + '". Buttons and links on the page: ' + list(clickables(), clickName) + '.' + empty() + because());
+      doing = 'Pressing "' + target + '"';
       el.click();
       await rest(400);
     },
     async waitFor(text, ms) {
       const t = norm(text);
-      await wait(() => (body().includes(t) ? document.body : null), ms || 5000, () => '"' + text + '" never appeared. The page shows: ' + body().slice(0, 300));
+      await wait(() => (body().includes(t) ? document.body : null), ms || 5000, () => '"' + text + '" never appeared.' + because() + ' The page shows: ' + body().slice(0, 300));
     },
     // Another address in the same app, without reloading (a reload would end the script): the router hears it as a
     // link followed. The check starts signed out, so sign in first on the page it opened.
     async goto(address) {
       const next = new URL(String(address), here());
       if (next.origin !== app && next.origin !== location.origin) throw new Error('goto opens addresses in this app only (' + app + '); check ' + next.href + ' with its own url.');
+      doing = 'Opening ' + next.pathname;
       history.pushState({}, '', next.pathname + next.search + next.hash);
       window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
       await rest(400);
@@ -267,6 +298,7 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     async press(key) {
       const active = document.activeElement;
       const el = active && active !== document.body ? active : filled && filled.isConnected ? filled : document.body;
+      doing = 'Pressing ' + key;
       let sent = true;
       for (const type of ['keydown', 'keypress', 'keyup']) sent = el.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true })) && sent;
       if (key === 'Enter' && sent && el.form) el.form.requestSubmit();
@@ -280,8 +312,8 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     check: (target) => helpers.fill(target, true),
     selectOption: helpers.fill,
     waitForTimeout: rest,
-    waitForSelector: (target, options) => wait(() => css(target) || (body().includes(norm(target)) ? document.body : null), (options && options.timeout) || 5000, () => '"' + target + '" never appeared. The page shows: ' + body().slice(0, 300)),
-    waitForURL: (want, options) => wait(() => (want instanceof RegExp ? want.test(here()) : here().includes(String(want).replace(/^\*+/, '').replace(/\*+$/, ''))) ? document.body : null, (options && options.timeout) || 5000, () => 'The address never became ' + want + '; it is ' + here() + '. The page shows: ' + body().slice(0, 300)),
+    waitForSelector: (target, options) => wait(() => css(target) || (body().includes(norm(target)) ? document.body : null), (options && options.timeout) || 5000, () => '"' + target + '" never appeared.' + because() + ' The page shows: ' + body().slice(0, 300)),
+    waitForURL: (want, options) => wait(() => (want instanceof RegExp ? want.test(here()) : here().includes(String(want).replace(/^\*+/, '').replace(/\*+$/, ''))) ? document.body : null, (options && options.timeout) || 5000, () => 'The address never became ' + want + '; it is ' + here() + '.' + because() + ' The page shows: ' + body().slice(0, 300)),
     goBack: async () => { history.back(); await rest(400); },
     // page.keyboard.press('Enter'), as Playwright has it: threw "is not a function" twice in one task (14 Nov).
     keyboard: {
@@ -325,9 +357,9 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
   const locate = (find, describe) => {
     const all = () => find().filter(shown);
     const make = (pick) => {
-      const get = () => wait(pick, 3000, () => 'Nothing on the page is ' + describe + '. Buttons and links on the page: ' + list(clickables(), clickName) + '.');
+      const get = () => wait(pick, 3000, () => 'Nothing on the page is ' + describe + '. Buttons and links on the page: ' + list(clickables(), clickName) + '.' + because());
       return {
-        click: async () => { (await get()).click(); await rest(400); },
+        click: async () => { const el = await get(); doing = 'Pressing ' + describe; el.click(); await rest(400); },
         fill: async (value) => helpers.fill(await get(), value),
         type: async (value) => helpers.fill(await get(), value),
         check: async () => helpers.fill(await get(), true),
@@ -767,6 +799,8 @@ export function probeScript(script?: string, appOrigin = ''): string {
     } catch (error) {
       data.error = String(error && error.message ? error.message : error);
     }
+    // What the app threw while the script used it, with where: said even when the script itself got to its end.
+    if (window.__facThrown && window.__facThrown.length) data.thrown = window.__facThrown.slice(0, 4);
     data.crash = crashed();
     done(data);
   };
@@ -775,14 +809,15 @@ export function probeScript(script?: string, appOrigin = ''): string {
 }
 
 /** What the probe left in the page. */
-export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; styles?: string; code?: string; crash?: string; starter?: string; scriptResult?: string; scriptError?: string } {
+export function readProbe(html: string): { layout: string[]; quality: string[]; hidden?: string; styles?: string; code?: string; crash?: string; starter?: string; scriptResult?: string; scriptError?: string; thrown?: string[] } {
     const raw = new RegExp(`<script[^>]*id="${PROBE_ID}"[^>]*>([\\s\\S]*?)</script>`, 'i').exec(html)?.[1];
     if (!raw) {
         return { layout: [], quality: [] };
     }
     const strings = (value: unknown, limit: number) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, limit) : []);
     try {
-        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; styles?: unknown; code?: unknown; crash?: unknown; starter?: unknown; result?: unknown; error?: unknown };
+        const data = JSON.parse(raw) as { layout?: unknown; quality?: unknown; hidden?: unknown; styles?: unknown; code?: unknown; crash?: unknown; starter?: unknown; result?: unknown; error?: unknown; thrown?: unknown };
+        const thrown = strings(data.thrown, 4).map((t) => t.slice(0, 320));
         return {
             layout: strings(data.layout, 6),
             quality: strings(data.quality, 6),
@@ -792,7 +827,8 @@ export function readProbe(html: string): { layout: string[]; quality: string[]; 
             ...(typeof data.crash === 'string' && data.crash ? { crash: data.crash.slice(0, 600) } : {}),
             ...(typeof data.starter === 'string' && data.starter ? { starter: data.starter.slice(0, 700) } : {}),
             scriptResult: typeof data.result === 'string' ? data.result.slice(0, 2_000) : undefined,
-            scriptError: typeof data.error === 'string' ? data.error.slice(0, 500) : undefined,
+            scriptError: typeof data.error === 'string' ? data.error.slice(0, 700) : undefined,
+            ...(thrown.length ? { thrown } : {}),
         };
     } catch {
         return { layout: [], quality: [] };
@@ -859,10 +895,14 @@ export function parseConsole(log: string, origin = ''): { errors: string[]; warn
             continue;
         }
         const where = source ? ` (${origin && source.startsWith(origin) ? source.slice(origin.length).replace(/^\//, '') : source}:${lineNumber})` : '';
-        const text = `${message!.replace(/\\"/g, '"').trim()}${where}`;
+        const said = message!.replace(/\\"/g, '"').trim();
+        const text = `${said}${where}`;
         const isError = level === 'ERROR' || /^Uncaught\b/.test(message!) || /Failed to load|net::ERR_|is not defined|SyntaxError|blocked by CORS/i.test(message!);
         const list = isError ? errors : level === 'WARNING' ? warnings : undefined;
-        if (list && !list.includes(text)) {
+        // The same error again from inside a package (React throws an event handler's error a second time from its own
+        // bundle): once, where the app's code threw it, is enough.
+        const again = list?.some((seen) => seen === text || (seen.startsWith(`${said} (`) && /node_modules/.test(source!)));
+        if (list && !again) {
             list.push(text);
         }
     }
@@ -1111,9 +1151,15 @@ function describeFresh(page: string, report: PageReport): string {
     // What the script found comes before the notes on the page: a sign-in flow failing for five different reasons
     // read as one repeated mistake when every report began with the same "Quality" notes.
     const scripted = report.scriptError !== undefined || report.scriptResult !== undefined;
+    // What the app threw while the script used it, when the script's own error has not already named it.
+    const thrown = (report.thrown ?? []).filter((t) => !report.scriptError?.includes(t));
     if (report.scriptError !== undefined) {
         lines.push(`Your script threw: ${report.scriptError}`);
-    } else if (report.scriptResult !== undefined) {
+    }
+    if (thrown.length) {
+        lines.push(`While your script used the page, the app's own code threw: ${thrown.join(' | ')}. That is a bug in the app, not in the check: fix that code first.`);
+    }
+    if (report.scriptError === undefined && report.scriptResult !== undefined) {
         const empty = scriptProvedNothing(report.scriptResult);
         lines.push(
             empty

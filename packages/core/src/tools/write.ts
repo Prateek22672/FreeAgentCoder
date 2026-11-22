@@ -8,6 +8,7 @@ import { addEsmExtensions, esmNote } from '../util/esmImports';
 import { newlyMissing, packageNote } from '../util/packageCheck';
 import { fixIconImports, iconNote } from '../util/iconCheck';
 import { routerNote, withRouterImports } from '../util/routerImports';
+import { propsLine, wiringNote } from '../util/wiring';
 import { toolError, type Tool } from './types';
 
 /** The person's request says the app is a front end only (the extension's frontEndOnly reads it the same way). */
@@ -165,6 +166,11 @@ export const writeFileTool: Tool<Args> = {
     if (broken) return toolError(broken);
     const display = { type: 'diff' as const, path: shown, before, after: content, created: !st };
     const packages = packageNote(await newlyMissing(ws, abs, st ? before : undefined, content));
+    // What a component takes, on a line of its own that stays in the history after the file's text has left it, and
+    // what it and the places that draw it disagree on (a tester's App.jsx gave setOrders where BillingDesk called
+    // onCompleteSale, 22 Nov).
+    const props = propsLine(abs, content);
+    const wiring = await wiringNote(ws, abs, content);
     return {
       preview: display,
       run: async () => {
@@ -174,7 +180,7 @@ export const writeFileTool: Tool<Args> = {
         ctx.files.markLinesFresh(abs);
         const lines = plural(countLines(content), 'line');
         return {
-          content: `${st ? 'Rewrote' : 'Created'} ${shown} (${lines}).${unwrapped.note ?? ''}${esmNote(esm.fixed)}${iconNote(icons)}${routerNote(icons)}${packages}`,
+          content: `${st ? 'Rewrote' : 'Created'} ${shown} (${lines}).${unwrapped.note ?? ''}${esmNote(esm.fixed)}${iconNote(icons)}${routerNote(icons)}${packages}${props}${wiring}`,
           summary: `${st ? 'rewrote' : 'created'}, ${lines}`,
           display,
         };
