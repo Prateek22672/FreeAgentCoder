@@ -205,6 +205,10 @@ body[data-color="material"] .ft { border-radius: 16px; }
 body[data-color="material"] .ft:hover { transform: translateY(-2px); box-shadow: 0 2px 6px rgba(0, 0, 0, .14); }
 body.snap[data-color="material"] #fmenu, body.snap[data-color="material"] #fmenu > * { animation: none; }
 @media (prefers-reduced-motion: reduce) { body[data-color="material"] #fmenu, body[data-color="material"] #fmenu > * { animation: none; } }
+/* The bar in Material: M3's extended button, one tonal surface with the mark's square on it, no button on a button. */
+body[data-style="bar"][data-color="material"] #fab { border-radius: 18px; color: var(--m-onpc); background: var(--m-pc); box-shadow: 0 1px 3px rgba(0, 0, 0, .3), 0 4px 8px 3px rgba(0, 0, 0, .15); }
+body[data-style="bar"][data-color="material"] .mfab { box-shadow: none; transform: none; background: color-mix(in srgb, var(--m-onpc) 10%, transparent); }
+body[data-style="bar"][data-color="material"] .medge { display: none; }
 /* Material's button does its own hover and press in 3D: the flat grow and shrink of the others is not added to it. */
 body[data-color="material"]:is(.over, .pressed) #fab, body[data-color="material"] #fab:active { transform: none; }
 body[data-color="material"].out #fab { opacity: 0; transform: scale(.6); }

@@ -57,7 +57,7 @@ function projectsWidget(d) {
 function clockWidget(d) {
     const now = new Date();
     const coming = [
-        ...(d.mailCards || []).slice(0, 2).map((m) => `<button class="oagenda" data-key="oag-m${m.uid}" data-act="mailtop" data-v="${m.uid}"><b>${esc(m.when && m.when !== 'over' ? m.when : m.label)}</b><span>${esc(m.subject)}</span></button>`),
+        ...(d.mailCards || []).slice(0, 2).map((m) => `<button class="oagenda" data-key="oag-m${m.uid}" data-act="mailtop" data-v="${m.uid}"><b>${esc(m.when && m.when !== 'over' ? m.when : m.label)}</b><span>${esc(calmCase(m.subject))}</span></button>`),
         ...d.todos.filter((t) => !t.done).slice(0, 2).map((t) => `<button class="oagenda" data-key="oag-t${esc(t.id)}" data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><b>To do</b><span>${esc(t.text)}</span></button>`),
     ].slice(0, 3).map((row, i) => (i ? row.replace('<button ', `<button data-opt="${i + 1}" `) : row)).join('');
     return `<div class="bt owidget oclock"><span class="blabel">${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</span><b class="otime" id="otime">${esc(now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</b>${coming ? `<div class="orows oagendas">${coming}</div>` : ''}</div>`;
@@ -77,7 +77,7 @@ function mailCard(m, place, total) {
     const when = m.when && m.when !== 'over' ? ` · ${m.when}` : '';
     const soon = m.timed && m.at > Date.now() && m.at - Date.now() < 24 * 60 * 60 * 1000;
     return `<div class="bt hero mailhero ${m.urgent ? 'hot' : ''}"><div class="htop"><span class="blabel">${esc(m.label)}${esc(when)}</span>${m.isNew ? '<span class="onew">New</span>' : ''}</div>
-        <div class="htitle" title="${esc(m.subject)}">${esc(m.subject)}</div><div class="hmeta" data-opt="2"><span>From ${esc(m.from)}${total > 1 ? ` · ${place} of ${total}` : ''}</span></div>${soon ? `<div class="ocount" data-until="${m.at}">${esc(untilText(m.at - Date.now()))}</div>` : ''}${m.point ? `<p class="opoint" data-opt="1">${esc(m.point)}</p>` : ''}<span class="spacer"></span>
+        <div class="htitle" title="${esc(m.subject)}">${esc(calmCase(m.subject))}</div><div class="hmeta" data-opt="2"><span>From ${esc(m.from)}${total > 1 ? ` · ${place} of ${total}` : ''}</span></div>${soon ? `<div class="ocount" data-until="${m.at}">${esc(untilText(m.at - Date.now()))}</div>` : ''}${m.point ? `<p class="opoint" data-opt="1">${esc(m.point)}</p>` : ''}<span class="spacer"></span>
         <div class="hrow">${bbtn('mailtop', m.hasLogin ? 'Login details' : 'Open it', 'solid', `data-v="${m.uid}"`)}${bbtn('mailgot', 'Got it', '', `data-v="${m.uid}" title="Take it off the stack. It stays in your mail"`)}</div></div>`;
 }
 

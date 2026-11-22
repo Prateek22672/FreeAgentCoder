@@ -268,9 +268,9 @@ function writeJson(file, value) {
 function settings() {
     return {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
-        agentCard: 'always', face: 'sphere', widgetOpacity: 85, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
+        agentCard: 'always', face: 'auto', widgetOpacity: 85, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
         widget: true, widgetSize: 'm', widgetLook: 'classic', accent: 'auto', widgetMin: false, widgetHiddenUntil: 0,
-        float: true, floatStyle: 'icon', floatSize: 'm', floatColor: 'fyx', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 }, floatTuck: true,
+        float: true, floatStyle: 'icon', floatSize: 'm', floatColor: 'material', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 }, floatTuck: true,
         lastShownAt: 0, ...readJson(FILES.settings, {}),
     };
 }
@@ -358,6 +358,12 @@ function prepare() {
     if (settings().settingsVersion < 9) {
         saveSettings({ settingsVersion: 9, floatColor: 'fyx' });
     }
+    // 0.8.25: Material's button over the apps, and on the Material look Material's face too, for whoever still had the
+    // sphere that came as the default (the owner, 22 Nov). Both stay a choice in Settings.
+    if (settings().settingsVersion < 10) {
+        const s = settings();
+        saveSettings({ settingsVersion: 10, floatColor: s.floatColor === 'fyx' ? 'material' : s.floatColor, face: s.face === 'sphere' ? 'auto' : s.face });
+    }
     if (!fs.existsSync(FILES.key)) {
         fs.writeFileSync(FILES.key, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
     }
@@ -434,7 +440,7 @@ async function today() {
     const now = Date.now();
     if (DEMO || SNAPSHOT) {
         knownName = 'Maya';
-        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Maya', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'sphere', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME || 'classic', widgetTheme: SNAP_THEME || 'classic', widgetLook: SNAP_THEME || 'classic', accent: SNAP_ACCENT, float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
+        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Maya', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'auto', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME || 'classic', widgetTheme: SNAP_THEME || 'classic', widgetLook: SNAP_THEME || 'classic', accent: SNAP_ACCENT, float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
     }
     syncAgentTodos();
     const snapshot = readJson(FILES.today, undefined);
@@ -456,7 +462,7 @@ async function today() {
     const agent = currentTask(readLive(FILES.live));
     const cards = mailCards();
     const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: skippedHints(), doneToday: base.counts.doneToday });
-    lastToday = { ...base, decision, widgetFolds: s.widgetFolds !== false, mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'sphere', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    lastToday = { ...base, decision, widgetFolds: s.widgetFolds !== false, mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'auto', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
     lastTodayAt = Date.now();
     return lastToday;
 }
@@ -1763,8 +1769,35 @@ function place(height) {
         tellGeometry(win);
         return;
     }
-    win.setBounds({ x: area.x + area.width - width - MARGIN + 4, y, width, height: h });
+    win.setBounds(besideWidget({ x: area.x + area.width - width - MARGIN + 4, y, width, height: h }, area));
     tellGeometry(win);
+}
+
+/**
+ * Settings, Today or Mail opened from the widget come out beside it, not over it: the widget stays as it is. Before,
+ * the card took the same corner and the widget faded away until it closed (the owner, 22 Nov). With no room on
+ * either side the card keeps its place and the widget makes way, as before.
+ */
+function besideWidget(bounds, area) {
+    if (winMode === 'agent' || !widgetUp() || !widget.isVisible() || widgetAway) {
+        return bounds;
+    }
+    const w = widget.getBounds();
+    const overlaps = (b) => b.x < w.x + w.width && w.x < b.x + b.width && b.y < w.y + w.height && w.y < b.y + b.height;
+    if (!overlaps(bounds)) {
+        return bounds;
+    }
+    const GAP = 12;
+    const top = Math.round(Math.min(Math.max(w.y, area.y + MARGIN - 4), area.y + area.height - bounds.height - 4));
+    const left = w.x - bounds.width - GAP;
+    const right = w.x + w.width + GAP;
+    if (left >= area.x + 4) {
+        return { ...bounds, x: left, y: top };
+    }
+    if (right + bounds.width <= area.x + area.width - 4) {
+        return { ...bounds, x: right, y: top };
+    }
+    return bounds;
 }
 
 function createWindow() {
@@ -3936,7 +3969,7 @@ function wireIpc() {
     ipcMain.handle('fyx:pauseKeys', (_e, paused) => (paused ? globalShortcut.unregisterAll() : registerKeys(), true));
     ipcMain.handle('fyx:saveLook', (_e, patch = {}) => {
         const next = {};
-        if (['sphere', 'logo', 'none'].includes(patch.face)) {
+        if (['auto', 'sphere', 'material', 'logo', 'none'].includes(patch.face)) {
             next.face = patch.face;
         }
         if (['round', 'regular'].includes(patch.corners)) {
@@ -4177,7 +4210,7 @@ function wireIpc() {
         return toVsCode(String(text), folder ? String(folder) : undefined) ? { ok: true } : { ok: false, text: RECONNECT };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'sphere', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'auto', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {

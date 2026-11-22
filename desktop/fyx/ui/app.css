@@ -568,8 +568,9 @@ body[data-size="mini"] .content { padding: 8px 10px 8px 12px; justify-content: c
 .namerow input { flex: 1; min-width: 0; border: 1px solid var(--edge); background: var(--panel); border-radius: 10px; padding: 6px 10px; outline: 0; user-select: text; color: var(--ink); font-weight: 600; letter-spacing: .02em; }
 .namerow input:focus { border-color: var(--accent); }
 .btn.quit { color: #ff8fa6; }
-body.widget .shell { transition: opacity .2s ease; }
-body.faded .shell { opacity: 0; }
+/* Making way for a card in the same corner: it eases back and away in depth, and comes forward again after. */
+body.widget .shell { transform-origin: 50% 40%; transition: opacity .6s ease, transform .7s cubic-bezier(.22, 1, .36, 1); }
+body.faded .shell { opacity: 0; transform: perspective(1300px) translateZ(-60px) rotateX(6deg); }
 
 /* ---- Dusk: a calm evening sky. Deep teal above, a golden light behind Fyx, warm clouds drifting, sand below. Made
    here in CSS (not anyone's picture); everything moves at the pace of slow breathing. ---- */
@@ -1267,14 +1268,29 @@ body.widget .bnav { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .asheet { animation: none; } }
 
 /* Home and away. In an app it folds down in its own place, behind the apps, and opens from there on the home screen. */
-.iswidget .card { --pill-w: 260px; --pill-h: 60px; clip-path: inset(0 0 0 0 round 0); transition: clip-path .5s var(--glide); }
-body.away .card { clip-path: inset(0 calc(100% - var(--pill-w)) calc(100% - var(--pill-h)) 0 round 30px); pointer-events: none; }
-/* One movement: what is on it is simply uncovered as it opens, and nothing fades in. */
-.iswidget .content { transition: opacity .08s linear; }
-body.away .content { opacity: 0; pointer-events: none; transition: opacity .1s linear; }
+/* Folding and opening take their time, in 3D (the owner, 22 Nov: "a smooth open and close with a 3D feel, not a sudden
+   hide and seek"): opening, the card swings up out of the pill over 1.2 s and what is on it rises in after it, row by
+   row; folding, what is on it settles away first and the card folds back into the pill. */
+.iswidget .card { --pill-w: 260px; --pill-h: 60px; clip-path: inset(0 0 0 0 round 0); transform-origin: 30px 30px;
+    transition: clip-path 1.2s cubic-bezier(.22, 1, .36, 1); animation: w-unfold 1.2s cubic-bezier(.22, 1, .36, 1) both; }
+body.away .card { clip-path: inset(0 calc(100% - var(--pill-w)) calc(100% - var(--pill-h)) 0 round 30px); pointer-events: none;
+    transition: clip-path 1s cubic-bezier(.65, 0, .35, 1) .2s; animation: w-fold 1.2s cubic-bezier(.65, 0, .35, 1) both; }
+@keyframes w-unfold { from { transform: perspective(1300px) rotateX(14deg) rotateY(-8deg) scale(.95); } to { transform: none; } }
+@keyframes w-fold { 0%, 15% { transform: none; } 60% { transform: perspective(1300px) rotateX(10deg) rotateY(-6deg) scale(.97); } 100% { transform: none; } }
+.iswidget .content { transition: opacity .5s ease .3s; }
+body.away .content { opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+.iswidget .content > * { transition: transform .8s cubic-bezier(.22, 1, .36, 1), opacity .6s ease; }
+.iswidget .content > :nth-child(1) { transition-delay: .3s; }
+.iswidget .content > :nth-child(2) { transition-delay: .42s; }
+.iswidget .content > :nth-child(3) { transition-delay: .54s; }
+.iswidget .content > :nth-child(4) { transition-delay: .66s; }
+.iswidget .content > :nth-child(n + 5) { transition-delay: .78s; }
+body.away .content > * { opacity: 0; transform: translateY(14px) scale(.98); transition-duration: .25s; transition-delay: 0s; }
+@media (prefers-reduced-motion: reduce) { .iswidget .card, body.away .card { animation: none; transition-duration: .2s; } .iswidget .content > *, body.away .content > * { transition: none; transform: none; } }
 .awaypill { position: absolute; z-index: 4; top: 0; left: 0; display: none; align-items: center; gap: 10px; box-sizing: border-box; min-height: 60px; padding: 8px 18px 8px 11px; color: var(--ink); opacity: 0; pointer-events: none; transition: opacity .14s ease, background-color .2s ease; border-radius: 30px; }
 .iswidget .awaypill { display: flex; }
-body.away .awaypill { opacity: 1; pointer-events: auto; cursor: pointer; transition: opacity .16s linear .12s, background-color .2s ease; }
+/* The pill's words come as the fold ends, not while the card is still folding over them. */
+body.away .awaypill { opacity: 1; pointer-events: auto; cursor: pointer; transition: opacity .35s ease .9s, background-color .2s ease; }
 body.away .awaypill.over { background: var(--row); }
 .awaypill .sphere { width: 38px; height: 38px; pointer-events: none; }
 .awaypill .apt { display: grid; gap: 1px; min-width: 0; }
@@ -1389,3 +1405,11 @@ body.issiri .card.leaving { transform: translateY(16px) scale(.97); }
 .strows p { margin: 0; user-select: text; overflow-wrap: anywhere; }
 .strows .me { align-self: flex-end; max-width: 84%; padding: 6px 11px; border-radius: 14px; background: var(--row); }
 .strows .fy { align-self: flex-start; max-width: 92%; color: var(--soft); }
+
+/* Material's face (Settings: Fyx's face, and Auto on the Material look): the mark on a tonal rounded square, as on its
+   floating button, without the glow; its halves still part and turn with the voice. */
+.orb.mface .aura { display: none; }
+.orb.mface .logo { border-radius: 30%; color: var(--d-ink, #21005d); background: var(--d, #eaddff); box-shadow: 0 1px 2px rgba(0, 0, 0, .2), 0 1px 3px 1px rgba(0, 0, 0, .1); }
+.orb.mface .logo svg { fill: currentColor; }
+.orb.mface .logo svg .c { fill: var(--a, #6750a4); }
+.orb.mface:hover .logo { transform: translateY(-1px); box-shadow: 0 2px 3px rgba(0, 0, 0, .22), 0 4px 8px 2px rgba(0, 0, 0, .12); }

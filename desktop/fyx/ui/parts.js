@@ -153,6 +153,36 @@ const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="b1" d="M3
  */
 const EDGE = 'M50 1.5H66.5A32 32 0 0 1 98.5 33.5V66.5A32 32 0 0 1 66.5 98.5H33.5A32 32 0 0 1 1.5 66.5V33.5A32 32 0 0 1 33.5 1.5Z';
 
+/** Short words that are words, not acronyms, when a subject comes all in capitals. */
+const SMALL_WORDS = new Set('a an the of to in on at for and or is be by as if so no up do we us our you my me are was has had new now due get got all not but can its it per via out off how why who set see one two day few top any let use end pay fee job key run way win try own big old low log re fw fwd'.split(' '));
+const MONTHS_DAYS = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/;
+
+/**
+ * A subject written all in capitals, shown calmly: in sentence case, with acronyms (short words that are not words,
+ * like HCL, AM, UPI), months and days kept right. The owner's widget (22 Nov) had a five-line shouting subject.
+ */
+function calmCase(text) {
+    const s = String(text || '');
+    const letters = s.replace(/[^A-Za-z]/g, '');
+    if (letters.length < 12 || letters.replace(/[^A-Z]/g, '').length / letters.length < 0.8) {
+        return s;
+    }
+    let first = true;
+    return s.replace(/[A-Za-z][A-Za-z']*/g, (word) => {
+        const lower = word.toLowerCase();
+        let out;
+        if (MONTHS_DAYS.test(lower)) {
+            out = lower[0].toUpperCase() + lower.slice(1);
+        } else if (word.length <= 3 && !SMALL_WORDS.has(lower)) {
+            out = word.toUpperCase();
+        } else {
+            out = first ? lower[0].toUpperCase() + lower.slice(1) : lower;
+        }
+        first = false;
+        return out;
+    });
+}
+
 /** Fyx itself: the mark on its tile with a living aura. Tap to talk; tap again while it speaks to stop it. */
 function orb() {
     return `<button class="orb" data-act="orb" title="Talk to Fyx" aria-label="Talk to Fyx"><span class="aura" aria-hidden="true"></span><span class="logo">${MARK}</span></button>`;

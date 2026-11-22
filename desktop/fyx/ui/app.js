@@ -310,11 +310,17 @@ function endBreather(finished) {
     void render();
 }
 
-/** Fyx's face, the person's choice: the sphere, FreeAgentCoder's logo on its tile, or none. */
+/** Auto: Material's tile on the Material look, the sphere on the others (the owner, 22 Nov: a Material face). */
+const faceShown = (f, look) => (f === 'auto' || !f ? (look === 'material' ? 'material' : 'sphere') : f);
+
+/** Fyx's face, the person's choice: the sphere, Material's tile, FreeAgentCoder's logo on its tile, or none. */
 function face(cls = '') {
-    const f = state.data?.face || 'sphere';
+    const f = faceShown(state.data?.face, document.documentElement.dataset.theme);
     if (f === 'none') {
         return '';
+    }
+    if (f === 'material') {
+        return orb().replace('class="orb"', `class="orb mface ${cls}"`);
     }
     return f === 'logo' ? orb().replace('class="orb"', `class="orb ${cls}"`) : sphere(cls);
 }
@@ -1457,7 +1463,7 @@ function lookBlock(s) {
     return `<div class="field"><span>Design<small class="state">Wallpaper takes its colours from your desktop, and follows it when it changes</small></span>${lookPicker(s.widgetLook)}</div>
         <div class="toggle"><span>Corners<small class="state">Rounded, or the small curve Windows windows have</small></span>${cornersPicker(state.data?.corners)}</div>
         <div class="field"><span>Your colour<small class="state">For the main tile. Fyx keeps the words readable on it</small></span>${accentPicker(s.accent)}</div>
-        <div class="toggle"><span>Fyx's face</span><span class="target">${[['sphere', 'Sphere'], ['logo', 'Logo'], ['none', 'None']].map(([v, label]) => `<button class="${(s.face || 'sphere') === v ? 'on' : ''}" data-act="face" data-v="${v}">${label}</button>`).join('')}</span></div>
+        <div class="toggle"><span>Fyx's face</span><span class="target">${[['sphere', 'Sphere'], ['material', 'Material'], ['logo', 'Logo'], ['none', 'None']].map(([v, label]) => `<button class="${faceShown(s.face, s.widgetLook) === v ? 'on' : ''}" data-act="face" data-v="${v}">${label}</button>`).join('')}</span></div>
         ${s.widget ? `<div class="toggle"><span>Widget opacity when idle<small class="state">100% is solid. It is always solid under the pointer</small></span><span class="oslider"><input type="range" id="t-wop" min="30" max="100" step="5" value="${esc(String(s.widgetOpacity ?? 100))}" aria-label="Widget opacity when idle"><output id="o-wop">${esc(String(s.widgetOpacity ?? 100))}%</output></span></div>` : ''}
         ${s.float
             ? `<div class="toggle"><span>Button size</span>${floatSeg('floatSize', s.floatSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
