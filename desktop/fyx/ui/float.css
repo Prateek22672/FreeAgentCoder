@@ -73,6 +73,8 @@ body.snap #fmenu { animation: none; }
 #fmenu .hrow { flex-wrap: wrap; }
 .fdoing { display: block; max-width: 196px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--h-ink); }
 .fgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+/* Beside VS Code: two tiles, side by side across the menu. */
+.fgrid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ft { display: grid; justify-items: center; gap: 1px; padding: 8px 2px 7px; border: 0; border-radius: 14px; cursor: pointer; color: var(--t-ink); background: var(--row); transition: transform .14s cubic-bezier(.3, 1.4, .5, 1), background .14s; }
 .ft:hover { background: var(--row-hover); transform: translateY(-1px); }
 .ft:active { transform: scale(.96); }

@@ -53,7 +53,10 @@ function drawButton(p) {
     const st = p.now.status;
     // A × on hover hides it for two hours (the owner, 14 Nov: no way to close or hide it was found; the menu's choices were
     // a right-click away). Not while the agent waits for an OK: that must stay in sight.
-    const hide = st?.state === 'waiting' ? '' : '<button class="fhide" type="button" tabindex="-1" title="Hide for 2 hours (right-click for more)" aria-label="Hide the Fyx button for 2 hours">×</button>';
+    // Beside VS Code the × closes Fyx: it stays until the person closes it, and comes back when VS Code starts again.
+    const hide = st?.state === 'waiting' ? '' : p.companion
+        ? '<button class="fhide" type="button" tabindex="-1" title="Close Fyx (back when VS Code starts again)" aria-label="Close Fyx">×</button>'
+        : '<button class="fhide" type="button" tabindex="-1" title="Hide for 2 hours (right-click for more)" aria-label="Hide the Fyx button for 2 hours">×</button>';
     let inner = `<span class="fface">${faceFor(p)}${ringFor(st)}${st?.state === 'waiting' ? '<span class="fbadge">1</span>' : ''}${hide}</span>`;
     if (p.style === 'bar') {
         const [title, line] = barLines(p);
@@ -80,6 +83,13 @@ function statusTile(st) {
 function drawMenu(p) {
     const st = p.now.status;
     const tile = (a, icon, label, sub = '') => `<button class="ft" data-do="${a}" role="menuitem"><span class="fti">${icon}</span><b>${label}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+    // Fyx beside VS Code: the task, VS Code and the full Fyx, and Close (it comes back when VS Code starts again).
+    if (p.companion) {
+        menu.innerHTML = `${st ? statusTile(st) : `<div class="bt hero idle"><div class="htop"><span class="hbadge"><i></i>Beta · Dev exclusive</span></div><div class="htitle">Fyx is beside VS Code</div><div class="hmeta"><span>It follows your task over any app.</span></div></div>`}
+        <div class="fgrid two">${tile('vscode', ICONS.code, 'VS Code')}${tile('getfyx', ICONS.plus, 'Get Fyx', 'for desktop')}</div>
+        <div class="ffoot"><button data-do="quit">Close Fyx</button></div>`;
+        return;
+    }
     menu.innerHTML = `${st ? statusTile(st) : ''}
         <div class="fask"><button class="fsay" data-do="talk" role="menuitem">${ICONS.mic}Talk</button><button class="fsay soft" data-do="ask" role="menuitem">${ICONS.keys}Type</button></div>
         <div class="fgrid">${tile('mail', ICONS.chat, 'Mail')}${tile('show', ICONS.scan, 'Show it')}${tile('today', ICONS.list, 'Today', p.total ? `${p.done}/${p.total}` : '')}
@@ -134,7 +144,7 @@ fab.addEventListener('pointerdown', (e) => {
     }
     if (e.target.closest('.fhide')) {
         e.stopPropagation();
-        void window.fyx.floatAct('hide2h');
+        void window.fyx.floatAct(shown?.companion ? 'quit' : 'hide2h');
         return;
     }
     window.fyx.pressed('button down');
@@ -161,8 +171,8 @@ const letGo = (cancelled) => {
     if (moved) {
         window.fyx.floatDrag('end');
     } else if (!cancelled) {
-        // A press goes straight to asking. The menu is a right-click away.
-        void window.fyx.floatAct(shown?.flash ? 'flash' : shown?.open ? 'toggle' : 'siri');
+        // A press goes straight to asking. The menu is a right-click away. Beside VS Code there is no asking: a press opens it.
+        void window.fyx.floatAct(shown?.flash ? 'flash' : shown?.open || shown?.companion ? 'toggle' : 'siri');
     }
 };
 fab.addEventListener('pointerup', () => letGo(false));

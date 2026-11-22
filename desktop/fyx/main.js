@@ -84,6 +84,18 @@ const COMPANION = args.includes('--companion');
 const COMPANION_ALIVE = 'fyx-companion-alive';
 /** FreeAgentCoder's "Turn off": this file, written after the pill started, closes it. */
 const COMPANION_STOP = 'fyx-companion-stop';
+/** The person closed it (its orb's ×, its menu or the tray): FreeAgentCoder does not start it again until VS Code does. */
+const COMPANION_CLOSED = 'fyx-companion-closed';
+function closeCompanion(where) {
+    log.note(`companion closed from its ${where}`);
+    try {
+        fs.writeFileSync(path.join(DIR, COMPANION_CLOSED), String(Date.now()));
+    } catch {
+        // It may come back with the next task.
+    }
+    quittingQuietly = true;
+    app.quit();
+}
 /**
  * Its first seconds: a pill that says it is there and what it does, even with VS Code in front. Before 0.8.24 it started
  * as a tray icon only, and a person who pressed "Try it beside VS Code" saw nothing at all (the owner, 22 Nov).
@@ -145,12 +157,12 @@ function startCompanion() {
     tray.setContextMenu(Menu.buildFromTemplate([
         { label: 'Fyx beside VS Code', enabled: false },
         { type: 'separator' },
-        { label: 'Close it (it comes back with the next task)', click: () => {
-            quittingQuietly = true;
-            app.quit();
-        } },
+        { label: 'Close Fyx (back when VS Code starts again)', click: () => closeCompanion('tray') },
     ]));
     setInterval(() => void followAgent(), 2000);
+    // Between its pills, Fyx stays as its floating orb (its ring shows the agent's state; drag it, it tucks to the edge)
+    // until the person closes it: before, the hello came and went and nothing was left (the owner, 22 Nov).
+    createFloat();
     app.on('will-quit', () => {
         try {
             fs.unlinkSync(path.join(DIR, COMPANION_ALIVE));
@@ -3050,7 +3062,8 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
         return;
     }
     const s = settings();
-    floatKeepOut = { tuck: s.floatTuck !== false, left: s.floatPos?.edge === 'left', pill: s.floatStyle === 'bar' };
+    // Beside VS Code it never slides out past the edge: a sliver there read as Fyx gone (the owner, 22 Nov).
+    floatKeepOut = { tuck: s.floatTuck !== false && !COMPANION, left: s.floatPos?.edge === 'left', pill: s.floatStyle === 'bar' };
     // Something changed with the agent: it comes out to say so.
     const agentState = now.status?.state || '';
     if (agentState !== floatState) {
@@ -3063,14 +3076,15 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
         open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: s.floatColor, style: floatFlash ? 'bar' : s.floatStyle, size: buttonBox(s.floatSize, 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash ? 100 : s.floatOpacity, flash: floatFlash,
-        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list),
+        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION,
     });
 }
 
 /** One Fyx at a time, and never in the way: not over a full-screen app, the open card, or the desktop where the widget is. */
 function floatWanted() {
     const s = settings();
-    if (!s.float || s.floatHiddenUntil > Date.now()) {
+    // Fyx beside VS Code is its orb whatever the full app's settings say (there is no full app here to turn it on).
+    if ((!s.float && !COMPANION) || s.floatHiddenUntil > Date.now()) {
         return false;
     }
     if (floatOpen || floatDragging) {
@@ -3079,7 +3093,8 @@ function floatWanted() {
     if ((win && !win.isDestroyed() && win.isVisible()) || (captureWin && !captureWin.isDestroyed())) {
         return false;
     }
-    return !onDesktop() && !fullscreenFront();
+    // There is no widget on the desktop beside VS Code: the orb stays there too.
+    return (COMPANION || !onDesktop()) && !fullscreenFront();
 }
 
 /**
@@ -3359,6 +3374,14 @@ async function floatAct(action) {
     }
     if (action === 'close') {
         return closeFloatMenu();
+    }
+    // Beside VS Code: the full Fyx's download, and Close, which ends it until VS Code starts it again.
+    if (action === 'getfyx') {
+        closeFloatMenu();
+        return agentAct('get-fyx', now.key);
+    }
+    if (action === 'quit' && COMPANION) {
+        return closeCompanion('orb');
     }
     if (leave[action]) {
         closeFloatMenu();
