@@ -276,7 +276,10 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
         const said = /\b(?:no [a-z]+(?: [a-z]+)? (?:yet|today|found|scheduled|booked|added)|nothing (?:here|yet|to show|booked)|(?:is|are) empty)\b/i.exec(body());
         return said ? ' The page says "' + said[0] + '": make one first in this script (fill the form and press its button), then press it.' : '';
       };
-      const el = await wait(() => clickable(target), 3000, () => 'Nothing to click called "' + target + '". Buttons and links on the page: ' + list(clickables(), clickName) + '.' + empty() + because());
+      // A record's name (a student, a booking) rather than a button: each check opens a fresh browser, so what an earlier
+      // check added is not there (22 Nov: a tuition check looked for "Rahul Sharma" eight times, added two checks before).
+      const fresh = () => (/^(?:add|save|edit|delete|remove|cancel|submit|sign|log|book|create|new|open|close|next|back|confirm|ok|yes|no|search|filter|send|pay|mark|update)\b/i.test(String(target).trim()) ? '' : ' Each check opens a fresh browser with nothing saved from earlier checks: to use a record, add it earlier in this same script.');
+      const el = await wait(() => clickable(target), 3000, () => 'Nothing to click called "' + target + '". Buttons and links on the page: ' + list(clickables(), clickName) + '.' + empty() + fresh() + because());
       doing = 'Pressing "' + target + '"';
       el.click();
       await rest(400);
