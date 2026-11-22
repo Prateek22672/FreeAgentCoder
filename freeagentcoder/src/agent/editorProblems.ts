@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { toolError, wiringIssues, type Tool } from '@agentic/core';
+import { fieldIssues, toolError, wiringIssues, type Tool } from '@agentic/core';
 import { typeCheck, type Problem as CoreProblem, type ShellInfo } from '@agentic/core/node';
 import { CHECKED_FILES, editNote, introduced, listProblems, type Problem } from './problems';
 
@@ -164,9 +164,15 @@ export function getProblemsTool(shell?: ShellInfo): Tool<{ path?: string; warnin
                     // Components never given what they call: no type check sees it in JavaScript (22 Nov, a jewellery
                     // desk's "no errors" while every sale threw "onCompleteSale is not a function").
                     const named = file ? workspace.relative(file).split(path.sep).join('/') : undefined;
-                    const wired: Problem[] = (await wiringIssues(workspace).catch(() => []))
-                        .filter((i) => !named || i.parent === named || i.componentFile === named)
-                        .map((i) => ({ file: i.parent, line: i.line, column: 1, severity: 'error' as const, message: `Not wired: ${i.message}`, source: 'wiring' }));
+                    const wired: Problem[] = [
+                        ...(await wiringIssues(workspace).catch(() => []))
+                            .filter((i) => !named || i.parent === named || i.componentFile === named)
+                            .map((i) => ({ file: i.parent, line: i.line, column: 1, severity: 'error' as const, message: `Not wired: ${i.message}`, source: 'wiring' })),
+                        // One field under two names (paymentMode and paymentMethod): what one screen saves, another never shows.
+                        ...(await fieldIssues(workspace).catch(() => []))
+                            .filter((i) => !named || i.message.includes(named))
+                            .map((i) => ({ file: i.file, line: i.line, column: 1, severity: 'error' as const, message: `Not wired: ${i.message}`, source: 'wiring' })),
+                    ];
                     // TypeScript in the project: its type check answers for it, not the editor (see above).
                     const checked = shell && (!file || TYPESCRIPT.test(file)) ? await typeCheck(workspace, shell, ctx) : undefined;
                     if (checked) {

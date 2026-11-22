@@ -3,8 +3,9 @@ import type { AppFamilyId } from './appFamilies';
 /**
  * The look of an app's own pages (its landing page, its frame, sign-in and sign-up, the dashboard), from 30 landing
  * pages and dashboards a person chose as the standard (docs/research/new_references): the hero proves the product with
- * cards floating off it, glass over a deep picture or a glow, one accent used boldly, very large type, pills. Four
+ * cards floating off it, glass over a deep picture or a glow, one accent used boldly, very large type, pills. Five
  * styles, each a set of rules over the project's own colours and fonts (composeScheme), so no two apps look alike:
+ *   material   Material 3 in the app's own colour: tonal surfaces from its accent, 28px and 16px corners, pills, no gradient
  *   glass      a deep gradient made from the ink and the accent, frosted cards on it, white type
  *   glow       near black, one soft glow of the accent behind the product
  *   canvas     a soft canvas with the hero in a big rounded frame, ink pill buttons, cards floating with a shadow
@@ -13,23 +14,31 @@ import type { AppFamilyId } from './appFamilies';
  * variables every React starter has, with fallbacks, so a business site's sign-in pages get it too.
  */
 
-export type LookStyle = 'glass' | 'glow' | 'canvas' | 'editorial';
+export type LookStyle = 'glass' | 'glow' | 'canvas' | 'editorial' | 'material';
 
-/** The styles each family wears well; one is picked per project. */
+/**
+ * The styles each family wears well; one is picked per project. The first calm one (material, canvas or editorial) is
+ * the family's own unless the brief asks for a loud look. Material 3 (the owner, 22 Nov: "modern and clean, material
+ * kind of design with smooth and perfect edges") is the calm look of the app and desk families, in each app's own
+ * colour and fonts, so no two look alike.
+ */
 export const LOOKS_FOR: Record<AppFamilyId, LookStyle[]> = {
-  'soft-saas': ['canvas', 'glow'],
+  'soft-saas': ['material', 'canvas', 'glow'],
   'editorial-luxe': ['editorial', 'glass'],
-  airy: ['glass', 'canvas'],
+  airy: ['material', 'glass', 'canvas'],
   night: ['glow', 'glass'],
-  'warm-playful': ['canvas', 'editorial'],
-  corporate: ['canvas', 'glass'],
-  desk: ['canvas', 'editorial'],
+  'warm-playful': ['material', 'canvas', 'editorial'],
+  corporate: ['material', 'canvas', 'glass'],
+  desk: ['material', 'canvas', 'editorial'],
 };
+
+/** The looks that are calm: the family's default unless the brief asks for neon, glass or glow. */
+export const CALM_LOOKS: readonly LookStyle[] = ['material', 'canvas', 'editorial'];
 
 /** src/styles/look.css. The style is the data-look attribute on <html> (canvas when there is none). */
 export const LOOK_CSS = String.raw`/*
  * This app's look: its hero, frame, sign-in pages and cards. The style is data-look on <html> in index.html
- * (glass, glow, canvas or editorial); the colours and fonts are the tokens in index.css. Change those, not these rules.
+ * (material, canvas, editorial, glass or glow); the colours and fonts are the tokens in index.css. Change those, not these rules.
  */
 :root {
   --look-surface: var(--color-surface, color-mix(in oklab, var(--color-paper) 82%, white));
@@ -99,6 +108,33 @@ export const LOOK_CSS = String.raw`/*
   --look-primary-ink: var(--color-paper);
 }
 
+/*
+ * material: Material 3's way, in this app's own colour and fonts. Tonal surfaces made from its accent (one colour makes
+ * the whole scheme, as Material You does), soft large corners (28px for big surfaces, 16px for cards), pill buttons and
+ * a pill for the current item, a light lift instead of a deep shadow, and no gradient, glow or blur anywhere.
+ */
+[data-look="material"] {
+  --md-tint: color-mix(in oklab, var(--color-accent) 5%, var(--color-paper));
+  --md-container: color-mix(in oklab, var(--color-accent) 10%, var(--color-paper));
+  --md-container-high: color-mix(in oklab, var(--color-accent) 15%, var(--color-paper));
+  --md-secondary: color-mix(in oklab, var(--color-accent) 22%, var(--color-paper));
+  --md-on-secondary: color-mix(in oklab, var(--color-accent) 42%, var(--color-ink));
+  --md-outline: color-mix(in oklab, var(--color-ink) 26%, var(--color-paper));
+  --look-hero-bg: var(--md-container);
+  --look-hero-ink: var(--color-ink);
+  --look-hero-muted: var(--look-muted);
+  --look-key: var(--color-accent-text);
+  --look-card: var(--look-surface);
+  --look-card-line: transparent;
+  --look-card-ink: var(--color-ink);
+  --look-card-muted: var(--look-muted);
+  --look-blur: none;
+  --look-shadow: 0 1px 2px rgb(0 0 0 / 0.1), 0 2px 6px 2px rgb(0 0 0 / 0.05);
+  --look-primary-bg: var(--color-accent);
+  --look-primary-ink: var(--look-on-accent);
+  --look-radius: 16px;
+}
+
 @layer components {
   .look-band { background: var(--look-hero-bg); color: var(--look-hero-ink); }
   .look-band .look-quiet { color: var(--look-hero-muted); }
@@ -165,7 +201,8 @@ export const LOOK_CSS = String.raw`/*
   @media (min-width: 900px) { .look-auth-phone { display: none; } }
   .look-auth-side { display: none; position: relative; margin: 12px; border-radius: calc(var(--look-radius) * 1.6); padding: clamp(28px, 4vw, 56px); overflow: hidden; }
   @media (min-width: 900px) { .look-auth-side { display: flex; flex-direction: column; justify-content: space-between; } }
-  :root:not([data-look]) .look-auth-side, [data-look="canvas"] .look-auth-side { background: radial-gradient(70% 60% at 82% 18%, color-mix(in oklab, var(--color-accent) 24%, transparent), transparent 72%), radial-gradient(50% 50% at 10% 100%, color-mix(in oklab, var(--color-accent) 12%, transparent), transparent 70%), var(--look-surface); }
+  /* Solid, as every quiet surface (the owner's rule: no gradients). */
+  :root:not([data-look]) .look-auth-side, [data-look="canvas"] .look-auth-side { background: color-mix(in oklab, var(--color-accent) 10%, var(--look-surface)); }
   .look-field { display: grid; gap: 6px; font-size: 0.875rem; font-weight: 500; }
   .look-field input { min-height: 46px; border-radius: 12px; border: 1px solid var(--color-line-strong, color-mix(in oklab, var(--color-ink) 28%, transparent)); background: var(--look-surface); padding: 0 14px; font-size: 1rem; color: var(--color-ink); }
   .look-field input:focus { outline: 2px solid var(--color-accent); outline-offset: 1px; border-color: transparent; }
@@ -203,15 +240,53 @@ export const LOOK_CSS = String.raw`/*
   .look-eyebrow-page { border-color: var(--look-line); background: var(--look-surface); color: var(--look-muted); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .look-steps-line { display: none; position: absolute; top: 28px; left: 18%; right: 18%; border-top: 2px dashed var(--look-line); }
   @media (min-width: 640px) { .look-steps-line { display: block; } }
-  .look-popular { background: linear-gradient(160deg, var(--look-deep), color-mix(in oklab, var(--look-deep) 70%, black)); color: #ffffff; }
+  .look-popular { background: var(--look-deep); color: #ffffff; }
   .look-popular .look-quiet { color: rgb(255 255 255 / 0.72); }
   .look-popular .look-key { color: color-mix(in oklab, var(--color-accent) 62%, white); }
   .look-popular .look-btn { background: var(--color-accent); color: var(--look-on-accent); box-shadow: 0 10px 30px -8px color-mix(in oklab, var(--color-accent) 70%, transparent); }
   .look-popular .look-btn.look-quiet-btn { background: transparent; color: #ffffff; border-color: rgb(255 255 255 / 0.3); box-shadow: none; }
-  .look-cta { background: radial-gradient(60% 90% at 50% 0%, color-mix(in oklab, var(--color-accent) 70%, white), transparent 75%), var(--color-accent); color: var(--look-on-accent); }
+  .look-cta { background: var(--color-accent); color: var(--look-on-accent); }
   .look-cta .look-btn { background: var(--color-ink); color: var(--color-paper); }
   .look-cta-card { position: absolute; z-index: 0; width: 160px; padding: 12px 14px; border-radius: 16px; background: var(--look-surface); color: var(--color-ink); box-shadow: 0 20px 40px -20px rgb(0 0 0 / 0.4); }
   .look-wordmark { margin: 40px 0 0; padding: 0 16px; font-family: var(--look-display); font-size: clamp(4rem, 17vw, 15rem); line-height: 0.8; letter-spacing: -0.05em; white-space: nowrap; overflow: hidden; opacity: 0.92; }
+
+  /* A business's picture until its own photo is set: its initial and what it offers. */
+  .look-monogram { font-family: var(--look-display); font-size: clamp(5.5rem, 13vw, 9.5rem); line-height: 0.8; letter-spacing: -0.04em; color: color-mix(in oklab, var(--color-accent) 60%, var(--color-ink)); }
+  .look-chip { width: fit-content; padding: 8px 14px; border-radius: 999px; background: var(--look-surface); color: var(--color-ink); font-size: 0.9rem; font-weight: 600; box-shadow: 0 1px 2px rgb(16 24 40 / 0.08); }
+
+  /* Material 3. */
+  [data-look="material"] .look-hero { margin: 12px; border-radius: 28px; }
+  [data-look="material"] .look-nav { background: var(--md-container-high); border-color: transparent; }
+  [data-look="material"] .look-nav a[aria-current="page"] { background: var(--md-secondary); color: var(--md-on-secondary); }
+  [data-look="material"] .look-btn { min-height: 44px; padding: 0 24px; font-weight: 600; letter-spacing: 0.01em; transition: background-color 0.2s ease, box-shadow 0.2s ease; }
+  [data-look="material"] .look-btn:hover { transform: none; opacity: 1; background: color-mix(in oklab, var(--look-primary-bg) 88%, var(--look-primary-ink)); box-shadow: var(--look-shadow); }
+  [data-look="material"] .look-btn.look-quiet-btn { border: 1px solid var(--md-outline); color: var(--color-accent-text); }
+  [data-look="material"] .look-btn.look-quiet-btn:hover { background: color-mix(in oklab, var(--color-accent) 8%, transparent); box-shadow: none; }
+  [data-look="material"] .look-eyebrow { background: var(--md-secondary); color: var(--md-on-secondary); border-color: transparent; letter-spacing: 0.04em; }
+  [data-look="material"] .look-card { border-radius: 16px; }
+  [data-look="material"] .look-frame { border-radius: 28px; }
+  [data-look="material"] .look-screen { border-radius: 20px; }
+  [data-look="material"] .look-arch { border-radius: 28px; box-shadow: none; }
+  [data-look="material"] .look-arch-fill { background: var(--md-secondary); }
+  [data-look="material"] .look-float { transform: none; }
+  [data-look="material"] .look-glow, [data-look="material"] .look-beam { display: none; }
+  [data-look="material"] .look-icon { border-radius: 16px; background: var(--md-secondary); color: var(--md-on-secondary); }
+  [data-look="material"] .look-auth-side, [data-look="material"] .look-auth-phone { background: var(--md-container); border-radius: 28px; }
+  [data-look="material"] .look-field input { border-color: var(--md-outline); background: transparent; }
+  [data-look="material"] .look-app-side { background: var(--md-tint); }
+  @media (min-width: 768px) { [data-look="material"] .look-app-side { border-right: 0; } }
+  [data-look="material"] .look-app-nav a { border-radius: 999px; padding: 10px 16px; }
+  [data-look="material"] .look-app-nav a:hover { background: color-mix(in oklab, var(--color-ink) 8%, transparent); }
+  [data-look="material"] .look-app-nav a[aria-current="page"] { background: var(--md-secondary); color: var(--md-on-secondary); }
+  [data-look="material"] .look-app-nav a[aria-current="page"] .look-app-dot { background: var(--md-on-secondary); }
+  [data-look="material"] .look-popular { background: var(--color-accent); color: var(--look-on-accent); }
+  [data-look="material"] .look-popular .look-quiet { color: color-mix(in oklab, var(--look-on-accent) 78%, transparent); }
+  [data-look="material"] .look-popular .look-key { color: var(--look-on-accent); }
+  [data-look="material"] .look-popular .look-btn { background: var(--look-on-accent); color: var(--color-accent-text); box-shadow: none; }
+  [data-look="material"] .look-cta { background: var(--md-container-high); color: var(--color-ink); border-radius: 28px; }
+  [data-look="material"] .look-cta .look-btn { background: var(--color-accent); color: var(--look-on-accent); }
+  [data-look="material"] .look-cta-card { border-radius: 16px; box-shadow: var(--look-shadow); }
+  [data-look="material"] .look-footer { border-top: 0; background: var(--md-tint); }
 }
 `;
 
@@ -523,7 +598,7 @@ const HERO_CALL: Record<HeroKind, string> = {
   'product-glow': '<HeroProductGlow hero={hero} brand={site.name} preview={site.preview} />',
   floating: '<HeroFloatingCards hero={hero} brand={site.name} preview={site.preview} />',
   split: '<HeroSplitControl hero={hero} />',
-  editorial: '<HeroEditorial hero={hero} image={hero.image} pick={{ label: features[0]!.title, title: steps[0]!.title, note: steps[0]!.text }} />',
+  editorial: '<HeroEditorial hero={hero} image={hero.image} brand={site.name} points={features} pick={{ label: features[0]!.title, title: steps[0]!.title, note: steps[0]!.text }} />',
   minimal: '<HeroMinimal hero={hero} points={features} />',
 };
 

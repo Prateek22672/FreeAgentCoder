@@ -228,7 +228,19 @@ export function HeroSplitControl({ hero, foot }: { hero: HeroCopy; foot?: string
 }
 
 /** A headline that ends in italic serif, an arch-topped picture beside it, and a small card of this week's pick. */
-export function HeroEditorial({ hero, image, pick }: { hero: HeroCopy; image?: { src: string; alt: string }; pick?: { label: string; title: string; note: string } }) {
+export function HeroEditorial({
+  hero,
+  image,
+  pick,
+  brand,
+  points = [],
+}: {
+  hero: HeroCopy;
+  image?: { src: string; alt: string };
+  pick?: { label: string; title: string; note: string };
+  brand?: string;
+  points?: readonly { title: string }[];
+}) {
   return (
     <section className="look-band look-hero">
       <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 md:grid-cols-[1.1fr_1fr] md:py-24">
@@ -243,9 +255,18 @@ export function HeroEditorial({ hero, image, pick }: { hero: HeroCopy; image?: {
             {image && image.src ? (
               <img src={image.src} alt={image.alt} className="h-full w-full object-cover" />
             ) : (
-              // An honest place for the business's own photo (site.hero.image), not a decoration standing in for one.
-              <div className="look-arch-fill grid h-full w-full place-items-center p-8 text-center">
-                <p className="look-quiet max-w-[14rem] text-sm">A photo of this place goes here: set hero.image in src/data/site.ts.</p>
+              // Until the business's own photo is set (hero.image in src/data/site.ts): its initial and what it offers, in
+              // its own colours. A note to the developer stood here, in front of every visitor (22 Nov brief shots).
+              // Centred, clear of an arch's round top and of the pick card over the bottom corner.
+              <div className="look-arch-fill flex h-full w-full flex-col items-center justify-center gap-7 px-8 pb-28 pt-16 text-center">
+                <span className="look-monogram" aria-hidden="true">{(brand || hero.title).trim().charAt(0)}</span>
+                {points.length > 0 && (
+                  <ul className="flex max-w-xs flex-wrap justify-center gap-2" aria-label="What we offer">
+                    {points.slice(0, 3).map((p) => (
+                      <li key={p.title} className="look-chip">{p.title}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
           </div>

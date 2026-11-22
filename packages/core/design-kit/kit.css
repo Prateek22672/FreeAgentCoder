@@ -124,11 +124,12 @@
 .k-frame-scrim[data-scrim='bottom'] { background: linear-gradient(to bottom, transparent 35%, rgb(0 0 0 / .45)); }
 .k-frame-scrim[data-scrim='left'] { background: linear-gradient(to right, rgb(0 0 0 / .5), transparent 65%); }
 .k-frame-fallback { position: absolute; inset: 0; overflow: hidden; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #c9a96e) 24%, transparent); }
-.k-frame-fallback[data-tone='ink'] { background: radial-gradient(120% 90% at 20% 10%, color-mix(in srgb, var(--accent, #c9a96e) 30%, #141414), #0b0b0b 72%); }
-.k-frame-fallback[data-tone='accent'] { background: linear-gradient(150deg, var(--accent, #c9a96e), color-mix(in srgb, var(--accent, #c9a96e) 45%, #0b0b0b)); }
-.k-frame-fallback[data-tone='stone'] { background: linear-gradient(160deg, #e9e5dc, #b9b3a7); }
-.k-frame-fallback[data-tone='dusk'] { background: linear-gradient(170deg, color-mix(in srgb, var(--accent, #c9a96e) 60%, #f1ede5), color-mix(in srgb, var(--accent, #c9a96e) 35%, #0b0b0b) 58%, #0b0b0b); }
-.k-frame-fallback .k-grain { --k-grain: .18; }
+/* Solid tones until the photo is set (the owner's rule: no gradients; a dark glow read as a broken image, 22 Nov). */
+.k-frame-fallback[data-tone='ink'] { background: color-mix(in srgb, var(--accent, #c9a96e) 18%, #1a1a1a); }
+.k-frame-fallback[data-tone='accent'] { background: color-mix(in srgb, var(--accent, #c9a96e) 78%, #ffffff); }
+.k-frame-fallback[data-tone='stone'] { background: #e3ded4; }
+.k-frame-fallback[data-tone='dusk'] { background: color-mix(in srgb, var(--accent, #c9a96e) 34%, #f1ede5); }
+.k-frame-fallback .k-grain { --k-grain: .1; }
 .k-frame-caption { position: absolute; left: 1.1rem; right: 1.1rem; bottom: 1rem; z-index: 2; color: #fff; font-size: .78rem; letter-spacing: .04em; }
 
 /* Site navigation (SiteNav): a bar that frosts on scroll, or a tab hanging from the top edge. */

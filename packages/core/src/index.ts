@@ -104,3 +104,4 @@ export { estimateTokens, truncateMiddle, stripAnsi } from './util/text';
 export { hideSecrets, SECRET_MARKER } from './util/secrets';
 export { lineDiff, type DiffLine } from './util/diff';
 export { wiringIssues, wiringNote, type WiringIssue } from './util/wiring';
+export { fieldIssues, type FieldIssue } from './util/fields';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { composeScheme, pickAppFamily, schemeCss } from '../src/design/appFamilies';
-import { backOffice, landingPlan } from '../src/node/scaffold';
+import { backOffice, deskFor, landingPlan } from '../src/node/scaffold';
 
 const BRIEF = '1 Gram Jewelry Shop demo: inventory of seven items with stock you can add to, a search bar, billing with a cart, a PDF invoice with GST sent on WhatsApp, and pricing margins per category.';
 
@@ -19,10 +19,20 @@ describe("a shop's own back office is an app, in the desk family (15 Nov: the je
     expect(family.id).toBe('desk');
     const scheme = composeScheme(family, BRIEF);
     expect(['Playfair Display', 'Fraunces']).toContain(scheme.fonts.display);
-    expect(scheme.look).toBe('canvas');
+    // Material 3 in the desk's own colours (the owner, 22 Nov), solid surfaces only.
+    expect(scheme.look).toBe('material');
     expect(scheme.colors.detail).not.toBe(scheme.colors.accentText);
     const css = schemeCss(scheme, family);
     expect(css).toContain('--color-detail:');
     expect(family.avoid).toContain('gradients on cards or tiles');
+  });
+
+  it("opens a tool for the business's own work on that work, in the brief's own words (22 Nov brief shots)", () => {
+    const tuition = deskFor('FeeBook', 'Students and monthly fees for a home tuition teacher', 'airy', 'Make a small app for a home tuition teacher: students, monthly fees paid or due in rupees, who still owes, a dashboard of the month. Front end only.');
+    expect(tuition?.map((s) => s.label)).toEqual(['Dashboard', 'Students', 'Payments']);
+    const clinic = deskFor('SmileCare', 'Appointments for a small dental clinic', 'airy', 'A dental clinic appointments app. Front end only.');
+    expect(clinic?.map((s) => s.label)).toEqual(['Dashboard', 'Bookings']);
+    // A business that asked for a page its customers see keeps the app with its landing page.
+    expect(deskFor('Paws & Glow', 'A booking app for a small pet grooming salon', 'warm-playful', "Make a booking app for a small pet grooming salon: today's appointments, add, edit or cancel a booking, and a simple landing page. Front end only.")).toBeUndefined();
   });
 });

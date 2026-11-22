@@ -1,6 +1,6 @@
 import { referenceFor, referenceNotes } from './references';
 import { contrast, hexOklch, oklchHex, readable, type Oklch } from './color';
-import { LOOKS_FOR, type LookStyle } from './appLook';
+import { CALM_LOOKS, LOOKS_FOR, type LookStyle } from './appLook';
 import { fontHas } from './fonts';
 import { KIT_API } from './appKit';
 
@@ -280,8 +280,17 @@ export function briefColour(brief: string): string | undefined {
  * to it, text colours moved until they read (ink 7:1, quiet text and the accent as words 4.5:1 on the page and on
  * cards, text on the accent 4.5:1, chart series and input borders 3:1), a font pair and corners from the family's.
  */
+/** The family's loud looks (glass, glow) for a brief that asks for one, else all its looks. */
+function loudLooks(id: AppFamilyId): LookStyle[] {
+  const loud = LOOKS_FOR[id].filter((l) => !CALM_LOOKS.includes(l));
+  return loud.length ? loud : LOOKS_FOR[id];
+}
+
 /** A brief that asks for a loud look: neon, glass, glow, futuristic. */
-const BOLD_LOOK = /\b(?:neon|glow(?:ing)?|glass(?:y|morphism)?|futuristic|cyber\w*|crypto|gaming|gamer|sci-?fi|vibrant|bold|flashy)\b/i;
+// A word that names a style alone (neon, glassmorphism), or glow, glass, bold or vibrant when they describe the look: a
+// salon called "Paws & Glow" was given the loud look by its name (22 Nov brief shots), as "Bold Coffee" would be.
+const BOLD_LOOK =
+  /\b(?:neon|glassmorphism|futuristic|cyber\w*|crypto|gaming|gamer|sci-?fi|flashy)\b|\b(?:glow(?:ing|y)?|glass(?:y)?|bold|vibrant|loud)\s+(?:look|style|design|theme|ui|effects?|colou?rs?|feel|aesthetic|cards?|gradients?|accents?)\b|\bwith\s+(?:a\s+)?(?:soft\s+)?glow\b/i;
 
 export function composeScheme(family: AppFamily, seed: string, brand?: string): AppScheme {
   const range = pick(family.accent.hues, `range:${seed}`);
@@ -356,7 +365,7 @@ export function composeScheme(family: AppFamily, seed: string, brand?: string): 
     fonts: { display, body, mono: 'JetBrains Mono', serif: pick(['Instrument Serif', 'Playfair Display', 'Fraunces'], `serif:${seed}`) },
     // Calm unless asked (14 Nov, the owner: our apps looked "vibrant and hard" beside ChatGPT's): glow and glass only
     // when the brief wants that feel, otherwise the family's quiet look.
-    look: BOLD_LOOK.test(seed) ? pick(LOOKS_FOR[family.id], `look:${seed}`) : (LOOKS_FOR[family.id].find((l) => l === 'canvas' || l === 'editorial') ?? 'canvas'),
+    look: BOLD_LOOK.test(seed) ? pick(loudLooks(family.id), `look:${seed}`) : (LOOKS_FOR[family.id].find((l) => CALM_LOOKS.includes(l)) ?? 'canvas'),
     displayWeight: family.displayWeight,
     displayCase: family.displayCase,
     colors: { paper, surface, surface2, ink, muted, line, lineStrong, accent, onAccent, accentText, accentSoft, detail: family.detail ? readable({ l: family.detail.l, c: family.detail.c, h: family.detail.hue }, worse, 3) : accentText, success: status(150), warning: status(70), danger: status(25), chart },

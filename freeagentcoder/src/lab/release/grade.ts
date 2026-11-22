@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import * as net from 'node:net';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { brokenImports, wiringIssues } from '@agentic/core';
+import { brokenImports, fieldIssues, wiringIssues } from '@agentic/core';
 import { LocalWorkspace } from '@agentic/core/node';
 import { inventedFacts, siteSources, withoutPlaceholders } from '../../agent/facts';
 import { SIGN_IN_ROUTES, SIGN_UP_ROUTES } from '../../agent/signInCheck';
@@ -309,8 +309,9 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
             return { passed: !broken.length, detail: broken.slice(0, 4).map((b) => `${b.file} imports ${b.missing.join(', ')}`).join('; ') || undefined };
         }
         case 'wired': {
-            const issues = await wiringIssues(new LocalWorkspace(root));
-            return { passed: !issues.length, detail: issues.slice(0, 3).map((i) => i.message).join(' · ') || undefined };
+            const workspace = new LocalWorkspace(root);
+            const issues = [...(await wiringIssues(workspace)).map((i) => i.message), ...(await fieldIssues(workspace)).map((i) => i.message)];
+            return { passed: !issues.length, detail: issues.slice(0, 3).join(' · ') || undefined };
         }
         case 'facts': {
             const facts = inventedFacts(await siteSources(root), scenario.prompts.join('\n'));

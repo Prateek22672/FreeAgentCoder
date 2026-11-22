@@ -30,8 +30,11 @@ const PARTS: { words: RegExp; section: Omit<DeskSection, 'page'> & { page: strin
   { words: /\b(?:bill(?:s|ing)?|invoices?|cart|checkout|point[\s-]of[\s-]sale|pos|cashier|sales?)\b/i, section: { page: 'Billing', to: '/billing', label: 'Billing', icon: 'billing', sub: 'Add items to a bill and finish the sale.' } },
   { words: /\borders?\b/i, section: { page: 'Orders', to: '/orders', label: 'Orders', icon: 'orders', sub: 'Every order and where it stands.' } },
   { words: /\b(?:appointments?|bookings?|reservations?|schedule)\b/i, section: { page: 'Bookings', to: '/bookings', label: 'Bookings', icon: 'bookings', sub: 'Who is coming, and when.' } },
-  // The people themselves as records (a list, a register, a CRM), not a receipt sent to a customer.
-  { words: /\b(?:customers?|clients?|patients?|members?|students?)\s+(?:list|lists|records?|register|database|directory|details|profiles?|management|accounts?)\b|\bmanage\s+(?:customers|clients|patients|members|students)\b|\bcrm\b/i, section: { page: 'Customers', to: '/customers', label: 'Customers', icon: 'customers', sub: 'The people you serve, and what they have had.' } },
+  // The people themselves as records (a list, a register, a CRM), not a receipt sent to a customer. Named as the brief
+  // names them (Students, Patients, Members) in deskSections.
+  { words: /\b(?:customers?|clients?|patients?|members?|students?)\s+(?:list|lists|records?|register|database|directory|details|profiles?|management|accounts?)\b|\b(?:manage|list of|register of|records of)\s+(?:customers|clients|patients|members|students)\b|\b(?:students|patients|members)\b|\bcrm\b/i, section: { page: 'Customers', to: '/customers', label: 'Customers', icon: 'customers', sub: 'The people you serve, and what they have had.' } },
+  // Money owed and paid, apart from a shop's bills: a tutor's monthly fees, a gym's memberships, who still owes.
+  { words: /\b(?:fees?|dues?|owes?|unpaid|subscriptions?|memberships?|collections?)\b/i, section: { page: 'Payments', to: '/payments', label: 'Payments', icon: 'billing', sub: 'Who has paid, and who still owes.' } },
   { words: /\b(?:pricing|prices?|margins?|discounts?|profit)\b/i, section: { page: 'Pricing', to: '/pricing', label: 'Pricing', icon: 'pricing', sub: 'Margins, discounts and the price that goes on the bill.' } },
   { words: /\b(?:logs?|history|activity|ledger|audit|reports?)\b/i, section: { page: 'Activity', to: '/activity', label: 'Activity', icon: 'activity', sub: 'What happened, newest first.' } },
   { words: /\bsettings?\b/i, section: { page: 'Settings', to: '/settings', label: 'Settings', icon: 'settings', sub: 'The details the rest of the app uses.' } },
@@ -48,7 +51,10 @@ export function deskSections(text: string): DeskSection[] {
     return found.some((word) => !ruled.has(word));
   }).map((part) => part.section);
   const parts = named.length ? named.slice(0, 4) : [{ page: 'Records', to: '/records', label: 'Records', icon: 'records' as const, sub: 'Everything you keep, in one list.' }];
-  return [{ page: 'Home', to: '/', label: 'Dashboard', icon: 'dashboard', sub: 'The day at a glance.' }, ...parts];
+  // The people in the brief's own word: a tutor keeps Students, a clinic Patients, a gym Members (the right words per kind).
+  const people = /\b(students|patients|members|clients)\b/i.exec(text)?.[1];
+  const worded = parts.map((part) => (part.page === 'Customers' && people ? { ...part, label: people[0]!.toUpperCase() + people.slice(1).toLowerCase(), sub: `Your ${people.toLowerCase()}, and what each has had.` } : part));
+  return [{ page: 'Home', to: '/', label: 'Dashboard', icon: 'dashboard', sub: 'The day at a glance.' }, ...worded];
 }
 
 /** The small line under the name in the top bar, after the kind of business when the brief says it. */
@@ -56,6 +62,8 @@ export function deskTagline(text: string): string {
   const kinds: [RegExp, string][] = [
     [/\bjewel/i, 'Jewellery desk'],
     [/\b(?:clinic|doctor|dental|patients?)\b/i, 'Front desk'],
+    [/\b(?:tuition|tutor(?:ing)?|coaching|students?|classes)\b/i, 'Teaching desk'],
+    [/\b(?:gym|fitness|yoga|members?hips?)\b/i, 'Members desk'],
     [/\b(?:restaurant|caf[eé]|kitchen|menu)\b/i, 'Restaurant desk'],
     [/\b(?:salon|spa|barber)\b/i, 'Salon desk'],
     [/\b(?:pharmacy|chemist|medical store)\b/i, 'Pharmacy desk'],
@@ -349,9 +357,11 @@ export function Layout() {
 
 /** src/pages/Home.tsx: the dashboard, laid out as the reference's: four tiles, a chart beside a list. */
 export function deskHomeTsx(sections: DeskSection[]): string {
+  // Each tile in its part's own words: a tutor's desk counts Students and what is Still owed, not Customers and sales.
+  const tileLabel = (s: DeskSection) => (s.page === 'Payments' ? 'Still owed' : s.page === 'Customers' ? s.label : TILE_LABEL[s.icon]);
   const tiles = sections
     .slice(1, 5)
-    .map((s) => `  { label: ${JSON.stringify(TILE_LABEL[s.icon])}, icon: ${JSON.stringify(s.icon)} as const },`);
+    .map((s) => `  { label: ${JSON.stringify(tileLabel(s))}, icon: ${JSON.stringify(s.icon)} as const },`);
   while (tiles.length < 4) tiles.push(`  { label: ${JSON.stringify(['Today', 'This week', 'This month', 'All time'][tiles.length])}, icon: 'dashboard' as const },`);
   return (
     String.raw`import { EmptyState } from '../components/ui';

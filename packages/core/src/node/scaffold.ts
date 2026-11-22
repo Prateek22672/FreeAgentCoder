@@ -1035,7 +1035,10 @@ export function backOffice(text: string): boolean {
 export function deskFor(name: string, description: string, family: string, request?: string): DeskSection[] | undefined {
   const text = `${name}. ${description}`;
   const asked = request && request.trim().length > text.length ? request : undefined;
-  if (family !== 'desk' && !backOffice(text) && !(asked && backOffice(asked))) return undefined;
+  // A tool for the business's own work (a tutor's students and fees, a clinic's appointments) opens on that work too, not
+  // on a hero page (22 Nov brief shots: both opened as landing pages with "Get started").
+  const ownWork = OWN_WORK.test(`${text} ${request ?? ''}`);
+  if (family !== 'desk' && !backOffice(text) && !(asked && backOffice(asked)) && !ownWork) return undefined;
   // A business whose customers see its pages, moved out of the desk family by appDesign (a pet salon with a landing
   // page): its words name bookings and services, but it is not a back office.
   if (family !== 'desk' && CUSTOMERS_SEE.test(`${text}\n${request ?? ''}`)) return undefined;

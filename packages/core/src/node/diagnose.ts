@@ -10,6 +10,7 @@ import { tailwindCheck } from './tailwindCheck';
 import { uiCheck } from './uiCheck';
 import { execShell, type ShellInfo } from './shell';
 import { wiringIssues } from '../util/wiring';
+import { fieldIssues } from '../util/fields';
 
 /**
  * diagnose: every check a project has, in one call, and every problem at once, root causes first, each with the code
@@ -279,8 +280,13 @@ export async function diagnose(
     problems.push(...(await routeCheck(ws, part, files)));
     // A component and the place that draws it disagreeing on its props: no build or JavaScript check sees it.
     const base = ws.relative(part.dir);
+    const inPart = (file: string) => (base && file.startsWith(`${base}/`) ? file.slice(base.length + 1) : file);
     for (const issue of await wiringIssues(ws, part.dir, files)) {
-      problems.push({ part: part.name, stage: 'wiring', file: base && issue.parent.startsWith(`${base}/`) ? issue.parent.slice(base.length + 1) : issue.parent, line: issue.line, message: `NOT WIRED: ${issue.message}` });
+      problems.push({ part: part.name, stage: 'wiring', file: inPart(issue.parent), line: issue.line, message: `NOT WIRED: ${issue.message}` });
+    }
+    // A record's field saved under one name and read under another (paymentMode and paymentMethod).
+    for (const issue of await fieldIssues(ws, part.dir, files)) {
+      problems.push({ part: part.name, stage: 'wiring', file: inPart(issue.file), line: issue.line, message: `NOT WIRED: ${issue.message}` });
     }
     const types = await typeCheckPart(ws, shell, part, ctx);
     if (types) {

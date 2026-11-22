@@ -380,12 +380,15 @@ describe('a file Windows holds for a moment', () => {
 });
 
 describe('the look of an app made with create_project', () => {
-  it('gives an app its landing page, frame, sign-in pages and dashboard in one of the four styles', async () => {
+  it('gives an app its landing page, frame, sign-in pages and dashboard in one of the five styles', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'look-app-'));
     try {
       await writeFiles('fullstack', root, 'Skyline Trips', 'Plan trips with friends.', undefined, 'airy');
       const read = (rel: string) => readFile(path.join(root, 'client', rel), 'utf8');
-      expect(await read('index.html')).toMatch(/<html lang="en" data-look="(?:glass|canvas)">/);
+      // A calm brief gets the family's calm look: Material 3 for the airy family (22 Nov).
+      expect(await read('index.html')).toMatch(/<html lang="en" data-look="material">/);
+      expect(await read('src/styles/look.css')).toContain('[data-look="material"] .look-app-nav a[aria-current="page"]');
+      expect(await read('src/styles/look.css')).not.toMatch(/\.look-(?:cta|popular) \{ background: (?:radial|linear)-gradient/);
       expect(await read('src/main.tsx')).toContain("import './index.css';\nimport './styles/look.css';");
       expect(await read('src/styles/look.css')).toContain('.look-hero');
       expect(await read('src/pages/Home.tsx')).toMatch(/from '\.\.\/components\/sections'/);
