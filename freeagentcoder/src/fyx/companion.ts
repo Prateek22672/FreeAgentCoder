@@ -101,6 +101,24 @@ async function fetchProgram(context: vscode.ExtensionContext, target: string): P
 
 /** FreeAgentCoder's "Turn off": Fyx closes the pill when this file is newer than its start (Fyx 0.8.24). */
 const STOP = 'fyx-companion-stop';
+/** Written by Fyx when the person closes it (its orb's ×, its menu, the tray). */
+const CLOSED = 'fyx-companion-closed';
+const SESSION_START = Date.now();
+/** A window reloaded soon after: still the same sitting, so it stays closed. */
+const RELOAD_GAP = 60 * 60 * 1000;
+
+/**
+ * Closed by the person: not started again by itself until VS Code starts again (the owner, 22 Nov: it came and went on
+ * its own; it is to stay until the person closes it, and stay closed then).
+ */
+export function closedByPerson(dir = COMPANION_DIR, sessionStart = SESSION_START, now = Date.now()): boolean {
+    try {
+        const at = fs.statSync(path.join(dir, CLOSED)).mtimeMs;
+        return at > sessionStart || now - at < RELOAD_GAP;
+    } catch {
+        return false;
+    }
+}
 
 /**
  * Starts the program. VS Code runs this extension with ELECTRON_RUN_AS_NODE set, which a child inherits: Fyx would
@@ -124,7 +142,7 @@ function launch(program: string): void {
 /** Starts it if it is on, can run here, is not running, and is already on this computer. */
 export function ensureCompanion(context: vscode.ExtensionContext): void {
     const state = companionState(context);
-    if (!state.available || !state.on || state.running) {
+    if (!state.available || !state.on || state.running || closedByPerson()) {
         return;
     }
     const program = programPath(context);
@@ -143,7 +161,7 @@ let startedThisSession = false;
 export async function companionOnTask(context: vscode.ExtensionContext): Promise<void> {
     const state = companionState(context);
     const choice = context.globalState.get<boolean>(ON);
-    if (!state.available || state.running || choice === false || (choice === undefined && startedThisSession)) {
+    if (!state.available || state.running || choice === false || (choice === undefined && startedThisSession) || closedByPerson()) {
         return;
     }
     const program = programPath(context);
@@ -162,7 +180,7 @@ export async function companionOnTask(context: vscode.ExtensionContext): Promise
     if (choice === undefined) {
         await context.globalState.update(ON, true);
         const pick = await vscode.window.showInformationMessage(
-            'Fyx beta is beside VS Code now: it follows your task over any app and takes your OK there. Nothing was installed, and it closes with VS Code.',
+            'Fyx beta is beside VS Code now: a small orb that follows your task over any app and takes your OK there. Close it with its × any time. Nothing was installed, and it closes with VS Code.',
             'Keep it',
             'Turn off',
         );
@@ -183,6 +201,12 @@ export async function tryCompanion(context: vscode.ExtensionContext): Promise<bo
         return false;
     }
     await context.globalState.update(ON, true);
+    // Asked for in so many words: a close earlier today does not hold it back.
+    try {
+        fs.rmSync(path.join(COMPANION_DIR, CLOSED), { force: true });
+    } catch {
+        // Then it starts with the next VS Code.
+    }
     ensureCompanion(context);
     void vscode.window.showInformationMessage('Fyx beta is beside VS Code now: switch to any app while a task runs, and it shows how it is going and takes your OK there. Nothing was installed, and it closes with VS Code.');
     return true;

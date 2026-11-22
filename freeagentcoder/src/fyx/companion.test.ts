@@ -28,6 +28,25 @@ describe('Fyx beside VS Code', () => {
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
+    it('stays closed once the person closes it, until VS Code starts again (22 Nov)', async () => {
+        const { closedByPerson } = await import('./companion');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fyx-closed-'));
+        const session = now - 10 * 60_000;
+        expect(closedByPerson(dir, session, now)).toBe(false);
+        const file = path.join(dir, 'fyx-companion-closed');
+        fs.writeFileSync(file, '');
+        // Closed in this sitting.
+        fs.utimesSync(file, (now - 60_000) / 1000, (now - 60_000) / 1000);
+        expect(closedByPerson(dir, session, now)).toBe(true);
+        // Closed yesterday, VS Code started this morning: it comes back.
+        fs.utimesSync(file, (now - 20 * 3_600_000) / 1000, (now - 20 * 3_600_000) / 1000);
+        expect(closedByPerson(dir, session, now)).toBe(false);
+        // Closed, then the window reloaded a minute later: still closed.
+        fs.utimesSync(file, (now - 2 * 60_000) / 1000, (now - 2 * 60_000) / 1000);
+        expect(closedByPerson(dir, now - 60_000, now)).toBe(true);
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
     it('is offered nowhere without a download or a test copy', async () => {
         const { companionState } = await import('./companion');
         const context = { globalState: { get: () => true } } as never;
