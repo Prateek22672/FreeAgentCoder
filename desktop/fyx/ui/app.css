@@ -709,6 +709,55 @@ body.widget .card:hover, body.widget:is([data-mood="listening"], [data-mood="spe
   --g1: #d0bcff; --g2: #6750a4; --g3: #ffd8e4; --on: #146c2e; --warn: #8a5000; --bad: #b3261e; --ok: #146c2e; --lift: 0 1px 3px rgba(0, 0, 0, .15), 0 4px 8px 3px rgba(0, 0, 0, .08);
 }
 :root[data-theme="material"] :is(.bsend, .bbtn) { border-radius: 999px; }
+/* Material's main colour carries the rings and bars too (they were the default orange). */
+:root[data-theme="material"] { --accent: var(--a); }
+/* Fyx beside VS Code follows Windows' dark mode: Material 3's dark baseline, solid tones. */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="material"][data-companion] {
+    color-scheme: dark;
+    --glass: #211f26; --panel: #2b2930; --edge: rgba(147, 143, 153, .3); --ink: #e6e0e9; --soft: rgba(230, 224, 233, .74); --faint: rgba(230, 224, 233, .52); --row: rgba(208, 188, 255, .08); --row-hover: rgba(208, 188, 255, .15);
+    --a: #d0bcff; --a-ink: #381e72; --h: #4a4458; --h-ink: #e8def8; --f: #633b48; --f-ink: #ffd8e4; --d: #4f378b; --d-ink: #eaddff;
+    --wait: #633b48; --wait-ink: #ffd8e4; --done: #1f4d2c; --done-ink: #c4eed0; --fail: #8c1d18; --fail-ink: #f9dedc;
+    --g1: #4f378b; --g2: #d0bcff; --g3: #633b48; --on: #8fd6a2; --warn: #ffb86b; --bad: #f2b8b5; --ok: #8fd6a2; --lift: 0 1px 3px rgba(0, 0, 0, .4), 0 4px 8px 3px rgba(0, 0, 0, .25);
+  }
+}
+
+/* ---- The pill in Material (Fyx beside VS Code): the button's tile with its mark, M3 type, chips and buttons ---- */
+.aring.m > svg { inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); transform: none; overflow: visible; }
+.aring.m > svg path { fill: none; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.aring.m .track { stroke: var(--row-hover); }
+.aring.m .arc { stroke: var(--a); transition: stroke-dasharray .6s ease; }
+.aring.m.still > svg { display: none; }
+.aring.m.spin > svg { animation: none; }
+/* The mark's own svg is not the ring's: none of the ring's placing, turning or hiding reaches it. */
+.aring.m .mtile svg { position: static; inset: auto; display: block; width: 46%; height: 46%; transform: none; animation: none; }
+.aring.m.spin .arc { animation: pill-edge-run 1.8s linear infinite; }
+@keyframes pill-edge-run { to { stroke-dashoffset: -100; } }
+.mtile { position: absolute; inset: 3px; display: grid; place-items: center; border-radius: 30%; color: var(--d-ink); background: var(--d); box-shadow: 0 1px 2px rgba(0, 0, 0, .22); }
+.mtile svg { width: 46%; height: 46%; fill: currentColor; overflow: visible; }
+.mtile svg .c { fill: var(--a); }
+.mtile svg path { transform-box: view-box; transform-origin: 12px 12px; }
+/* While it works, the mark's halves turn round its middle a quarter at a time, as on the button. */
+.aring.m.working .mtile svg :is(.b1, .b2) { animation: pill-quarter 3.2s infinite cubic-bezier(.35, 1.45, .5, 1); }
+@keyframes pill-quarter { 0%, 18% { transform: rotate(0); } 25%, 43% { transform: rotate(90deg); } 50%, 68% { transform: rotate(180deg); } 75%, 93% { transform: rotate(270deg); } 100% { transform: rotate(360deg); } }
+.aring.m.working .mtile svg .c { animation: pill-core 1.6s ease-in-out infinite; }
+@keyframes pill-core { 50% { transform: scale(.6); } }
+:root[data-theme="material"] .ainfo b { font-size: 14px; font-weight: 500; letter-spacing: .01em; }
+:root[data-theme="material"] .ainfo .beta-chip { padding: 2px 8px; border-radius: 8px; font-size: 10.5px; font-weight: 600; letter-spacing: .01em; text-transform: none; color: var(--h-ink); background: var(--h); }
+:root[data-theme="material"] .apill .aget { margin-top: 7px; padding: 6px 14px; border-radius: 999px; font: 500 12px/1.2 var(--font); color: var(--a-ink); background: var(--a); transition: transform .35s var(--spring), box-shadow .2s ease; }
+:root[data-theme="material"] .apill .aget:hover { text-decoration: none; transform: translateY(-1px); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+:root[data-theme="material"] .aget.wide { border-radius: 16px; color: var(--h-ink); background: var(--h); }
+:root[data-theme="material"] .aget.wide .beta-chip { border-radius: 8px; text-transform: none; letter-spacing: .01em; color: var(--a-ink); background: var(--a); }
+:root[data-theme="material"] .apill .round { width: 34px; height: 34px; border: 0; color: var(--soft); background: transparent; }
+:root[data-theme="material"] .apill .round:hover { color: var(--ink); background: var(--row-hover); transform: none; }
+:root[data-theme="material"] .apill .round[data-a="stop"] { color: var(--fail-ink); background: var(--fail); }
+:root[data-theme="material"] .apill.live { box-shadow: none; }
+:root[data-theme="material"] .abar-mini { height: 4px; border-radius: 2px; }
+/* Beside VS Code the pill comes out of the button in 3D, turning towards you, and goes back into it the same way. */
+:root[data-companion] .card.arrive { animation: arrive-3d .58s var(--spring) both; transform-origin: right center; }
+@keyframes arrive-3d { from { opacity: 0; transform: perspective(900px) translateX(24px) rotateY(-26deg) scale(.88); } to { opacity: 1; transform: none; } }
+:root[data-companion] .card.leaving { transform: perspective(900px) translateX(18px) rotateY(-18deg) scale(.92); transform-origin: right center; transition: opacity .14s ease-in, transform .14s ease-in; }
+@media (prefers-reduced-motion: reduce) { :root[data-companion] .card.arrive, .aring.m .mtile svg *, .aring.m.spin .arc { animation: none !important; } }
 /* Classic after dark. */
 :root[data-theme="night"] {
   color-scheme: dark; --glass: #141416; --panel: #1f1f23; --edge: rgba(255, 255, 255, .08); --ink: #f3f1ec; --soft: rgba(243, 241, 236, .66); --faint: rgba(243, 241, 236, .46); --row: rgba(255, 255, 255, .06); --row-hover: rgba(255, 255, 255, .11);

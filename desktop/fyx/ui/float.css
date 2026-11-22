@@ -115,3 +115,116 @@ body.in #fab { animation: float-in .46s var(--spring) backwards; }
 .fsay:active { transform: scale(.96); }
 .fsay svg { width: 16px; height: 16px; }
 @media (prefers-reduced-motion: reduce) { body.in #fab { animation: none; } }
+
+/* Material 3's floating action button (Fyx beside VS Code; "Material" in Settings): a rounded square in a solid tonal
+   colour with the mark, the agent's state in its colour, its progress as a line round its own edge. Baseline M3 tones,
+   light and dark, no gradients (the owner, 22 Nov: "more modern and Material UI themed"). */
+body.float[data-color="material"] {
+    --m-pc: #eaddff; --m-onpc: #21005d; --m-p: #6750a4; --m-trk: rgba(103, 80, 164, .18);
+    --m-tc: #ffd8e4; --m-ontc: #31111d; --m-t: #7d5260;
+    --m-ec: #f9dedc; --m-onec: #410e0b; --m-err: #b3261e; --m-onerr: #fff;
+    --m-sc: #c4eed0; --m-onsc: #072711; --m-s: #146c2e;
+    --m-hi: #ece6f0; --m-onhi: #1d1b20; --m-ov: #cac4d0;
+    --disc: var(--m-pc); --disc-ink: var(--m-onpc);
+}
+@media (prefers-color-scheme: dark) {
+    body.float[data-color="material"] {
+        --m-pc: #4f378b; --m-onpc: #eaddff; --m-p: #d0bcff; --m-trk: rgba(208, 188, 255, .2);
+        --m-tc: #633b48; --m-ontc: #ffd8e4; --m-t: #efb8c8;
+        --m-ec: #8c1d18; --m-onec: #f9dedc; --m-err: #f2b8b5; --m-onerr: #601410;
+        --m-sc: #1f4d2c; --m-onsc: #c4eed0; --m-s: #8fd6a2;
+        --m-hi: #36343b; --m-onhi: #e6e0e9; --m-ov: #49454f;
+    }
+}
+body.float[data-color="material"] .fface { --m-c: var(--m-pc); --m-on: var(--m-onpc); --m-line: var(--m-p); }
+body.float[data-color="material"][data-state="waiting"] .fface { --m-c: var(--m-tc); --m-on: var(--m-ontc); --m-line: var(--m-t); }
+body.float[data-color="material"][data-state="done"] .fface { --m-c: var(--m-sc); --m-on: var(--m-onsc); --m-line: var(--m-s); }
+body.float[data-color="material"][data-state="failed"] .fface { --m-c: var(--m-ec); --m-on: var(--m-onec); --m-line: var(--m-err); }
+body.float[data-color="material"]:is([data-state="paused"], [data-state="stopped"]) .fface { --m-c: var(--m-hi); --m-on: var(--m-onhi); --m-line: var(--m-ov); }
+
+/* In 3D: the button tilts a little towards the pointer (--tx, --ty from float.js, -1 to 1), its shadow moving the
+   other way, and its icon floats above its face. */
+body.float[data-color="material"] .fface { perspective: 240px; }
+.mfab { --tilt-x: calc(var(--ty, 0) * -13deg); --tilt-y: calc(var(--tx, 0) * 13deg);
+    position: absolute; inset: 0; display: grid; place-items: center; border-radius: 30%; color: var(--m-on); background: var(--m-c);
+    transform-style: preserve-3d; transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+    box-shadow: calc(var(--tx, 0) * -2px) calc(2px + var(--ty, 0) * -2px) 4px rgba(0, 0, 0, .28), calc(var(--tx, 0) * -4px) calc(5px + var(--ty, 0) * -4px) 10px 2px rgba(0, 0, 0, .16);
+    transition: transform .55s var(--spring), border-radius .45s var(--spring), box-shadow .3s ease, background-color .3s ease, color .3s ease; }
+/* M3's state layer and ripple, kept inside the button's shape. */
+.mlayer { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.mlayer::after { content: ""; position: absolute; inset: 0; background: currentColor; opacity: 0; transition: opacity .15s ease; }
+.mripple { position: absolute; border-radius: 50%; background: currentColor; opacity: .2; transform: scale(0); animation: mripple .6s cubic-bezier(.2, .6, .3, 1) forwards; }
+@keyframes mripple { to { transform: scale(1); opacity: 0; } }
+body.over .mfab { box-shadow: calc(var(--tx, 0) * -3px) calc(3px + var(--ty, 0) * -3px) 5px rgba(0, 0, 0, .28), calc(var(--tx, 0) * -6px) calc(8px + var(--ty, 0) * -6px) 14px 3px rgba(0, 0, 0, .16); }
+body.over .mlayer::after { opacity: .08; }
+/* Pressed: it sinks in where it was pressed and rounds towards a circle (M3 Expressive's shape change), then springs back. */
+body.pressed .mfab { border-radius: 42%; transform: rotateX(calc(var(--tilt-x) * 1.6)) rotateY(calc(var(--tilt-y) * 1.6)) translateZ(-7px) scale(.95);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 2px 4px rgba(0, 0, 0, .14); transition-duration: .12s; }
+body.pressed .mlayer::after { opacity: .12; }
+.mfab svg { position: relative; width: 44%; height: 44%; fill: currentColor; overflow: visible; transform: translateZ(12px); transition: transform .55s var(--spring); }
+.mfab svg .c { fill: var(--m-line); }
+body.pressed .mfab svg { transform: translateZ(4px); }
+
+/* The mark moves too. Hover: its two halves part and its middle comes forward. Pressed: they close on it. */
+.mfab svg path { transform-box: view-box; transform-origin: 12px 12px; transition: transform .45s var(--spring); }
+body.over .mfab svg .b1 { transform: translate(-1.3px, -1.3px); }
+body.over .mfab svg .b2 { transform: translate(1.3px, 1.3px); }
+body.over .mfab svg .c { transform: scale(1.3); }
+body.pressed .mfab svg .b1 { transform: translate(.7px, .7px); }
+body.pressed .mfab svg .b2 { transform: translate(-.7px, -.7px); }
+body.pressed .mfab svg .c { transform: scale(.75); }
+/* A click: a quarter turn with a spring. */
+.mfab.turn svg { animation: mturn .7s cubic-bezier(.3, 1.6, .45, 1); }
+@keyframes mturn { from { transform: translateZ(12px) rotate(-90deg) scale(.85); } to { transform: translateZ(12px) rotate(0) scale(1); } }
+/* Working: the halves turn round the middle a quarter at a time, a loader made of the mark, the middle breathing. */
+body[data-state="working"] .mfab svg :is(.b1, .b2) { animation: mquarter 3.2s infinite cubic-bezier(.35, 1.45, .5, 1); }
+@keyframes mquarter { 0%, 18% { transform: rotate(0); } 25%, 43% { transform: rotate(90deg); } 50%, 68% { transform: rotate(180deg); } 75%, 93% { transform: rotate(270deg); } 100% { transform: rotate(360deg); } }
+body[data-state="working"] .mfab svg .c { animation: mcore 1.6s ease-in-out infinite; }
+@keyframes mcore { 50% { transform: scale(.6); } }
+/* Waiting for an OK: a small nudge every two seconds. */
+body[data-state="waiting"] .mfab svg { animation: mnudge 2s ease-in-out infinite; }
+@keyframes mnudge { 0%, 76%, 100% { transform: translateZ(12px) rotate(0); } 82% { transform: translateZ(12px) rotate(-12deg); } 88% { transform: translateZ(12px) rotate(9deg); } 94% { transform: translateZ(12px) rotate(-4deg); } }
+/* Done: the tick draws itself. */
+.mfab .tick, .mfab .tick path { fill: none; }
+.mfab .tick { color: var(--m-on); stroke: var(--m-on); stroke-width: 3; }
+.mfab .tick path { stroke-dasharray: 24; animation: mdraw .55s cubic-bezier(.3, .8, .4, 1) .12s both; }
+@keyframes mdraw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+/* Coming and going: it grows out of its place with a turn, and shrinks back into it as the pill comes out. */
+body[data-color="material"].in #fab { animation: mfab-in .6s var(--spring) backwards; }
+@keyframes mfab-in { from { opacity: 0; transform: perspective(240px) rotateY(-40deg) scale(.6); } }
+body.out #fab { opacity: 0; transform: scale(.6); transition: opacity .16s ease-in, transform .17s ease-in; }
+/* Its menu unfolds out of the button in perspective, and what is in it rises in one after another. */
+body[data-color="material"] #fmenu { border-radius: 28px; animation-name: mmenu-in; animation-duration: .5s; }
+body[data-color="material"][data-h="left"] #fmenu { --unfold: 18deg; }
+@keyframes mmenu-in { from { opacity: 0; transform: perspective(800px) rotateY(var(--unfold, -18deg)) rotateX(6deg) scale(.86); } to { opacity: 1; transform: none; } }
+body[data-color="material"] #fmenu > * { animation: mtile-in .46s var(--spring) both; }
+body[data-color="material"] #fmenu > :nth-child(2) { animation-delay: .05s; }
+body[data-color="material"] #fmenu > :nth-child(3) { animation-delay: .1s; }
+@keyframes mtile-in { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+body[data-color="material"] .ft { border-radius: 16px; }
+body[data-color="material"] .ft:hover { transform: translateY(-2px); box-shadow: 0 2px 6px rgba(0, 0, 0, .14); }
+body.snap[data-color="material"] #fmenu, body.snap[data-color="material"] #fmenu > * { animation: none; }
+@media (prefers-reduced-motion: reduce) { body[data-color="material"] #fmenu, body[data-color="material"] #fmenu > * { animation: none; } }
+/* Material's button does its own hover and press in 3D: the flat grow and shrink of the others is not added to it. */
+body[data-color="material"]:is(.over, .pressed) #fab, body[data-color="material"] #fab:active { transform: none; }
+body[data-color="material"].out #fab { opacity: 0; transform: scale(.6); }
+@media (prefers-reduced-motion: reduce) {
+    .mfab, .mfab svg, .mfab svg path { transition: none; }
+    .mfab.turn svg, body[data-state] .mfab svg, body[data-state] .mfab svg path, .mfab .tick path, body[data-color="material"].in #fab, .mripple { animation: none !important; }
+}
+body.float[data-color="material"] #fab:focus-visible .fface { outline-color: var(--m-line); border-radius: 30%; }
+/* The busy sphere's ring is not drawn round a square: the edge line takes its place. */
+.medge { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); overflow: visible; pointer-events: none; }
+.medge path { fill: none; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.medge .trk { stroke: var(--m-trk); }
+.medge .arc { stroke: var(--m-line); transition: stroke-dasharray .9s linear, stroke .3s ease; }
+.medge.run .arc { animation: medge-run 1.8s linear infinite; }
+@keyframes medge-run { to { stroke-dashoffset: -100; } }
+/* Waiting for an OK: M3's large badge in the error colour, and a soft pulse in the button's own shape. */
+body.float[data-color="material"] .fbadge { top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; font: 600 11px/18px system-ui, sans-serif; color: var(--m-onerr); background: var(--m-err); box-shadow: none; }
+body.float[data-color="material"][data-state="waiting"] .fface { border-radius: 30%; animation-name: mwait; }
+@keyframes mwait { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--m-line) 50%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
+/* Its ×: M3's small tonal icon button, on hover only. */
+body.float[data-color="material"] .fhide { top: -7px; right: -7px; width: 20px; height: 20px; font: 500 13px/1 system-ui, sans-serif; color: var(--m-onhi); background: var(--m-hi); box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 1px 3px 1px rgba(0, 0, 0, .15); }
+body.float[data-color="material"] .fhide:hover { color: var(--m-onec); background: var(--m-ec); }
+@media (prefers-reduced-motion: reduce) { .medge.run .arc, body.float[data-color="material"][data-state="waiting"] .fface { animation: none !important; } }

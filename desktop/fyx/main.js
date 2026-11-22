@@ -100,7 +100,8 @@ function closeCompanion(where) {
  * Its first seconds: a pill that says it is there and what it does, even with VS Code in front. Before 0.8.24 it started
  * as a tray icon only, and a person who pressed "Try it beside VS Code" saw nothing at all (the owner, 22 Nov).
  */
-const COMPANION_HELLO = { task: 'Fyx beta is beside VS Code', state: 'hello', line: 'It follows your task over any app.' };
+// "Beta" is said on Fyx's card in FreeAgentCoder only (the owner, 22 Nov).
+const COMPANION_HELLO = { task: 'Fyx is beside VS Code', state: 'hello', line: 'It follows your task over any app.' };
 const HELLO_MS = 12_000;
 let helloUntil = 0;
 
@@ -406,7 +407,8 @@ const DEMO_DATA = (now) => {
 let knownName = '';
 
 const WIDGET_LOOKS = new Set(['classic', 'studio', 'night', 'wallpaper', 'material']);
-const widgetLook = (s = settings()) => (WIDGET_LOOKS.has(s.widgetLook) ? s.widgetLook : 'classic');
+// Beside VS Code: Material 3, light or dark with the system (the owner, 22 Nov: "material design pills").
+const widgetLook = (s = settings()) => (COMPANION ? 'material' : WIDGET_LOOKS.has(s.widgetLook) ? s.widgetLook : 'classic');
 const SNAP_ACCENT = args.includes('--accent') ? args[args.indexOf('--accent') + 1] : 'auto';
 
 async function today() {
@@ -1732,6 +1734,16 @@ function place(height) {
     }
     // The agent's pill is wider than the card: its task, what it is doing and its time each get a full line, uncut.
     const width = winMode === 'agent' && height <= 130 ? PILL_WIDTH : WIDTH;
+    // Beside VS Code the pill opens where the button is, on its side and at its height, so the button seems to open
+    // into it, instead of the button going at one place and a pill coming at another (the owner, 22 Nov).
+    const button = COMPANION && winMode === 'agent' && floatUp() ? floater.getBounds() : undefined;
+    if (button) {
+        const left = settings().floatPos?.edge === 'left';
+        const top = Math.round(Math.min(Math.max(button.y + button.height / 2 - h / 2, area.y + 4), area.y + area.height - h - 4));
+        win.setBounds({ x: left ? area.x + MARGIN - 4 : area.x + area.width - width - MARGIN + 4, y: top, width, height: h });
+        tellGeometry(win);
+        return;
+    }
     win.setBounds({ x: area.x + area.width - width - MARGIN + 4, y, width, height: h });
     tellGeometry(win);
 }
@@ -2090,7 +2102,13 @@ function hide() {
     if (win && win.isVisible()) {
         win.webContents.send('fyx:leave');
         clearTimeout(leaving);
-        leaving = setTimeout(() => win && !win.isDestroyed() && !winMode && win.hide(), LEAVE_TIME);
+        leaving = setTimeout(() => {
+            if (win && !win.isDestroyed() && !winMode) {
+                win.hide();
+                // The button comes back the moment the card has gone, not at its next look round (up to half a second).
+                followFloat();
+            }
+        }, LEAVE_TIME);
     }
 }
 
@@ -2220,6 +2238,8 @@ async function followAgent() {
         // Shown without taking the keyboard from whatever the person is typing into.
         win.showInactive();
         desk.keepPressable(win);
+        // The button steps aside as the pill arrives, not half a second later with both on screen.
+        followFloat();
     } finally {
         following = false;
     }
@@ -3012,7 +3032,7 @@ function floatDisplay() {
 function floatHome() {
     const s = settings();
     // While it shows an important mail it is a pill, wide enough for who sent it and what it is about.
-    return buttonBounds(s.floatPos, buttonBox(s.floatSize, floatFlash ? 'bar' : s.floatStyle), floatDisplay().workArea);
+    return buttonBounds(s.floatPos, buttonBox(floatSize(s), floatFlash ? 'bar' : s.floatStyle), floatDisplay().workArea);
 }
 
 /**
@@ -3075,10 +3095,14 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     const midnight = new Date().setHours(0, 0, 0, 0);
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
-        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: s.floatColor, style: floatFlash ? 'bar' : s.floatStyle, size: buttonBox(s.floatSize, 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash ? 100 : s.floatOpacity, flash: floatFlash,
+        // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
+        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatFlash ? 'bar' : s.floatStyle, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : s.floatOpacity, flash: floatFlash,
         done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION,
     });
 }
+
+/** The button's size: the person's, and beside VS Code the medium one, 44 px (the owner, 22 Nov: "don't keep a big icon"). */
+const floatSize = (s = settings()) => (COMPANION ? 's' : s.floatSize);
 
 /** One Fyx at a time, and never in the way: not over a full-screen app, the open card, or the desktop where the widget is. */
 function floatWanted() {
@@ -3145,16 +3169,27 @@ function followFloat() {
         return;
     }
     const want = floatWanted();
-    if (want && !floater.isVisible()) {
+    if (want && (!floater.isVisible() || floatGoing)) {
+        clearTimeout(floatGoing);
+        floatGoing = undefined;
         floater.setBounds(floatHome());
         floater.showInactive();
         floater.moveTop();
         desk.keepPressable(floater);
         floater.webContents.send('fyx:floatIn');
-    } else if (!want && floater.isVisible()) {
-        floater.hide();
+    } else if (!want && floater.isVisible() && !floatGoing) {
+        // It shrinks away before the window goes, as the pill comes out of the same place, instead of blinking out.
+        floater.webContents.send('fyx:floatOut');
+        floatGoing = setTimeout(() => {
+            floatGoing = undefined;
+            if (floatUp() && !floatWanted()) {
+                floater.hide();
+            }
+        }, FLOAT_OUT_MS);
     }
 }
+const FLOAT_OUT_MS = 170;
+let floatGoing;
 
 /** See desk.keepPressable: looked at all the time, because it is Windows and Chromium that lose it, and noted when it happens. */
 function keepWindowsPressable() {
@@ -3332,7 +3367,7 @@ function floatSet(patch = {}) {
     if (['s', 'm', 'l'].includes(patch.floatSize)) {
         next.floatSize = patch.floatSize;
     }
-    if (['fyx', 'accent', 'black', 'white'].includes(patch.floatColor)) {
+    if (['fyx', 'material', 'accent', 'black', 'white'].includes(patch.floatColor)) {
         next.floatColor = patch.floatColor;
     }
     if ([100, 70, 45].includes(Number(patch.floatOpacity))) {

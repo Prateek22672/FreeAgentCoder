@@ -13,18 +13,40 @@ if (params.get('snapshot')) {
 let shown = null;
 let press = null;
 let lastHeight = 0;
+let lastButton = '';
 
-function ringFor(st) {
+function ringFor(st, material = false) {
     if (!st) {
         return '';
     }
     const c = 100;
     const value = st.state === 'working' && st.estimate ? estimatePct(st) : st.state === 'working' ? 26 : 100;
+    if (material) {
+        // Only while it works: done, failed or waiting, the button's colour says it (a full ring round it was heavy).
+        if (st.state !== 'working') {
+            return '';
+        }
+        // Working with no estimate: a short line running round the edge, like Material's indeterminate indicator.
+        const running = !st.estimate;
+        return `<svg class="medge ${running ? 'run' : ''}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="trk" d="${EDGE}" pathLength="${c}"/><path class="arc" d="${EDGE}" pathLength="${c}" stroke-dasharray="${running ? '22 78' : `${value.toFixed(1)} ${c}`}"/></svg>`;
+    }
     return `<svg class="fring ${st.state === 'working' && !st.estimate ? 'spin' : ''}" viewBox="0 0 100 100" aria-hidden="true"><circle class="trk" cx="50" cy="50" r="47"/><circle class="arc" cx="50" cy="50" r="47" pathLength="${c}" stroke-dasharray="${value.toFixed(1)} ${c}"/></svg>`;
 }
 
-/** The button's face: Fyx's sphere, or the mark on the person's colour. */
+const DONE_ICON = '<svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="24"/></svg>';
+const FAILED_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 6.5v7"/><path d="M12 17.6v.1"/></svg>';
+
+/**
+ * The button's face: Fyx's sphere, the mark on the person's colour, or Material 3's floating action button (Fyx beside
+ * VS Code, and a choice in Settings): a rounded square in a tonal colour that says the agent's state, with its icon.
+ */
 function faceFor(p) {
+    if (p.color === 'material') {
+        const state = p.now.status?.state;
+        const icon = state === 'done' ? DONE_ICON : state === 'failed' ? FAILED_ICON : MARK;
+        // The layer holds the state colour and the ripple; the icon sits above it, so it can float in the 3D tilt.
+        return `<span class="mfab" aria-hidden="true"><span class="mlayer"></span>${icon}</span>`;
+    }
     return p.color === 'fyx' ? sphere('small') : `<span class="disc" aria-hidden="true">${MARK}</span>`;
 }
 
@@ -57,13 +79,17 @@ function drawButton(p) {
     const hide = st?.state === 'waiting' ? '' : p.companion
         ? '<button class="fhide" type="button" tabindex="-1" title="Close Fyx (back when VS Code starts again)" aria-label="Close Fyx">×</button>'
         : '<button class="fhide" type="button" tabindex="-1" title="Hide for 2 hours (right-click for more)" aria-label="Hide the Fyx button for 2 hours">×</button>';
-    let inner = `<span class="fface">${faceFor(p)}${ringFor(st)}${st?.state === 'waiting' ? '<span class="fbadge">1</span>' : ''}${hide}</span>`;
+    let inner = `<span class="fface">${faceFor(p)}${ringFor(st, p.color === 'material')}${st?.state === 'waiting' ? '<span class="fbadge">1</span>' : ''}${hide}</span>`;
     if (p.style === 'bar') {
         const [title, line] = barLines(p);
         // The flash's title is already safe; the clock's is the time.
         inner += `<span class="ftxt${p.flash ? ' fflash' : ''}"><b ${p.flash ? '' : 'data-clock'}>${p.flash ? title : esc(title)}</b><span title="${esc(line.replace(/<[^>]*>/g, ''))}">${line}</span></span>`;
     }
-    fab.innerHTML = inner;
+    // Drawn again only when it looks different: opening the menu does not restart its ripple, turn or tick.
+    if (inner !== lastButton) {
+        lastButton = inner;
+        fab.innerHTML = inner;
+    }
     fab.setAttribute('aria-label', st ? `Fyx: ${AGENT_STATE[st.state] || ''}` : 'Fyx');
     fab.title = st ? st.task : `Fyx${p.barKeys ? ` · ${p.barKeys}` : ''}`;
 }
@@ -85,7 +111,7 @@ function drawMenu(p) {
     const tile = (a, icon, label, sub = '') => `<button class="ft" data-do="${a}" role="menuitem"><span class="fti">${icon}</span><b>${label}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
     // Fyx beside VS Code: the task, VS Code and the full Fyx, and Close (it comes back when VS Code starts again).
     if (p.companion) {
-        menu.innerHTML = `${st ? statusTile(st) : `<div class="bt hero idle"><div class="htop"><span class="hbadge"><i></i>Beta · Dev exclusive</span></div><div class="htitle">Fyx is beside VS Code</div><div class="hmeta"><span>It follows your task over any app.</span></div></div>`}
+        menu.innerHTML = `${st ? statusTile(st) : `<div class="bt hero idle"><div class="htop"><span class="hbadge"><i></i>Dev exclusive</span></div><div class="htitle">Fyx is beside VS Code</div><div class="hmeta"><span>It follows your task over any app.</span></div></div>`}
         <div class="fgrid two">${tile('vscode', ICONS.code, 'VS Code')}${tile('getfyx', ICONS.plus, 'Get Fyx', 'for desktop')}</div>
         <div class="ffoot"><button data-do="quit">Close Fyx</button></div>`;
         return;
@@ -126,14 +152,73 @@ function apply(p) {
 window.fyx.onFloat(apply);
 
 // Only the button itself takes the mouse while closed: round it, clicks reach the app underneath (main.js watches).
-window.fyx.onFloatOver((over) => document.body.classList.toggle('over', !!over));
+window.fyx.onFloatOver((over) => {
+    document.body.classList.toggle('over', !!over);
+    if (!over) {
+        tiltTo(0, 0);
+    }
+});
+
+/**
+ * Material's button in 3D (the owner, 22 Nov: "a 3D kind of feel"): it tilts a little towards where the pointer is, its
+ * icon floating above it, sinks in where it is pressed with Material's ripple from that point, and springs back.
+ */
+let tiltFrame = 0;
+function tiltTo(x, y) {
+    cancelAnimationFrame(tiltFrame);
+    tiltFrame = requestAnimationFrame(() => {
+        fab.style.setProperty('--tx', x.toFixed(3));
+        fab.style.setProperty('--ty', y.toFixed(3));
+    });
+}
+function pointerAt(e) {
+    const r = (fab.querySelector('.mfab') || fab).getBoundingClientRect();
+    const clamp = (v) => Math.max(-1, Math.min(1, v));
+    return { x: clamp(((e.clientX - r.left) / r.width) * 2 - 1), y: clamp(((e.clientY - r.top) / r.height) * 2 - 1), r };
+}
+fab.addEventListener('pointermove', (e) => {
+    if (shown?.color === 'material' && !shown.open && !press?.moved) {
+        const { x, y } = pointerAt(e);
+        tiltTo(x, y);
+    }
+});
+fab.addEventListener('pointerleave', () => tiltTo(0, 0));
+function ripple(e) {
+    const layer = fab.querySelector('.mlayer');
+    if (!layer) {
+        return;
+    }
+    const r = layer.getBoundingClientRect();
+    const size = Math.max(r.width, r.height) * 2.4;
+    const dot = document.createElement('span');
+    dot.className = 'mripple';
+    dot.style.setProperty('width', `${size}px`);
+    dot.style.setProperty('height', `${size}px`);
+    dot.style.setProperty('left', `${e.clientX - r.left - size / 2}px`);
+    dot.style.setProperty('top', `${e.clientY - r.top - size / 2}px`);
+    layer.append(dot);
+    setTimeout(() => dot.remove(), 650);
+}
+fab.addEventListener('pointerdown', (e) => {
+    if (e.button === 0 && shown?.color === 'material' && !e.target.closest('.fhide')) {
+        const { x, y } = pointerAt(e);
+        tiltTo(x, y);
+        ripple(e);
+    }
+});
+
+// Going as the pill comes out of the same place: it shrinks into its spot rather than blinking out.
+window.fyx.onFloatOut?.(() => {
+    document.body.classList.remove('in');
+    document.body.classList.add('out');
+});
 
 // Not in use, it slides out past the edge of its own window, which is the edge of the screen: no window moves.
 window.fyx.onFloatTuck((on) => document.body.classList.toggle('tucked', !!on));
 
 // Coming out: it arrives, rather than just being there.
 window.fyx.onFloatIn(() => {
-    document.body.classList.remove('in');
+    document.body.classList.remove('in', 'out');
     void document.body.offsetWidth;
     document.body.classList.add('in');
 });
@@ -171,6 +256,14 @@ const letGo = (cancelled) => {
     if (moved) {
         window.fyx.floatDrag('end');
     } else if (!cancelled) {
+        // Material's button: the mark gives a quarter turn as it opens.
+        const face = fab.querySelector('.mfab');
+        if (face) {
+            face.classList.remove('turn');
+            void face.offsetWidth;
+            face.classList.add('turn');
+            setTimeout(() => face.classList.remove('turn'), 720);
+        }
         // A press goes straight to asking. The menu is a right-click away. Beside VS Code there is no asking: a press opens it.
         void window.fyx.floatAct(shown?.flash ? 'flash' : shown?.open || shown?.companion ? 'toggle' : 'siri');
     }

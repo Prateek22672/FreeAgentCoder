@@ -147,6 +147,12 @@ const ICONS = {
 
 const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="b1" d="M3 3h13v4H7v9H3z"/><path class="b2" d="M21 21H8v-4h9V8h4z"/><path class="c" d="M10 10h4v4h-4z"/></svg>';
 
+/**
+ * Material's rounded square, as a path from its top middle going round clockwise (in a 100 by 100 box): a task's
+ * progress line follows the button's own edge instead of a circle round it (the floating button and the pill).
+ */
+const EDGE = 'M50 1.5H66.5A32 32 0 0 1 98.5 33.5V66.5A32 32 0 0 1 66.5 98.5H33.5A32 32 0 0 1 1.5 66.5V33.5A32 32 0 0 1 33.5 1.5Z';
+
 /** Fyx itself: the mark on its tile with a living aura. Tap to talk; tap again while it speaks to stop it. */
 function orb() {
     return `<button class="orb" data-act="orb" title="Talk to Fyx" aria-label="Talk to Fyx"><span class="aura" aria-hidden="true"></span><span class="logo">${MARK}</span></button>`;

@@ -1167,7 +1167,7 @@ function agentPill(a) {
     const s = a.status;
     // Fyx beside VS Code saying it is there, in its first seconds: nothing to expand, only a way to close it.
     if (s.state === 'hello') {
-        return `<div class="apill hello">${ring(0, false)}<div class="ainfo"><b>${esc(s.task)} <span class="beta-chip">Beta · Dev exclusive</span></b><span>${esc(s.line)}</span>
+        return `<div class="apill hello">${ring(0, false)}<div class="ainfo"><b>${esc(s.task)} <span class="beta-chip">Dev exclusive</span></b><span>${esc(s.line)}</span>
             <button class="aget" data-act="agent" data-a="get-fyx">Get Fyx for desktop ${ICONS.chevronRight || '→'}</button></div>
         <button class="round" data-act="agent" data-a="close" title="Close" aria-label="Close">${ICONS.close}</button></div>`;
     }
@@ -1188,6 +1188,12 @@ function agentPill(a) {
 /** Fyx's face inside a ring that fills as the task goes (estimate known), or spins while it works without one. */
 function ring(pct, working) {
     const spin = working && !pct;
+    // Material (Fyx beside VS Code): the mark on a tonal rounded square, its progress a line round that square's edge,
+    // the same as the floating button the pill comes out of.
+    if (document.documentElement.dataset.theme === 'material') {
+        const dash = spin ? '22 78' : `${Math.max(0, Math.round(pct))} 100`;
+        return `<span class="aring m${spin ? ' spin' : ''}${working ? ' working' : ' still'}" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="track" d="${EDGE}"/><path class="arc" d="${EDGE}" pathLength="100" stroke-dasharray="${dash}"/></svg><span class="mtile">${MARK}</span></span>`;
+    }
     return `<span class="aring${spin ? ' spin' : ''}${working ? '' : ' still'}" aria-hidden="true"><svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="20"/><circle class="arc" cx="22" cy="22" r="20" pathLength="100" stroke-dasharray="${spin ? 26 : Math.max(0, Math.round(pct))} 100"/></svg>${face('small')}</span>`;
 }
 
@@ -1455,7 +1461,7 @@ function lookBlock(s) {
         ${s.widget ? `<div class="toggle"><span>Widget opacity when idle<small class="state">100% is solid. It is always solid under the pointer</small></span><span class="oslider"><input type="range" id="t-wop" min="30" max="100" step="5" value="${esc(String(s.widgetOpacity ?? 100))}" aria-label="Widget opacity when idle"><output id="o-wop">${esc(String(s.widgetOpacity ?? 100))}%</output></span></div>` : ''}
         ${s.float
             ? `<div class="toggle"><span>Button size</span>${floatSeg('floatSize', s.floatSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
-               <div class="toggle stacked"><span>Button icon<small class="state">The sphere, or the logo in a colour</small></span>${floatSeg('floatColor', s.floatColor, [['fyx', 'Sphere'], ['accent', 'Logo, your colour'], ['black', 'Logo, black'], ['white', 'Logo, white']])}</div>
+               <div class="toggle stacked"><span>Button icon<small class="state">The sphere, Material's button, or the logo in a colour</small></span>${floatSeg('floatColor', s.floatColor, [['fyx', 'Sphere'], ['material', 'Material'], ['accent', 'Logo, your colour'], ['black', 'Logo, black'], ['white', 'Logo, white']])}</div>
                <div class="toggle"><span>Button see-through when idle</span>${floatSeg('floatOpacity', s.floatOpacity, [['100', 'Off'], ['70', 'A little'], ['45', 'More']])}</div>`
             : ''}`;
 }
@@ -3173,6 +3179,8 @@ window.fyx.onWidgetLayout((layout) => {
 
 window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail, addTodo, say: sayNow, thread, noFocus, canType }) => {
     document.getElementById('card').classList.remove('leaving');
+    // Fyx beside VS Code: Material, dark or light with Windows, arriving out of its button in 3D.
+    document.documentElement.toggleAttribute('data-companion', !!agent?.companion);
     state.agent = agent || null;
     state.toAgent = !!newTask;
     // A greeting is shown as it is said, not before.
