@@ -1167,15 +1167,28 @@ function agentPill(a) {
     const s = a.status;
     // Fyx beside VS Code saying it is there, in its first seconds: nothing to expand, only a way to close it.
     if (s.state === 'hello') {
-        return `<div class="apill hello">${face('small')}<div class="ainfo"><b>${esc(s.task)} <span class="beta-chip">Beta</span></b><span>${esc(s.line)}</span></div>
+        return `<div class="apill hello">${ring(0, false)}<div class="ainfo"><b>${esc(s.task)} <span class="beta-chip">Beta · Dev exclusive</span></b><span>${esc(s.line)}</span>
+            <button class="aget" data-act="agent" data-a="get-fyx">Get Fyx for desktop ${ICONS.chevronRight || '→'}</button></div>
         <button class="round" data-act="agent" data-a="close" title="Close" aria-label="Close">${ICONS.close}</button></div>`;
     }
-    const line = s.state === 'working'
+    // A task at work: the ring fills towards its estimate (spins when there is none), what it is doing now, and the time.
+    const working = s.state === 'working';
+    const pct = working && s.estimate ? estimatePct(s) : 0;
+    const meta = working
         ? `Step ${s.steps + 1} · <span data-since="${s.startedAt}">${sinceText(s.startedAt)}</span>${s.estimate ? ` · <span data-left>${esc(leftText(s))}</span>` : ''}`
         : esc(AGENT_STATE[s.state] || '');
-    return `<div class="apill">${face('small')}<div class="ainfo"><b title="${esc(s.task)}">${esc(s.task)}</b><span>${line}</span></div>
+    return `<div class="apill${working ? ' live' : ''}">${ring(pct, working)}<div class="ainfo"><b title="${esc(s.task)}">${esc(s.task)}</b>
+            ${working ? `<div class="alive"><i></i><span>${esc(s.doing || 'Working on it')}</span></div>` : ''}
+            <div class="ameta-row"><span>${meta}</span>${pct ? `<span class="abar-mini"><i data-width="${pct.toFixed(1)}"></i></span>` : ''}</div></div>
+        <div class="acts">${working ? `<button class="round" data-act="agent" data-a="stop" title="Stop the task" aria-label="Stop the task">${ICONS.stop}</button>` : ''}
         <button class="round" data-act="agent" data-a="expand" title="Show more" aria-label="Show more">${ICONS.up}</button>
-        <button class="round" data-act="agent" data-a="close" title="Close" aria-label="Close">${ICONS.close}</button></div>`;
+        <button class="round" data-act="agent" data-a="close" title="Close" aria-label="Close">${ICONS.close}</button></div></div>`;
+}
+
+/** Fyx's face inside a ring that fills as the task goes (estimate known), or spins while it works without one. */
+function ring(pct, working) {
+    const spin = working && !pct;
+    return `<span class="aring${spin ? ' spin' : ''}${working ? '' : ' still'}" aria-hidden="true"><svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="20"/><circle class="arc" cx="22" cy="22" r="20" pathLength="100" stroke-dasharray="${spin ? 26 : Math.max(0, Math.round(pct))} 100"/></svg>${face('small')}</span>`;
 }
 
 function agentBody(s, a) {
@@ -1195,6 +1208,7 @@ function agentBody(s, a) {
     if (s.state === 'done') {
         return `<div class="ameta">Done in ${esc(durText(s))}${s.files ? ` · ${s.files} file${s.files === 1 ? '' : 's'} changed` : ''}</div>
             <div class="arow">${s.preview ? btn('preview', 'See it', 'primary') : ''}${btn('open', 'Review in VS Code', s.preview ? 'ghost' : 'primary')}</div>
+            ${a.companion ? `<button class="aget wide" data-act="agent" data-a="get-fyx"><span class="beta-chip">Dev exclusive</span>Get Fyx for your desktop: widgets, voice, your OK from anywhere →</button>` : ''}
             ${next ? `<button class="anext-todo" data-act="agent" data-a="next" data-v="${esc(next.id)}"><span>Next on your list</span><b>${esc(next.text)}</b>${ICONS.play}</button>` : ''}`;
     }
     if (s.state === 'paused') {

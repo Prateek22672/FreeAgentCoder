@@ -53,6 +53,7 @@ const SHORTCUT = 'Control+Alt+Space';
 const SHOW_SHORTCUT = 'Control+Alt+S';
 /** The card is 376 wide; the window adds 4 on each side for its edge, and no room for a shadow (it showed as a frame). */
 const WIDTH = 384;
+const PILL_WIDTH = 468;
 const MARGIN = 14;
 /** Shown by itself at most this often; asked for, any time. */
 const QUIET = 30 * 60 * 1000;
@@ -1717,7 +1718,9 @@ function place(height) {
         tellGeometry(win);
         return;
     }
-    win.setBounds({ x: area.x + area.width - WIDTH - MARGIN + 4, y, width: WIDTH, height: h });
+    // The agent's pill is wider than the card: its task, what it is doing and its time each get a full line, uncut.
+    const width = winMode === 'agent' && height <= 130 ? PILL_WIDTH : WIDTH;
+    win.setBounds({ x: area.x + area.width - width - MARGIN + 4, y, width, height: h });
     tellGeometry(win);
 }
 
@@ -2138,7 +2141,7 @@ function fullscreenFront() {
 
 function agentPayload(pick) {
     const view = agentExpanded.has(pick.key) ? 'card' : agentCollapsed.has(pick.key) ? 'pill' : pick.view;
-    return { status: pick.status, view, key: pick.key, todos: todos().filter((t) => !t.done && t.agent !== 'working').slice(0, 3).map((t) => ({ id: t.id, text: t.text })) };
+    return { status: pick.status, view, key: pick.key, companion: COMPANION, todos: todos().filter((t) => !t.done && t.agent !== 'working').slice(0, 3).map((t) => ({ id: t.id, text: t.text })) };
 }
 
 /** What the agent is on, for the widget's tiles and the floating button's ring: sent only when something shown changed. */
@@ -2198,7 +2201,8 @@ async function followAgent() {
             return;
         }
         winMode = 'agent';
-        place(agent.view === 'pill' ? 90 : 380);
+        // The pill has three lines now: the task, what it is doing, and its time and progress; a long task's name takes two.
+        place(agent.view === 'pill' ? (String(agent.status?.task || '').length > 40 ? 124 : 104) : 380);
         makeRoomForCard();
         win.webContents.send('fyx:open', { mode: 'agent', auto: true, agent, data: await today(), shortcut: barKeys() });
         // Shown without taking the keyboard from whatever the person is typing into.
@@ -2244,6 +2248,9 @@ async function agentAct(action, key, value) {
         case 'stop':
             used();
             return { ok: send({ action: 'stop' }), text: 'Stopping it.' };
+        case 'get-fyx':
+            // The pill's "Get Fyx for desktop": VS Code opens the download it knows (FreeAgentCoder 0.7.0's get-fyx).
+            return { ok: send({ action: 'get-fyx' }, status || lastWindow(lives)), text: 'Opening the Fyx download in VS Code.' };
         case 'continue':
             used();
             return { ok: send({ action: 'queue', text: 'continue' }), text: 'Carrying on.' };
