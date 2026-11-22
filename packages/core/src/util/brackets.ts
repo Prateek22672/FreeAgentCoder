@@ -16,7 +16,34 @@ type Frame = { kind: 'bracket'; ch: string; line: number } | { kind: 'interp'; q
 
 /** undefined when every bracket matches, else what is wrong and where. */
 export function bracketProblem(text: string): string | undefined {
-  const stack: Frame[] = [];
+  return scan(text);
+}
+
+/** A matched pair of brackets: where it opens and closes (index and line). */
+interface Pair {
+  ch: string;
+  open: number;
+  openLine: number;
+  close: number;
+  closeLine: number;
+}
+
+/**
+ * The innermost complete {…} block around a stretch of a balanced file (from index `start` to `end`), as lines: the block
+ * an edit that broke the brackets should replace whole. A model that replaced half a function was refused 13 times in one
+ * task (21 Nov) with only "the '{' opened on line 484 is never closed"; told the block, it can replace it in one edit.
+ */
+export function blockAround(text: string, start: number, end = start): { first: number; last: number } | undefined {
+  const pairs: Pair[] = [];
+  if (scan(text, (pair) => pairs.push(pair))) return undefined;
+  const around = pairs.filter((p) => p.ch === '{' && p.open <= start && p.close >= Math.max(start, end - 1) && p.closeLine - p.openLine >= 2);
+  if (!around.length) return undefined;
+  const inner = around.reduce((a, b) => (b.close - b.open < a.close - a.open ? b : a));
+  return { first: inner.openLine, last: inner.closeLine };
+}
+
+function scan(text: string, onPair?: (pair: Pair) => void): string | undefined {
+  const stack: (Frame & { at?: number })[] = [];
   let line = 1;
   let i = 0;
   const n = text.length;
@@ -83,7 +110,7 @@ export function bracketProblem(text: string): string | undefined {
       continue;
     }
     if (OPEN[c]) {
-      stack.push({ kind: 'bracket', ch: c, line });
+      stack.push({ kind: 'bracket', ch: c, line, at: i });
     } else if (CLOSE[c]) {
       const top = stack[stack.length - 1];
       if (c === '}' && top?.kind === 'interp') {
@@ -91,6 +118,7 @@ export function bracketProblem(text: string): string | undefined {
         str = { quote: top.quote, triple: top.triple, raw: false, line };
       } else if (top?.kind === 'bracket' && top.ch === CLOSE[c]) {
         stack.pop();
+        onPair?.({ ch: top.ch, open: top.at ?? 0, openLine: top.line, close: i, closeLine: line });
       } else if (top?.kind === 'bracket') {
         return `line ${line}: '${c}' closes the '${top.ch}' opened on line ${top.line}`;
       } else {
@@ -113,9 +141,23 @@ export function bracketsBroken(file: string, before: string, after: string, show
   if (!CODE_FILE.test(file) || before.length > 2_000_000 || bracketProblem(before)) return undefined;
   const problem = bracketProblem(after);
   if (!problem) return undefined;
+  // Where the change is: the text both share before and after it.
+  let head = 0;
+  while (head < before.length && head < after.length && before[head] === after[head]) head++;
+  let tail = 0;
+  while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+  const block = blockAround(before, head, before.length - tail);
+  const lines = before.split('\n');
+  const whole = block
+    ? block.last - block.first <= 60
+      ? ` The change sits in this block, lines ${block.first}-${block.last} as the file is now:\n${lines
+          .slice(block.first - 1, block.last)
+          .map((text, i) => `${String(block.first + i).padStart(5)}  ${text}`)
+          .join('\n')}\nReplace it in one edit: start_line ${block.first}, end_line ${block.last}, and new_string the whole new block, each opening bracket with its closing one.`
+      : ` The change sits in the block on lines ${block.first}-${block.last} ("${lines[block.first - 1]!.trim().slice(0, 80)}"). Read those lines, then replace complete blocks inside it, or the whole block by start_line ${block.first} and end_line ${block.last}.`
+    : ' Read the whole function or widget around the change, then make one edit that replaces complete blocks, each opening bracket with its closing one.';
   return (
-    `Not changed: this would break ${shown} (${problem}), and its brackets all match now. ` +
-    'Read the whole function or widget around the change, then make one edit that replaces complete blocks, each opening bracket with its closing one. ' +
-    'Do not add or remove single braces to quiet a compiler error: find the block the error is really in.'
+    `Not changed: this would break ${shown} (${problem}), and its brackets all match now.${whole} ` +
+    'Do not add or remove single braces to quiet an error: find the block the error is really in.'
   );
 }

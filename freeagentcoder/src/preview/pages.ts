@@ -197,6 +197,19 @@ export function checkPageTool(
      */
     madeScripts?: (script: string) => string | undefined,
 ): Tool<{ path?: string; url?: string; script?: string }> {
+    // The last report of each page, and how many checks in a row brought the same notes: what did not change is said
+    // in one line, not resent (21 Nov: 54 checks with the same notes and page text).
+    const last = new Map<string, { report: PageReport; seen: number }>();
+    const answerFor = (key: string, shown: string, report: PageReport | undefined, browserOffered?: boolean, made?: string) => {
+        const before = last.get(key);
+        if (report) {
+            const notes = (r: PageReport) => JSON.stringify([r.warnings, r.layout, r.phoneLayout, r.quality]);
+            const seen = before && notes(before.report) === notes(report) ? before.seen + 1 : 1;
+            last.set(key, { report, seen });
+            return answer(shown, report, browserOffered, made, before?.report, seen);
+        }
+        return answer(shown, report, browserOffered, made);
+    };
     return {
         name: 'check_page',
         description:
@@ -237,7 +250,7 @@ export function checkPageTool(
                     run: async () => {
                         const report = await previews.checkUrl(url, ctx.signal, script);
                         const made = script && report?.scriptError !== undefined ? madeScripts?.(script) : undefined;
-                        return answer(url, report, ctx.offered?.has('browser'), made);
+                        return answerFor(url.replace(/\/+$/, ''), url, report, ctx.offered?.has('browser'), made);
                     },
                 };
             }
@@ -254,7 +267,7 @@ export function checkPageTool(
                     `${shown} is the page of an app its dev server builds (it loads its code from /src/), so opened as a file it is always blank, whatever the code says. Start the app's dev server (npm run dev, with background=true) if it is not running, and check its address with url instead, e.g. http://localhost:5173/.`,
                 );
             }
-            return { run: async () => answer(shown, await previews.check(workspace.root, file, ctx.signal, script), ctx.offered?.has('browser')) };
+            return { run: async () => answerFor(file, shown, await previews.check(workspace.root, file, ctx.signal, script), ctx.offered?.has('browser')) };
         },
     };
 }
@@ -311,7 +324,7 @@ function testAnswer(report: PressReport | undefined) {
     };
 }
 
-function answer(shown: string, report: PageReport | undefined, browserOffered = false, madeScripts?: string) {
+function answer(shown: string, report: PageReport | undefined, browserOffered = false, madeScripts?: string, previous?: PageReport, seen = 1) {
     if (!report) {
         return toolError(
             'No Chrome, Edge, Brave or Chromium browser was found on this computer, so the page cannot be loaded here. Re-read your code for mistakes instead, and say in your reply that it was not run in a browser.',
@@ -321,7 +334,7 @@ function answer(shown: string, report: PageReport | undefined, browserOffered = 
     // A script that returned nothing proved nothing: a failed guess, never a green check.
     const empty = report.scriptError === undefined && scriptProvedNothing(report.scriptResult) !== undefined;
     return {
-        content: `${describeReport(shown, report)}${blank ? '\nThe page is blank: nothing was drawn.' : ''}${madeScripts ? `\n${madeScripts}` : ''}${(report.scriptError !== undefined || empty) && browserOffered && !madeScripts ? '\nTo go through this one step at a time and see the page after each press, use browser instead of another script.' : ''}`,
+        content: `${describeReport(shown, report, previous, seen)}${blank ? '\nThe page is blank: nothing was drawn.' : ''}${madeScripts ? `\n${madeScripts}` : ''}${(report.scriptError !== undefined || empty) && browserOffered && !madeScripts ? '\nTo go through this one step at a time and see the page after each press, use browser instead of another script.' : ''}`,
         isError: report.errors.length > 0 || blank || report.scriptError !== undefined || empty,
         summary: report.errors.length
             ? `${report.errors.length} error${report.errors.length === 1 ? '' : 's'}`

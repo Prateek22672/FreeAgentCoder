@@ -235,7 +235,22 @@ export function typecheckThatChecks(command: string, cwd: string): { command: st
   };
 }
 
+/**
+ * `npx serve -c <folder>`: -c names serve's configuration file, so serve looked for a file called like the folder and
+ * stopped ("Could not read configuration from file …"). On 21 Nov it was started that way four times, then the agent
+ * tried python's server, all to look at a plain index.html that check_page opens straight from disk.
+ */
+const SERVE_CONFIG = /\b(?:npx\s+(?:--yes\s+|-y\s+)?)?serve\s+(?:[^|;&]*?\s)?(?:-c|--config)\s+(?!\S*\.json\b)(\S+)/i;
+
+export function serveMistake(command: string): string | undefined {
+  const m = SERVE_CONFIG.exec(command);
+  if (!m || !/\bserve\b/.test(command.slice(0, m.index + 12))) return undefined;
+  return `Not run: serve's -c is its configuration file (a serve.json), not the folder to serve, so this stops with "Could not read configuration". To serve a folder: \`npx serve ${m[1]} -l 8080\` (background=true). For a plain page with no build, no server is needed at all: check_page opens the .html file from disk (give its path).`;
+}
+
 export function toolchainMistake(command: string, cwd: string): string | undefined {
+  const serve = serveMistake(command);
+  if (serve) return serve;
   if (NPX_TSC.test(command) && !NAMES_TYPESCRIPT.test(command)) {
     const dir = cdTarget(command, cwd);
     if (installedMajor(dir, 'typescript') === undefined) {

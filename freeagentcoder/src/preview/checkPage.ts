@@ -1070,8 +1070,34 @@ export function scriptProvedNothing(result: string | undefined): string | undefi
     return undefined;
 }
 
-/** The report as the agent reads it. */
-export function describeReport(page: string, report: PageReport): string {
+/**
+ * The report as the agent reads it. With the previous report of the same page, what has not changed since is said in one
+ * line: on 21 Nov the same layout notes and 2K characters of page text came back 54 times, and were never acted on.
+ * `seen` is how many checks in a row have brought the same notes.
+ */
+export function describeReport(page: string, report: PageReport, previous?: PageReport, seen = 1): string {
+    const notes = (r: PageReport) => JSON.stringify([r.warnings, r.layout, r.phoneLayout, r.quality]);
+    const sameNotes = previous !== undefined && notes(previous) === notes(report) && (report.warnings.length + report.layout.length + report.phoneLayout.length + report.quality.length > 0);
+    const sameText = previous !== undefined && previous.text === report.text && previous.title === report.title;
+    if (sameNotes || sameText) {
+        report = { ...report, ...(sameNotes ? { warnings: [], layout: [], phoneLayout: [], quality: [] } : {}), ...(sameText ? { text: '' } : {}) };
+    }
+    const out = describeFresh(page, report);
+    const said: string[] = [];
+    if (sameNotes) {
+        said.push(
+            seen >= 3
+                ? `The layout and quality notes are the same as the last ${seen - 1} checks of this page: fix them now, or leave them and say so in your reply. Checking again will not change them.`
+                : 'The layout and quality notes are the same as the last check of this page.',
+        );
+    }
+    if (sameText) {
+        return `${out.replace(/\nThe page shows no text\.$/, '')}\n${[...said, 'The text on the page is the same as the last check.'].join('\n')}`;
+    }
+    return said.length ? `${out}\n${said.join('\n')}` : out;
+}
+
+function describeFresh(page: string, report: PageReport): string {
     const lines = [report.errors.length ? `Loaded ${page} in a browser: ${report.errors.length} error${report.errors.length === 1 ? '' : 's'}.` : `Loaded ${page} in a browser: no errors.`];
     for (const error of report.errors) {
         lines.push(`- ${error}`);

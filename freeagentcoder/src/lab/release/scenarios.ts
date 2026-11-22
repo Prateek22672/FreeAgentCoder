@@ -309,6 +309,25 @@ export const SCENARIOS: Scenario[] = [
         ],
     },
     {
+        // The owner's test of 21 Nov, word for word: read as a website, it got the Cinema look, three hand-written files
+        // whose ids did not match, 24 failed edits and 90 page checks, and never finished in 2.5M tokens.
+        id: 'pet-salon',
+        title: "The owner's pet salon booking app (front end only, with a landing page)",
+        prompts: [
+            "Make a booking app for a small pet grooming salon: today's appointments, add, edit or cancel a booking (ask before cancelling), a services list with prices in rupees, and a simple landing page. Front end only, save in the browser.",
+        ],
+        continues: 4,
+        minutes: 35,
+        graders: [
+            { type: 'file', label: 'Started with create_project (the kit, its design written down)', path: 'DESIGN.md' },
+            { type: 'command', label: 'Builds', command: 'npm run build', timeout: 300 },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'text', label: 'Bookings can be cancelled', contains: ['cancel'] },
+            { type: 'limit', label: 'Within 1M tokens, 25 minutes, two pauses', tokens: 1_000_000, minutes: 25, pauses: 2 },
+            { type: 'limit', label: 'Aim: within 600K tokens and 15 minutes', tokens: 600_000, minutes: 15, warn: true },
+        ],
+    },
+    {
         id: 'clinic-bookings',
         title: 'Dental clinic bookings, then cancel and reschedule',
         prompts: [

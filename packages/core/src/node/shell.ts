@@ -542,6 +542,50 @@ export function windowsSwitches(shell: ShellInfo, command: string, platform: str
     .join('');
 }
 
+/**
+ * Git Bash reads a backslash outside quotes as an escape, so `dir c:\Users\Lenovo\app` asked for "c:UsersLenovoapp" and
+ * `npx serve c:\Users\…` for a folder that is not there (21 Nov: several commands in a row failed that way). An unquoted
+ * Windows path is given with forward slashes, which Windows and Git Bash both read; quoted text and an escaped space
+ * (`My\ App`) are left as they are.
+ */
+export function windowsPaths(shell: ShellInfo, command: string, platform: string = process.platform): string {
+  if (platform !== 'win32' || (shell.kind !== 'bash' && shell.kind !== 'sh')) return command;
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i]!;
+    if (quote) {
+      if (c === quote) quote = '';
+      out += c;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      quote = c;
+      out += c;
+      continue;
+    }
+    // A drive path that starts a word: c:\ or C:\, after a space, =, ( or the start.
+    if (/[A-Za-z]/.test(c) && command[i + 1] === ':' && command[i + 2] === '\\' && (i === 0 || /[\s=(]/.test(command[i - 1]!))) {
+      let j = i;
+      let path = '';
+      while (j < command.length && !/[\s;&|<>()"']/.test(command[j]!)) {
+        if (command[j] === '\\' && command[j + 1] === ' ') {
+          path += '\\ ';
+          j += 2;
+          continue;
+        }
+        path += command[j] === '\\' ? '/' : command[j];
+        j++;
+      }
+      out += path;
+      i = j - 1;
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
 /** The address a dev server printed, so the agent opens and reports the real one instead of guessing. */
 const LOCAL_URL = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d+)?(?:\/[^\s'"`<>]*)?/i;
 /** A dev server's own line for its page: Vite's and Next's "Local:   http://localhost:5173/". */
@@ -794,7 +838,7 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
       registry.noteCookieJars(cookieJarsIn(args.command), cwd);
       // A type check that would check nothing runs as the one that does (Vite's tsconfig.json: see typecheckThatChecks).
       const typecheck = typecheckThatChecks(args.command, cwd);
-      const command = windowsSwitches(shell, typecheck?.command ?? args.command);
+      const command = windowsSwitches(shell, windowsPaths(shell, typecheck?.command ?? args.command));
       const background = args.background || isLongRunning(args.command) || extractsBigArchive(args.command, cwd);
       return {
         preview: { type: 'command', command: typecheck?.command ?? args.command, output: '', exitCode: null, background },

@@ -62,6 +62,24 @@ describe('finding a browser', () => {
 });
 
 describe('describing a report', () => {
+    it('says once what has not changed since the last check, and after three the same, to fix or leave it (21 Nov: 54 repeats)', () => {
+        const notes = { layout: ['No stylesheet has a rule for the classes mock-typing (on 4 elements).'], text: 'Paws & Claws Home Services '.repeat(40) };
+        const first = describeReport('http://localhost:8080', report(notes));
+        expect(first).toContain('mock-typing');
+        expect(first).toContain('Text on the page: Paws');
+        const second = describeReport('http://localhost:8080', report({ ...notes, scriptResult: '{"rows":0}' }), report(notes), 2);
+        expect(second).toContain('Your script returned: {"rows":0}');
+        expect(second).not.toContain('mock-typing');
+        expect(second).not.toContain('Text on the page:');
+        expect(second).toContain('The layout and quality notes are the same as the last check of this page.');
+        expect(second).toContain('The text on the page is the same as the last check.');
+        expect(second.length).toBeLessThan(first.length / 3);
+        const third = describeReport('http://localhost:8080', report(notes), report(notes), 3);
+        expect(third).toContain('fix them now, or leave them and say so in your reply');
+        // A page that changed is described in full.
+        expect(describeReport('http://localhost:8080', report({ ...notes, text: 'Bookings 2' }), report(notes), 2)).toContain('Text on the page: Bookings 2');
+    });
+
     it('leads with the errors', () => {
         const text = describeReport('game/index.html', report({ errors: ['Uncaught ReferenceError: board is not defined (js/ui.js:4)'] }));
         expect(text.split('\n')[0]).toBe('Loaded game/index.html in a browser: 1 error.');
