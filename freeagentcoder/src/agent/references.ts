@@ -1,7 +1,7 @@
 import { bestMatches, FONT_LIBRARY, fontsFor, landingKind, LOOKS, pickDirection, pickRecipe, readAsk } from '@agentic/core';
 import { BUILT_IN_DESIGNS, DOMAIN_BLUEPRINTS } from './domains';
 import { asksForSomethingNew } from './intent';
-import { asAskedNow } from './ruledOut';
+import { asAskedNow, frontEndOnly } from './ruledOut';
 import type { RemoteReference } from './remoteConfig';
 
 /**
@@ -223,8 +223,12 @@ export function matchLibrary(asked: string, library: RemoteReference[] = []): Ma
     // What the request asks for now: "no backend" and "after the deal we will build the full-stack app" brought in the
     // backend guide for a front end (15 Nov), resent with every request.
     const text = asAskedNow(asked);
+    // A front end only never gets a server's guide: an upgrade asked "front end only, saved in the browser" was given
+    // "Backend with users, roles and records" for its words "record" and "log" (rc2 release check, 22 Nov).
+    const serverSide = (r: { name: string; tags?: string[] }) => /\b(?:backend|server|database|full[\s-]?stack|api)\b/i.test(`${r.name} ${(r.tags ?? []).join(' ')}`);
+    const frontOnly = frontEndOnly(asked);
     const remote = bestMatches(
-        library.filter((r) => r.kind !== 'design' && stackFits(text, r)),
+        library.filter((r) => r.kind !== 'design' && stackFits(text, r) && !(frontOnly && serverSide(r))),
         text,
         (r) => r,
         2,
@@ -237,7 +241,7 @@ export function matchLibrary(asked: string, library: RemoteReference[] = []): Ma
     // nothing styled. landingKind is the same reading create_project uses to pick that design.
     const kind = landingKind(text);
     const notSoftware = kind !== undefined && kind !== 'saas' && kind !== 'app';
-    const builtIn = blueprintsFor(text).filter((b) => (building || !DOMAIN_BLUEPRINTS.includes(b)) && !(notSoftware && b.id === 'saas-landing'));
+    const builtIn = blueprintsFor(text).filter((b) => (building || !DOMAIN_BLUEPRINTS.includes(b)) && !(notSoftware && b.id === 'saas-landing') && !(frontOnly && serverSide(b)));
     const blueprints = remote.length ? remote : builtIn;
     // A web page "shown on a mobile phone" is not a native app: its platform conventions only when one is named.
     const native = /\b(?:react\s*native|expo|flutter|swift\s*ui|kotlin|android\s+app|ios\s+app|iphone\s+app|native\s+app|play\s+store|app\s+store)\b/i.test(text);

@@ -54,6 +54,9 @@ describe('what a request says comes later is not this task (15 Nov)', () => {
         ];
         const matched = matchLibrary(`${BRIEF} ${NOW} ${LATER}`, library);
         expect(matched.blueprints.map((b) => b.name)).not.toContain('Backend with users, roles and records');
+        // A front end only that names records and a log (rc2 release check, 22 Nov): never a server's guide.
+        const upgrade = matchLibrary('Upgrade this existing shop app. Returns: record the refund as cash or UPI. Log every sale, stock change and return in the activity log. Front end only, saved in the browser.', library);
+        expect(upgrade.blueprints.map((b) => b.name)).not.toContain('Backend with users, roles and records');
         expect(matched.designs.map((d) => d.name)).not.toContain('Native-feeling mobile app (iOS and Material conventions)');
         // A real native app still gets it.
         expect(matchLibrary('Build a React Native app with Expo for my gym members, with a clean mobile UI').designs.map((d) => d.id)).toContain('native-mobile');
