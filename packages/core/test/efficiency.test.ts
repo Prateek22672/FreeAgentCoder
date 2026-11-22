@@ -522,4 +522,23 @@ describe("the history's note sent back as an argument (22 Nov: refused three tim
     expect(results[1]).not.toContain('Not done');
     expect(results[1]).toMatch(/Created src\/rows-copy\.ts|Wrote src\/rows-copy\.ts|src\/rows-copy\.ts/);
   });
+
+  it('is restored even after compaction rewrote the earlier call in place (22 Nov: a 7,496-character file sent back as the note)', async () => {
+    const long = ['export const rows = [', ...Array.from({ length: 20 }, (_, i) => `  { id: ${i}, name: 'Row ${i}' },`), '];', ''].join('\n');
+    const { agent } = setup([
+      call('write_file', { path: 'src/rows.ts', content: long }),
+      call('list_dir', { path: '.' }),
+      call('write_file', { path: 'src/rows-copy.ts', content: omittedNote(long.length) }),
+      say('Done.'),
+    ]);
+    // What microCompact does to an old call when the context grows.
+    const run = agent.run('make the rows');
+    for await (const event of run) {
+      if (event.type === 'tool_end' && event.call.name === 'list_dir') {
+        for (const m of agent.messages) for (const c of m.role === 'assistant' ? (m.toolCalls ?? []) : []) if (typeof c.args.content === 'string' && c.args.content.length > 160) c.args.content = omittedNote(c.args.content.length);
+      }
+    }
+    const results = agent.messages.filter((m) => m.role === 'tool' && m.name === 'write_file').map((m) => m.content);
+    expect(results[1]).not.toContain('Not done');
+  });
 });

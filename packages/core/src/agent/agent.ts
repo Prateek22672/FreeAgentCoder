@@ -311,6 +311,8 @@ export class Agent {
   private maskedAt = 0;
   /** The plan as it stood at the last reminder, to tell a plan nobody updates from one that moves. */
   private planAtReminder = '';
+  /** Long texts the model sent in its calls (file contents, edit texts), by tool, field and length, the newest 60. */
+  private readonly sentTexts = new Map<string, string>();
   /** How many times this turn the plan reminder asked for steps to be marked (at most PLAN_NUDGES). */
   private planNudgesThisTurn = 0;
   /** This step asked a read-only task to write or run something: the turn ends after it (see READ_ONLY_STOP). */
@@ -943,8 +945,20 @@ export class Agent {
     for (const key of ['content', 'new_string', 'old_string'] as const) {
       const sent = (args as Record<string, unknown>)[key];
       const note = typeof sent === 'string' ? /^\[note from FreeAgentCoder: (\d+) characters left out of the history[^\]]*\]$/.exec(sent.trim()) : null;
-      if (!note) continue;
+      if (!note) {
+        // Kept for that case: compaction rewrites old calls in place, so the history itself may no longer have them.
+        if (typeof sent === 'string' && sent.length > 160) {
+          this.sentTexts.set(`${call.name}|${key}|${sent.length}`, sent);
+          if (this.sentTexts.size > 60) this.sentTexts.delete(this.sentTexts.keys().next().value!);
+        }
+        continue;
+      }
       const length = Number(note[1]);
+      const kept = this.sentTexts.get(`${call.name}|${key}|${length}`);
+      if (kept) {
+        (args as Record<string, unknown>)[key] = kept;
+        continue;
+      }
       for (let i = this.messages.length - 1; i >= 0 && note; i--) {
         const earlier = this.messages[i]!;
         if (earlier.role !== 'assistant' || !earlier.toolCalls) continue;

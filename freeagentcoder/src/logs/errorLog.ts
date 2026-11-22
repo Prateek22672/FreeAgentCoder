@@ -8,7 +8,8 @@ const LIMIT = 300;
 /** Masks anything that looks like an API key or token before it is stored or copied. */
 export function redact(text: string): string {
     return text
-        .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [redacted]')
+        // A credential after the word, not a name: "Basic Bath" (a salon's service) read as "Basic [redacted]" (22 Nov).
+        .replace(/\b(Bearer|Basic)\s+(?=[A-Za-z0-9._~+/=-]{12,})(?=[A-Za-z0-9._~+/=-]*[0-9+/=._~-])[A-Za-z0-9._~+/=-]+/g, '$1 [redacted]')
         .replace(/\b((?:api[_-]?key|key|token|access_token|secret|password)["']?\s*[=:]\s*["']?)[^\s"'&,;]+/gi, '$1[redacted]')
         .replace(/\b(?:sk|gsk|csk|xai|hf|or)[-_][A-Za-z0-9_-]{10,}|\bAIza[0-9A-Za-z_-]{20,}|[A-Za-z0-9_-]{40,}/g, '[redacted]')
         .replace(/([A-Za-z]:[\\/]Users[\\/]|\/Users\/|\/home\/)[^\\/\s:'"]+/gi, '$1<user>');
