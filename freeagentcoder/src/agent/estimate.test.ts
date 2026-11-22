@@ -31,6 +31,19 @@ describe('how long a task will take', () => {
         expect(estimate('build-large', mine, NOW)).toEqual({ low: 13, high: 18, basis: 'yours', count: 3 });
     });
 
+    it('reads an upgrade that asks for many features as a big build (22 Nov: about thirty asks were told "2 to 8 minutes")', () => {
+        const upgrade =
+            'Upgrade the existing jewellery application into a polished billing system. Rename the application to Demo. Improve the UI with a clean royal-blue and white theme, responsive layouts, no emojis or product images, and simple navigation. ' +
+            'Improve billing with editable product prices and quantities, percentage/fixed discounts, GST, automatic totals, editable amount received, invoice generation and PDF preview. ' +
+            'Add an invoice register with WhatsApp sharing, email sharing, bulk email preparation and customer invoice links. Add a return workflow that validates the original invoice, restores inventory and records refunds through cash or UPI. ' +
+            'Improve inventory management, dashboard analytics and activity logs. Keep the code clean, modular and properly formatted.';
+        expect(estimateKind('change', upgrade)).toBe('build-large');
+        expect(estimateKind('build', upgrade)).toBe('build-large');
+        // A small change stays small.
+        expect(estimateKind('change', 'Rename the app to Demo and make the header royal blue.')).toBe('change');
+        expect(estimateKind('build', 'a todo app with add, edit and delete')).toBe('build');
+    });
+
     it('never says more than 15 minutes, or 25 for a full-stack build', () => {
         // Builds that ran long over several Continues made "about 30 to 60 minutes", a reason to give up before starting.
         const long = [task('build-fullstack', 30), task('build-fullstack', 45), task('build-fullstack', 60)];

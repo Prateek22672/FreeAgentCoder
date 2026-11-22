@@ -34,6 +34,20 @@ export function asAskedNow(text: string): string {
     return withoutRuledOut(withoutLater(text));
 }
 
+/**
+ * How many separate things a request asks for: its pieces between commas, full stops, semicolons, lines and "and", of two
+ * words or more. A tester's upgrade of a jewellery desk (22 Nov) asked for about thirty in 1,100 characters and was
+ * told "2 to 8 minutes"; a one-line "a todo app with add, edit and delete" is one or two.
+ */
+export function askedItems(text: string): number {
+    return asAskedNow(text)
+        .split(/[,.;:\n]|\band\b|\bwith\b/i)
+        .filter((piece) => piece.trim().split(/\s+/).filter((word) => /[a-z]{2}/i.test(word)).length >= 2).length;
+}
+
+/** So many things asked that the work has to go one finished feature at a time. */
+export const MANY_ASKED = 14;
+
 /** The request says it is a front end only: never a full-stack app, whatever else it names. */
 export function frontEndOnly(text: string): boolean {
     return /\b(?:front[\s-]?end[\s-]?only|only\s+(?:a\s+)?front[\s-]?end|static\s+(?:site|website|page)|client[\s-]?side\s+only)\b/i.test(text) || (/\bno\s+back[\s-]?end\b/i.test(text) && /\bno\s+(?:database|db)\b/i.test(text));

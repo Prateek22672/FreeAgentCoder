@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.0 — not yet released
+
+Apps whose buttons and forms work, checks that tell the truth, and less time spent going round in circles.
+
+- **Screens that are connected to the app.** When a screen and the page that shows it disagree (the screen calls `onCompleteSale`, the page passes `setOrders`), the agent is told the moment it writes either file, by name and line: "never given onCompleteSale, which BillingDesk.jsx calls: that action throws". Diagnose and the problems check list every such mismatch, above design notes. A tester's upgraded jewellery desk built cleanly while every sale, stock change and return failed for this reason; nothing caught it, because JavaScript never checks props.
+- **What each screen takes stays in view.** After a component is written, one line naming its props stays in the agent's history after the file's text has been trimmed, so a page written later gives each screen what it really uses.
+- **A browser test says why.** When an expected text never appears because pressing a button crashed the app, the test now says so: "Pressing Generate & Download PDF made the app throw: onCompleteSale is not a function (BillingDesk.jsx, near line 169)", instead of only "2000 never appeared". The same error is not listed twice, and a Vite dev server's first load (while it prepares its packages) is checked again instead of being reported as a fault.
+- **UI notes name every line at once.** The UI baseline check (unlabelled inputs, icon buttons with no name and more) now lists every line in a file, so one edit fixes them all. It named only the first, and a task spent about 40 steps fixing one line at a time.
+- **Keys asked for plainly, nothing faked.** When a request needs the person's own account or key (sending email, payments, maps, an AI model, sign-in with Google), the agent says so in its first reply, reads the keys from `.env`, writes a `.env.example`, and makes the feature say when a key is missing. A `mailto:` link is never reported as "sent". Every build ends with what was asked, one line each: works, built but not tried, not done, or needs your key.
+- **Big requests go one feature at a time.** A request that asks for many things is built feature by feature, each wired and tried before the next, and its estimate says so (an upgrade with about thirty asks was told "2 to 8 minutes").
+- **No fake "no problems".** TypeScript problems come from the project's own type check, as its build runs it, not from the editor, which only checks files open in a tab.
+- **A front end stays a front end.** In an app asked for as front end only, a new file that starts a server is refused.
+- **An app looks like its kind of product.** A brief is matched to UI/UX Pro Max's product knowledge (MIT, credited) for its colours, type and layout, and a tool for a business's own work (appointments, records, who owes) opens as an app, not a marketing page.
+- **Less waste.** Long text of old edits is taken out of the history cleanly instead of leaving a note models copied, short files are read whole, a part of a file already in view is not read again, and a mistake in a tool call's own arguments no longer asks a second model for an opinion.
+- **The kit forgives more.** `Button asChild` makes a link look like a button, `Card` passes role, id and aria attributes, and React Router 7 imports are put right.
+- **The release check now upgrades an existing app** (screens, invoices with sharing, returns, email keys) and fails when any screen is not wired, so this kind of fault is caught before a release.
+
 ## 0.6.9 — 22 November 2026
 
 A fix release: the Fyx beta in the panel moves to 0.7.0, so this one is about builds that work.

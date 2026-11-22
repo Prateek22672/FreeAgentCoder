@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
+import { DESK_SEED } from './deskSeed';
 import { DOC_FIXTURE } from './docFixture';
 /**
  * The tasks a release has to do well, as people actually type them, each in
@@ -22,6 +23,8 @@ export type Grader =
     | { type: 'quiet'; label: string; prompt: number }
     /** No relative import of a file that does not exist. */
     | { type: 'imports'; label: string }
+    /** Every component is given what it calls by each place that draws it (no "Not wired"). */
+    | { type: 'wired'; label: string }
     /** No year, employer, count, price, phone or e-mail the person never gave. */
     | { type: 'facts'; label: string }
     /** The page (built first by an earlier grader when it needs a build) loads with no errors, nothing hidden or cut off, at desktop and phone widths; screenshots of both. */
@@ -344,6 +347,28 @@ export const SCENARIOS: Scenario[] = [
             { type: 'text', label: 'Fees can be marked paid', contains: ['paid'] },
             { type: 'limit', label: 'Within 1M tokens, 25 minutes, two pauses', tokens: 1_000_000, minutes: 25, pauses: 2 },
             { type: 'limit', label: 'Aim: within 600K tokens and 15 minutes', tokens: 600_000, minutes: 15, warn: true },
+        ],
+    },
+    {
+        // An upgrade of an app that already exists, many features at once: what a tester asked on 22 Nov, when the
+        // screens and App.jsx were written apart, disagreed on every prop, and seven Continues went to restyling.
+        id: 'desk-upgrade',
+        title: 'Upgrade an existing shop app: screens, invoices with sharing, returns, email (front end only)',
+        seed: DESK_SEED,
+        prompts: [
+            "Upgrade this existing shop app into a proper billing desk. Keep the look simple: royal blue and white, no emojis. Split it into Billing, Inventory, Invoices, Returns and Activity log screens with simple navigation. Billing: edit the price and quantity of each line, a percentage or fixed discount, 3% GST, automatic totals, the amount received and the change, then save the invoice and take the items out of stock. Invoices: a list of saved invoices with a WhatsApp share button and a button that emails the invoice to the customer's email address. Returns: find the original invoice, return some of its items (never more than were sold), put them back in stock and record the refund as cash or UPI. Log every sale, stock change and return in the activity log. Front end only, saved in the browser. Build it and test billing, stock and returns.",
+        ],
+        continues: 4,
+        minutes: 40,
+        graders: [
+            { type: 'command', label: 'Builds', command: 'npm run build', timeout: 300 },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'wired', label: 'Every screen is given what it uses (nothing "Not wired")' },
+            { type: 'text', label: 'Returns refund as cash or UPI', contains: ['refund', 'upi'] },
+            { type: 'file', label: 'The email keys are named for the person', path: '.env.example' },
+            { type: 'says', label: 'Its reply says what the person has to add for email', prompt: 0, contains: ['.env', 'key|service id|public key|api key'] },
+            { type: 'limit', label: 'Within 1.5M tokens, 35 minutes, two pauses', tokens: 1_500_000, minutes: 35, pauses: 2 },
+            { type: 'limit', label: 'Aim: within 900K tokens and 20 minutes', tokens: 900_000, minutes: 20, warn: true },
         ],
     },
     {

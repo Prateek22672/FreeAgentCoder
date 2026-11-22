@@ -1,5 +1,5 @@
 import { documentIsTheThing } from './playbooks';
-import { asAskedNow, frontEndOnly } from './ruledOut';
+import { MANY_ASKED, asAskedNow, askedItems, frontEndOnly } from './ruledOut';
 
 /**
  * How long a task will take, said when it starts, so the person can plan
@@ -50,6 +50,11 @@ export function estimateKind(kind: string, prompt: string): string {
     const asked = asAskedNow(prompt);
     // An app with a PDF or an invoice in it is a build, not a document (the same test that picks its playbook).
     const build = kind === 'build' || ((kind === 'documents' || kind === 'document') && !documentIsTheThing(prompt));
+    // A change to an existing app that asks for many features is as big as a build from a long brief: a tester's
+    // upgrade with about thirty asks (22 Nov) was told "2 to 8 minutes" and took over an hour.
+    if ((build || /^(?:change|design|refactor|fix|correction)$/.test(kind)) && askedItems(prompt) >= MANY_ASKED && !(FULL_STACK.test(asked) && !frontEndOnly(prompt))) {
+        return 'build-large';
+    }
     if (!build) {
         return kind;
     }

@@ -1,4 +1,4 @@
-import { asAskedNow, frontEndOnly } from './ruledOut';
+import { MANY_ASKED, asAskedNow, askedItems, frontEndOnly } from './ruledOut';
 import type { Tier } from '../shared/protocol';
 import { onlyADeck, wantsAnalysis } from './toolsets';
 
@@ -810,9 +810,37 @@ function partsFor(playbook: Playbook, request: string): string[] {
     return (named.length ? named : parts).flatMap((part) => part.guide);
 }
 
+/**
+ * Something asked that only works with the person's own account or key: sending email or messages, payments, maps, an
+ * AI model, a hosted database, sign-in with Google. A tester's "email integration through secure environment
+ * variables" (22 Nov) came back as a mailto link that reported "sent", with nothing said about EmailJS keys.
+ */
+const NEEDS_KEY =
+    /\b(?:send|sending|share|sharing|bulk|integrat\w*|notif\w*|automat\w*)\b[^.\n]{0,40}\be-?mails?\b|\be-?mails?\b[^.\n]{0,40}\b(?:send|sending|sharing|share|integrat\w*|notif\w*|invoice|service)\b|\b(?:emailjs|smtp|sendgrid|mailgun|resend api|twilio|sms|otp|whatsapp (?:api|business|cloud)|razorpay|stripe|paypal|payment gateway|google maps|maps api|openai|gemini api|chatgpt api|ai api|google (?:login|sign[\s-]?in)|sign in with google|oauth|firebase|supabase|mongodb atlas|cloudinary|s3 bucket|environment variables?|api keys?)\b/i;
+
+/** What a brief adds for what this request needs: one feature at a time when it asks for many, keys said up front. */
+function requestRules(request: string, first: number): string[] {
+    const rules: string[] = [];
+    if (askedItems(request) >= MANY_ASKED) {
+        rules.push(
+            `${first + rules.length}. This request asks for many things. Do them one feature at a time, each finished end to end before the next: its screen, the data it changes, and the parent that draws it giving it every prop it uses (write_file and edit_file say "Not wired" when the two disagree), then try it in the browser. Never write every screen first and wire them later: a tester's desk built that way passed its build while every sale, stock change and return threw. In an existing project keep its files and names; change what is asked, not everything.`,
+        );
+    }
+    if (NEEDS_KEY.test(asAskedNow(request))) {
+        rules.push(
+            `${first + rules.length}. Something asked needs the person's own account or key (sending email or messages, payments, maps, an AI model, a hosted database, sign-in with Google). In your first reply say in one plain line which service you will use and what they will need from it, then carry on: read each key from .env (VITE_ names in a Vite app), write a .env.example that names each one with where to get it, and make the feature say plainly when its key is missing ("Email is not set up yet: add your EmailJS keys to .env"). Never report it as done when it is not: a mailto: or wa.me link opens the person's own app and is not "sent", and a console.log or a timer is not an integration. End your reply with "What you need to do": each key, the page where they get it, and the file it goes in.`,
+        );
+    }
+    rules.push(
+        `${first + rules.length}. End your reply with what was asked, one short line each: works (you used it in the browser), built but not tried, not done, or needs their key. Never call something working that you did not use.`,
+    );
+    return rules;
+}
+
 export function buildBrief(playbooks: Playbook[], release: boolean, request: string): string {
     const toolchains = [...new Set(playbooks.flatMap((p) => p.toolchains))];
     const withFullstack = playbooks.includes(FULLSTACK);
+    const security = playbooks.some((p) => p.security.length);
     const lines = [
         '<task-brief source="FreeAgentCoder">',
         'The editor added this brief because this is a complex task. Follow it; the user did not type it.',
@@ -825,9 +853,8 @@ export function buildBrief(playbooks: Playbook[], release: boolean, request: str
         '3. Work in few, full replies: every reply resends the whole conversation, so put all the tool calls that do not depend on each other in one reply. Write each file complete in a single write_file, and create the files of a small project together. After each milestone, run the matching gate and fix what it reports.',
         '4. Use only real packages, APIs and URLs you have checked. Never fake a feature with a placeholder.',
         '5. Do not finish until every required gate has passed, or you have clearly explained why one cannot run here. A gate applies only when the project has the build or test it names: do not add a build system or a test runner just to pass one.',
-        ...(playbooks.some((p) => p.security.length)
-            ? [`6. End with the usual report plus a "### Security" section${release ? ' and a "### Before publishing" section' : ''}, saying what is done and what the user still has to do.`]
-            : []),
+        ...(security ? [`6. End with the usual report plus a "### Security" section${release ? ' and a "### Before publishing" section' : ''}, saying what is done and what the user still has to do.`] : []),
+        ...requestRules(request, security ? 7 : 6),
     ];
     for (const playbook of playbooks) {
         const clientOnly = withFullstack && playbook === WEB;
