@@ -54,6 +54,15 @@ describe('read_file', () => {
     expect(r.content).toContain('2\texport const v1 = 1;');
     expect(r.content).toContain('Continue with offset=4');
   });
+  it('tells a model reading one long file in pieces again and again to search instead (22 Nov: a stylesheet read 15 times)', async () => {
+    await ws.writeFile('/src/big.css', Array.from({ length: 900 }, (_, i) => `.rule-${i} { color: red; }`).join('\n') + '\n');
+    const notes: boolean[] = [];
+    for (let i = 0; i < 4; i++) {
+      const r = await run('read_file', { path: 'src/big.css', offset: 1 + i * 100, limit: 100 });
+      notes.push(r.content.startsWith('[src/big.css read in pieces'));
+    }
+    expect(notes).toEqual([false, false, false, true]);
+  });
   it('reads a short file whole even when a range is asked, saying so (22 Nov: a 290-line form read 23 times in windows)', async () => {
     const r = await run('read_file', { path: 'src/app.ts', offset: 2, limit: 2 });
     expect(r.content).toMatch(/^\(whole file, 6 lines: a file this short is read whole/);

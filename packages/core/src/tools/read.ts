@@ -7,6 +7,8 @@ import { toolError, type Tool, type ToolContext, type ToolResult } from './types
 const MAX_LINES = 2000;
 /** Lines read when no range is asked for: enough for most files; a longer one comes with its outline. */
 const DEFAULT_LINES = 500;
+/** Pieces of each file read so far, per session (its read tracker): see the note on reading in pieces. */
+const piecesRead = new WeakMap<object, Map<string, number>>();
 const MAX_LINE_CHARS = 2000;
 const MAX_CHARS = 40_000;
 /** Characters returned when no range is asked for. */
@@ -138,6 +140,16 @@ async function readFile(args: Args, ctx: ToolContext): Promise<ToolResult> {
     const outline = fileOutline(lines);
     out = `${outline ? `Outline of ${shown} (${total} lines):\n${outline}\n\n` : ''}${out}\n… showing lines ${start}-${end} of ${total}, around line${named.length === 1 ? '' : 's'} ${named.slice(0, 6).join(', ')} that the last error names. Read other parts with offset and limit.`;
     return { content: out.trimEnd(), summary: `lines ${start}-${end} of ${total}, at the error` };
+  }
+  // A long file read in pieces again and again: the upgrade release check (22 Nov) read a 30 KB stylesheet 15 times and
+  // one page 11 times, hunting for a class. From the fourth piece of a file, and every fourth after, it is told to search.
+  if (partial) {
+    const pieces = (piecesRead.get(ctx.files) ?? new Map<string, number>()).set(abs, ((piecesRead.get(ctx.files)?.get(abs)) ?? 0) + 1);
+    piecesRead.set(ctx.files, pieces);
+    const n = pieces.get(abs)!;
+    if (n >= 4 && n % 4 === 0) {
+      out = `[${shown} read in pieces ${n} times now. To find a rule, a class or a function, search for it (grep with its name and path ${shown}) and read only the lines it names, or read the file once whole.]\n${out}`;
+    }
   }
   if (end < total) {
     out += `\n… showing lines ${start}-${end} of ${total}. Continue with offset=${end + 1}.`;
