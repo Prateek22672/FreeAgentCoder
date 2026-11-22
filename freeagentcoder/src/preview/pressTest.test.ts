@@ -209,6 +209,36 @@ describe('links to a place on the page', () => {
     }, 90_000);
 });
 
+describe('links to the page they are on', () => {
+    it("are fine for the app's name and Home, and named when several have lost their own addresses (22 Nov)", async () => {
+        const browser = await findBrowser();
+        if (!browser) {
+            return;
+        }
+        // A single-page app: a link to where you are changes nothing, as React Router's does.
+        const app = (links: string) =>
+            `<!doctype html><title>App</title><script>document.addEventListener('click', (e) => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); if (a.href !== location.href) { history.pushState({}, '', a.href); document.querySelector('main').textContent = location.pathname; } });</script><nav>${links}</nav><main>words</main>`;
+        const pages: Record<string, string> = {
+            '/': app('<a href="/">Acme</a> <a href="/">Home</a> <a href="/broken">Broken</a>'),
+            '/broken': app('<a href="/broken">Acme</a> <a href="/broken">Students</a> <a href="/broken">Fees</a>'),
+        };
+        const server = createServer((request, response) => {
+            response.setHeader('content-type', 'text/html');
+            response.end(pages[request.url ?? '/'] ?? pages['/']);
+        });
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+        try {
+            const report = await pressEverything(browser, `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, {});
+            const on = (page: string) => Object.fromEntries(report.results.filter((r) => r.page === page).map((r) => [r.label, r.outcome]));
+            expect(on('/')).toMatchObject({ Acme: 'worked', Home: 'worked', Broken: 'worked' });
+            expect(on('/broken')).toMatchObject({ Students: 'dead', Fees: 'dead' });
+            expect(report.results.find((r) => r.page === '/broken' && r.label === 'Students')?.detail).toContain('links to the page it is on, as "Acme", "Fees" do');
+        } finally {
+            server.close();
+        }
+    }, 90_000);
+});
+
 describe('the agentic test on an app with sign-in', () => {
     it('signs in through the form first, then presses the pages behind it, and never signs out', async () => {
         const browser = await findBrowser();

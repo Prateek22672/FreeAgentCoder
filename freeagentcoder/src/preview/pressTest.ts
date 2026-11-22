@@ -194,6 +194,11 @@ export function pageName(url: string): string {
 }
 
 /** The page's identity for not visiting it twice: its address without what is after the #. */
+/** A link's address is the page given, with no #place (a place on the page is judged by whether it exists). */
+function pointsHere(href: string | undefined, page: string): boolean {
+    return !!href && !href.includes('#') && /^https?:/i.test(href) && pageKey(href) === pageKey(page);
+}
+
 function pageKey(url: string): string {
     try {
         const u = new URL(url);
@@ -419,10 +424,15 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
             }
 
             const pending: Control[] = [];
+            /** The names of the links on this page that point to this same page (no #place). */
+            const linksHere = new Set<string>();
             const addControls = async (first: boolean) => {
                 const list = (await evaluate<Control[]>('window.__facTest ? window.__facTest.list() : []')) ?? [];
                 const fresh: Control[] = [];
                 for (const control of list) {
+                    if (pointsHere(control.href, url)) {
+                        linksHere.add(control.label);
+                    }
                     if (pressed.has(control.key) || pending.some((p) => p.key === control.key)) {
                         continue;
                     }
@@ -540,12 +550,20 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
                 const placeThere = place !== undefined && pageKey(control.href!) === pageKey(urlBefore) ? await evaluate<boolean>(`!!(document.getElementById(${JSON.stringify(place)}) || document.getElementsByName(${JSON.stringify(place)}).length)`).catch(() => undefined) : undefined;
                 // Only the address changed, to a place that is not there. A router or script acting on it changes the page too.
                 const nowhere = placeThere === false && changesAfter === changesBefore && seenWatcher.requests === 0 && !seenWatcher.popup && !seenWatcher.dialog;
+                // A link to the page it is on. The app's name or "Home" pressed there is being there already, not a
+                // fault: on 22 Nov the name in the header was reported as doing nothing on "/". Three or more names all
+                // pointing here have lost their own addresses (nav items written with "href" where Layout reads "to"
+                // all pointed back to "/").
+                const toHere = pointsHere(control.href, urlBefore);
                 if (errors.length) {
                     record('error', errors[0]);
                 } else if (nowhere) {
                     record('dead', `it points to #${place}, and nothing on this page has that id`);
-                } else if (did || placeThere === true) {
+                } else if (did || placeThere === true || (toHere && linksHere.size < 3)) {
                     record('worked');
+                } else if (toHere) {
+                    const others = [...linksHere].filter((label) => label !== control.label).slice(0, 3).map((label) => `"${label}"`);
+                    record('dead', `it links to the page it is on, as ${others.join(', ')} ${others.length > 1 ? 'do' : 'does'}, so it opens nothing: their own addresses are missing (look at how the links are made, e.g. the nav items' keys)`);
                 } else {
                     record('dead', 'pressing it did nothing: the page did not change and no request was sent');
                 }
