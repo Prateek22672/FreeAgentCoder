@@ -78,6 +78,9 @@ const WRITES = new Set(['write_file', 'edit_file']);
 const BULKY_ARGS = ['content', 'new_string', 'old_string'];
 /** Below this, the note costs about as much as what it replaces. */
 const OLD_BODY_OVER = 160;
+/** After a call came without its text: how many recent good edits keep theirs, and up to what size (see requestView). */
+const EXAMPLE_EDITS = 3;
+const EXAMPLE_MAX_CHARS = 2_000;
 
 function cut(text: string, max: number): string {
   if (text.length <= max) return text;
@@ -214,6 +217,21 @@ export function requestView(messages: Message[]): Message[] {
     keptWhole.add(path);
   }
 
+  // A call sent without its text (a weak model copying the trimmed calls above): from then on the last few good edits keep
+  // their text, as examples of a whole call. The tuition release check (22 Nov) ended on five edits in a row with no
+  // new_string, every earlier edit above them shown without its text.
+  const failed = new Set(messages.filter((m): m is ToolMessage => m.role === 'tool' && !!m.isError).map((m) => m.toolCallId));
+  const copiedShape = messages.some((m) => m.role === 'tool' && m.isError && /Not done: no text was sent|Give new_string/.test(m.content));
+  const examples = new Set<string>();
+  for (let i = messages.length - 1; copiedShape && i >= 0 && examples.size < EXAMPLE_EDITS; i--) {
+    const m = messages[i]!;
+    if (m.role !== 'assistant' || !m.toolCalls) continue;
+    for (const call of m.toolCalls) {
+      const text = call.args.new_string;
+      if (call.name === 'edit_file' && typeof text === 'string' && text.length <= EXAMPLE_MAX_CHARS && !failed.has(call.id) && examples.size < EXAMPLE_EDITS) examples.add(call.id);
+    }
+  }
+
   let changed = false;
   let seen = 0;
   /** The line each result carries for its call's text left out (see leftOutLine), by call id. */
@@ -225,7 +243,7 @@ export function requestView(messages: Message[]): Message[] {
       if (lastStep - seen < RECENT_STEPS) return m;
       let trimmed = false;
       const toolCalls = m.toolCalls.map((call) => {
-        const big = BULKY_ARGS.filter((key) => typeof call.args[key] === 'string' && (call.args[key] as string).length > OLD_BODY_OVER);
+        const big = examples.has(call.id) ? [] : BULKY_ARGS.filter((key) => typeof call.args[key] === 'string' && (call.args[key] as string).length > OLD_BODY_OVER);
         if (!big.length) return call;
         trimmed = true;
         const args = { ...call.args };

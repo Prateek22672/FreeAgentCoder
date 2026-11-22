@@ -29,6 +29,23 @@ const step0 = (id: string, name: string, args: Record<string, unknown>, content:
   { role: 'tool', toolCallId: id, name, content },
 ];
 
+describe('whole calls to copy, once a model copied a trimmed one (tuition release check, 22 Nov)', () => {
+  it('keeps the text of the last good edits once an edit came without its text, and only then', () => {
+    const edit = (id: string, path: string, text: string): Message[] => step0(id, 'edit_file', { path, old_string: `old ${id} ${'o'.repeat(300)}`, new_string: text }, `Edited ${path}.`);
+    const long = 'n'.repeat(400);
+    const history: Message[] = [...edit('e1', 'a.js', long), ...edit('e2', 'b.js', long), ...edit('e3', 'c.js', long), ...edit('e4', 'd.js', long)];
+    const textOf = (view: Message[], id: string) => view.flatMap((m) => (m.role === 'assistant' ? (m.toolCalls ?? []) : [])).find((c) => c.id === id)!.args.new_string;
+    // Before any textless call: old edits are trimmed as usual.
+    expect(textOf(requestView(history), 'e1')).toBeUndefined();
+    // After one: the last good edits keep their text, the failed one is never an example.
+    const after = requestView([...history, ...step0('x', 'edit_file', { path: 'e.js', old_string: 'a' }, 'Give new_string (the replacement), or edits for several changes at once.').map((m) => (m.role === 'tool' ? { ...m, isError: true } : m))]);
+    expect(textOf(after, 'e2')).toBe(long);
+    expect(textOf(after, 'e3')).toBe(long);
+    // Three at most: the oldest stays trimmed.
+    expect(textOf(after, 'e1')).toBeUndefined();
+  });
+});
+
 describe('what each request carries', () => {
   it('stops resending the body of an old write, and keeps the latest two whole', () => {
     const body = 'x'.repeat(20_000);
