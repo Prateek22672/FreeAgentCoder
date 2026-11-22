@@ -596,8 +596,15 @@ export class Agent {
       let partial = '';
       let reported = false;
       try {
-        const strong = strongSteps > 0 || this.turnStrong;
+        const escalated = strongSteps > 0;
+        const strong = escalated || this.turnStrong;
         if (strongSteps > 0) strongSteps--;
+        // Hard thinking where it pays: the plan (the first step), the step after something failed, and a repeat handed
+        // to a stronger model. A read or an edit already decided thinks at medium: a hard task thought hard on every one
+        // of 135 steps, slowly (the owner, 22 Nov: "token pauses and overthinking are what cause more time").
+        const lastTool = [...this.messages].reverse().find((m) => m.role === 'tool' || m.role === 'assistant');
+        const justFailed = lastTool?.role === 'tool' && !!(lastTool as { isError?: boolean }).isError;
+        const effort: RunOptions['effort'] = escalated || ((strong || this.turnEffort === 'high') && (step === 1 || justFailed)) ? 'high' : strong || this.turnEffort === 'high' ? 'medium' : this.turnEffort;
         const view = requestView(this.turnHistory === undefined ? this.messages : recentExchanges(this.messages, this.turnHistory));
         // The shared code's API as it is on disk now, so files written later use the same names (see contract.ts).
         const contract = this.turnSchemas.length ? await contractNote(this.workspace, this.messages).catch(() => undefined) : undefined;
@@ -606,7 +613,7 @@ export class Agent {
           messages: contract ? [...view, contract] : view,
           tools: this.turnSchemas,
           signal,
-          effort: strong ? 'high' : this.turnEffort,
+          effort,
           strong,
         });
         let next = await stream.next();

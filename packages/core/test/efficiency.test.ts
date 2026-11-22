@@ -289,6 +289,14 @@ describe('a plan the work shows is done', () => {
   });
 });
 
+describe('thinking effort where it pays (22 Nov: a hard task thought hard on all of its 135 steps)', () => {
+  it('thinks hard on the plan and after a failure, at medium on routine steps', async () => {
+    const { agent, provider } = setup([call('read_file', { path: 'src/app.ts' }), call('read_file', { path: 'src/missing.ts' }), say('Done.')]);
+    await collect(agent.run('fix it', { effort: 'high' }));
+    expect(provider.requests.map((r) => r.effort)).toEqual(['high', 'medium', 'high']);
+  });
+});
+
 describe('a plan step that goes on and on', () => {
   it('is told once to close it out at 30 steps (22 Nov: 200 steps on "verify all features", restyling the page)', async () => {
     const files = Object.fromEntries(Array.from({ length: 34 }, (_, i) => [`/src/part${i}.ts`, `export const part${i} = ${i};\n`]));
