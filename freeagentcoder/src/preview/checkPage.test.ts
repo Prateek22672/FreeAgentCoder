@@ -204,6 +204,22 @@ describe('checking a page its dev server builds', () => {
     });
 });
 
+describe('scripts on one page, when they are spent (21 Nov: 90 checks used as a debugger)', () => {
+    it('asks whether scripts are spent for that page, by its address without the trailing slash, and only for a script', async () => {
+        const asked: string[] = [];
+        const previews = { checkUrl: async () => report() } as unknown as PagePreviews;
+        const tool = checkPageTool(previews, undefined, (target) => {
+            asked.push(target);
+            return target === 'http://localhost:8080' ? 'Not run: http://localhost:8080 has been checked with a script 5 times' : undefined;
+        });
+        const ctx = { workspace: {}, signal: new AbortController().signal } as never;
+        expect(await tool.prepare({ url: 'http://localhost:8080/', script: 'return 1;' }, ctx)).toMatchObject({ isError: true });
+        expect('run' in (await tool.prepare({ url: 'http://localhost:8080/' }, ctx))).toBe(true);
+        expect('run' in (await tool.prepare({ url: 'http://localhost:5173/', script: 'return 1;' }, ctx))).toBe(true);
+        expect(asked).toEqual(['http://localhost:8080', 'http://localhost:5173']);
+    });
+});
+
 describe('a script that throws, with one made for the app in hand', () => {
     it('is handed the made one, in place of the hint to use browser, and only when a script threw', async () => {
         const asked: string[] = [];

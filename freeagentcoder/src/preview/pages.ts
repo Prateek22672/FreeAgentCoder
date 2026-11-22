@@ -189,7 +189,7 @@ export function checkPageTool(
     /** Says so when this exact check already ran with nothing done since, instead of loading it again. */
     repeated?: (key: string) => boolean,
     /** Why no more scripts run in this task, when too many have failed. */
-    scriptsSpent?: () => string | undefined,
+    scriptsSpent?: (target: string) => string | undefined,
     /**
      * When a script for a running app throws: the scripts made for that app with its own labels (add_resource's), to
      * run instead of another guess. A real run guessed four in a row (getByRole, /signin, the wrong "Notes") with
@@ -237,7 +237,7 @@ export function checkPageTool(
             if (repeated?.(pageCheckKey(args))) {
                 return toolError(repeatedCheckNote(args.url ?? args.path ?? 'the page'));
             }
-            const spent = script ? scriptsSpent?.() : undefined;
+            const spent = script ? scriptsSpent?.((args.url ?? args.path ?? '').trim().replace(/\/+$/, '')) : undefined;
             if (spent) {
                 return toolError(spent);
             }

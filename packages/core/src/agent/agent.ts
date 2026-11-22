@@ -791,7 +791,25 @@ export class Agent {
         yield { type: 'done', reason: 'error', steps: step };
         return;
       }
-      if (repeated && repeated.count === SAME_ERROR_DIAGNOSE) {
+      const editTries = repeated?.signature.startsWith('edit_file:') ? (errorTries.get(repeated.signature) ?? []) : [];
+      const editPath = editTries.map((t) => /"path":"([^"]+)"/.exec(t.call)?.[1]).find(Boolean);
+      if (repeated && repeated.count === SAME_ERROR_DIAGNOSE && editPath) {
+        // Two edits to one file refused the same way: a second opinion from a model that cannot see the file did not help
+        // (21 Nov: 24 of 45 edits failed, 13 of them the same bracket refusal). Change how the file is edited instead:
+        // a small file is written again whole, which costs a few thousand output tokens once; a large one is changed a
+        // whole block at a time by line numbers.
+        const text = await this.workspace.readFile(this.workspace.resolve(editPath)).catch(() => '');
+        const lines = text ? text.split('\n').length : 0;
+        const small = lines > 0 && lines <= 300;
+        this.messages.push({
+          role: 'user',
+          synthetic: true,
+          content: small
+            ? `Two edits to ${editPath} failed the same way. Stop editing it in pieces: read it once, then write the whole file again with write_file, with every change in it and nothing left out (it is ${lines} lines).`
+            : `Two edits to ${editPath} failed the same way. Stop patching parts of a block: read the function or block the change belongs to, then replace that whole block in one edit by start_line and end_line, each opening bracket with its closing one.`,
+        });
+        yield { type: 'notice', message: small ? `Two edits to ${editPath} did not go in, so it writes the file again whole instead.` : `Two edits to ${editPath} did not go in, so it replaces the whole block instead.` };
+      } else if (repeated && repeated.count === SAME_ERROR_DIAGNOSE) {
         // The same mistake twice means the fix is aimed at a symptom. First a second opinion: another model, fresh
         // context, a short brief. It costs one small request, and it does not queue the work behind the one strongest
         // model, which under free-tier rate limits switched models 47 times in one full-stack run.

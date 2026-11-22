@@ -63,6 +63,13 @@ const MAX_STEPS = 150;
 const MAX_FAILED_SCRIPTS = 4;
 const SCRIPTS_SPENT =
     'Not run: four browser scripts have failed in this task, and scripts written by guess cost the most and prove the least. Prove the logic over the API instead (check_api, and diagnose, which starts the server and signs a test user up), use the exact check_page script add_resource gave for its pages, or check_page without a script to see the page load. If it all works, finish, and say which screens were not walked in a browser.';
+/**
+ * Checks of one page with a script in one part of a task. On 21 Nov a model used check_page as a debugger: 90 checks,
+ * most with a throwaway script asking why a button showed nothing, when the answer was in its own code.
+ */
+const MAX_SCRIPTS_PER_PAGE = 5;
+const scriptsPerPageSpent = (target: string) =>
+    `Not run: ${target} has been checked with a script ${MAX_SCRIPTS_PER_PAGE} times in this part of the task. A script shows what the page does, not why: read the code that renders the part that is wrong (the file and the function), fix it there, then check the page once without a script.`;
 const DIFF_LINES = 400;
 const OUTPUT_CHARS = 8_000;
 const RESUME_PROMPT = 'Continue the task from where you stopped. (The editor resumed it automatically after a temporary problem reaching the AI providers.)';
@@ -187,6 +194,8 @@ interface ActiveTurn {
     pageChecks: Map<string, { seq: number; ok: boolean; times: number }>;
     /** Browser scripts that failed in this task: guessed ones cost the most and prove the least. */
     failedScripts?: number;
+    /** Checks with a script per page in this part (see MAX_SCRIPTS_PER_PAGE). */
+    scriptedRuns?: Map<string, number>;
     /** Whether a failed guessed script was shown the ones add_resource made (once a task). */
     madeScriptsShown?: boolean;
     /** Content that does not fit has been sent back once already. */
@@ -1288,8 +1297,14 @@ export class AgentSession implements vscode.Disposable {
             const key = pageCheckKey(event.call.args as { path?: string; url?: string; script?: string });
             const seen = turn.pageChecks.get(key);
             turn.pageChecks.set(key, { seq: turn.seq, ok, times: seen?.seq === turn.seq ? seen.times + 1 : 1 });
-            if (!ok && (event.call.args as { script?: string }).script?.trim()) {
-                turn.failedScripts = (turn.failedScripts ?? 0) + 1;
+            const checked = event.call.args as { path?: string; url?: string; script?: string };
+            if (checked.script?.trim()) {
+                const target = (checked.url ?? checked.path ?? '').trim().replace(/\/+$/, '');
+                turn.scriptedRuns ??= new Map();
+                turn.scriptedRuns.set(target, (turn.scriptedRuns.get(target) ?? 0) + 1);
+                if (!ok) {
+                    turn.failedScripts = (turn.failedScripts ?? 0) + 1;
+                }
             }
         }
         if (ok && event.call.name === 'add_resource' && turn) {
@@ -1969,7 +1984,12 @@ export class AgentSession implements vscode.Disposable {
                     checkPageTool(
                         this.options.previews,
                         (key) => this.repeatedCheck(key),
-                        () => ((this.turn?.failedScripts ?? 0) >= MAX_FAILED_SCRIPTS ? SCRIPTS_SPENT : undefined),
+                        (target) =>
+                            (this.turn?.failedScripts ?? 0) >= MAX_FAILED_SCRIPTS
+                                ? SCRIPTS_SPENT
+                                : (this.turn?.scriptedRuns?.get(target) ?? 0) >= MAX_SCRIPTS_PER_PAGE
+                                  ? scriptsPerPageSpent(target)
+                                  : undefined,
                         (script) => this.madeScripts(script),
                     ),
                     testAppTool(this.options.previews, (progress, watching) => {

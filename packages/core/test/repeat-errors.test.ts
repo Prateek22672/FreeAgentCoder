@@ -233,4 +233,31 @@ describe('a second opinion on a repeated error', () => {
     expect(agent.messages.some((m) => m.role === 'user' && m.synthetic && m.content.includes('Do not read src/missing.ts again.'))).toBe(true);
     expect(events.at(-1)).toMatchObject({ reason: 'completed' });
   });
+
+  it('is not asked for two failed edits to one file: the way of editing changes instead (21 Nov: 24 of 45 edits failed)', async () => {
+    const working = new ScriptedProvider(
+      [
+        call('read_file', { path: 'src/app.ts' }),
+        call('edit_file', { path: 'src/app.ts', old_string: 'const nope = 1;', new_string: 'const a = 2;' }),
+        call('edit_file', { path: 'src/app.ts', old_string: 'const nope = 1;', new_string: 'const a = 3;' }),
+        say('Done.'),
+      ],
+      'working',
+    );
+    const other = new ScriptedProvider([say('should not be asked')], 'other');
+    const agent = new Agent({
+      router: new ModelRouter([
+        { provider: working, model: 'a', contextWindow: 200_000 },
+        { provider: other, model: 'b', contextWindow: 200_000 },
+      ]),
+      workspace: new MemoryWorkspace({ '/src/app.ts': 'const a = 1;\n' }),
+      tools: fileTools(),
+      systemPrompt: 'test',
+      permissions: new PermissionPolicy('auto'),
+    });
+    const events = await collect(agent.run('change it'));
+    expect(other.requests).toHaveLength(0);
+    expect(events.some((e) => e.type === 'notice' && e.message === 'Two edits to src/app.ts did not go in, so it writes the file again whole instead.')).toBe(true);
+    expect(agent.messages.some((m) => m.role === 'user' && m.synthetic && m.content.startsWith('Two edits to src/app.ts failed the same way. Stop editing it in pieces'))).toBe(true);
+  });
 });
