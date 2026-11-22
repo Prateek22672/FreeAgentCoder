@@ -260,7 +260,9 @@ function noteUsage(counts = {}) {
     const u = readJson(FILES.usage, {});
     const d = new Date();
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const next = { v: 1, since: u.since || Date.now(), version: VERSION, seen: Date.now(), exe: app.isPackaged ? process.execPath : u.exe, widget: settings().widget === true, float: settings().float === true, keys: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) } };
+    // Where the installed app lives: never the pill's (it runs from a temporary copy, and FreeAgentCoder read that path as
+    // the full app installed, hid the pill and said "Installed, not running", 22 Nov).
+    const next = { v: 1, since: u.since || Date.now(), version: VERSION, seen: Date.now(), exe: app.isPackaged && !COMPANION ? process.execPath : u.exe, widget: settings().widget === true, float: settings().float === true, keys: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) } };
     next.ran = [...new Set([...(Array.isArray(u.ran) ? u.ran : []), day])].slice(-30);
     const usedNow = ['asks', 'voice', 'showIt', 'doIt', 'agentUsed', 'floatOpens'].some((k) => counts[k]);
     next.used = [...new Set([...(Array.isArray(u.used) ? u.used : []), ...(usedNow ? [day] : [])])].slice(-30);
