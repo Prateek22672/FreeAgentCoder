@@ -1,5 +1,5 @@
 import { kitRewrite, passOnDropped } from './kit-misuse';
-import { displayPath } from '../workspace/types';
+import { displayPath, type Workspace } from '../workspace/types';
 import { countLines, leftOutProblem, plural } from '../util/text';
 import { checkFreshness, markWritten } from './common';
 import { bracketsBroken } from '../util/brackets';
@@ -10,6 +10,7 @@ import { fixIconImports, iconNote } from '../util/iconCheck';
 import { routerNote, withRouterImports } from '../util/routerImports';
 import { propsLine, wiringNote } from '../util/wiring';
 import { hidesErrors } from '../util/loosen';
+import { PLAIN_REFUSED, plainForRecords } from '../util/records';
 import { toolError, type Tool } from './types';
 
 /** The person's request says the app is a front end only (the extension's frontEndOnly reads it the same way). */
@@ -20,6 +21,19 @@ const STARTS_SERVER = /\bfrom\s+['"](?:express|fastify|koa|hono|@hapi\/hapi)['"]
 interface Args {
   path: string;
   content: string;
+}
+
+/** A package.json in the file's folder or any folder above it, up to the workspace's root. */
+async function inProject(ws: Workspace, abs: string): Promise<boolean> {
+  let dir = ws.dirname(abs);
+  for (let i = 0; i < 12; i++) {
+    if ((await ws.stat(ws.join(dir, 'package.json')))?.type === 'file') return true;
+    if (!ws.relative(dir) || !ws.isInside(dir)) return false;
+    const up = ws.dirname(dir);
+    if (up === dir) return false;
+    dir = up;
+  }
+  return false;
 }
 
 /** Files that are never one long line when written by hand. */
@@ -134,6 +148,12 @@ export const writeFileTool: Tool<Args> = {
       return toolError(
         `Not written: the person asked for a front end only, and ${shown} starts a server. The data lives in the browser (the app's store module, with localStorage); there is no server or API to add. If something truly needs one, say so in your answer instead of adding it.`,
       );
+    }
+    // An app that keeps records begun by hand as a plain page (a new .html or plain .js file, with no project around it):
+    // the tuition release check (rc3, 22 Nov) never called create_project and wrote index.html, styles.css, storage.js
+    // and a 686-line app.js. Refused once, before the first such file; asked for plain HTML, it is written next time.
+    if (!st && /\.(?:html?|[cm]?js)$/i.test(abs) && !(await inProject(ws, abs)) && plainForRecords(ctx.request)) {
+      return toolError(`Not written: ${PLAIN_REFUSED}`);
     }
     const first = unwrapContent(abs, args.content);
     const repaired = repairEscaped(abs, first.content);

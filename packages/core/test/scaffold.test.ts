@@ -37,12 +37,12 @@ describe('create_project', () => {
       const prepared = await tool.prepare!(tool.normalize!({ kind: 'static', folder: 'fees' }) as never, withRequest(request));
       return 'content' in prepared ? prepared.content : 'prepared';
     };
-    expect(await prepare(tuition)).toContain("use kind 'react'");
+    expect(await prepare(tuition)).toContain("create_project kind 'react'");
     // Sent again: the person may truly want plain HTML.
-    expect(await prepare(tuition)).not.toContain("use kind 'react'");
+    expect(await prepare(tuition)).not.toContain("kind 'react'");
     // Asked for in so many words, or a site with nothing to keep: never sent back.
-    expect(await prepare(`${tuition} Plain HTML, no framework.`)).not.toContain("use kind 'react'");
-    expect(await prepare('A one-page site for my bakery with our menu and opening hours.')).not.toContain("use kind 'react'");
+    expect(await prepare(`${tuition} Plain HTML, no framework.`)).not.toContain("kind 'react'");
+    expect(await prepare('A one-page site for my bakery with our menu and opening hours.')).not.toContain("kind 'react'");
   });
 
   it('takes a folder named after the empty workspace to mean the workspace', () => {
