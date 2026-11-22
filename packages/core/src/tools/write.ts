@@ -9,6 +9,7 @@ import { newlyMissing, packageNote } from '../util/packageCheck';
 import { fixIconImports, iconNote } from '../util/iconCheck';
 import { routerNote, withRouterImports } from '../util/routerImports';
 import { propsLine, wiringNote } from '../util/wiring';
+import { hidesErrors } from '../util/loosen';
 import { toolError, type Tool } from './types';
 
 /** The person's request says the app is a front end only (the extension's frontEndOnly reads it the same way). */
@@ -162,6 +163,7 @@ export const writeFileTool: Tool<Args> = {
     const broken =
       (st ? (kitRewrite(shown, before) ?? passOnDropped(shown, before, content) ?? bracketsBroken(abs, before, content, shown)) : undefined) ??
       syntaxBroken(abs, st ? before : undefined, content, shown) ??
+      (await hidesErrors(ws, abs, shown, st ? before : undefined, content)) ??
       ctx.guardWrite?.(abs, content);
     if (broken) return toolError(broken);
     const display = { type: 'diff' as const, path: shown, before, after: content, created: !st };

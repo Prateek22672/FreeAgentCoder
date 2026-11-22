@@ -99,18 +99,18 @@ async function fetchProgram(context: vscode.ExtensionContext, target: string): P
     });
 }
 
+/** FreeAgentCoder's "Turn off": Fyx closes the pill when this file is newer than its start (Fyx 0.8.24). */
+const STOP = 'fyx-companion-stop';
+
 /**
- * Starts it if it is on, can run here, and is not running. VS Code runs this extension with ELECTRON_RUN_AS_NODE set,
- * which a child inherits: Fyx would start as plain Node and stop at once, so it is taken out.
+ * Starts the program. VS Code runs this extension with ELECTRON_RUN_AS_NODE set, which a child inherits: Fyx would
+ * start as plain Node and stop at once, so it is taken out. An old stop file is cleared first.
  */
-export function ensureCompanion(context: vscode.ExtensionContext): void {
-    const state = companionState(context);
-    if (!state.available || !state.on || state.running) {
-        return;
-    }
-    const program = programPath(context);
-    if (!fs.existsSync(program)) {
-        return;
+function launch(program: string): void {
+    try {
+        fs.rmSync(path.join(COMPANION_DIR, STOP), { force: true });
+    } catch {
+        // Fyx only heeds a stop file newer than its own start.
     }
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
@@ -118,6 +118,57 @@ export function ensureCompanion(context: vscode.ExtensionContext): void {
         spawn(program, ['--companion', '--parent', String(process.pid)], { detached: true, stdio: 'ignore', env, windowsHide: false }).unref();
     } catch {
         // Tried again with the next task.
+    }
+}
+
+/** Starts it if it is on, can run here, is not running, and is already on this computer. */
+export function ensureCompanion(context: vscode.ExtensionContext): void {
+    const state = companionState(context);
+    if (!state.available || !state.on || state.running) {
+        return;
+    }
+    const program = programPath(context);
+    if (fs.existsSync(program)) {
+        launch(program);
+    }
+}
+
+let startedThisSession = false;
+
+/**
+ * A task starting: Fyx beside VS Code comes up by itself, so a person sees it without hunting for a button (the owner,
+ * 22 Nov: "make it work without clicking"). The first time, it says what it is with a way to turn it off; turned off,
+ * it never starts by itself again. Once a session, and never while a release check runs (the caller's choice).
+ */
+export async function companionOnTask(context: vscode.ExtensionContext): Promise<void> {
+    const state = companionState(context);
+    const choice = context.globalState.get<boolean>(ON);
+    if (!state.available || state.running || choice === false || (choice === undefined && startedThisSession)) {
+        return;
+    }
+    const program = programPath(context);
+    if (!fs.existsSync(program)) {
+        // One download a session at most.
+        if (startedThisSession) {
+            return;
+        }
+        startedThisSession = true;
+        if (!(await fetchProgram(context, program))) {
+            return;
+        }
+    }
+    startedThisSession = true;
+    launch(program);
+    if (choice === undefined) {
+        await context.globalState.update(ON, true);
+        const pick = await vscode.window.showInformationMessage(
+            'Fyx beta is beside VS Code now: it follows your task over any app and takes your OK there. Nothing was installed, and it closes with VS Code.',
+            'Keep it',
+            'Turn off',
+        );
+        if (pick === 'Turn off') {
+            await companionOff(context);
+        }
     }
 }
 
@@ -133,11 +184,17 @@ export async function tryCompanion(context: vscode.ExtensionContext): Promise<bo
     }
     await context.globalState.update(ON, true);
     ensureCompanion(context);
-    void vscode.window.showInformationMessage('Fyx is beside VS Code now: it shows how a task is going and takes your OK from any app, and closes with VS Code. Nothing was installed.');
+    void vscode.window.showInformationMessage('Fyx beta is beside VS Code now: switch to any app while a task runs, and it shows how it is going and takes your OK there. Nothing was installed, and it closes with VS Code.');
     return true;
 }
 
-/** Turned off: it is not started again (one running now closes with VS Code, or from its tray icon). */
+/** Turned off: the one running closes now, and it is not started again until the person turns it on. */
 export async function companionOff(context: vscode.ExtensionContext): Promise<void> {
     await context.globalState.update(ON, false);
+    try {
+        await fs.promises.mkdir(COMPANION_DIR, { recursive: true });
+        await fs.promises.writeFile(path.join(COMPANION_DIR, STOP), String(Date.now()));
+    } catch {
+        // It still closes with VS Code.
+    }
 }

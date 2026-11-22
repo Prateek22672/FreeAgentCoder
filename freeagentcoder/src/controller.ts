@@ -36,7 +36,7 @@ import { mcpTip } from './mcp/tips';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
-import { companionOff, companionState, ensureCompanion, tryCompanion } from './fyx/companion';
+import { companionOff, companionOnTask, companionState, tryCompanion } from './fyx/companion';
 import { FYX_BETA } from './fyx/beta';
 import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt, type PillOffer } from './fyx/offer';
 import { LiveFeed } from './fyx/live';
@@ -386,10 +386,7 @@ export class Controller implements vscode.Disposable {
         // Fyx installed, started or quit: the button and its card say so at once, and a new Fyx gets today's work
         // without anyone reloading anything.
         let fyxSeen = JSON.stringify([fyxState(), companionState(context)]);
-        // Fyx beside VS Code, if the person turned it on: started with VS Code (a build with the beta).
-        if (FYX_BETA) {
-            ensureCompanion(context);
-        }
+        // Fyx beside VS Code starts with the first task of a session (companionOnTask), when there is something to follow.
         const followFyx = setInterval(() => {
             const now = fyxState();
             const seen = JSON.stringify([now, companionState(context)]);
@@ -1123,9 +1120,10 @@ export class Controller implements vscode.Disposable {
         if (!this.resuming && typed !== CONTINUE_PROMPT && typed !== WRAP_UP_PROMPT) {
             startTrialTask(crypto.randomUUID());
             this.router.newTask();
-            // Fyx beside VS Code, if on: back for the new task if it was closed.
-            if (FYX_BETA) {
-                ensureCompanion(this.context);
+            // Fyx beside VS Code comes up by itself with a new task, or comes back if it was closed (a build with the
+            // beta; never in a release check). Turned off, it stays off.
+            if (FYX_BETA && !this.release) {
+                void companionOnTask(this.context).then(() => this.postFyx());
             }
         }
         const fyxPicked = this.model === FYX_CHOICE;

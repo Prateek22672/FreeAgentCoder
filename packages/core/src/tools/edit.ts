@@ -9,6 +9,7 @@ import { newlyMissing, packageNote } from '../util/packageCheck';
 import { fixIconImports, iconNote } from '../util/iconCheck';
 import { routerNote, withRouterImports } from '../util/routerImports';
 import { wiringNote } from '../util/wiring';
+import { hidesErrors } from '../util/loosen';
 import { toolError, type PreparedCall, type Tool, type ToolContext, type ToolResult } from './types';
 
 interface Block {
@@ -123,7 +124,8 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
   const esm = await addEsmExtensions(ws, abs, crlf ? updated.replace(/\n/g, '\r\n') : updated);
   const icons = await withRouterImports(ws, abs, await fixIconImports(ws, abs, esm.content));
   const after = icons.content;
-  const broken = passOnDropped(shown, raw, after) ?? bracketsBroken(abs, raw, after, shown) ?? syntaxBroken(abs, raw, after, shown) ?? ctx.guardWrite?.(abs, after);
+  const broken =
+    passOnDropped(shown, raw, after) ?? bracketsBroken(abs, raw, after, shown) ?? syntaxBroken(abs, raw, after, shown) ?? (await hidesErrors(ws, abs, shown, raw, after)) ?? ctx.guardWrite?.(abs, after);
   if (broken) return toolError(broken);
   const display = { type: 'diff' as const, path: shown, before: raw, after, created: false };
   const replaced = args.replace_all ? count : 1;
@@ -188,7 +190,8 @@ async function prepareMultiEdit(blocks: Block[], ctx: ToolContext, abs: string, 
   const esm = await addEsmExtensions(ws, abs, crlf ? updated.replace(/\n/g, '\r\n') : updated);
   const icons = await withRouterImports(ws, abs, await fixIconImports(ws, abs, esm.content));
   const after = icons.content;
-  const broken = passOnDropped(shown, raw, after) ?? bracketsBroken(abs, raw, after, shown) ?? syntaxBroken(abs, raw, after, shown) ?? ctx.guardWrite?.(abs, after);
+  const broken =
+    passOnDropped(shown, raw, after) ?? bracketsBroken(abs, raw, after, shown) ?? syntaxBroken(abs, raw, after, shown) ?? (await hidesErrors(ws, abs, shown, raw, after)) ?? ctx.guardWrite?.(abs, after);
   if (broken) return toolError(broken);
   const display = { type: 'diff' as const, path: shown, before: raw, after, created: false };
   const packages = packageNote(await newlyMissing(ws, abs, raw, after));
@@ -307,7 +310,8 @@ async function prepareLineEdit(args: Args, ctx: ToolContext, abs: string, shown:
   const icons = await withRouterImports(ws, abs, await fixIconImports(ws, abs, esm.content));
   const after = icons.content;
   if (after === raw) return toolError('That would not change anything.');
-  const broken = passOnDropped(shown, raw, after) ?? bracketsBroken(abs, raw, after, shown) ?? syntaxBroken(abs, raw, after, shown) ?? ctx.guardWrite?.(abs, after);
+  const broken =
+    passOnDropped(shown, raw, after) ?? bracketsBroken(abs, raw, after, shown) ?? syntaxBroken(abs, raw, after, shown) ?? (await hidesErrors(ws, abs, shown, raw, after)) ?? ctx.guardWrite?.(abs, after);
   if (broken) return toolError(broken);
   const display = { type: 'diff' as const, path: shown, before: raw, after, created: false };
   const replacedCount = end - start + 1;
