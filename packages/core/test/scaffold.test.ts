@@ -30,6 +30,21 @@ const refusal = async (args: Record<string, unknown>) => {
 };
 
 describe('create_project', () => {
+  it("sends back a plain page for an app that keeps records, once (tuition release check, 22 Nov: 3.4M tokens in one app.js)", async () => {
+    const tuition = 'Make a small app for a home tuition teacher: a list of students with their class and phone, monthly fees marked paid or due in rupees, a reminder list of who still owes this month. Front end only, save in the browser.';
+    const withRequest = (request: string) => ({ ...(ctx() as object), request }) as never;
+    const prepare = async (request: string) => {
+      const prepared = await tool.prepare!(tool.normalize!({ kind: 'static', folder: 'fees' }) as never, withRequest(request));
+      return 'content' in prepared ? prepared.content : 'prepared';
+    };
+    expect(await prepare(tuition)).toContain("use kind 'react'");
+    // Sent again: the person may truly want plain HTML.
+    expect(await prepare(tuition)).not.toContain("use kind 'react'");
+    // Asked for in so many words, or a site with nothing to keep: never sent back.
+    expect(await prepare(`${tuition} Plain HTML, no framework.`)).not.toContain("use kind 'react'");
+    expect(await prepare('A one-page site for my bakery with our menu and opening hours.')).not.toContain("use kind 'react'");
+  });
+
   it('takes a folder named after the empty workspace to mean the workspace', () => {
     expect(meansWorkspace('portfolio', '/work/portfolio', [])).toBe(true);
     expect(meansWorkspace('./Portfolio/', '/work/portfolio', ['.vscode'])).toBe(true);

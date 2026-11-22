@@ -1053,6 +1053,13 @@ export function deskFor(name: string, description: string, family: string, reque
 const OWN_WORK =
   /\b(?:manag(?:e|es|ing|er)|track(?:s|er|ing)?|add,? edit|edit,? (?:or )?(?:cancel|delete|remove)|cancel (?:a|an|the) \w+|today'?s (?:appointments|bookings|orders|visits|classes)|(?:appointments?|bookings?|reservations?|patients?|students?|records?|members?) (?:app|list|manager|tracker|system|book|register)|mark(?:ed)? (?:as )?(?:paid|done|due)|who (?:still )?owes|save in the browser)\b/i;
 
+/** A request for an app that keeps records: its own work (OWN_WORK) or records to add, change, mark or list. */
+const KEEPS_RECORDS = new RegExp(`${OWN_WORK.source}|\\b(?:add|edit|delete|remove|mark|track|list of|record)\\w*\\b[^.\\n]{0,40}\\b(?:students?|patients?|members?|customers?|clients?|bookings?|appointments?|orders?|items?|products?|fees?|payments?|expenses?|tasks?|notes?|habits?|records?)\\b`, 'i');
+/** The person asked for a plain page in so many words. */
+const PLAIN_ASKED = /\b(?:plain|vanilla|pure)\s+(?:html|js|javascript)\b|\b(?:no|without)\s+(?:react|framework|build step)s?\b|\bsingle\s+html\s+file\b|\bstatic\s+(?:site|page|html)\b/i;
+/** Requests already told to use react instead of a plain page: said once each. */
+const plainSent = new Set<string>();
+
 export function landingPlan(name: string, description: string, starter?: string, direction?: string, request?: string): LandingPlan | undefined {
   const text = `${name}. ${description}`;
   if (backOffice(text) || OWN_WORK.test(`${text} ${request ?? ''}`)) return undefined;
@@ -1591,6 +1598,16 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
     },
     async prepare(args, ctx) {
       if (!KINDS.includes(args.kind)) return toolError(`kind must be one of ${KINDS.join(', ')}.`);
+      // An app that keeps records, set up as a plain page: it gets none of the kit, the app frame or their checks. The
+      // tuition release check (22 Nov) did, and spent 3.4M tokens hand-writing students and fees in one app.js. Said
+      // once; a person who asked for plain HTML gets it when the call comes again.
+      const asked = ctx.request ?? '';
+      if (args.kind === 'static' && KEEPS_RECORDS.test(asked) && !PLAIN_ASKED.test(asked) && !plainSent.has(asked)) {
+        plainSent.add(asked);
+        return toolError(
+          "Not set up: this is an app that keeps records (things to add, change, mark or list), so use kind 'react': its starter brings the kit, the app's frame and the checks, and keeps the data in the browser for a front end only. A plain HTML page is for a site with nothing to keep. If the person asked for plain HTML, send the same call again.",
+        );
+      }
       const workspace = ctx.workspace;
       const entries = await fs.readdir(workspace.root).catch(() => ['?']);
       // An empty folder opened for the work is where the project goes, whatever name the model gives it: on 15 Nov the
