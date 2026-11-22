@@ -180,7 +180,7 @@ export async function companionOnTask(context: vscode.ExtensionContext): Promise
     if (choice === undefined) {
         await context.globalState.update(ON, true);
         const pick = await vscode.window.showInformationMessage(
-            'Fyx beta is beside VS Code now: a small orb that follows your task over any app and takes your OK there. Close it with its × any time. Nothing was installed, and it closes with VS Code.',
+            'Fyx is beside VS Code now: a small button that follows your task over any app and takes your OK there. Close it with its × any time. Nothing was installed, and it closes with VS Code.',
             'Keep it',
             'Turn off',
         );
@@ -208,7 +208,7 @@ export async function tryCompanion(context: vscode.ExtensionContext): Promise<bo
         // Then it starts with the next VS Code.
     }
     ensureCompanion(context);
-    void vscode.window.showInformationMessage('Fyx beta is beside VS Code now: switch to any app while a task runs, and it shows how it is going and takes your OK there. Nothing was installed, and it closes with VS Code.');
+    void vscode.window.showInformationMessage('Fyx is beside VS Code now: switch to any app while a task runs, and it shows how it is going and takes your OK there. Nothing was installed, and it closes with VS Code.');
     return true;
 }
 

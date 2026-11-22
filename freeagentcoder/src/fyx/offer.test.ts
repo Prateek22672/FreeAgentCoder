@@ -114,8 +114,10 @@ describe('"Add Fyx to your desktop", offered at a moment it would have helped', 
         expect(mayOffer('tasks', { ...ready, pill: true, installed: true })).toBe(false);
         expect(mayOffer('tasks', { ...ready, pill: true, offers: { browser: ready.now - DAY } })).toBe(false);
         expect(offerText('tasks', 0, true)).toBe(
-            "That's done. Fyx beta, made for FreeAgentCoder developers: it shows how a task is going over any app and takes your OK right there. Try it beside VS Code: nothing to install, and it closes when VS Code does.",
+            "That's done. Fyx, made for FreeAgentCoder developers: it shows how a task is going over any app and takes your OK right there. Try it beside VS Code: nothing to install, and it closes when VS Code does.",
         );
-        expect(offerText('away', 3 * 60_000, true)).toMatch(/^While you were in another app, that took 3 minutes\. Fyx beta/);
+        expect(offerText('away', 3 * 60_000, true)).toMatch(/^While you were in another app, that took 3 minutes\. Fyx, made/);
+        // "Beta" is said on Fyx's card only (the owner, 22 Nov).
+        expect(offerText('tasks', 0, true)).not.toMatch(/beta/i);
     });
 });

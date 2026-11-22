@@ -175,7 +175,8 @@ export function offerText(moment: OfferMoment, awayMs = 0, pill = false): string
                 : moment === 'browser'
                   ? 'Checking it in the browser?'
                   : "That's done.";
-        return `${lead} Fyx beta, made for FreeAgentCoder developers: it shows how a task is going over any app and takes your OK right there. Try it beside VS Code: nothing to install, and it closes when VS Code does.`;
+        // "Beta" is said on Fyx's card only (the owner, 22 Nov).
+        return `${lead} Fyx, made for FreeAgentCoder developers: it shows how a task is going over any app and takes your OK right there. Try it beside VS Code: nothing to install, and it closes when VS Code does.`;
     }
     switch (moment) {
         case 'away':
