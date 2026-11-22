@@ -18,6 +18,12 @@ const AWAY_MS = 8000;
 const LONG_MS = 45_000;
 /** A result that came in while away stays up this long. */
 const RESULT_MS = 5 * 60_000;
+/**
+ * Fyx beside VS Code (the pill a person tries without installing Fyx) follows sooner: it is there to be seen, and a
+ * person who switched to the browser to check their app should find it there (the owner, 22 Nov: "I cannot see anything").
+ */
+const COMPANION_AWAY_MS = 2500;
+const COMPANION_LONG_MS = 5000;
 
 /** The windows' statuses still worth reading: a running task heard from in the last 90 seconds, a window at rest in the last three minutes. */
 function readLive(dir, now = Date.now()) {
@@ -51,7 +57,7 @@ const taskKey = (s) => `${s.window}:${s.startedAt || 0}`;
  * What to show, if anything: { status, view: 'card' | 'pill', key }. mode is the person's choice: 'always', 'needs'
  * (only when it needs them or a result came in) or 'never'.
  */
-function pickAgent(lives, { now = Date.now(), mode = 'always', dismissed = new Set(), fullscreen = false } = {}) {
+function pickAgent(lives, { now = Date.now(), mode = 'always', dismissed = new Set(), fullscreen = false, awayMs = AWAY_MS, longMs = LONG_MS } = {}) {
     if (mode === 'never' || fullscreen || !lives.length) {
         return null;
     }
@@ -60,7 +66,7 @@ function pickAgent(lives, { now = Date.now(), mode = 'always', dismissed = new S
         return null;
     }
     const left = Math.max(...lives.map((s) => s.focusedAt || 0));
-    if (now - left < AWAY_MS) {
+    if (now - left < awayMs) {
         return null;
     }
     const open = lives.filter((s) => s.task && !dismissed.has(taskKey(s)));
@@ -77,7 +83,7 @@ function pickAgent(lives, { now = Date.now(), mode = 'always', dismissed = new S
     if (mode === 'needs') {
         return null;
     }
-    const working = newest(open.filter((s) => s.state === 'working' && (now - (s.startedAt || now) >= LONG_MS || (s.estimate?.low || 0) >= 1)), 'startedAt');
+    const working = newest(open.filter((s) => s.state === 'working' && (now - (s.startedAt || now) >= longMs || (s.estimate?.low || 0) >= 1)), 'startedAt');
     return working ? { status: working, view: 'pill', key: taskKey(working) } : null;
 }
 
@@ -101,4 +107,4 @@ function lastWindow(lives) {
     return lives.slice().sort((a, b) => (b.focusedAt || 0) - (a.focusedAt || 0))[0];
 }
 
-module.exports = { readLive, pickAgent, currentTask, lastWindow, taskKey, AWAY_MS, LONG_MS, RESULT_MS };
+module.exports = { readLive, pickAgent, currentTask, lastWindow, taskKey, AWAY_MS, LONG_MS, RESULT_MS, COMPANION_AWAY_MS, COMPANION_LONG_MS };

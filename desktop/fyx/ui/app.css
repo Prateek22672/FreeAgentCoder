@@ -602,6 +602,9 @@ body.snap .sphere.breathing svg, body.snap .sphere.breathing .halo { animation: 
 .ainfo { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
 .ainfo b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ainfo span { font-size: 11.5px; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Fyx beside VS Code saying hello: its words in full, never cut. */
+.apill.hello .ainfo :is(b, span) { white-space: normal; overflow: visible; }
+.beta-chip { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .02em; vertical-align: 1px; color: #ffffff; background: #6c4fe0; }
 .ahead { gap: 9px; }
 .acard { position: relative; margin-top: 12px; padding: 12px 13px; border-radius: 16px; background: var(--panel); border: 1px solid var(--edge); overflow: hidden; }
 .acard.waiting { border-color: color-mix(in srgb, var(--accent) 55%, var(--edge)); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); box-shadow: inset 0 0 22px color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -663,6 +666,18 @@ body.widget .card:hover, body.widget:is([data-mood="listening"], [data-mood="spe
   --wait: #f6ec4f; --wait-ink: #111111; --done: #14563c; --done-ink: #fbf5e4; --fail: #6e1523; --fail-ink: #fbf5e4;
   --g1: #f6ec4f; --g2: #14563c; --g3: #fbf5e4; --on: #14563c; --warn: #8a6d00; --bad: #6e1523; --ok: #14563c; --lift: 0 8px 0 rgba(21, 15, 20, .22);
 }
+/*
+ * Material 3: tonal surfaces, large soft corners, pill buttons, a light lift. With a colour of the person's own, the main
+ * colour and the window's tint are made from it (applyLook), as Material You does: one colour makes the scheme.
+ */
+:root[data-theme="material"] {
+  color-scheme: light; --r: 28px; --r-s: 16px;
+  --glass: #f3edf7; --panel: #fffbfe; --edge: rgba(121, 116, 126, .24); --ink: #1d1b20; --soft: rgba(29, 27, 32, .72); --faint: rgba(29, 27, 32, .52); --row: rgba(103, 80, 164, .07); --row-hover: rgba(103, 80, 164, .13);
+  --a: #6750a4; --a-ink: #ffffff; --h: #e8def8; --h-ink: #1d192b; --f: #ffd8e4; --f-ink: #31111d; --d: #eaddff; --d-ink: #21005d;
+  --wait: #ffd8e4; --wait-ink: #31111d; --done: #d7f5df; --done-ink: #0f3d22; --fail: #f9dedc; --fail-ink: #410e0b;
+  --g1: #d0bcff; --g2: #6750a4; --g3: #ffd8e4; --on: #146c2e; --warn: #8a5000; --bad: #b3261e; --ok: #146c2e; --lift: 0 1px 3px rgba(0, 0, 0, .15), 0 4px 8px 3px rgba(0, 0, 0, .08);
+}
+:root[data-theme="material"] :is(.bsend, .bbtn) { border-radius: 999px; }
 /* Classic after dark. */
 :root[data-theme="night"] {
   color-scheme: dark; --glass: #141416; --panel: #1f1f23; --edge: rgba(255, 255, 255, .08); --ink: #f3f1ec; --soft: rgba(243, 241, 236, .66); --faint: rgba(243, 241, 236, .46); --row: rgba(255, 255, 255, .06); --row-hover: rgba(255, 255, 255, .11);
@@ -847,6 +862,11 @@ body.inmenu .card { animation: rise .16s ease both; }
 .lk-studio b:nth-child(1) { background: #14563c; }
 .lk-studio b:nth-child(2) { background: #6e1523; }
 .lk-studio b:nth-child(3) { background: #f6ec4f; }
+.lk-material { background: #f3edf7; border-radius: 9px; }
+.lk-material b { border-radius: 999px; }
+.lk-material b:nth-child(1) { background: #6750a4; }
+.lk-material b:nth-child(2) { background: #e8def8; }
+.lk-material b:nth-child(3) { background: #ffd8e4; }
 .lk-night { background: #141416; }
 .lk-night b:nth-child(1) { background: #2d3154; }
 .lk-night b:nth-child(2) { background: #3d3620; }

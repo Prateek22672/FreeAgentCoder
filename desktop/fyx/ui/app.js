@@ -1165,6 +1165,11 @@ function todayView(d) {
 
 function agentPill(a) {
     const s = a.status;
+    // Fyx beside VS Code saying it is there, in its first seconds: nothing to expand, only a way to close it.
+    if (s.state === 'hello') {
+        return `<div class="apill hello">${face('small')}<div class="ainfo"><b>${esc(s.task)} <span class="beta-chip">Beta</span></b><span>${esc(s.line)}</span></div>
+        <button class="round" data-act="agent" data-a="close" title="Close" aria-label="Close">${ICONS.close}</button></div>`;
+    }
     const line = s.state === 'working'
         ? `Step ${s.steps + 1} · <span data-since="${s.startedAt}">${sinceText(s.startedAt)}</span>${s.estimate ? ` · <span data-left>${esc(leftText(s))}</span>` : ''}`
         : esc(AGENT_STATE[s.state] || '');

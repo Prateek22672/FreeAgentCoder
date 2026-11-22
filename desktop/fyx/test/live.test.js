@@ -16,6 +16,17 @@ test('nothing shows in VS Code, or the moment the person glances away', () => {
     assert.equal(pickAgent([task(), task({ window: 'w2', focused: true, task: undefined, state: 'idle' })], { now }), null);
 });
 
+test('Fyx beside VS Code follows sooner: a few seconds away, and a short task too (the owner, 22 Nov)', () => {
+    const { COMPANION_AWAY_MS, COMPANION_LONG_MS } = require('../lib/live');
+    const soon = { awayMs: COMPANION_AWAY_MS, longMs: COMPANION_LONG_MS };
+    // Three seconds after leaving VS Code, a task 10 seconds old: the full app waits, the pill shows.
+    const fresh = task({ focusedAt: now - 3000, startedAt: now - 10_000 });
+    assert.equal(pickAgent([fresh], { now }), null);
+    assert.equal(pickAgent([fresh], { now, ...soon }).view, 'pill');
+    // Still nothing while VS Code is in front.
+    assert.equal(pickAgent([task({ focused: true })], { now, ...soon }), null);
+});
+
 test('a question it waits on comes first, as a card', () => {
     const pick = pickAgent([task(), task({ window: 'w2', state: 'waiting', approval: { id: 'a1', label: 'Run npm install', dangerous: false } })], { now });
     assert.equal(pick.view, 'card');

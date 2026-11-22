@@ -27,6 +27,8 @@ const LOOKS = [
     { id: 'classic', label: 'Classic', dark: false, panel: '#ffffff', mixWith: '#ffffff', strength: 0.42 },
     { id: 'studio', label: 'Studio', dark: false, panel: '#fbf5e4', strength: 1 },
     { id: 'night', label: 'Night', dark: true, panel: '#1f1f23', mixWith: '#1f1f23', strength: 0.36 },
+    // Material 3 (the owner, 22 Nov): a person's own colour becomes its main colour and the window's tint too.
+    { id: 'material', label: 'Material', dark: false, panel: '#fffbfe', mixWith: '#fffbfe', strength: 0.34, tonal: true },
     { id: 'wallpaper', label: 'Wallpaper', dark: false, panel: '#ffffff', mixWith: '#ffffff', strength: 0.42 },
 ];
 const ACCENTS = [['#5b6ee1', 'Periwinkle'], ['#7c5cf6', 'Violet'], ['#ec4899', 'Pink'], ['#d97757', 'Terracotta'], ['#e0b400', 'Butter'], ['#2f9e6e', 'Sage'], ['#0ea5b7', 'Teal']];
@@ -59,6 +61,8 @@ function heroColour(hex, look) {
 }
 
 let paletteKeys = [];
+/** What the Material look set from the person's colour, taken off before the next look is put on. */
+let tonalKeys = [];
 
 /** The design on this page: the tokens are in app.css; the wallpaper's colours and the person's own are set here. */
 function applyLook(id, accent, palette, corners) {
@@ -85,6 +89,26 @@ function applyLook(id, accent, palette, corners) {
     } else if (!paletteKeys.length) {
         root.style.removeProperty('--h');
         root.style.removeProperty('--h-ink');
+    }
+    // Material: the main colour is the person's own, deepened until white words read on it, and the window takes a
+    // faint tint of it. Without a colour of their own, the look's tokens stand.
+    for (const key of tonalKeys.filter((k) => !paletteKeys.includes(k))) {
+        root.style.removeProperty(key);
+    }
+    tonalKeys = [];
+    if (look.tonal && /^#[0-9a-f]{6}$/i.test(accent || '')) {
+        tonalKeys = ['--a', '--a-ink', '--glass', '--row', '--row-hover'];
+        const moved = (from, to, t) => hexOf(rgbOf(from).map((v, i) => v + (rgbOf(to)[i] - v) * t));
+        let primary = accent;
+        for (let i = 0; contrast(primary, '#ffffff') < 4.5 && i < 16; i++) {
+            primary = moved(primary, '#000000', 0.06);
+        }
+        const [r, g, b] = rgbOf(primary);
+        root.style.setProperty('--a', primary);
+        root.style.setProperty('--a-ink', '#ffffff');
+        root.style.setProperty('--glass', moved('#fffbfe', accent, 0.1));
+        root.style.setProperty('--row', `rgba(${r}, ${g}, ${b}, .07)`);
+        root.style.setProperty('--row-hover', `rgba(${r}, ${g}, ${b}, .13)`);
     }
     return look;
 }

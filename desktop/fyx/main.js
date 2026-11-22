@@ -33,7 +33,7 @@ const { kindWords, mailMeant } = require('./lib/notForMe');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
-const { readLive, pickAgent, currentTask, lastWindow, taskKey } = require('./lib/live');
+const { readLive, pickAgent, currentTask, lastWindow, taskKey, COMPANION_AWAY_MS, COMPANION_LONG_MS } = require('./lib/live');
 const { awayFor, BAR, PAD, buttonBox, buttonBounds, snapPlace, openBounds } = require('./lib/float');
 const place_ = require('./lib/place');
 const log = require('./lib/log');
@@ -81,6 +81,15 @@ const BRAIN_TEST = args.includes('--brain-test') ? args[args.indexOf('--brain-te
  */
 const COMPANION = args.includes('--companion');
 const COMPANION_ALIVE = 'fyx-companion-alive';
+/** FreeAgentCoder's "Turn off": this file, written after the pill started, closes it. */
+const COMPANION_STOP = 'fyx-companion-stop';
+/**
+ * Its first seconds: a pill that says it is there and what it does, even with VS Code in front. Before 0.8.24 it started
+ * as a tray icon only, and a person who pressed "Try it beside VS Code" saw nothing at all (the owner, 22 Nov).
+ */
+const COMPANION_HELLO = { task: 'Fyx beta is beside VS Code', state: 'hello', line: 'It follows your task over any app.' };
+const HELLO_MS = 12_000;
+let helloUntil = 0;
 
 /** The VS Code windows (their extension hosts) the companion follows; it quits when none is left. */
 const companionParents = new Set();
@@ -104,7 +113,19 @@ function startCompanion() {
     };
     beat();
     setInterval(beat, 30_000);
+    helloUntil = Date.now() + HELLO_MS;
+    const started = Date.now();
     setInterval(() => {
+        // Turned off in FreeAgentCoder: a stop file newer than this start.
+        try {
+            if (fs.statSync(path.join(DIR, COMPANION_STOP)).mtimeMs > started) {
+                quittingQuietly = true;
+                app.quit();
+                return;
+            }
+        } catch {
+            // No stop asked for.
+        }
         for (const pid of companionParents) {
             try {
                 process.kill(pid, 0);
@@ -369,7 +390,7 @@ const DEMO_DATA = (now) => {
 /** The person's first name, as the card last found it (for how the voice says it). */
 let knownName = '';
 
-const WIDGET_LOOKS = new Set(['classic', 'studio', 'night', 'wallpaper']);
+const WIDGET_LOOKS = new Set(['classic', 'studio', 'night', 'wallpaper', 'material']);
 const widgetLook = (s = settings()) => (WIDGET_LOOKS.has(s.widgetLook) ? s.widgetLook : 'classic');
 const SNAP_ACCENT = args.includes('--accent') ? args[args.indexOf('--accent') + 1] : 'auto';
 
@@ -2141,7 +2162,15 @@ async function followAgent() {
     }
     following = true;
     try {
-        const pick = pickAgent(readLive(FILES.live), { mode: settings().agentCard || 'always', dismissed: agentDismissed, fullscreen: fullscreenFront() });
+        let pick = pickAgent(readLive(FILES.live), {
+            mode: settings().agentCard || 'always',
+            dismissed: agentDismissed,
+            fullscreen: fullscreenFront(),
+            ...(COMPANION ? { awayMs: COMPANION_AWAY_MS, longMs: COMPANION_LONG_MS } : {}),
+        });
+        if (!pick && COMPANION && Date.now() < helloUntil && !agentDismissed.has('hello')) {
+            pick = { status: COMPANION_HELLO, view: 'pill', key: 'hello' };
+        }
         if (!pick) {
             if (winMode === 'agent') {
                 hide();
