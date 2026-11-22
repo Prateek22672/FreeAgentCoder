@@ -272,6 +272,14 @@ export function errorSignature(tool: string, content: string): string {
 
 const FILE_TOOLS = new Set(['edit_file', 'write_file', 'read_file', 'list_dir', 'glob', 'grep']);
 
+/** How the answer to a write or edit sent without its text starts. */
+const NO_TEXT_SENT = 'Not done: no text was sent.';
+/**
+ * A call's own arguments wrong (a missing field, the text left out): its answer says how to call it, and a second opinion
+ * on its "cause" from another model only cost a request (22 Nov: given twice for write_file without content).
+ */
+const ARGS_MISTAKE = /^\w+: (?:Invalid arguments for|Not done: no text was sent|Give new_string)/;
+
 function normalSignature(line: string): string {
   return line
     .replace(/(["'`]).*?\1/g, '…')
@@ -811,7 +819,7 @@ export class Agent {
             : `Two edits to ${editPath} failed the same way. Stop patching parts of a block: read the function or block the change belongs to, then replace that whole block in one edit by start_line and end_line, each opening bracket with its closing one.`,
         });
         yield { type: 'notice', message: small ? `Two edits to ${editPath} did not go in, so it writes the file again whole instead.` : `Two edits to ${editPath} did not go in, so it replaces the whole block instead.` };
-      } else if (repeated && repeated.count === SAME_ERROR_DIAGNOSE) {
+      } else if (repeated && repeated.count === SAME_ERROR_DIAGNOSE && !ARGS_MISTAKE.test(repeated.signature)) {
         // The same mistake twice means the fix is aimed at a symptom. First a second opinion: another model, fresh
         // context, a short brief. It costs one small request, and it does not queue the work behind the one strongest
         // model, which under free-tier rate limits switched models 47 times in one full-stack run.
@@ -933,6 +941,12 @@ export class Agent {
     }
 
     const normalized = tool.normalize ? tool.normalize(call.args) : call.args;
+    // A write sent without its text: the model copied an earlier call, whose text the history leaves out to save space
+    // (22 Nov: six such write_file calls in one release check, each answered only "missing required parameter").
+    if (call.name === 'write_file' && typeof normalized.content !== 'string') {
+      yield { type: 'tool_start', call, label: call.name };
+      return yield* finish(call.name, toolError(`${NO_TEXT_SENT} write_file needs the file's whole text in content. The earlier write_file and edit_file calls above show without their text only because the history leaves it out to save space; that is not how to call it. Send path and content together.`));
+    }
     const { value: args, errors } = validateArgs(tool.parameters, normalized);
     if (errors.length) {
       yield { type: 'tool_start', call, label: call.name };

@@ -84,7 +84,11 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
   const stale = await checkFreshness(ctx, abs, st, shown);
   if (stale) return stale;
   if (args.edits?.length) return prepareMultiEdit(args.edits, ctx, abs, shown);
-  if (args.new_string === undefined) return toolError('Give new_string (the replacement), or edits for several changes at once.');
+  if (args.new_string === undefined) {
+    return toolError(
+      'Give new_string (the replacement), or edits for several changes at once. The earlier edit_file and write_file calls above show without their text only because the history leaves it out to save space; that is not how to call it.',
+    );
+  }
   if (args.start_line !== undefined) return prepareLineEdit(args, ctx, abs, shown);
   if (args.old_string === undefined) return toolError('Give old_string (the exact text to replace) or start_line and end_line (the lines to replace).');
   if (args.old_string === '') {

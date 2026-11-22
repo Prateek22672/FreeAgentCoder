@@ -65,6 +65,21 @@ describe('what each request carries', () => {
     expect(JSON.stringify((view[0] as { toolCalls: ToolCall[] }).toolCalls[0]!.args)).toBe('{"path":"a.ts","old_string":"q"}');
   });
 
+  it('answers a write copied without its text by saying how to call it, with no second opinion (22 Nov: six in one run)', async () => {
+    const { agent } = setup([
+      call('write_file', { path: 'src/a.ts' }),
+      call('write_file', { path: 'src/b.ts' }),
+      call('write_file', { path: 'src/c.ts', content: 'export const c = 1;\n' }),
+      say('Done.'),
+    ]);
+    const events = await collect(agent.run('write them'));
+    const results = agent.messages.filter((m) => m.role === 'tool' && m.name === 'write_file').map((m) => m.content);
+    expect(results[0]).toMatch(/^Not done: no text was sent\. write_file needs the file's whole text in content\./);
+    expect(results[1]).toMatch(/^Not done: no text was sent\./);
+    expect(JSON.stringify(events)).not.toContain('second opinion');
+    expect(agent.messages.some((m) => m.role === 'user' && m.synthetic && m.content.startsWith('The same error has now happened twice'))).toBe(false);
+  });
+
   it('cuts old command output harder than an old file, and leaves what was sent alone', () => {
     const long = 'y'.repeat(9_000);
     const messages: Message[] = [
