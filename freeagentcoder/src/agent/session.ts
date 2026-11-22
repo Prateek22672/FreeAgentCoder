@@ -22,7 +22,7 @@ import {
     type Todo,
     exploreTool,
 } from '@agentic/core';
-import { createLocalAgent, loadConfig, madeScriptIn, pageIdNote, ShadowCheckpoints, webFetchTool, webSearchTool, type AgenticConfig, type Checkpoint, type LocalAgent } from '@agentic/core/node';
+import { createLocalAgent, detectShell, loadConfig, madeScriptIn, pageIdNote, ShadowCheckpoints, webFetchTool, webSearchTool, type AgenticConfig, type Checkpoint, type LocalAgent } from '@agentic/core/node';
 import { compactNumber, errorMessage } from '../shared/format';
 import type { ApprovalView, AttachmentView, ChangedFile, PermissionMode, PreviewView, Tier, ToolDisplayView, ToWebview, TurnEndReason } from '../shared/protocol';
 import type { DiffDocuments } from './diffDocuments';
@@ -1998,7 +1998,7 @@ export class AgentSession implements vscode.Disposable {
                         }
                     }),
                     browserTool(this.browser, () => this.options.browserVisible?.() ?? true, this.options.previews, () => this.filesEdited),
-                    getProblemsTool(),
+                    getProblemsTool(detectShell(config.shell)),
                     checkApiTool,
                     documentCheckTool(this.options.reviewDocument, () => !!this.turn?.playbooks.some((p) => p.id === DOCUMENT_EDIT_ID)),
                     editDocumentTool,

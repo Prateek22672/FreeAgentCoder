@@ -131,6 +131,36 @@ export function parseTsc(output: string, part: string): Problem[] {
   return out;
 }
 
+/** A part's type check (tsc), as its build runs it; undefined when it has no tsconfig or TypeScript is not installed. */
+async function typeCheckPart(ws: Workspace, shell: ShellInfo, part: Part, ctx: Pick<ToolContext, 'signal' | 'onOutput'>): Promise<Problem[] | undefined> {
+  if (!part.tsconfig || !(await has(ws, part.dir, 'typescript'))) return undefined;
+  const command = part.references ? 'npx tsc -b --pretty false' : 'npx tsc --noEmit --pretty false -p tsconfig.json';
+  const result = await execShell(shell, command, part.dir, 120_000, ctx);
+  if (result.timedOut) return [{ part: part.name, stage: 'types', message: 'The type check took over 2 minutes and was stopped.' }];
+  if (result.exit === 0) return [];
+  const found = parseTsc(result.output, part.name);
+  return found.length ? found : [{ part: part.name, stage: 'types', message: result.output.trim().split('\n').slice(-4).join(' ').slice(0, 400) }];
+}
+
+/**
+ * Every part's type check and nothing else, with each problem's file made relative to the workspace. It is what the
+ * editor's own problems cannot tell: VS Code's TypeScript server checks only files open in a tab, so get_problems
+ * answered "none" twice right before a build failed on type errors (22 Nov, tuition-fees release check). Undefined
+ * when no part can be type-checked.
+ */
+export async function typeCheck(ws: Workspace, shell: ShellInfo, ctx: Pick<ToolContext, 'signal' | 'onOutput'>): Promise<{ problems: Problem[]; ran: string[] } | undefined> {
+  const problems: Problem[] = [];
+  const ran: string[] = [];
+  for (const part of await findParts(ws)) {
+    if (ctx.signal.aborted) break;
+    const found = await typeCheckPart(ws, shell, part, ctx);
+    if (!found) continue;
+    ran.push(part.name === '.' ? 'the type check' : `${part.name}'s type check`);
+    problems.push(...found.map((p) => (p.file ? { ...p, file: ws.relative(ws.resolve(ws.join(part.dir, p.file))) } : p)));
+  }
+  return ran.length ? { problems, ran } : undefined;
+}
+
 /** The first error a bundler printed, with the file and line it names. */
 export function parseBuild(output: string, part: string): Problem[] {
   const lines = output.split('\n').map((l) => l.trim());
@@ -245,15 +275,10 @@ export async function diagnose(
     problems.push(...(await reachCheck(ws, part, files)));
     // A fixed path below a parameter path on the same router: Express never reaches it.
     problems.push(...(await routeCheck(ws, part, files)));
-    if (part.tsconfig && (await has(ws, part.dir, 'typescript'))) {
-      const command = part.references ? 'npx tsc -b --pretty false' : 'npx tsc --noEmit --pretty false -p tsconfig.json';
-      const result = await execShell(shell, command, part.dir, 120_000, ctx);
+    const types = await typeCheckPart(ws, shell, part, ctx);
+    if (types) {
       ran.push(`${part.name}: type check`);
-      if (result.timedOut) problems.push({ part: part.name, stage: 'types', message: 'The type check took over 2 minutes and was stopped.' });
-      else if (result.exit !== 0) {
-        const found = parseTsc(result.output, part.name);
-        problems.push(...(found.length ? found : [{ part: part.name, stage: 'types' as const, message: result.output.trim().split('\n').slice(-4).join(' ').slice(0, 400) }]));
-      }
+      problems.push(...types);
     }
     const build = part.scripts.build;
     if (build && BUNDLED_BUILD.test(build) && !problems.some((p) => p.part === part.name && p.stage === 'types')) {

@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { toolError, type Tool } from '@agentic/core';
+import { typeCheck, type Problem as CoreProblem, type ShellInfo } from '@agentic/core/node';
 import { CHECKED_FILES, editNote, introduced, listProblems, type Problem } from './problems';
 
 /**
@@ -123,12 +124,24 @@ export function editorProblemsAfterEdit(root: string, enabled: () => boolean = (
     };
 }
 
-/** The agent's way to ask what the editor reports, for one file or the whole project. */
-export function getProblemsTool(): Tool<{ path?: string; warnings?: boolean }> {
+const TYPESCRIPT = /\.[cm]?tsx?$/i;
+
+/** tsc's problems in the editor's shape. One with no file (a check that timed out) is said against the project. */
+function fromTypeCheck(problems: CoreProblem[]): Problem[] {
+    return problems.map((p) => ({ file: p.file ?? (p.part === '.' ? 'the project' : p.part), line: p.line ?? 1, column: 1, severity: 'error', message: p.message, source: 'tsc', code: p.code }));
+}
+
+/**
+ * The agent's way to ask what the editor reports, for one file or the whole project. TypeScript is answered by the
+ * project's own type check, as its build runs it: VS Code's TypeScript server checks only files open in a tab, so the
+ * editor's "none" for files the agent wrote unseen was no check at all. On 22 Nov "Problems in the project (none)" came
+ * twice right before a build failed on type errors, and the agent believed it (the owner: "FAKE diagnosis").
+ */
+export function getProblemsTool(shell?: ShellInfo): Tool<{ path?: string; warnings?: boolean }> {
     return {
         name: 'get_problems',
         description:
-            "Type, lint and syntax errors the editor's language servers report, with file and line (warnings=true adds warnings). Faster than a build. A path checks one file; without it, every file checked so far.",
+            "Type, lint and syntax errors in the project, with file and line (warnings=true adds warnings): TypeScript from the project's type check, other files from the editor's language servers. Faster than a build. A path checks one file; without it, the whole project.",
         parameters: {
             type: 'object',
             properties: {
@@ -148,6 +161,28 @@ export function getProblemsTool(): Tool<{ path?: string; warnings?: boolean }> {
             return {
                 run: async () => {
                     let problems: Problem[];
+                    // TypeScript in the project: its type check answers for it, not the editor (see above).
+                    const checked = shell && (!file || TYPESCRIPT.test(file)) ? await typeCheck(workspace, shell, ctx) : undefined;
+                    if (checked) {
+                        const relative = file ? workspace.relative(file).split(path.sep).join('/') : undefined;
+                        const types = fromTypeCheck(checked.problems).filter((p) => !relative || p.file === relative || p.file === 'the project');
+                        // The editor's for everything else (CSS, JSON, Python…); never its TypeScript, which tsc has said.
+                        const others = file
+                            ? []
+                            : vscode.languages
+                                  .getDiagnostics()
+                                  .filter(([uri]) => uri.scheme === 'file' && workspace.isInside(uri.fsPath) && !/[\\/]node_modules[\\/]/.test(uri.fsPath) && !TYPESCRIPT.test(uri.fsPath))
+                                  .flatMap(([uri, list]) => problemsOf(workspace.root, uri, list, !!args.warnings));
+                        problems = [...types, ...others];
+                        const errors = problems.filter((p) => p.severity === 'error').length;
+                        const where = relative ?? 'the project';
+                        return {
+                            content: problems.length
+                                ? `${checked.ran.join(' and ')} (as the build runs it) and the editor found:\n${listProblems(problems, 60)}`
+                                : `No ${args.warnings ? 'errors or warnings' : 'errors'} in ${where}: ${checked.ran.join(' and ')} passed (as the build runs it), and the editor reports none in other files.`,
+                            summary: problems.length ? `${errors} error${errors === 1 ? '' : 's'}${problems.length > errors ? `, ${problems.length - errors} warnings` : ''}` : 'none (type check passed)',
+                        };
+                    }
                     if (file) {
                         const uri = vscode.Uri.file(file);
                         const waiting = settled([uri], ctx.signal, FIRST_REPORT_SHOWN_MS);
@@ -168,7 +203,8 @@ export function getProblemsTool(): Tool<{ path?: string; warnings?: boolean }> {
                     const where = args.path ?? 'the files the editor has checked';
                     return {
                         content: problems.length ? listProblems(problems, 60) : `No ${args.warnings ? 'errors or warnings' : 'errors'} reported in ${where}.`,
-                        summary: problems.length ? `${errors} error${errors === 1 ? '' : 's'}${problems.length > errors ? `, ${problems.length - errors} warnings` : ''}` : 'none',
+                        // Only what the editor has checked: never shown as a clean bill for the project.
+                        summary: problems.length ? `${errors} error${errors === 1 ? '' : 's'}${problems.length > errors ? `, ${problems.length - errors} warnings` : ''}` : 'none in the files the editor checked',
                     };
                 },
             };

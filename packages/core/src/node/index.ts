@@ -23,7 +23,7 @@ export { LocalWorkspace } from './local-workspace';
 export { detectShell, execShell, killTree, portBusy, ProcessRegistry, runCommandTool, processTool, type ExecResult, type ShellInfo } from './shell';
 export { createProjectTool, type ProjectKind } from './scaffold';
 export { devServers, expectedPort, knownServers, listeners, stopPid, type Listener, type ServerRecord } from './servers';
-export { diagnose, diagnoseTool, parseBuild, parseTsc, type DiagnoseOptions, type Problem } from './diagnose';
+export { diagnose, diagnoseTool, parseBuild, parseTsc, typeCheck, type DiagnoseOptions, type Problem } from './diagnose';
 export { bootCheck, bootCommand, crashOf, isServerPart, mountedLists, startHint, type ApiContract, type ApiContractResult } from './bootCheck';
 export { securityScan } from './securityScan';
 export { missingIds, pageIdNote } from './pageIds';
