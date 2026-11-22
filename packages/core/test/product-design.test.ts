@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { heroFor } from '../src/design/appLook';
 import { customerFacing, matchProduct, productColors, withProduct } from '../src/design/productDesign';
-import { appDesign, deskFor } from '../src/node/scaffold';
+import { appDesign, deskFor, landingPlan } from '../src/node/scaffold';
 
 const PET = "Make a booking app for a small pet grooming salon: today's appointments, add, edit or cancel a booking, a services list with prices in rupees, and a simple landing page. Front end only.";
 
@@ -30,6 +30,13 @@ describe('a brief matched to its kind of product (UI/UX Pro Max, 22 Nov: the sam
     const desk = appDesign('Gram Desk', 'Inventory, billing and GST invoices for a 1 gram jewellery shop')!;
     expect(desk.family.id).toBe('desk');
     expect(desk.scheme.product).toBeUndefined();
+  });
+
+  it("makes a tool for the business's own work an app, and keeps a business's public site a site (22 Nov: a dental clinic's appointments app started as its marketing page)", () => {
+    expect(landingPlan('SmileCare', 'Appointments for a small dental clinic', undefined, undefined, 'A dental clinic appointments app. Front end only.')).toBeUndefined();
+    expect(appDesign('SmileCare', 'Appointments for a small dental clinic', undefined, undefined, 'A dental clinic appointments app. Front end only.')).toBeDefined();
+    expect(landingPlan('Saffron Table', 'Menu and table reservations for a restaurant', undefined, undefined, 'A website for our restaurant with its menu and table reservations.')).toBeDefined();
+    expect(matchProduct('A dentist appointments app')?.product.type).toBe('Dental Practice');
   });
 
   it('keeps the brief’s own colour over the knowledge', () => {

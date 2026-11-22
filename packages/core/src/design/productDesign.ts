@@ -24,7 +24,9 @@ const SAID_AS: [RegExp, string][] = [
   [/\b(?:hair ?cut|barber|nail|makeup|massage|facial|parlou?r)\b/i, 'salon beauty spa'],
   [/\b(?:caf[eé]|bistro|dhaba|eatery|canteen|tiffin)\b/i, 'restaurant food'],
   [/\b(?:gold|silver|jewell?(?:er|ery|ry)|ornaments?)\b/i, 'jewelry'],
-  [/\b(?:patient|doctor|dentist|dental|physio)\b/i, 'clinic healthcare'],
+  // A dentist is a Dental Practice of its own: adding "clinic healthcare" made it a general healthcare app (22 Nov).
+  [/\b(?:patient|doctor|physio)\b/i, 'clinic healthcare'],
+  [/\b(?:dentist|teeth|tooth)\b/i, 'dental'],
   [/\b(?:gym|workout|trainer)\b/i, 'fitness'],
 ];
 

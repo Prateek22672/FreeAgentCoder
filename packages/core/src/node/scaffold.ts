@@ -1042,9 +1042,17 @@ export function deskFor(name: string, description: string, family: string, reque
   return deskSections(asked ? `${text}\n${asked}` : text);
 }
 
-export function landingPlan(name: string, description: string, starter?: string, direction?: string): LandingPlan | undefined {
+/**
+ * A tool for the business's own work (its appointments or bookings to add, change or cancel, its records, who owes),
+ * not its public site: an app, even for a kind of business that otherwise starts as a designed site. On 22 Nov a dental
+ * clinic's "appointments app" started as the clinic's marketing page, the owner's complaint about the pet salon.
+ */
+const OWN_WORK =
+  /\b(?:manag(?:e|es|ing|er)|track(?:s|er|ing)?|add,? edit|edit,? (?:or )?(?:cancel|delete|remove)|cancel (?:a|an|the) \w+|today'?s (?:appointments|bookings|orders|visits|classes)|(?:appointments?|bookings?|reservations?|patients?|students?|records?|members?) (?:app|list|manager|tracker|system|book|register)|mark(?:ed)? (?:as )?(?:paid|done|due)|who (?:still )?owes|save in the browser)\b/i;
+
+export function landingPlan(name: string, description: string, starter?: string, direction?: string, request?: string): LandingPlan | undefined {
   const text = `${name}. ${description}`;
-  if (backOffice(text)) return undefined;
+  if (backOffice(text) || OWN_WORK.test(`${text} ${request ?? ''}`)) return undefined;
   const kind = starter === 'portfolio' ? undefined : landingKind(text);
   if (!kind) return undefined;
   const seed = `${name}|${description}`;
@@ -1112,7 +1120,7 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     return written;
   }
   if (kind === 'static') {
-    const landing = landingPlan(name, description, starter, direction);
+    const landing = landingPlan(name, description, starter, direction, request);
     if (landing) {
       const look = lookFor(landing.direction);
       const photos = await startingPhotos(dir, landing, look, name, description, false);
@@ -1162,7 +1170,7 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
   }
   // A business site in React starts as the same designed page as a plain one, in components; with accounts (full
   // stack) that is its home page, in a frame of its own, and the account pages keep the app's.
-  const landing = kind === 'react' || fullstack ? landingPlan(name, description, starter, direction) : undefined;
+  const landing = kind === 'react' || fullstack ? landingPlan(name, description, starter, direction, request) : undefined;
   if (landing) {
     const look = lookFor(landing.direction);
     const photos = await startingPhotos(path.join(dir, client), landing, look, name, description, true);
@@ -1274,7 +1282,7 @@ const FAMILY_OF_DIRECTION: Record<string, AppFamilyId> = {
  * composed for this project. None for a portfolio or a business's site, which have designed starters of their own.
  */
 export function appDesign(name: string, description: string, starter?: string, direction?: string, request?: string): { family: AppFamily; scheme: AppScheme } | undefined {
-  if (starter === 'portfolio' || landingPlan(name, description, starter, direction)) return undefined;
+  if (starter === 'portfolio' || landingPlan(name, description, starter, direction, request)) return undefined;
   const asked = direction ? (appFamily(direction) ?? (FAMILY_OF_DIRECTION[direction] ? appFamily(FAMILY_OF_DIRECTION[direction]) : undefined)) : undefined;
   let family = asked ?? pickAppFamily(`${name}. ${description}`, `${name}|${description}`);
   const brand = briefColour(description);
@@ -1310,7 +1318,8 @@ function familyForStyle(style: string): AppFamilyId {
 
 /** The desk frame's parts for a react app that gets one (see deskFor). */
 function deskOf(name: string, description: string, starter?: string, direction?: string, request?: string): DeskSection[] | undefined {
-  const design = appDesign(name, description, starter, direction);
+  // With the request, as the files were written: without it the result could name another family than the files have.
+  const design = appDesign(name, description, starter, direction, request);
   return design ? deskFor(name, description, design.family.id, request) : undefined;
 }
 
@@ -1656,9 +1665,9 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
                 : nextSteps(
                     args.kind,
                     folder,
-                    args.kind === 'static' || args.kind === 'react' || args.kind === 'fullstack' ? landingPlan(name, description, args.starter, args.direction) : undefined,
+                    args.kind === 'static' || args.kind === 'react' || args.kind === 'fullstack' ? landingPlan(name, description, args.starter, args.direction, ctx.request) : undefined,
                     chat,
-                    args.kind === 'react' || args.kind === 'fullstack' ? appDesign(name, description, args.starter, args.direction) : undefined,
+                    args.kind === 'react' || args.kind === 'fullstack' ? appDesign(name, description, args.starter, args.direction, ctx.request) : undefined,
                     args.kind === 'react' ? deskOf(name, description, args.starter, args.direction, ctx.request) : undefined,
                   ),
             '',
