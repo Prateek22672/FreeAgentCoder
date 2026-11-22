@@ -81,6 +81,12 @@ const BRAIN_TEST = args.includes('--brain-test') ? args[args.indexOf('--brain-te
  * so FreeAgentCoder never takes it for the installed app.
  */
 const COMPANION = args.includes('--companion');
+// Its own app data, so its one-at-a-time lock is its own too. Sharing the full app's, a Fyx installed while it ran could
+// not open at all: pressed, it found "Fyx" already running and quit without a word (the owner, 22 Nov: "installed and
+// sat there"). The full app starting is its cue to go (see startCompanion).
+if (COMPANION && !TEST_HOME) {
+    app.setPath('userData', path.join(app.getPath('appData'), 'Fyx Companion'));
+}
 const COMPANION_ALIVE = 'fyx-companion-alive';
 /** FreeAgentCoder's "Turn off": this file, written after the pill started, closes it. */
 const COMPANION_STOP = 'fyx-companion-stop';
@@ -139,6 +145,19 @@ function startCompanion() {
             }
         } catch {
             // No stop asked for.
+        }
+        // The full Fyx started after it (its own heartbeat, newer than this start): it does all this and more, so the
+        // companion goes, and the person never has two of them.
+        try {
+            const beat = Number(fs.readFileSync(path.join(DIR, 'fyx-alive'), 'utf8'));
+            if (beat > started && Date.now() - beat < 90_000) {
+                log.note('the full Fyx started: the companion hands over');
+                quittingQuietly = true;
+                app.quit();
+                return;
+            }
+        } catch {
+            // The full app is not running.
         }
         for (const pid of companionParents) {
             try {
@@ -4722,6 +4741,11 @@ if (args.includes('--icon')) {
     app.on('will-quit', () => {
         globalShortcut.unregisterAll();
         stopWake();
+        // The full app's heartbeat is the full app's: the companion closing beside it took it away (22 Nov), and for
+        // half a minute FreeAgentCoder thought Fyx was not running.
+        if (COMPANION) {
+            return;
+        }
         try {
             fs.unlinkSync(ALIVE);
         } catch {
