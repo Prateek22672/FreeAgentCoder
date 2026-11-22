@@ -134,6 +134,15 @@ const FOCUS_CHECK =
 const LOOKING_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'search_code']);
 const CHANGING_TOOLS = new Set(['edit_file', 'write_file', 'create_project', 'edit_document']);
 
+/**
+ * One plan step this many steps long is going round in circles: a tester's upgrade (22 Nov) sat on "Run build checks and
+ * check_page in real browser to verify all features" for over 200 steps and seven Continues, restyling the page while
+ * the real fault (a function never passed) stayed. Said once per step, over every Continue.
+ */
+export const STEP_CHECK_AT = 30;
+export const stepCheck = (step: string) =>
+  `Plan check: "${step}" has taken ${STEP_CHECK_AT} steps. Close it out now: run the one check that proves its main point works (for testing, use the app once, end to end), fix only what that check shows is broken, then mark the step done and give your report: what works, what does not yet, and why. Do not restyle, re-test what already passed, or start anything new.`;
+
 /** Said once when a task passes its time estimate. */
 export const TIME_CHECK =
   'Time check: this task has run past its estimate. Do not start anything new, and do not retry an approach that has already failed. Finish the change in progress, run the one check that proves it works, then end with what works, what is left, and exactly what blocks it (a missing credential, a decision only the user can make, or an error you could not fix and what you tried).';
@@ -301,6 +310,9 @@ export class Agent {
   readonly systemPrompt: string;
   messages: Message[];
   todos: Todo[];
+  /** The plan step in progress and how many steps it has taken, over every Continue (see STEP_CHECK). */
+  private stepOnTodo?: { content: string; steps: number };
+  private readonly stepChecked = new Set<string>();
   usage: Usage = { inputTokens: 0, outputTokens: 0 };
   /** Tokens one user turn may use before it pauses. Settable between turns. */
   maxTurnTokens: number;
@@ -553,6 +565,16 @@ export class Agent {
         timeChecked = true;
         this.messages.push({ role: 'user', content: TIME_CHECK, synthetic: true });
         yield { type: 'notice', message: 'This task has run past its time estimate, so the agent was told to finish what works and say what is left.' };
+      }
+      // A plan step that has gone on and on: told once to close it out.
+      const doingNow = this.todos.find((t) => t.status === 'in_progress')?.content;
+      if (doingNow) {
+        this.stepOnTodo = this.stepOnTodo?.content === doingNow ? { content: doingNow, steps: this.stepOnTodo.steps + 1 } : { content: doingNow, steps: 1 };
+        if (this.stepOnTodo.steps >= STEP_CHECK_AT && !this.stepChecked.has(doingNow)) {
+          this.stepChecked.add(doingNow);
+          this.messages.push({ role: 'user', content: stepCheck(doingNow), synthetic: true });
+          yield { type: 'notice', message: `One step of the plan had taken ${STEP_CHECK_AT} steps, so the agent was told to close it out and report what works.` };
+        }
       }
       if (looked !== undefined && looked >= focusAfterReads!) {
         looked = undefined;
@@ -1285,6 +1307,8 @@ export class Agent {
   clear(): void {
     this.messages = [];
     this.todos = [];
+    this.stepOnTodo = undefined;
+    this.stepChecked.clear();
     this.files.clear();
   }
 }

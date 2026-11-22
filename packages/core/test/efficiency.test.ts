@@ -289,6 +289,26 @@ describe('a plan the work shows is done', () => {
   });
 });
 
+describe('a plan step that goes on and on', () => {
+  it('is told once to close it out at 30 steps (22 Nov: 200 steps on "verify all features", restyling the page)', async () => {
+    const files = Object.fromEntries(Array.from({ length: 34 }, (_, i) => [`/src/part${i}.ts`, `export const part${i} = ${i};\n`]));
+    const { agent, provider } = setup(
+      [
+        call('todo_write', { todos: [{ content: 'Verify all features in the browser', status: 'in_progress' }] }),
+        ...Array.from({ length: 34 }, (_, i) => call('read_file', { path: `src/part${i}.ts` })),
+        say('Done.'),
+      ],
+      files,
+    );
+    const events = await collect(agent.run('check it'));
+    const told = provider.requests.flatMap((r) => r.messages).filter((m) => m.role === 'user' && m.content.includes('Plan check: "Verify all features in the browser" has taken 30 steps.'));
+    expect(told.length).toBeGreaterThan(0);
+    // Said once: the last request carries it one time.
+    expect(JSON.stringify(provider.requests.at(-1)!.messages).split('Plan check:').length - 1).toBe(1);
+    expect(events.filter((e) => e.type === 'notice' && e.message.startsWith('One step of the plan had taken 30 steps'))).toHaveLength(1);
+  });
+});
+
 describe('the plan reminder', () => {
   it('asks for finished steps to be marked when the plan has not moved since the last reminder', async () => {
     // A full-stack task built five screens under "7/13; in progress: Develop the Dashboard" and never marked one.
