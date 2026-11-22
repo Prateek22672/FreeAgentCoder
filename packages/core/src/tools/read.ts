@@ -15,6 +15,15 @@ const MAX_OUTLINE = 40;
 const MAX_BYTES = 10 * 1024 * 1024;
 /** A file longer than this, read right after an error naming its lines, opens at those lines. */
 const FOCUS_OVER = 200;
+/**
+ * A file this short is read whole even when a range is asked for: the whole read stays in view while it is worked on
+ * (agent/view.ts), and later reads of it are answered from there. On 22 Nov a 290-line form was read 23 times in
+ * windows of 20 to 80 lines, each read a whole step (about 20K tokens) however small.
+ */
+const WHOLE_UNDER_LINES = 320;
+const WHOLE_UNDER_CHARS = 16_000;
+/** How a whole read of a short file starts when a range was asked for: agent/view.ts knows it by this. */
+export const WHOLE_READ = '(whole file, ';
 const FOCUS_AROUND = 25;
 const FOCUS_MAX = 250;
 
@@ -92,9 +101,18 @@ async function readFile(args: Args, ctx: ToolContext): Promise<ToolResult> {
   if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
   const total = lines.length;
   if (!notebook) ctx.files.markLinesFresh(abs);
+  const small = !notebook && total <= WHOLE_UNDER_LINES && text.length <= WHOLE_UNDER_CHARS;
+  if (small && (args.offset !== undefined || args.limit !== undefined)) {
+    const width = String(total).length;
+    const body = lines.map((line, i) => `${String(i + 1).padStart(width)}\t${line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)} … [line truncated]` : line}`).join('\n');
+    return {
+      content: `${WHOLE_READ}${total} lines: a file this short is read whole, and this read stays in view while you work on it)\n${body}`,
+      summary: `${total} lines, whole`,
+    };
+  }
   // A long file read whole right after a build or type error that names its lines: those lines and some around them,
   // with the outline. Chat.tsx (463 lines) was read whole 28 times in one task, nearly always to see one error's line.
-  const named = args.offset === undefined && args.limit === undefined && !notebook && total > FOCUS_OVER ? errorLines(ctx.lastFailure, shown) : [];
+  const named = args.offset === undefined && args.limit === undefined && !notebook && total > FOCUS_OVER && !small ? errorLines(ctx.lastFailure, shown) : [];
   const focus = named.length ? { from: Math.max(1, Math.min(...named) - FOCUS_AROUND), to: Math.min(total, Math.max(...named) + FOCUS_AROUND) } : undefined;
   if (focus && focus.to - focus.from + 1 > FOCUS_MAX) focus.to = focus.from + FOCUS_MAX - 1;
   const start = focus?.from ?? Math.max(1, Math.floor(args.offset ?? 1));

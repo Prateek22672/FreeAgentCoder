@@ -1,4 +1,5 @@
 import { omittedNote } from '../util/text';
+import { WHOLE_READ } from '../tools/read';
 import type { Message, ToolCall } from '../types';
 
 /**
@@ -60,6 +61,10 @@ const REFERENCE_FOLDED =
   '<reference source="FreeAgentCoder">[The design reference from the start of this task, folded to save tokens: the project\'s design is in its code, DESIGN.md and AGENTS.md. Keep to those: its tokens and the kit in src/components/ui.tsx.]</reference>';
 
 const READS = new Set(['read_file']);
+/** A read of the whole file: no range asked, or a short file read_file returned whole although one was (WHOLE_READ). */
+function isWholeRead(call: ToolCall | undefined, content: string): boolean {
+  return (call?.args.offset === undefined && call?.args.limit === undefined) || content.startsWith(WHOLE_READ);
+}
 const WRITES = new Set(['write_file', 'edit_file']);
 const BULKY_ARGS = ['content', 'new_string', 'old_string'];
 /** Below this, the note costs about as much as what it replaces. */
@@ -112,7 +117,7 @@ export function wholeReadInView(messages: Message[], path: string): number | und
         newest.set(p, at);
         size.set(p, 0);
       }
-    } else if (READS.has(m.name) && call?.args.offset === undefined && call?.args.limit === undefined && at >= (newest.get(p) ?? 0)) {
+    } else if (READS.has(m.name) && isWholeRead(call, m.content) && at >= (newest.get(p) ?? 0)) {
       newest.set(p, at);
       size.set(p, Math.min(m.content.length, RECENT_READ_CHARS));
     }
@@ -168,7 +173,7 @@ export function requestView(messages: Message[]): Message[] {
         newest.set(path, at);
         readSize.set(path, 0);
       }
-    } else if (READS.has(m.name) && call?.args.offset === undefined && call?.args.limit === undefined) {
+    } else if (READS.has(m.name) && isWholeRead(call, m.content)) {
       // A read of only part of a file does not stand in for an earlier read of more of it.
       if (at >= (newest.get(path) ?? 0)) {
         newest.set(path, at);

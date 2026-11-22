@@ -542,3 +542,12 @@ describe("the history's note sent back as an argument (22 Nov: refused three tim
     expect(results[1]).not.toContain('Not done');
   });
 });
+
+describe('a range of a file whose whole read is above (22 Nov: 23 window reads of one form)', () => {
+  it('is answered from that read while the file has not changed', async () => {
+    const { agent, provider: p } = setup([call('read_file', { path: 'src/app.ts' }), call('read_file', { path: 'src/app.ts', offset: 1, limit: 1 }), say('Done.')]);
+    await collect(agent.run('look'));
+    const second = p.requests[2]!.messages.filter((m) => m.role === 'tool' && m.name === 'read_file').at(-1)!.content;
+    expect(second).toMatch(/^Not read again: src\/app\.ts has not changed since you read it 1 step ago, and that read is still in full above, every line numbered/);
+  });
+});

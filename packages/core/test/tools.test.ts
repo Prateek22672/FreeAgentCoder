@@ -48,10 +48,17 @@ describe('read_file', () => {
     expect(r.content.split('\n')[0]).toBe('1\texport function add(a: number, b: number) {');
     expect(r.summary).toBe('6 lines');
   });
-  it('pages with offset/limit', async () => {
-    const r = await run('read_file', { path: 'src/app.ts', offset: 2, limit: 2 });
-    expect(r.content).toContain('2\t  return a + b;');
+  it('pages a long file with offset/limit', async () => {
+    await ws.writeFile('/src/long.ts', Array.from({ length: 400 }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n');
+    const r = await run('read_file', { path: 'src/long.ts', offset: 2, limit: 2 });
+    expect(r.content).toContain('2\texport const v1 = 1;');
     expect(r.content).toContain('Continue with offset=4');
+  });
+  it('reads a short file whole even when a range is asked, saying so (22 Nov: a 290-line form read 23 times in windows)', async () => {
+    const r = await run('read_file', { path: 'src/app.ts', offset: 2, limit: 2 });
+    expect(r.content).toMatch(/^\(whole file, 6 lines: a file this short is read whole/);
+    expect(r.content).toContain('1\texport function add');
+    expect(r.content).toContain('6\texport const y = 1;');
   });
   it('suggests near-miss file names', async () => {
     const r = await run('read_file', { path: 'src/App.ts' });

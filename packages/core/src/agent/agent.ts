@@ -998,13 +998,14 @@ export class Agent {
     // A whole file read again while its last read is still whole above, with no change since: answered from there.
     if (call.name === 'read_file') {
       const a = args as { path?: string; offset?: number; limit?: number };
-      const ago = a.path && a.offset === undefined && a.limit === undefined ? wholeReadInView(this.messages, a.path) : undefined;
+      // A part of it too: the whole of it is above.
+      const ago = a.path ? wholeReadInView(this.messages, a.path) : undefined;
       if (ago !== undefined) {
         const abs = this.workspace.resolve(a.path!);
         const st = await this.workspace.stat(abs).catch(() => null);
         if (st && st.mtimeMs === this.files.readMtime(abs)) {
           return yield* finish(label, {
-            content: `Not read again: ${a.path} has not changed since you read it ${ago === 0 ? 'in this step' : `${ago} step${ago === 1 ? '' : 's'} ago`}, and that read is still in full above. Use it. To see some lines afresh, read them with offset and limit.`,
+            content: `Not read again: ${a.path} has not changed since you read it ${ago === 0 ? 'in this step' : `${ago} step${ago === 1 ? '' : 's'} ago`}, and that read is still in full above, every line numbered. Use it: the lines you asked for are there.`,
             summary: 'already in view',
           });
         }
