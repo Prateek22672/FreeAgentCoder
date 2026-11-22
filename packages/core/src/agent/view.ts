@@ -52,6 +52,13 @@ export const SYSTEM_NOTE = '[Note from FreeAgentCoder, not from the person] ';
 const NOTE_STEPS = 3;
 const NOTE_KEEP_CHARS = 160;
 
+/** Steps after which an app's design reference rides along folded. */
+const REFERENCE_FOLD_STEPS = 12;
+/** The reference block of an app made with create_project (it names the direction to pass to it). */
+const APP_REFERENCE = /<reference source="FreeAgentCoder">(?=[\s\S]*?Pass direction "[\w-]+" to create_project)[\s\S]*?<\/reference>/;
+const REFERENCE_FOLDED =
+  '<reference source="FreeAgentCoder">[The design reference from the start of this task, folded to save tokens: the project\'s design is in its code, DESIGN.md and AGENTS.md. Keep to those: its tokens and the kit in src/components/ui.tsx.]</reference>';
+
 const READS = new Set(['read_file']);
 const WRITES = new Set(['write_file', 'edit_file']);
 const BULKY_ARGS = ['content', 'new_string', 'old_string'];
@@ -207,6 +214,14 @@ export function requestView(messages: Message[]): Message[] {
       changed = true;
       const first = m.content.split('\n', 1)[0]!;
       return { ...m, content: `[An earlier note to the agent: ${first.length > 120 ? `${first.slice(0, 119)}…` : first}]` };
+    }
+    // An app's design reference, once the project has been at work a while: create_project composed the design in code
+    // and wrote it to DESIGN.md and AGENTS.md, so the 3.5-5.6K characters of direction need not ride on every later step
+    // (research, 22 Nov: the brief resent each step is FAC's biggest fixed cost after the tools). A website's direction,
+    // followed by hand, stays whole.
+    if (m.role === 'user' && !m.synthetic && lastStep - seen >= REFERENCE_FOLD_STEPS && APP_REFERENCE.test(m.content)) {
+      changed = true;
+      return { ...m, content: m.content.replace(APP_REFERENCE, REFERENCE_FOLDED) };
     }
     // A note sent as a user message reads as the person speaking: models answered "You're right, I'll stop exploring"
     // to the person. Labelled, always the same way, so the start of the prompt stays the same for the cache.

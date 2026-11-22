@@ -481,3 +481,27 @@ describe('reading a file again that is still in full above (21 Nov: one route fi
     expect(reads(4).at(-1)).toContain('const a = 2;');
   });
 });
+
+describe("an app's design reference after the project is under way (research, 22 Nov)", () => {
+  const steps = (n: number): Message[] =>
+    Array.from({ length: n }, (_, i) => [
+      { role: 'assistant', content: '', toolCalls: [{ id: `s${i}`, name: 'list_dir', args: { path: '.' } }] } as Message,
+      { role: 'tool', toolCallId: `s${i}`, name: 'list_dir', content: 'src/' } as Message,
+    ]).flat();
+  const app = 'Build the salon app.\n\n<reference source="FreeAgentCoder">\nStart with create_project. The design direction for this project: Soft SaaS. Pass direction "soft-saas" to create_project: it composes the app.\n' + 'x'.repeat(3000) + '\n</reference>\n\nPlaybook rules.';
+  const site = 'Build the bakery site.\n\n<reference source="FreeAgentCoder">\nThe design direction for this project: Warm catalog. Follow it exactly.\n' + 'y'.repeat(3000) + '\n</reference>';
+
+  it('rides folded after 12 steps, and whole before', () => {
+    const early = requestView([{ role: 'user', content: app }, ...steps(5)]);
+    expect(early[0]!.content).toBe(app);
+    const late = requestView([{ role: 'user', content: app }, ...steps(13)]);
+    expect(late[0]!.content).toContain('[The design reference from the start of this task, folded to save tokens');
+    expect(late[0]!.content).toContain('Build the salon app.');
+    expect(late[0]!.content).toContain('Playbook rules.');
+    expect(late[0]!.content.length).toBeLessThan(app.length - 2500);
+  });
+
+  it("keeps a website's direction whole: it is followed by hand", () => {
+    expect(requestView([{ role: 'user', content: site }, ...steps(13)])[0]!.content).toBe(site);
+  });
+});
