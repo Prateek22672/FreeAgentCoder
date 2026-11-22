@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs';
+import { existsSync, promises as fs, readFileSync } from 'node:fs';
 import { documentCheckTool, pageTexts, type VisualReview } from '../attachments/docCheck';
 import { checkApi, checkApiTool } from './apiContract';
 import { PLAN_FILE } from './planMode';
@@ -63,6 +63,25 @@ const MAX_STEPS = 150;
 const MAX_FAILED_SCRIPTS = 4;
 const SCRIPTS_SPENT =
     'Not run: four browser scripts have failed in this task, and scripts written by guess cost the most and prove the least. Prove the logic over the API instead (check_api, and diagnose, which starts the server and signs a test user up), use the exact check_page script add_resource gave for its pages, or check_page without a script to see the page load. If it all works, finish, and say which screens were not walked in a browser.';
+/**
+ * The same for an app with no server. Told to "prove the logic over the API", a front-end-only tuition app was given a
+ * server of its own, and its build started it and never ended (22 Nov, sixth release check).
+ */
+const SCRIPTS_SPENT_FRONT_END =
+    'Not run: four browser scripts have failed in this task, and scripts written by guess cost the most and prove the least. This app is front end only: there is no API or server to check, and none should be added. Use test_app, which presses every button and link and says what did nothing, or check_page without a script to see a page load; for the logic, read the code that does it. If it all works, finish, and say which screens were not walked in a browser.';
+
+/** Whether the project has a server of its own: a server/ part, or a server framework among the root's dependencies. */
+function hasServer(cwd: string): boolean {
+    if (existsSync(path.join(cwd, 'server', 'package.json'))) {
+        return true;
+    }
+    try {
+        const pkg = JSON.parse(readFileSync(path.join(cwd, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> };
+        return Object.keys(pkg.dependencies ?? {}).some((name) => /^(?:express|fastify|koa|hono|@nestjs\/core|next|@hapi\/hapi)$/.test(name));
+    } catch {
+        return false;
+    }
+}
 /**
  * Checks of one page with a script in one part of a task. On 21 Nov a model used check_page as a debugger: 90 checks,
  * most with a throwaway script asking why a button showed nothing, when the answer was in its own code.
@@ -1986,7 +2005,9 @@ export class AgentSession implements vscode.Disposable {
                         (key) => this.repeatedCheck(key),
                         (target) =>
                             (this.turn?.failedScripts ?? 0) >= MAX_FAILED_SCRIPTS
-                                ? SCRIPTS_SPENT
+                                ? hasServer(cwd)
+                                    ? SCRIPTS_SPENT
+                                    : SCRIPTS_SPENT_FRONT_END
                                 : (this.turn?.scriptedRuns?.get(target) ?? 0) >= MAX_SCRIPTS_PER_PAGE
                                   ? scriptsPerPageSpent(target)
                                   : undefined,

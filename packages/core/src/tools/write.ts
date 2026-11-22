@@ -10,6 +10,11 @@ import { fixIconImports, iconNote } from '../util/iconCheck';
 import { routerNote, withRouterImports } from '../util/routerImports';
 import { toolError, type Tool } from './types';
 
+/** The person's request says the app is a front end only (the extension's frontEndOnly reads it the same way). */
+export const FRONT_END_ONLY = /\b(?:front[\s-]?end[\s-]?only|only\s+(?:a\s+)?front[\s-]?end|client[\s-]?side\s+only)\b/i;
+/** Code that starts a server: a server framework imported, or a server made and listening. */
+const STARTS_SERVER = /\bfrom\s+['"](?:express|fastify|koa|hono|@hapi\/hapi)['"]|\brequire\(\s*['"](?:express|fastify|koa)['"]\s*\)|\bcreateServer\s*\(|\.listen\s*\(\s*(?:\d|PORT\b|port\b)/;
+
 interface Args {
   path: string;
   content: string;
@@ -121,6 +126,13 @@ export const writeFileTool: Tool<Args> = {
     }
     const leftOut = leftOutProblem(args.content, 'content');
     if (leftOut) return toolError(leftOut);
+    // A server in an app the person asked to be a front end only: on 22 Nov a tuition app got one, and its build started
+    // it and never ended. The person's words decide, not the model's plan.
+    if (!st && FRONT_END_ONLY.test(ctx.request ?? '') && /\.[cm]?[jt]sx?$/i.test(abs) && STARTS_SERVER.test(args.content)) {
+      return toolError(
+        `Not written: the person asked for a front end only, and ${shown} starts a server. The data lives in the browser (the app's store module, with localStorage); there is no server or API to add. If something truly needs one, say so in your answer instead of adding it.`,
+      );
+    }
     const first = unwrapContent(abs, args.content);
     const repaired = repairEscaped(abs, first.content);
     const unwrapped = repaired

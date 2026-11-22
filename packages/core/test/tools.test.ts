@@ -174,6 +174,19 @@ describe('write_file', () => {
     expect(await ws.readFile('/src/lib/split.ts')).toContain("s.split('\\n')");
   });
 
+  it('refuses a server in an app the person asked to be front end only, and writes it when they did not (22 Nov)', async () => {
+    const server = "import express from 'express';\nconst app = express();\napp.listen(4000, () => console.log('Server running on port 4000'));\n";
+    ctx = { ...ctx, request: 'Make a small app for a home tuition teacher. Front end only, save in the browser.' };
+    const refused = await run('write_file', { path: 'server.ts', content: server });
+    expect(refused.isError).toBe(true);
+    expect(refused.content).toContain('the person asked for a front end only, and server.ts starts a server');
+    expect(await ws.stat('/server.ts')).toBeFalsy();
+    // The app's own code is written as ever.
+    expect((await run('write_file', { path: 'src/lib/store.ts', content: 'export const KEY = "fees";\n' })).isError).toBeFalsy();
+    ctx = { ...ctx, request: 'A tuition app with a database and sign-in.' };
+    expect((await run('write_file', { path: 'server.ts', content: server })).isError).toBeFalsy();
+  });
+
   it("refuses the history's note for text left out, sent back as a file's content or an edit's text", async () => {
     // 15 Nov: "[8830 characters omitted]" came back as write_file content three times in one task (copied from the history).
     for (const content of ['[8830 characters omitted]', omittedNote(8830)]) {
