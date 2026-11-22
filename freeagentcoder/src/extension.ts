@@ -89,6 +89,8 @@ export function activate(context: vscode.ExtensionContext): void {
                     void view.show({ type: 'focusInput' });
                 } else if (action === 'ask') {
                     void askForFyx();
+                } else if (action === 'get-fyx') {
+                    void vscode.commands.executeCommand(GET_FYX_COMMAND);
                 } else if (action === 'share-keys') {
                     void linkKey().then((secret) => {
                         if (secret) {

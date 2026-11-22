@@ -36,7 +36,7 @@ import { mcpTip } from './mcp/tips';
 import { findSkills, skillsBlock, type Skill } from './agent/skills';
 import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
-import { companionOff, companionOnTask, companionState, tryCompanion } from './fyx/companion';
+import { companionOff, companionOnTask, companionState, ensureCompanion, tryCompanion } from './fyx/companion';
 import { FYX_BETA } from './fyx/beta';
 import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt, type PillOffer } from './fyx/offer';
 import { LiveFeed } from './fyx/live';
@@ -386,7 +386,11 @@ export class Controller implements vscode.Disposable {
         // Fyx installed, started or quit: the button and its card say so at once, and a new Fyx gets today's work
         // without anyone reloading anything.
         let fyxSeen = JSON.stringify([fyxState(), companionState(context)]);
-        // Fyx beside VS Code starts with the first task of a session (companionOnTask), when there is something to follow.
+        // Fyx beside VS Code: with VS Code for whoever kept it on (the owner, 22 Nov: "active through VS Code
+        // automatically"); for someone who has not chosen yet, with the first task (companionOnTask), which asks once.
+        if (FYX_BETA) {
+            ensureCompanion(context);
+        }
         const followFyx = setInterval(() => {
             const now = fyxState();
             const seen = JSON.stringify([now, companionState(context)]);

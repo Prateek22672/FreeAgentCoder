@@ -14,8 +14,9 @@ import { COMPANION_DIR, linkKey, sameFolder } from './desktop';
  */
 
 /** ask: open VS Code's own "Ask Fyx" box here (see sendAsk below). */
-export type InboxAction = 'allow' | 'allow-rest' | 'deny' | 'stop' | 'queue' | 'focus' | 'share-keys' | 'ask';
-const ACTIONS = new Set<InboxAction>(['allow', 'allow-rest', 'deny', 'stop', 'queue', 'focus', 'share-keys', 'ask']);
+/** get-fyx: the pill's "Get Fyx for desktop", which opens the download this build knows (Fyx 0.8.24). */
+export type InboxAction = 'allow' | 'allow-rest' | 'deny' | 'stop' | 'queue' | 'focus' | 'share-keys' | 'ask' | 'get-fyx';
+const ACTIONS = new Set<InboxAction>(['allow', 'allow-rest', 'deny', 'stop', 'queue', 'focus', 'share-keys', 'ask', 'get-fyx']);
 export const ANY_WINDOW = 'any';
 
 export interface InboxCommand {
