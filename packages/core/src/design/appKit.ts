@@ -14,7 +14,7 @@ import { iconSource } from './deskFrame';
  */
 export const KIT_API = [
   "The kit, exactly (import from 'src/components/ui' by a relative path; there is no need to read ui.tsx or widgets.tsx):",
-  "- Button({ variant: 'primary'|'secondary'|'ghost'|'link'|'danger', size: 'sm'|'md'|'lg'|'icon', icon: an icon name, onClick, disabled, type, aria-label }); its words are its children.",
+  "- Button({ variant: 'primary'|'secondary'|'ghost'|'link'|'danger', size: 'sm'|'md'|'lg'|'icon', icon: an icon name, onClick, disabled, type, aria-label }); its words are its children. A link that looks like a button: <Button asChild><Link to=\"/book\">Book</Link></Button>.",
   "- Card({ className, as: 'section'|'div'|'li'|'article' }), PageHeader({ eyebrow, title, actions }), EmptyState({ title, text, action }).",
   "- Field({ label, hint, error }); Input and Textarea({ label, hint, error, and the element's own props }); Select({ label, options: string[] or { value, label }[], value, onValueChange }).",
   "- Badge({ tone: 'quiet'|'accent'|'success'|'warning'|'danger' }), Pill({ tone: 'neutral'|'accent'|'success'|'warning'|'danger' }).",
@@ -24,7 +24,7 @@ export const KIT_API = [
   '- Icon({ name, className }), names: plus, minus, x, check, edit, pencil, trash-2, search, filter, calendar, user, phone, bookings, settings, tag, download, send, receipt, package, shopping-cart, trending-up, info, alert-triangle, chevron-right, arrow-left, sparkles.',
 ].join('\n');
 
-export const APP_KIT_TSX = String.raw`import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+export const APP_KIT_TSX = String.raw`import { cloneElement, isValidElement, useEffect, useRef, type ComponentProps, type HTMLAttributes, type ReactNode } from 'react';
 
 // The dashboard parts, from here too: models import them from either file (21 Nov: "KpiTile" from ui failed a build).
 export { AreaChart, Donut, Gauge, KpiTile, MiniCalendar, RankedList, TaskList, ToggleRow, Wave } from './widgets';
@@ -39,8 +39,9 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
 }
 
 /** A surface for one piece of the screen. */
-export function Card({ children, className, as: Tag = 'section' }: { children: ReactNode; className?: string; as?: 'section' | 'div' | 'li' | 'article' }) {
-  return <Tag className={cx('min-w-0 rounded-card border border-card-line bg-surface p-5 shadow-card', className)}>{children}</Tag>;
+export function Card({ children, className, as: Tag = 'section', ...rest }: { children?: ReactNode; className?: string; as?: 'section' | 'div' | 'li' | 'article' } & Omit<HTMLAttributes<HTMLElement>, 'children' | 'className'>) {
+  // role, id, aria-label, onClick… pass through (22 Nov: role="listitem" on a Card failed the pet salon's build).
+  return <Tag {...rest} className={cx('min-w-0 rounded-card border border-card-line bg-surface p-5 shadow-card', className)}>{children}</Tag>;
 }
 
 /** A page's title, a quiet line above it, and its actions on the right. */
@@ -71,10 +72,21 @@ const SIZES = { sm: 'min-h-8 px-3 text-xs', md: 'min-h-10 px-4 text-sm', lg: 'mi
  * The one main action of a screen (primary), or a quieter one beside it (secondary, ghost, link), or danger. An icon by
  * its name (icon="plus") or as an element; every button attribute (className, title, aria-label…) passes through.
  */
-export function Button({ children, label: text, variant, tone, quiet, size = 'md', icon, className, type = 'button', 'aria-label': named, ...rest }: { children?: ReactNode; label?: ReactNode; variant?: string; tone?: string; quiet?: boolean; size?: keyof typeof SIZES | (string & {}); icon?: IconName | (string & {}) | ReactNode } & Omit<ComponentProps<'button'>, 'children'>) {
+export function Button({ children, label: text, variant, tone, quiet, size = 'md', icon, className, type = 'button', asChild, 'aria-label': named, ...rest }: { children?: ReactNode; label?: ReactNode; variant?: string; tone?: string; quiet?: boolean; size?: keyof typeof SIZES | (string & {}); icon?: IconName | (string & {}) | ReactNode; asChild?: boolean } & Omit<ComponentProps<'button'>, 'children'>) {
   // The names models reach for: tone="danger" for variant, label="Save" for the words (22 Nov: both failed a type check).
   const look = VARIANTS[VARIANT_OF[quiet ? 'quiet' : (variant ?? tone ?? 'primary')] ?? 'primary'];
   if (children == null && text != null) children = text;
+  const classes = cx(
+    'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+    SIZES[size as keyof typeof SIZES] ?? SIZES.md,
+    look,
+    className,
+  );
+  // shadcn's asChild, which models use for a link that looks like a button: <Button asChild><Link to="/book">Book</Link></Button>
+  // (22 Nov: it failed the pet salon's build). The link keeps its own props and takes the button's look.
+  if (asChild && isValidElement<{ className?: string }>(children)) {
+    return cloneElement(children, { className: cx(classes, children.props.className) });
+  }
   // An icon with no words still has a name for screen readers: its title, or the icon's own name.
   const label = named ?? (children == null || children === false ? rest.title ?? (typeof icon === 'string' ? icon.replace(/-/g, ' ') : undefined) : undefined);
   return (
@@ -82,12 +94,7 @@ export function Button({ children, label: text, variant, tone, quiet, size = 'md
       type={type}
       aria-label={label}
       {...rest}
-      className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-        SIZES[size as keyof typeof SIZES] ?? SIZES.md,
-        look,
-        className,
-      )}
+      className={classes}
     >
       {typeof icon === 'string' ? <Icon name={icon} className="size-4" /> : icon}
       {children}
