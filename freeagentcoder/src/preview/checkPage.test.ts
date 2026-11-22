@@ -267,6 +267,8 @@ describe('loading a real page', async () => {
         );
         // A sign-in page with Google's button, as Google draws it: a frame from accounts.google.com (here it never loads).
         await writeFile(path.join(base, 'google.html'), '<!doctype html><title>Sign in</title><form><input type="email"><input type="password"><button>Sign in</button></form><div><iframe src="https://accounts.google.com/gsi/button?client_id=x" title="Sign in with Google"></iframe></div>');
+        // A bookings page with nothing booked yet: no Edit to press.
+        await writeFile(path.join(base, 'bookings.html'), '<!doctype html><title>Bookings</title><h1>Today</h1><p>No bookings yet.</p><button>Add booking</button>');
         // An app's landing page: Sign in and Create account are links to other pages, and it has no fields at all.
         await writeFile(
             path.join(base, 'landing.html'),
@@ -601,6 +603,9 @@ describe('loading a real page', async () => {
             // What is not there is said with what is.
             const missing = await previews.check(base, 'trips.html', undefined, "await page.click('Log out');");
             expect(missing?.scriptError).toBe('Nothing to click called "Log out". Buttons and links on the page: Sign in.');
+            // On an empty list it says to make an item first (22 Nov: Edit and Cancel pressed on an empty list, four times).
+            const none = await previews.check(base, 'bookings.html', undefined, "await page.click('Edit');");
+            expect(none?.scriptError).toBe('Nothing to click called "Edit". Buttons and links on the page: Add booking. The page says "no bookings yet": make one first in this script (fill the form and press its button), then press it.');
             // The way a well-known test library writes a target is understood too.
             for (const target of ["button:has-text('Sign in')", 'button:has-text("Sign in")', 'text=Sign in', "text='Sign in'"]) {
                 const said = await previews.check(base, 'trips.html', undefined, `await page.click(${JSON.stringify(target)});`);

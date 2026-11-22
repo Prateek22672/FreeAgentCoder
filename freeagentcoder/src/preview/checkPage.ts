@@ -241,7 +241,13 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
       filled = el;
     },
     async click(target) {
-      const el = await wait(() => clickable(target), 3000, () => 'Nothing to click called "' + target + '". Buttons and links on the page: ' + list(clickables(), clickName) + '.');
+      // A list with nothing in it yet has no Edit or Cancel to press: the script has to make an item first (22 Nov: four
+      // scripts pressed Edit and Cancel on an empty bookings list, each a failed check).
+      const empty = () => {
+        const said = /\b(?:no [a-z]+(?: [a-z]+)? (?:yet|today|found|scheduled|booked|added)|nothing (?:here|yet|to show|booked)|(?:is|are) empty)\b/i.exec(body());
+        return said ? ' The page says "' + said[0] + '": make one first in this script (fill the form and press its button), then press it.' : '';
+      };
+      const el = await wait(() => clickable(target), 3000, () => 'Nothing to click called "' + target + '". Buttons and links on the page: ' + list(clickables(), clickName) + '.' + empty());
       el.click();
       await rest(400);
     },
