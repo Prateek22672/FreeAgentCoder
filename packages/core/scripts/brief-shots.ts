@@ -21,6 +21,8 @@ const BRIEFS: { id: string; name: string; description: string; request: string }
   { id: 'restaurant', name: 'Saffron Table', description: 'Menu and table reservations for a restaurant', request: 'A restaurant app with its menu and table reservations. Front end only.' },
   { id: 'notes', name: 'Notebook', description: 'Write and keep your notes', request: 'A notes app to write and keep notes. Front end only.' },
   { id: 'clinic', name: 'SmileCare', description: 'Appointments for a small dental clinic', request: 'A dental clinic appointments app. Front end only.' },
+  { id: 'gym', name: 'IronHouse', description: 'Members, plans and class bookings for a gym', request: 'A gym app: members and their plans, class bookings, and a public home page where people can see plans and book a free trial class. Front end only.' },
+  { id: 'jewellery-desk', name: 'Gram Desk', description: 'Inventory, billing and GST invoices for a 1 gram jewellery shop', request: 'A desk for my 1 gram jewellery shop: stock, billing with GST invoices, and a dashboard of the day. Front end only.' },
 ];
 
 function serve(dir: string): Promise<{ origin: string; close: () => void }> {
