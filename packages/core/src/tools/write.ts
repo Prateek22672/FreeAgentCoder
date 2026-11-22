@@ -7,6 +7,7 @@ import { syntaxBroken, syntaxError } from '../util/syntax';
 import { addEsmExtensions, esmNote } from '../util/esmImports';
 import { newlyMissing, packageNote } from '../util/packageCheck';
 import { fixIconImports, iconNote } from '../util/iconCheck';
+import { routerNote, withRouterImports } from '../util/routerImports';
 import { toolError, type Tool } from './types';
 
 interface Args {
@@ -129,7 +130,7 @@ export const writeFileTool: Tool<Args> = {
     // Keep the file's existing line-ending style.
     if (before.includes('\r\n') && !content.includes('\r\n')) content = content.replace(/\n/g, '\r\n');
     const esm = await addEsmExtensions(ws, abs, content);
-    const icons = await fixIconImports(ws, abs, esm.content);
+    const icons = await withRouterImports(ws, abs, await fixIconImports(ws, abs, esm.content));
     content = icons.content;
     if (st && before === content) {
       return { content: `${shown} already has exactly this content; nothing changed.`, summary: 'unchanged' };
@@ -161,7 +162,7 @@ export const writeFileTool: Tool<Args> = {
         ctx.files.markLinesFresh(abs);
         const lines = plural(countLines(content), 'line');
         return {
-          content: `${st ? 'Rewrote' : 'Created'} ${shown} (${lines}).${unwrapped.note ?? ''}${esmNote(esm.fixed)}${iconNote(icons)}${packages}`,
+          content: `${st ? 'Rewrote' : 'Created'} ${shown} (${lines}).${unwrapped.note ?? ''}${esmNote(esm.fixed)}${iconNote(icons)}${routerNote(icons)}${packages}`,
           summary: `${st ? 'rewrote' : 'created'}, ${lines}`,
           display,
         };

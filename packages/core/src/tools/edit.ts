@@ -7,6 +7,7 @@ import { syntaxBroken } from '../util/syntax';
 import { addEsmExtensions, esmNote } from '../util/esmImports';
 import { newlyMissing, packageNote } from '../util/packageCheck';
 import { fixIconImports, iconNote } from '../util/iconCheck';
+import { routerNote, withRouterImports } from '../util/routerImports';
 import { toolError, type PreparedCall, type Tool, type ToolContext, type ToolResult } from './types';
 
 interface Block {
@@ -115,7 +116,7 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
     ? text.split(oldS).join(newS)
     : text.slice(0, first) + newS + text.slice(first + oldS.length);
   const esm = await addEsmExtensions(ws, abs, crlf ? updated.replace(/\n/g, '\r\n') : updated);
-  const icons = await fixIconImports(ws, abs, esm.content);
+  const icons = await withRouterImports(ws, abs, await fixIconImports(ws, abs, esm.content));
   const after = icons.content;
   const broken = passOnDropped(shown, raw, after) ?? bracketsBroken(abs, raw, after, shown) ?? syntaxBroken(abs, raw, after, shown) ?? ctx.guardWrite?.(abs, after);
   if (broken) return toolError(broken);
@@ -135,7 +136,7 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
         else ctx.files.markLinesMoved(abs, at);
       }
       return {
-        content: `Edited ${shown}${replaced > 1 ? ` (${replaced} replacements)` : ''}${normalized}.${esmNote(esm.fixed)}${iconNote(icons)}${packages} The changed region now reads:\n${regionAround(updated, first, newS.length)}`,
+        content: `Edited ${shown}${replaced > 1 ? ` (${replaced} replacements)` : ''}${normalized}.${esmNote(esm.fixed)}${iconNote(icons)}${routerNote(icons)}${packages} The changed region now reads:\n${regionAround(updated, first, newS.length)}`,
         summary: replaced > 1 ? `${replaced} replacements` : 'edited',
         display,
       };
@@ -179,7 +180,7 @@ async function prepareMultiEdit(blocks: Block[], ctx: ToolContext, abs: string, 
   let updated = text;
   for (const span of [...spans].reverse()) updated = updated.slice(0, span.start) + span.newS + updated.slice(span.end);
   const esm = await addEsmExtensions(ws, abs, crlf ? updated.replace(/\n/g, '\r\n') : updated);
-  const icons = await fixIconImports(ws, abs, esm.content);
+  const icons = await withRouterImports(ws, abs, await fixIconImports(ws, abs, esm.content));
   const after = icons.content;
   const broken = passOnDropped(shown, raw, after) ?? bracketsBroken(abs, raw, after, shown) ?? syntaxBroken(abs, raw, after, shown) ?? ctx.guardWrite?.(abs, after);
   if (broken) return toolError(broken);
@@ -204,7 +205,7 @@ async function prepareMultiEdit(blocks: Block[], ctx: ToolContext, abs: string, 
       const shownRegions = regions.slice(0, 3).map((r) => regionAround(updated, r.at, r.length));
       return {
         content: [
-          `Edited ${shown}: ${spans.length} of ${blocks.length} block${blocks.length === 1 ? '' : 's'} applied${hows.length ? ` (${hows.join('; ')})` : ''}.${esmNote(esm.fixed)}${iconNote(icons)}${packages}`,
+          `Edited ${shown}: ${spans.length} of ${blocks.length} block${blocks.length === 1 ? '' : 's'} applied${hows.length ? ` (${hows.join('; ')})` : ''}.${esmNote(esm.fixed)}${iconNote(icons)}${routerNote(icons)}${packages}`,
           ...(failed.length ? ['Not applied:', ...failed] : []),
           'The changed regions now read:',
           shownRegions.join('\n…\n'),
@@ -296,7 +297,7 @@ async function prepareLineEdit(args: Args, ctx: ToolContext, abs: string, shown:
   const updatedLines = [...lines.slice(0, start - 1), ...inserted, ...lines.slice(end)];
   const updated = updatedLines.join('\n') + (trailingNewline ? '\n' : '');
   const esm = await addEsmExtensions(ws, abs, crlf ? updated.replace(/\n/g, '\r\n') : updated);
-  const icons = await fixIconImports(ws, abs, esm.content);
+  const icons = await withRouterImports(ws, abs, await fixIconImports(ws, abs, esm.content));
   const after = icons.content;
   if (after === raw) return toolError('That would not change anything.');
   const broken = passOnDropped(shown, raw, after) ?? bracketsBroken(abs, raw, after, shown) ?? syntaxBroken(abs, raw, after, shown) ?? ctx.guardWrite?.(abs, after);
@@ -316,7 +317,7 @@ async function prepareLineEdit(args: Args, ctx: ToolContext, abs: string, shown:
       }
       const shownEnd = start + Math.max(inserted.length, 1) - 1;
       return {
-        content: `Edited ${shown}: lines ${start}-${end} replaced with ${inserted.length} line${inserted.length === 1 ? '' : 's'}${shifted.trim() ? shifted : ''}.${esmNote(esm.fixed)}${iconNote(icons)}${packages} They now read:\n${numberedLines(updatedLines, Math.max(0, start - 3), shownEnd + 2)}`,
+        content: `Edited ${shown}: lines ${start}-${end} replaced with ${inserted.length} line${inserted.length === 1 ? '' : 's'}${shifted.trim() ? shifted : ''}.${esmNote(esm.fixed)}${iconNote(icons)}${routerNote(icons)}${packages} They now read:\n${numberedLines(updatedLines, Math.max(0, start - 3), shownEnd + 2)}`,
         summary: `lines ${start}-${end}`,
         display,
       };

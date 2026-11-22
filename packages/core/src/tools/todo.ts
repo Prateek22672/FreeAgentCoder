@@ -15,7 +15,7 @@ function normalizeStatus(status: unknown): Todo['status'] {
 export const todoWriteTool: Tool<Args> = {
   name: 'todo_write',
   description:
-    'Record your plan for multi-step work. Send the COMPLETE list every time; it replaces the previous one. Keep exactly one item in_progress while you work on it and mark items completed as soon as they are done.',
+    'Record your plan for multi-step work. Send the COMPLETE list every time; it replaces the previous one. Keep exactly one item in_progress while you work on it and mark items completed as soon as they are done. Send it in the same reply as your next tool call, never on its own: a reply with only a plan update costs a whole step.',
   parameters: {
     type: 'object',
     properties: {
