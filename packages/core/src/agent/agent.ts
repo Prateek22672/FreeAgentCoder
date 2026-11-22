@@ -35,7 +35,7 @@ import {
 import { PermissionPolicy, type ApprovalDecision, type ApprovalRequest } from './permissions';
 import { CheckpointStore, FileReadTracker, type UndoResult } from './state';
 import { extractTextToolCalls } from './textcalls';
-import { requestView } from './view';
+import { requestView, wholeReadInView } from './view';
 import { contractNote } from './contract';
 import { fakeToolOutput, NUDGE_FAKE_OUTPUT, withoutFakeOutput } from './honesty';
 
@@ -943,6 +943,22 @@ export class Agent {
       output.push(chunk);
       wake?.();
     });
+
+    // A whole file read again while its last read is still whole above, with no change since: answered from there.
+    if (call.name === 'read_file') {
+      const a = args as { path?: string; offset?: number; limit?: number };
+      const ago = a.path && a.offset === undefined && a.limit === undefined ? wholeReadInView(this.messages, a.path) : undefined;
+      if (ago !== undefined) {
+        const abs = this.workspace.resolve(a.path!);
+        const st = await this.workspace.stat(abs).catch(() => null);
+        if (st && st.mtimeMs === this.files.readMtime(abs)) {
+          return yield* finish(label, {
+            content: `Not read again: ${a.path} has not changed since you read it ${ago === 0 ? 'in this step' : `${ago} step${ago === 1 ? '' : 's'} ago`}, and that read is still in full above. Use it. To see some lines afresh, read them with offset and limit.`,
+            summary: 'already in view',
+          });
+        }
+      }
+    }
 
     let prepared: PreparedCall | ToolResult;
     try {

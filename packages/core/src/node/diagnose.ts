@@ -283,7 +283,28 @@ export async function diagnose(
   return report(ws, parts, fixed, problems, ran, Date.now() - started, notes);
 }
 
+/**
+ * What a diagnose would look at, in one string: every source file of the parts with its size and time, and each part's
+ * package.json. The same string means nothing it checks has changed.
+ */
+async function projectPrint(ws: Workspace, only?: string): Promise<string> {
+  const all = await findParts(ws);
+  const parts = only ? await findParts(ws, only) : all;
+  const rows: string[] = [];
+  for (const part of parts) {
+    const others = new Set(all.filter((p) => p.dir !== part.dir).map((p) => p.dir));
+    for (const file of [...(await sources(ws, part.dir, others, 4000)), ws.join(part.dir, 'package.json'), ws.join(part.dir, 'package-lock.json')]) {
+      const st = await ws.stat(file);
+      if (st) rows.push(`${file}:${st.size}:${st.mtimeMs}`);
+    }
+  }
+  return rows.sort().join('\n');
+}
+
 export function diagnoseTool(shell: ShellInfo, options: Omit<DiagnoseOptions, 'boot'> = {}): Tool<{ part?: string }> {
+  // The last result for each part asked, with what the project looked like after it. On 21 Nov 10 of a task's 23
+  // diagnoses ran with nothing changed since the one before, 13 of them only to say "no problems" again.
+  const last = new Map<string, { print: string; content: string; summary: string }>();
   return {
     name: 'diagnose',
     description:
@@ -296,11 +317,23 @@ export function diagnoseTool(shell: ShellInfo, options: Omit<DiagnoseOptions, 'b
     label: (a) => `Diagnose ${a.part ?? 'the project'}`,
     async prepare(args, ctx) {
       if (args.part && !/^[\w.@-]+(?:[\\/][\w.@-]+)?[\\/]?$/.test(args.part)) return toolError('part is a folder with its own package.json, such as "server", "client" or "spendwise/server".');
+      const key = (args.part ?? '').replace(/[\\/]+$/, '');
+      const before = last.get(key);
+      if (before && before.print === (await projectPrint(ctx.workspace, args.part).catch(() => ''))) {
+        const gist = before.content.length > 700 ? `${before.content.slice(0, 700)}…` : before.content;
+        return {
+          content: `Not run again: no file it checks has changed since the last diagnose of ${args.part ?? 'the project'}, so it would find the same (${before.summary}). Change the code first. Its result then:\n${gist}`,
+          summary: `unchanged: ${before.summary}`,
+        };
+      }
       return {
         run: async () => {
           const content = await diagnose(ctx.workspace, shell, ctx, args.part, options);
           const count = /^(\d+) problem/m.exec(content)?.[1];
-          return { content, summary: count ? `${count} problem${count === '1' ? '' : 's'}` : 'no problems' };
+          const summary = count ? `${count} problem${count === '1' ? '' : 's'}` : 'no problems';
+          // Taken after the run: diagnose fixes some imports itself.
+          last.set(key, { print: await projectPrint(ctx.workspace, args.part).catch(() => ''), content, summary });
+          return { content, summary };
         },
       };
     },

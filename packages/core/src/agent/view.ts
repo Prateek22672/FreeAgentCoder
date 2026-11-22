@@ -71,6 +71,61 @@ function pathOf(call: ToolCall | undefined): string | undefined {
   return typeof path === 'string' ? path.trim().replace(/\\/g, '/').replace(/^\.\//, '') : undefined;
 }
 
+/**
+ * How many steps ago a file's newest whole read was, when that read is still kept whole in the request (see
+ * READ_KEEP_STEPS) and no write or edit of the file came after it; otherwise undefined. A read of such a file again only
+ * repeats what is in view: one task read the same route file 16 times (21 Nov).
+ */
+export function wholeReadInView(messages: Message[], path: string): number | undefined {
+  const want = path.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  const calls = new Map<string, ToolCall>();
+  const stepOf = new Map<string, number>();
+  let step = 0;
+  for (const m of messages) {
+    if (m.role === 'assistant' && m.toolCalls?.length) {
+      step++;
+      for (const c of m.toolCalls) {
+        calls.set(c.id, c);
+        stepOf.set(c.id, step);
+      }
+    }
+  }
+  const newest = new Map<string, number>();
+  const size = new Map<string, number>();
+  let changedAt = -1;
+  for (const m of messages) {
+    if (m.role !== 'tool' || m.isError) continue;
+    const call = calls.get(m.toolCallId);
+    const p = pathOf(call);
+    if (!p) continue;
+    const at = stepOf.get(m.toolCallId) ?? 0;
+    if (WRITES.has(m.name)) {
+      if (p === want) changedAt = Math.max(changedAt, at);
+      if (m.name === 'write_file' && at >= (newest.get(p) ?? 0)) {
+        newest.set(p, at);
+        size.set(p, 0);
+      }
+    } else if (READS.has(m.name) && call?.args.offset === undefined && call?.args.limit === undefined && at >= (newest.get(p) ?? 0)) {
+      newest.set(p, at);
+      size.set(p, Math.min(m.content.length, RECENT_READ_CHARS));
+    }
+  }
+  const readAt = newest.get(want);
+  if (readAt === undefined || !size.get(want) || changedAt >= readAt) return undefined;
+  // The same choice requestView makes: the newest reads, most recent first, while they fit.
+  let kept = 0;
+  let chars = 0;
+  for (const [p, at] of [...newest.entries()].filter(([, at]) => step - at < READ_KEEP_STEPS).sort((a, b) => b[1] - a[1])) {
+    if (kept >= READ_KEEP_FILES) break;
+    const s = size.get(p) ?? 0;
+    if (chars + s > READ_KEEP_CHARS) continue;
+    chars += s;
+    kept++;
+    if (p === want) return step - at;
+  }
+  return undefined;
+}
+
 export function requestView(messages: Message[]): Message[] {
   // Which call produced each result, and the order of steps.
   const calls = new Map<string, ToolCall>();

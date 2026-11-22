@@ -463,3 +463,21 @@ describe('a follow-up request', () => {
     expect(requestView(only).filter((m) => m.role === 'tool').every((m) => !m.content.startsWith('[Earlier'))).toBe(true);
   });
 });
+
+describe('reading a file again that is still in full above (21 Nov: one route file read 16 times)', () => {
+  it('answers from the read in view while nothing changed, and reads again after an edit', async () => {
+    const { agent, provider } = setup([
+      call('read_file', { path: 'src/app.ts' }),
+      call('read_file', { path: 'src/app.ts' }),
+      call('edit_file', { path: 'src/app.ts', old_string: 'const a = 1;', new_string: 'const a = 2;' }),
+      call('read_file', { path: 'src/app.ts' }),
+      say('Done.'),
+    ]);
+    await collect(agent.run('look at it'));
+    const reads = (i: number) => provider.requests[i]!.messages.filter((m) => m.role === 'tool' && m.name === 'read_file').map((m) => m.content);
+    // The request after the second read: it was answered from the first.
+    expect(reads(2)[1]).toMatch(/^Not read again: src\/app\.ts has not changed since you read it 1 step ago/);
+    // After the edit, a read is a real read.
+    expect(reads(4).at(-1)).toContain('const a = 2;');
+  });
+});
