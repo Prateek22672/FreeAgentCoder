@@ -38,7 +38,7 @@ import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
 import { companionOff, companionState, ensureCompanion, tryCompanion } from './fyx/companion';
 import { FYX_BETA } from './fyx/beta';
-import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt } from './fyx/offer';
+import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt, type PillOffer } from './fyx/offer';
 import { LiveFeed } from './fyx/live';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
@@ -348,6 +348,19 @@ export class Controller implements vscode.Disposable {
 
     private postFyx(): void {
         this.sink?.post({ type: 'fyx', ...fyxState(), fresh: fyxIsNew(this.context), companion: companionState(this.context) });
+    }
+
+    /** Fyx beside VS Code for an offer: whether it can be tried and has not been, and how to start it. */
+    private pillOffer(): PillOffer {
+        const pill = companionState(this.context);
+        return {
+            untried: pill.available && !pill.on,
+            start: async () => {
+                const started = await tryCompanion(this.context);
+                this.postFyx();
+                return started;
+            },
+        };
     }
 
     constructor(private readonly context: vscode.ExtensionContext) {
@@ -873,7 +886,7 @@ export class Controller implements vscode.Disposable {
                     // Their own app, opened in the browser to check it: where Fyx's Ctrl+Alt+S would help.
                     if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(message.url)) {
                         if (FYX_BETA) {
-                            void offerAt(this.context, 'browser');
+                            void offerAt(this.context, 'browser', 0, this.pillOffer());
                         }
                     }
                 }
@@ -2965,7 +2978,7 @@ export class Controller implements vscode.Disposable {
             );
             if (end.reason === 'completed' && !this.release) {
                 if (FYX_BETA) {
-                    void afterTaskDone(this.context, this.liveFeed.awayDuringTask(), this.turnHadImage);
+                    void afterTaskDone(this.context, this.liveFeed.awayDuringTask(), this.turnHadImage, this.pillOffer());
                 }
             }
             if (!this.release) {

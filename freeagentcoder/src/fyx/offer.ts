@@ -47,6 +47,11 @@ export interface OfferState {
     platform: string;
     installed: boolean;
     clicked: boolean;
+    /**
+     * Fyx beside VS Code can be tried and has not been: the offer is the pill, with nothing to install (the owner, 22
+     * Nov: try it first, be impressed, then install). Once it has been tried, the offer is the full app again.
+     */
+    pill?: boolean;
     /** When each moment was used to offer it. */
     offers: Partial<Record<OfferMoment, number>>;
     notNow: number;
@@ -145,16 +150,25 @@ export function fyxState(dir = COMPANION_DIR, now = Date.now(), appData = proces
 
 /** Whether this moment may bring the offer. */
 export function mayOffer(moment: OfferMoment, s: OfferState): boolean {
-    if (!s.url || s.platform !== 'win32' || s.installed || s.clicked || s.notNow >= MAX_NOT_NOW || s.offers[moment]) {
+    if ((!s.url && !s.pill) || s.platform !== 'win32' || s.installed || (s.clicked && !s.pill) || s.notNow >= MAX_NOT_NOW || s.offers[moment]) {
         return false;
     }
     const last = Math.max(0, ...Object.values(s.offers).map(Number));
     return s.now - last >= GAP_MS;
 }
 
-/** The words for each moment: what Fyx would have done just then. */
-export function offerText(moment: OfferMoment, awayMs = 0): string {
+/** The words for each moment: what Fyx would have done just then (the pill's when it can be tried, else the app's). */
+export function offerText(moment: OfferMoment, awayMs = 0, pill = false): string {
     const minutes = Math.round(awayMs / 60_000);
+    if (pill) {
+        const lead =
+            moment === 'away'
+                ? `While you were in another app, that took ${minutes <= 1 ? 'a minute' : `${minutes} minutes`}.`
+                : moment === 'browser'
+                  ? 'Checking it in the browser?'
+                  : "That's done.";
+        return `${lead} Fyx beta, made for FreeAgentCoder developers: it shows how a task is going over any app and takes your OK right there. Try it beside VS Code: nothing to install, and it closes when VS Code does.`;
+    }
     switch (moment) {
         case 'away':
             return `While you were in another app, that took ${minutes <= 1 ? 'a minute' : `${minutes} minutes`}. Next time I can show you how it's going and take your OK right there, so you don't have to come back to check. Add Fyx to your desktop? One click.`;
@@ -167,12 +181,19 @@ export function offerText(moment: OfferMoment, awayMs = 0): string {
     }
 }
 
-function state(context: vscode.ExtensionContext): OfferState {
+/** The pill, as the controller knows it: whether it can be tried and has not been, and how to start it. */
+export interface PillOffer {
+    untried: boolean;
+    start: () => Promise<boolean>;
+}
+
+function state(context: vscode.ExtensionContext, pill?: PillOffer): OfferState {
     return {
         url: FYX_STORE_URL,
         platform: process.platform,
         installed: fyxInstalled(),
         clicked: context.globalState.get<boolean>(CLICKED) === true,
+        pill: !!pill?.untried,
         offers: context.globalState.get<Partial<Record<OfferMoment, number>>>(OFFERS) ?? {},
         notNow: context.globalState.get<number>(NOT_NOW) ?? 0,
         now: Date.now(),
@@ -194,27 +215,35 @@ export async function getFyx(context: vscode.ExtensionContext): Promise<void> {
     await vscode.env.openExternal(vscode.Uri.parse(FYX_STORE_URL));
 }
 
-/** The offer, if this moment may bring it. */
-export async function offerAt(context: vscode.ExtensionContext, moment: OfferMoment, awayMs = 0): Promise<void> {
-    const s = state(context);
+/** The offer, if this moment may bring it: the pill to try when it can be, else the app to add. */
+export async function offerAt(context: vscode.ExtensionContext, moment: OfferMoment, awayMs = 0, pill?: PillOffer): Promise<void> {
+    const s = state(context, pill);
     if (!mayOffer(moment, s)) {
         return;
     }
     await context.globalState.update(OFFERS, { ...s.offers, [moment]: s.now });
-    const pick = await vscode.window.showInformationMessage(offerText(moment, awayMs), 'Add Fyx to my desktop', 'Not now');
-    if (pick === 'Add Fyx to my desktop') {
-        await getFyx(context);
+    const yes = s.pill ? 'Try it beside VS Code' : 'Add Fyx to my desktop';
+    const pick = await vscode.window.showInformationMessage(offerText(moment, awayMs, s.pill), yes, 'Not now');
+    if (pick === yes) {
+        if (s.pill) {
+            await pill!.start();
+        } else {
+            await getFyx(context);
+        }
     } else if (pick === 'Not now') {
         await context.globalState.update(NOT_NOW, s.notNow + 1);
     }
 }
 
-/** After a finished task: the moment it was, if any (away first, then a pasted screenshot, then five tasks). */
-export async function afterTaskDone(context: vscode.ExtensionContext, awayMs = 0, hadScreenshot = false): Promise<void> {
+/**
+ * After a finished task: the moment it was, if any (away first, then a pasted screenshot, then a number of tasks: the
+ * first when the pill can be tried, since trying it costs nothing; five for the app, which is an install).
+ */
+export async function afterTaskDone(context: vscode.ExtensionContext, awayMs = 0, hadScreenshot = false, pill?: PillOffer): Promise<void> {
     const tasksDone = (context.globalState.get<number>(TASKS_DONE) ?? 0) + 1;
     await context.globalState.update(TASKS_DONE, tasksDone);
-    const moment: OfferMoment | undefined = awayMs >= AWAY_MS ? 'away' : hadScreenshot ? 'screenshot' : tasksDone >= OFFER_AFTER ? 'tasks' : undefined;
+    const moment: OfferMoment | undefined = awayMs >= AWAY_MS ? 'away' : hadScreenshot ? 'screenshot' : tasksDone >= (pill?.untried ? 1 : OFFER_AFTER) ? 'tasks' : undefined;
     if (moment) {
-        await offerAt(context, moment, awayMs);
+        await offerAt(context, moment, awayMs, pill);
     }
 }

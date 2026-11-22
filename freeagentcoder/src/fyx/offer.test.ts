@@ -92,4 +92,17 @@ describe('"Add Fyx to your desktop", offered at a moment it would have helped', 
         expect(offerText('screenshot')).toMatch(/skip the screenshot/);
         expect(offerText('tasks')).toMatch(/^Want me on your desktop too\?/);
     });
+
+    it('offers the pill to try first, with nothing to install, even before Fyx has a store page (the owner, 22 Nov)', () => {
+        expect(mayOffer('tasks', { ...ready, url: '', pill: true })).toBe(true);
+        expect(mayOffer('tasks', { ...ready, url: '', pill: false })).toBe(false);
+        // Never on a Mac (no pill there yet), never where Fyx is installed, still at most once in three days.
+        expect(mayOffer('tasks', { ...ready, pill: true, platform: 'darwin' })).toBe(false);
+        expect(mayOffer('tasks', { ...ready, pill: true, installed: true })).toBe(false);
+        expect(mayOffer('tasks', { ...ready, pill: true, offers: { browser: ready.now - DAY } })).toBe(false);
+        expect(offerText('tasks', 0, true)).toBe(
+            "That's done. Fyx beta, made for FreeAgentCoder developers: it shows how a task is going over any app and takes your OK right there. Try it beside VS Code: nothing to install, and it closes when VS Code does.",
+        );
+        expect(offerText('away', 3 * 60_000, true)).toMatch(/^While you were in another app, that took 3 minutes\. Fyx beta/);
+    });
 });
