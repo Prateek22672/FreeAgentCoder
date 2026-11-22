@@ -213,7 +213,7 @@ export function checkPageTool(
     return {
         name: 'check_page',
         description:
-            'Load a page in a real browser, at a desktop window and at a phone width: errors with file and line, files that failed to load, layout that is cut off or runs off the screen, a heading below the first screen, quality issues (title, description, alt text), visible text. Give path for a project HTML file, or url for a running app (its local dev-server address). Each check starts in a new browser, signed out. With script, use the app like a person and return what it shows: `page.fill(label, value)`, `page.click(text)`, `page.waitFor(text)`, `page.text()`. Run it before calling a web page or app done: once plain, and once with a script that does the main thing the app is for (sign in if needed, create the main item, see it listed). Pages add_resource made are walked by FreeAgentCoder itself when the task ends: script only the other screens.',
+            'Load a page in a real browser at desktop and phone width: errors with file and line, files that failed to load, layout cut off or off the screen, quality issues, the visible text. path: a project HTML file; url: a running app on this computer. Each check starts signed out. script: use the app as a person would and return what it shows, with page.fill(label, value), page.click(text), page.waitFor(text), page.text(). Before calling a page done, check it once plain and once with a script doing its main job; pages add_resource made are walked automatically at the end.',
         parameters: {
             type: 'object',
             properties: {
