@@ -16,6 +16,9 @@ const HOME = `<!doctype html><title>Shop</title><body>
 <button onclick="document.getElementById('m').hidden = false">Open menu</button>
 <div id="m" hidden><button onclick="document.getElementById('out').textContent = 'menu'">Inside menu</button></div>
 <div style="position:relative;height:60px"><button style="position:absolute;left:0;top:0">Under a sheet</button><div style="position:absolute;inset:0;z-index:5"></div></div>
+<div class="modal" style="position:fixed;inset:0;opacity:0;pointer-events:none"><div class="panel"><button>Keep Booking</button><button>Yes, Cancel</button></div></div>
+<aside inert><button>Inert drawer button</button></aside>
+<nav style="position:fixed;top:0;left:0;width:240px;transform:translateX(-100%)"><button>Slid away</button></nav>
 <form onsubmit="return false"><input required name="email"><button>Join</button></form>
 <button disabled>Off for now</button>
 <p id="out"></p></body>`;
@@ -116,6 +119,13 @@ describe('the agentic test, in a real browser', async () => {
 
     it.skipIf(!browser)('finds a button something sits on top of', () => {
         expect(result('Under a sheet')?.outcome).toBe('covered');
+    });
+
+    it.skipIf(!browser)('leaves alone what a person cannot see: a closed modal, an inert drawer, a drawer slid off the side (21 Nov)', () => {
+        expect(result('Keep Booking')).toBeUndefined();
+        expect(result('Yes, Cancel')).toBeUndefined();
+        expect(result('Inert drawer button')).toBeUndefined();
+        expect(result('Slid away')).toBeUndefined();
     });
 
     it.skipIf(!browser)('never presses what could do harm, and says so', () => {

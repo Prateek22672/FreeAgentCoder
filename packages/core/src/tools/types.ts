@@ -51,6 +51,10 @@ export interface FileTracker {
   markLinesMoved(absPath: string, fromLine: number): void;
   /** The first line whose number may have moved since the last read (Infinity: none), or undefined if never read. */
   linesMovedFrom(absPath: string): number | undefined;
+  /** An edit replaced lines `from`-`to` and added `delta` lines (negative: removed), so later lines moved by it. */
+  markLinesShifted?(absPath: string, from: number, to: number, delta: number): void;
+  /** Where a line numbered at the last read is now, or undefined when that is not known for sure. */
+  mapLine?(absPath: string, line: number): number | undefined;
 }
 
 export interface Checkpointer {

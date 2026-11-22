@@ -129,7 +129,11 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
       ctx.checkpoints.record(abs, raw);
       await ws.writeFile(abs, after);
       await markWritten(ctx, abs);
-      if (lineCount(oldS) !== lineCount(newS)) ctx.files.markLinesMoved(abs, lineAt(text, first));
+      if (lineCount(oldS) !== lineCount(newS)) {
+        const at = lineAt(text, first);
+        if (ctx.files.markLinesShifted && !args.replace_all) ctx.files.markLinesShifted(abs, at, at + lineCount(oldS) - 1, lineCount(newS) - lineCount(oldS));
+        else ctx.files.markLinesMoved(abs, at);
+      }
       return {
         content: `Edited ${shown}${replaced > 1 ? ` (${replaced} replacements)` : ''}${normalized}.${esmNote(esm.fixed)}${iconNote(icons)}${packages} The changed region now reads:\n${regionAround(updated, first, newS.length)}`,
         summary: replaced > 1 ? `${replaced} replacements` : 'edited',
@@ -244,8 +248,8 @@ async function prepareLineEdit(args: Args, ctx: ToolContext, abs: string, shown:
   const trailingNewline = lines.length > 1 && lines[lines.length - 1] === '';
   if (trailingNewline) lines.pop();
 
-  const start = Math.floor(Number(args.start_line));
-  const end = Math.floor(Number(args.end_line ?? args.start_line));
+  let start = Math.floor(Number(args.start_line));
+  let end = Math.floor(Number(args.end_line ?? args.start_line));
   if (!Number.isFinite(start) || start < 1 || !Number.isFinite(end) || end < start) {
     return toolError('start_line must be 1 or more, and end_line at least start_line.');
   }
@@ -259,7 +263,20 @@ async function prepareLineEdit(args: Args, ctx: ToolContext, abs: string, shown:
   }
   if (end > lines.length) return toolError(`${shown} has ${lines.length} lines; end_line ${end} is past the end.`);
   const movedFrom = ctx.files.linesMovedFrom(abs);
-  if (movedFrom === undefined || end >= movedFrom) {
+  // Numbers from the last read, moved by edits since whose shift is known exactly: taken where they are now.
+  let shifted = '';
+  if (movedFrom !== undefined && end >= movedFrom) {
+    const a = ctx.files.mapLine?.(abs, start);
+    const b = ctx.files.mapLine?.(abs, end);
+    if (a !== undefined && b !== undefined && b <= lines.length && (a !== start || b !== end)) {
+      shifted = ` (lines ${start}-${end} as you read them: earlier edits in this file moved them to ${a}-${b})`;
+      start = a;
+      end = b;
+    } else if (a === start && b === end) {
+      shifted = ' ';
+    }
+  }
+  if (!shifted && (movedFrom === undefined || end >= movedFrom)) {
     const from = Math.max(1, Math.min(start, movedFrom ?? start) - 2);
     return toolError(
       `Line numbers in ${shown} from line ${movedFrom ?? 1} on may have moved since you read it (an earlier edit added or removed lines). Its current lines ${from}-${Math.min(lines.length, end + 3)} are:\n${numberedLines(lines, from - 1, end + 3)}\nRetry with these numbers.`,
@@ -293,10 +310,13 @@ async function prepareLineEdit(args: Args, ctx: ToolContext, abs: string, shown:
       ctx.checkpoints.record(abs, raw);
       await ws.writeFile(abs, after);
       await markWritten(ctx, abs);
-      if (inserted.length !== replacedCount) ctx.files.markLinesMoved(abs, start);
+      if (inserted.length !== replacedCount) {
+        if (ctx.files.markLinesShifted) ctx.files.markLinesShifted(abs, start, end, inserted.length - replacedCount);
+        else ctx.files.markLinesMoved(abs, start);
+      }
       const shownEnd = start + Math.max(inserted.length, 1) - 1;
       return {
-        content: `Edited ${shown}: lines ${start}-${end} replaced with ${inserted.length} line${inserted.length === 1 ? '' : 's'}.${esmNote(esm.fixed)}${iconNote(icons)}${packages} They now read:\n${numberedLines(updatedLines, Math.max(0, start - 3), shownEnd + 2)}`,
+        content: `Edited ${shown}: lines ${start}-${end} replaced with ${inserted.length} line${inserted.length === 1 ? '' : 's'}${shifted.trim() ? shifted : ''}.${esmNote(esm.fixed)}${iconNote(icons)}${packages} They now read:\n${numberedLines(updatedLines, Math.max(0, start - 3), shownEnd + 2)}`,
         summary: `lines ${start}-${end}`,
         display,
       };

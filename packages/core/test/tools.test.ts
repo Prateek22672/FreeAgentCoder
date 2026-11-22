@@ -295,19 +295,31 @@ describe('edit_file by line numbers', () => {
     expect(await ws.readFile('/crlf.txt')).toBe('one\r\nthree\r\n');
   });
 
-  it('allows numbers above an edit that added lines, and refuses those below until re-read', async () => {
+  it('allows numbers above an edit that added lines, and moves those below by what it added (21 Nov: refused three times)', async () => {
     await run('read_file', { path: 'src/app.ts' });
     await run('edit_file', { path: 'src/app.ts', start_line: 5, new_string: 'export const x = 1;\nexport const z = 3;' });
     const above = await run('edit_file', { path: 'src/app.ts', start_line: 2, new_string: '  return b + a;' });
     expect(above.isError).toBeFalsy();
+    // Line 6 as read is line 7 now: the edit lands on it, and says so.
     const below = await run('edit_file', { path: 'src/app.ts', start_line: 6, new_string: 'export const y = 2;' });
-    expect(below.isError).toBe(true);
-    expect(below.content).toContain('may have moved');
-    expect(below.content).toContain('7\texport const y = 1;');
-    await run('read_file', { path: 'src/app.ts' });
-    const again = await run('edit_file', { path: 'src/app.ts', start_line: 7, new_string: 'export const y = 2;' });
-    expect(again.isError).toBeFalsy();
+    expect(below.isError).toBeFalsy();
+    expect(below.content).toContain('lines 6-6 as you read them: earlier edits in this file moved them to 7-7');
     expect(await ws.readFile('/src/app.ts')).toContain('export const z = 3;\nexport const y = 2;\n');
+    // The line an edit rewrote has no sure place: refused with the lines as they are now.
+    const rewritten = await run('edit_file', { path: 'src/app.ts', start_line: 5, new_string: 'export const x = 9;' });
+    expect(rewritten.isError).toBe(true);
+    expect(rewritten.content).toContain('may have moved');
+    await run('read_file', { path: 'src/app.ts' });
+    const again = await run('edit_file', { path: 'src/app.ts', start_line: 5, new_string: 'export const x = 9;' });
+    expect(again.isError).toBeFalsy();
+  });
+
+  it('keeps refusing when an earlier change moved lines by an amount it does not know', async () => {
+    await run('read_file', { path: 'src/app.ts' });
+    ctx.files.markLinesMoved('/src/app.ts', 1);
+    const r = await run('edit_file', { path: 'src/app.ts', start_line: 6, new_string: 'export const y = 2;' });
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain('may have moved');
   });
 
   it('takes start_line as a hint when old_string is not on those lines, and finds it nearby', async () => {

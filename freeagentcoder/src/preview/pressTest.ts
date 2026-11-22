@@ -107,7 +107,17 @@ const IN_PAGE = String.raw`(() => {
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return false;
     const s = getComputedStyle(el);
-    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.01;
+    if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) <= 0.01) return false;
+    // A drawer slid off the side of the screen is not there for a person.
+    if (r.right <= 0 || r.left >= innerWidth) return false;
+    // A closed modal faded out with opacity 0 (opacity is not inherited), made inert or hidden from readers: its
+    // buttons are not there either. On 21 Nov "Close dialog", "Keep Booking", "Yes, Cancel" and "Done" read as covered
+    // in a closed dialog, and the agent chased four problems that were not there.
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (p.inert || p.getAttribute('aria-hidden') === 'true') return false;
+      if (Number(getComputedStyle(p).opacity) <= 0.01) return false;
+    }
+    return true;
   };
   const all = () => [...document.querySelectorAll(SELECTOR)].filter(seen).filter((el) => !(el.parentElement && el.parentElement.closest(SELECTOR) && el.getAttribute('onclick') !== null && el.tagName !== 'BUTTON'));
   const keyOf = (el) => roleOf(el) + '|' + labelOf(el).slice(0, 80);
