@@ -121,7 +121,15 @@ export interface TaskShape {
     drives?: boolean;
     /** A full-stack app (client, server, database): each kind of record comes from add_resource's tested templates. */
     fullstack?: boolean;
+    /**
+     * A new web build with no server of its own (no full-stack, API or chat playbook): it has no API to check, and
+     * create_project checks Node itself. Every tool's definition rides in every request (research, 22 Nov).
+     */
+    frontEnd?: boolean;
 }
+
+/** Tools a new front-end-only build never needs. */
+const NOT_FOR_FRONT_END = new Set(['check_api', 'inspect_environment']);
 
 /** The tool names for a task; undefined means all of them. */
 export function toolsFor(task: TaskShape): string[] | undefined {
@@ -148,7 +156,7 @@ export function toolsFor(task: TaskShape): string[] | undefined {
     if (task.tier === 'fast') {
         return [...QUICK_TOOLS, ...extra, ...browser];
     }
-    const tools = task.newBuild ? [...ALL_TOOLS.filter((t) => !NOT_FOR_NEW.has(t)), ...NEW_BUILD_TOOLS] : ALL_TOOLS;
+    const tools = task.newBuild ? [...ALL_TOOLS.filter((t) => !NOT_FOR_NEW.has(t) && !(task.frontEnd && NOT_FOR_FRONT_END.has(t))), ...NEW_BUILD_TOOLS] : ALL_TOOLS;
     const app = task.fullstack ? ['add_resource'] : [];
     return [...(task.drives ? tools.filter((t) => t !== 'check_page') : tools), ...app, ...extra, ...browser];
 }

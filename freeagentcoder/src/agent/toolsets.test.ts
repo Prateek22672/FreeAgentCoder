@@ -14,6 +14,16 @@ describe('toolsFor', () => {
         expect(build).toContain('write_file');
         expect(build).toContain('check_page');
         expect(build).not.toContain('search_code');
+        expect(build).toContain('check_api');
+    });
+
+    it('leaves the API check and the environment check out of a new front-end-only build (their definitions ride on every step)', () => {
+        const front = toolsFor({ tier: 'deep', newBuild: true, frontEnd: true })!;
+        expect(front).not.toContain('check_api');
+        expect(front).not.toContain('inspect_environment');
+        expect(front).toEqual(expect.arrayContaining(['create_project', 'check_page', 'test_app', 'diagnose', 'library_docs']));
+        // Changing an existing app keeps every tool.
+        expect(toolsFor({ tier: 'deep', frontEnd: true })).toContain('check_api');
     });
 
     it('adds the image and document tools only where the result is visual', () => {

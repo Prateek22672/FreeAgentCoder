@@ -1636,6 +1636,7 @@ export class Controller implements vscode.Disposable {
                 browser: wantsBrowser(`${prompt}\n${understood?.request ?? ''}`),
                 drives,
                 fullstack: playbooks.some((p) => p.id === 'fullstack'),
+                frontEnd: newBuild && playbooks.some((p) => p.id === 'web') && !playbooks.some((p) => p.id === 'fullstack' || p.id === 'node-api' || p.id === 'chat'),
             })),
             // A greeting or a general question: a tiny prompt and only the last couple of exchanges, not the coding agent's whole setup.
             chat: webPages.length
