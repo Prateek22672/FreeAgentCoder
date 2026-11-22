@@ -328,6 +328,25 @@ export const SCENARIOS: Scenario[] = [
         ],
     },
     {
+        // A second front-end app beside pet-salon, so the waste fixes are measured on more than one prompt (the owner's
+        // rule: rotate realistic concepts).
+        id: 'tuition-fees',
+        title: 'A tuition teacher’s students and monthly fees (front end only)',
+        prompts: [
+            'Make a small app for a home tuition teacher: a list of students with their class and phone, monthly fees marked paid or due in rupees, a reminder list of who still owes this month, and a simple dashboard of the month’s collection. Front end only, save in the browser.',
+        ],
+        continues: 4,
+        minutes: 35,
+        graders: [
+            { type: 'file', label: 'Started with create_project (the kit, its design written down)', path: 'DESIGN.md' },
+            { type: 'command', label: 'Builds', command: 'npm run build', timeout: 300 },
+            { type: 'imports', label: 'Every import is there' },
+            { type: 'text', label: 'Fees can be marked paid', contains: ['paid'] },
+            { type: 'limit', label: 'Within 1M tokens, 25 minutes, two pauses', tokens: 1_000_000, minutes: 25, pauses: 2 },
+            { type: 'limit', label: 'Aim: within 600K tokens and 15 minutes', tokens: 600_000, minutes: 15, warn: true },
+        ],
+    },
+    {
         id: 'clinic-bookings',
         title: 'Dental clinic bookings, then cancel and reschedule',
         prompts: [
