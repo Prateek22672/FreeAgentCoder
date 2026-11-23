@@ -57,7 +57,7 @@ contextBridge.exposeInMainWorld('fyx', {
     onFloatIn: (fn) => ipcRenderer.on('fyx:floatIn', () => fn()),
     onFloatOut: (fn) => ipcRenderer.on('fyx:floatOut', () => fn()),
     onFloatGhost: (fn) => ipcRenderer.on('fyx:floatGhost', (_e, on) => fn(!!on)),
-    islandBox: (w, h) => ipcRenderer.send('fyx:islandBox', { w, h }),
+    islandBox: (w, h, capH) => ipcRenderer.send('fyx:islandBox', { w, h, capH }),
     onAway: (fn) => ipcRenderer.on('fyx:away', (_e, how) => fn(how)),
     addTodoNow: (text) => ipcRenderer.invoke('fyx:addTodo', text),
     chatSaved: () => ipcRenderer.invoke('fyx:chatSaved'),

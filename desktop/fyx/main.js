@@ -3481,6 +3481,8 @@ function floatDisplay() {
 /** The floating island (0.8.33): in the middle of the top of the screen, over any app, room below it to open up. */
 const FLOAT_ISLAND = { width: 480, height: 150 };
 const ISLAND_DWELL = 450;
+/** In the island's lower half, this short rest opens it (the upper half is left to the tabs). */
+const ISLAND_LOWER_REST = 150;
 /** Opened by itself, it says it for this long, then folds back small with a badge; pointed at, it opens again. */
 const ISLAND_ANNOUNCE = 6000;
 let islandRest = 0;
@@ -3651,14 +3653,19 @@ function followPointer() {
     // once the pointer has rested on it a third of a second, so a quick click goes straight through to the app (23 Nov).
     // Opened up by itself (a moment, a mail, an OK), it takes it at once.
     islandRest = inIsland ? islandRest || Date.now() : 0;
-    // Resting on it brings it in: half a second at rest, a quarter while it is opened up saying something. A pass over it,
-    // even opened, lets the click through to what is under it.
+    // Split in two (the owner's idea, 23 Nov): its upper half is the tabs' (it fades and never takes the click), its lower
+    // half is Fyx's (a short rest there opens it). Once open, all of it is Fyx's until the pointer leaves.
+    const capsule = islandBox?.capH || 44;
+    const upper = inIsland && p.y < b.y + 4 + capsule / 2;
+    if (upper && !floatOver) {
+        islandRest = 0;
+    }
     const over = isle
-        ? inIsland && (floatOver || Date.now() - islandRest >= (islandOpenNow ? 250 : ISLAND_DWELL))
+        ? inIsland && (floatOver || (!upper && Date.now() - islandRest >= ISLAND_LOWER_REST))
         : seen && !floatTucked && p.x >= b.x + PAD && p.x < b.x + b.width - PAD && p.y >= b.y + PAD && p.y < b.y + b.height - PAD;
     // Passing over it, the island fades almost away, so the tabs and title bar under it can be seen and clicked; resting
     // on it half a second brings it back, solid, for the person (the owner, 23 Nov: "it makes the tabs inaccessible").
-    const ghost = isle && inIsland && !over;
+    const ghost = isle && upper && !over;
     if (ghost !== islandGhost) {
         islandGhost = ghost;
         floater.webContents.send('fyx:floatGhost', ghost);
@@ -4296,7 +4303,7 @@ function wireIpc() {
     // The widget's size is the person's: only the card sizes itself to what it shows.
     ipcMain.on('fyx:islandBox', (e, box) => {
         if (floater && e.sender === floater.webContents && box && Number.isFinite(box.w) && Number.isFinite(box.h)) {
-            islandBox = { w: Math.round(box.w), h: Math.round(box.h) };
+            islandBox = { w: Math.round(box.w), h: Math.round(box.h), capH: Math.round(box.capH || 44) };
         }
     });
     ipcMain.on('fyx:resize', (e, height) => {

@@ -466,7 +466,8 @@ if (window.ResizeObserver) {
     new ResizeObserver(() => {
         if (shown?.style === 'island') {
             const r = fab.getBoundingClientRect();
-            window.fyx.islandBox?.(r.width, r.height);
+            // The capsule's own height too: its upper half is left to the tabs under it.
+            window.fyx.islandBox?.(r.width, r.height, fab.querySelector('.fisle')?.getBoundingClientRect().height || 44);
         }
     }).observe(fab);
 }
