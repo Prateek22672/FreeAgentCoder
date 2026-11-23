@@ -1285,12 +1285,12 @@ function agentPill(a) {
     // A moment of the person's day (lib/moments.js): what it is, the line, and the next step as buttons.
     if (s.state === 'moment') {
         const acts = (s.moment?.actions || []).map((x) => `<button class="mbtn${x.solid ? ' solid' : ''}" data-act="agent" data-a="moment" data-v="${esc(x.a)}">${esc(x.label)}</button>`).join('');
-        return `<div class="apill moment">${ring(0, false)}<div class="ainfo"><b>${esc(s.task)}</b><span>${esc(s.line || '')}</span><div class="macts">${acts}</div></div>
+        return `<div class="apill moment">${pillRing(0, false)}<div class="ainfo"><b>${esc(s.task)}</b><span>${esc(s.line || '')}</span><div class="macts">${acts}</div></div>
             <button class="round" data-act="agent" data-a="close" title="Not now" aria-label="Not now">${ICONS.close}</button></div>`;
     }
     // Fyx beside VS Code saying it is there, in its first seconds: nothing to expand, only a way to close it.
     if (s.state === 'hello') {
-        return `<div class="apill hello">${ring(0, false)}<div class="ainfo"><b>${esc(s.task)} <span class="beta-chip">Dev exclusive</span></b><span>${esc(s.line)}</span>
+        return `<div class="apill hello">${pillRing(0, false)}<div class="ainfo"><b>${esc(s.task)} <span class="beta-chip">Dev exclusive</span></b><span>${esc(s.line)}</span>
             <button class="aget" data-act="agent" data-a="get-fyx">Get Fyx for desktop ${ICONS.chevronRight || '→'}</button></div>
         <button class="round" data-act="agent" data-a="close" title="Close" aria-label="Close">${ICONS.close}</button></div>`;
     }
@@ -1300,7 +1300,7 @@ function agentPill(a) {
     const meta = working
         ? `Step ${s.steps + 1} · <span data-since="${s.startedAt}">${sinceText(s.startedAt)}</span>${s.estimate ? ` · <span data-left>${esc(leftText(s))}</span>` : ''}`
         : esc(AGENT_STATE[s.state] || '');
-    return `<div class="apill${working ? ' live' : ''}">${ring(pct, working)}<div class="ainfo"><b title="${esc(s.task)}">${esc(s.task)}</b>
+    return `<div class="apill${working ? ' live' : ''}">${pillRing(pct, working)}<div class="ainfo"><b title="${esc(s.task)}">${esc(s.task)}</b>
             ${working ? `<div class="alive"><i></i><span>${esc(s.doing || 'Working on it')}</span></div>` : ''}
             <div class="ameta-row"><span>${meta}</span>${pct ? `<span class="abar-mini"><i data-width="${pct.toFixed(1)}"></i></span>` : ''}</div></div>
         <div class="acts">${working ? `<button class="round" data-act="agent" data-a="stop" title="Stop the task" aria-label="Stop the task">${ICONS.stop}</button>` : ''}
@@ -1309,7 +1309,11 @@ function agentPill(a) {
 }
 
 /** Fyx's face inside a ring that fills as the task goes (estimate known), or spins while it works without one. */
-function ring(pct, working) {
+/**
+ * The agent pill's ring (Fyx's face in a ring that fills, or spins with no estimate). Its own name: as a second
+ * `ring` it replaced the Today card's progress ring, which then span round the logo (the owner, 23 Nov).
+ */
+function pillRing(pct, working) {
     const spin = working && !pct;
     // Material (Fyx beside VS Code): the mark on a tonal rounded square, its progress a line round that square's edge,
     // the same as the floating button the pill comes out of.
@@ -3339,6 +3343,7 @@ window.fyx.onWidgetLayout((layout) => {
 
 window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast: note, greet, layout, agent, newTask, mail, addTodo, say: sayNow, thread, noFocus, canType }) => {
     document.getElementById('card').classList.remove('leaving');
+    document.body.dataset.mode = mode;
     // Fyx beside VS Code: Material, dark or light with Windows, arriving out of its button in 3D.
     document.documentElement.toggleAttribute('data-companion', !!agent?.companion);
     state.agent = agent || null;

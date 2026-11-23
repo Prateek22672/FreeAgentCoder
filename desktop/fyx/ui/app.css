@@ -1527,3 +1527,10 @@ body[data-size="island"] .content { padding: 0; display: flex; flex-direction: c
 .island .iface .sphere .halo { display: none; }
 @keyframes ilive { 0%, 90% { transform: none; } 94% { transform: scale(1.14) rotate(28deg); } 97% { transform: scale(.96) rotate(-6deg); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .island .iface .sphere { animation: none; } }
+/* The docked box keeps a plain, still outline while it has the cursor: its turning glow read as shivering (23 Nov). */
+.askdock .ask::before { display: none; }
+/* The Today card comes in from the right, where it sits, and goes back the same way: a calm slide, no jump. */
+body[data-mode="today"] .card.arrive { animation: today-in .5s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes today-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+body[data-mode="today"] .card.leaving { opacity: 0; transform: translateX(22px); transition: opacity .16s ease-in, transform .18s ease-in; }
+@media (prefers-reduced-motion: reduce) { body[data-mode="today"] .card.arrive { animation: none; } }

@@ -1876,7 +1876,10 @@ function place(height) {
         return;
     }
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    const h = Math.min(Math.max(height, 56), area.height - MARGIN);
+    // The Today card stops well short of the screen's bottom (about 80%, at most 660 px) and scrolls inside: grown to the
+    // screen's full height it touched the bottom edge and shivered there (the owner, 23 Nov).
+    const cap = winMode === 'today' ? Math.min(660, Math.round(area.height * 0.8)) : area.height - MARGIN;
+    const h = Math.min(Math.max(height, 56), cap);
     // The agent's card shows over whatever app the person is in: bottom right, clear of its tabs and window buttons.
     const y = winMode === 'agent' ? area.y + area.height - h - MARGIN + 4 : area.y + MARGIN - 4;
     if (winMode === 'setup') {
