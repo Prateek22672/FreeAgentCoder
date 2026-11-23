@@ -33,6 +33,7 @@ const { watchMedia } = require('./lib/media');
 const { routeKey, combineDead, usesInputMethod, packetText } = require('./lib/passive');
 process.on('exit', () => {
     desk.unhookKeyboard();
+    desk.unhookMouse();
     desk.unwatchForeground();
 });
 const { askLine, doneLine, heardNothing, needsYes } = require('./lib/agent');
@@ -1966,13 +1967,22 @@ function createWindow() {
     });
     win.setAlwaysOnTop(true, 'floating');
     win.loadFile(path.join(__dirname, 'ui', SNAPSHOT && SNAP_MODE.startsWith('float') ? 'float.html' : 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '', ...(SNAPSHOT && SNAP_MODE.startsWith('widget') ? { widget: '1' } : {}), ...(SNAPSHOT && args.includes('--open') ? { open: '1' } : {}) } });
-    win.on('blur', () => win.webContents.send('fyx:blur'));
+    // Not for the bar while it takes typing: it never had the focus, and a window that cannot be activated is told "blur" as
+    // it appears (the bar then closed itself the moment it opened). Going back to an app is seen by the mouse hook and the
+    // foreground event instead (startPassive).
+    win.on('blur', () => {
+        if (barActivates) {
+            win.webContents.send('fyx:blur');
+        }
+    });
     // Windows is shutting down or signing out: no notification about it.
     win.on('session-end', () => {
         quittingQuietly = true;
     });
     win.on('hide', () => {
         stopPassive('hidden');
+        // Hidden, it may be made able to activate again (Today, Settings and mail take the keyboard as before).
+        setBarActivates(true);
         widgetBack();
     });
     // The keyboard hook never outlives the bar: not a closed window, a page that stopped, or the app ending.
@@ -2023,9 +2033,21 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     // Called by the person, the bar takes typing at once without taking the focus (0.8.41): the app in front keeps the
     // Windows foreground; the keys come by the keyboard hook (startPassive). Never win.focus() for the bar on Windows.
     const passiveWanted = !IS_MAC && mode === 'bar' && !auto && !extra.noFocus && settings().barReady !== false;
+    // Decided before the bar shows (not where an input method composes the text): the window can be made unable to
+    // activate only while it is hidden (setBarActivates).
+    const passiveNow = passiveWanted && !usesInputMethod(desk.layoutOf(desk.foreground()?.hwnd));
     const quiet = quietCard || (!IS_MAC && mode === 'bar');
     if (mode !== 'bar') {
         stopPassive('another view');
+    }
+    if (passiveNow) {
+        // A card was up and could still be activated: it goes first, and the bar comes back unable to be.
+        if (barActivates && win.isVisible()) {
+            win.hide();
+        }
+        setBarActivates(false);
+    } else {
+        setBarActivates(true);
     }
     desk.letKeyboard(win, !quiet);
     if (quiet) {
@@ -2079,6 +2101,29 @@ let boxQuiet = false;
 // win.focus() (0.8.27) and a click in the box took the keyboard (cardKeyboard), and the app lost its focus.
 let passive = null;
 
+/**
+ * Whether Chromium may activate Fyx's window. Not while the bar takes typing (the owner, 23 Nov: a focus test page showed
+ * BLUR and FOCUS on clicking the bar): Chromium activates a window it is clicked in, calling SetForegroundWindow, and a
+ * click gives Fyx the right to. With activation off at Chromium's level (setFocusable) a click no longer does, and the
+ * Windows flag (WS_EX_NOACTIVATE) is set with it. Electron's setFocusable(false) deactivates a visible window, throwing
+ * the focus at the next one (Fyx 0.7.2's focus jumps), and does nothing of the kind for a hidden one (Electron 45's
+ * NativeWindowViews::Focus returns at once for a hidden window); setFocusable(true) touches no focus at all. So it is
+ * turned off only while hidden, and on again at any time. Either call puts the window on the taskbar; it is taken off.
+ */
+let barActivates = true;
+function setBarActivates(on) {
+    if (IS_MAC || !win || win.isDestroyed() || barActivates === on) {
+        return true;
+    }
+    if (!on && win.isVisible()) {
+        return false;
+    }
+    win.setFocusable(on);
+    win.setSkipTaskbar(true);
+    barActivates = on;
+    return true;
+}
+
 /** Tells the page whether its box takes typing, and why not when it does not ('ime': type by clicking instead). */
 function sendPassive(on, why) {
     if (win && !win.isDestroyed()) {
@@ -2102,11 +2147,15 @@ function startPassive() {
     if (!desk.keyboardHook(onPassiveKey)) {
         passive = null;
         log.note('passive typing not used: the keyboard hook could not be installed');
+        // Typing then takes a click into the box and the keyboard, as before 0.8.41: the window must be able to take it.
+        setBarActivates(true);
         sendPassive(false, 'hook');
         return false;
     }
-    // Another app coming to the front ends it, and the bar: told by Windows (an event), never looked for on a timer.
+    // Another app coming to the front ends it, and the bar: told by Windows (an event), never looked for on a timer. So
+    // does a press of the mouse anywhere outside Fyx (the mouse hook).
     desk.watchForeground(onPassiveFront);
+    desk.mouseHook(onPassivePress);
     sendPassive(true);
     log.note('passive typing on');
     return true;
@@ -2115,12 +2164,39 @@ function startPassive() {
 /** Stops it: the hook goes at once. Safe to call any number of times, from any way the bar ends. */
 function stopPassive(why) {
     desk.unhookKeyboard();
+    desk.unhookMouse();
     desk.unwatchForeground();
     if (passive) {
         passive = null;
+        // The bar stays up only when an input method took over: a click into the box then takes the keyboard.
+        if (why === 'input method') {
+            setBarActivates(true);
+        }
         sendPassive(false, why === 'input method' ? 'ime' : undefined);
         log.note(`passive typing off: ${why}`);
     }
+}
+
+/**
+ * A press of a mouse button anywhere while the bar takes typing. Outside Fyx's own windows on top (the bar, the floating
+ * button, the screen picker; not the widget, which lies behind the apps) it is the person going back to an app or the
+ * desktop: from this moment every key is that app's, and the bar goes, as for any click outside it. The old look at the
+ * mouse every 60 ms could miss a quick tap, and the bar then kept the keys (the owner, 23 Nov: Ctrl+V into Google failed).
+ */
+function onPassivePress(x, y) {
+    if (!passive || passive.leaving) {
+        return;
+    }
+    if ([win, floater, captureWin].some((w) => w && !w.isDestroyed() && w.isVisible() && desk.pointIn(w, x, y))) {
+        return;
+    }
+    passive.leaving = true;
+    setImmediate(() => {
+        stopPassive('a click outside');
+        if (winMode === 'bar') {
+            hide();
+        }
+    });
 }
 
 /** Another app's window came to the front while the bar takes typing (Fyx's own windows are never reported). */
@@ -2203,7 +2279,27 @@ function onPassiveKey(ev) {
         setImmediate(() => hide());
         return true;
     } else if (edit.key === 'paste') {
-        edit = { type: 'text', text: clipboard.readText().replace(/\s+/g, ' ').slice(0, 2000) };
+        // Ctrl+V: the clipboard's text, read once the hook has answered. Reading it can wait on the app that owns it, and
+        // Windows gives a keyboard hook only a moment before passing the key on without it, or dropping the hook.
+        passive.taken.add(ev.vk);
+        passiveSeen.taken++;
+        setImmediate(async () => {
+            if (!passive || passive.leaving || !win || win.isDestroyed()) {
+                return;
+            }
+            let text = '';
+            try {
+                // Electron 45's clipboard answers with a promise (readText is asynchronous here): treated as text it threw,
+                // and Ctrl+V was taken with nothing pasted (the owner, 23 Nov).
+                text = String((await clipboard.readText()) || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
+            } catch {
+                text = '';
+            }
+            if (text && passive && !passive.leaving && win && !win.isDestroyed()) {
+                win.webContents.send('fyx:passiveKey', { type: 'text', text });
+            }
+        });
+        return true;
     }
     passive.taken.add(ev.vk);
     passiveSeen.taken++;
@@ -4767,7 +4863,12 @@ function wireIpc() {
         void openBox({ newTask: !!how?.agent, addTodo: !!how?.todo, say: how?.say ? String(how.say).slice(0, 200) : undefined });
     });
     ipcMain.on('fyx:cardKeyboard', () => {
+        // Never while the bar takes typing passively: its clicks never ask for the keyboard (ui/app.js).
+        if (passive) {
+            return;
+        }
         endQuietBox();
+        setBarActivates(true);
         win.focus();
     });
     ipcMain.on('fyx:pillBox', (_e, box) => {

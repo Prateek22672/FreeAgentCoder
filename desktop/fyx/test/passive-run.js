@@ -94,6 +94,34 @@ module.exports = async function passiveRun(m) {
     const CHROME = Number(process.env.FYX_PASSIVE_CHROME || 0);
     const results = [];
     const notes = {};
+    if (part.startsWith('quit-')) {
+        // How Fyx ends: with no hook ever set (quit-plain), quitting with the bar open and its hooks on (quit-hooked), and
+        // quitting after the bar was opened and closed (quit-closed). The launcher reads the exit code; no key or click.
+        const settle = async (fn, ms) => {
+            const end = Date.now() + ms;
+            while (Date.now() < end && !fn()) {
+                await wait(50);
+            }
+            return fn();
+        };
+        if (part !== 'quit-plain') {
+            m.shortcutPressed();
+            notes.opened = await settle(() => m.passiveOn, 5000);
+            await wait(1500);
+            if (part === 'quit-closed') {
+                m.hide();
+                notes.closed = await settle(() => !m.desk.keyboardHooked() && !m.desk.mouseHooked(), 3000);
+                await wait(1000);
+            }
+        } else {
+            await wait(1500);
+        }
+        notes.hookedWhenQuitting = m.desk.keyboardHooked() || m.desk.mouseHooked();
+        notes.counts = m.desk.hookCounts();
+        fs.writeFileSync(path.join(dir, `results-${part}.json`), JSON.stringify({ part, results: [], notes }));
+        m.quit();
+        return undefined;
+    }
     const people = watchPeople();
     notes.personWatch = people.ok;
     let touchedBefore = 0;
@@ -132,6 +160,13 @@ module.exports = async function passiveRun(m) {
         record('setup', 'key helper started', false, 'it did not start');
         return finish();
     }
+    // A part that goes wrong in the test itself still ends, with what it found so far, well before the stand-ins close.
+    if (part !== 'kill') {
+        setTimeout(() => {
+            record('timeout', `the ${part} part did not finish in 2 minutes`, false, 'stopped by the test');
+            finish();
+        }, 120_000).unref?.();
+    }
     const fg = () => m.desk.foreground()?.hwnd || 0;
     const fyx = () => (m.win && !m.win.isDestroyed() ? m.desk.handleOf(m.win) : 0);
     const js = (code) => m.win.webContents.executeJavaScript(code);
@@ -169,7 +204,7 @@ module.exports = async function passiveRun(m) {
     };
     const close = async () => {
         m.hide();
-        return until(() => !m.win.isVisible() && !m.desk.keyboardHooked(), 3000);
+        return until(() => !m.win.isVisible() && !anyHook(), 3000);
     };
     const key = (line) => helper.ask(line);
     const type = async (text) => {
@@ -188,8 +223,9 @@ module.exports = async function passiveRun(m) {
     };
     const balanced = () => {
         const c = m.desk.hookCounts();
-        return c.installed === c.removed;
+        return c.installed === c.removed && c.mouseInstalled === c.mouseRemoved;
     };
+    const anyHook = () => m.desk.keyboardHooked() || m.desk.mouseHooked();
     const askPoint = async (where) => {
         const r = JSON.parse(await js(`JSON.stringify(document.getElementById('ask').getBoundingClientRect())`));
         const b = m.win.getContentBounds();
@@ -236,6 +272,11 @@ module.exports = async function passiveRun(m) {
         }
         await key(`guard ${TARGET}`);
 
+        // What the stand-in already held (an earlier part may have pasted into it): every check below is against this.
+        const base = stand('target');
+        const baseKeys = (base.keys || []).length;
+        const appNew = () => String(stand('target').text || '').slice(String(base.text || '').length);
+        const keysNew = () => (stand('target').keys || []).slice(baseKeys);
         // 3. Type at once.
         const opened = await open();
         const typed = await type('hello Fyx');
@@ -246,7 +287,7 @@ module.exports = async function passiveRun(m) {
         } catch {
             // A picture is a bonus.
         }
-        record('3', 'Type at once after opening: the text appears in the bar and none of it reaches the app', opened && typed === 'ok' && p.value === 'hello Fyx' && stand('target').text === '' && fg() === TARGET && !!p.caret, { opened, typed, barText: p.value, appText: stand('target').text, foreground: fg(), drawnCursorAt: p.caret, placeholder: p.placeholder, pageHasFocus: p.hasFocus });
+        record('3', 'Type at once after opening: the text appears in the bar and none of it reaches the app', opened && typed === 'ok' && p.value === 'hello Fyx' && appNew() === '' && fg() === TARGET && !!p.caret, { opened, typed, barText: p.value, newAppText: appNew(), foreground: fg(), drawnCursorAt: p.caret, placeholder: p.placeholder, pageHasFocus: p.hasFocus });
 
         // 4. Clicks in the box.
         const c1 = await click(TARGET, 'start');
@@ -296,7 +337,7 @@ module.exports = async function passiveRun(m) {
         await key('tap 116');
         await wait(450);
         const expected = ['Oh hello ', 'Oh hello ', 'hello ', 'x', 'hello ', `hello é${smile}`, 'hello é'];
-        const appState = stand('target');
+        const appState = { text: appNew(), keys: keysNew() };
         const leaked = appState.keys.filter((k) => (k >= 65 && k <= 90) || [8, 13, 27, 32, 35, 36, 37, 39, 46].includes(k));
         record('5', 'Edit: Backspace, Delete, Home, End, arrows, Ctrl+Backspace, Ctrl+A, Ctrl+Z, an accented letter and an emoji; a key Fyx does not use (F5) still reaches the app', JSON.stringify(steps) === JSON.stringify(expected) && appState.text === '' && leaked.length === 0 && appState.keys.includes(116) && fg() === TARGET, { steps, expected, appText: appState.text, keysTheAppGot: appState.keys, editingKeysThatLeaked: leaked });
 
@@ -320,18 +361,18 @@ module.exports = async function passiveRun(m) {
         }
         const wasOn = m.passiveOn;
         await key('tap 27');
-        const closed = await until(() => !m.win.isVisible() && !m.desk.keyboardHooked(), 3000);
+        const closed = await until(() => !m.win.isVisible() && !anyHook(), 3000);
         const t7 = await type('q');
         await wait(450);
         const app7 = stand('target');
-        record('7', 'Close Fyx (Escape): the hook goes at once and the very next key reaches the app', wasOn && closed && balanced() && t7 === 'ok' && app7.text === 'q' && fg() === TARGET && !app7.keys.includes(27), { typingWasOn: wasOn, closed, hooks: m.desk.hookCounts(), appText: app7.text, foreground: fg() });
+        record('7', 'Close Fyx (Escape): the hook goes at once and the very next key reaches the app', wasOn && closed && balanced() && t7 === 'ok' && appNew() === 'q' && fg() === TARGET && !keysNew().includes(27), { typingWasOn: wasOn, closed, hooks: m.desk.hookCounts(), newAppText: appNew(), foreground: fg() });
 
         // 7b. Another app comes to the front (as Alt+Tab would): typing ends, and the bar goes.
         await open();
         const watched = m.desk.foregroundWatched();
         const switchedAt = Date.now();
         const toOther = await front(OTHER);
-        const ended = await until(() => !m.passiveOn && !m.desk.keyboardHooked(), 2500);
+        const ended = await until(() => !m.passiveOn && !anyHook(), 2500);
         const endedAfter = Date.now() - switchedAt;
         const gone = await until(() => !m.win.isVisible(), 2500);
         const events = m.desk.frontEvents().filter((e) => e.at >= switchedAt - 50).map((e) => ({ afterMs: e.at - switchedAt, hwnd: e.hwnd }));
@@ -452,21 +493,35 @@ module.exports = async function passiveRun(m) {
         const marks = [];
         const mark = (what) => marks.push({ what, ms: Date.now() - t0 });
         const appEventsAtStart = (stand('target').events || []).length;
+        const GetWindowLongPtrW = koffi.load('user32.dll').func('intptr_t __stdcall GetWindowLongPtrW(intptr_t hwnd, int index)');
+        const styles = [];
+        const style = (when) => styles.push({ when, noActivate: (Number(GetWindowLongPtrW(fyx(), -20)) & 0x08000000) !== 0, canBeFocused: m.win.isFocusable() });
         await open();
         mark('bar opened');
+        style('opened');
         await wait(900);
         mark('click in the box');
         const c1 = await click(TARGET, 'start');
         await wait(1200);
-        mark('click in the box again');
-        const c2 = await click(TARGET, 'middle');
-        await wait(1200);
-        mark('double click in the box');
-        const c3 = await click(TARGET, 'middle', 2);
-        await wait(1200);
+        style('after a click');
+        const caretAfterClick = (await page()).box?.caret;
         mark('typing ab');
         await type('ab');
         await wait(600);
+        style('after typing');
+        const typedText = (await page()).value;
+        mark('click in the box again');
+        const c2 = await click(TARGET, 'start');
+        await wait(1200);
+        mark('double click in the box');
+        const c3 = await click(TARGET, 'start', 2);
+        await wait(1200);
+        style('after a double click');
+        const selectedAll = (await page()).box?.all;
+        mark('typing c over the selection');
+        await type('c');
+        await wait(500);
+        const replaced = (await page()).value;
         mark('Escape');
         await key('tap 27');
         await wait(900);
@@ -477,24 +532,50 @@ module.exports = async function passiveRun(m) {
         fronts.stop();
         const appBlurred = appEvents.some((e) => e.what === 'BLUR' || e.what === 'box-blur');
         const fyxFront = others.some((e) => e.who !== 'app');
+        const styleKept = styles.every((st) => st.noActivate && !st.canBeFocused);
         record('F1', 'Clicking and double-clicking the bar and typing: the app is never deactivated (no BLUR), no other window ever comes to the front, Fyx gets no focus', !appBlurred && !fyxFront && fyxSide.length === 0 && [c1, c2, c3].every((c) => c.startsWith('ok')), { clicks: [c1, c2, c3], steps: marks, foregroundChanges: others, appSaw: appEvents, fyxWindowSaw: fyxSide });
+        record('F2', 'While the bar takes typing its window keeps WS_EX_NOACTIVATE and cannot be activated, after opening, clicks and typing; the clicks still work (cursor placed, text typed, a double click selects it all and typing replaces it)', styleKept && caretAfterClick === 0 && typedText === 'ab' && selectedAll === true && replaced === 'c', { styles, cursorAfterClick: caretAfterClick, typedText, selectedAllAfterDoubleClick: selectedAll, textAfterTypingOverSelection: replaced });
         return finish();
     }
 
     if (part === 'paste') {
         // Issue 2 (the owner, 23 Nov): pasting into other apps failed after using Fyx. The person's clipboard is kept and
         // put back; the test does not run with an image or files on it, which it could not put back.
+        // This Electron's clipboard reads and writes text only, so the person's clipboard is kept as text; with a picture or
+        // copied files on it (asked of Windows itself) the cases are not run rather than lose them.
         const { clipboard } = require('electron');
-        const formats = clipboard.availableFormats();
-        if (!formats.every((f) => /^text\//.test(f))) {
-            record('P', 'Clipboard cases', null, `not run: the clipboard holds ${formats.join(', ')}, which the test could not put back`);
+        let unsafe = '';
+        try {
+            const IsClipboardFormatAvailable = koffi.load('user32.dll').func('bool __stdcall IsClipboardFormatAvailable(uint32_t format)');
+            if ([2, 8, 17, 14].some((f) => IsClipboardFormatAvailable(f))) {
+                unsafe = 'a picture';
+            } else if (IsClipboardFormatAvailable(15)) {
+                unsafe = 'copied files';
+            }
+        } catch (error) {
+            unsafe = `something it could not check (${error.message})`;
+        }
+        if (unsafe) {
+            record('P', 'Clipboard cases', null, `not run: the clipboard holds ${unsafe}, which the test could not put back`);
             return finish();
         }
-        const saved = { text: clipboard.readText(), html: formats.includes('text/html') ? clipboard.readHTML() : '' };
+        // Electron 45's clipboard is asynchronous: every call is awaited. Nothing is changed unless the person's text was
+        // read back as text first.
+        let saved;
+        try {
+            const text = await clipboard.readText();
+            saved = typeof text === 'string' ? { text } : null;
+        } catch {
+            saved = null;
+        }
+        if (!saved) {
+            record('P', 'Clipboard cases', null, 'not run: the clipboard could not be read first, so the test would not change it');
+            return finish();
+        }
         const MARK = `FYXPASTE${Date.now() % 100000}`;
         const count = (s) => (String(s || '').match(new RegExp(MARK, 'g')) || []).length;
         try {
-            clipboard.writeText(MARK);
+            await clipboard.writeText(MARK);
             if (!(await front(TARGET))) {
                 record('setup', 'stand-in app in front', false, `front: ${fg()}`);
                 return finish();
@@ -514,12 +595,15 @@ module.exports = async function passiveRun(m) {
             const y = Math.round(r.top + (r.bottom - r.top) * 0.65);
             const clickedAt = Date.now();
             const c = await key(`click ${x} ${y} ${TARGET} 1`);
-            const released = await until(() => !m.passiveOn && !m.desk.keyboardHooked(), 1500);
+            const released = await until(() => !m.passiveOn && !anyHook(), 1500);
             const releasedMs = Date.now() - clickedAt;
+            const pastedAt = Date.now();
             await key('tap 86 ctrl');
-            await wait(450);
+            // How long the paste takes to show in the app (its own state is written every 150 ms), up to 3 s.
+            const arrived = await until(() => count(stand('target').text) === 1, 3000);
+            const pasteMs = Date.now() - pastedAt;
             const appAfter = stand('target').text;
-            record('P2', 'A quick click into the app while the bar is open releases the keyboard at once; Ctrl+V then pastes in the app', c.startsWith('ok') && released && count(appAfter) === 1 && fg() === TARGET, { click: c, released, releasedWithinMs: releasedMs, barStillOpen: m.win.isVisible(), appText: appAfter, foreground: fg() });
+            record('P2', 'A quick click into the app while the bar is open releases the keyboard at once; Ctrl+V then pastes in the app', c.startsWith('ok') && released && arrived && count(appAfter) === 1 && fg() === TARGET, { click: c, released, releasedWithinMs: releasedMs, barStillOpen: m.win.isVisible(), pasteArrived: arrived, pasteShownWithinMs: pasteMs, appText: appAfter, foreground: fg() });
 
             // P3: another app comes to the front (as with Alt+Tab): Ctrl+V pastes there.
             await front(TARGET);
@@ -531,27 +615,41 @@ module.exports = async function passiveRun(m) {
             await key('tap 86 ctrl');
             await wait(450);
             const otherText = stand('other').text;
-            record('P3', 'Another app comes to the front while the bar is open: Ctrl+V pastes in that app', toOther && count(otherText) === 1 && !m.desk.keyboardHooked(), { otherInFront: toOther, otherText, hooked: m.desk.keyboardHooked() });
+            record('P3', 'Another app comes to the front while the bar is open: Ctrl+V pastes in that app', toOther && count(otherText) === 1 && !anyHook(), { otherInFront: toOther, otherText, hooked: anyHook() });
 
             // P4: closed with Escape: Ctrl+V pastes in the app again.
             await front(TARGET);
             await key(`guard ${TARGET}`);
             await open();
             await key('tap 27');
-            await until(() => !m.desk.keyboardHooked(), 1500);
+            await until(() => !anyHook(), 1500);
             await wait(150);
             const before = count(stand('target').text);
             await key('tap 86 ctrl');
             await wait(450);
             const after = count(stand('target').text);
-            record('P4', 'After Escape closes Fyx, Ctrl+V pastes in the app', after === before + 1 && !m.desk.keyboardHooked(), { before, after, hooked: m.desk.keyboardHooked() });
+            record('P4', 'After Escape closes Fyx, Ctrl+V pastes in the app', after === before + 1 && !anyHook(), { before, after, hooked: anyHook() });
+        } catch (error) {
+            record('P', 'Clipboard cases', false, `the test itself failed: ${error.message}`);
         } finally {
-            if (saved.html) {
-                clipboard.write({ text: saved.text, html: saved.html });
-            } else {
-                clipboard.writeText(saved.text);
+            try {
+                if (saved.text) {
+                    await clipboard.writeText(saved.text);
+                } else {
+                    await clipboard.clear();
+                }
+                notes.clipboardPutBack = (await clipboard.readText()) === saved.text;
+            } catch (error) {
+                notes.clipboardPutBack = `failed: ${error.message}`;
             }
-            notes.clipboardPutBack = clipboard.readText() === saved.text;
+            // Never leave the person with the test's text, whatever happened above.
+            try {
+                if ((await clipboard.readText()) === MARK) {
+                    await clipboard.clear();
+                }
+            } catch {
+                // Reported above.
+            }
         }
         return finish();
     }

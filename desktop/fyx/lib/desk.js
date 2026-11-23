@@ -44,6 +44,8 @@ function user32() {
         koffi.struct('FYX_RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
         // The low-level keyboard hook's event (KBDLLHOOKSTRUCT) and its callback (LowLevelKeyboardProc).
         koffi.struct('FYX_KBD', { vkCode: 'uint32_t', scanCode: 'uint32_t', flags: 'uint32_t', time: 'uint32_t', extra: 'uintptr_t' });
+        // The low-level mouse hook's event (MSLLHOOKSTRUCT): where a button was pressed, in screen pixels.
+        koffi.struct('FYX_MOUSE', { x: 'int32_t', y: 'int32_t', data: 'uint32_t', flags: 'uint32_t', time: 'uint32_t', extra: 'uintptr_t' });
         koffi.proto('intptr_t __stdcall FYX_LLKB(int code, uintptr_t w, void *l)');
         // A window coming to the front (WinEventProc), so passive typing ends the moment another app is in front.
         koffi.proto('void __stdcall FYX_WINEVENT(intptr_t hook, uint32_t event, intptr_t hwnd, int32_t obj, int32_t child, uint32_t thread, uint32_t time)');
@@ -439,7 +441,7 @@ const LLKHF_INJECTED = 0x10;
 /** The one hook there may be: { handle, cb }. A second is never installed. */
 let kbHook = null;
 /** How many hooks were put in and taken out, for the acceptance test (the two are equal whenever the bar is closed). */
-const hookCount = { installed: 0, removed: 0 };
+const hookCount = { installed: 0, removed: 0, mouseInstalled: 0, mouseRemoved: 0 };
 
 /**
  * Installs the keyboard hook on this (Electron's main) thread, whose message loop delivers its calls. onKey gets
@@ -503,6 +505,82 @@ function unhookKeyboard() {
 }
 
 const keyboardHooked = () => !!kbHook;
+
+const WH_MOUSE_LL = 14;
+/** WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN, WM_XBUTTONDOWN: a press of any button. */
+const PRESSES = new Set([0x201, 0x204, 0x207, 0x20b]);
+/** The one mouse hook there may be: { handle, cb }. */
+let msHook = null;
+
+/**
+ * Tells onPress(x, y) of every mouse-button press anywhere, in screen pixels, while the bar takes typing (0.8.41). It
+ * only watches: every press and movement goes on unchanged, and anything failing inside lets it through.
+ */
+function mouseHook(onPress) {
+    const a = user32();
+    if (!a?.SetWindowsHookExW || !kof) {
+        return false;
+    }
+    if (msHook) {
+        return true;
+    }
+    try {
+        const cb = kof.register((code, w, l) => {
+            try {
+                if (code >= 0 && msHook && PRESSES.has(Number(w))) {
+                    const p = kof.decode(l, 'FYX_MOUSE');
+                    onPress(p.x, p.y);
+                }
+            } catch {
+                // Only watching.
+            }
+            return a.CallNextHookEx(0, code, w, l);
+        }, kof.pointer('FYX_LLKB'));
+        const handle = a.SetWindowsHookExW(WH_MOUSE_LL, cb, a.GetModuleHandleW(null), 0);
+        if (!handle) {
+            kof.unregister(cb);
+            return false;
+        }
+        msHook = { handle, cb };
+        hookCount.mouseInstalled++;
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Takes the mouse hook away (safe to call any number of times). */
+function unhookMouse() {
+    if (!msHook) {
+        return;
+    }
+    const { handle, cb } = msHook;
+    msHook = null;
+    hookCount.mouseRemoved++;
+    try {
+        user32()?.UnhookWindowsHookEx(handle);
+    } catch {
+        // Gone with the process anyway.
+    }
+    try {
+        kof.unregister(cb);
+    } catch {
+        // Already unregistered.
+    }
+}
+
+/** Whether a point in screen pixels is on a window (its whole rectangle, as Windows has it). */
+function pointIn(win, x, y) {
+    const a = user32();
+    if (!a || !win || win.isDestroyed()) {
+        return false;
+    }
+    const r = {};
+    if (!a.GetWindowRect(handleOf(win), r)) {
+        return false;
+    }
+    return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+}
 
 const EVENT_SYSTEM_FOREGROUND = 3;
 // Called on this thread from its message loop, and never for Fyx's own windows.
@@ -615,4 +693,4 @@ function keyText(vk, scan, hkl) {
     return { text: n > 0 ? String.fromCharCode(...buf.slice(0, n)) : '' };
 }
 
-module.exports = { keyboardHook, unhookKeyboard, keyboardHooked, hookCounts: () => ({ ...hookCount }), watchForeground, unwatchForeground, frontEvents: () => frontSeen.slice(), foregroundWatched: () => !!fgWatch, modifiers, layoutOf, keyText, mediaKey, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
+module.exports = { keyboardHook, unhookKeyboard, keyboardHooked, mouseHook, unhookMouse, mouseHooked: () => !!msHook, pointIn, hookCounts: () => ({ ...hookCount }), watchForeground, unwatchForeground, frontEvents: () => frontSeen.slice(), foregroundWatched: () => !!fgWatch, modifiers, layoutOf, keyText, mediaKey, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };

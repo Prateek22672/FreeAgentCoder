@@ -24,7 +24,8 @@ const APP = path.join(__dirname, '..');
 const OUT = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'fyx-passive-results.json'));
 // Which parts: main, ends, kill (the acceptance cases), focus and paste (the owner's two reports, 23 Nov).
 const PARTS = (process.argv[3] || 'focus,paste,main,ends,kill').split(',');
-const IDLE_NEEDED = 30_000;
+// The owner may ask for it at once: FYX_PASSIVE_IDLE_MS shortens the wait, FYX_PASSIVE_IGNORE_MEDIA skips the media check.
+const IDLE_NEEDED = Number(process.env.FYX_PASSIVE_IDLE_MS) || 30_000;
 const WAIT_AT_MOST = 30 * 60_000;
 
 const user32 = koffi.load('user32.dll');
@@ -118,7 +119,7 @@ async function main() {
             await wait(1000);
             continue;
         }
-        if (await playing()) {
+        if (!process.env.FYX_PASSIVE_IGNORE_MEDIA && (await playing())) {
             say('Something is playing: waiting.');
             await wait(30_000);
             continue;

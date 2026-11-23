@@ -2,7 +2,7 @@ param([string]$Title, [string]$Out, [string]$Stop, [int]$Left = 80, [int]$Top = 
 # A stand-in app for the passive-typing acceptance test (scripts/passive-test.js): a window with a text box. It writes,
 # every 150 ms, its handle, the text that reached its box and every key the window was sent (KeyPreview), so the test
 # can see that keys Fyx takes never reach the app and keys Fyx lets through do. It closes when the $Stop file appears,
-# or after three minutes whatever happens.
+# or after fifteen minutes whatever happens.
 Add-Type -AssemblyName System.Windows.Forms
 $form = New-Object System.Windows.Forms.Form
 $form.Text = $Title
@@ -32,7 +32,7 @@ $timer.Interval = 150
 $timer.Add_Tick({
     $state = @{ hwnd = [int64]$form.Handle; text = $box.Text; keys = @($keys.ToArray()); events = @($events.ToArray()) }
     [System.IO.File]::WriteAllText($Out, ($state | ConvertTo-Json -Compress))
-    if ((Test-Path $Stop) -or ((Get-Date) - $born).TotalSeconds -gt 180) {
+    if ((Test-Path $Stop) -or ((Get-Date) - $born).TotalSeconds -gt 900) {
         $timer.Stop()
         $form.Close()
     }
