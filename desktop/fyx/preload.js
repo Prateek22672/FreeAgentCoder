@@ -58,6 +58,14 @@ contextBridge.exposeInMainWorld('fyx', {
     onFloatOut: (fn) => ipcRenderer.on('fyx:floatOut', () => fn()),
     onFloatGhost: (fn) => ipcRenderer.on('fyx:floatGhost', (_e, on) => fn(!!on)),
     islandBox: (w, h, capH) => ipcRenderer.send('fyx:islandBox', { w, h, capH }),
+    // Passive typing (0.8.41): whether the bar takes typing now, each edit for its box, and copy from it (text only).
+    onPassive: (fn) => ipcRenderer.on('fyx:passive', (_e, v) => fn({ on: !!v?.on, why: v?.why === 'ime' || v?.why === 'hook' ? v.why : undefined })),
+    onPassiveKey: (fn) => ipcRenderer.on('fyx:passiveKey', (_e, edit) => {
+        if (edit && (edit.type === 'text' || edit.type === 'key')) {
+            fn({ type: edit.type, text: typeof edit.text === 'string' ? edit.text.slice(0, 2000) : undefined, key: typeof edit.key === 'string' ? edit.key : undefined });
+        }
+    }),
+    passiveCopy: (text) => ipcRenderer.send('fyx:passiveCopy', String(text || '').slice(0, 10000)),
     onAway: (fn) => ipcRenderer.on('fyx:away', (_e, how) => fn(how)),
     addTodoNow: (text) => ipcRenderer.invoke('fyx:addTodo', text),
     chatSaved: () => ipcRenderer.invoke('fyx:chatSaved'),

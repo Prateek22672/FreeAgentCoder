@@ -30,6 +30,11 @@ const { appKind, decide, dueSoon } = require('./lib/decide');
 const { jobSig, planJobs, jobsToShow, didToday, jobsLine } = require('./lib/jobs');
 const { momentNow, afterAnswer, trimSeen } = require('./lib/moments');
 const { watchMedia } = require('./lib/media');
+const { routeKey, combineDead, usesInputMethod, packetText } = require('./lib/passive');
+process.on('exit', () => {
+    desk.unhookKeyboard();
+    desk.unwatchForeground();
+});
 const { askLine, doneLine, heardNothing, needsYes } = require('./lib/agent');
 const { todoWhen } = require('./lib/todoWhen');
 const { kindWords, mailMeant } = require('./lib/notForMe');
@@ -1966,7 +1971,13 @@ function createWindow() {
     win.on('session-end', () => {
         quittingQuietly = true;
     });
-    win.on('hide', () => widgetBack());
+    win.on('hide', () => {
+        stopPassive('hidden');
+        widgetBack();
+    });
+    // The keyboard hook never outlives the bar: not a closed window, a page that stopped, or the app ending.
+    win.on('closed', () => stopPassive('the window closed'));
+    win.webContents.on('render-process-gone', () => stopPassive('the page stopped'));
 }
 
 let cardWaiting;
@@ -2009,8 +2020,13 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     // 0.8.26: called by the person, the bar is ready to type at once (the owner, 23 Nov: "the moment we call it, it should
     // be ready to take input"). It takes the keyboard while it is open and hands it back to the app on closing. "Ready to
     // type when called" off in Settings brings back the bar that never takes the focus.
-    const readyToType = !IS_MAC && mode === 'bar' && !auto && !extra.noFocus && settings().barReady !== false;
-    const quiet = quietCard || (!IS_MAC && mode === 'bar' && !readyToType);
+    // Called by the person, the bar takes typing at once without taking the focus (0.8.41): the app in front keeps the
+    // Windows foreground; the keys come by the keyboard hook (startPassive). Never win.focus() for the bar on Windows.
+    const passiveWanted = !IS_MAC && mode === 'bar' && !auto && !extra.noFocus && settings().barReady !== false;
+    const quiet = quietCard || (!IS_MAC && mode === 'bar');
+    if (mode !== 'bar') {
+        stopPassive('another view');
+    }
     desk.letKeyboard(win, !quiet);
     if (quiet) {
         holdCardKeys();
@@ -2023,7 +2039,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     void learnName(data.name);
     const greet = auto && mode === 'today' ? greeting(data, now) : undefined;
     const drawn = cardDrawn();
-    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, noFocus: quiet, canType: IS_MAC || readyToType || settings().boxTyping === true, thread: mode === 'bar' ? savedChat() : undefined, greet, data, shortcut: barKeys() });
+    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, noFocus: quiet, canType: IS_MAC || passiveWanted || settings().boxTyping === true, thread: mode === 'bar' ? savedChat() : undefined, greet, data, shortcut: barKeys() });
     if (!win.isVisible()) {
         await drawn;
         if (winMode !== mode) {
@@ -2035,6 +2051,9 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     }
     if (quiet) {
         watchOutsideBox();
+        if (passiveWanted) {
+            startPassive();
+        }
     } else if (mode === 'bar' || !auto) {
         win.focus();
     }
@@ -2054,6 +2073,143 @@ const POPUP_MODES = new Set(['settings', 'mail', 'today']);
 // it keeps your app in focus and holds only Escape, so it never interrupts you.
 let boxOutside = 0;
 let boxQuiet = false;
+
+// ---- Passive typing (0.8.41): the bar takes typing without ever taking the focus (lib/passive.js, lib/desk.js) ----
+// The app in front stays the Windows foreground the whole time the bar is open: before, "ready to type" called
+// win.focus() (0.8.27) and a click in the box took the keyboard (cardKeyboard), and the app lost its focus.
+let passive = null;
+
+/** Tells the page whether its box takes typing, and why not when it does not ('ime': type by clicking instead). */
+function sendPassive(on, why) {
+    if (win && !win.isDestroyed()) {
+        win.webContents.send('fyx:passive', { on, why });
+    }
+}
+
+/** Starts taking typing for the bar: once (never two hooks), and not where an input method composes the text. */
+function startPassive() {
+    if (passive || IS_MAC || !win || win.isDestroyed()) {
+        return !!passive;
+    }
+    const front = desk.foreground();
+    const hkl = desk.layoutOf(front?.hwnd);
+    if (usesInputMethod(hkl)) {
+        log.note('passive typing not used: the layout in front composes with an input method');
+        sendPassive(false, 'ime');
+        return false;
+    }
+    passive = { front: front?.hwnd || 0, hkl, dead: '', high: 0, taken: new Set() };
+    if (!desk.keyboardHook(onPassiveKey)) {
+        passive = null;
+        log.note('passive typing not used: the keyboard hook could not be installed');
+        sendPassive(false, 'hook');
+        return false;
+    }
+    // Another app coming to the front ends it, and the bar: told by Windows (an event), never looked for on a timer.
+    desk.watchForeground(onPassiveFront);
+    sendPassive(true);
+    log.note('passive typing on');
+    return true;
+}
+
+/** Stops it: the hook goes at once. Safe to call any number of times, from any way the bar ends. */
+function stopPassive(why) {
+    desk.unhookKeyboard();
+    desk.unwatchForeground();
+    if (passive) {
+        passive = null;
+        sendPassive(false, why === 'input method' ? 'ime' : undefined);
+        log.note(`passive typing off: ${why}`);
+    }
+}
+
+/** Another app's window came to the front while the bar takes typing (Fyx's own windows are never reported). */
+function onPassiveFront(hwnd) {
+    if (passive && hwnd && hwnd !== passive.front) {
+        passive.leaving = true;
+        // Not from inside Windows' own call: the watch that called is taken away here.
+        setImmediate(() => {
+            stopPassive('another app came forward');
+            if (winMode === 'bar') {
+                hide();
+            }
+        });
+    }
+}
+
+/** Fyx's own windows: one of them in front is not "another app". */
+function fyxWindow(hwnd) {
+    return [win, widget, floater, captureWin].some((w) => w && !w.isDestroyed() && desk.handleOf(w) === hwnd);
+}
+
+/** Counts for the acceptance test: keys taken, and keys a person pressed (not sent by software) while it was on. */
+const passiveSeen = { taken: 0, real: 0 };
+
+/** One key, from the hook: true takes it (to the bar's box, never to the app); false lets it go on to the app. */
+function onPassiveKey(ev) {
+    if (!passive || passive.leaving || !win || win.isDestroyed() || !win.isVisible() || winMode !== 'bar') {
+        return false;
+    }
+    // A key's release is taken only when its press was.
+    if (!ev.down) {
+        return passive.taken.delete(ev.vk);
+    }
+    if (!ev.injected) {
+        passiveSeen.real++;
+    }
+    // Another app in front (its event not here yet): this key is that app's, and typing into the bar ends.
+    const front = desk.foreground()?.hwnd || 0;
+    if (front && front !== passive.front && !fyxWindow(front)) {
+        onPassiveFront(front);
+        return false;
+    }
+    const route = routeKey({ vk: ev.vk, ...desk.modifiers() });
+    if (route.pass) {
+        return false;
+    }
+    let edit = route.edit;
+    if (edit.type === 'packet') {
+        const sent = packetText(ev.scan, passive.high);
+        passive.taken.add(ev.vk);
+        passive.high = sent.wait || 0;
+        if (!sent.text) {
+            return true;
+        }
+        edit = { type: 'text', text: sent.text };
+    } else if (edit.type === 'text') {
+        // The layout of the moment (Win+Space may have changed it); one that composes with an input method ends passive
+        // typing, and the key goes to the app as it would have without Fyx.
+        const hkl = desk.layoutOf(passive.front) || passive.hkl;
+        if (usesInputMethod(hkl)) {
+            setImmediate(() => stopPassive('input method'));
+            return false;
+        }
+        passive.hkl = hkl;
+        const typed = desk.keyText(ev.vk, ev.scan, hkl);
+        if (typed.dead) {
+            passive.dead = typed.dead;
+            passive.taken.add(ev.vk);
+            return true;
+        }
+        const text = typed.text || '';
+        // Nothing printable (a Ctrl+Alt combination the layout has no character for): the app's.
+        if (!text || [...text].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) {
+            return false;
+        }
+        edit = { type: 'text', text: passive.dead ? combineDead(passive.dead, text) : text };
+        passive.dead = '';
+    } else if (edit.key === 'escape') {
+        passive.taken.add(ev.vk);
+        setImmediate(() => hide());
+        return true;
+    } else if (edit.key === 'paste') {
+        edit = { type: 'text', text: clipboard.readText().replace(/\s+/g, ' ').slice(0, 2000) };
+    }
+    passive.taken.add(ev.vk);
+    passiveSeen.taken++;
+    win.webContents.send('fyx:passiveKey', edit);
+    return true;
+}
 
 function holdCardKeys() {
     boxQuiet = true;
@@ -2280,6 +2436,7 @@ async function summon(mode, auto = false, listen = false) {
 }
 
 function hide() {
+    stopPassive('hidden');
     endQuietBox();
     // A press in the widget's menu hands it the keyboard. It goes back to whatever had it before the menu goes: once the
     // menu is gone Windows would choose for itself, and Fyx could no longer put it right.
@@ -4305,6 +4462,12 @@ function wireIpc() {
         }
     });
     // The widget's size is the person's: only the card sizes itself to what it shows.
+    // Copy and cut from the passive box: text only, from the card's own page, at most 10,000 characters.
+    ipcMain.on('fyx:passiveCopy', (e, text) => {
+        if (win && e.sender === win.webContents && passive && typeof text === 'string') {
+            clipboard.writeText(text.slice(0, 10_000));
+        }
+    });
     ipcMain.on('fyx:islandBox', (e, box) => {
         if (floater && e.sender === floater.webContents && box && Number.isFinite(box.w) && Number.isFinite(box.h)) {
             islandBox = { w: Math.round(box.w), h: Math.round(box.h), capH: Math.round(box.capH || 44) };
@@ -5292,8 +5455,22 @@ if (args.includes('--icon')) {
                 void show('setup');
                 return;
             }
-            setTimeout(() => void summon('today', args.includes('--login')), 1500);
+            // The acceptance test of passive typing opens only the bar, over windows of its own.
+            if (!args.includes('--passive-test')) {
+                setTimeout(() => void summon('today', args.includes('--login')), 1500);
+            }
         });
+        if (TEST_HOME && args.includes('--passive-test')) {
+            win.webContents.once('did-finish-load', () => setTimeout(() => {
+                require('./test/passive-run')({
+                    desk, show, hide, shortcutPressed, screen, settings, saveSettings, quit: () => app.quit(),
+                    get win() { return win; },
+                    get winMode() { return winMode; },
+                    get passiveOn() { return !!passive; },
+                    passiveSeen,
+                });
+            }, 1200));
+        }
         if (TEST_HOME && args.includes('--ui-test')) {
             win.webContents.once('did-finish-load', () => setTimeout(() => {
                 require('./test/ui-run')({
@@ -5332,6 +5509,7 @@ if (args.includes('--icon')) {
         }
     });
     app.on('will-quit', () => {
+        stopPassive('quitting');
         globalShortcut.unregisterAll();
         stopWake();
         stopMedia?.();

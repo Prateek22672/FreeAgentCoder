@@ -26,6 +26,8 @@ const VK_RBUTTON = 2;
 const SW_SHOWNA = 8;
 
 let api;
+/** koffi itself, for the keyboard hook's callback. */
+let kof;
 function user32() {
     if (api !== undefined) {
         return api;
@@ -36,9 +38,15 @@ function user32() {
     }
     try {
         const koffi = require('koffi');
+        kof = koffi;
         const lib = koffi.load('user32.dll');
         const kernel = koffi.load('kernel32.dll');
         koffi.struct('FYX_RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
+        // The low-level keyboard hook's event (KBDLLHOOKSTRUCT) and its callback (LowLevelKeyboardProc).
+        koffi.struct('FYX_KBD', { vkCode: 'uint32_t', scanCode: 'uint32_t', flags: 'uint32_t', time: 'uint32_t', extra: 'uintptr_t' });
+        koffi.proto('intptr_t __stdcall FYX_LLKB(int code, uintptr_t w, void *l)');
+        // A window coming to the front (WinEventProc), so passive typing ends the moment another app is in front.
+        koffi.proto('void __stdcall FYX_WINEVENT(intptr_t hook, uint32_t event, intptr_t hwnd, int32_t obj, int32_t child, uint32_t thread, uint32_t time)');
         api = {
             GetWindowRect: lib.func('bool __stdcall GetWindowRect(intptr_t hwnd, _Out_ FYX_RECT *rect)'),
             FindWindowExW: lib.func('intptr_t __stdcall FindWindowExW(intptr_t parent, intptr_t after, str16 cls, str16 title)'),
@@ -57,6 +65,15 @@ function user32() {
             DwmGetWindowAttribute: koffi.load('dwmapi.dll').func('int __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ int *value, uint32_t size)'),
             GetAsyncKeyState: lib.func('short __stdcall GetAsyncKeyState(int key)'),
             keybd_event: lib.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)'),
+            SetWindowsHookExW: lib.func('intptr_t __stdcall SetWindowsHookExW(int id, FYX_LLKB *fn, intptr_t mod, uint32_t thread)'),
+            UnhookWindowsHookEx: lib.func('bool __stdcall UnhookWindowsHookEx(intptr_t hook)'),
+            CallNextHookEx: lib.func('intptr_t __stdcall CallNextHookEx(intptr_t hook, int code, uintptr_t w, void *l)'),
+            ToUnicodeEx: lib.func('int __stdcall ToUnicodeEx(uint32_t vk, uint32_t scan, uint8_t *state, _Out_ uint16_t *buf, int n, uint32_t flags, intptr_t hkl)'),
+            GetKeyboardLayout: lib.func('intptr_t __stdcall GetKeyboardLayout(uint32_t thread)'),
+            GetKeyState: lib.func('short __stdcall GetKeyState(int key)'),
+            GetModuleHandleW: kernel.func('intptr_t __stdcall GetModuleHandleW(str16 name)'),
+            SetWinEventHook: lib.func('intptr_t __stdcall SetWinEventHook(uint32_t min, uint32_t max, intptr_t mod, FYX_WINEVENT *fn, uint32_t pid, uint32_t tid, uint32_t flags)'),
+            UnhookWinEvent: lib.func('bool __stdcall UnhookWinEvent(intptr_t hook)'),
             IsWindowVisible: lib.func('bool __stdcall IsWindowVisible(intptr_t hwnd)'),
             GetWindowThreadProcessId: lib.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)'),
             SendMessageTimeoutW: lib.func('intptr_t __stdcall SendMessageTimeoutW(intptr_t hwnd, uint32_t msg, uintptr_t w, intptr_t l, uint32_t flags, uint32_t ms, _Out_ uintptr_t *result)'),
@@ -413,4 +430,189 @@ function mediaKey(name) {
     return true;
 }
 
-module.exports = { mediaKey, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
+// ---- Passive typing (0.8.41, lib/passive.js): a low-level keyboard hook while Fyx's bar is open, and only then ----
+
+const WH_KEYBOARD_LL = 13;
+const WM_KEYDOWN = 0x100;
+const WM_SYSKEYDOWN = 0x104;
+const LLKHF_INJECTED = 0x10;
+/** The one hook there may be: { handle, cb }. A second is never installed. */
+let kbHook = null;
+/** How many hooks were put in and taken out, for the acceptance test (the two are equal whenever the bar is closed). */
+const hookCount = { installed: 0, removed: 0 };
+
+/**
+ * Installs the keyboard hook on this (Electron's main) thread, whose message loop delivers its calls. onKey gets
+ * { vk, scan, down, injected } and returns true to take the key (it then reaches no app). Anything that fails inside
+ * lets the key through: a key is never held by an error. False when it cannot be installed (the caller falls back).
+ */
+function keyboardHook(onKey) {
+    const a = user32();
+    if (!a?.SetWindowsHookExW || !kof) {
+        return false;
+    }
+    if (kbHook) {
+        return true;
+    }
+    try {
+        const cb = kof.register((code, w, l) => {
+            try {
+                if (code >= 0 && kbHook) {
+                    const k = kof.decode(l, 'FYX_KBD');
+                    const wParam = Number(w);
+                    if (onKey({ vk: k.vkCode, scan: k.scanCode, down: wParam === WM_KEYDOWN || wParam === WM_SYSKEYDOWN, injected: (k.flags & LLKHF_INJECTED) !== 0 })) {
+                        return 1;
+                    }
+                }
+            } catch {
+                // Let it through.
+            }
+            return a.CallNextHookEx(0, code, w, l);
+        }, kof.pointer('FYX_LLKB'));
+        const handle = a.SetWindowsHookExW(WH_KEYBOARD_LL, cb, a.GetModuleHandleW(null), 0);
+        if (!handle) {
+            kof.unregister(cb);
+            return false;
+        }
+        kbHook = { handle, cb };
+        hookCount.installed++;
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Takes the hook away (safe to call any number of times). */
+function unhookKeyboard() {
+    if (!kbHook) {
+        return;
+    }
+    const { handle, cb } = kbHook;
+    kbHook = null;
+    hookCount.removed++;
+    try {
+        user32()?.UnhookWindowsHookEx(handle);
+    } catch {
+        // Gone with the process anyway.
+    }
+    try {
+        kof.unregister(cb);
+    } catch {
+        // Already unregistered.
+    }
+}
+
+const keyboardHooked = () => !!kbHook;
+
+const EVENT_SYSTEM_FOREGROUND = 3;
+// Called on this thread from its message loop, and never for Fyx's own windows.
+const WINEVENT_OUTOFCONTEXT = 0;
+const WINEVENT_SKIPOWNPROCESS = 2;
+/** The one foreground watch there may be: { handle, cb }. */
+let fgWatch = null;
+/** The last few windows Windows reported coming to the front, and when (handles and times only), for the acceptance test. */
+const frontSeen = [];
+
+/**
+ * Tells onFront(hwnd) each time another app's window comes to the front: an event from Windows, not a timer. One at a
+ * time; false when it cannot be set (the caller then relies on the mouse watch and on hide()).
+ */
+function watchForeground(onFront) {
+    const a = user32();
+    if (!a?.SetWinEventHook || !kof) {
+        return false;
+    }
+    if (fgWatch) {
+        return true;
+    }
+    try {
+        const cb = kof.register((_hook, event, hwnd) => {
+            try {
+                if (event === EVENT_SYSTEM_FOREGROUND && fgWatch) {
+                    frontSeen.push({ at: Date.now(), hwnd: Number(hwnd) });
+                    frontSeen.splice(0, Math.max(0, frontSeen.length - 20));
+                    onFront(Number(hwnd));
+                }
+            } catch {
+                // Nothing to undo.
+            }
+        }, kof.pointer('FYX_WINEVENT'));
+        const handle = a.SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, cb, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        if (!handle) {
+            kof.unregister(cb);
+            return false;
+        }
+        fgWatch = { handle, cb };
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Ends the foreground watch (safe to call any number of times). */
+function unwatchForeground() {
+    if (!fgWatch) {
+        return;
+    }
+    const { handle, cb } = fgWatch;
+    fgWatch = null;
+    try {
+        user32()?.UnhookWinEvent(handle);
+    } catch {
+        // Gone with the process anyway.
+    }
+    try {
+        kof.unregister(cb);
+    } catch {
+        // Already unregistered.
+    }
+}
+
+/** Which of Ctrl, Alt, Shift and the Windows key are down now. */
+function modifiers() {
+    const a = user32();
+    const down = (k) => !!a && (a.GetAsyncKeyState(k) & 0x8000) !== 0;
+    return { ctrl: down(0x11), alt: down(0x12), shift: down(0x10), win: down(0x5b) || down(0x5c) };
+}
+
+/** The keyboard layout of the app in front (its thread's), so a key types what it types there. */
+function layoutOf(hwnd) {
+    const a = user32();
+    if (!a?.GetKeyboardLayout) {
+        return 0;
+    }
+    try {
+        const tid = hwnd ? a.GetWindowThreadProcessId(hwnd, [0]) : 0;
+        return a.GetKeyboardLayout(tid);
+    } catch {
+        return 0;
+    }
+}
+
+/**
+ * What a key types in a layout, worked out by Windows itself (ToUnicodeEx) with the Shift, Ctrl, Alt and Caps Lock state
+ * of the moment, without changing the keyboard's own state (flag 4): { text } or, for a dead key, { dead }.
+ */
+function keyText(vk, scan, hkl) {
+    const a = user32();
+    if (!a?.ToUnicodeEx) {
+        return { text: '' };
+    }
+    const state = new Uint8Array(256);
+    for (const k of [0x10, 0xa0, 0xa1, 0x11, 0xa2, 0xa3, 0x12, 0xa4, 0xa5]) {
+        if ((a.GetAsyncKeyState(k) & 0x8000) !== 0) {
+            state[k] = 0x80;
+        }
+    }
+    if ((a.GetKeyState(0x14) & 1) !== 0) {
+        state[0x14] = 0x01;
+    }
+    const buf = new Uint16Array(8);
+    const n = a.ToUnicodeEx(vk, scan, state, buf, 8, 0x4, hkl);
+    if (n < 0) {
+        return { dead: String.fromCharCode(buf[0]) };
+    }
+    return { text: n > 0 ? String.fromCharCode(...buf.slice(0, n)) : '' };
+}
+
+module.exports = { keyboardHook, unhookKeyboard, keyboardHooked, hookCounts: () => ({ ...hookCount }), watchForeground, unwatchForeground, frontEvents: () => frontSeen.slice(), foregroundWatched: () => !!fgWatch, modifiers, layoutOf, keyText, mediaKey, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };

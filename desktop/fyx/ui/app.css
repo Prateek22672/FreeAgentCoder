@@ -1370,6 +1370,13 @@ body.issiri .card.leaving { transform: translateY(16px) scale(.97); }
 .spill .sphere, .spill .orb { flex: none; width: 40px; height: 40px; }
 .spill input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font: 400 16px/1 var(--font-display); }
 .spill input::placeholder { color: var(--soft); }
+/* Passive typing (0.8.41): the bar's own cursor, since a box in a window without the focus draws none, and the highlight
+   when everything is selected (Ctrl+A, a double click). */
+.spill .pcaret { position: absolute; top: 50%; left: 0; width: 2px; height: 22px; margin-top: -11px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 2; }
+.spill .pcaret.blink { animation: pblink 1.06s linear infinite; }
+@keyframes pblink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.spill .psel { position: absolute; top: 50%; left: 0; height: 24px; margin-top: -12px; border-radius: 4px; background: var(--accent); opacity: .24; pointer-events: none; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .spill .pcaret.blink { animation: none; } }
 .boxbtn { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; color: var(--soft); background: none; cursor: pointer; transition: background-color .15s ease, color .15s ease, transform .2s var(--snap); }
 .boxbtn:hover { color: var(--ink); background: var(--row); }
 .boxbtn:active { transform: scale(.92); }

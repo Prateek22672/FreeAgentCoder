@@ -1406,7 +1406,8 @@ function boxPlaceholder() {
         : toAgent() ? 'What should FreeAgentCoder build or fix?'
             : thinking ? state.voice.text
                 : live() ? 'Listening…'
-                    : state.canType ? 'Click to type, or press the mic…' : 'Press the mic to talk…';
+                    : passiveBox ? 'Just type, or press the mic…'
+                        : state.canType ? 'Click to type, or press the mic…' : 'Press the mic to talk…';
 }
 
 /** The one box, like Siri: it rises from the bottom of the screen, and what Fyx says floats above it. */
@@ -1982,6 +1983,7 @@ async function render() {
         ask.focus({ preventScroll: true });
     }
     fitCards();
+    drawPassiveCaret();
     document.getElementById('strows')?.scrollTo(0, 999999);
     const afterDraw = document.hidden ? (fn) => setTimeout(fn, 0) : requestAnimationFrame;
     afterDraw(() => {
@@ -3118,8 +3120,158 @@ content.addEventListener('input', (e) => {
     typingTimer = setTimeout(() => box?.classList.remove('typing'), 700);
 });
 
+// ---- Passive typing (0.8.41): keys reach the bar's box from main (lib/passive.js) while your app keeps the focus ----
+// The box is the same #ask, sent by the same submit(); main never focuses the window, so the box draws no cursor of its
+// own and this one is drawn instead. passiveBox is { text, caret, all, undo } while it is on, null otherwise.
+let passiveBox = null;
+let passiveRuler;
+
+/** The box, with passiveBox caught up with anything that changed its text another way (voice, Send, a new answer). */
+function passiveInput() {
+    const input = document.getElementById('ask');
+    if (passiveBox && input && input.value !== passiveBox.text) {
+        passiveBox = { text: input.value, caret: input.value.length, all: false, undo: passiveBox.undo || [] };
+    }
+    return input;
+}
+
+/** How wide a piece of the box's text is drawn, in its own font. */
+function passiveWidth(input, text) {
+    passiveRuler ||= document.createElement('canvas').getContext('2d');
+    const cs = getComputedStyle(input);
+    passiveRuler.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    return passiveRuler.measureText(text).width;
+}
+
+/** The cursor (and the highlight when everything is selected) where passiveBox says, the text scrolled to show it. */
+function drawPassiveCaret() {
+    const input = document.getElementById('ask');
+    const pill = input?.closest('.spill');
+    if (!passiveBox || !pill || state.mode !== 'bar') {
+        document.querySelectorAll('.pcaret, .psel').forEach((el) => el.remove());
+        return;
+    }
+    passiveInput();
+    let caret = pill.querySelector('.pcaret');
+    let sel = pill.querySelector('.psel');
+    if (!caret) {
+        caret = Object.assign(document.createElement('span'), { className: 'pcaret' });
+        sel = Object.assign(document.createElement('span'), { className: 'psel' });
+        caret.setAttribute('aria-hidden', 'true');
+        sel.setAttribute('aria-hidden', 'true');
+        pill.append(sel, caret);
+    }
+    const pad = parseFloat(getComputedStyle(input).paddingLeft) || 0;
+    const room = input.clientWidth - pad;
+    const at = passiveWidth(input, passiveBox.text.slice(0, passiveBox.caret));
+    if (at - input.scrollLeft > room - 2) {
+        input.scrollLeft = at - room + 2;
+    } else if (at < input.scrollLeft) {
+        input.scrollLeft = at;
+    }
+    const start = input.offsetLeft + pad - input.scrollLeft;
+    caret.style.left = `${Math.round(start + at)}px`;
+    // Shown solid right after a key, then blinking, as a real cursor does.
+    caret.classList.remove('blink');
+    void caret.offsetWidth;
+    caret.classList.add('blink');
+    sel.hidden = !passiveBox.all;
+    if (passiveBox.all) {
+        sel.style.left = `${Math.round(Math.max(start, input.offsetLeft))}px`;
+        sel.style.width = `${Math.round(Math.min(passiveWidth(input, passiveBox.text), room))}px`;
+    }
+}
+
+/** Where in the text a click at clientX falls: the nearest gap between two characters. */
+function passiveCaretAt(input, clientX) {
+    const pad = parseFloat(getComputedStyle(input).paddingLeft) || 0;
+    const x = clientX - input.getBoundingClientRect().left - pad + input.scrollLeft;
+    const text = passiveBox.text;
+    let best = 0;
+    let gap = Math.abs(x);
+    for (let i = 1; i <= text.length; i++) {
+        const d = Math.abs(passiveWidth(input, text.slice(0, i)) - x);
+        if (d > gap) {
+            break;
+        }
+        best = i;
+        gap = d;
+    }
+    // Never between an emoji's two halves.
+    return charBack(text, charForward(text, best));
+}
+
+window.fyx.onPassive(({ on, why }) => {
+    if (IS_WIDGET) {
+        return;
+    }
+    const input = document.getElementById('ask');
+    passiveBox = on ? { text: input?.value || '', caret: (input?.value || '').length, all: false, undo: [] } : null;
+    // Where the hook cannot be used (an input method composing the text, or it failed), a click into the box takes the
+    // keyboard the old way, as the "Click to type" hint says.
+    if (!on && why) {
+        state.canType = true;
+    }
+    if (input) {
+        input.placeholder = boxPlaceholder();
+        input.setAttribute('aria-label', input.placeholder);
+    }
+    drawPassiveCaret();
+});
+
+window.fyx.onPassiveKey(async (edit) => {
+    const input = passiveInput();
+    if (!passiveBox || !input) {
+        return;
+    }
+    const next = applyEdit(passiveBox, edit);
+    const { effect, copied } = next;
+    passiveBox = { text: next.text, caret: next.caret, all: !!next.all, undo: next.undo || passiveBox.undo };
+    if (input.value !== passiveBox.text) {
+        input.value = passiveBox.text;
+        // The box's own listeners: typing glows, and a reply being listened for stops.
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    drawPassiveCaret();
+    if (effect === 'copy' || effect === 'cut') {
+        if (copied) {
+            window.fyx.passiveCopy(copied);
+        }
+    } else if (effect === 'submit' || effect === 'submitCtrl') {
+        await submit(effect === 'submitCtrl');
+        passiveInput();
+        drawPassiveCaret();
+    }
+});
+
+// The press's own default (focusing the field) is not wanted either.
+content.addEventListener('mousedown', (e) => {
+    if (!IS_WIDGET && passiveBox && e.target.id === 'ask') {
+        e.preventDefault();
+    }
+});
+
+// A double click in the box selects all of it (a pointer press carries no click count; this event does).
+content.addEventListener('dblclick', (e) => {
+    if (!IS_WIDGET && passiveBox && e.target.id === 'ask') {
+        e.preventDefault();
+        passiveInput();
+        passiveBox = { ...passiveBox, caret: passiveBox.text.length, all: passiveBox.text.length > 0 };
+        drawPassiveCaret();
+    }
+});
+
 let widgetPress = null;
 content.addEventListener('pointerdown', (e) => {
+    // Typing passively: a click in the box only moves the cursor (a double click selects it all). It never takes the
+    // keyboard, so the app in front keeps the focus.
+    if (!IS_WIDGET && passiveBox && e.target.id === 'ask') {
+        e.preventDefault();
+        const input = passiveInput();
+        passiveBox = { ...passiveBox, caret: passiveCaretAt(input, e.clientX), all: false };
+        drawPassiveCaret();
+        return;
+    }
     // Opened without the focus (the box, or a card Fyx raised): pressing into a field is you asking to type, and only then
     // does it take the keyboard. Opening alone never does, so your app is never blurred just by the box appearing. The box
     // only allows this when the "Let me type in the bar" setting is on (state.canType); otherwise it stays voice-and-click.
