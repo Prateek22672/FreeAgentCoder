@@ -2736,7 +2736,7 @@ const WIDGET_SIZES = { s: { width: 316, height: 352 }, m: { width: 356, height: 
 function widgetLayout(s = settings()) {
     const auto = s.widgetSize === 'auto';
     // Minimised, it is the island at the top of the desktop (0.8.26); the pill where it was is the other choice.
-    return { size: s.widgetMin ? (s.widgetMinStyle === 'pill' ? 'mini' : 'island') : auto ? (s.widgetAutoNow === 'l' ? 'l' : 'm') : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', auto, locked: !!s.widgetLocked };
+    return { size: s.widgetMin ? (s.widgetMinStyle === 'pill' || s.floatStyle === 'island' ? 'mini' : 'island') : auto ? (s.widgetAutoNow === 'l' ? 'l' : 'm') : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', auto, locked: !!s.widgetLocked };
 }
 
 function widgetSizeNow(s = settings(), area = widgetDisplay(s).workArea) {
@@ -3462,6 +3462,8 @@ function floatDisplay() {
 
 /** The floating island (0.8.33): in the middle of the top of the screen, over any app, room below it to open up. */
 const FLOAT_ISLAND = { width: 480, height: 150 };
+const ISLAND_DWELL = 320;
+let islandRest = 0;
 const floatIsland = (s = settings()) => s.floatStyle === 'island';
 /** With the island chosen, everything Fyx says comes through it (the owner, 23 Nov: one sleek place, not buttons everywhere). */
 let islandMoment = null;
@@ -3580,8 +3582,13 @@ function followPointer() {
     const wide = floatOver || !!islandMoment || !!floatFlash || !!(islandReply && islandReply.until > Date.now());
     const cw = wide ? b.width - 24 : 340;
     const ch = wide ? b.height - 30 : 58;
+    const inIsland = isle && seen && p.x >= b.x + (b.width - cw) / 2 && p.x < b.x + (b.width + cw) / 2 && p.y >= b.y && p.y < b.y + ch;
+    // At rest the island sits over the apps' title bars (VS Code's search box, a browser's tabs): it takes the mouse only
+    // once the pointer has rested on it a third of a second, so a quick click goes straight through to the app (23 Nov).
+    // Opened up by itself (a moment, a mail, an OK), it takes it at once.
+    islandRest = inIsland ? islandRest || Date.now() : 0;
     const over = isle
-        ? seen && p.x >= b.x + (b.width - cw) / 2 && p.x < b.x + (b.width + cw) / 2 && p.y >= b.y && p.y < b.y + ch
+        ? inIsland && (wide || Date.now() - islandRest >= ISLAND_DWELL)
         : seen && !floatTucked && p.x >= b.x + PAD && p.x < b.x + b.width - PAD && p.y >= b.y + PAD && p.y < b.y + b.height - PAD;
     if (over !== floatOver) {
         floatOver = over;
@@ -3827,6 +3834,10 @@ function floatSet(patch = {}) {
         next.floatTuck = patch.floatTuck === 'on';
     }
     const s = saveSettings(next);
+    // The island chosen or left while the widget is minimised: the widget's own minimised form changes with it.
+    if (next.floatStyle && s.widgetMin) {
+        morphWidget();
+    }
     floatUsedAt = Date.now();
     setFloatTuck(false);
     if (!s.float) {
