@@ -28,6 +28,7 @@ const { createUpdater } = require('./lib/update');
 const { paletteFromPixels } = require('./lib/wallColors');
 const { appKind, decide, dueSoon } = require('./lib/decide');
 const { jobSig, planJobs, jobsToShow, didToday, jobsLine } = require('./lib/jobs');
+const { momentNow, afterAnswer, trimSeen } = require('./lib/moments');
 const { askLine, doneLine, heardNothing, needsYes } = require('./lib/agent');
 const { todoWhen } = require('./lib/todoWhen');
 const { kindWords, mailMeant } = require('./lib/notForMe');
@@ -298,9 +299,9 @@ function noteUsage(counts = {}) {
     // the full app installed, hid the pill and said "Installed, not running", 22 Nov).
     const next = { v: 1, since: u.since || Date.now(), version: VERSION, seen: Date.now(), exe: app.isPackaged && !COMPANION ? process.execPath : u.exe, widget: settings().widget === true, float: settings().float === true, keys: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) } };
     next.ran = [...new Set([...(Array.isArray(u.ran) ? u.ran : []), day])].slice(-30);
-    const usedNow = ['asks', 'voice', 'showIt', 'doIt', 'agentUsed', 'floatOpens', 'jobsOk'].some((k) => counts[k]);
+    const usedNow = ['asks', 'voice', 'showIt', 'doIt', 'agentUsed', 'floatOpens', 'jobsOk', 'momentsOk'].some((k) => counts[k]);
     next.used = [...new Set([...(Array.isArray(u.used) ? u.used : []), ...(usedNow ? [day] : [])])].slice(-30);
-    for (const k of ['asks', 'voice', 'showIt', 'doIt', 'agentShown', 'agentUsed', 'agentClosed', 'floatOpens', 'jobsAuto', 'jobsOk']) {
+    for (const k of ['asks', 'voice', 'showIt', 'doIt', 'agentShown', 'agentUsed', 'agentClosed', 'floatOpens', 'jobsAuto', 'jobsOk', 'momentsOk']) {
         next[k] = (Number(u[k]) || 0) + (counts[k] || 0);
     }
     try {
@@ -2397,6 +2398,13 @@ async function followAgent() {
         if (!pick && COMPANION && Date.now() < helloUntil && !agentDismissed.has('hello')) {
             pick = { status: COMPANION_HELLO, view: 'pill', key: 'hello' };
         }
+        // Nothing from the coding agent: a moment of the person's day, if one is due (lib/moments.js).
+        if (!pick && !COMPANION && !fullscreenFront()) {
+            const m = currentMoment();
+            if (m && !agentDismissed.has(`moment:${m.id}`)) {
+                pick = { status: { state: 'moment', task: m.title, line: m.line, moment: m }, view: 'pill', key: `moment:${m.id}` };
+            }
+        }
         if (!pick) {
             if (winMode === 'agent') {
                 hide();
@@ -2423,7 +2431,7 @@ async function followAgent() {
         }
         winMode = 'agent';
         // The pill has three lines now: the task, what it is doing, and its time and progress; a long task's name takes two.
-        place(agent.view === 'pill' ? (String(agent.status?.task || '').length > 40 ? 124 : 104) : 380);
+        place(agent.view === 'pill' ? (agent.status?.state === 'moment' ? 132 : String(agent.status?.task || '').length > 40 ? 124 : 104) : 380);
         makeRoomForCard();
         win.webContents.send('fyx:open', { mode: 'agent', auto: true, agent, data: await today(), shortcut: barKeys() });
         // Shown without taking the keyboard from whatever the person is typing into.
@@ -2436,8 +2444,83 @@ async function followAgent() {
     }
 }
 
+// ---- Moments (lib/moments.js): Fyx stepping in at the points of the day where it helps, and following them up ----
+let momentsNow = new Map();
+
+/** The events of the next hours and the last few, from what Fyx got ready (prep packs keep their time and links). */
+function momentEvents(now = Date.now()) {
+    const kinds = { Interview: 'interview', Exam: 'exam', Meeting: 'meeting' };
+    return readJobs()
+        .filter((j) => j.kind === 'prep' && j.at && j.at > now - 5 * 60 * 60 * 1000 && j.at < now + 60 * 60 * 1000 && !['undone', 'dismissed'].includes(j.state))
+        .map((j) => {
+            const [label, ...rest] = String(j.title).split(': ');
+            const mail = mailKnown.find((m) => m.uid === j.uid);
+            return { id: `${j.uid}:${j.at}`, kind: kinds[label] || 'meeting', label, title: rest.join(': ') || j.title, at: j.at, link: j.pack?.links?.[0], hasLogin: !!j.pack?.hasLogin, uid: j.uid, address: mail && !/no-?reply/i.test(mail.address || '') ? mail.address : '' };
+        });
+}
+
+/** The moment to show now; the first time it shows, that is noted, so it shows for its two minutes and no more. */
+function currentMoment() {
+    const now = Date.now();
+    const seen = settings().moments || {};
+    const dues = todos().filter((t) => !t.done && t.dueAt).map((t) => ({ id: t.id, text: t.text, dueAt: t.dueAt, allDay: !!t.allDay, mail: t.mail }));
+    const m = momentNow({ now, events: momentEvents(now), dues, seen, front: frontKind });
+    if (!m) {
+        return null;
+    }
+    momentsNow.set(m.id, m);
+    const was = seen[m.id];
+    if (!was?.shown || (was.until && was.until <= now)) {
+        saveSettings({ moments: trimSeen({ ...seen, [m.id]: { ...was, shown: now, event: !!m.event, until: undefined } }, now) });
+        log.note(`moment: ${m.id}`);
+    }
+    return m;
+}
+
+/** The person answering a moment: each press does its step, then the moment is answered (or put off) and goes. */
+async function momentAct(key, action) {
+    const id = key.replace(/^moment:/, '');
+    const m = momentsNow.get(id);
+    const answer = (what) => saveSettings({ moments: trimSeen(afterAnswer(settings().moments || {}, id, what)) });
+    agentDismissed.add(key);
+    hide();
+    if (!m) {
+        return { ok: false };
+    }
+    if (action !== 'close') {
+        noteUsage({ doIt: 1, momentsOk: 1 });
+    }
+    answer(action);
+    switch (action) {
+        case 'join':
+            if (/^https:\/\//i.test(m.ref?.link || '')) {
+                await shell.openExternal(m.ref.link);
+            }
+            return { ok: true };
+        case 'details':
+            if (m.ref?.uid) {
+                await show('mail', false, false, { mail: { view: 'opening', uid: m.ref.uid } });
+            }
+            return { ok: true };
+        case 'done':
+            if (m.ref?.todo) {
+                saveTodos(todos().map((t) => (t.id === m.ref.todo ? { ...t, done: true, doneAt: Date.now() } : t)));
+            }
+            return { ok: true, text: 'Ticked off.' };
+        case 'thanks':
+            await show('mail', false, false, { mail: { view: 'draft', draft: { kind: 'mail', to: m.ref.address, subject: `Thank you: ${m.ref.title}`, body: `Hi,\n\nThank you for your time today. I enjoyed the conversation and learning more about the role, and I look forward to hearing from you.\n\nRegards,\n${knownName || ''}`.trimEnd() } } });
+            return { ok: true };
+        default:
+            // Went well, not great, later, remind me tomorrow, closed: noted, and that is all.
+            return { ok: true };
+    }
+}
+
 /** What the agent's card asks for: answers and Stop go to the window running the task, without opening it. */
 async function agentAct(action, key, value) {
+    if (String(key).startsWith('moment:')) {
+        return momentAct(key, action === 'moment' ? String(value || '') : action);
+    }
     const lives = readLive(FILES.live);
     const status = lives.find((s) => taskKey(s) === key);
     const secret = linkSecret();
@@ -4769,6 +4852,10 @@ if (args.includes('--icon')) {
                     // The Today card with a morning's jobs on it (see demoJobs).
                     'today-jobs': { mode: 'today' },
                     'today-stack': { mode: 'today' },
+                    // Moments (lib/moments.js), as the pill shows them over an app.
+                    'moment-before': { mode: 'agent', agent: { view: 'pill', key: 'moment:d', status: { state: 'moment', task: 'Interview in 30 min', line: 'Kratikal (SDR & ISR). I have the link ready.', moment: { actions: [{ a: 'details', label: 'Get ready', solid: true }, { a: 'join', label: 'Open the link' }] } } } },
+                    'moment-after': { mode: 'agent', agent: { view: 'pill', key: 'moment:e', status: { state: 'moment', task: 'How did the interview go?', line: 'Kratikal (SDR & ISR)', moment: { actions: [{ a: 'good', label: 'Went well', solid: true }, { a: 'bad', label: 'Not great' }, { a: 'thanks', label: 'Write a thank-you' }] } } } },
+                    'moment-due': { mode: 'agent', agent: { view: 'pill', key: 'moment:f', status: { state: 'moment', task: 'Due tomorrow', line: 'Deadline: PayPal AI Hackathon application', moment: { actions: [{ a: 'details', label: 'Do it now', solid: true }, { a: 'done', label: 'Already done' }, { a: 'tomorrow', label: 'Remind me tomorrow' }] } } } },
                     widget: { mode: 'widget', demo: focusDemo },
                     'widget-s': { mode: 'widget' },
                     'widget-recent': { mode: 'widget' },

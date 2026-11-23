@@ -168,6 +168,8 @@ function planJobs({ now = Date.now(), rows = [], todos = [], known = new Set(), 
 function jobsToShow(log, now = Date.now()) {
     const today = dayStart(now);
     return (log || [])
+        // An event got ready leaves the list once it has started: "Ready for 11 AM" at 6 PM was stale (23 Nov).
+        .filter((j) => !(j.kind === 'prep' && j.at && j.at < now))
         .filter((j) => j.state === 'ready' || (['done', 'opened'].includes(j.state) && (j.made || 0) >= today))
         .sort((a, b) => (a.state === 'ready' ? 0 : 1) - (b.state === 'ready' ? 0 : 1) || (b.made || 0) - (a.made || 0))
         .slice(0, 6);

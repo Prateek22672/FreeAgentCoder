@@ -1270,6 +1270,12 @@ function todayView(d) {
 
 function agentPill(a) {
     const s = a.status;
+    // A moment of the person's day (lib/moments.js): what it is, the line, and the next step as buttons.
+    if (s.state === 'moment') {
+        const acts = (s.moment?.actions || []).map((x) => `<button class="mbtn${x.solid ? ' solid' : ''}" data-act="agent" data-a="moment" data-v="${esc(x.a)}">${esc(x.label)}</button>`).join('');
+        return `<div class="apill moment">${ring(0, false)}<div class="ainfo"><b>${esc(s.task)}</b><span>${esc(s.line || '')}</span><div class="macts">${acts}</div></div>
+            <button class="round" data-act="agent" data-a="close" title="Not now" aria-label="Not now">${ICONS.close}</button></div>`;
+    }
     // Fyx beside VS Code saying it is there, in its first seconds: nothing to expand, only a way to close it.
     if (s.state === 'hello') {
         return `<div class="apill hello">${ring(0, false)}<div class="ainfo"><b>${esc(s.task)} <span class="beta-chip">Dev exclusive</span></b><span>${esc(s.line)}</span>
