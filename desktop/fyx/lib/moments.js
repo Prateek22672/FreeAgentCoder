@@ -62,12 +62,16 @@ function momentNow({ now = Date.now(), events = [], dues = [], seen = {}, front 
         const ends = e.at + (LASTS[e.kind] || HOUR);
         const what = noun(e);
         const when = new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        if (!going && left > 45 && left <= 4 * 60 && open(`ask:${e.id}`, true)) {
+        // From a mail sent to a whole list: only the question, until the person says it is theirs.
+        const askOnly = e.bulk && going !== 'in';
+        if (!going && (askOnly ? left > 5 : left > 45) && left <= 4 * 60 && open(`ask:${e.id}`, true)) {
             list.push({
                 id: `ask:${e.id}`, event: true, rank: 80, title: `Are you joining the ${what} at ${when}?`, line: e.title,
                 actions: [{ a: 'in', label: "I'm in", solid: true }, { a: 'out', label: 'Not for me' }],
                 ref: { uid: e.uid },
             });
+        } else if (askOnly) {
+            // Nothing more about it until they say so.
         } else if (left <= 7 && left >= -5 && open(`start:${e.id}`, true)) {
             list.push({
                 id: `start:${e.id}`, event: true, rank: 100, title: left > 0 ? `Your ${what} starts in ${left} min. Good luck!` : `Your ${what} is starting. Good luck!`, line: e.title,
@@ -91,7 +95,7 @@ function momentNow({ now = Date.now(), events = [], dues = [], seen = {}, front 
                     actions: [{ a: 'good', label: 'Yes, it went well', solid: true }, { a: 'meh', label: 'Yes, could be better' }, { a: 'skipped', label: "Didn't go" }], ref: { uid: e.uid, address: e.address, kind: e.kind, title: e.title } });
         }
         // It could have gone better: a friend offers a way forward, once, and that is all.
-        if (seen[`after:${e.id}`]?.acted === 'meh' && open(`practice:${e.id}`)) {
+        if (!askOnly && seen[`after:${e.id}`]?.acted === 'meh' && open(`practice:${e.id}`)) {
             list.push({ id: `practice:${e.id}`, rank: 55, title: 'That happens, and it all counts as practice.', line: `Want a 25-minute practice slot tomorrow evening for ${e.title}?`,
                 actions: [{ a: 'plan', label: 'Plan it', solid: true }, { a: 'no', label: 'No thanks' }], ref: { title: e.title } });
         }

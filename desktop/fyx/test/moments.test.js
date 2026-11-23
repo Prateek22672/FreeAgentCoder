@@ -77,3 +77,11 @@ test('each shows for two minutes and is then done; answered, it does not come ba
     assert.equal(momentNow({ now: at(14, 1), events: [interview], seen: answered }), null);
     assert.equal(Object.keys(trimSeen({ old: { shown: at(10, 0, 1) }, fresh: { shown: at(10) } }, at(12))).join(), 'fresh');
 });
+
+test('an event from a mail sent to a whole list: only "are you joining?", nothing more until they say it is theirs', () => {
+    const listed = { ...interview, id: 'b1', bulk: true };
+    assert.equal(momentNow({ now: at(14, 0), events: [listed] }).id, 'ask:b1', 'asked even half an hour before');
+    assert.equal(momentNow({ now: at(14, 27), events: [listed], seen: { 'ask:b1': { shown: at(14, 0), acted: 'closed' } } }), null, 'no start');
+    assert.equal(momentNow({ now: at(15, 45), events: [listed] }), null, 'no after');
+    assert.equal(momentNow({ now: at(14, 27), events: [listed], seen: { 'ask:b1': { shown: at(12), acted: 'in' } } }).id, 'start:b1', 'theirs: followed');
+});

@@ -480,7 +480,7 @@ async function today() {
     const jobs = jobsToShow(jobLog, now);
     const fyxDid = didToday(jobLog, now);
     const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: skippedHints(), doneToday: base.counts.doneToday, jobs, fyxDid });
-    lastToday = { ...base, decision, jobs, fyxDid, widgetFolds: s.widgetFolds === true, widgetMinStyle: s.widgetMinStyle === 'pill' ? 'pill' : 'island', mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'auto', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    lastToday = { ...base, decision, jobs, fyxDid, rsvp: rsvpOf(s), widgetFolds: s.widgetFolds === true, widgetMinStyle: s.widgetMinStyle === 'pill' ? 'pill' : 'island', mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'auto', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
     lastTodayAt = Date.now();
     return lastToday;
 }
@@ -1021,6 +1021,8 @@ function mailCards(s = settings()) {
         ...mailRow(row),
         point: mainPoint(row.mail),
         isNew: !!row.mail.unread && (row.mail.at || 0) > since && !opened.has(row.mail.uid),
+        // Sent to a whole list ("all students"): not taken for the person's own until they say so.
+        bulk: !!row.mail.bulk,
     }));
 }
 
@@ -2458,7 +2460,7 @@ function momentEvents(now = Date.now()) {
         .map((j) => {
             const [label, ...rest] = String(j.title).split(': ');
             const mail = mailKnown.find((m) => m.uid === j.uid);
-            return { id: `${j.uid}:${j.at}`, kind: kinds[label] || 'meeting', label, title: rest.join(': ') || j.title, at: j.at, link: j.pack?.links?.[0], hasLogin: !!j.pack?.hasLogin, uid: j.uid, address: mail && !/no-?reply/i.test(mail.address || '') ? mail.address : '' };
+            return { id: `${j.uid}:${j.at}`, kind: kinds[label] || 'meeting', label, title: rest.join(': ') || j.title, at: j.at, link: j.pack?.links?.[0], hasLogin: !!j.pack?.hasLogin, uid: j.uid, bulk: !!mail?.bulk, address: mail && !mail.bulk && !/no-?reply/i.test(mail.address || '') ? mail.address : '' };
         });
 }
 
@@ -2505,6 +2507,28 @@ function momentReply(title, line) {
     }, 3600);
 }
 
+/** What the person said about taking part in each event ("in" or "out"), keyed by mail and time. */
+function rsvpOf(s = settings()) {
+    return Object.fromEntries(Object.entries(s.moments || {}).filter(([id, v]) => id.startsWith('ask:') && v.acted).map(([id, v]) => [id.slice(4), v.acted]));
+}
+
+/**
+ * The person on an event, from the island or a moment: it's mine (followed from now on), or not for me (no more about
+ * it, its mail off the stack, and mail with its subject taken as not theirs, as "not mine" by voice does).
+ */
+function eventSay(uid, at, answer) {
+    const out = answer === 'out';
+    saveSettings({ moments: trimSeen(afterAnswer(settings().moments || {}, `ask:${uid}:${at}`, out ? 'out' : 'in')) });
+    if (out) {
+        const s = settings();
+        const mail = mailKnown.find((m) => m.uid === uid);
+        saveSettings({ mailDone: [...new Set([...(s.mailDone || []), uid])].slice(-300), ...(mail ? { mailNotMine: [...(s.mailNotMine || []), subjectMark(mail.subject)].slice(-100) } : {}) });
+    }
+    noteUsage({ momentsOk: 1 });
+    refreshSoon();
+    return { ok: true, text: out ? "Got it, that one isn't yours. I'll leave it out." : "Great, I'll keep you posted on it." };
+}
+
 /** The person answering a moment: each press does its step, then the moment is answered (or put off) and goes. */
 async function momentAct(key, action) {
     const id = key.replace(/^moment:/, '');
@@ -2524,7 +2548,9 @@ async function momentAct(key, action) {
         // Not taking part: no more about it, and its mail leaves the stack.
         answer('out', `ask:${event}`);
         if (m.ref?.uid) {
-            saveSettings({ mailDone: [...new Set([...(settings().mailDone || []), m.ref.uid])].slice(-300) });
+            const mail = mailKnown.find((x) => x.uid === m.ref.uid);
+            const st = settings();
+            saveSettings({ mailDone: [...new Set([...(st.mailDone || []), m.ref.uid])].slice(-300), ...(mail ? { mailNotMine: [...(st.mailNotMine || []), subjectMark(mail.subject)].slice(-100) } : {}) });
             refreshSoon();
         }
     }
@@ -4344,6 +4370,7 @@ function wireIpc() {
         return true;
     });
     ipcMain.handle('fyx:agentAct', (_e, { action, key, value } = {}) => agentAct(String(action), String(key || ''), value));
+    ipcMain.handle('fyx:eventSay', (_e, { uid, at, answer } = {}) => (DEMO || SNAPSHOT ? { ok: true } : eventSay(Number(uid), Number(at), String(answer))));
     ipcMain.handle('fyx:job', (_e, { action, id } = {}) => (DEMO || SNAPSHOT ? { ok: true } : jobAct(String(action), String(id || ''))));
     ipcMain.handle('fyx:saveAgentMode', (_e, mode) => (saveSettings({ agentCard: ['always', 'needs', 'never'].includes(mode) ? mode : 'always', agentCloses: 0 }), true));
     ipcMain.handle('fyx:isMailQuestion', (_e, text) => plainMailQuestion(text) || !!whatsOnQuestion(text));

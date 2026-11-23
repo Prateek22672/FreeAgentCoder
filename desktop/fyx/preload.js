@@ -70,6 +70,7 @@ contextBridge.exposeInMainWorld('fyx', {
     floatSet: (patch) => ipcRenderer.invoke('fyx:floatSet', patch),
     agentAct: (action, key, value) => ipcRenderer.invoke('fyx:agentAct', { action, key, value }),
     job: (action, id) => ipcRenderer.invoke('fyx:job', { action, id }),
+    eventSay: (uid, at, answer) => ipcRenderer.invoke('fyx:eventSay', { uid, at, answer }),
     saveAgentMode: (mode) => ipcRenderer.invoke('fyx:saveAgentMode', mode),
     onSummon: (fn) => ipcRenderer.on('fyx:summon', (_e, how) => fn(how)),
     onFade: (fn) => ipcRenderer.on('fyx:fade', (_e, on) => fn(on)),

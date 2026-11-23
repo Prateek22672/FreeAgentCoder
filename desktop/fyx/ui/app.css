@@ -1516,3 +1516,14 @@ body[data-size="island"] .content { padding: 0; display: flex; flex-direction: c
 .mbtn.solid { color: var(--a-ink); background: var(--a); }
 .mbtn:hover { transform: translateY(-1px); }
 .mbtn:active { transform: scale(.96); }
+/* The island asks before it assumes an event is the person's; a click on it opens the widget. */
+.ichip.ask { background: #ffd8e4; }
+.icap[data-act] { cursor: pointer; }
+/* The island's face: a small living sphere (the owner, 23 Nov: "the icon needs to be small, keep the sphere, or shapes
+   that move every 10-20 s"). Every 15 seconds it gives a short turn and swell, then rests. It is not a button of its
+   own here: a press on it opens the widget, as on the rest of the island. */
+.island .iface { flex: none; width: 26px; height: 26px; display: grid; place-items: center; }
+.island .iface .sphere { width: 26px; height: 26px; pointer-events: none; animation: ilive 15s ease-in-out infinite; }
+.island .iface .sphere .halo { display: none; }
+@keyframes ilive { 0%, 90% { transform: none; } 94% { transform: scale(1.14) rotate(28deg); } 97% { transform: scale(.96) rotate(-6deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .island .iface .sphere { animation: none; } }

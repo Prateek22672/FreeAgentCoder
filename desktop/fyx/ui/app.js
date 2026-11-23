@@ -1139,7 +1139,10 @@ function miniView(d) {
 function islandView(d) {
     const s = agentNow(d).status;
     const reply = (d.jobs || []).find((j) => j.state === 'ready');
-    const next = (d.mailCards || []).filter((m) => m.timed && m.at > Date.now()).sort((a, b) => a.at - b.at)[0];
+    // The next event, never one the person said is not theirs; one from a mail sent to a whole list is asked about before
+    // it is counted down to (the owner, 23 Nov: "that interview is not for me but it is showing").
+    const rsvp = d.rsvp || {};
+    const next = (d.mailCards || []).filter((m) => m.timed && m.at > Date.now() && rsvp[`${m.uid}:${m.at}`] !== 'out').sort((a, b) => a.at - b.at)[0];
     const done = d.counts.doneToday;
     const total = d.counts.open + done;
     const btn = (attrs, label, solid = false) => `<button class="ibtn${solid ? ' solid' : ''}" ${attrs}>${label}</button>`;
@@ -1161,18 +1164,27 @@ function islandView(d) {
         chip = '<span class="ichip">Ready</span>';
         act = btn(`data-act="job" data-a="draft" data-v="${esc(reply.id)}"`, 'Review', true);
     } else if (next) {
+        const said = rsvp[`${next.uid}:${next.at}`];
+        const say = (answer, label, solid = false) => btn(`data-act="eventsay" data-uid="${next.uid}" data-at="${next.at}" data-v="${answer}"`, label, solid);
         title = `${next.label} ${next.when}`;
         line = calmCase(next.subject);
-        chip = `<span class="ichip" data-until="${next.at}">${esc(untilText(next.at - Date.now()))}</span>`;
-        act = btn(`data-act="mailtop" data-v="${next.uid}"`, next.hasLogin ? 'Login details' : 'Open it', true);
+        if (said === 'in' || !next.bulk) {
+            chip = `<span class="ichip" data-until="${next.at}">${esc(untilText(next.at - Date.now()))}</span>`;
+            act = btn(`data-act="mailtop" data-v="${next.uid}"`, next.hasLogin ? 'Login details' : 'Open it', true) + (said ? '' : say('out', 'Not for me'));
+        } else {
+            title = `${next.label} ${next.when}: yours?`;
+            chip = '<span class="ichip ask">Yours?</span>';
+            act = say('in', "It's mine", true) + say('out', 'Not for me') + btn(`data-act="mailtop" data-v="${next.uid}"`, 'Open it');
+        }
     } else {
         title = total ? `${done} of ${total} done` : greetingWord();
         line = d.focus?.text || d.todos.find((t) => !t.done)?.text || 'Nothing is waiting on you';
     }
     // A snapshot with --open draws it opened up, as pointing at it does.
     const opened = new URLSearchParams(location.search).get('open') ? ' open' : '';
-    return `<div class="island${opened}" tabindex="0"><div class="icap">${face('small')}<span class="itext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${chip}</div>
-        <div class="iacts">${act}${btn('data-act="wrestore"', 'Open the widget')}</div></div>`;
+    // Pointing at it shows more; a click on it opens the full widget (opening on a pass of the mouse would keep popping it open).
+    return `<div class="island${opened}" tabindex="0"><div class="icap" data-act="wrestore" title="Open the widget"><span class="iface">${sphere('small')}</span><span class="itext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${chip}</div>
+        ${act ? `<div class="iacts">${act}</div>` : ''}</div>`;
 }
 
 /** The desktop widget. Small: the task. Medium: the day too. Large: what comes next as well. Dragged by its top. */
@@ -2793,6 +2805,15 @@ content.addEventListener('click', async (e) => {
             await window.fyx.widgetAction('fold', el.dataset.v);
             state.data.widgetFolds = el.dataset.v !== 'off';
             return render();
+        case 'eventsay': {
+            // It's mine / Not for me, from the island.
+            const out = await window.fyx.eventSay(el.dataset.uid, el.dataset.at, el.dataset.v);
+            if (out?.text) {
+                state.toast = { text: out.text };
+            }
+            state.data = await window.fyx.today();
+            return render();
+        }
         case 'wminstyle':
             await window.fyx.widgetAction('minstyle', el.dataset.v);
             state.data.widgetMinStyle = el.dataset.v === 'pill' ? 'pill' : 'island';
