@@ -2239,7 +2239,7 @@ async function listen(opts = {}) {
     stoppedByHand = false;
     quietEnd = false;
     if (!state.data?.voice) {
-        document.getElementById('ask')?.focus();
+        document.getElementById('ask')?.focus({ preventScroll: true });
         state.answer = { limit: true };
         return render();
     }
@@ -2973,7 +2973,7 @@ content.addEventListener('click', async (e) => {
             if (IS_WIDGET) {
                 window.fyx.widgetKeyboard(true);
             }
-            return document.getElementById('ask')?.focus();
+            return document.getElementById('ask')?.focus({ preventScroll: true });
         case 'send':
             return submit(false);
         case 'floatset':
@@ -3107,7 +3107,7 @@ content.addEventListener('pointerdown', (e) => {
     // Pressing into the box is asking to type: only then does the widget take the keyboard.
     if (IS_WIDGET && e.target.closest('#ask')) {
         window.fyx.widgetKeyboard(true);
-        setTimeout(() => document.getElementById('ask')?.focus(), 30);
+        setTimeout(() => document.getElementById('ask')?.focus({ preventScroll: true }), 30);
         return;
     }
     if (!IS_WIDGET || e.button !== 0 || state.layout?.locked || !e.target.closest('[data-drag]') || e.target.closest('button, input')) {
@@ -3221,7 +3221,7 @@ window.fyx.onSummon(({ listen: hear, focus, greet }) => {
     } else if (hear && !live()) {
         void listen();
     } else if (focus) {
-        document.getElementById('ask')?.focus();
+        document.getElementById('ask')?.focus({ preventScroll: true });
     }
 });
 

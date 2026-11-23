@@ -2306,6 +2306,8 @@ function hide() {
 
 // ---- FreeAgentCoder's agent, followed while the person is in another app (see lib/live.js for when it shows) ----
 const LEAVE_TIME = 140;
+let resizes = [];
+let resizeNoted = 0;
 let leaving;
 let updater;
 
@@ -4076,7 +4078,20 @@ function wireIpc() {
         }
     });
     // The widget's size is the person's: only the card sizes itself to what it shows.
-    ipcMain.on('fyx:resize', (e, height) => win && e.sender === win.webContents && place(Math.ceil(height)));
+    ipcMain.on('fyx:resize', (e, height) => {
+        if (!win || e.sender !== win.webContents) {
+            return;
+        }
+        // A card that keeps changing its own height shakes up and down (the owner, 23 Nov): noted once a minute.
+        const now = Date.now();
+        resizes.push({ at: now, h: Math.ceil(height) });
+        resizes = resizes.filter((r) => now - r.at < 5000);
+        if (resizes.length >= 12 && now - resizeNoted > 60_000) {
+            resizeNoted = now;
+            log.note(`card resized ${resizes.length} times in 5 s: ${[...new Set(resizes.map((r) => r.h))].join(', ')}`);
+        }
+        place(Math.ceil(height));
+    });
     ipcMain.on('fyx:drawn', (e) => {
         if (win && e.sender === win.webContents) {
             cardWaiting?.();
