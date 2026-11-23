@@ -569,8 +569,9 @@ body[data-size="mini"] .content { padding: 8px 10px 8px 12px; justify-content: c
 .namerow input:focus { border-color: var(--accent); }
 .btn.quit { color: #ff8fa6; }
 /* Making way for a card in the same corner: it eases back and away in depth, and comes forward again after. */
-body.widget .shell { transform-origin: 50% 40%; transition: opacity .6s ease, transform .7s cubic-bezier(.22, 1, .36, 1); }
-body.faded .shell { opacity: 0; transform: perspective(1300px) translateZ(-60px) rotateX(6deg); }
+/* Opacity only: a 3D move of the whole transparent window stuttered (23 Nov). */
+body.widget .shell { transition: opacity .35s ease; }
+body.faded .shell { opacity: 0; }
 
 /* ---- Dusk: a calm evening sky. Deep teal above, a golden light behind Fyx, warm clouds drifting, sand below. Made
    here in CSS (not anyone's picture); everything moves at the pace of slow breathing. ---- */
@@ -1449,3 +1450,37 @@ body.issiri .card.leaving { transform: translateY(16px) scale(.97); }
 /* Three rows fit: on the widget each is its name and its press; the Today card keeps the line about what came of it. */
 .ojobs .ojob small { display: none; }
 .ojobs .ojob { row-gap: 6px; }
+
+/* ---- The island (0.8.26): the minimised widget at the top middle of the desktop. A black capsule with the one live
+   thing in it; pointed at (or focused) it grows into a rounded card with its line and what to do. Solid colours; the
+   growing is the capsule's own size in the page, never the window's, which stuttered when resized. ---- */
+body[data-size="island"] .shell { padding: 0; }
+body[data-size="island"] .card { height: 100vh; background: transparent; border: 0; box-shadow: none; border-radius: 0; overflow: visible; }
+body[data-size="island"] .content { padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; overflow: visible; }
+.island { -webkit-app-region: no-drag; --i-bg: #0c0c0e; --i-ink: #f4f2ee; --i-soft: rgba(244, 242, 238, .64); --i-row: rgba(255, 255, 255, .1);
+    margin-top: 4px; width: 300px; padding: 6px 8px 6px 6px; border-radius: 26px; color: var(--i-ink); background: var(--i-bg); box-shadow: 0 6px 18px rgba(0, 0, 0, .32);
+    outline: 0; cursor: default; transition: width .42s var(--spring, cubic-bezier(.3, 1.3, .5, 1)), padding .42s var(--spring, ease), border-radius .42s ease; }
+.icap { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.icap > :first-child { flex: none; }
+.island .orb, .island .sphere { width: 30px; height: 30px; }
+.itext { flex: 1; display: grid; min-width: 0; line-height: 1.2; }
+.itext b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.itext span { max-height: 0; opacity: 0; font-size: 11.5px; color: var(--i-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: max-height .35s ease, opacity .25s ease; }
+.ichip { flex: none; padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #0c0c0e; background: #d0bcff; font-variant-numeric: tabular-nums; }
+.ichip.warn { background: #ffb86b; }
+.iring { flex: none; width: 26px; height: 26px; transform: rotate(-90deg); }
+.iring circle { fill: none; stroke-width: 4; }
+.iring .trk { stroke: var(--i-row); }
+.iring .arc { stroke: #8fd6a2; stroke-linecap: round; }
+.iring.spin { animation: iring-turn 1.3s linear infinite; }
+@keyframes iring-turn { to { transform: rotate(270deg); } }
+.iacts { display: flex; gap: 6px; max-height: 0; opacity: 0; overflow: hidden; padding-left: 39px; transition: max-height .35s ease, opacity .25s ease, margin .35s ease; }
+.ibtn { padding: 7px 13px; border: 0; border-radius: 999px; font: 600 11.5px/1 var(--font); color: var(--i-ink); background: var(--i-row); cursor: pointer; transition: transform .2s var(--spring, ease); }
+.ibtn.solid { color: #0c0c0e; background: var(--i-ink); }
+.ibtn:hover { transform: translateY(-1px); }
+.ibtn:active { transform: scale(.96); }
+/* Opened up: its line and what to do. */
+.island:is(:hover, :focus-within, .open) { width: 440px; padding: 10px 12px 12px 10px; border-radius: 28px; }
+.island:is(:hover, :focus-within, .open) .itext span { max-height: 16px; opacity: 1; }
+.island:is(:hover, :focus-within, .open) .iacts { max-height: 40px; opacity: 1; margin-top: 10px; }
+@media (prefers-reduced-motion: reduce) { .island, .itext span, .iacts { transition: none; } .iring.spin { animation: none; } }

@@ -1105,6 +1105,7 @@ function widgetMenu(d) {
         <div class="mhead">Your colour</div>${accentPicker(d.accent)}
         <div class="mrow"><span>Size</span>${seg('wsize', l.auto ? 'auto' : l.size, [['auto', 'Auto'], ['s', 'S'], ['m', 'M'], ['l', 'L']])}</div>
         <div class="mrow"><span>Fold in apps</span>${seg('wfold', d.widgetFolds === false ? 'off' : 'on', [['on', 'On'], ['off', 'Off']])}</div>
+        <div class="mrow"><span>Minimise to</span>${seg('wminstyle', d.widgetMinStyle === 'pill' ? 'pill' : 'island', [['island', 'Island'], ['pill', 'Pill']])}</div>
         <div class="mrow"><span>Floating button</span>${seg('floatset', d.float ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div>
         <button class="mitem" data-act="wedit" role="menuitem">${ICONS.plus}Edit widgets</button>
         <button class="mitem" data-act="wlock" role="menuitem">${ICONS.lock}${l.locked ? 'Unlock its position' : 'Lock its position'}</button>
@@ -1127,9 +1128,56 @@ function miniView(d) {
         <button class="round" data-act="wrestore" title="Open the widget" aria-label="Open the widget">${ICONS.restore}</button></div>`;
 }
 
+/**
+ * Minimised as an island at the top of the desktop (0.8.26, the owner: "the minimise pill is not a good one, plan a
+ * dynamic island"): the one live thing in a line, the agent at work, a reply waiting, the next thing on today, or the
+ * day's count, and pointed at it opens up with what to do about it.
+ */
+function islandView(d) {
+    const s = agentNow(d).status;
+    const reply = (d.jobs || []).find((j) => j.state === 'ready');
+    const next = (d.mailCards || []).filter((m) => m.timed && m.at > Date.now()).sort((a, b) => a.at - b.at)[0];
+    const done = d.counts.doneToday;
+    const total = d.counts.open + done;
+    const btn = (attrs, label, solid = false) => `<button class="ibtn${solid ? ' solid' : ''}" ${attrs}>${label}</button>`;
+    let title;
+    let line;
+    let chip = '';
+    let act = '';
+    if (s && (s.state === 'working' || s.state === 'waiting')) {
+        const pct = s.state === 'working' && s.estimate ? Math.max(4, Math.round(estimatePct(s))) : 0;
+        title = s.task;
+        line = s.state === 'waiting' ? s.approval?.label || 'It needs your OK to go on' : s.doing || 'Working on it';
+        chip = s.state === 'waiting'
+            ? '<span class="ichip warn">Your OK</span>'
+            : `<svg class="iring${pct ? '' : ' spin'}" viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="15"/><circle class="arc" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct || 26} 100"/></svg>`;
+        act = btn('data-act="agent" data-a="open"', 'Open in VS Code', true);
+    } else if (reply) {
+        title = reply.title;
+        line = 'Written for you to check and send';
+        chip = '<span class="ichip">Ready</span>';
+        act = btn(`data-act="job" data-a="draft" data-v="${esc(reply.id)}"`, 'Review', true);
+    } else if (next) {
+        title = `${next.label} ${next.when}`;
+        line = calmCase(next.subject);
+        chip = `<span class="ichip" data-until="${next.at}">${esc(untilText(next.at - Date.now()))}</span>`;
+        act = btn(`data-act="mailtop" data-v="${next.uid}"`, next.hasLogin ? 'Login details' : 'Open it', true);
+    } else {
+        title = total ? `${done} of ${total} done` : greetingWord();
+        line = d.focus?.text || d.todos.find((t) => !t.done)?.text || 'Nothing is waiting on you';
+    }
+    // A snapshot with --open draws it opened up, as pointing at it does.
+    const opened = new URLSearchParams(location.search).get('open') ? ' open' : '';
+    return `<div class="island${opened}" tabindex="0"><div class="icap">${face('small')}<span class="itext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${chip}</div>
+        <div class="iacts">${act}${btn('data-act="wrestore"', 'Open the widget')}</div></div>`;
+}
+
 /** The desktop widget. Small: the task. Medium: the day too. Large: what comes next as well. Dragged by its top. */
 function widgetView(d) {
     const size = state.layout?.size || 'm';
+    if (size === 'island') {
+        return islandView(d);
+    }
     if (size === 'mini') {
         return miniView(d);
     }
@@ -1429,6 +1477,7 @@ function boxBlock(s) {
         return '';
     }
     return `<div class="field"><span>The ask bar</span>
+        <label class="toggle"><span>Ready to type when called<small class="state">On: the bar opens with the cursor in it, so you can start typing at once; the app you were in gets the keyboard back when it closes. Off: the bar never takes the focus.</small></span><input type="checkbox" id="t-barready" ${s.barReady !== false ? 'checked' : ''}></label>
         <label class="toggle"><span>Let me type in the bar<small class="state">Off: the bar never takes focus from the app you are in — no blur. You talk to it by pressing the mic, and click its buttons. On: you can type in it too — in VS Code its own box opens ready to type, with no blur; anywhere else, click into the bar to type, which takes the keyboard only while you type. Opening the bar never takes the focus, and voice starts only when you press the mic.</small></span><input type="checkbox" id="t-boxtyping" ${s.boxTyping ? 'checked' : ''}></label></div>`;
 }
 
@@ -1481,7 +1530,7 @@ function lookBlock(s) {
         ${s.widget ? `<div class="toggle"><span>Widget opacity when idle<small class="state">100% is solid. It is always solid under the pointer</small></span><span class="oslider"><input type="range" id="t-wop" min="30" max="100" step="5" value="${esc(String(s.widgetOpacity ?? 100))}" aria-label="Widget opacity when idle"><output id="o-wop">${esc(String(s.widgetOpacity ?? 100))}%</output></span></div>` : ''}
         ${s.float
             ? `<div class="toggle"><span>Button size</span>${floatSeg('floatSize', s.floatSize, [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
-               <div class="toggle stacked"><span>Button icon<small class="state">The sphere, Material's button, or the logo in a colour</small></span>${floatSeg('floatColor', s.floatColor, [['fyx', 'Sphere'], ['material', 'Material'], ['accent', 'Logo, your colour'], ['black', 'Logo, black'], ['white', 'Logo, white']])}</div>
+               <div class="toggle stacked"><span>Button icon<small class="state">The sphere, Material's button, or the logo in a colour</small></span>${floatSeg('floatColor', s.floatColor, [['material', 'Material'], ['orb', 'Sphere + logo'], ['fyx', 'Sphere'], ['accent', 'Logo, your colour'], ['black', 'Logo, black'], ['white', 'Logo, white']])}</div>
                <div class="toggle"><span>Button see-through when idle</span>${floatSeg('floatOpacity', s.floatOpacity, [['100', 'Off'], ['70', 'A little'], ['45', 'More']])}</div>`
             : ''}`;
 }
@@ -2697,6 +2746,10 @@ content.addEventListener('click', async (e) => {
             await window.fyx.widgetAction('fold', el.dataset.v);
             state.data.widgetFolds = el.dataset.v !== 'off';
             return render();
+        case 'wminstyle':
+            await window.fyx.widgetAction('minstyle', el.dataset.v);
+            state.data.widgetMinStyle = el.dataset.v === 'pill' ? 'pill' : 'island';
+            return render();
         case 'wcorners':
             state.data.corners = el.dataset.v;
             applyTheme(IS_WIDGET ? state.data.widgetTheme : state.data.theme);
@@ -3032,6 +3085,10 @@ content.addEventListener('change', async (e) => {
     }
     if (e.target.id === 't-boxtyping') {
         await window.fyx.saveLook({ boxTyping: e.target.checked });
+        return;
+    }
+    if (e.target.id === 't-barready') {
+        await window.fyx.saveLook({ barReady: e.target.checked });
         return;
     }
     if (e.target.id === 't-updauto') {

@@ -136,6 +136,11 @@ body.float[data-color="material"] {
         --m-hi: #36343b; --m-onhi: #e6e0e9; --m-ov: #49454f;
     }
 }
+/* The person's own colour, when chosen: the button's tones are made from it, light or dark, as Material You does. */
+body.float[data-color="material"][style*="--fab-accent"] { --m-pc: color-mix(in srgb, var(--fab-accent) 24%, #fff); --m-onpc: color-mix(in srgb, var(--fab-accent) 55%, #000); --m-p: var(--fab-accent); --m-trk: color-mix(in srgb, var(--fab-accent) 20%, transparent); }
+@media (prefers-color-scheme: dark) {
+    body.float[data-color="material"][style*="--fab-accent"] { --m-pc: color-mix(in srgb, var(--fab-accent) 55%, #141218); --m-onpc: color-mix(in srgb, var(--fab-accent) 18%, #fff); --m-p: color-mix(in srgb, var(--fab-accent) 60%, #fff); }
+}
 body.float[data-color="material"] .fface { --m-c: var(--m-pc); --m-on: var(--m-onpc); --m-line: var(--m-p); }
 body.float[data-color="material"][data-state="waiting"] .fface { --m-c: var(--m-tc); --m-on: var(--m-ontc); --m-line: var(--m-t); }
 body.float[data-color="material"][data-state="done"] .fface { --m-c: var(--m-sc); --m-on: var(--m-onsc); --m-line: var(--m-s); }
@@ -257,3 +262,11 @@ body.tucked:not([data-style="bar"]) .fhandle { opacity: 1; transform: none; tran
 body.tucked:not([data-style="bar"])[data-h="right"] #fab { transform: translateX(calc(12px + var(--fw) + 6px)); opacity: 0; transition: transform .45s cubic-bezier(.4, 0, .2, 1), opacity .3s ease .1s; }
 body.tucked:not([data-style="bar"])[data-h="left"] #fab { transform: translateX(calc(-12px - var(--fw) - 6px)); opacity: 0; transition: transform .45s cubic-bezier(.4, 0, .2, 1), opacity .3s ease .1s; }
 @media (prefers-reduced-motion: reduce) { .fhandle, .fhandle i { transition: none; } .fhandle.run i { animation: none; } }
+
+/* Sphere + logo (0.8.26): the glass sphere with Fyx's mark set in its middle, in white with a soft shadow so it reads on
+   every tone of the sphere. Its ring, badge and tuck are the sphere's. */
+.morb { position: relative; width: 100%; height: 100%; display: grid; place-items: center; }
+.morb .sphere { position: absolute; inset: 0; width: 100%; height: 100%; }
+.morb-mark { position: relative; z-index: 1; width: 40%; height: 40%; display: grid; place-items: center; color: #fff; filter: drop-shadow(0 1px 2px rgba(20, 10, 60, .55)); pointer-events: none; }
+.morb-mark svg { width: 100%; height: 100%; fill: currentColor; }
+body.float.over .morb-mark { transform: scale(1.06); transition: transform .3s var(--spring); }

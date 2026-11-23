@@ -473,7 +473,7 @@ async function today() {
     const jobs = jobsToShow(jobLog, now);
     const fyxDid = didToday(jobLog, now);
     const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: skippedHints(), doneToday: base.counts.doneToday, jobs, fyxDid });
-    lastToday = { ...base, decision, jobs, fyxDid, widgetFolds: s.widgetFolds === true, mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'auto', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    lastToday = { ...base, decision, jobs, fyxDid, widgetFolds: s.widgetFolds === true, widgetMinStyle: s.widgetMinStyle === 'pill' ? 'pill' : 'island', mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'auto', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
     lastTodayAt = Date.now();
     return lastToday;
 }
@@ -1947,7 +1947,7 @@ function createWindow() {
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
     win.setAlwaysOnTop(true, 'floating');
-    win.loadFile(path.join(__dirname, 'ui', SNAPSHOT && SNAP_MODE.startsWith('float') ? 'float.html' : 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '', ...(SNAPSHOT && SNAP_MODE.startsWith('widget') ? { widget: '1' } : {}) } });
+    win.loadFile(path.join(__dirname, 'ui', SNAPSHOT && SNAP_MODE.startsWith('float') ? 'float.html' : 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '', ...(SNAPSHOT && SNAP_MODE.startsWith('widget') ? { widget: '1' } : {}), ...(SNAPSHOT && args.includes('--open') ? { open: '1' } : {}) } });
     win.on('blur', () => win.webContents.send('fyx:blur'));
     // Windows is shutting down or signing out: no notification about it.
     win.on('session-end', () => {
@@ -1993,7 +1993,11 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     // when you press the mic. A card Fyx raises by itself is quiet the same way. On a Mac the box takes focus the normal
     // way, since this rests on Windows-only window flags.
     const quietCard = !IS_MAC && mode !== 'bar' && !fromQuietBox && !!extra.noFocus;
-    const quiet = quietCard || (!IS_MAC && mode === 'bar');
+    // 0.8.26: called by the person, the bar is ready to type at once (the owner, 23 Nov: "the moment we call it, it should
+    // be ready to take input"). It takes the keyboard while it is open and hands it back to the app on closing. "Ready to
+    // type when called" off in Settings brings back the bar that never takes the focus.
+    const readyToType = !IS_MAC && mode === 'bar' && !auto && !extra.noFocus && settings().barReady !== false;
+    const quiet = quietCard || (!IS_MAC && mode === 'bar' && !readyToType);
     desk.letKeyboard(win, !quiet);
     if (quiet) {
         holdCardKeys();
@@ -2006,7 +2010,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
     void learnName(data.name);
     const greet = auto && mode === 'today' ? greeting(data, now) : undefined;
     const drawn = cardDrawn();
-    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, noFocus: quiet, canType: IS_MAC || settings().boxTyping === true, thread: mode === 'bar' ? savedChat() : undefined, greet, data, shortcut: barKeys() });
+    win.webContents.send('fyx:open', { mode, auto, listen, ...extra, noFocus: quiet, canType: IS_MAC || readyToType || settings().boxTyping === true, thread: mode === 'bar' ? savedChat() : undefined, greet, data, shortcut: barKeys() });
     if (!win.isVisible()) {
         await drawn;
         if (winMode !== mode) {
@@ -2544,11 +2548,12 @@ let quittingQuietly = false;
 let fyxRunning = false;
 const OFF_TOAST = '<toast activationType="protocol" launch="fyx://start"><visual><binding template="ToastGeneric"><text>Fyx is off</text><text>Click here to turn it back on. You can also open Fyx from the Start menu.</text></binding></visual></toast>';
 let widgetForCard = false;
-const WIDGET_SIZES = { s: { width: 316, height: 352 }, m: { width: 356, height: 496 }, l: { width: 376, height: 640 }, mini: { width: 256, height: 68 } };
+const WIDGET_SIZES = { s: { width: 316, height: 352 }, m: { width: 356, height: 496 }, l: { width: 376, height: 640 }, mini: { width: 256, height: 68 }, island: { width: 460, height: 150 } };
 
 function widgetLayout(s = settings()) {
     const auto = s.widgetSize === 'auto';
-    return { size: s.widgetMin ? 'mini' : auto ? (s.widgetAutoNow === 'l' ? 'l' : 'm') : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', auto, locked: !!s.widgetLocked };
+    // Minimised, it is the island at the top of the desktop (0.8.26); the pill where it was is the other choice.
+    return { size: s.widgetMin ? (s.widgetMinStyle === 'pill' ? 'mini' : 'island') : auto ? (s.widgetAutoNow === 'l' ? 'l' : 'm') : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', auto, locked: !!s.widgetLocked };
 }
 
 function widgetSizeNow(s = settings(), area = widgetDisplay(s).workArea) {
@@ -2561,9 +2566,18 @@ function widgetDisplay(s = settings()) {
     return screen.getAllDisplays().find((d) => d.id === s.widgetPos?.display) || screen.getPrimaryDisplay();
 }
 
+/** The island: in the middle of the top of the desktop, whatever the widget's own place is (that is kept for later). */
+function islandBounds(area, size = WIDGET_SIZES.island) {
+    return { x: Math.round(area.x + (area.width - size.width) / 2), y: area.y + 2, ...size };
+}
+const islandNow = (s = settings()) => widgetLayout(s).size === 'island';
+
 /** Where it was put, kept on the screen; top right until it has been placed. */
 function widgetBounds(s = settings()) {
     const area = widgetDisplay(s).workArea;
+    if (islandNow(s)) {
+        return islandBounds(area);
+    }
     const size = widgetSizeNow(s, area);
     const at = s.widgetPos ? place_.keepOnScreen(s.widgetPos, size, area) : { x: area.x + area.width - size.width - place_.EDGE, y: area.y + place_.EDGE };
     return { ...at, ...size };
@@ -2661,8 +2675,19 @@ function morphWidget(makeRoom = false) {
     }
     const s = settings();
     const from = widget.getBounds();
-    const to = morphTarget(from, s);
-    saveSettings({ widgetPos: { x: to.x, y: to.y, display: widgetDisplay(s).id } });
+    const area = widgetDisplay(s).workArea;
+    // To the island and back: the island has its own place at the top, and the widget comes back to its own spot.
+    const wasIsland = from.width === WIDGET_SIZES.island.width && from.height === WIDGET_SIZES.island.height;
+    let to;
+    if (islandNow(s)) {
+        to = islandBounds(area);
+    } else if (wasIsland && s.widgetPos) {
+        const size = widgetSizeNow(s, area);
+        to = { ...place_.keepOnScreen(s.widgetPos, size, area), ...size };
+    } else {
+        to = morphTarget(from, s);
+        saveSettings({ widgetPos: { x: to.x, y: to.y, display: widgetDisplay(s).id } });
+    }
     clearInterval(widgetAnim);
     clearTimeout(morphTimer);
     const quick = systemPreferences.getAnimationSettings?.().prefersReducedMotion;
@@ -2676,11 +2701,11 @@ function morphWidget(makeRoom = false) {
         if (winMode === 'wmenu') {
             placeWidgetMenu(win.getBounds().height);
         }
-        // A bigger box may now sit on icons.
+        // A bigger box may now sit on icons: it makes room, but not while the person is looking at it.
         if (makeRoom && !settings().widgetLocked) {
             const layout = iconLayout();
             if (layout && place_.iconsUnder(widget.getBounds(), layout.icons, layout.cell) > 0) {
-                moveToFreeSpot();
+                moveWhenAway('a bigger size sat on icons');
             }
         }
     };
@@ -2695,20 +2720,14 @@ function morphWidget(makeRoom = false) {
             return;
         }
         widget.webContents.send('fyx:widgetLayout', widgetLayout());
-        const started = Date.now();
-        widgetAnim = setInterval(() => {
+        // One resize while what is on it is faded out, then it fades back in: a transparent window resized 80 times a
+        // second stuttered on Windows (the owner, 23 Nov: "transitions are laggy and stuttering").
+        widgetAnim = setTimeout(() => {
             if (!widget || widget.isDestroyed()) {
-                clearInterval(widgetAnim);
                 return;
             }
-            const t = Math.min(1, (Date.now() - started) / MORPH_TIME);
-            const ease = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
-            const at = (a, b) => Math.round(a + (b - a) * ease);
-            widget.setBounds({ x: at(from.x, to.x), y: at(from.y, to.y), width: at(from.width, to.width), height: at(from.height, to.height) });
-            if (t >= 1) {
-                clearInterval(widgetAnim);
-                done();
-            }
+            widget.setBounds(to);
+            done();
         }, 12);
     }, MORPH_FADE);
 }
@@ -2752,8 +2771,45 @@ function followIcons() {
     }
     saveSettings({ widgetIcons: layout.icons.length });
     if (place_.iconsUnder(widget.getBounds(), layout.icons, layout.cell) > 0) {
-        moveToFreeSpot();
+        moveWhenAway('a new icon landed under it');
     }
+}
+
+/**
+ * The widget making room for icons never jumps in front of the person (the owner, 23 Nov: "the widget moves all of a
+ * sudden from one position to the side"). It waits until an app is in front, behind which it moves at once, unseen;
+ * the person's own "Move to a free spot" still moves it straight away. Each move is noted with its reason.
+ */
+let roomWanted = '';
+function moveWhenAway(why) {
+    if (islandNow()) {
+        return;
+    }
+    roomWanted = why;
+    if (!onDesktop()) {
+        makeRoomNow();
+    }
+}
+
+function makeRoomNow() {
+    if (!roomWanted || !widget || widget.isDestroyed() || settings().widgetLocked) {
+        roomWanted = '';
+        return;
+    }
+    const layout = iconLayout();
+    if (!layout) {
+        return;
+    }
+    const s = settings();
+    const display = widgetDisplay(s);
+    const size = widgetSizeNow(s, display.workArea);
+    const from = widget.getBounds();
+    const spot = place_.bestSpot(display.workArea, size, layout.icons, layout.cell, from);
+    log.note(`widget moved (${roomWanted}): ${from.x},${from.y} to ${spot.x},${spot.y}, ${spot.under} icons under`);
+    roomWanted = '';
+    saveSettings({ widgetPos: { x: spot.x, y: spot.y, display: display.id } });
+    widget.setBounds({ x: spot.x, y: spot.y, ...size });
+    tellGeometry(widget);
 }
 
 const widgetUp = () => !!widget && !widget.isDestroyed() && widget.isVisible();
@@ -3045,6 +3101,9 @@ function followDesk() {
         lastFront = 0;
         return;
     }
+    if (roomWanted && !front.desktop) {
+        makeRoomNow();
+    }
     if (front.desktop) {
         const apps = desk.appsShowing([me, ...own]);
         if (!deskLifted && !apps) {
@@ -3102,6 +3161,13 @@ function widgetAction(action, value) {
         saveSettings({ widgetSize: value, widgetMin: false, widgetSizeChosen: true });
         morphWidget(true);
         buildTrayMenuSoon();
+        return true;
+    } else if (action === 'minstyle') {
+        // Minimised as the island at the top of the desktop, or as the pill where it was.
+        saveSettings({ widgetMinStyle: value === 'pill' ? 'pill' : 'island' });
+        if (settings().widgetMin) {
+            morphWidget();
+        }
         return true;
     } else if (action === 'fold') {
         saveSettings({ widgetFolds: value !== 'off' });
@@ -3190,7 +3256,8 @@ let floatOutside;
 let floatPointer;
 let floatOver = false;
 // Tucked into the edge when not in use: just a sliver shows, and clicks pass through it to whatever is there.
-const TUCK_AFTER = 7000;
+// Half a minute untouched before it tucks into its handle: at 7 seconds it seemed to disappear by itself (23 Nov).
+const TUCK_AFTER = 30_000;
 const TUCK_WAKE = 220;
 const TUCK_STRIP = 24;
 /** How long the pill stays open before it folds to the sphere, and how much of the edge wakes it. */
@@ -3298,8 +3365,9 @@ function floatWanted() {
     if ((win && !win.isDestroyed() && win.isVisible()) || (captureWin && !captureWin.isDestroyed())) {
         return false;
     }
-    // There is no widget on the desktop beside VS Code: the orb stays there too.
-    return (COMPANION || !onDesktop()) && !fullscreenFront();
+    // It stays on the desktop too: hiding whenever the desktop came forward read as Fyx vanishing at random (the owner, 23
+    // Nov). Only a full-screen app, its own card or a screen grab put it away.
+    return !fullscreenFront();
 }
 
 /**
@@ -3548,7 +3616,7 @@ function floatSet(patch = {}) {
     if (['s', 'm', 'l'].includes(patch.floatSize)) {
         next.floatSize = patch.floatSize;
     }
-    if (['fyx', 'material', 'accent', 'black', 'white'].includes(patch.floatColor)) {
+    if (['fyx', 'orb', 'material', 'accent', 'black', 'white'].includes(patch.floatColor)) {
         next.floatColor = patch.floatColor;
     }
     if ([100, 70, 45].includes(Number(patch.floatOpacity))) {
@@ -4107,6 +4175,9 @@ function wireIpc() {
         if (typeof patch.noticeApp === 'boolean') {
             next.noticeApp = patch.noticeApp;
         }
+        if (typeof patch.barReady === 'boolean') {
+            next.barReady = patch.barReady;
+        }
         if (typeof patch.boxTyping === 'boolean') {
             next.boxTyping = patch.boxTyping;
         }
@@ -4340,7 +4411,7 @@ function wireIpc() {
         return toVsCode(String(text), folder ? String(folder) : undefined) ? { ok: true } : { ok: false, text: RECONNECT };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'auto', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, barReady: settings().barReady !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'auto', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -4680,7 +4751,7 @@ if (args.includes('--icon')) {
                     win.webContents.send('fyx:float', { open, h: 'right', v: 'top', now: demoNow(), theme: SNAP_THEME || 'classic', accent: SNAP_ACCENT, color, style, size: 52, barWidth: BAR, opacity: 100, done: 1, total: 4, barKeys: 'Ctrl+Alt+Space' });
                     return;
                 }
-                const layout = SNAP_MODE.startsWith('widget') ? { size: { s: 's', l: 'l', mini: 'mini' }[SNAP_MODE.split('-')[1]] || 'm', corner: 'top' } : undefined;
+                const layout = SNAP_MODE.startsWith('widget') ? { size: { s: 's', l: 'l', mini: 'mini', island: 'island' }[SNAP_MODE.split('-')[1]] || 'm', corner: 'top' } : undefined;
                 if (layout) {
                     win.setBounds({ x: 0, y: 0, ...WIDGET_SIZES[layout.size] });
                     tellGeometry(win);

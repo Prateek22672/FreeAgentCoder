@@ -62,6 +62,10 @@ function faceFor(p) {
         // The layer holds the state colour and the ripple; the icon sits above it, so it can float in the 3D tilt.
         return `<span class="mfab" aria-hidden="true"><span class="mlayer"></span>${icon}</span>`;
     }
+    // Sphere + logo (0.8.26, the owner: "a mix of the sphere and the current one"): the glass sphere with the mark set in it.
+    if (p.color === 'orb') {
+        return `<span class="morb" aria-hidden="true">${sphere('small')}<span class="morb-mark">${MARK}</span></span>`;
+    }
     return p.color === 'fyx' ? sphere('small') : `<span class="disc" aria-hidden="true">${MARK}</span>`;
 }
 
@@ -141,6 +145,12 @@ function drawMenu(p) {
 function apply(p) {
     shown = p;
     applyLook(p.theme, p.accent, p.palette, p.corners);
+    // Material's button in the person's own colour when they chose one (Settings, Your colour), else Material's purple.
+    if (/^#[0-9a-f]{6}$/i.test(p.accent || '')) {
+        document.body.style.setProperty('--fab-accent', p.accent);
+    } else {
+        document.body.style.removeProperty('--fab-accent');
+    }
     const body = document.body;
     body.dataset.state = p.now.status?.state || 'idle';
     body.dataset.color = p.color;
