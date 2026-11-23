@@ -3481,8 +3481,12 @@ function floatDisplay() {
 /** The floating island (0.8.33): in the middle of the top of the screen, over any app, room below it to open up. */
 const FLOAT_ISLAND = { width: 480, height: 150 };
 const ISLAND_DWELL = 450;
+/** Opened by itself, it says it for this long, then folds back small with a badge; pointed at, it opens again. */
+const ISLAND_ANNOUNCE = 6000;
 let islandRest = 0;
 let islandGhost = false;
+let islandAnnounce = { key: '', at: 0 };
+let islandOpenNow = false;
 const floatIsland = (s = settings()) => s.floatStyle === 'island';
 /** With the island chosen, everything Fyx says comes through it (the owner, 23 Nov: one sleek place, not buttons everywhere). */
 let islandMoment = null;
@@ -3498,7 +3502,17 @@ function startMedia() {
     if (stopMedia || COMPANION || SNAPSHOT || DEMO || process.platform !== 'win32') {
         return;
     }
-    stopMedia = watchMedia(outsideApp(path.join(__dirname, 'scripts', 'media.ps1')), (m) => {
+    // The reader lives inside the app's own archive and is copied out to run: a script in the unpacked folder would not
+    // arrive with a small update, which swaps the archive only (on 23 Nov it never started for that reason).
+    let script;
+    try {
+        script = path.join(app.getPath('userData'), 'fyx-media-reader.ps1');
+        fs.writeFileSync(script, fs.readFileSync(path.join(__dirname, 'lib', 'media-reader.ps1')));
+    } catch (error) {
+        log.note(`media reader not started: ${error.message}`);
+        return;
+    }
+    stopMedia = watchMedia(script, (m) => {
         mediaNow = m;
         if (floatIsland()) {
             sendFloat();
@@ -3572,12 +3586,25 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
         floatUsedAt = Date.now();
         setFloatTuck(false);
     }
+    // The island announces something new (a mail, a moment, an OK) opened up, then folds after six seconds (the owner,
+    // 23 Nov: it covered the tabs behind it). Its first question stays open until answered.
+    const isle = floatIsland(s);
+    const announceKey = !isle ? '' : !s.islandAsked ? 'ask' : floatFlash && !islandQuiet(s) ? `f:${floatFlash.uid || floatFlash.title}` : islandMoment && !islandQuiet(s) ? `m:${islandMoment.id}` : now.status?.state === 'waiting' ? `w:${now.status.approval?.id || now.key}` : '';
+    if (announceKey !== islandAnnounce.key) {
+        islandAnnounce = { key: announceKey, at: Date.now() };
+        if (announceKey && announceKey !== 'ask') {
+            setTimeout(() => sendFloat(), ISLAND_ANNOUNCE + 60);
+        }
+    }
+    const folded = !!announceKey && announceKey !== 'ask' && Date.now() - islandAnnounce.at > ISLAND_ANNOUNCE;
+    const replying = isle && islandReply && islandReply.until > Date.now();
+    islandOpenNow = isle && ((!!announceKey && !folded) || !!replying);
     const list = todos();
     const midnight = new Date().setHours(0, 0, 0, 0);
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
-        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : floatIsland(s) ? Math.min(s.floatOpacity ?? 70, 60) : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
+        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : floatIsland(s) ? Math.min(s.floatOpacity ?? 70, 60) : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
         done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION,
     });
 }
@@ -3616,16 +3643,18 @@ function followPointer() {
     const seen = floater.isVisible();
     // The island takes the mouse only on itself: the capsule at rest, the whole of it once opened up.
     const isle = floatIsland();
-    const wide = floatOver || !!islandMoment || !!floatFlash || !!(islandReply && islandReply.until > Date.now()) || (isle && !settings().islandAsked);
-    const cw = wide ? b.width - 24 : Math.min(b.width - 24, (islandBox?.w || 244) + 16);
-    const ch = wide ? b.height - 30 : Math.min(b.height - 30, (islandBox?.h || 50) + 10);
+    // Only the island's own size takes the mouse (its page tells its size): never the empty window round it.
+    const cw = Math.min(b.width - 8, (islandBox?.w || 244) + 12);
+    const ch = Math.min(b.height - 8, (islandBox?.h || 50) + 10);
     const inIsland = isle && seen && p.x >= b.x + (b.width - cw) / 2 && p.x < b.x + (b.width + cw) / 2 && p.y >= b.y && p.y < b.y + ch;
     // At rest the island sits over the apps' title bars (VS Code's search box, a browser's tabs): it takes the mouse only
     // once the pointer has rested on it a third of a second, so a quick click goes straight through to the app (23 Nov).
     // Opened up by itself (a moment, a mail, an OK), it takes it at once.
     islandRest = inIsland ? islandRest || Date.now() : 0;
+    // Resting on it brings it in: half a second at rest, a quarter while it is opened up saying something. A pass over it,
+    // even opened, lets the click through to what is under it.
     const over = isle
-        ? inIsland && (wide || Date.now() - islandRest >= ISLAND_DWELL)
+        ? inIsland && (floatOver || Date.now() - islandRest >= (islandOpenNow ? 250 : ISLAND_DWELL))
         : seen && !floatTucked && p.x >= b.x + PAD && p.x < b.x + b.width - PAD && p.y >= b.y + PAD && p.y < b.y + b.height - PAD;
     // Passing over it, the island fades almost away, so the tabs and title bar under it can be seen and clicked; resting
     // on it half a second brings it back, solid, for the person (the owner, 23 Nov: "it makes the tabs inaccessible").

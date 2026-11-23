@@ -178,6 +178,14 @@ function islandHtml(p) {
         chip = `<button class="fimb small" data-do="media:playpause" title="Play" aria-label="Play">${MEDIA_ICONS.play}</button>`;
         acts = mediaControls(p.media);
     }
+    // Said it, then folded (main.js, after six seconds): small again with a badge that something waits; pointed at, it
+    // opens with its buttons. The first question stays open until answered.
+    if (p.folded && opens && !p.ask && !p.reply) {
+        opens = false;
+        if (!chip) {
+            chip = `<span class="fichip${st?.state === 'waiting' && !p.moment && !p.flash ? ' warn' : ''}">${p.flash ? 'New' : st?.state === 'waiting' && !p.moment ? 'Your OK' : '1'}</span>`;
+        }
+    }
     // The ×: "not now" on a moment, else hide the island for two hours. Never while an OK is waiting.
     const hide = st?.state === 'waiting' && !p.moment ? '' : `<button class="fix" data-do="${p.moment ? 'm:close' : 'hide2h'}" title="${p.moment ? 'Not now' : 'Hide for 2 hours'}" aria-label="${p.moment ? 'Not now' : 'Hide for 2 hours'}">×</button>`;
     return `<span class="fisle${opens ? ' open' : ''}"><span class="fiface">${sphere('small')}</span><span class="fitext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${chip}${hide}</span>${acts ? `<span class="fiacts${opens ? ' open' : ''}">${acts}</span>` : ''}`;
@@ -192,6 +200,8 @@ function drawButton(p) {
             fab.innerHTML = inner;
         }
         fab.setAttribute('aria-label', st ? `Fyx: ${AGENT_STATE[st.state] || ''}` : 'Fyx');
+        // No tooltip on the island: it covered the tabs under it (23 Nov).
+        fab.removeAttribute('title');
         return;
     }
     // A × on hover hides it for two hours (the owner, 14 Nov: no way to close or hide it was found; the menu's choices were

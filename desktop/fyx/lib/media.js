@@ -2,7 +2,7 @@
 
 /**
  * What is playing, for the island's mini controls (the owner, 23 Nov: "show videos and music playing, pause and play,
- * mute, like a mini control centre"). scripts/media.ps1 reads Windows' own "now playing" (as the volume flyout shows it)
+ * mute, like a mini control centre"). lib/media-reader.ps1 (copied out to run) reads Windows' own "now playing" (as the volume flyout shows it)
  * and whether sound is muted, and writes a line whenever that changes; it only reads. The controls are the keyboard's
  * media keys (desk.mediaKey), so Windows sends them to whatever is playing: a browser's video, Spotify, VLC.
  */
