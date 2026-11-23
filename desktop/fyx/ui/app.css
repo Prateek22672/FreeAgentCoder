@@ -1413,3 +1413,39 @@ body.issiri .card.leaving { transform: translateY(16px) scale(.97); }
 .orb.mface .logo svg { fill: currentColor; }
 .orb.mface .logo svg .c { fill: var(--a, #6750a4); }
 .orb.mface:hover .logo { transform: translateY(-1px); box-shadow: 0 2px 3px rgba(0, 0, 0, .22), 0 4px 8px 2px rgba(0, 0, 0, .12); }
+
+/* ---- Fyx's jobs (0.8.26): a row each, what it is, what came of it, and its one press. Solid colours from the look. ---- */
+.ojobs { gap: 6px; }
+.ojobrows { display: grid; gap: 6px; margin-top: 4px; min-width: 0; }
+.ojobrows.onday { margin: 2px 0 12px; }
+.ojob { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-width: 0; padding: 7px 7px 7px 8px; border-radius: 14px; background: var(--row); }
+.ojob.ready { background: color-mix(in srgb, var(--a) 12%, var(--row)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 30%, transparent); }
+.ojic { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; color: var(--d-ink, var(--ink)); background: var(--d, var(--row-hover)); font-style: normal; }
+.ojob.ready .ojic { color: var(--a-ink); background: var(--a); }
+.ojic svg { width: 14px; height: 14px; }
+.ojob > span { display: grid; min-width: 0; line-height: 1.25; }
+.ojob b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ojob small { font-size: 11px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ojbtn { -webkit-app-region: no-drag; flex: none; padding: 7px 12px; border: 0; border-radius: 999px; font: 600 11.5px/1 var(--font); color: var(--ink); background: var(--row-hover); cursor: pointer; transition: transform .2s var(--spring, ease), background-color .15s ease; }
+.ojbtn.solid { color: var(--a-ink); background: var(--a); }
+.ojbtn:hover { transform: translateY(-1px); }
+.ojbtn:active { transform: scale(.96); }
+:root[data-corners="regular"] :is(.ojob, .ojic, .ojbtn) { border-radius: 8px; }
+/* On the widget the stack's column is narrow: the press goes under the words, so the words keep the width. */
+.ojobs .ojob { grid-template-columns: 26px minmax(0, 1fr); grid-template-areas: "ic tx" "ic bt"; row-gap: 5px; align-items: start; padding: 8px 9px; }
+.ojobs .ojic { grid-area: ic; width: 26px; height: 26px; }
+.ojobs .ojob > span { grid-area: tx; }
+.ojobs .ojob b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ojobs .ojbtn { grid-area: bt; justify-self: start; padding: 5px 11px; font-size: 11px; }
+/* The jobs card on the widget: a solid tonal surface of its own like the other cards, its rows tinted from its ink. */
+.bt.ojobs { background: var(--d); color: var(--d-ink); }
+.ojobs .ojob { background: color-mix(in srgb, currentColor 8%, transparent); }
+.ojobs .ojob.ready { background: color-mix(in srgb, currentColor 14%, transparent); box-shadow: none; }
+.ojobs .ojob small { color: inherit; opacity: .72; }
+.ojobs .ojic { color: var(--d); background: var(--d-ink); }
+.ojobs .ojob.ready .ojic { color: var(--a-ink); background: var(--a); }
+.ojobs .ojbtn { color: inherit; background: color-mix(in srgb, currentColor 12%, transparent); }
+.ojobs .ojbtn.solid { color: var(--a-ink); background: var(--a); }
+/* Three rows fit: on the widget each is its name and its press; the Today card keeps the line about what came of it. */
+.ojobs .ojob small { display: none; }
+.ojobs .ojob { row-gap: 6px; }

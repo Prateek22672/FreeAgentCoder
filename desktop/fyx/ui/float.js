@@ -10,6 +10,21 @@ if (params.get('snapshot')) {
     document.body.classList.add('snap');
 }
 
+/**
+ * Tucked away, it is a slim handle at the screen's edge instead of a 14 px slice of the button, which read as a glitch
+ * rather than Fyx (the owner, 23 Nov). The handle shows the task: it fills as it goes, green when done, red if it failed.
+ */
+const handle = document.createElement('div');
+handle.className = 'fhandle';
+handle.setAttribute('aria-hidden', 'true');
+handle.innerHTML = '<i></i>';
+document.body.append(handle);
+function fillHandle(st) {
+    const pct = st?.state === 'working' ? (st.estimate ? estimatePct(st) : 0) : st ? 100 : 0;
+    handle.style.setProperty('--fill', `${Math.round(pct)}%`);
+    handle.classList.toggle('run', st?.state === 'working' && !st.estimate);
+}
+
 let shown = null;
 let press = null;
 let lastHeight = 0;
@@ -137,6 +152,7 @@ function apply(p) {
     body.style.setProperty('--fw', `${p.style === 'bar' ? p.barWidth : p.size}px`);
     body.style.setProperty('--fop', String((p.opacity ?? 100) / 100));
     drawButton(p);
+    fillHandle(p.now.status);
     menu.hidden = !p.open;
     if (p.open) {
         drawMenu(p);
@@ -307,5 +323,6 @@ setInterval(() => {
     document.querySelectorAll('[data-left]').forEach((el) => (el.textContent = leftText(st) || el.textContent));
     if (st.estimate) {
         fab.querySelector('.arc')?.setAttribute('stroke-dasharray', `${estimatePct(st).toFixed(1)} 100`);
+        fillHandle(st);
     }
 }, 1000);

@@ -88,6 +88,35 @@ function hintCard(h) {
     return `<div class="bt owidget ohint"><span class="blabel">${title}</span><b class="otitle">${esc(h.text)}</b><span class="spacer"></span><div class="hrow">${h.act ? bbtn(h.act, h.label, 'solid', data) : ''}${bbtn('hintskip', h.act ? 'Not now' : 'Got it', h.act ? '' : 'solid', `data-v="${esc(h.id)}"`)}</div></div>`;
 }
 
+/**
+ * Fyx's jobs (lib/jobs.js): what it did for the day by itself and what waits for the person, each with its one press.
+ * Morning brief before noon, Evening wrap after six, Fyx today between (the owner's plan, 23 Nov).
+ */
+function jobsCard(d) {
+    const jobs = d.jobs || [];
+    const hour = new Date().getHours();
+    const title = hour < 12 ? 'Morning brief' : hour >= 18 ? 'Evening wrap' : 'Fyx today';
+    const ready = jobs.filter((j) => j.state === 'ready').length;
+    const done = jobs.length - ready;
+    const label = ready ? `${ready} for you` : done ? `${done} done` : '';
+    return `<div class="bt owidget ojobs"><span class="blabel">${title}${label ? ` · ${label}` : ''}</span><div class="ojobrows">${jobs.slice(0, 3).map(jobRow).join('')}</div></div>`;
+}
+
+/** One job: what it is, what came of it, and its press (Review a reply, Open what was got ready, Undo a to-do added). */
+function jobRow(j, i = 0) {
+    const opt = i ? `data-opt="${i + 1}"` : '';
+    const btn = (a, label, solid = false) => `<button class="ojbtn${solid ? ' solid' : ''}" data-act="job" data-a="${a}" data-v="${esc(j.id)}">${label}</button>`;
+    if (j.kind === 'reply') {
+        return `<div class="ojob ready" ${opt}><i class="ojic">${ICONS.chat}</i><span><b>${esc(j.title)}</b><small>Written for you to check and send</small></span>${btn('draft', 'Review', true)}</div>`;
+    }
+    if (j.kind === 'prep') {
+        const p = j.pack || {};
+        const has = [p.links?.length ? 'the link' : '', p.hasLogin ? 'the login' : ''].filter(Boolean).join(' and ');
+        return `<div class="ojob" ${opt}><i class="ojic">${ICONS.check}</i><span><b>${esc(j.title)}</b><small>Ready${p.when ? ` for ${esc(p.when)}` : ''}${has ? `, ${has} at hand` : ''}</small></span>${btn('open', 'Open')}</div>`;
+    }
+    return `<div class="ojob" ${opt}><i class="ojic">${ICONS.check}</i><span><b>${esc(j.title)}</b><small>Added to your list${j.at ? `, due ${esc(dayText(j.at))}` : ''}</small></span>${btn('undo', 'Undo')}</div>`;
+}
+
 /** The day at a glance: how far along it is. */
 function todayCard(d) {
     const done = d.counts.doneToday;
@@ -173,6 +202,9 @@ function mainCard(id, d) {
         const mails = d.mailCards || [];
         const at = mails.findIndex((m) => `mail:${m.uid}` === id);
         return at < 0 ? '' : mailCard(mails[at], at + 1, mails.length);
+    }
+    if (id === 'jobs') {
+        return d.jobs?.length ? jobsCard(d) : '';
     }
     return id === 'hint' ? hintCard(d.decision.hint) : widgetNamed(id)?.html(d) || '';
 }

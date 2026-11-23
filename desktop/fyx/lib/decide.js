@@ -50,7 +50,7 @@ function weighMail(m, now) {
 }
 
 /** The one thing worth suggesting, if there is one. Only what can be done at once with a press. */
-function suggest({ now, status, todos, projects, front, codingFor, skipped, mails, doneToday }) {
+function suggest({ now, status, todos, projects, front, codingFor, skipped, mails, doneToday, fyxDid = 0 }) {
     const hour = new Date(now).getHours();
     const free = (id) => !skipped.has(id);
     const busy = status?.state === 'working' || status?.state === 'waiting';
@@ -62,11 +62,14 @@ function suggest({ now, status, todos, projects, front, codingFor, skipped, mail
         return { id: 'morning', score: 62, text: `${count} thing${count === 1 ? '' : 's'} today. First: ${shortly(first)}.`, act: null, data: {} };
     }
     // The end of it: how it went, and the rest moved on if they like.
-    if (free('evening') && hour >= 18 && (doneToday > 0 || open.length > 0)) {
+    // With what Fyx did for them today first: the day's receipt (the owner's plan, 23 Nov).
+    if (free('evening') && hour >= 18 && (doneToday > 0 || open.length > 0 || fyxDid > 0)) {
+        const did = fyxDid ? `Fyx did ${fyxDid} thing${fyxDid === 1 ? '' : 's'} for you today. ` : '';
+        const today = fyxDid ? '' : ' today';
         if (!open.length) {
-            return { id: 'evening', score: 42, text: `You finished all ${doneToday} today. Nice work.`, act: null, data: {} };
+            return { id: 'evening', score: 42, text: doneToday ? `${did}You finished all ${doneToday}${today}. Nice work.` : `${did}Nothing is left on your list.`, act: null, data: {} };
         }
-        return { id: 'evening', score: 42, text: `You finished ${doneToday} today, and ${open.length} ${open.length === 1 ? 'is' : 'are'} left.`, act: 'tomorrow', label: 'Move to tomorrow', data: {} };
+        return { id: 'evening', score: 42, text: `${did}You finished ${doneToday}${today}, and ${open.length} ${open.length === 1 ? 'is' : 'are'} left.`, act: 'tomorrow', label: 'Move to tomorrow', data: {} };
     }
     if (free('break') && codingFor >= 90 * MINUTE) {
         const hours = Math.floor(codingFor / HOUR);
@@ -91,8 +94,14 @@ function suggest({ now, status, todos, projects, front, codingFor, skipped, mail
  * The decision. widgets is what the person chose to have in the stack. Important mail takes a card each, so the new one
  * and the ones before it are all there, the most pressing in front.
  */
-function decide({ now = Date.now(), status, mails = [], todos = [], projects = [], front = 'other', codingFor = 0, widgets = [], use = {}, skipped = new Set(), doneToday = 0 }) {
+function decide({ now = Date.now(), status, mails = [], todos = [], projects = [], front = 'other', codingFor = 0, widgets = [], use = {}, skipped = new Set(), doneToday = 0, jobs = [], fyxDid = 0 }) {
     const cards = [];
+    // What Fyx did and what waits for the person: on top in the morning, high while a reply waits, else behind.
+    if (jobs.length) {
+        const hour = new Date(now).getHours();
+        const ready = jobs.some((j) => j.state === 'ready');
+        cards.push({ id: 'jobs', score: hour >= 5 && hour < 12 ? 92 : ready ? 80 : 48, line: null });
+    }
     const open = todos.filter((t) => !t.done);
     const overdue = open.find((t) => t.dueAt && t.dueAt < now);
     const soon = open.find((t) => t.dueAt && t.dueAt >= now && t.dueAt - now <= 2 * HOUR);
@@ -108,7 +117,7 @@ function decide({ now = Date.now(), status, mails = [], todos = [], projects = [
             cards.push({ id: `mail:${m.uid}`, score, line });
         }
     }
-    const hint = suggest({ now, status, todos, projects, front, codingFor, skipped, mails, doneToday });
+    const hint = suggest({ now, status, todos, projects, front, codingFor, skipped, mails, doneToday, fyxDid });
     if (hint) {
         cards.push({ id: 'hint', score: hint.score, line: null });
     }

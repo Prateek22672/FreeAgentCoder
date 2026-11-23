@@ -352,6 +352,10 @@ function dueLabel(at) {
     if (left < -60000) {
         return 'overdue';
     }
+    // A deadline with only a date: the day, not "11:59 PM".
+    if (wholeDay(at)) {
+        return `due ${dayText(at)}`;
+    }
     if (left < 60 * 60 * 1000) {
         return `in ${Math.max(1, Math.round(left / 60000))} min`;
     }
@@ -1152,6 +1156,16 @@ function widgetView(d) {
     return size === 's' ? `${head}${helloBlock(d)}${box}${tiles}${breath}` : `${head}${helloBlock(d)}${tiles}${breath}${askSheet()}`;
 }
 
+/** On the Today card: what Fyx did today and what waits for the person, as on the widget. */
+function jobsBlock(d) {
+    if (!d.jobs?.length) {
+        return '';
+    }
+    const hour = new Date().getHours();
+    const title = hour < 12 ? 'Morning brief' : hour >= 18 ? 'Evening wrap' : 'Fyx today';
+    return `<div class="label">${title}${d.fyxDid ? ` <span class="count">Fyx did ${d.fyxDid}</span>` : ''}</div><div class="ojobrows onday">${d.jobs.map(jobRow).join('')}</div>`;
+}
+
 function todayView(d) {
     const done = d.counts.doneToday;
     const total = d.counts.open + done;
@@ -1160,7 +1174,7 @@ function todayView(d) {
     return `${header()}
         <div class="hero"><div class="hero-text"><div class="eyebrow"><span class="live-dot"></span><span id="clock">${esc(clockText(d))}</span></div>
           <h1 class="hello">${esc(d.greeting)}</h1>${state.live ? `<p class="summary caption" data-live>${esc(state.liveShown || '…')}</p>` : `<p class="summary ${state.caption ? 'caption' : ''}">${esc(state.caption || line)}</p>`}</div>${total ? ring(done, total) : ''}</div>
-        ${reconnectNote(d)}${nowCard(d)}
+        ${reconnectNote(d)}${nowCard(d)}${jobsBlock(d)}
         ${rest.length ? `<div class="label">Today ${d.counts.open > (d.focus ? 1 : 0) ? `<span class="count">${d.counts.open - (d.focus ? 1 : 0)} more</span>` : ''}</div><div class="list">${rest.map(taskRow).join('')}</div>` : ''}
         ${codingBlock(d)}
         ${askBox('Add a to-do, or ask Fyx anything…')}${voiceStrip()}${answerBlock()}
@@ -2724,6 +2738,15 @@ content.addEventListener('click', async (e) => {
             return window.fyx.openCard('settings');
         case 'agent':
             return agentAct(el.dataset.a, el.dataset.v);
+        case 'job': {
+            // Fyx's jobs: Review a reply, Open what was got ready, Undo a to-do it added. Then the card shows what is left.
+            const out = await window.fyx.job(el.dataset.a, el.dataset.v);
+            if (out?.text) {
+                state.toast = { text: out.text, at: Date.now() };
+            }
+            state.data = await window.fyx.today();
+            return render();
+        }
         case 'face':
             await window.fyx.saveLook({ face: el.dataset.v });
             state.data = await window.fyx.today();

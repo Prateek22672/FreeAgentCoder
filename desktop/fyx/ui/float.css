@@ -232,3 +232,28 @@ body.float[data-color="material"][data-state="waiting"] .fface { border-radius: 
 body.float[data-color="material"] .fhide { top: -7px; right: -7px; width: 20px; height: 20px; font: 500 13px/1 system-ui, sans-serif; color: var(--m-onhi); background: var(--m-hi); box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 1px 3px 1px rgba(0, 0, 0, .15); }
 body.float[data-color="material"] .fhide:hover { color: var(--m-onec); background: var(--m-ec); }
 @media (prefers-reduced-motion: reduce) { .medge.run .arc, body.float[data-color="material"][data-state="waiting"] .fface { animation: none !important; } }
+
+/* ---- Tucked: a slim handle at the screen's edge (0.8.26) instead of a 14 px slice of the button, which read as a
+   glitch, not Fyx (the owner, 23 Nov). The button slides fully out of sight; the handle stays, in Fyx's colour, filling
+   as a task goes, green when done, red if it failed. Pointing at it slides the button back out (main.js watches). ---- */
+.fhandle { position: absolute; top: calc(12px + var(--fsize) / 2 - 28px); width: 7px; height: 56px; overflow: hidden; pointer-events: none;
+    background: color-mix(in srgb, var(--fh) 40%, transparent); box-shadow: 0 1px 4px rgba(0, 0, 0, .28); opacity: 0; transition: opacity .35s ease, transform .45s var(--spring); --fh: var(--a, #6750a4); --fill: 0%; }
+body[data-h="right"] .fhandle { right: 0; border-radius: 8px 0 0 8px; transform: translateX(8px); }
+body[data-h="left"] .fhandle { left: 0; border-radius: 0 8px 8px 0; transform: translateX(-8px); }
+.fhandle i { position: absolute; left: 0; right: 0; bottom: 0; height: var(--fill); background: var(--fh); }
+/* Only a running task's fill moves; done or failed it is simply full. */
+body[data-state="working"] .fhandle i { transition: height .9s linear; }
+/* Idle: the whole handle in Fyx's colour, solid. Running with no estimate: a short block travelling up it. */
+body[data-state="idle"] .fhandle { background: var(--fh); }
+.fhandle.run i { height: 30%; animation: fhandle-run 1.6s ease-in-out infinite; }
+@keyframes fhandle-run { 0% { transform: translateY(100%); } 100% { transform: translateY(-240%); } }
+body[data-state="done"] .fhandle { --fh: var(--ok, #2e7d32); }
+body[data-state="failed"] .fhandle { --fh: var(--bad, #c62828); }
+body[data-color="material"] .fhandle { --fh: var(--m-p); }
+body[data-color="material"][data-state="done"] .fhandle { --fh: var(--m-s); }
+body[data-color="material"][data-state="failed"] .fhandle { --fh: var(--m-err); }
+body.tucked:not([data-style="bar"]) .fhandle { opacity: 1; transform: none; transition-delay: .2s; }
+/* The button itself goes all the way out, not leaving its slice behind. */
+body.tucked:not([data-style="bar"])[data-h="right"] #fab { transform: translateX(calc(12px + var(--fw) + 6px)); opacity: 0; transition: transform .45s cubic-bezier(.4, 0, .2, 1), opacity .3s ease .1s; }
+body.tucked:not([data-style="bar"])[data-h="left"] #fab { transform: translateX(calc(-12px - var(--fw) - 6px)); opacity: 0; transition: transform .45s cubic-bezier(.4, 0, .2, 1), opacity .3s ease .1s; }
+@media (prefers-reduced-motion: reduce) { .fhandle, .fhandle i { transition: none; } .fhandle.run i { animation: none; } }

@@ -27,6 +27,7 @@ const { topicWords, teach: teachExample, taughtFor } = require('./lib/mailTeach'
 const { createUpdater } = require('./lib/update');
 const { paletteFromPixels } = require('./lib/wallColors');
 const { appKind, decide, dueSoon } = require('./lib/decide');
+const { jobSig, planJobs, jobsToShow, didToday, jobsLine } = require('./lib/jobs');
 const { askLine, doneLine, heardNothing, needsYes } = require('./lib/agent');
 const { todoWhen } = require('./lib/todoWhen');
 const { kindWords, mailMeant } = require('./lib/notForMe');
@@ -46,7 +47,7 @@ if (TEST_HOME) {
     app.setPath('userData', path.join(TEST_HOME, 'app'));
 }
 const DIR = TEST_HOME || path.join(os.homedir(), '.freeagentcoder');
-const FILES = { chat: path.join(DIR, 'fyx-chat.json'), live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots'), asks: path.join(DIR, 'asks') };
+const FILES = { chat: path.join(DIR, 'fyx-chat.json'), live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots'), asks: path.join(DIR, 'asks'), jobs: path.join(DIR, 'fyx-jobs.json') };
 const IS_MAC = process.platform === 'darwin';
 const SHORTCUT = 'Control+Alt+Space';
 /** Show it: grab part of the screen for FreeAgentCoder. */
@@ -297,9 +298,9 @@ function noteUsage(counts = {}) {
     // the full app installed, hid the pill and said "Installed, not running", 22 Nov).
     const next = { v: 1, since: u.since || Date.now(), version: VERSION, seen: Date.now(), exe: app.isPackaged && !COMPANION ? process.execPath : u.exe, widget: settings().widget === true, float: settings().float === true, keys: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) } };
     next.ran = [...new Set([...(Array.isArray(u.ran) ? u.ran : []), day])].slice(-30);
-    const usedNow = ['asks', 'voice', 'showIt', 'doIt', 'agentUsed', 'floatOpens'].some((k) => counts[k]);
+    const usedNow = ['asks', 'voice', 'showIt', 'doIt', 'agentUsed', 'floatOpens', 'jobsOk'].some((k) => counts[k]);
     next.used = [...new Set([...(Array.isArray(u.used) ? u.used : []), ...(usedNow ? [day] : [])])].slice(-30);
-    for (const k of ['asks', 'voice', 'showIt', 'doIt', 'agentShown', 'agentUsed', 'agentClosed', 'floatOpens']) {
+    for (const k of ['asks', 'voice', 'showIt', 'doIt', 'agentShown', 'agentUsed', 'agentClosed', 'floatOpens', 'jobsAuto', 'jobsOk']) {
         next[k] = (Number(u[k]) || 0) + (counts[k] || 0);
     }
     try {
@@ -363,6 +364,11 @@ function prepare() {
     if (settings().settingsVersion < 10) {
         const s = settings();
         saveSettings({ settingsVersion: 10, floatColor: s.floatColor === 'fyx' ? 'material' : s.floatColor, face: s.face === 'sphere' ? 'auto' : s.face });
+    }
+    // 0.8.26: the widget stays open when an app is in front; folding every time felt like hide and seek (the owner, 23
+    // Nov). Folding stays a choice in the widget's menu.
+    if (settings().settingsVersion < 11) {
+        saveSettings({ settingsVersion: 11, widgetFolds: false });
     }
     if (!fs.existsSync(FILES.key)) {
         fs.writeFileSync(FILES.key, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
@@ -440,7 +446,9 @@ async function today() {
     const now = Date.now();
     if (DEMO || SNAPSHOT) {
         knownName = 'Maya';
-        return { ...buildToday({ ...DEMO_DATA(now), now }), voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Maya', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'auto', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME || 'classic', widgetTheme: SNAP_THEME || 'classic', widgetLook: SNAP_THEME || 'classic', accent: SNAP_ACCENT, float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
+        // --mode widget-jobs / today-jobs: the jobs card as a morning would have it, to see it without real mail.
+        const jobsDemo = SNAP_MODE.includes('jobs') ? { jobs: demoJobs(now), fyxDid: 2, decision: { top: 'jobs', order: ['jobs', 'now', 'projects'], line: null, hint: null } } : {};
+        return { ...jobsDemo, ...buildToday({ ...DEMO_DATA(now), now }), voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Maya', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'auto', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME || 'classic', widgetTheme: SNAP_THEME || 'classic', widgetLook: SNAP_THEME || 'classic', accent: SNAP_ACCENT, float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
     }
     syncAgentTodos();
     const snapshot = readJson(FILES.today, undefined);
@@ -461,8 +469,11 @@ async function today() {
     const base = buildToday({ snapshot, todos, git, user, now });
     const agent = currentTask(readLive(FILES.live));
     const cards = mailCards();
-    const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: skippedHints(), doneToday: base.counts.doneToday });
-    lastToday = { ...base, decision, widgetFolds: s.widgetFolds !== false, mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'auto', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    const jobLog = readJobs();
+    const jobs = jobsToShow(jobLog, now);
+    const fyxDid = didToday(jobLog, now);
+    const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: skippedHints(), doneToday: base.counts.doneToday, jobs, fyxDid });
+    lastToday = { ...base, decision, jobs, fyxDid, widgetFolds: s.widgetFolds === true, mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'auto', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
     lastTodayAt = Date.now();
     return lastToday;
 }
@@ -878,12 +889,128 @@ function subjectMark(subject) {
     return crypto.createHash('sha256').update(`${s.mailSalt}:subject:${clean}`).digest('hex').slice(0, 24);
 }
 
-function mailCards(s = settings()) {
+/** The important mail the person has not put away ("done", "not mine") and whose day has not gone: the stack's, and the jobs'. */
+function mailRowsShown(s = settings()) {
     const done = new Set(s.mailDone || []);
     const notMine = new Set(s.mailNotMine || []);
+    return rankMails(mailKnown, Date.now(), taughtOf).filter(({ mail, sense }) => !done.has(mail.uid) && !notMine.has(subjectMark(mail.subject)) && sense.when !== 'over');
+}
+
+// ---- Fyx's daily jobs (lib/jobs.js): what it does each day from the mail, kept in fyx-jobs.json ----
+const JOBS_KEPT = 21 * 24 * 60 * 60 * 1000;
+
+function readJobs() {
+    const log = readJson(FILES.jobs, { jobs: [] });
+    return Array.isArray(log?.jobs) ? log.jobs : [];
+}
+
+function saveJobs(list) {
+    if (DEMO || SNAPSHOT) {
+        return;
+    }
+    const keep = Date.now() - JOBS_KEPT;
+    writeJson(FILES.jobs, { v: 1, jobs: list.filter((j) => j.state === 'ready' || (j.made || 0) >= keep).slice(-200) });
+}
+
+/**
+ * After each look at the mail and every ten minutes: new jobs are made once each. A date to keep goes on the list with
+ * its reminder and an event coming up is got ready, by themselves; a reply waits for the person. The first jobs of a
+ * morning say so once, in one notification (the owner's plan: at most three nudges a day, each with something to do).
+ */
+function runJobs() {
+    if (DEMO || SNAPSHOT || COMPANION || !mailKnown.length) {
+        return;
+    }
+    const now = Date.now();
+    const list = readJobs();
+    const fresh = planJobs({ now, rows: mailRowsShown(), todos: todos(), known: new Set(list.flatMap((j) => [j.id, jobSig(j.kind, j.title, j.at)])), me: knownName });
+    if (!fresh.length) {
+        return;
+    }
+    const added = [];
+    for (const job of fresh) {
+        const entry = { id: job.id, kind: job.kind, uid: job.uid, title: job.title, at: job.at, made: now, state: job.auto ? 'done' : 'ready' };
+        if (job.kind === 'date') {
+            const todo = { id: crypto.randomUUID(), text: job.todo.text, done: false, at: now, dueAt: job.todo.dueAt, allDay: job.todo.allDay, remindAt: job.todo.remindAt, reminded: job.todo.reminded, mail: job.uid, by: 'fyx' };
+            added.push(todo);
+            entry.todoId = todo.id;
+        }
+        if (job.pack) {
+            entry.pack = job.pack;
+        }
+        if (job.draft) {
+            entry.draft = job.draft;
+        }
+        list.push(entry);
+    }
+    if (added.length) {
+        saveTodos([...todos(), ...added]);
+    }
+    saveJobs(list);
+    noteUsage({ jobsAuto: fresh.filter((j) => j.auto).length });
+    log.note(`jobs: ${fresh.map((j) => j.kind).join(', ')}`);
+    refreshSoon();
+    morningNote(fresh);
+}
+
+/** Once a morning, when Fyx has done something for the day: what, in a line, and a press opens it. */
+function morningNote(fresh) {
+    const now = new Date();
+    const day = now.toDateString();
+    if (now.getHours() < 5 || now.getHours() >= 12 || settings().jobsNoteDay === day || !Notification.isSupported() || TEST_HOME) {
+        return;
+    }
+    const today = readJobs().filter((j) => (j.made || 0) >= new Date(day).getTime() && j.state !== 'undone');
+    const line = jobsLine(today.length ? today : fresh);
+    if (!line) {
+        return;
+    }
+    saveSettings({ jobsNoteDay: day });
+    const note = new Notification({ title: 'Fyx got your morning ready', body: line });
+    note.on('click', () => void show('today'));
+    note.show();
+}
+
+/** The person on a job: take a to-do back, open what was got ready, check a reply. */
+async function jobAct(action, id) {
+    const list = readJobs();
+    const job = list.find((j) => j.id === id);
+    if (!job) {
+        return { ok: false };
+    }
+    const mark = (state) => saveJobs(list.map((j) => (j.id === id ? { ...j, state, acted: Date.now() } : j)));
+    if (action === 'undo') {
+        if (job.todoId) {
+            saveTodos(todos().filter((t) => t.id !== job.todoId));
+        }
+        mark('undone');
+        refreshSoon();
+        return { ok: true, text: 'Taken off your list.' };
+    }
+    if (action === 'dismiss') {
+        mark('dismissed');
+        refreshSoon();
+        return { ok: true };
+    }
+    if (action === 'open') {
+        noteUsage({ doIt: 1, jobsOk: 1 });
+        mark('opened');
+        await show('mail', false, false, { mail: { view: 'opening', uid: job.uid } });
+        return { ok: true };
+    }
+    if (action === 'draft' && job.draft) {
+        noteUsage({ doIt: 1, jobsOk: 1 });
+        mark('opened');
+        await show('mail', false, false, { mail: { view: 'draft', draft: { kind: 'mail', to: job.draft.to, subject: job.draft.subject, body: job.draft.body } } });
+        return { ok: true };
+    }
+    return { ok: false };
+}
+
+function mailCards(s = settings()) {
     const opened = new Set(s.mailOpened || []);
     const since = s.mailLookedAt || Date.now() - 12 * 60 * 60 * 1000;
-    return rankMails(mailKnown, Date.now(), taughtOf).filter(({ mail, sense }) => !done.has(mail.uid) && !notMine.has(subjectMark(mail.subject)) && sense.when !== 'over').slice(0, 5).map((row) => ({
+    return mailRowsShown(s).slice(0, 5).map((row) => ({
         ...mailRow(row),
         point: mainPoint(row.mail),
         isNew: !!row.mail.unread && (row.mail.at || 0) > since && !opened.has(row.mail.uid),
@@ -992,6 +1119,7 @@ async function checkMail({ quiet = false } = {}) {
         return false;
     }
     tellAboutMail(quiet);
+    runJobs();
     refreshSoon();
     return true;
 }
@@ -1460,7 +1588,8 @@ function context(opts = {}) {
 /** Reminders that are due: a notification, and the card with the reminder on it. */
 function checkReminders() {
     const now = Date.now();
-    const due = todos().filter((t) => t.dueAt && !t.done && !t.reminded && t.dueAt <= now);
+    // A to-do Fyx added from a mail has its own reminder time (the evening before a deadline); others remind when due.
+    const due = todos().filter((t) => t.dueAt && !t.done && !t.reminded && (t.remindAt ?? t.dueAt) <= now);
     if (!due.length) {
         return;
     }
@@ -2812,8 +2941,8 @@ function noteHome(front, mine, except) {
     if (!AWAY_WORKS) {
         return;
     }
-    // Turned off: it stays open where it is, behind the apps, as it always did.
-    if (settings().widgetFolds === false) {
+    // Off unless the person turns it on (0.8.26): it stays open where it is, behind the apps.
+    if (settings().widgetFolds !== true) {
         if (widgetAway) {
             setWidgetAway(false);
         }
@@ -3994,6 +4123,7 @@ function wireIpc() {
         return true;
     });
     ipcMain.handle('fyx:agentAct', (_e, { action, key, value } = {}) => agentAct(String(action), String(key || ''), value));
+    ipcMain.handle('fyx:job', (_e, { action, id } = {}) => (DEMO || SNAPSHOT ? { ok: true } : jobAct(String(action), String(id || ''))));
     ipcMain.handle('fyx:saveAgentMode', (_e, mode) => (saveSettings({ agentCard: ['always', 'needs', 'never'].includes(mode) ? mode : 'always', agentCloses: 0 }), true));
     ipcMain.handle('fyx:isMailQuestion', (_e, text) => plainMailQuestion(text) || !!whatsOnQuestion(text));
     // The yes or no to what it asked. A plan left waiting does not keep for long, and only ever runs once.
@@ -4275,7 +4405,8 @@ function wireIpc() {
         if (!SNAPSHOT || e.sender !== win.webContents) {
             return;
         }
-        await new Promise((r) => setTimeout(r, 900));
+        // --wait <ms>: let animations settle first (a stack raising its new top takes a moment).
+        await new Promise((r) => setTimeout(r, args.includes('--wait') ? Number(args[args.indexOf('--wait') + 1]) || 900 : 900));
         const image = await win.webContents.capturePage();
         fs.writeFileSync(SNAPSHOT, image.toPNG());
         app.quit();
@@ -4385,6 +4516,16 @@ function demoNow() {
     const kind = SNAP_MODE.split('-')[1];
     const recent = kind === 'recent' ? [{ task: 'Add a pricing page with three plans', state: 'done', reply: 'Added the pricing page with three plans and a monthly or yearly switch. The tests pass and it runs at localhost:5173.', files: 4, preview: 'http://localhost:5173/', at: now - 120_000, project: 'packlight' }] : [];
     return { connected: kind !== 'first', status: s, key: s ? 'demo:1' : '', project: kind === 'first' ? undefined : 'packlight', folder: '', recent };
+}
+
+/** A morning's jobs for snapshots: an exam got ready, a deadline put on the list, a reply written. */
+function demoJobs(now) {
+    const at = (h, m = 0, days = 0) => new Date(new Date(now).setHours(h, m, 0, 0) + days * 86_400_000).getTime();
+    return [
+        { id: 'reply:3:0', kind: 'reply', uid: 3, title: 'Reply to Asha Rao', state: 'ready', made: now - 3_600_000, draft: { to: 'asha@example.com', subject: 'Re: Project review', body: 'Hi Asha,' } },
+        { id: 'prep:1:1', kind: 'prep', uid: 1, title: 'Exam: HCL Tech online test', at: at(8, 45, 1), state: 'done', made: now - 7_200_000, pack: { when: 'tomorrow at 8:45 AM', links: ['https://assess.example.com/start'], hasLogin: true, from: 'CGC Visakhapatnam' } },
+        { id: 'date:2:2', kind: 'date', uid: 2, title: 'Deadline: PayPal AI Hackathon application', at: at(23, 59, 5), allDay: true, state: 'done', made: now - 7_200_000, todoId: 'd9' },
+    ];
 }
 
 function agentDemo(view, over = {}) {
@@ -4503,6 +4644,7 @@ if (args.includes('--icon')) {
         watchWallpaper();
         watchFront();
         remindOfMail();
+        setInterval(runJobs, 10 * 60 * 1000);
         // Well after the windows: this is what tells a swapped-in update that it came up.
         setTimeout(() => updater.started(), 4000);
         if (settings().mail) {
@@ -4547,6 +4689,8 @@ if (args.includes('--icon')) {
                 }
                 const focusDemo = { focus: { id: 'd1', endsAt: Date.now() + 18 * 60 * 1000 + 24000, total: 25 * 60 * 1000 } };
                 const demos = {
+                    // The Today card with a morning's jobs on it (see demoJobs).
+                    'today-jobs': { mode: 'today' },
                     widget: { mode: 'widget', demo: focusDemo },
                     'widget-s': { mode: 'widget' },
                     'widget-recent': { mode: 'widget' },
