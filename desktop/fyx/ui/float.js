@@ -96,6 +96,22 @@ function barLines(p) {
  * says what the agent is on with its ring, takes an OK right there, and opened up offers a note (the bar, ready to
  * type), Today and VS Code; its × hides it for two hours and "Turn off" puts it away.
  */
+/** The mini controls' icons: previous, play, pause, next, and sound on or muted. */
+const MEDIA_ICONS = {
+    prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h2v12H7zM20 6v12l-9-6z"/></svg>',
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>',
+    next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6h2v12h-2zM4 6v12l9-6z"/></svg>',
+    sound: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 0 1 0 7l-1.2-1.2a3.3 3.3 0 0 0 0-4.6z"/></svg>',
+    muted: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16.3 9.3l1.4-1.4 2 2 2-2 1.4 1.4-2 2 2 2-1.4 1.4-2-2-2 2-1.4-1.4 2-2z"/></svg>',
+};
+
+/** What is playing, as the island's mini control centre: previous, play or pause, next, and mute. */
+function mediaControls(m) {
+    const i = (a, icon, label) => `<button class="fimb" data-do="media:${a}" title="${label}" aria-label="${label}">${icon}</button>`;
+    return `${i('prev', MEDIA_ICONS.prev, 'Previous')}${i('playpause', m.playing ? MEDIA_ICONS.pause : MEDIA_ICONS.play, m.playing ? 'Pause' : 'Play')}${i('next', MEDIA_ICONS.next, 'Next')}${i('mute', m.muted ? MEDIA_ICONS.muted : MEDIA_ICONS.sound, m.muted ? 'Sound on' : 'Mute')}`;
+}
+
 function islandHtml(p) {
     const st = p.now.status;
     const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
@@ -108,9 +124,9 @@ function islandHtml(p) {
     let opens = false;
     if (p.ask) {
         // Asked once, the first time: is this wanted at all? No need clears it.
-        title = 'Want Fyx to keep your day in view up here?';
-        line = 'Mail that matters, what is next, and your agent at work, in one quiet line.';
-        acts = `${b('isle:keep', 'Keep it', true)}${b('isle:no', 'No need')}`;
+        title = 'How much should the island tell you?';
+        line = 'Everything: mail that matters and your day. Or just the agent and what is playing.';
+        acts = `${b('isle:keep', 'Keep me posted', true)}${b('isle:no', 'Just the basics')}`;
         opens = true;
     } else if (p.reply) {
         // Fyx's answer to a moment, for a few seconds.
@@ -131,6 +147,12 @@ function islandHtml(p) {
         line = p.moment.line || '';
         acts = (p.moment.actions || []).slice(0, 2).map((x) => b(`m:${x.a}`, esc(x.label), x.solid)).join('');
         opens = true;
+    } else if (p.media?.playing && st?.state !== 'working') {
+        // Playing: what and from where, its play/pause at hand, and the full controls when pointed at.
+        title = p.media.title;
+        line = [p.media.artist, p.media.app].filter(Boolean).join(' · ');
+        chip = `<button class="fimb small" data-do="media:playpause" title="Pause" aria-label="Pause">${MEDIA_ICONS.pause}</button>`;
+        acts = mediaControls(p.media);
     } else if (st?.state === 'working') {
         title = st.task;
         line = st.doing || 'FreeAgentCoder is on it';
@@ -148,6 +170,13 @@ function islandHtml(p) {
         line = AGENT_STATE[st.state] || '';
         chip = `<span class="fichip${st.state === 'done' ? ' ok' : ''}">${esc(AGENT_STATE[st.state] || '')}</span>`;
         acts = st.preview ? `${b('preview', 'See it', true)}${b('open', 'Review')}` : b('open', 'Open', true);
+    }
+    // Paused with nothing else on: what was playing, ready to go on.
+    if (!opens && !st && p.media?.paused && !chip) {
+        title = p.media.title;
+        line = [p.media.artist, p.media.app].filter(Boolean).join(' · ');
+        chip = `<button class="fimb small" data-do="media:playpause" title="Play" aria-label="Play">${MEDIA_ICONS.play}</button>`;
+        acts = mediaControls(p.media);
     }
     // The ×: "not now" on a moment, else hide the island for two hours. Never while an OK is waiting.
     const hide = st?.state === 'waiting' && !p.moment ? '' : `<button class="fix" data-do="${p.moment ? 'm:close' : 'hide2h'}" title="${p.moment ? 'Not now' : 'Hide for 2 hours'}" aria-label="${p.moment ? 'Not now' : 'Hide for 2 hours'}">×</button>`;
@@ -421,3 +450,13 @@ setInterval(() => {
 
 // Passing over the island: it fades almost away so what is under it can be seen and clicked (main.js decides).
 window.fyx.onFloatGhost?.((on) => document.body.classList.toggle('ghost', on));
+
+// The island tells main.js its real size, so only the island itself takes the mouse (the window is wider than it).
+if (window.ResizeObserver) {
+    new ResizeObserver(() => {
+        if (shown?.style === 'island') {
+            const r = fab.getBoundingClientRect();
+            window.fyx.islandBox?.(r.width, r.height);
+        }
+    }).observe(fab);
+}

@@ -29,6 +29,7 @@ const { paletteFromPixels } = require('./lib/wallColors');
 const { appKind, decide, dueSoon } = require('./lib/decide');
 const { jobSig, planJobs, jobsToShow, didToday, jobsLine } = require('./lib/jobs');
 const { momentNow, afterAnswer, trimSeen } = require('./lib/moments');
+const { watchMedia } = require('./lib/media');
 const { askLine, doneLine, heardNothing, needsYes } = require('./lib/agent');
 const { todoWhen } = require('./lib/todoWhen');
 const { kindWords, mailMeant } = require('./lib/notForMe');
@@ -2408,7 +2409,7 @@ async function followAgent() {
         }
         // The island chosen: the agent's state is on the island already, and a moment goes there too, opened up.
         if (!COMPANION && floatIsland()) {
-            const m = fullscreenFront() ? null : currentMoment();
+            const m = fullscreenFront() || islandQuiet() ? null : currentMoment();
             const next = m && !agentDismissed.has(`moment:${m.id}`) ? m : null;
             if ((next?.id || '') !== (islandMoment?.id || '')) {
                 islandMoment = next;
@@ -3486,6 +3487,24 @@ const floatIsland = (s = settings()) => s.floatStyle === 'island';
 /** With the island chosen, everything Fyx says comes through it (the owner, 23 Nov: one sleek place, not buttons everywhere). */
 let islandMoment = null;
 let islandReply = null;
+/** What is playing (lib/media.js), the island's own size (from its page), and "just the basics" (no mail or moments). */
+let mediaNow = null;
+let stopMedia = null;
+let islandBox = null;
+const islandQuiet = (s = settings()) => s.islandQuiet === true;
+const mediaShown = () => (mediaNow && mediaNow.title && (mediaNow.playing || mediaNow.paused) ? mediaNow : null);
+
+function startMedia() {
+    if (stopMedia || COMPANION || SNAPSHOT || DEMO || process.platform !== 'win32') {
+        return;
+    }
+    stopMedia = watchMedia(outsideApp(path.join(__dirname, 'scripts', 'media.ps1')), (m) => {
+        mediaNow = m;
+        if (floatIsland()) {
+            sendFloat();
+        }
+    });
+}
 
 function floatHome() {
     const s = settings();
@@ -3558,7 +3577,7 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
-        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : floatIsland(s) ? Math.min(s.floatOpacity ?? 70, 60) : s.floatOpacity, flash: floatFlash,
+        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : floatIsland(s) ? Math.min(s.floatOpacity ?? 70, 60) : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
         done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION,
     });
 }
@@ -3598,8 +3617,8 @@ function followPointer() {
     // The island takes the mouse only on itself: the capsule at rest, the whole of it once opened up.
     const isle = floatIsland();
     const wide = floatOver || !!islandMoment || !!floatFlash || !!(islandReply && islandReply.until > Date.now()) || (isle && !settings().islandAsked);
-    const cw = wide ? b.width - 24 : 260;
-    const ch = wide ? b.height - 30 : 58;
+    const cw = wide ? b.width - 24 : Math.min(b.width - 24, (islandBox?.w || 244) + 16);
+    const ch = wide ? b.height - 30 : Math.min(b.height - 30, (islandBox?.h || 50) + 10);
     const inIsland = isle && seen && p.x >= b.x + (b.width - cw) / 2 && p.x < b.x + (b.width + cw) / 2 && p.y >= b.y && p.y < b.y + ch;
     // At rest the island sits over the apps' title bars (VS Code's search box, a browser's tabs): it takes the mouse only
     // once the pointer has rested on it a third of a second, so a quick click goes straight through to the app (23 Nov).
@@ -3897,13 +3916,17 @@ async function floatAct(action) {
         return closeFloatMenu();
     }
     // The island's first question: keep it, or no need (back to the small button at the side, island cleared).
+    // The first question is how much the island tells, never whether it exists: "No need" took it away and that read as
+    // it vanishing (the owner, 23 Nov). Just the basics: the agent and what is playing, no mail or moments.
     if (action === 'isle:keep' || action === 'isle:no') {
-        saveSettings({ islandAsked: true });
-        if (action === 'isle:no') {
-            floatSet({ floatStyle: 'icon' });
-            return undefined;
-        }
+        saveSettings({ islandAsked: true, islandQuiet: action === 'isle:no' });
+        islandMoment = action === 'isle:no' ? null : islandMoment;
         sendFloat();
+        return undefined;
+    }
+    // The island's mini controls: the keyboard's own media keys.
+    if (action.startsWith('media:')) {
+        desk.mediaKey(action.slice(6));
         return undefined;
     }
     // A moment's button on the island: "m:<what>".
@@ -4242,6 +4265,11 @@ function wireIpc() {
         }
     });
     // The widget's size is the person's: only the card sizes itself to what it shows.
+    ipcMain.on('fyx:islandBox', (e, box) => {
+        if (floater && e.sender === floater.webContents && box && Number.isFinite(box.w) && Number.isFinite(box.h)) {
+            islandBox = { w: Math.round(box.w), h: Math.round(box.h) };
+        }
+    });
     ipcMain.on('fyx:resize', (e, height) => {
         if (!win || e.sender !== win.webContents) {
             return;
@@ -4985,6 +5013,7 @@ if (args.includes('--icon')) {
         watchFront();
         remindOfMail();
         setInterval(runJobs, 10 * 60 * 1000);
+        startMedia();
         // Well after the windows: this is what tells a swapped-in update that it came up.
         setTimeout(() => updater.started(), 4000);
         if (settings().mail) {
@@ -5265,6 +5294,7 @@ if (args.includes('--icon')) {
     app.on('will-quit', () => {
         globalShortcut.unregisterAll();
         stopWake();
+        stopMedia?.();
         // The full app's heartbeat is the full app's: the companion closing beside it took it away (22 Nov), and for
         // half a minute FreeAgentCoder thought Fyx was not running.
         if (COMPANION) {

@@ -56,6 +56,7 @@ function user32() {
             SetForegroundWindow: lib.func('bool __stdcall SetForegroundWindow(intptr_t hwnd)'),
             DwmGetWindowAttribute: koffi.load('dwmapi.dll').func('int __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ int *value, uint32_t size)'),
             GetAsyncKeyState: lib.func('short __stdcall GetAsyncKeyState(int key)'),
+            keybd_event: lib.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)'),
             IsWindowVisible: lib.func('bool __stdcall IsWindowVisible(intptr_t hwnd)'),
             GetWindowThreadProcessId: lib.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)'),
             SendMessageTimeoutW: lib.func('intptr_t __stdcall SendMessageTimeoutW(intptr_t hwnd, uint32_t msg, uintptr_t w, intptr_t l, uint32_t flags, uint32_t ms, _Out_ uintptr_t *result)'),
@@ -395,4 +396,21 @@ function depth(hwnd) {
     return -1;
 }
 
-module.exports = { taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
+/**
+ * A media key, pressed as the keyboard's own: play/pause, next, previous or mute. Windows sends it to whatever is
+ * playing (a browser's video, Spotify, VLC), so Fyx needs no hook into any of them.
+ */
+const MEDIA_KEYS = { playpause: 0xb3, next: 0xb0, prev: 0xb1, mute: 0xad };
+function mediaKey(name) {
+    const a = user32();
+    const vk = MEDIA_KEYS[name];
+    if (!a?.keybd_event || !vk) {
+        return false;
+    }
+    // Extended key, down then up.
+    a.keybd_event(vk, 0, 1, 0);
+    a.keybd_event(vk, 0, 1 | 2, 0);
+    return true;
+}
+
+module.exports = { mediaKey, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };

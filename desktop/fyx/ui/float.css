@@ -318,3 +318,21 @@ body[data-style="island"]:has(.fisle.open) { opacity: 1; }
 .fisle { width: 236px; }
 /* Passed over without resting: almost gone, so the tabs and title bar under it show and take the click. */
 body.ghost[data-style="island"] { opacity: .08 !important; transition: opacity .12s ease; }
+
+/* ---- The smart island (0.8.37): as wide as what it says (no empty room), centred; what is playing with a mini control
+   centre. Width animates to and from its own size. ---- */
+:root { interpolate-size: allow-keywords; }
+.fisle { width: fit-content; min-width: 150px; max-width: 300px; }
+body.over[data-style="island"] .fisle, .fisle.open { width: fit-content; min-width: 340px; max-width: 440px; }
+.fimb { flex: none; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; color: #f4f2ee; background: #1d1d21; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); cursor: pointer; transition: transform .2s var(--spring), background-color .15s ease; }
+.fimb svg { width: 16px; height: 16px; fill: currentColor; }
+.fimb:hover { transform: translateY(-1px); background: #2a2a30; }
+.fimb:active { transform: scale(.94); }
+.fimb.small { width: 26px; height: 26px; color: #0c0c0e; background: #f4f2ee; box-shadow: none; }
+.fimb.small svg { width: 12px; height: 12px; }
+/* At rest the second line takes no room at all, so the island is only as wide as its first line. */
+.fitext span { display: none; }
+body.over[data-style="island"] .fitext span, .fisle.open .fitext span { display: block; }
+/* The x only when pointed at or opened, so at rest it takes no room either. */
+.fix { display: none; }
+body.over[data-style="island"] .fix, .fisle.open .fix { display: grid; }
