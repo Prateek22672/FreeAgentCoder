@@ -405,6 +405,9 @@ function nowCard(d) {
 }
 
 function taskRow(t, i) {
+    const also = (t.copies || []).join(',');
+    const alsoAttr = also ? ` data-also="${esc(also)}"` : '';
+    const times = t.copies?.length ? `<span class="times" title="On your list ${t.copies.length + 1} times">×${t.copies.length + 1}</span>` : '';
     const agent =
         t.agent === 'working'
             ? '<span class="agent working"><span class="spin"></span>FreeAgentCoder is on it</span>'
@@ -416,9 +419,9 @@ function taskRow(t, i) {
     const due = t.dueAt && !t.done ? `<span class="due" data-due="${t.dueAt}">${esc(dueLabel(t.dueAt))}</span>` : '';
     const acts = t.done ? '' : `<button class="mini" data-act="pin" data-id="${esc(t.id)}" title="Make it the one to do now">Now</button>${t.agent === 'working' ? '' : `<button class="mini" data-act="doit" data-id="${esc(t.id)}" title="Hand it to FreeAgentCoder">Do it</button>`}`;
     return `<div class="item todo rise ${t.done ? 'done' : ''} ${t.agent === 'working' ? 'busy' : ''}" data-delay="${140 + i * 35}" data-row="${esc(t.id)}">
-        <button class="check" data-act="toggle" data-id="${esc(t.id)}" aria-label="${t.done ? 'Mark not done' : 'Mark done'}"></button>
-        <span class="stack"><span class="text" title="${esc(t.text)}">${esc(t.text)}</span>${agent || due ? `<span class="meta">${agent}${due}</span>` : ''}</span>
-        <span class="acts">${acts}<button class="mini" data-act="remove" data-id="${esc(t.id)}" aria-label="Remove">×</button></span></div>`;
+        <button class="check" data-act="toggle" data-id="${esc(t.id)}"${alsoAttr} aria-label="${t.done ? 'Mark not done' : 'Mark done'}"></button>
+        <span class="stack"><span class="text" title="${esc(t.text)}">${esc(t.text)}</span>${agent || due || times ? `<span class="meta">${times}${agent}${due}</span>` : ''}</span>
+        <span class="acts">${acts}<button class="mini" data-act="remove" data-id="${esc(t.id)}"${alsoAttr} aria-label="Remove">×</button></span></div>`;
 }
 
 /** The coding side of the day, kept small: a paused task, what was finished, the projects as chips. */
@@ -1214,6 +1217,39 @@ function jobsBlock(d) {
     return `<div class="label">${title}${d.fyxDid ? ` <span class="count">Fyx did ${d.fyxDid}</span>` : ''}</div><div class="ojobrows onday">${d.jobs.map(jobRow).join('')}</div>`;
 }
 
+/**
+ * Today's list, stacked (the owner, 23 Nov: "stacking better"): the same to-do on the list more than once is one row
+ * with ×N, ticked or removed together; what is overdue folds into one stack showing two, opened with "Show N more".
+ */
+function todayList(todos) {
+    const key = (t) => String(t.text || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const rows = [];
+    const seen = new Map();
+    for (const t of todos) {
+        const k = key(t);
+        const first = seen.get(k);
+        if (first && !t.done && !first.done) {
+            first.copies.push(t.id);
+            continue;
+        }
+        const row = { ...t, copies: [] };
+        seen.set(k, row);
+        rows.push(row);
+    }
+    if (!rows.length) {
+        return '';
+    }
+    const now = Date.now();
+    const late = rows.filter((t) => !t.done && t.dueAt && t.dueAt < now - 60_000);
+    const onTime = rows.filter((t) => !late.includes(t));
+    const open = onTime.filter((t) => !t.done).length;
+    const shownLate = state.lateOpen ? late : late.slice(0, 2);
+    const lateBlock = late.length
+        ? `<div class="label late">Overdue <span class="count">${late.length}</span></div><div class="list stacked${state.lateOpen || late.length <= 2 ? '' : ' folded'}">${shownLate.map(taskRow).join('')}</div>${late.length > 2 ? `<button class="more" data-act="lateopen">${state.lateOpen ? 'Show fewer' : `Show ${late.length - 2} more`}</button>` : ''}`
+        : '';
+    return `${onTime.length ? `<div class="label">Today ${open ? `<span class="count">${open} to do</span>` : ''}</div><div class="list">${onTime.map(taskRow).join('')}</div>` : ''}${lateBlock}`;
+}
+
 function todayView(d) {
     const done = d.counts.doneToday;
     const total = d.counts.open + done;
@@ -1223,10 +1259,11 @@ function todayView(d) {
         <div class="hero"><div class="hero-text"><div class="eyebrow"><span class="live-dot"></span><span id="clock">${esc(clockText(d))}</span></div>
           <h1 class="hello">${esc(d.greeting)}</h1>${state.live ? `<p class="summary caption" data-live>${esc(state.liveShown || '…')}</p>` : `<p class="summary ${state.caption ? 'caption' : ''}">${esc(state.caption || line)}</p>`}</div>${total ? ring(done, total) : ''}</div>
         ${reconnectNote(d)}${nowCard(d)}${jobsBlock(d)}
-        ${rest.length ? `<div class="label">Today ${d.counts.open > (d.focus ? 1 : 0) ? `<span class="count">${d.counts.open - (d.focus ? 1 : 0)} more</span>` : ''}</div><div class="list">${rest.map(taskRow).join('')}</div>` : ''}
+        ${todayList(rest)}
         ${codingBlock(d)}
-        ${askBox('Add a to-do, or ask Fyx anything…')}${voiceStrip()}${answerBlock()}
-        <div class="hint"><span><kbd>Enter</kbd> Fyx does it · <kbd>Ctrl+Enter</kbd> VS Code</span></div>${toast()}${footer()}`;
+        ${answerBlock()}${toast()}${footer()}
+        <div class="askdock">${askBox('Add a to-do, or ask Fyx anything…')}${voiceStrip()}
+        <div class="hint"><span><kbd>Enter</kbd> Fyx does it · <kbd>Ctrl+Enter</kbd> VS Code</span></div></div>`;
 }
 
 // ---- FreeAgentCoder's agent, while the person is in another app: every card has something to do with it ----
@@ -2704,6 +2741,10 @@ content.addEventListener('click', async (e) => {
                 state.focus = null;
             }
             await window.fyx.toggleTodo(el.dataset.id);
+            // The same to-do on the list more than once is one row: its copies are ticked with it.
+            for (const id of (el.dataset.also || '').split(',').filter(Boolean)) {
+                await window.fyx.toggleTodo(id);
+            }
             state.data = await window.fyx.today();
             if (wasOpen > 0 && state.data.counts.open === 0 && state.data.counts.doneToday > 0) {
                 state.toast = { text: 'Everything on today’s list is done. Nice work.' };
@@ -2949,7 +2990,13 @@ content.addEventListener('click', async (e) => {
             return refresh();
         case 'remove':
             await window.fyx.removeTodo(el.dataset.id);
+            for (const id of (el.dataset.also || '').split(',').filter(Boolean)) {
+                await window.fyx.removeTodo(id);
+            }
             return refresh();
+        case 'lateopen':
+            state.lateOpen = !state.lateOpen;
+            return render();
         case 'doit': {
             // The to-do stays on the card, marked as with FreeAgentCoder, and ticks itself off when the agent finishes.
             const sent = await window.fyx.doTodo(el.dataset.id);

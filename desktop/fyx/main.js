@@ -448,7 +448,13 @@ async function today() {
         knownName = 'Maya';
         // --mode widget-jobs / today-jobs: the jobs card as a morning would have it, to see it without real mail.
         const jobsDemo = SNAP_MODE.includes('jobs') ? { jobs: demoJobs(now), fyxDid: 2, decision: { top: 'jobs', order: ['jobs', 'now', 'projects'], line: null, hint: null } } : {};
-        return { ...jobsDemo, ...buildToday({ ...DEMO_DATA(now), now }), voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Maya', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'auto', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME || 'classic', widgetTheme: SNAP_THEME || 'classic', widgetLook: SNAP_THEME || 'classic', accent: SNAP_ACCENT, float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
+        // --mode today-stack: a list like the owner's on 23 Nov, the same to-do three times and several overdue.
+        const demo = DEMO_DATA(now);
+        if (SNAP_MODE.includes('stack')) {
+            const late = (text, hours) => ({ id: `s${text.length}${hours}`, text, done: false, at: now - 86_400_000, dueAt: now - hours * 3_600_000 });
+            demo.todos = [...demo.todos, late('TCS CodeVita Season 14 (Application deadline today)', 3), late('TCS CodeVita Season 14 (Application deadline today)', 3), { ...late('TCS CodeVita Season 14 (Application deadline today)', 3), id: 'sx' }, late('PayPal AI Hackathon 2026 (Application deadline)', 5), { ...late('PayPal AI Hackathon 2026 (Application deadline)', 5), id: 'sy' }, late('Timer finished', 9), late('Submit the internship report', 26)];
+        }
+        return { ...jobsDemo, ...buildToday({ ...demo, now }), voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Maya', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'auto', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME || 'classic', widgetTheme: SNAP_THEME || 'classic', widgetLook: SNAP_THEME || 'classic', accent: SNAP_ACCENT, float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
     }
     syncAgentTodos();
     const snapshot = readJson(FILES.today, undefined);
@@ -4762,6 +4768,7 @@ if (args.includes('--icon')) {
                 const demos = {
                     // The Today card with a morning's jobs on it (see demoJobs).
                     'today-jobs': { mode: 'today' },
+                    'today-stack': { mode: 'today' },
                     widget: { mode: 'widget', demo: focusDemo },
                     'widget-s': { mode: 'widget' },
                     'widget-recent': { mode: 'widget' },
