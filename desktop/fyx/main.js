@@ -2403,6 +2403,19 @@ async function followAgent() {
         if (!pick && COMPANION && Date.now() < helloUntil && !agentDismissed.has('hello')) {
             pick = { status: COMPANION_HELLO, view: 'pill', key: 'hello' };
         }
+        // The island chosen: the agent's state is on the island already, and a moment goes there too, opened up.
+        if (!COMPANION && floatIsland()) {
+            const m = fullscreenFront() ? null : currentMoment();
+            const next = m && !agentDismissed.has(`moment:${m.id}`) ? m : null;
+            if ((next?.id || '') !== (islandMoment?.id || '')) {
+                islandMoment = next;
+                sendFloat();
+            }
+            if (winMode === 'agent') {
+                hide();
+            }
+            return;
+        }
         // Nothing from the coding agent: a moment of the person's day, if one is due (lib/moments.js).
         if (!pick && !COMPANION && !fullscreenFront()) {
             const m = currentMoment();
@@ -2495,6 +2508,13 @@ let momentReplyUntil = 0;
 
 /** The pill stays a few seconds with Fyx's answer, then goes. */
 function momentReply(title, line) {
+    if (floatIsland()) {
+        islandMoment = null;
+        islandReply = { title, line, until: Date.now() + 3500 };
+        sendFloat();
+        setTimeout(() => sendFloat(), 3600);
+        return;
+    }
     if (!win || win.isDestroyed()) {
         return;
     }
@@ -3440,8 +3460,19 @@ function floatDisplay() {
     return screen.getAllDisplays().find((d) => d.id === id) || screen.getPrimaryDisplay();
 }
 
+/** The floating island (0.8.33): in the middle of the top of the screen, over any app, room below it to open up. */
+const FLOAT_ISLAND = { width: 480, height: 150 };
+const floatIsland = (s = settings()) => s.floatStyle === 'island';
+/** With the island chosen, everything Fyx says comes through it (the owner, 23 Nov: one sleek place, not buttons everywhere). */
+let islandMoment = null;
+let islandReply = null;
+
 function floatHome() {
     const s = settings();
+    if (floatIsland(s)) {
+        const area = floatDisplay().workArea;
+        return { x: Math.round(area.x + (area.width - FLOAT_ISLAND.width) / 2), y: area.y + 2, ...FLOAT_ISLAND };
+    }
     // While it shows an important mail it is a pill, wide enough for who sent it and what it is about.
     return buttonBounds(s.floatPos, buttonBox(floatSize(s), floatFlash ? 'bar' : s.floatStyle), floatDisplay().workArea);
 }
@@ -3494,7 +3525,7 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     }
     const s = settings();
     // Beside VS Code it never slides out past the edge: a sliver there read as Fyx gone (the owner, 22 Nov).
-    floatKeepOut = { tuck: s.floatTuck !== false && !COMPANION, left: s.floatPos?.edge === 'left', pill: s.floatStyle === 'bar' };
+    floatKeepOut = { tuck: s.floatTuck !== false && !COMPANION && !floatIsland(s), left: s.floatPos?.edge === 'left', pill: s.floatStyle === 'bar' };
     // Something changed with the agent: it comes out to say so.
     const agentState = now.status?.state || '';
     if (agentState !== floatState) {
@@ -3507,7 +3538,7 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
-        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatFlash ? 'bar' : s.floatStyle, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : s.floatOpacity, flash: floatFlash,
+        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) ? islandMoment : null, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : floatIsland(s) ? Math.min(s.floatOpacity ?? 70, 60) : s.floatOpacity, flash: floatFlash,
         done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION,
     });
 }
@@ -3544,7 +3575,14 @@ function followPointer() {
     const b = floater.getBounds();
     const p = screen.getCursorScreenPoint();
     const seen = floater.isVisible();
-    const over = seen && !floatTucked && p.x >= b.x + PAD && p.x < b.x + b.width - PAD && p.y >= b.y + PAD && p.y < b.y + b.height - PAD;
+    // The island takes the mouse only on itself: the capsule at rest, the whole of it once opened up.
+    const isle = floatIsland();
+    const wide = floatOver || !!islandMoment || !!floatFlash || !!(islandReply && islandReply.until > Date.now());
+    const cw = wide ? b.width - 24 : 340;
+    const ch = wide ? b.height - 30 : 58;
+    const over = isle
+        ? seen && p.x >= b.x + (b.width - cw) / 2 && p.x < b.x + (b.width + cw) / 2 && p.y >= b.y && p.y < b.y + ch
+        : seen && !floatTucked && p.x >= b.x + PAD && p.x < b.x + b.width - PAD && p.y >= b.y + PAD && p.y < b.y + b.height - PAD;
     if (over !== floatOver) {
         floatOver = over;
         floater.setIgnoreMouseEvents(!over);
@@ -3773,7 +3811,7 @@ function floatSet(patch = {}) {
         next.float = patch.float;
         next.floatHiddenUntil = 0;
     }
-    if (['icon', 'bar'].includes(patch.floatStyle)) {
+    if (['icon', 'bar', 'island'].includes(patch.floatStyle)) {
         next.floatStyle = patch.floatStyle;
     }
     if (['s', 'm', 'l'].includes(patch.floatSize)) {
@@ -3821,6 +3859,14 @@ async function floatAct(action) {
     }
     if (action === 'close') {
         return closeFloatMenu();
+    }
+    // A moment's button on the island: "m:<what>".
+    if (action.startsWith('m:') && islandMoment) {
+        const key = `moment:${islandMoment.id}`;
+        islandMoment = null;
+        const out = await momentAct(key, action.slice(2));
+        sendFloat();
+        return out;
     }
     // Beside VS Code: the full Fyx's download, and Close, which ends it until VS Code starts it again.
     if (action === 'getfyx') {

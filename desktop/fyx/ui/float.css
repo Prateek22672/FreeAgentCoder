@@ -270,3 +270,47 @@ body.tucked:not([data-style="bar"])[data-h="left"] #fab { transform: translateX(
 .morb-mark { position: relative; z-index: 1; width: 40%; height: 40%; display: grid; place-items: center; color: #fff; filter: drop-shadow(0 1px 2px rgba(20, 10, 60, .55)); pointer-events: none; }
 .morb-mark svg { width: 100%; height: 100%; fill: currentColor; }
 body.float.over .morb-mark { transform: scale(1.06); transition: transform .3s var(--spring); }
+
+/* ---- The floating island (0.8.33): the button as a capsule at the top middle of the screen, over any app. Half
+   see-through at rest (its opacity), solid when pointed at, opening up into its row of buttons. Solid colours; the
+   opening is the capsule's own size in the page, never the window's. ---- */
+body[data-style="island"] #fab { top: 4px; left: 50%; right: auto; bottom: auto; width: auto; height: auto; display: grid; justify-items: center; gap: 0; transform: translateX(-50%); cursor: default; }
+body[data-style="island"]:is(.over, .pressed, .dragging) #fab, body[data-style="island"] #fab:active { transform: translateX(-50%); }
+body.in[data-style="island"] #fab { animation: fisle-in .6s var(--spring) backwards; }
+@keyframes fisle-in { from { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(.8); } }
+.fisle { display: flex; align-items: center; gap: 9px; width: 320px; padding: 6px 6px 6px 6px; border-radius: 24px; color: #f4f2ee; background: #0c0c0e; box-shadow: 0 6px 18px rgba(0, 0, 0, .32); cursor: pointer; transition: width .45s var(--spring), padding .45s var(--spring), border-radius .4s ease; }
+.fiface { flex: none; width: 28px; height: 28px; display: grid; place-items: center; }
+.fiface .sphere { width: 28px; height: 28px; pointer-events: none; animation: fisle-live 15s ease-in-out infinite; }
+.fiface .sphere .halo { display: none; }
+@keyframes fisle-live { 0%, 90% { transform: none; } 94% { transform: scale(1.14) rotate(28deg); } 97% { transform: scale(.96) rotate(-6deg); } 100% { transform: none; } }
+.fitext { flex: 1; min-width: 0; display: grid; line-height: 1.2; }
+.fitext b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fitext span { max-height: 0; opacity: 0; font-size: 11.5px; color: rgba(244, 242, 238, .64); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: max-height .35s ease, opacity .25s ease; }
+.fichip { flex: none; padding: 4px 9px; border-radius: 999px; font: 600 11px/1.2 system-ui, sans-serif; color: #0c0c0e; background: #d0bcff; }
+.fichip.warn { background: #ffb86b; }
+.fichip.ok { background: #8fd6a2; }
+.firing { flex: none; width: 26px; height: 26px; transform: rotate(-90deg); }
+.firing circle { fill: none; stroke-width: 4; }
+.firing .trk { stroke: rgba(255, 255, 255, .12); }
+.firing .arc { stroke: #8fd6a2; stroke-linecap: round; }
+.firing.spin { animation: firing-turn 1.3s linear infinite; }
+@keyframes firing-turn { to { transform: rotate(270deg); } }
+.fix { flex: none; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; font: 500 14px/1 system-ui, sans-serif; color: rgba(244, 242, 238, .7); background: rgba(255, 255, 255, .08); cursor: pointer; opacity: 0; transition: opacity .2s ease, background-color .15s ease; }
+.fix:hover { color: #fff; background: #b3261e; }
+.fiacts { display: flex; gap: 6px; justify-content: center; max-height: 0; opacity: 0; overflow: hidden; margin-top: 0; padding: 0 8px; border-radius: 0 0 20px 20px; transition: max-height .35s ease, opacity .25s ease, margin .35s ease; }
+.fibtn { padding: 7px 13px; border: 0; border-radius: 999px; font: 600 11.5px/1 system-ui, sans-serif; color: #f4f2ee; background: #1d1d21; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); cursor: pointer; transition: transform .2s var(--spring); }
+.fibtn.solid { color: #0c0c0e; background: #f4f2ee; }
+.fibtn:hover { transform: translateY(-1px); }
+.fibtn:active { transform: scale(.96); }
+/* Pointed at: solid, wider, its line and its row of buttons. */
+body.over[data-style="island"] .fisle { width: 440px; padding: 9px 9px 9px 9px; border-radius: 28px; }
+body.over[data-style="island"] .fitext span { max-height: 16px; opacity: 1; }
+body.over[data-style="island"] .fix { opacity: 1; }
+body.over[data-style="island"] .fiacts { max-height: 44px; opacity: 1; margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .fisle, .fitext span, .fiacts, .fix { transition: none; } .firing.spin, .fiface .sphere, body.in[data-style="island"] #fab { animation: none; } }
+/* Opened up by itself only when something needs the person (a moment, a new mail, an OK, Fyx's reply), solid then. */
+body[data-style="island"]:has(.fisle.open) { opacity: 1; }
+.fisle.open { width: 440px; padding: 9px; border-radius: 28px; }
+.fisle.open .fitext span { max-height: 16px; opacity: 1; }
+.fisle.open .fix { opacity: 1; }
+.fiacts.open { max-height: 44px; opacity: 1; margin-top: 8px; }

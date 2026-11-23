@@ -90,8 +90,75 @@ function barLines(p) {
     return [clockNow(), `${esc(AGENT_STATE[st.state] || '')}: ${esc(st.state === 'waiting' ? st.approval?.label || st.task : st.task)}`];
 }
 
+/**
+ * The floating island (0.8.33, the owner: "a floating one with minimal opacity, an immediate way to cancel or turn it off,
+ * working with you, like a memo"): at the top middle of the screen over any app, half see-through until pointed at. It
+ * says what the agent is on with its ring, takes an OK right there, and opened up offers a note (the bar, ready to
+ * type), Today and VS Code; its × hides it for two hours and "Turn off" puts it away.
+ */
+function islandHtml(p) {
+    const st = p.now.status;
+    const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
+    // At rest it says what is next (Fyx's line, else the day's count), not just its name.
+    let title = p.line || (p.total ? `${p.done} of ${p.total} done today` : 'Fyx');
+    let line = 'Click to ask, or jot a note';
+    let chip = '';
+    // At rest: a note (the bar, ready to type) and the day. Nothing else asks for a press until something needs one.
+    let acts = `${b('ask', 'Note', true)}${b('today', 'Today')}`;
+    let opens = false;
+    if (p.reply) {
+        // Fyx's answer to a moment, for a few seconds.
+        title = p.reply.title;
+        line = p.reply.line || '';
+        acts = '';
+        opens = true;
+    } else if (p.flash) {
+        // An important mail, in the island instead of a strip of its own.
+        title = p.flash.title;
+        line = p.flash.text;
+        chip = '<span class="fichip">New</span>';
+        acts = b('flash', 'Open it', true);
+        opens = true;
+    } else if (p.moment) {
+        // A moment of the day: its line and at most two answers; the × is "not now".
+        title = p.moment.title;
+        line = p.moment.line || '';
+        acts = (p.moment.actions || []).slice(0, 2).map((x) => b(`m:${x.a}`, esc(x.label), x.solid)).join('');
+        opens = true;
+    } else if (st?.state === 'working') {
+        title = st.task;
+        line = st.doing || 'FreeAgentCoder is on it';
+        const pct = st.estimate ? Math.max(4, Math.round(estimatePct(st))) : 0;
+        chip = `<svg class="firing${pct ? '' : ' spin'}" viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="15"/><circle class="arc" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct || 26} 100"/></svg>`;
+        acts = `${b('open', 'Open', true)}${b('stop', 'Stop')}`;
+    } else if (st?.state === 'waiting') {
+        title = st.approval?.label || 'FreeAgentCoder needs your OK';
+        line = st.task;
+        chip = '<span class="fichip warn">Your OK</span>';
+        acts = `${b('allow', 'Allow', true)}${b('deny', 'Deny')}`;
+        opens = true;
+    } else if (st && ['done', 'failed', 'paused', 'stopped'].includes(st.state)) {
+        title = st.task;
+        line = AGENT_STATE[st.state] || '';
+        chip = `<span class="fichip${st.state === 'done' ? ' ok' : ''}">${esc(AGENT_STATE[st.state] || '')}</span>`;
+        acts = st.preview ? `${b('preview', 'See it', true)}${b('open', 'Review')}` : b('open', 'Open', true);
+    }
+    // The ×: "not now" on a moment, else hide the island for two hours. Never while an OK is waiting.
+    const hide = st?.state === 'waiting' && !p.moment ? '' : `<button class="fix" data-do="${p.moment ? 'm:close' : 'hide2h'}" title="${p.moment ? 'Not now' : 'Hide for 2 hours'}" aria-label="${p.moment ? 'Not now' : 'Hide for 2 hours'}">×</button>`;
+    return `<span class="fisle${opens ? ' open' : ''}"><span class="fiface">${sphere('small')}</span><span class="fitext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${chip}${hide}</span>${acts ? `<span class="fiacts${opens ? ' open' : ''}">${acts}</span>` : ''}`;
+}
+
 function drawButton(p) {
     const st = p.now.status;
+    if (p.style === 'island') {
+        const inner = islandHtml(p);
+        if (inner !== lastButton) {
+            lastButton = inner;
+            fab.innerHTML = inner;
+        }
+        fab.setAttribute('aria-label', st ? `Fyx: ${AGENT_STATE[st.state] || ''}` : 'Fyx');
+        return;
+    }
     // A × on hover hides it for two hours (the owner, 14 Nov: no way to close or hide it was found; the menu's choices were
     // a right-click away). Not while the agent waits for an OK: that must stay in sight.
     // Beside VS Code the × closes Fyx: it stays until the person closes it, and comes back when VS Code starts again.
@@ -253,6 +320,13 @@ fab.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) {
         return;
     }
+    // The island: its buttons do their one thing; a press on the rest of it opens the bar, ready to type. It is not dragged.
+    if (shown?.style === 'island') {
+        e.stopPropagation();
+        const button = e.target.closest('[data-do]');
+        void window.fyx.floatAct(button ? button.dataset.do : shown?.flash ? 'flash' : 'ask');
+        return;
+    }
     if (e.target.closest('.fhide')) {
         e.stopPropagation();
         void window.fyx.floatAct(shown?.companion ? 'quit' : 'hide2h');
@@ -298,7 +372,9 @@ fab.addEventListener('pointerup', () => letGo(false));
 fab.addEventListener('pointercancel', () => letGo(true));
 fab.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    void window.fyx.floatAct('toggle');
+    if (shown?.style !== 'island') {
+        void window.fyx.floatAct('toggle');
+    }
 });
 fab.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
