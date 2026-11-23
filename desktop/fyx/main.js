@@ -2386,7 +2386,8 @@ function tellNow() {
 
 async function followAgent() {
     tellNow();
-    if (following || !win || win.isDestroyed()) {
+    // Fyx's answer to a moment is still showing.
+    if (following || !win || win.isDestroyed() || Date.now() < momentReplyUntil) {
         return;
     }
     following = true;
@@ -2479,20 +2480,65 @@ function currentMoment() {
     return m;
 }
 
+/** What Fyx says back, as a friend would: warm, short, and never more than the moment needs. */
+const MOMENT_REPLIES = {
+    in: ["Great, you're in.", "I'll remind you 30 minutes before, with the link ready."],
+    out: ["Got it, I'll leave this one out.", 'No more reminders about it.'],
+    good: ['Nice work!', 'I noted it. On to the next one.'],
+    skipped: ['No worries.', "If there's a next one, I'll have it ready for you."],
+    plan: ['Done.', 'A practice slot is on your list for tomorrow at 6 PM.'],
+    no: ['Okay.', "You've got this."],
+};
+let momentReplyUntil = 0;
+
+/** The pill stays a few seconds with Fyx's answer, then goes. */
+function momentReply(title, line) {
+    if (!win || win.isDestroyed()) {
+        return;
+    }
+    momentReplyUntil = Date.now() + 3500;
+    win.webContents.send('fyx:agent', agentPayload({ status: { state: 'moment', task: title, line, moment: { actions: [] } }, view: 'pill', key: 'moment:reply' }));
+    setTimeout(() => {
+        if (Date.now() >= momentReplyUntil && winMode === 'agent') {
+            hide();
+        }
+    }, 3600);
+}
+
 /** The person answering a moment: each press does its step, then the moment is answered (or put off) and goes. */
 async function momentAct(key, action) {
     const id = key.replace(/^moment:/, '');
     const m = momentsNow.get(id);
-    const answer = (what) => saveSettings({ moments: trimSeen(afterAnswer(settings().moments || {}, id, what)) });
+    const answer = (what, which = id) => saveSettings({ moments: trimSeen(afterAnswer(settings().moments || {}, which, what)) });
     agentDismissed.add(key);
-    hide();
     if (!m) {
+        hide();
         return { ok: false };
     }
     if (action !== 'close') {
         noteUsage({ doIt: 1, momentsOk: 1 });
     }
     answer(action);
+    const event = id.split(':').slice(1).join(':');
+    if (action === 'out') {
+        // Not taking part: no more about it, and its mail leaves the stack.
+        answer('out', `ask:${event}`);
+        if (m.ref?.uid) {
+            saveSettings({ mailDone: [...new Set([...(settings().mailDone || []), m.ref.uid])].slice(-300) });
+            refreshSoon();
+        }
+    }
+    if (action === 'plan') {
+        const at = new Date();
+        at.setDate(at.getDate() + 1);
+        at.setHours(18, 0, 0, 0);
+        saveTodos([...todos(), { id: crypto.randomUUID(), text: `Practice: ${m.ref?.title || 'what came up'} (25 min)`, done: false, at: Date.now(), dueAt: at.getTime(), remindAt: at.getTime() - 15 * 60 * 1000, by: 'fyx' }]);
+    }
+    if (MOMENT_REPLIES[action]) {
+        momentReply(...MOMENT_REPLIES[action]);
+    } else {
+        hide();
+    }
     switch (action) {
         case 'join':
             if (/^https:\/\//i.test(m.ref?.link || '')) {
@@ -4869,8 +4915,10 @@ if (args.includes('--icon')) {
                     'today-stack': { mode: 'today' },
                     // Moments (lib/moments.js), as the pill shows them over an app.
                     'moment-before': { mode: 'agent', agent: { view: 'pill', key: 'moment:d', status: { state: 'moment', task: 'Interview in 30 min', line: 'Kratikal (SDR & ISR). I have the link ready.', moment: { actions: [{ a: 'details', label: 'Get ready', solid: true }, { a: 'join', label: 'Open the link' }] } } } },
-                    'moment-after': { mode: 'agent', agent: { view: 'pill', key: 'moment:e', status: { state: 'moment', task: 'How did the interview go?', line: 'Kratikal (SDR & ISR)', moment: { actions: [{ a: 'good', label: 'Went well', solid: true }, { a: 'bad', label: 'Not great' }, { a: 'thanks', label: 'Write a thank-you' }] } } } },
+                    'moment-ask': { mode: 'agent', agent: { view: 'pill', key: 'moment:a', status: { state: 'moment', task: 'Are you joining the session at 6:30 PM?', line: 'TMCG Upskilling Session-188: Cracking Accenture', moment: { actions: [{ a: 'in', label: "I'm in", solid: true }, { a: 'out', label: 'Not for me' }] } } } },
+                    'moment-after': { mode: 'agent', agent: { view: 'pill', key: 'moment:e', status: { state: 'moment', task: 'Did you make it to the session?', line: 'TMCG Upskilling Session-188: Cracking Accenture', moment: { actions: [{ a: 'good', label: 'Yes, it went well', solid: true }, { a: 'meh', label: 'Yes, could be better' }, { a: 'skipped', label: "Didn't go" }] } } } },
                     'moment-due': { mode: 'agent', agent: { view: 'pill', key: 'moment:f', status: { state: 'moment', task: 'Due tomorrow', line: 'Deadline: PayPal AI Hackathon application', moment: { actions: [{ a: 'details', label: 'Do it now', solid: true }, { a: 'done', label: 'Already done' }, { a: 'tomorrow', label: 'Remind me tomorrow' }] } } } },
+                    'moment-practice': { mode: 'agent', agent: { view: 'pill', key: 'moment:p', status: { state: 'moment', task: 'That happens, and it all counts as practice.', line: 'Want a 25-minute practice slot tomorrow evening for the Kratikal interview?', moment: { actions: [{ a: 'plan', label: 'Plan it', solid: true }, { a: 'no', label: 'No thanks' }] } } } },
                     widget: { mode: 'widget', demo: focusDemo },
                     'widget-s': { mode: 'widget' },
                     'widget-recent': { mode: 'widget' },

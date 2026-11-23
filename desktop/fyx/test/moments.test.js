@@ -13,7 +13,8 @@ test('before an event: half an hour ahead, with what is ready, and getting ready
     assert.equal(m.id, 'before:k1');
     assert.equal(m.title, 'Interview in 30 min');
     assert.match(m.line, /I have the link ready/);
-    assert.deepEqual(m.actions.map((a) => a.a), ['details', 'join']);
+    // Never asked whether they are going: it can still be put away.
+    assert.deepEqual(m.actions.map((a) => a.a), ['details', 'join', 'out']);
 });
 
 test('at the start: join now, even past the day\'s limit; never during a call', () => {
@@ -24,11 +25,36 @@ test('at the start: join now, even past the day\'s limit; never during a call', 
     assert.equal(momentNow({ now: at(14, 26), events: [interview], front: 'meeting' }), null);
 });
 
-test('after it: asked how it went, with a thank-you to write for an interview', () => {
-    const m = momentNow({ now: at(15, 45), events: [interview] });
-    assert.equal(m.id, 'after:k1');
-    assert.equal(m.title, 'How did the interview go?');
-    assert.deepEqual(m.actions.map((a) => a.a), ['good', 'bad', 'thanks']);
+test('after it: never assumes they went; said they were going, it hopes it went well, with a thank-you to write', () => {
+    const unknown = momentNow({ now: at(15, 45), events: [interview] });
+    assert.equal(unknown.id, 'after:k1');
+    assert.equal(unknown.title, 'Did you make it to the interview?');
+    assert.deepEqual(unknown.actions.map((a) => a.a), ['good', 'meh', 'skipped']);
+    const going = momentNow({ now: at(15, 45), events: [interview], seen: { 'ask:k1': { shown: at(11), acted: 'in' } } });
+    assert.equal(going.title, 'Hope the interview went well!');
+    assert.deepEqual(going.actions.map((a) => a.a), ['good', 'meh', 'thanks']);
+});
+
+test('a few hours before, it asks first; not for me, and nothing more is said about it', () => {
+    const ask = momentNow({ now: at(12, 0), events: [interview] });
+    assert.equal(ask.id, 'ask:k1');
+    assert.equal(ask.title.toLowerCase(), 'are you joining the interview at 2:30 pm?');
+    assert.deepEqual(ask.actions.map((a) => a.a), ['in', 'out']);
+    const out = { 'ask:k1': { shown: at(12), acted: 'out' } };
+    for (const h of [[14, 0], [14, 28], [15, 45]]) {
+        assert.equal(momentNow({ now: at(...h), events: [interview], seen: out }), null);
+    }
+    const inSeen = { 'ask:k1': { shown: at(12), acted: 'in' } };
+    assert.equal(momentNow({ now: at(14, 0), events: [interview], seen: inSeen }).title, "Interview in 30 min. You've got this.");
+});
+
+test('could have gone better: a friend offers a practice slot, once; a session is called a session', () => {
+    const seen = { 'ask:k1': { acted: 'in' }, 'after:k1': { shown: at(15, 40), acted: 'meh' } };
+    const m = momentNow({ now: at(15, 41), events: [interview], seen });
+    assert.equal(m.id, 'practice:k1');
+    assert.equal(m.title, 'That happens, and it all counts as practice.');
+    const session = { ...interview, id: 's1', kind: 'exam', label: 'Exam', title: 'TMCG Upskilling Session-188' };
+    assert.equal(momentNow({ now: at(12, 0), events: [session] }).title.toLowerCase(), 'are you joining the session at 2:30 pm?');
 });
 
 test('a deadline: the evening before, then on its day; put off, it comes back when asked', () => {

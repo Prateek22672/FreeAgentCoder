@@ -19,6 +19,9 @@ const DAILY = 6;
 const LASTS = { interview: 60 * MINUTE, exam: 90 * MINUTE, meeting: 60 * MINUTE };
 
 const dayStart = (ms) => new Date(ms).setHours(0, 0, 0, 0);
+const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+/** What to call it: a session is a session, even when the mail was taken for an exam. */
+const noun = (e) => (/\b(?:session|webinar|workshop|seminar|talk|class|masterclass|bootcamp)\b/i.test(e.title) ? 'session' : String(e.label || 'event').toLowerCase());
 const minutesTo = (at, now) => Math.round((at - now) / MINUTE);
 
 /**
@@ -47,28 +50,50 @@ function momentNow({ now = Date.now(), events = [], dues = [], seen = {}, front 
         return !s.acted && now - (s.shown || 0) < SHOWN_FOR;
     };
     const list = [];
+    // What the person said about taking part: "in", "out", or nothing yet. Fyx asks before it assumes (the owner, 23 Nov:
+    // "she may not even have taken part, or not been on the list"), and speaks as a friend who is on their side.
+    const rsvp = (e) => seen[`ask:${e.id}`]?.acted;
     for (const e of events) {
+        const going = rsvp(e);
+        if (going === 'out') {
+            continue;
+        }
         const left = minutesTo(e.at, now);
         const ends = e.at + (LASTS[e.kind] || HOUR);
-        if (left <= 7 && left >= -5 && open(`start:${e.id}`, true)) {
+        const what = noun(e);
+        const when = new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        if (!going && left > 45 && left <= 4 * 60 && open(`ask:${e.id}`, true)) {
             list.push({
-                id: `start:${e.id}`, event: true, rank: 100, title: left > 0 ? `${e.label} in ${left} min` : `${e.label} starting now`, line: e.title,
-                actions: [e.link ? { a: 'join', label: 'Join now', solid: true } : { a: 'details', label: 'Open the details', solid: true }, ...(e.hasLogin ? [{ a: 'details', label: 'Login details' }] : [])],
+                id: `ask:${e.id}`, event: true, rank: 80, title: `Are you joining the ${what} at ${when}?`, line: e.title,
+                actions: [{ a: 'in', label: "I'm in", solid: true }, { a: 'out', label: 'Not for me' }],
+                ref: { uid: e.uid },
+            });
+        } else if (left <= 7 && left >= -5 && open(`start:${e.id}`, true)) {
+            list.push({
+                id: `start:${e.id}`, event: true, rank: 100, title: left > 0 ? `Your ${what} starts in ${left} min. Good luck!` : `Your ${what} is starting. Good luck!`, line: e.title,
+                actions: [e.link ? { a: 'join', label: 'Join now', solid: true } : { a: 'details', label: 'Open the details', solid: true }, ...(e.hasLogin ? [{ a: 'details', label: 'Login details' }] : []), ...(going ? [] : [{ a: 'out', label: 'Not for me' }])],
                 ref: { uid: e.uid, link: e.link },
             });
         } else if (left >= 20 && left <= 40 && open(`before:${e.id}`, true)) {
             const ready = [e.link ? 'the link' : '', e.hasLogin ? 'the login' : ''].filter(Boolean).join(' and ');
             list.push({
-                id: `before:${e.id}`, event: true, rank: 90, title: `${e.label} in ${left} min`, line: ready ? `${e.title}. I have ${ready} ready.` : e.title,
-                actions: [{ a: 'details', label: 'Get ready', solid: true }, ...(e.link ? [{ a: 'join', label: 'Open the link' }] : [])],
+                id: `before:${e.id}`, event: true, rank: 90, title: going === 'in' ? `${cap(what)} in ${left} min. You've got this.` : `${cap(what)} in ${left} min`, line: ready ? `${e.title}. I have ${ready} ready.` : e.title,
+                actions: [{ a: 'details', label: 'Get ready', solid: true }, ...(e.link ? [{ a: 'join', label: 'Open the link' }] : []), ...(going ? [] : [{ a: 'out', label: 'Not for me' }])],
                 ref: { uid: e.uid, link: e.link },
             });
         } else if (now >= ends && now - ends <= 3 * HOUR && open(`after:${e.id}`)) {
-            list.push({
-                id: `after:${e.id}`, rank: 50, title: `How did the ${String(e.label).toLowerCase()} go?`, line: e.title,
-                actions: [{ a: 'good', label: 'Went well', solid: true }, { a: 'bad', label: 'Not great' }, ...(e.kind === 'interview' && e.address ? [{ a: 'thanks', label: 'Write a thank-you' }] : [])],
-                ref: { uid: e.uid, address: e.address, kind: e.kind, title: e.title },
-            });
+            // Said they were going: hoping it went well. Never said: first, did they make it.
+            const thanks = e.kind === 'interview' && e.address ? [{ a: 'thanks', label: 'Write a thank-you' }] : [];
+            list.push(going === 'in'
+                ? { id: `after:${e.id}`, rank: 50, title: `Hope the ${what} went well!`, line: e.title,
+                    actions: [{ a: 'good', label: 'It went well', solid: true }, { a: 'meh', label: 'Could be better' }, ...thanks], ref: { uid: e.uid, address: e.address, kind: e.kind, title: e.title } }
+                : { id: `after:${e.id}`, rank: 50, title: `Did you make it to the ${what}?`, line: e.title,
+                    actions: [{ a: 'good', label: 'Yes, it went well', solid: true }, { a: 'meh', label: 'Yes, could be better' }, { a: 'skipped', label: "Didn't go" }], ref: { uid: e.uid, address: e.address, kind: e.kind, title: e.title } });
+        }
+        // It could have gone better: a friend offers a way forward, once, and that is all.
+        if (seen[`after:${e.id}`]?.acted === 'meh' && open(`practice:${e.id}`)) {
+            list.push({ id: `practice:${e.id}`, rank: 55, title: 'That happens, and it all counts as practice.', line: `Want a 25-minute practice slot tomorrow evening for ${e.title}?`,
+                actions: [{ a: 'plan', label: 'Plan it', solid: true }, { a: 'no', label: 'No thanks' }], ref: { title: e.title } });
         }
     }
     const hour = new Date(now).getHours();
