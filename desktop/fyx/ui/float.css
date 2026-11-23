@@ -314,3 +314,7 @@ body[data-style="island"]:has(.fisle.open) { opacity: 1; }
 .fisle.open .fitext span { max-height: 16px; opacity: 1; }
 .fisle.open .fix { opacity: 1; }
 .fiacts.open { max-height: 44px; opacity: 1; margin-top: 8px; }
+/* Smaller at rest: the sphere and a short line, covering little. */
+.fisle { width: 236px; }
+/* Passed over without resting: almost gone, so the tabs and title bar under it show and take the click. */
+body.ghost[data-style="island"] { opacity: .08 !important; transition: opacity .12s ease; }

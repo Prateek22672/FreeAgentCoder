@@ -3396,3 +3396,19 @@ window.fyx.onOpen(({ mode, auto, listen: hear, data, shortcut, demo, shot, toast
         return hear && !live() && listen();
     });
 });
+
+// The widget's island opens to the full widget when the pointer rests on it about half a second (the owner, 23 Nov:
+// "when hovered it should open to normal"); passing over it does nothing.
+let islandHover = 0;
+document.addEventListener('pointerover', (e) => {
+    if (!IS_WIDGET || state.layout?.size !== 'island' || !e.target.closest?.('.island')) {
+        return;
+    }
+    clearTimeout(islandHover);
+    islandHover = setTimeout(() => void window.fyx.widgetAction('restore'), 450);
+});
+document.addEventListener('pointerout', (e) => {
+    if (e.target.closest?.('.island') && !e.relatedTarget?.closest?.('.island')) {
+        clearTimeout(islandHover);
+    }
+});

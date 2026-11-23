@@ -106,7 +106,13 @@ function islandHtml(p) {
     // At rest: a note (the bar, ready to type) and the day. Nothing else asks for a press until something needs one.
     let acts = `${b('ask', 'Note', true)}${b('today', 'Today')}`;
     let opens = false;
-    if (p.reply) {
+    if (p.ask) {
+        // Asked once, the first time: is this wanted at all? No need clears it.
+        title = 'Want Fyx to keep your day in view up here?';
+        line = 'Mail that matters, what is next, and your agent at work, in one quiet line.';
+        acts = `${b('isle:keep', 'Keep it', true)}${b('isle:no', 'No need')}`;
+        opens = true;
+    } else if (p.reply) {
         // Fyx's answer to a moment, for a few seconds.
         title = p.reply.title;
         line = p.reply.line || '';
@@ -412,3 +418,6 @@ setInterval(() => {
         fillHandle(st);
     }
 }, 1000);
+
+// Passing over the island: it fades almost away so what is under it can be seen and clicked (main.js decides).
+window.fyx.onFloatGhost?.((on) => document.body.classList.toggle('ghost', on));

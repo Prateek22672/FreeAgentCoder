@@ -2739,7 +2739,7 @@ const WIDGET_SIZES = { s: { width: 316, height: 352 }, m: { width: 356, height: 
 function widgetLayout(s = settings()) {
     const auto = s.widgetSize === 'auto';
     // Minimised, it is the island at the top of the desktop (0.8.26); the pill where it was is the other choice.
-    return { size: s.widgetMin ? (s.widgetMinStyle === 'pill' || s.floatStyle === 'island' ? 'mini' : 'island') : auto ? (s.widgetAutoNow === 'l' ? 'l' : 'm') : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', auto, locked: !!s.widgetLocked };
+    return { size: s.widgetMin ? (s.widgetMinStyle === 'pill' ? 'mini' : 'island') : auto ? (s.widgetAutoNow === 'l' ? 'l' : 'm') : ['s', 'm', 'l'].includes(s.widgetSize) ? s.widgetSize : 'm', auto, locked: !!s.widgetLocked };
 }
 
 function widgetSizeNow(s = settings(), area = widgetDisplay(s).workArea) {
@@ -2753,8 +2753,22 @@ function widgetDisplay(s = settings()) {
 }
 
 /** The island: in the middle of the top of the desktop, whatever the widget's own place is (that is kept for later). */
-function islandBounds(area, size = WIDGET_SIZES.island) {
-    return { x: Math.round(area.x + (area.width - size.width) / 2), y: area.y + 2, ...size };
+/**
+ * The widget's island: minimised in place, at the widget's own top (the widget's rule: it minimises in place), and never
+ * under the floating island at the top middle (the owner, 23 Nov: two of them overlapped there).
+ */
+function islandBounds(area, size = WIDGET_SIZES.island, s = settings()) {
+    const full = WIDGET_SIZES[s.widgetSize] || WIDGET_SIZES.m;
+    const at = s.widgetPos ? { x: s.widgetPos.x + Math.round((full.width - size.width) / 2), y: s.widgetPos.y } : { x: Math.round(area.x + (area.width - size.width) / 2), y: area.y + 2 };
+    let box = { ...place_.keepOnScreen(at, size, area), ...size };
+    if (s.float !== false && s.floatStyle === 'island') {
+        const top = { x: Math.round(area.x + (area.width - 480) / 2), y: area.y, width: 480, height: 70 };
+        const touches = box.x < top.x + top.width && top.x < box.x + box.width && box.y < top.y + top.height;
+        if (touches) {
+            box = { ...box, y: area.y + 72 };
+        }
+    }
+    return box;
 }
 const islandNow = (s = settings()) => widgetLayout(s).size === 'island';
 
@@ -3465,8 +3479,9 @@ function floatDisplay() {
 
 /** The floating island (0.8.33): in the middle of the top of the screen, over any app, room below it to open up. */
 const FLOAT_ISLAND = { width: 480, height: 150 };
-const ISLAND_DWELL = 320;
+const ISLAND_DWELL = 450;
 let islandRest = 0;
+let islandGhost = false;
 const floatIsland = (s = settings()) => s.floatStyle === 'island';
 /** With the island chosen, everything Fyx says comes through it (the owner, 23 Nov: one sleek place, not buttons everywhere). */
 let islandMoment = null;
@@ -3543,7 +3558,7 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
-        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) ? islandMoment : null, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : floatIsland(s) ? Math.min(s.floatOpacity ?? 70, 60) : s.floatOpacity, flash: floatFlash,
+        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : floatIsland(s) ? Math.min(s.floatOpacity ?? 70, 60) : s.floatOpacity, flash: floatFlash,
         done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION,
     });
 }
@@ -3582,8 +3597,8 @@ function followPointer() {
     const seen = floater.isVisible();
     // The island takes the mouse only on itself: the capsule at rest, the whole of it once opened up.
     const isle = floatIsland();
-    const wide = floatOver || !!islandMoment || !!floatFlash || !!(islandReply && islandReply.until > Date.now());
-    const cw = wide ? b.width - 24 : 340;
+    const wide = floatOver || !!islandMoment || !!floatFlash || !!(islandReply && islandReply.until > Date.now()) || (isle && !settings().islandAsked);
+    const cw = wide ? b.width - 24 : 260;
     const ch = wide ? b.height - 30 : 58;
     const inIsland = isle && seen && p.x >= b.x + (b.width - cw) / 2 && p.x < b.x + (b.width + cw) / 2 && p.y >= b.y && p.y < b.y + ch;
     // At rest the island sits over the apps' title bars (VS Code's search box, a browser's tabs): it takes the mouse only
@@ -3593,6 +3608,13 @@ function followPointer() {
     const over = isle
         ? inIsland && (wide || Date.now() - islandRest >= ISLAND_DWELL)
         : seen && !floatTucked && p.x >= b.x + PAD && p.x < b.x + b.width - PAD && p.y >= b.y + PAD && p.y < b.y + b.height - PAD;
+    // Passing over it, the island fades almost away, so the tabs and title bar under it can be seen and clicked; resting
+    // on it half a second brings it back, solid, for the person (the owner, 23 Nov: "it makes the tabs inaccessible").
+    const ghost = isle && inIsland && !over;
+    if (ghost !== islandGhost) {
+        islandGhost = ghost;
+        floater.webContents.send('fyx:floatGhost', ghost);
+    }
     if (over !== floatOver) {
         floatOver = over;
         floater.setIgnoreMouseEvents(!over);
@@ -3873,6 +3895,16 @@ async function floatAct(action) {
     }
     if (action === 'close') {
         return closeFloatMenu();
+    }
+    // The island's first question: keep it, or no need (back to the small button at the side, island cleared).
+    if (action === 'isle:keep' || action === 'isle:no') {
+        saveSettings({ islandAsked: true });
+        if (action === 'isle:no') {
+            floatSet({ floatStyle: 'icon' });
+            return undefined;
+        }
+        sendFloat();
+        return undefined;
     }
     // A moment's button on the island: "m:<what>".
     if (action.startsWith('m:') && islandMoment) {
