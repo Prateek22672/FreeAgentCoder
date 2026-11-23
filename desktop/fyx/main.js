@@ -3647,7 +3647,8 @@ function followPointer() {
     const isle = floatIsland();
     // Only the island's own size takes the mouse (its page tells its size): never the empty window round it.
     const cw = Math.min(b.width - 8, (islandBox?.w || 244) + 12);
-    const ch = Math.min(b.height - 8, (islandBox?.h || 50) + 10);
+    // The thin line's area reaches up to the screen's edge, so a flick of the mouse to the top lands on it.
+    const ch = Math.min(b.height - 8, (islandBox?.h || 50) + (islandBox?.capH < 20 ? 14 : 10));
     const inIsland = isle && seen && p.x >= b.x + (b.width - cw) / 2 && p.x < b.x + (b.width + cw) / 2 && p.y >= b.y && p.y < b.y + ch;
     // At rest the island sits over the apps' title bars (VS Code's search box, a browser's tabs): it takes the mouse only
     // once the pointer has rested on it a third of a second, so a quick click goes straight through to the app (23 Nov).
@@ -3656,12 +3657,15 @@ function followPointer() {
     // Split in two (the owner's idea, 23 Nov): its upper half is the tabs' (it fades and never takes the click), its lower
     // half is Fyx's (a short rest there opens it). Once open, all of it is Fyx's until the pointer leaves.
     const capsule = islandBox?.capH || 44;
-    const upper = inIsland && p.y < b.y + 4 + capsule / 2;
+    // As a thin line at rest (0.8.40) there are no halves: resting on it a quarter second opens it, a quick click goes
+    // through. As a capsule, its upper half is the tabs' and its lower half Fyx's.
+    const line = capsule < 20;
+    const upper = !line && inIsland && p.y < b.y + 4 + capsule / 2;
     if (upper && !floatOver) {
         islandRest = 0;
     }
     const over = isle
-        ? inIsland && (floatOver || (!upper && Date.now() - islandRest >= ISLAND_LOWER_REST))
+        ? inIsland && (floatOver || (!upper && Date.now() - islandRest >= (line ? 250 : ISLAND_LOWER_REST)))
         : seen && !floatTucked && p.x >= b.x + PAD && p.x < b.x + b.width - PAD && p.y >= b.y + PAD && p.y < b.y + b.height - PAD;
     // Passing over it, the island fades almost away, so the tabs and title bar under it can be seen and clicked; resting
     // on it half a second brings it back, solid, for the person (the owner, 23 Nov: "it makes the tabs inaccessible").

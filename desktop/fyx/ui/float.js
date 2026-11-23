@@ -124,8 +124,8 @@ function islandHtml(p) {
     let opens = false;
     if (p.ask) {
         // Asked once, the first time: is this wanted at all? No need clears it.
-        title = 'How much should the island tell you?';
-        line = 'Everything: mail that matters and your day. Or just the agent and what is playing.';
+        title = 'I stay as a thin line up here. Point at it to open me.';
+        line = 'How much should I tell you? Everything that matters, or just the agent and what is playing.';
         acts = `${b('isle:keep', 'Keep me posted', true)}${b('isle:no', 'Just the basics')}`;
         opens = true;
     } else if (p.reply) {
@@ -188,7 +188,10 @@ function islandHtml(p) {
     }
     // The ×: "not now" on a moment, else hide the island for two hours. Never while an OK is waiting.
     const hide = st?.state === 'waiting' && !p.moment ? '' : `<button class="fix" data-do="${p.moment ? 'm:close' : 'hide2h'}" title="${p.moment ? 'Not now' : 'Hide for 2 hours'}" aria-label="${p.moment ? 'Not now' : 'Hide for 2 hours'}">×</button>`;
-    return `<span class="fisle${opens ? ' open' : ''}"><span class="fiface">${sphere('small')}</span><span class="fitext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${chip}${hide}</span>${acts ? `<span class="fiacts${opens ? ' open' : ''}">${acts}</span>` : ''}`;
+    // At rest it is a thin line at the top (0.8.40): its colour says what waits; it grows into the island when pointed at or
+    // when something arrives (the owner, 23 Nov: a capsule sitting on the tabs felt like an obstacle to anyone new).
+    const signal = p.flash || p.moment ? 'new' : st?.state === 'waiting' ? 'ok' : st?.state === 'working' ? 'work' : p.media?.playing ? 'play' : '';
+    return `<span class="fisle${opens ? ' open' : ' rest'}" data-signal="${signal}"><span class="fiface">${sphere('small')}</span><span class="fitext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${chip}${hide}</span>${acts ? `<span class="fiacts${opens ? ' open' : ''}">${acts}</span>` : ''}`;
 }
 
 function drawButton(p) {

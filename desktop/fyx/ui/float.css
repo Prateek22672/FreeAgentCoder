@@ -336,3 +336,17 @@ body.over[data-style="island"] .fitext span, .fisle.open .fitext span { display:
 /* The x only when pointed at or opened, so at rest it takes no room either. */
 .fix { display: none; }
 body.over[data-style="island"] .fix, .fisle.open .fix { display: grid; }
+
+/* ---- The island at rest is a thin line at the top middle (0.8.40), like a notch: it covers nothing you would click.
+   Pointed at (a quarter second) or when something arrives, it grows down into the island; it shrinks back after. Its
+   colour says what waits: new (purple), your OK (amber), at work or playing (green, breathing). ---- */
+body:not(.over)[data-style="island"] .fisle.rest { width: 64px; min-width: 64px; max-width: 64px; height: 6px; padding: 0; gap: 0; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+body:not(.over)[data-style="island"] .fisle.rest > * { display: none; }
+body:not(.over)[data-style="island"] .fisle.rest + .fiacts { display: none; }
+body[data-style="island"]:has(.fisle.rest) { opacity: 1; }
+.fisle { transition: width .45s var(--spring), height .45s var(--spring), padding .45s var(--spring), border-radius .4s ease, background-color .3s ease; }
+body:not(.over) .fisle.rest[data-signal="new"] { background: #d0bcff; }
+body:not(.over) .fisle.rest[data-signal="ok"] { background: #ffb86b; animation: fline-pulse 1.6s ease-in-out infinite; }
+body:not(.over) .fisle.rest:is([data-signal="work"], [data-signal="play"]) { background: #8fd6a2; animation: fline-pulse 2.4s ease-in-out infinite; }
+@keyframes fline-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { body:not(.over) .fisle.rest { animation: none !important; } }
