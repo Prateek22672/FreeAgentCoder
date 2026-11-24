@@ -1580,6 +1580,20 @@ function floatBlock(s) {
             : ''}`;
 }
 
+/**
+ * Kept out of screenshots, recordings and screen sharing while still on the screen (0.8.42). The status is what Windows
+ * itself holds for Fyx's windows (main.js captureNow), so a failure never reads as working.
+ */
+function captureBlock(s) {
+    if (!s.windows) {
+        return '';
+    }
+    const c = s.capture || {};
+    const status = c.state === 'on' ? 'Protection enabled' : c.state === 'off' ? 'Protection disabled' : `Protection unavailable${c.why ? `: ${c.why}` : ''}`;
+    const dot = c.state === 'on' ? 'on' : c.state === 'off' ? '' : 'warn';
+    return `<label class="toggle"><span>Exclude Fyx from screenshots and screen recordings<small class="state">Keep Fyx visible on your desktop while preventing it from appearing in supported screenshots, recordings, and screen sharing.</small><small class="state capstate"><i class="capdot ${dot}" aria-hidden="true"></i>${esc(status)}</small></span><input type="checkbox" id="t-capture" ${s.captureHide ? 'checked' : ''}></label>`;
+}
+
 /** How the widget and the button look: the second tab, so that the first stays short. */
 function lookBlock(s) {
     const seg = (act, cur, opts) => `<span class="target">${opts.map(([v, label]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</span>`;
@@ -1788,7 +1802,7 @@ function settingsView(s) {
     const tab = SETTINGS_TABS.some(([id]) => id === state.settingsTab) ? state.settingsTab : 'basics';
     const pages = {
         basics: () => `<div class="field first"><span>Your name<small class="state">From your Git settings. Change it to anything you like</small></span><input id="t-myname" class="namefield" type="text" value="${esc(s.myName || s.name || '')}" placeholder="What Fyx calls you" autocomplete="off" spellcheck="false"></div>
-            ${widgetBlock(s)}${floatBlock(s)}
+            ${widgetBlock(s)}${floatBlock(s)}${captureBlock(s)}
             <label class="toggle"><span>Show when I open the laptop</span><input type="checkbox" id="t-open" ${s.showOnOpen ? 'checked' : ''}></label>
             <label class="toggle"><span>Start with my computer</span><input type="checkbox" id="t-login" ${s.startAtLogin ? 'checked' : ''}></label>`,
         look: () => lookBlock(s),
@@ -3319,6 +3333,13 @@ content.addEventListener('change', async (e) => {
     }
     if (e.target.id === 't-barready') {
         await window.fyx.saveLook({ barReady: e.target.checked });
+        return;
+    }
+    if (e.target.id === 't-capture') {
+        await window.fyx.saveLook({ captureHide: e.target.checked });
+        // The status line says what Windows now holds, read again.
+        state.settings = null;
+        await render();
         return;
     }
     if (e.target.id === 't-updauto') {

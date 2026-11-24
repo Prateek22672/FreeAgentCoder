@@ -163,9 +163,9 @@ module.exports = async function passiveRun(m) {
     // A part that goes wrong in the test itself still ends, with what it found so far, well before the stand-ins close.
     if (part !== 'kill') {
         setTimeout(() => {
-            record('timeout', `the ${part} part did not finish in 2 minutes`, false, 'stopped by the test');
+            record('timeout', `the ${part} part did not finish in time`, false, 'stopped by the test');
             finish();
-        }, 120_000).unref?.();
+        }, part === 'capture' ? 240_000 : 120_000).unref?.();
     }
     const fg = () => m.desk.foreground()?.hwnd || 0;
     const fyx = () => (m.win && !m.win.isDestroyed() ? m.desk.handleOf(m.win) : 0);
@@ -652,6 +652,366 @@ module.exports = async function passiveRun(m) {
             }
         }
         return finish();
+    }
+
+    if (part === 'capture') {
+        // Kept out of captures while on the screen (0.8.42, the owner's spec of 24 Nov). Behind Fyx is a plain magenta
+        // window: in a capture, where Fyx's bar and button are, Fyx left in shows as Fyx, left out shows as magenta.
+        const { desktopCapturer, nativeImage } = require('electron');
+        const { spawn, execFile } = require('node:child_process');
+        const FF = process.env.FYX_FFMPEG || '';
+        spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'capture-backdrop.ps1'), '-Out', path.join(dir, 'backdrop.json'), '-Stop', path.join(dir, 'stop.flag')], { windowsHide: false, stdio: 'ignore' });
+        let backdrop = 0;
+        await until(() => {
+            try {
+                backdrop = JSON.parse(fs.readFileSync(path.join(dir, 'backdrop.json'), 'utf8').replace(/^﻿/, '')).hwnd;
+            } catch {
+                backdrop = 0;
+            }
+            return !!backdrop;
+        }, 20000);
+        if (!backdrop || !(await front(backdrop))) {
+            record('setup', 'magenta backdrop in front', false, { backdrop, front: fg() });
+            return finish();
+        }
+        await key(`guard ${backdrop}`);
+        m.floatSet({ float: true });
+        const buttonVisible = () => !!(m.floater && !m.floater.isDestroyed() && m.floater.isVisible());
+        await until(buttonVisible, 8000);
+        const display = m.screen.getPrimaryDisplay();
+        const phys = { w: Math.round(display.size.width * display.scaleFactor), h: Math.round(display.size.height * display.scaleFactor) };
+        const toPhys = (r) => m.screen.dipToScreenRect(null, r);
+        const br = windowRect(backdrop);
+        const elsewhere = { x: Math.round(br.left + (br.right - br.left) * 0.3), y: Math.round(br.top + (br.bottom - br.top) * 0.25), width: 200, height: 120 };
+        const pillRect = async () => {
+            const d = JSON.parse(await js(`JSON.stringify(document.querySelector('.spill').getBoundingClientRect())`));
+            const cb = m.win.getContentBounds();
+            return toPhys({ x: Math.round(cb.x + d.left), y: Math.round(cb.y + d.top), width: Math.round(d.width), height: Math.round(d.height) });
+        };
+        const buttonRect = () => (buttonVisible() ? toPhys(m.floater.getBounds()) : null);
+        // Share of a region that is not magenta (0: all magenta, Fyx left out; more: something else captured there). The
+        // image may come at another size than the screen's pixels (a capture tool not aware of scaling): scaled to it.
+        const share = (img, rect) => {
+            if (!rect) {
+                return null;
+            }
+            const sx = img.w / phys.w;
+            const sy = img.h / phys.h;
+            const x0 = Math.max(0, Math.floor(rect.x * sx));
+            const y0 = Math.max(0, Math.floor(rect.y * sy));
+            const x1 = Math.min(img.w, Math.ceil((rect.x + rect.width) * sx));
+            const y1 = Math.min(img.h, Math.ceil((rect.y + rect.height) * sy));
+            let other = 0;
+            let all = 0;
+            for (let y = y0; y < y1; y++) {
+                for (let x = x0; x < x1; x++) {
+                    const i = (y * img.w + x) * 4;
+                    all++;
+                    // Magenta has red and blue full and no green, so the byte order (BGRA or RGBA) does not matter.
+                    if (!(img.data[i] > 215 && img.data[i + 1] < 40 && img.data[i + 2] > 215)) {
+                        other++;
+                    }
+                }
+            }
+            return all ? Math.round((other / all) * 1000) / 1000 : null;
+        };
+        const fromFile = (file) => {
+            const im = nativeImage.createFromPath(file);
+            const sz = im.getSize();
+            return { w: sz.width, h: sz.height, data: im.toBitmap(), im };
+        };
+        const ff = (args, ms = 25000) => new Promise((resolve) => {
+            if (!FF) {
+                resolve('error: ffmpeg not found');
+                return;
+            }
+            execFile(FF, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { timeout: ms, windowsHide: true }, (error, _out, stderr) => resolve(error ? `error: ${String(stderr || error.message).trim().slice(-300)}` : 'ok'));
+        });
+        // Each way of capturing the screen on this computer, as the apps that use it do; the mouse pointer left out, so a
+        // pointer resting there is never taken for Fyx.
+        const METHODS = {
+            gdi: { what: 'GDI screen copy (classic screenshots and recorders; ffmpeg gdigrab)', shot: (out) => ff(['-f', 'gdigrab', '-draw_mouse', '0', '-framerate', '5', '-i', 'desktop', '-frames:v', '1', out]), rec: (pattern) => ff(['-f', 'gdigrab', '-draw_mouse', '0', '-framerate', '5', '-t', '4', '-i', 'desktop', pattern], 30000) },
+            dxgi: { what: 'Desktop Duplication (OBS Display Capture, many recorders; ffmpeg ddagrab)', shot: (out) => ff(['-f', 'lavfi', '-i', 'ddagrab=output_idx=0:framerate=5:draw_mouse=0,hwdownload,format=bgra', '-frames:v', '3', '-update', '1', out]), rec: (pattern) => ff(['-f', 'lavfi', '-t', '4', '-i', 'ddagrab=output_idx=0:framerate=5:draw_mouse=0,hwdownload,format=bgra', pattern], 30000) },
+            wgc: { what: 'Windows Graphics Capture (Snipping Tool, Game Bar, OBS Windows 10+ capture, Teams; ffmpeg gfxcapture)', shot: (out) => ff(['-f', 'lavfi', '-i', 'gfxcapture=monitor_idx=0:capture_cursor=0,hwdownload,format=bgra', '-frames:v', '1', out]), rec: (pattern) => ff(['-f', 'lavfi', '-t', '4', '-i', 'gfxcapture=monitor_idx=0:capture_cursor=0:max_framerate=5,hwdownload,format=bgra', pattern], 30000) },
+        };
+        const CHROMIUM = "Chromium's screen capture (Chrome and Edge screen sharing: Google Meet, Teams on the web; Electron desktopCapturer)";
+        const chromiumShot = async () => {
+            const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: phys.w, height: phys.h } });
+            const src = sources.find((s) => s.display_id === String(display.id)) || sources[0];
+            const sz = src.thumbnail.getSize();
+            return { w: sz.width, h: sz.height, data: src.thumbnail.toBitmap(), im: src.thumbnail };
+        };
+        // What Windows holds for a window on the screen (a hidden one keeps its last value, which no capture sees).
+        const shownAffinity = (w) => (w && !w.isDestroyed() && w.isVisible() ? m.desk.displayAffinity(w) : 'hidden');
+        const keepCrop = (img, rect, label) => {
+            try {
+                const sx = img.w / phys.w;
+                const sy = img.h / phys.h;
+                const pad = 30;
+                const crop = img.im.crop({ x: Math.max(0, Math.round((rect.x - pad) * sx)), y: Math.max(0, Math.round((rect.y - pad) * sy)), width: Math.round((rect.width + pad * 2) * sx), height: Math.round((rect.height + pad * 2) * sy) });
+                fs.writeFileSync(path.join(dir, `evidence-${label}.png`), crop.toPNG());
+            } catch {
+                // A picture is a bonus.
+            }
+        };
+        /** One capture by every method, measured in each region. */
+        const shoot = async (label, regions, crop) => {
+            const out = {};
+            const measureAll = (img) => Object.fromEntries(Object.entries(regions).map(([k, r]) => [k, share(img, r)]));
+            for (const [name, method] of Object.entries(METHODS)) {
+                const file = path.join(dir, `cap-${label}-${name}.png`);
+                const r = await method.shot(file);
+                if (r !== 'ok' || !fs.existsSync(file)) {
+                    out[name] = { error: r };
+                    continue;
+                }
+                const img = fromFile(file);
+                out[name] = measureAll(img);
+                keepCrop(img, crop, `${label}-${name}`);
+                fs.rmSync(file, { force: true });
+            }
+            try {
+                const img = await chromiumShot();
+                out.chromium = measureAll(img);
+                keepCrop(img, crop, `${label}-chromium`);
+            } catch (error) {
+                out.chromium = { error: error.message };
+            }
+            return out;
+        };
+        const dwm = koffi.load('dwmapi.dll').func('int __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ int *value, uint32_t size)');
+        const cloaked = (w) => {
+            const out = [0];
+            return dwm(m.desk.handleOf(w), 14, out, 4) === 0 ? out[0] !== 0 : null;
+        };
+        const onScreen = (w) => ({ visible: w.isVisible(), cloaked: cloaked(w), opacity: w.getOpacity() });
+        /**
+         * One state of the setting: the bar open, its region measured; then the bar closed and the floating button out,
+         * its region measured (the button steps aside while the bar is open, by design).
+         */
+        const snap = async (state) => {
+            const opened = await open();
+            await wait(900);
+            const pill = await pillRect();
+            const bar = { affinity: shownAffinity(m.win), status: m.captureNow(), seen: onScreen(m.win) };
+            bar.shots = await shoot(`${state}-bar`, { bar: pill, elsewhere }, pill);
+            await close();
+            const buttonOut = await until(buttonVisible, 6000);
+            await wait(700);
+            const rect = buttonRect();
+            const button = { out: buttonOut, affinity: shownAffinity(m.floater), status: m.captureNow(), seen: buttonOut ? onScreen(m.floater) : null };
+            button.shots = buttonOut ? await shoot(`${state}-button`, { button: rect, elsewhere }, rect) : null;
+            return { state, opened, bar, button };
+        };
+        const setProtection = async (on) => {
+            await js(`window.fyx.saveLook({ captureHide: ${on ? 'true' : 'false'} })`);
+            await wait(400);
+        };
+
+        const on1 = await snap('on');
+        await setProtection(false);
+        const off = await snap('off');
+        await setProtection(true);
+        const on2 = await snap('on-again');
+        const left = (v) => v !== null && v !== undefined && v <= 0.01;
+        for (const name of [...Object.keys(METHODS), 'chromium']) {
+            const what = METHODS[name]?.what || CHROMIUM;
+            const got = (s, kind) => (kind === 'bar' ? s.bar.shots?.[name] : s.button.shots?.[name]);
+            const all = [on1, off, on2].flatMap((s) => [got(s, 'bar'), got(s, 'button')]);
+            const error = all.find((x) => x?.error)?.error;
+            if (error) {
+                record(`B-${name}`, `Screenshot, ${what}`, null, { notRun: error });
+                continue;
+            }
+            const leftOut = [on1, on2].every((s) => left(got(s, 'bar').bar) && left(got(s, 'button')?.button));
+            const inWhenOff = got(off, 'bar').bar >= 0.3 && got(off, 'button')?.button >= 0.1;
+            const restFine = all.every((x) => left(x?.elsewhere));
+            record(`B-${name}`, `Screenshot, ${what}: the bar and the button left out with protection on, in with it off, the rest of the screen captured`, leftOut && inWhenOff && restFine, { notMagentaShare: Object.fromEntries([on1, off, on2].map((s) => [s.state, { barRegion: got(s, 'bar'), buttonRegion: got(s, 'button') }])) });
+        }
+        const aff = (s) => ({ bar: s.bar.affinity, button: s.button.affinity, statusBarOpen: s.bar.status.state, statusButtonOut: s.button.status.state });
+        record('S', 'Settings status is what Windows holds for the windows on the screen: on (0x11), off (0), on again (0x11)', [on1, on2].every((s) => s.bar.affinity === 0x11 && s.button.affinity === 0x11 && s.bar.status.state === 'on' && s.button.status.state === 'on') && off.bar.affinity === 0 && off.button.affinity === 0 && off.bar.status.state === 'off', { on: aff(on1), off: aff(off), onAgain: aff(on2) });
+        const block = await js(`captureBlock({ windows: true, captureHide: true, capture: ${JSON.stringify(m.captureNow())} })`);
+        record('S2', 'Settings shows the switch with its words and "Protection enabled"', /Exclude Fyx from screenshots and screen recordings/.test(block) && /Protection enabled/.test(block) && /id="t-capture" checked/.test(block), { text: block.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() });
+
+        // C: recordings while the bar is clicked and typed in, then one with the button out: Fyx in no frame.
+        await open();
+        await wait(700);
+        const pill = await pillRect();
+        for (const name of ['dxgi', 'wgc', 'gdi']) {
+            const pattern = path.join(dir, `rec-${name}-%03d.png`);
+            // An empty box, so the click puts the cursor at its start and the typing is the whole text.
+            await key('tap 65 ctrl');
+            await key('tap 8');
+            await wait(250);
+            const before = (await page()).value;
+            const going = METHODS[name].rec(pattern);
+            await wait(900);
+            const c = await click(backdrop, 'start');
+            await wait(300);
+            const t = await type('abc');
+            const r = await going;
+            await wait(300);
+            const frames = fs.readdirSync(dir).filter((f) => f.startsWith(`rec-${name}-`)).sort();
+            if (r !== 'ok' || !frames.length) {
+                record(`C-${name}`, `Recording, ${METHODS[name].what}`, null, { notRun: r, frames: frames.length });
+                continue;
+            }
+            const per = frames.map((f) => {
+                const img = fromFile(path.join(dir, f));
+                const v = { bar: share(img, pill), elsewhere: share(img, elsewhere) };
+                fs.rmSync(path.join(dir, f), { force: true });
+                return v;
+            });
+            const after = (await page()).value;
+            const worst = { bar: Math.max(...per.map((v) => v.bar ?? 1)), elsewhere: Math.max(...per.map((v) => v.elsewhere ?? 1)) };
+            record(`C-${name}`, `Recording, ${METHODS[name].what}, while the bar is clicked and typed in: the bar in no frame, the rest in every frame`, left(worst.bar) && left(worst.elsewhere) && c.startsWith('ok') && t === 'ok' && after === `${before}abc` && fg() === backdrop, { frames: per.length, worstNotMagenta: worst, click: c, typedIntoBar: after, foreground: fg() === backdrop ? 'the app (backdrop)' : fg() });
+        }
+        const barAfter = onScreen(m.win);
+        await close();
+        await until(buttonVisible, 6000);
+        await wait(700);
+        const bRect = buttonRect();
+        {
+            const pattern = path.join(dir, 'rec-button-%03d.png');
+            const r = bRect ? await METHODS.dxgi.rec(pattern) : 'error: the button is not out';
+            const frames = fs.readdirSync(dir).filter((f) => f.startsWith('rec-button-')).sort();
+            const per = frames.map((f) => {
+                const img = fromFile(path.join(dir, f));
+                const v = { button: share(img, bRect), elsewhere: share(img, elsewhere) };
+                fs.rmSync(path.join(dir, f), { force: true });
+                return v;
+            });
+            const worst = per.length ? { button: Math.max(...per.map((v) => v.button ?? 1)), elsewhere: Math.max(...per.map((v) => v.elsewhere ?? 1)) } : null;
+            record('C-button', 'Recording, Desktop Duplication, with the floating button out: the button in no frame, the rest in every frame', r === 'ok' && !!worst && left(worst.button) && left(worst.elsewhere), r === 'ok' ? { frames: per.length, worstNotMagenta: worst } : { notRun: r });
+        }
+
+        // A: on the screen all along, as it was: not hidden, cloaked by Windows or faded.
+        const shownOk = (x) => !!x && x.visible && x.cloaked === false && x.opacity === 1;
+        const buttonAfter = buttonVisible() ? onScreen(m.floater) : null;
+        record('A', 'On the screen all along: the bar and the button visible, not cloaked by Windows, fully opaque, with protection on; clicks and typing reached the bar during the recordings', [on1, on2].every((s) => s.opened && shownOk(s.bar.seen) && shownOk(s.button.seen)) && shownOk(barAfter) && shownOk(buttonAfter), { barWhileOpen: on1.bar.seen, buttonWhileOut: on1.button.seen, barAfterRecordings: barAfter, buttonAfterRecordings: buttonAfter, note: 'Whether it looks right on the monitor needs a person to look: every capture method leaves it out.' });
+
+        // E: the bar hidden and shown again, the button made again, the button hidden and shown again.
+        const life = [];
+        await open();
+        await wait(500);
+        await close();
+        await open();
+        await wait(500);
+        life.push({ step: 'bar hidden and shown again', bar: shownAffinity(m.win) });
+        await close();
+        m.destroyFloat();
+        m.createFloat();
+        await until(buttonVisible, 8000);
+        await wait(500);
+        life.push({ step: 'button made again', button: shownAffinity(m.floater) });
+        await m.floatAct('hidenow');
+        await until(() => !buttonVisible(), 3000);
+        m.floatSet({ float: true });
+        await until(buttonVisible, 6000);
+        await wait(500);
+        life.push({ step: 'button hidden and shown again', button: shownAffinity(m.floater) });
+        record('E1', 'Still left out after the bar is hidden and shown again, the button is made again, and the button is hidden and shown again', life.every((l) => (l.bar ?? 0x11) === 0x11 && (l.button ?? 0x11) === 0x11), { steps: life });
+        // Left off for the restart part to check that it stays off.
+        await setProtection(false);
+        notes.protectionLeft = 'off';
+        return finish();
+    }
+
+    if (part === 'float-diag') {
+        // What decides whether the floating button shows, read twice a second for 6 s (no key, no click).
+        const rows = [];
+        for (let i = 0; i < 12; i++) {
+            const f = m.floater && !m.floater.isDestroyed() ? m.floater : null;
+            rows.push({ t: i * 500, exists: !!f, visible: f ? f.isVisible() : null, wanted: m.floatWanted(), barVisible: m.win.isVisible(), front: fg(), affinity: f ? m.desk.displayAffinity(f) : null, bounds: f ? f.getBounds() : null, settings: { float: m.settings().float, until: m.settings().floatHiddenUntil, setupDone: m.settings().setupDone } });
+            await wait(500);
+        }
+        record('diag', 'floating button state', null, { rows });
+        return finish();
+    }
+
+    if (part === 'capture-restart') {
+        // E2: the setting is kept across a restart (left off by the capture part), and turning it on applies at once.
+        // Only windows on the screen are read: a hidden one keeps its last value until it is shown (Chromium).
+        const out = () => !!(m.floater && !m.floater.isDestroyed() && m.floater.isVisible());
+        const buttonOut = await until(out, 8000);
+        await wait(500);
+        const start = { button: out() ? m.desk.displayAffinity(m.floater) : 'hidden', status: m.captureNow().state };
+        await js(`window.fyx.saveLook({ captureHide: true })`);
+        await wait(500);
+        const afterButton = { button: out() ? m.desk.displayAffinity(m.floater) : 'hidden', status: m.captureNow().state };
+        const opened = await open();
+        await wait(600);
+        const afterBar = { bar: m.win.isVisible() ? m.desk.displayAffinity(m.win) : 'hidden', status: m.captureNow().state };
+        await close();
+        record('E2', 'After a restart the setting is as it was left (off: the button on the screen is not protected), and switching it on protects the button at once and the bar when it opens', buttonOut && start.button === 0 && start.status === 'off' && afterButton.button === 0x11 && afterButton.status === 'on' && opened && afterBar.bar === 0x11 && afterBar.status === 'on', { atStart: start, afterSwitchingOn: afterButton, barOpened: afterBar });
+        return finish();
+    }
+
+    if (part.startsWith('hide')) {
+        // F: putting the floating button away by hand (0.8.42), apart from capture protection, across restarts.
+        const up = () => !!(m.floater && !m.floater.isDestroyed() && m.floater.isVisible());
+        const disk = () => {
+            try {
+                return JSON.parse(fs.readFileSync(path.join(process.env.FYX_TEST_HOME, 'desktop.json'), 'utf8'));
+            } catch {
+                return {};
+            }
+        };
+        const trayShow = () => {
+            const item = m.floatTrayItems()[0];
+            if (item?.click && /^Show the floating button now/.test(item.label)) {
+                item.click();
+                return item.label;
+            }
+            return '';
+        };
+        if (part === 'hide') {
+            const atStart = await until(up, 8000);
+            await m.floatAct('hidenow');
+            const gone = await until(() => !up(), 3000);
+            const kept = disk();
+            const label = m.floatTrayItems()[0]?.label;
+            const shownBy = trayShow();
+            const back = await until(up, 3000);
+            record('H1', 'Hide now: gone at once, nothing written to disk, the tray brings it back', atStart && gone && !(kept.floatHiddenUntil > Date.now()) && kept.float !== false && back && !!shownBy, { shownAtStart: atStart, gone, onDisk: { float: kept.float, floatHiddenUntil: kept.floatHiddenUntil || 0 }, trayItem: label, back });
+            // Hidden "now" again, then Fyx restarts: the next part checks it is back.
+            await m.floatAct('hidenow');
+            await until(() => !up(), 3000);
+            notes.hiddenNowAtQuit = !up();
+            return finish();
+        }
+        if (part === 'hide-restart') {
+            const back = await until(up, 8000);
+            record('H2', 'Hide now ends with Fyx: after a restart the button is back', back, { shownAfterRestart: back });
+            await m.floatAct('hide2h');
+            const gone = await until(() => !up(), 3000);
+            const until2h = Number(disk().floatHiddenUntil || 0) - Date.now();
+            record('H3', 'Hide for 2 hours: gone, and the time it comes back is written to disk', gone && until2h > 7_100_000 && until2h <= 7_200_000, { gone, comesBackInMinutes: Math.round(until2h / 60000) });
+            return finish();
+        }
+        if (part === 'hide-restart2') {
+            await wait(4000);
+            const stillAway = !up() && Number(disk().floatHiddenUntil || 0) > Date.now();
+            record('H4', 'Hide for 2 hours survives a restart: still hidden, the time still on disk', stillAway, { hiddenAfterRestart: !up(), minutesLeft: Math.round((Number(disk().floatHiddenUntil || 0) - Date.now()) / 60000) });
+            // The two hours ending: made to end in 2.5 s here; it comes back by itself, with no click and no restart.
+            m.saveSettings({ floatHiddenUntil: Date.now() + 2500 });
+            const back = await until(up, 7000);
+            record('H5', 'When the time is up the button comes back by itself (no click, no restart)', back, { back });
+            m.floatSet({ float: false });
+            const gone = await until(() => !up(), 3000);
+            record('H6', 'Hide until I turn it back on: gone, and the switch is written to disk as off', gone && disk().float === false, { gone, onDisk: disk().float });
+            return finish();
+        }
+        if (part === 'hide-restart3') {
+            await wait(4000);
+            const stillOff = !up() && disk().float === false;
+            const shownBy = trayShow();
+            const back = await until(up, 6000);
+            const protectedStill = m.floater ? m.desk.displayAffinity(m.floater) : null;
+            record('H7', 'Hidden until turned back on survives a restart; the tray brings it back and the switch is on again', stillOff && !!shownBy && back && disk().float === true, { hiddenAfterRestart: stillOff, trayItem: shownBy, back, onDisk: disk().float });
+            record('H8', 'Putting the button away and back never touched capture protection: it is still left out of captures', protectedStill === 0x11, { buttonAffinity: protectedStill });
+            return finish();
+        }
     }
 
     if (part === 'ends') {

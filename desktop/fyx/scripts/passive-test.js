@@ -21,6 +21,14 @@ const { startHelper, keysFor } = require('../test/passive-helper');
 const { parseMedia } = require('../lib/media');
 
 const APP = path.join(__dirname, '..');
+/** ffmpeg, for the capture part's screenshots and recordings (GDI, Desktop Duplication, Windows Graphics Capture). */
+const FFMPEG = (() => {
+    try {
+        return process.env.FYX_FFMPEG || execFileSync('where', ['ffmpeg'], { encoding: 'utf8' }).split(/\r?\n/)[0].trim();
+    } catch {
+        return '';
+    }
+})();
 const OUT = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'fyx-passive-results.json'));
 // Which parts: main, ends, kill (the acceptance cases), focus and paste (the owner's two reports, 23 Nov).
 const PARTS = (process.argv[3] || 'focus,paste,main,ends,kill').split(',');
@@ -137,7 +145,7 @@ async function main() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fyx-passive-'));
     const home = path.join(dir, 'home');
     fs.mkdirSync(home);
-    fs.writeFileSync(path.join(home, 'desktop.json'), JSON.stringify({ setupDone: true, widget: false, float: true, showOnOpen: false, startAtLogin: false, wakeWord: false, talk: false, talkAsked: true }));
+    fs.writeFileSync(path.join(home, 'desktop.json'), JSON.stringify({ settingsVersion: 11, setupDone: true, widget: false, float: true, floatStyle: 'icon', floatTuck: false, showOnOpen: false, startAtLogin: false, wakeWord: false, talk: false, talkAsked: true }));
     const stop = path.join(dir, 'stop.flag');
     const stand = (name, title, left) => spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(APP, 'test', 'passive-target.ps1'), '-Title', title, '-Out', path.join(dir, `${name}.json`), '-Stop', stop, '-Left', String(left), '-Top', '70'], { windowsHide: false, stdio: 'ignore' });
     stand('other', 'Fyx passive test - other app', 660);
@@ -162,7 +170,7 @@ async function main() {
     };
 
     const run = (part, onStart) => new Promise((resolve) => {
-        const env = { ...process.env, FYX_TEST_HOME: home, FYX_TEST_FEED: 'http://127.0.0.1:9/feed', FYX_PASSIVE_DIR: dir, FYX_PASSIVE_PART: part, FYX_PASSIVE_TARGET: String(target), FYX_PASSIVE_OTHER: String(other), FYX_PASSIVE_VSCODE: String(vscode), FYX_PASSIVE_CHROME: String(chrome) };
+        const env = { ...process.env, FYX_FFMPEG: FFMPEG, FYX_TEST_HOME: home, FYX_TEST_FEED: 'http://127.0.0.1:9/feed', FYX_PASSIVE_DIR: dir, FYX_PASSIVE_PART: part, FYX_PASSIVE_TARGET: String(target), FYX_PASSIVE_OTHER: String(other), FYX_PASSIVE_VSCODE: String(vscode), FYX_PASSIVE_CHROME: String(chrome) };
         delete env.ELECTRON_RUN_AS_NODE;
         const child = spawn(electron, [APP, '--passive-test'], { env, stdio: 'ignore', windowsHide: false });
         const timer = setTimeout(() => child.kill(), 180_000);
@@ -183,7 +191,7 @@ async function main() {
         }
     };
     if (target && other) {
-        for (const part of ['focus', 'paste'].filter((p) => PARTS.includes(p))) {
+        for (const part of PARTS.filter((p) => !['main', 'ends', 'kill'].includes(p))) {
             await simple(part);
         }
     }
@@ -229,6 +237,15 @@ async function main() {
         report.foregroundRestored = await helper.ask(`front ${original}`);
     }
     helper.stop();
+    const evidence = fs.readdirSync(dir).filter((f) => /^evidence-.*[.]png$/.test(f));
+    if (evidence.length) {
+        const keep = path.join(path.dirname(OUT), 'fyx-capture-evidence');
+        fs.mkdirSync(keep, { recursive: true });
+        for (const f of evidence) {
+            fs.copyFileSync(path.join(dir, f), path.join(keep, f));
+        }
+        report.evidence = keep;
+    }
     const picture = path.join(dir, 'bar-typing.png');
     if (fs.existsSync(picture)) {
         const keep = path.join(path.dirname(OUT), 'fyx-passive-bar-typing.png');

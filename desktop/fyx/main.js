@@ -31,6 +31,7 @@ const { jobSig, planJobs, jobsToShow, didToday, jobsLine } = require('./lib/jobs
 const { momentNow, afterAnswer, trimSeen } = require('./lib/moments');
 const { watchMedia } = require('./lib/media');
 const { routeKey, combineDead, usesInputMethod, packetText } = require('./lib/passive');
+const { captureSupport, captureStatus, floatHidden } = require('./lib/capture');
 process.on('exit', () => {
     desk.unhookKeyboard();
     desk.unhookMouse();
@@ -280,6 +281,8 @@ function settings() {
         agentCard: 'always', face: 'auto', widgetOpacity: 85, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
         widget: true, widgetSize: 'm', widgetLook: 'classic', accent: 'auto', widgetMin: false, widgetHiddenUntil: 0,
         float: true, floatStyle: 'icon', floatSize: 'm', floatColor: 'material', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 }, floatTuck: true,
+        // Kept out of screenshots, recordings and screen sharing (0.8.42): on unless the person turns it off.
+        captureHide: true,
         lastShownAt: 0, ...readJson(FILES.settings, {}),
     };
 }
@@ -1948,6 +1951,40 @@ function besideWidget(bounds, area) {
     return bounds;
 }
 
+// ---- Kept out of screenshots, recordings and screen sharing, while still on the screen (0.8.42, lib/capture.js) ----
+// Not by hiding, moving or fading anything: Windows is asked to leave Fyx's own windows out of every capture it supports,
+// so what is behind them is captured in their place, and they stay drawn on the monitor and take clicks as before.
+const CAPTURE_SUPPORT = captureSupport(process.platform, os.release());
+
+/** The windows that float over the person's apps: the bar with its cards, and the floating button or island. The
+ * widget lies on the desktop behind the apps and is left as it is. */
+const captureWindows = () => [win, floater].filter((w) => w && !w.isDestroyed());
+
+/** Leaves one window out of captures, or in, as the setting says. Never on a Windows that would black it out instead. */
+function protectWindow(w) {
+    if (!CAPTURE_SUPPORT.ok || !w || w.isDestroyed()) {
+        return;
+    }
+    try {
+        w.setContentProtection(settings().captureHide !== false);
+    } catch (error) {
+        log.note(`capture protection not set: ${error.message}`);
+    }
+}
+
+function applyCaptureProtection() {
+    captureWindows().forEach(protectWindow);
+}
+
+/**
+ * What Settings shows, read back from Windows itself ('on', 'off' or 'unavailable', with why), for the Fyx windows on the
+ * screen: Chromium applies it to a window as it is shown, so a hidden one may still hold its last value.
+ */
+function captureNow() {
+    const shown = captureWindows().filter((w) => w.isVisible());
+    return captureStatus({ wanted: settings().captureHide !== false, support: CAPTURE_SUPPORT, affinities: shown.map((w) => desk.displayAffinity(w)), remote: desk.remoteSession() });
+}
+
 function createWindow() {
     win = new BrowserWindow({
         width: WIDTH,
@@ -1966,6 +2003,7 @@ function createWindow() {
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
     win.setAlwaysOnTop(true, 'floating');
+    protectWindow(win);
     win.loadFile(path.join(__dirname, 'ui', SNAPSHOT && SNAP_MODE.startsWith('float') ? 'float.html' : 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '', ...(SNAPSHOT && SNAP_MODE.startsWith('widget') ? { widget: '1' } : {}), ...(SNAPSHOT && args.includes('--open') ? { open: '1' } : {}) } });
     // Not for the bar while it takes typing: it never had the focus, and a window that cannot be activated is told "blur" as
     // it appears (the bar then closed itself the moment it opened). Going back to an app is seen by the mouse hook and the
@@ -3795,7 +3833,7 @@ let floatFlashTimer = 0;
 const FLASH_FOR = 15_000;
 
 function flashOnFloat(mail) {
-    if (!floatUp() || !settings().float || settings().floatHiddenUntil > Date.now() || floatOpen) {
+    if (!floatUp() || floatHidden(settings(), Date.now(), floatHiddenNow) || floatOpen) {
         return;
     }
     clearTimeout(floatFlashTimer);
@@ -3870,8 +3908,10 @@ const floatSize = (s = settings()) => (COMPANION ? 's' : s.floatSize);
 /** One Fyx at a time, and never in the way: not over a full-screen app, the open card, or the desktop where the widget is. */
 function floatWanted() {
     const s = settings();
-    // Fyx beside VS Code is its orb whatever the full app's settings say (there is no full app here to turn it on).
-    if ((!s.float && !COMPANION) || s.floatHiddenUntil > Date.now()) {
+    // Put away by the person: now, for a while, or until switched back on (lib/capture.js floatHidden). Fyx beside VS Code
+    // is its orb whatever the full app's switch says (there is no full app here to turn it on).
+    const away = floatHidden(s, Date.now(), floatHiddenNow);
+    if (away && !(COMPANION && away.how === 'off')) {
         return false;
     }
     if (floatOpen || floatDragging) {
@@ -4118,6 +4158,8 @@ function createFloat() {
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
     floater.setAlwaysOnTop(true, 'floating');
+    // A new window each time it is made again (turned off and on, or after a crash): protected each time.
+    protectWindow(floater);
     floatOver = false;
     floatTucked = false;
     floatUsedAt = Date.now();
@@ -4128,9 +4170,14 @@ function createFloat() {
         sendFloat();
         followFloat();
     });
+    // Only this window's own closing clears it: a button turned off and on at once (or made again after a crash) closes the
+    // old window after the new one exists, and the old one's "closed" used to clear the new one, which then went untracked.
+    const made = floater;
     floater.on('closed', () => {
-        floater = undefined;
-        floatOpen = false;
+        if (floater === made) {
+            floater = undefined;
+            floatOpen = false;
+        }
     });
 }
 
@@ -4149,11 +4196,15 @@ function destroyFloat() {
 }
 
 /** Turns it on or off, and changes its shape, size, colour and how see-through it is: seen at once on the real button. */
+/** "Hide now" from the tray: until it is shown again (the tray, Settings) or Fyx starts again. Never kept on disk. */
+let floatHiddenNow = false;
+
 function floatSet(patch = {}) {
     const next = {};
     if (typeof patch.float === 'boolean') {
         next.float = patch.float;
         next.floatHiddenUntil = 0;
+        floatHiddenNow = false;
     }
     if (['icon', 'bar', 'island'].includes(patch.floatStyle)) {
         next.floatStyle = patch.floatStyle;
@@ -4251,6 +4302,12 @@ async function floatAct(action) {
         morning.setHours(7, 0, 0, 0);
         const until = action === 'tomorrow' ? morning.getTime() : Date.now() + (action === 'hour' ? 1 : 2) * 60 * 60 * 1000;
         saveSettings({ floatHiddenUntil: until });
+        closeFloatMenu();
+        buildTrayMenuSoon();
+        return followFloat();
+    }
+    if (action === 'hidenow') {
+        floatHiddenNow = true;
         closeFloatMenu();
         buildTrayMenuSoon();
         return followFloat();
@@ -4499,6 +4556,27 @@ function setLogin(on) {
 
 let buildTrayMenuSoon = () => {};
 
+/**
+ * The tray's way to put the floating button away and bring it back (0.8.42): hide now (until shown again or Fyx starts
+ * again), for 2 hours (a time kept on disk, so a restart keeps it and it comes back by itself), or until turned back on
+ * (kept on disk). Showing it again clears all three. Kept apart from capture protection, which never hides it.
+ */
+function floatTrayItems() {
+    const away = floatHidden(settings(), Date.now(), floatHiddenNow);
+    if (away) {
+        const back = away.how === 'until' ? ` (back by itself at ${new Date(away.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})` : '';
+        return [{ label: `Show the floating button now${back}`, click: () => floatSet({ float: true }) }];
+    }
+    return [{
+        label: 'Hide the floating button',
+        submenu: [
+            { label: 'Hide now', click: () => void floatAct('hidenow') },
+            { label: 'Hide for 2 hours', click: () => void floatAct('hide2h') },
+            { label: 'Hide until I turn it back on', click: () => void floatAct('off') },
+        ],
+    }];
+}
+
 function buildTray() {
     // A Mac's menu bar is smaller than Windows' tray.
     tray = new Tray(IS_MAC ? markIcon().resize({ width: 18, height: 18 }) : markIcon());
@@ -4525,11 +4603,7 @@ function buildTray() {
                 ],
             },
             { label: 'Floating button', type: 'checkbox', checked: settings().float, click: (item) => floatSet({ float: item.checked }) },
-            ...(settings().float
-                ? settings().floatHiddenUntil > Date.now()
-                    ? [{ label: 'Show the button now', click: () => floatSet({ float: true }) }]
-                    : [{ label: 'Hide the button for 2 hours', click: () => void floatAct('hide2h') }]
-                : []),
+            ...floatTrayItems(),
             { label: 'Run the setup again', click: () => show('setup') },
             { label: 'Start with my computer', type: 'checkbox', checked: settings().startAtLogin, click: (item) => (saveSettings({ startAtLogin: item.checked }), setLogin(item.checked)) },
             ...(process.platform === 'win32' ? [{ label: 'Listen for "Hey Fyx"', type: 'checkbox', checked: settings().wakeWord, click: (item) => (saveSettings({ wakeWord: item.checked }), item.checked ? startWake() : stopWake()) }] : []),
@@ -4776,6 +4850,9 @@ function wireIpc() {
         if (typeof patch.boxTyping === 'boolean') {
             next.boxTyping = patch.boxTyping;
         }
+        if (typeof patch.captureHide === 'boolean') {
+            next.captureHide = patch.captureHide;
+        }
         if (Number(patch.widgetOpacity) >= 30 && Number(patch.widgetOpacity) <= 100) {
             next.widgetOpacity = Math.round(Number(patch.widgetOpacity));
         }
@@ -4785,6 +4862,9 @@ function wireIpc() {
             Object.assign(next, { myName: name || undefined, nameFor: undefined, nameSays: undefined, nameIpa: undefined });
         }
         saveSettings(next);
+        if ('captureHide' in next) {
+            applyCaptureProtection();
+        }
         refreshSoon();
         return true;
     });
@@ -5012,7 +5092,7 @@ function wireIpc() {
         return toVsCode(String(text), folder ? String(folder) : undefined) ? { ok: true } : { ok: false, text: RECONNECT };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, barReady: settings().barReady !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'auto', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, barReady: settings().barReady !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'auto', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt(), captureHide: settings().captureHide !== false, capture: captureNow() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -5569,6 +5649,9 @@ if (args.includes('--icon')) {
                     get winMode() { return winMode; },
                     get passiveOn() { return !!passive; },
                     passiveSeen,
+                    get floater() { return floater; },
+                    get floatHiddenNow() { return floatHiddenNow; },
+                    createFloat, destroyFloat, floatSet, floatAct, floatWanted, followFloat, applyCaptureProtection, captureNow, floatTrayItems,
                 });
             }, 1200));
         }

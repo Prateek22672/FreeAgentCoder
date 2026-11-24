@@ -78,6 +78,8 @@ function user32() {
             UnhookWinEvent: lib.func('bool __stdcall UnhookWinEvent(intptr_t hook)'),
             IsWindowVisible: lib.func('bool __stdcall IsWindowVisible(intptr_t hwnd)'),
             GetWindowThreadProcessId: lib.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)'),
+            GetWindowDisplayAffinity: lib.func('bool __stdcall GetWindowDisplayAffinity(intptr_t hwnd, _Out_ uint32_t *affinity)'),
+            GetSystemMetrics: lib.func('int __stdcall GetSystemMetrics(int index)'),
             SendMessageTimeoutW: lib.func('intptr_t __stdcall SendMessageTimeoutW(intptr_t hwnd, uint32_t msg, uintptr_t w, intptr_t l, uint32_t flags, uint32_t ms, _Out_ uintptr_t *result)'),
             readMemory: kernel.func('void __stdcall RtlMoveMemory(_Out_ void *dest, intptr_t src, size_t n)'),
             writeMemory: kernel.func('RtlMoveMemory', 'void', ['intptr_t', 'void *', 'size_t']),
@@ -171,6 +173,33 @@ function letKeyboard(win, on) {
     const hwnd = handleOf(win);
     const style = Number(BigInt.asUintN(32, BigInt(a.GetWindowLongPtrW(hwnd, GWL_EXSTYLE))));
     a.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (on ? style & ~WS_EX_NOACTIVATE : style | WS_EX_NOACTIVATE) >>> 0);
+}
+
+/**
+ * What Windows itself holds for a window's capture setting (its display affinity: 0 none, 1 blacked out, 0x11 left out
+ * of captures). Null when it cannot be read. Electron's isContentProtected() only repeats what it was asked.
+ */
+function displayAffinity(win) {
+    const a = user32();
+    if (!a?.GetWindowDisplayAffinity || !win || win.isDestroyed()) {
+        return null;
+    }
+    try {
+        const out = [0];
+        return a.GetWindowDisplayAffinity(handleOf(win), out) ? Number(out[0]) : null;
+    } catch {
+        return null;
+    }
+}
+
+/** A Remote Desktop session: Chromium does not leave windows out of captures there. */
+function remoteSession() {
+    const a = user32();
+    try {
+        return !!a?.GetSystemMetrics && a.GetSystemMetrics(0x1000) !== 0;
+    } catch {
+        return false;
+    }
 }
 
 /** Chromium's child window that takes the mouse for a page: is it there to take it? */
@@ -693,4 +722,4 @@ function keyText(vk, scan, hkl) {
     return { text: n > 0 ? String.fromCharCode(...buf.slice(0, n)) : '' };
 }
 
-module.exports = { keyboardHook, unhookKeyboard, keyboardHooked, mouseHook, unhookMouse, mouseHooked: () => !!msHook, pointIn, hookCounts: () => ({ ...hookCount }), watchForeground, unwatchForeground, frontEvents: () => frontSeen.slice(), foregroundWatched: () => !!fgWatch, modifiers, layoutOf, keyText, mediaKey, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
+module.exports = { displayAffinity, remoteSession, keyboardHook, unhookKeyboard, keyboardHooked, mouseHook, unhookMouse, mouseHooked: () => !!msHook, pointIn, hookCounts: () => ({ ...hookCount }), watchForeground, unwatchForeground, frontEvents: () => frontSeen.slice(), foregroundWatched: () => !!fgWatch, modifiers, layoutOf, keyText, mediaKey, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
