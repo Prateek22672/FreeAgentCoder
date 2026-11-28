@@ -5652,6 +5652,9 @@ if (args.includes('--icon')) {
                     get floater() { return floater; },
                     get floatHiddenNow() { return floatHiddenNow; },
                     createFloat, destroyFloat, floatSet, floatAct, floatWanted, followFloat, applyCaptureProtection, captureNow, floatTrayItems,
+                    today, createWidget, destroyWidget,
+                    get widget() { return widget; },
+                    get widgetReady() { return widgetReady; },
                 });
             }, 1200));
         }

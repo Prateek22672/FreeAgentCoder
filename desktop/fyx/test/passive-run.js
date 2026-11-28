@@ -475,6 +475,54 @@ module.exports = async function passiveRun(m) {
         return finish();
     }
 
+    if (part === 'views') {
+        // A layout-agnostic sweep (0.8.43): open every regular view and record anything that throws, logs a console error,
+        // or draws nothing. It makes no assumption about the UI's shape, so it survives redesigns (unlike test/ui-run.js).
+        const errors = [];
+        const hook = (wc, where) => {
+            wc.on('console-message', (e, level, message) => {
+                const lvl = typeof e?.level === 'string' ? e.level : level;
+                const msg = String(e?.message ?? message ?? '');
+                if (lvl === 'error' || lvl === 3) {
+                    errors.push({ where, msg: msg.slice(0, 200) });
+                }
+            });
+            wc.on('render-process-gone', (_e, d) => errors.push({ where, msg: `page gone: ${d.reason}` }));
+        };
+        hook(m.win.webContents, 'card');
+        const drew = (wc) => wc.executeJavaScript("(document.getElementById('content')?.children.length || 0) > 0").catch(() => false);
+        const view = async (name, openIt) => {
+            const before = errors.length;
+            try {
+                await openIt();
+            } catch (err) {
+                errors.push({ where: name, msg: `open threw: ${err.message}` });
+            }
+            await wait(900);
+            const content = await drew(m.win.webContents);
+            record(`V-${name}`, `The ${name} view opens cleanly: no page error, and it draws something`, errors.length === before && content, { newErrors: errors.slice(before), drewContent: content });
+            m.hide();
+            await wait(350);
+        };
+        await view('today', () => m.show('today'));
+        await view('bar', () => m.show('bar'));
+        await view('settings', () => m.show('settings'));
+        await view('mail', () => m.show('mail', false, false, { mail: { view: 'list' } }));
+        // The widget on the desktop, made the way it is at start-up.
+        const before = errors.length;
+        m.createWidget();
+        await until(() => m.widget && !m.widget.isDestroyed(), 8000);
+        if (m.widget) {
+            hook(m.widget.webContents, 'widget');
+        }
+        await until(() => m.widgetReady, 8000);
+        await wait(900);
+        const widgetDrew = m.widget && !m.widget.isDestroyed() ? await m.widget.webContents.executeJavaScript("(document.getElementById('content')?.children.length || 0) > 0").catch(() => false) : false;
+        record('V-widget', 'The desktop widget opens cleanly: no page error, and it draws something', errors.length === before && !!widgetDrew, { newErrors: errors.slice(before), drewContent: widgetDrew });
+        record('V-summary', 'No console errors or page crashes across every view', errors.length === 0, { totalErrors: errors.length, errors });
+        return finish();
+    }
+
     if (part === 'focus') {
         // Issue 1 (the owner, 23 Nov): clicking the bar showed FOCUS/BLUR on a focus test page. Every activation, Fyx's
         // own included and however brief, is logged here against what the stand-in app itself saw.

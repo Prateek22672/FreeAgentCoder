@@ -2324,7 +2324,10 @@ async function listen(opts = {}) {
         if (state.mode === 'show') {
             state.voice = null;
             await render();
-            document.getElementById('ask').value = result.text;
+            const box = document.getElementById('ask');
+            if (box) {
+                box.value = result.text;
+            }
             return;
         }
         await ask(result.text, true);
@@ -3056,11 +3059,12 @@ content.addEventListener('click', async (e) => {
         case 'chip': {
             const chip = state.chips[Number(el.dataset.i)];
             const input = document.getElementById('ask');
-            if (chip.fill) {
+            // The box may not be on this view (a minimised widget): then the chip is asked straight away rather than filled in.
+            if (chip.fill && input) {
                 input.value = chip.fill;
                 return input.focus();
             }
-            return ask(chip.text, false);
+            return ask(chip.text || chip.fill, false);
         }
     }
 });
