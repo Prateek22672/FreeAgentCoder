@@ -3769,9 +3769,9 @@ export class Controller implements vscode.Disposable {
         if (message.type === 'agenticTest') {
             this.turnTested = true;
         }
-        if (!this.release) {
-            this.liveFeed.message(message);
-        }
+        // Release-check windows report to Fyx too: the owner watches them on the island (28 Nov, "Ready" while a test
+        // ran). Their notifications below stay off.
+        this.liveFeed.message(message);
         this.lab?.capture(message, { requests: this.turnRequests, fyx: !!this.fyxTurn });
         if (!this.release && (message.type === 'approval' || message.type === 'turnEnd')) {
             this.callWhenAway(message);
