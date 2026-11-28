@@ -199,6 +199,14 @@ export function show(field: FieldSpec, value: unknown): string {
 /** src/pages/<Page>.tsx: the list, the form and the delete, from the kit. */
 export type RecordsLayout = 'table' | 'people' | 'cards' | 'agenda' | 'calendar';
 export const RECORDS_LAYOUTS: RecordsLayout[] = ['table', 'people', 'cards', 'agenda', 'calendar'];
+/** What each layout draws, as add_records' reply says it. */
+const LAYOUT_WORDS: Record<RecordsLayout, string> = {
+  table: 'a table on a computer and cards on a phone',
+  people: 'a list of people with their initials',
+  cards: 'cards with the price large',
+  agenda: 'a list by day, each day by time',
+  calendar: 'a month grid with what is on each day, and the chosen day listed under it',
+};
 
 const PEOPLE = /^(?:students?|members?|customers?|clients?|patients?|employees?|staffs?|guests?|tenants?|parents?|people|persons?|contacts?|teachers?|players?|users?|leads?|candidates?|volunteers?|donors?)$/i;
 /** Booked for a day and a time: a list by day, the soonest first (today's appointments at a glance). */
@@ -826,9 +834,12 @@ export async function addRecords(ws: Workspace, args: RecordsArgs, ctx: Pick<Too
   }
   const routed = await ws.readFile(src('router.tsx')).then((r) => r.includes(`<${page} />`) || r.includes(`${page}`)).catch(() => false);
   return [
-    `Added ${words(many).toLowerCase()} from the tested templates: src/lib/${many}.ts (the type ${pascal(one)}, its list ${many} kept in this browser, ${many.toUpperCase()}_FIELDS and show()), src/pages/${page}.tsx (list with search, a table on a computer and cards on a phone, add and edit in a form that checks the required fields, delete after a confirm, empty state)${writes[0]![0].endsWith('records.ts') ? ', and src/lib/records.ts (the list and the useRecords hook)' : ''}.`,
+    `Added ${words(many).toLowerCase()} from the tested templates: src/lib/${many}.ts (the type ${pascal(one)}, its list ${many} kept in this browser, ${many.toUpperCase()}_FIELDS and show()), src/pages/${page}.tsx (${LAYOUT_WORDS[layout]}, with search, add and edit in a form that checks the required fields, delete after a confirm, empty state)${writes[0]![0].endsWith('records.ts') ? ', and src/lib/records.ts (the list and the useRecords hook)' : ''}.`,
     routed ? `It is at its route already.` : `Add its route in src/router.tsx and a line in src/data/app.ts if it is a new part.`,
-    `Use the data elsewhere with: import { ${many} } from '../lib/${many}'; import { useRecords } from '../lib/records'; const all = useRecords(${many}); (for the first screen's figures). Change the page only for what this app needs beyond the list (a Mark paid button, a filter); keep the rest.`,
+    // What the files export, so they need not be read back: the pet salon read all three right after (28 Nov), a step each.
+    `The type: ${pascal(one)} { id: string; createdAt: string; ${fields.map((f) => `${f.name}: ${TS_TYPE[f.type]}${f.type === 'date' ? ' (YYYY-MM-DD)' : f.type === 'time' ? ' (HH:MM)' : f.type === 'month' ? ' (YYYY-MM)' : f.options.length ? ` (${f.options.map((o) => JSON.stringify(o)).join(' | ')})` : ''}`).join('; ')} }.`,
+    `The list: ${many}.all(), ${many}.get(id), ${many}.add({ the fields, no id or createdAt }) returns the new one, ${many}.update(id, { changes }), ${many}.remove(id). The page's layout: ${layout}.`,
+    `Use the data elsewhere with: import { ${many} } from '../lib/${many}'; import { useRecords } from '../lib/records'; const all = useRecords(${many}); (for the first screen's figures). There is no need to read these files: what they export is above. Change the page only for what this app needs beyond the list (a Mark paid button, a filter); keep the rest.`,
   ].join('\n');
 }
 
