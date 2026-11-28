@@ -611,12 +611,54 @@ const HERO_NAME: Record<HeroKind, string> = {
   minimal: 'HeroMinimal',
 };
 
-/** The landing page: the look's hero with the product as proof, a bento of features, three steps and a closing panel. */
-export function lookHomeTsx(accounts: boolean, hero: HeroKind = 'floating'): string {
+/**
+ * How a landing page lays its words out after the hero (the owner, 28 Nov: every one came out hero, bento, three steps,
+ * panel). Each part has its own designs in sections.tsx; the facts strip says only what is true of any such app.
+ */
+export interface LandingLayout {
+  features: 'bento' | 'rows' | 'grid';
+  steps: 'row' | 'timeline';
+  cta: 'panel' | 'band';
+  facts?: readonly string[];
+}
+
+const DEFAULT_LANDING: LandingLayout = { features: 'bento', steps: 'row', cta: 'panel' };
+const FEATURES_PART = { bento: 'FeatureBento', rows: 'FeatureRows', grid: 'FeatureGrid' } as const;
+const STEPS_PART = { row: 'Steps', timeline: 'StepsTimeline' } as const;
+const CTA_PART = { panel: 'CtaPanel', band: 'CtaBand' } as const;
+
+/** A short name for a layout, to remember what was given lately. */
+export const landingKey = (l: LandingLayout) => `${l.features}-${l.steps}-${l.cta}`;
+
+/**
+ * The layout for this landing page: a business people visit gets rows (each thing it offers given room) or a quiet grid,
+ * a timeline for how a visit goes and a band to book; a product gets any of the three feature designs. Among those that
+ * fit, the project's own seed decides, away from the last two given. True facts only: kept on this device for a front
+ * end, an account for an app with sign-in, and that it works on a phone.
+ */
+export function pickLanding(customerFacing: boolean, accounts: boolean, frontEnd: boolean, seed: string, recent: string[] = []): LandingLayout {
+  const all: LandingLayout[] = [];
+  for (const features of customerFacing ? (['rows', 'grid'] as const) : (['bento', 'rows', 'grid'] as const)) {
+    for (const steps of ['row', 'timeline'] as const) {
+      for (const cta of customerFacing ? (['band', 'panel'] as const) : (['panel', 'band'] as const)) all.push({ features, steps, cta });
+    }
+  }
+  const fresh = all.filter((l) => !recent.slice(0, 2).includes(landingKey(l)));
+  const pool = fresh.length ? fresh : all;
+  const h = [...`landing:${seed}`].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const chosen = pool[h % pool.length]!;
+  const facts = ['Works on your phone and computer', accounts ? 'Your own account, from anywhere' : frontEnd ? 'Kept on this device' : '', 'Opens in your browser'].filter(Boolean);
+  // The strip only where the hero leaves room for it: a product page, every other time.
+  return { ...chosen, facts: !customerFacing && h % 2 === 0 ? facts : undefined };
+}
+
+/** The landing page: the look's hero with the product as proof, then its features, how it works and the next step. */
+export function lookHomeTsx(accounts: boolean, hero: HeroKind = 'floating', layout: LandingLayout = DEFAULT_LANDING): string {
+  const parts = [FEATURES_PART[layout.features], STEPS_PART[layout.steps], CTA_PART[layout.cta], ...(layout.facts?.length ? ['FactStrip'] : [])];
   return (
     "import { useEffect, useState } from 'react';\n".slice(0, accounts ? undefined : 0) +
     (accounts ? "import { api } from '../lib/api';\nimport type { HealthAnswer } from '../shared/api';\n" : '') +
-    `import { CtaPanel, FeatureBento, ${HERO_NAME[hero]}, Steps } from '../components/sections';\n` +
+    `import { ${[...parts, HERO_NAME[hero]].sort().join(', ')} } from '../components/sections';\n` +
     "import { site } from '../data/site';\n" +
     String.raw`
 /**
@@ -648,10 +690,11 @@ export function Home() {
         </p>
       )}`
       : '') +
+    (layout.facts?.length ? `\n      <FactStrip facts={${JSON.stringify(layout.facts)}} />` : '') +
+    `\n      <${FEATURES_PART[layout.features]} eyebrow="Why it helps" title="What it does for you" features={features} />` +
+    `\n      <${STEPS_PART[layout.steps]} title="How it works" steps={steps} />` +
+    `\n      <${CTA_PART[layout.cta]} title={cta.title} action={{ label: cta.label, to: cta.to }} />` +
     String.raw`
-      <FeatureBento eyebrow="Why it helps" title="What it does for you" features={features} />
-      <Steps title="How it works" steps={steps} />
-      <CtaPanel title={cta.title} action={{ label: cta.label, to: cta.to }} />
     </>
   );
 }

@@ -531,4 +531,105 @@ export function BigFooter({ name, description, columns }: { name: string; descri
     </footer>
   );
 }
+
+/*
+ * More ways to lay the same words out (the owner, 28 Nov: every landing page came out hero, bento, three steps, panel).
+ * Which ones a page uses is picked by create_project for the product (landingTsx); each takes the words from site.ts.
+ */
+
+/** What it does as alternating rows: a large numbered tile on one side, its words on the other. */
+export function FeatureRows({ title, eyebrow, features, icons = [] }: { title: string; eyebrow?: string; features: readonly { title: string; text: string }[]; icons?: ReactNode[] }) {
+  return (
+    <section className="mx-auto max-w-6xl px-5 py-20">
+      {eyebrow && <p className="text-sm font-medium text-muted">{eyebrow}</p>}
+      <h2 className="mt-3 max-w-2xl font-display text-4xl tracking-tight text-ink sm:text-5xl">{title}</h2>
+      <div className="mt-12 grid gap-6">
+        {features.map((feature, i) => (
+          <article key={feature.title} className={'grid items-center gap-6 rounded-card border border-card-line bg-surface p-6 shadow-card md:grid-cols-2 md:p-10 ' + (i % 2 ? 'md:[&>*:first-child]:order-2' : '')}>
+            <div className="grid aspect-[16/10] place-items-center rounded-2xl bg-surface-2 text-accent-text" aria-hidden="true">
+              <span className="grid size-16 place-items-center rounded-2xl bg-accent-soft">{icons[i] ?? <span className="font-display text-2xl">{'0' + (i + 1)}</span>}</span>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-muted">{'0' + (i + 1)}</p>
+              <h3 className="mt-2 font-display text-2xl tracking-tight text-ink md:text-3xl">{feature.title}</h3>
+              <p className="mt-3 max-w-md text-muted">{feature.text}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** What it does as a quiet grid, no cards: an icon, a title and a line each, between hairlines. */
+export function FeatureGrid({ title, eyebrow, features, icons = [] }: { title: string; eyebrow?: string; features: readonly { title: string; text: string }[]; icons?: ReactNode[] }) {
+  return (
+    <section className="mx-auto max-w-6xl px-5 py-20">
+      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] md:items-end">
+        <h2 className="max-w-md font-display text-4xl tracking-tight text-ink sm:text-5xl">{title}</h2>
+        {eyebrow && <p className="max-w-lg text-muted md:justify-self-end">{eyebrow}</p>}
+      </div>
+      <div className="mt-12 grid border-t border-line sm:grid-cols-2 lg:grid-cols-3">
+        {features.map((feature, i) => (
+          <article key={feature.title} className="border-b border-line py-8 sm:pr-8">
+            <span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent-text" aria-hidden="true">{icons[i] ?? <Dot />}</span>
+            <h3 className="mt-5 text-lg font-semibold text-ink">{feature.title}</h3>
+            <p className="mt-2 text-muted">{feature.text}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** How it works as a vertical timeline: a numbered dot on a line, each step beside it. */
+export function StepsTimeline({ title, steps }: { title: string; steps: readonly { title: string; text: string }[] }) {
+  return (
+    <section className="mx-auto grid max-w-6xl gap-10 px-5 py-20 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <h2 className="font-display text-4xl tracking-tight text-ink sm:text-5xl md:sticky md:top-24 md:self-start">{title}</h2>
+      <ol className="relative grid gap-10 border-l border-line pl-8">
+        {steps.map((step, i) => (
+          <li key={step.title} className="relative">
+            <span className="absolute -left-[3.05rem] grid size-9 place-items-center rounded-full border border-card-line bg-surface text-sm font-semibold text-ink shadow-card">{i + 1}</span>
+            <h3 className="text-lg font-semibold text-ink">{step.title}</h3>
+            <p className="mt-2 max-w-md text-muted">{step.text}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** The next step as a full-width band: the words on one side, the button on the other. */
+export function CtaBand({ title, sub, action }: { title: string; sub?: string; action: Action }) {
+  return (
+    <section className="border-y border-line bg-accent-soft">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-5 py-14">
+        <div className="max-w-xl">
+          <h2 className="font-display text-3xl tracking-tight text-ink sm:text-4xl">{title}</h2>
+          {sub && <p className="mt-2 text-muted">{sub}</p>}
+        </div>
+        <Link to={action.to} className="look-btn">
+          {action.label}
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+/** A strip of short, true things about the product (kept on this device, works on a phone), right under the hero. */
+export function FactStrip({ facts }: { facts: readonly string[] }) {
+  return (
+    <section className="border-y border-line">
+      <ul className="mx-auto flex max-w-6xl flex-wrap justify-center gap-x-10 gap-y-3 px-5 py-6 text-sm text-muted">
+        {facts.map((fact) => (
+          <li key={fact} className="flex items-center gap-2">
+            <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
+            {fact}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 `;

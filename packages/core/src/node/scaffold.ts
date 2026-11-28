@@ -6,7 +6,7 @@ import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUT
 import { toolError, type Tool, type ToolContext, type ToolResult, type WrittenFile } from '../tools/types';
 import { truncateMiddle } from '../util/text';
 import { OWN_WORK, plainForRecords, plainRefusal } from '../util/records';
-import { dashboardTsx, pickDashboard, type DashboardId, type DashboardPick } from '../design';
+import { dashboardTsx, landingKey, pickDashboard, pickLanding, type DashboardId, type DashboardPick } from '../design';
 import { homedir } from 'node:os';
 
 /** The last create_project's first-screen pick, for the words it sends back (the same call, right after the files). */
@@ -27,12 +27,23 @@ async function recentDashboards(): Promise<DashboardId[]> {
   }
 }
 
-async function rememberDashboard(dashboard: DashboardId, project: string): Promise<void> {
+/** Landing page layouts given lately (landingKey), newest first. */
+async function recentLandings(): Promise<string[]> {
+  if (historyOff()) return [];
+  try {
+    const list = JSON.parse(await fs.readFile(DASHBOARD_HISTORY(), 'utf8')) as { landing?: string }[];
+    return Array.isArray(list) ? list.map((row) => row.landing).filter((key): key is string => typeof key === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+async function rememberDashboard(dashboard: DashboardId | undefined, project: string, landing?: string): Promise<void> {
   if (historyOff()) return;
   try {
     const file = DASHBOARD_HISTORY();
     const list = await fs.readFile(file, 'utf8').then((text) => JSON.parse(text) as unknown[]).catch(() => [] as unknown[]);
-    const next = [{ dashboard, project, at: Date.now() }, ...(Array.isArray(list) ? list : [])].slice(0, 12);
+    const next = [{ ...(dashboard ? { dashboard } : {}), ...(landing ? { landing } : {}), project, at: Date.now() }, ...(Array.isArray(list) ? list : [])].slice(0, 12);
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, JSON.stringify(next, null, 2), 'utf8');
   } catch {
@@ -1249,7 +1260,10 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
       await put(`${client}src/components/sections.tsx`, APP_SECTIONS_TSX);
       await put(`${client}src/data/site.ts`, lookSiteTs(name, description, fullstack, design.scheme.product?.customerFacing));
       await put(`${client}src/components/Layout.tsx`, lookLayoutTsx(fullstack));
-      await put(`${client}src/pages/Home.tsx`, lookHomeTsx(fullstack, heroFor(design.scheme.look, `${name}. ${description}`, design.scheme.product?.customerFacing, design.scheme.product?.pattern)));
+      // Its sections laid out for the product, away from the last two landing pages given (the owner, 28 Nov).
+      const landing = pickLanding(!!design.scheme.product?.customerFacing, fullstack, !fullstack, name, await recentLandings());
+      await put(`${client}src/pages/Home.tsx`, lookHomeTsx(fullstack, heroFor(design.scheme.look, `${name}. ${description}`, design.scheme.product?.customerFacing, design.scheme.product?.pattern), landing));
+      await rememberDashboard(undefined, name, landingKey(landing));
       if (!fullstack) await put('AGENTS.md', `# ${name}: how this project is built\n\nVite, React, TypeScript, Tailwind CSS 4 (its theme under @theme in src/index.css; no tailwind.config.js) and React Router: routes in src/router.tsx, pages in src/pages/, the frame in src/components/Layout.tsx.\n\n${schemeNotes(design.scheme, design.family, '', `${name}. ${description}`)}\n`);
     }
   }
