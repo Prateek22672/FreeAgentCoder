@@ -2724,8 +2724,17 @@ function greetNewWindows(lives, now = Date.now()) {
     floatFlashTimer = setTimeout(endFloatFlash, 9000);
 }
 
+/** When the island beside VS Code was last drawn again for its clock. */
+let islandTickAt = 0;
+
 async function followAgent() {
     tellNow();
+    // Beside VS Code, while a task works, the island is drawn again every five seconds: its time left, elapsed time and
+    // border move live, not only when the next step arrives (the owner, 28 Nov: "live and correctly instead of static").
+    if (COMPANION && Date.now() - islandTickAt > 5000 && currentTask(readLive(FILES.live)).status?.state === 'working') {
+        islandTickAt = Date.now();
+        sendFloat();
+    }
     // Fyx's answer to a moment is still showing.
     if (following || !win || win.isDestroyed() || Date.now() < momentReplyUntil) {
         return;

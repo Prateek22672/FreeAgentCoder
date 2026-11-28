@@ -153,9 +153,14 @@ function companionIslandHtml(p) {
     const state = st?.state || 'ready';
     const plan = state === 'working' && st.plan && st.plan.total ? st.plan : null;
     const pct = state === 'working' ? (plan ? Math.max(6, Math.round((plan.done / plan.total) * 100)) : st.estimate ? Math.max(4, Math.round(estimatePct(st))) : 0) : state === 'done' ? 100 : 0;
-    const word = state === 'working' ? (plan ? `${Math.min(plan.done + 1, plan.total)}/${plan.total}` : 'Working') : state === 'waiting' ? 'Your OK' : state === 'ready' ? 'Ready' : AGENT_STATE[state] || 'Fyx';
     const took = st?.startedAt ? Math.max(0, Math.round((Date.now() - st.startedAt) / 1000)) : 0;
     const time = took ? `${Math.floor(took / 60)}:${String(took % 60).padStart(2, '0')}` : '';
+    // Time left from the estimate's upper end, said short in the pill and in words open; past it, "finishing".
+    const leftMin = state === 'working' && st.estimate?.high ? Math.round((st.estimate.high * 60 - took) / 60) : undefined;
+    const leftShort = leftMin === undefined ? '' : leftMin >= 1 ? `${leftMin}m` : 'soon';
+    const leftWords = leftMin === undefined ? '' : leftMin >= 1 ? `about ${leftMin} min left` : 'finishing';
+    const step = plan ? `${Math.min(plan.done + 1, plan.total)}/${plan.total}` : '';
+    const word = state === 'working' ? [step || 'Working', leftShort].filter(Boolean).join(' · ') : state === 'waiting' ? 'Your OK' : state === 'ready' ? 'Ready' : AGENT_STATE[state] || 'Fyx';
     if (state === 'ready') {
         title = p.now.project || 'FreeAgentCoder';
         line = 'Start a task in VS Code: I follow it here';
@@ -163,7 +168,7 @@ function companionIslandHtml(p) {
     const arc = pct ? `<rect class="arc" x="1" y="1" width="130" height="26" rx="13" pathLength="100" stroke-dasharray="${pct} 100"/>` : state === 'working' ? '<rect class="arc spin" x="1" y="1" width="130" height="26" rx="13" pathLength="100" stroke-dasharray="18 82"/>' : '';
     const border = `<svg class="fiborder" viewBox="0 0 132 28" aria-hidden="true"><rect class="trk" x="1" y="1" width="130" height="26" rx="13"/>${arc}</svg>`;
     const compact = `<span class="ficompact">${border}<span class="fimini">${esc(word)}</span></span>`;
-    const progress = state === 'working' || state === 'done' ? `<span class="fiprog"><svg class="fibar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f" width="${pct || 8}" height="4" rx="2"/></svg><span class="fimeta">${esc([plan ? `${Math.min(plan.done + 1, plan.total)} of ${plan.total}` : '', time].filter(Boolean).join(' · '))}</span></span>` : '';
+    const progress = state === 'working' || state === 'done' ? `<span class="fiprog"><svg class="fibar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f" width="${pct || 8}" height="4" rx="2"/></svg><span class="fimeta">${esc([plan ? `${Math.min(plan.done + 1, plan.total)} of ${plan.total}` : '', time, state === 'working' ? leftWords : 'done'].filter(Boolean).join(' · '))}</span></span>` : '';
     // The ring is the compact pill's; open, the bar shows the progress.
     const corner = state === 'waiting' ? chip : `${state === 'working' ? '' : chip}${p.pinned ? '<button class="fimin" data-do="pin" title="Make it small again" aria-label="Make it small again">–</button>' : ''}<button class="fix" data-do="quit" title="Close Fyx beside VS Code" aria-label="Close Fyx beside VS Code">×</button>`;
     const expanded = `<span class="fiexpand"><span class="fitop"><span class="fitext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${corner}</span>${progress}${acts ? `<span class="fictl">${acts}</span>` : ''}</span>`;
