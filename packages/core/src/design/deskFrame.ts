@@ -428,7 +428,7 @@ import { site } from '../data/site';
 
 /**
  * The first screen: the day at a glance, in the reference's layout (four tiles, then a chart beside a list).
- * Starter: give each tile its real figure from the app's store (src/lib/store.ts) as the parts come in, put a chart
+ * Starter: give each tile its real figure from the app's data (src/lib/, read with useRecords) as the parts come in, put a chart
  * (AreaChart or MiniBars from the kit) in the wide panel and the items that need attention in the narrow one.
  */
 const TILES = [
@@ -479,7 +479,7 @@ export function deskPageTsx(section: DeskSection): string {
   return String.raw`import { EmptyState } from '../components/ui';
 import { PageHead, Panel } from '../components/desk';
 
-/** Starter: build this part here from the kit, its data in the app's store (src/lib/store.ts). Keep the PageHead. */
+/** Starter: build this part here from the kit, or call add_records for a kind of record (it writes this page). Keep the PageHead. */
 export function ${section.page}() {
   return (
     <>
@@ -527,7 +527,7 @@ export function deskNotes(sections: DeskSection[]): string {
     "- src/components/desk.tsx: PageHead (every page starts with it), Panel (a titled card), Action (a page's one main button), and every part of the kit (StatCard, Badge, Dialog, Icon...) passed through, so import them from either file.",
     `- src/data/app.ts: the parts (${sections.map((s) => s.label).join(', ')}). Add one: a line there, its route in src/router.tsx, its page in src/pages/.`,
     '- Each part has its page in src/pages/ with its PageHead: fill those pages, from the kit (src/components/ui.tsx, widgets.tsx) and desk.tsx.',
-    '- Data: one typed store module, src/lib/store.ts, saved to localStorage; pages read and change it through it.',
+    "- Data: each kind of record in src/lib/<plural>.ts (made by add_records, kept in the browser), read with useRecords from src/lib/records.ts; a page changes it through the list's add, update and remove.",
     '- Mobile first: every page works at 390px wide above the tab bar; tables become cards on a phone.',
   ].join('\n');
 }

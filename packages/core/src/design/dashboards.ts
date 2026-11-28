@@ -227,7 +227,7 @@ import { site } from '../data/site';
 /**
  * The first screen, round one headline figure (after Fingoals' finance dashboard): a greeting, the month's main figure
  * large with a dial to its goal, the parts as a column of linked figures beside it, and the latest entries under it.
- * Starter: give HEADLINE its real figure, goal and share done from src/lib/store.ts, each part its figure, and fill
+ * Starter: give HEADLINE its real figure, goal and share done from the app's data (src/lib/, read with useRecords), each part its figure, and fill
  * Latest with the newest entries. Keep the arrangement.
  */
 const HEADLINE = { label: ` +
@@ -292,7 +292,7 @@ import { site } from '../data/site';
 /**
  * The first screen with a side rail (after Beyond's helpdesk dashboard): three softly tinted figure cards, a breakdown
  * beside a ranked list, and on the right the month and today's to-dos.
- * Starter: each card its real figure from src/lib/store.ts; a Donut in Breakdown and a RankedList in Leading (both in
+ * Starter: each card its real figure from the app's data (src/lib/, read with useRecords); a Donut in Breakdown and a RankedList in Leading (both in
  * src/components/widgets.tsx) once there is data; mark the calendar's busy days and fill To do. Keep the arrangement.
  */
 ` +
@@ -359,7 +359,7 @@ import { site } from '../data/site';
  * The first screen as a bento grid (after Grow's analytics dashboard): a wide chart, a split, a summary of four figures,
  * progress by part and the latest entries, each card its own size.
  * Starter: an AreaChart or MiniBars in This month and a Donut in Split (src/components/widgets.tsx, src/components/ui.tsx)
- * once there is data, the summary's real figures and each part's share from src/lib/store.ts. Keep the arrangement.
+ * once there is data, the summary's real figures and each part's share from the app's data (src/lib/, read with useRecords). Keep the arrangement.
  */
 ` +
     PARTS(sections) +
@@ -430,7 +430,7 @@ import { site } from '../data/site';
 /**
  * The first screen as today's schedule (a day planner): the day hour by hour as the main column, a button to add, the
  * parts' figures and what is next beside it.
- * Starter: put the day's items from src/lib/store.ts in their hours (time, who or what, a Badge for its state), the
+ * Starter: put the day's items from the app's data (src/lib/, read with useRecords) in their hours (time, who or what, a Badge for its state), the
  * parts' real figures beside, and the next item in Next up. Keep the arrangement.
  */
 const HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
@@ -493,7 +493,7 @@ import { site } from '../data/site';
 /**
  * The first screen as status lanes (a kanban board): a strip of figures without cards, then a lane for each state with
  * its count.
- * Starter: sort the app's entries from src/lib/store.ts into the lanes by their state, each a small card (name, amount
+ * Starter: sort the app's entries from the app's data (src/lib/, read with useRecords) into the lanes by their state, each a small card (name, amount
  * or time, one action), the counts and the strip's figures real. Keep the arrangement and the lanes' names.
  */
 ` +
@@ -540,7 +540,7 @@ import { site } from '../data/site';
 /**
  * The first screen as a register (an inventory and order desk): a strip of figures without cards, then the main table
  * full width, with a search and an Add button.
- * Starter: the table's rows from src/lib/store.ts (on a phone each row becomes a card), the search filtering them, the
+ * Starter: the table's rows from the app's data (src/lib/, read with useRecords) (on a phone each row becomes a card), the search filtering them, the
  * strip's figures real, Add opening the form. Keep the arrangement.
  */
 ` +
@@ -615,7 +615,7 @@ import { site } from '../data/site';
 /**
  * The first screen as progress (Fingoals' dot grid and a habit tracker): a dial for today's goal with the streak beside
  * it, twelve weeks as a grid of dots, and milestones under them.
- * Starter: the dial's share and the streak from src/lib/store.ts, each dot coloured by that day's progress (the accent
+ * Starter: the dial's share and the streak from the app's data (src/lib/, read with useRecords), each dot coloured by that day's progress (the accent
  * at its strength), milestones from the app's goals. Keep the arrangement.
  */
 ` +

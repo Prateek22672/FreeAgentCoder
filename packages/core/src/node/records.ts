@@ -1,0 +1,558 @@
+import { displayPath, type Workspace } from '../workspace/types';
+import { toolError, type Tool, type ToolContext, type WrittenFile } from '../tools/types';
+import { pluralOf } from './resource';
+
+/**
+ * A kind of record in a front-end app, from tested templates, so a model fills in fields instead of writing every page:
+ * the tuition app's model wrote about 900 lines (a store, four pages) and spent 2 to 4 million tokens fighting its own
+ * type errors (28 Nov). add_records writes the record's type and its data (kept in the browser), and its page: a list
+ * with a search, a table on a computer and cards on a phone, a form to add and edit with each field's own input and the
+ * required ones checked, deleting after a confirm, and an empty state, all from the app's kit so it carries the design.
+ */
+
+export type RecordFieldType = 'text' | 'longtext' | 'number' | 'money' | 'phone' | 'email' | 'date' | 'month' | 'choice' | 'boolean';
+const TYPES: RecordFieldType[] = ['text', 'longtext', 'number', 'money', 'phone', 'email', 'date', 'month', 'choice', 'boolean'];
+
+export interface RecordField {
+  name: string;
+  type: RecordFieldType;
+  label?: string;
+  required?: boolean;
+  options?: string[];
+}
+
+export interface RecordsArgs {
+  /** Singular: "student", "payment", "booking". */
+  name: string;
+  plural?: string;
+  fields: RecordField[];
+  /** The page it fills: "Students" (src/pages/Students.tsx); by default the plural's name. */
+  page?: string;
+  /** A currency for money fields, e.g. "INR". */
+  currency?: string;
+}
+
+const RESERVED = new Set(['id', 'createdAt', 'updatedAt']);
+const camel = (s: string) => s.trim().replace(/[^A-Za-z0-9]+(.)?/g, (_, c: string | undefined) => (c ? c.toUpperCase() : '')).replace(/^[A-Z]/, (c) => c.toLowerCase());
+const pascal = (s: string) => camel(s).replace(/^[a-z]/, (c) => c.toUpperCase());
+const words = (s: string) => camel(s).replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()).trim();
+
+/** What is wrong with a spec, if anything. */
+export function recordsProblems(args: RecordsArgs): string[] {
+  const problems: string[] = [];
+  if (!/^[A-Za-z][A-Za-z0-9 _-]{1,40}$/.test(args?.name ?? '')) problems.push('name is the record in one or two words, singular, e.g. "student" or "payment".');
+  if (!Array.isArray(args?.fields) || !args.fields.length) problems.push('give fields: [{ "name": "name", "type": "text", "required": true }, { "name": "fee", "type": "money" }, …].');
+  const seen = new Set<string>();
+  for (const f of args?.fields ?? []) {
+    const n = camel(f?.name ?? '');
+    if (!/^[a-z][A-Za-z0-9]{0,40}$/.test(n)) problems.push(`field "${f?.name}" needs a plain name, e.g. "dueDate".`);
+    else if (RESERVED.has(n)) problems.push(`field "${n}" is made by the recipe itself; leave it out.`);
+    else if (seen.has(n)) problems.push(`field "${n}" is there twice.`);
+    seen.add(n);
+    if (!TYPES.includes(f?.type)) problems.push(`field "${f?.name}" has type "${f?.type}"; use one of ${TYPES.join(', ')}.`);
+    if (f?.type === 'choice' && (!Array.isArray(f.options) || f.options.length < 2)) problems.push(`field "${f.name}" is a choice: give its options, e.g. ["Due", "Paid"].`);
+  }
+  if (args?.currency && !/^[A-Z]{3}$/.test(args.currency)) problems.push('currency is a three-letter code, e.g. "INR".');
+  return problems;
+}
+
+interface Field {
+  name: string;
+  type: RecordFieldType;
+  label: string;
+  required: boolean;
+  options: string[];
+}
+
+const fieldsOf = (args: RecordsArgs): Field[] =>
+  args.fields.map((f) => ({ name: camel(f.name), type: f.type, label: f.label?.trim() || words(f.name), required: !!f.required, options: f.options ?? [] }));
+
+const TS_TYPE: Record<RecordFieldType, string> = { text: 'string', longtext: 'string', number: 'number', money: 'number', phone: 'string', email: 'string', date: 'string', month: 'string', choice: 'string', boolean: 'boolean' };
+
+/** src/lib/records.ts: a list of records kept in this browser, and the hook a page reads it with. Written once. */
+export const RECORDS_TS = String.raw`import { useSyncExternalStore } from 'react';
+
+/**
+ * Records kept in this browser (localStorage), one list per kind, and the hook a page reads them with: the page draws
+ * again whenever the list changes, here or in another tab. Written by add_records; each kind is in its own file beside it.
+ */
+export interface Collection<T extends { id: string }> {
+  all(): T[];
+  get(id: string): T | undefined;
+  add(item: Omit<T, 'id' | 'createdAt'>): T;
+  update(id: string, patch: Partial<Omit<T, 'id'>>): void;
+  remove(id: string): void;
+  subscribe(listener: () => void): () => void;
+}
+
+function newId(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+}
+
+export function collection<T extends { id: string; createdAt: string }>(key: string): Collection<T> {
+  const listeners = new Set<() => void>();
+  let items: T[] = read();
+  function read(): T[] {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) ?? '[]');
+      return Array.isArray(value) ? value : [];
+    } catch {
+      return [];
+    }
+  }
+  function save(next: T[]): void {
+    items = next;
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // Full or blocked storage: the list still works until the page is closed.
+    }
+    listeners.forEach((listener) => listener());
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => {
+      if (event.key === key) {
+        items = read();
+        listeners.forEach((listener) => listener());
+      }
+    });
+  }
+  return {
+    all: () => items,
+    get: (id) => items.find((item) => item.id === id),
+    add(item) {
+      const made = { ...item, id: newId(), createdAt: new Date().toISOString() } as unknown as T;
+      save([made, ...items]);
+      return made;
+    },
+    update(id, patch) {
+      save(items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+    },
+    remove(id) {
+      save(items.filter((item) => item.id !== id));
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+/** The records of one kind, drawn again whenever they change. */
+export function useRecords<T extends { id: string }>(list: Collection<T>): T[] {
+  return useSyncExternalStore(list.subscribe, list.all, list.all);
+}
+`;
+
+/** src/lib/<plural>.ts: the record's type, its list, its fields as the page shows them, and how a value reads. */
+function kindTs(app: string, one: string, many: string, fields: Field[], currency?: string): string {
+  const One = pascal(one);
+  const lines = fields.map((f) => `  ${f.name}: ${TS_TYPE[f.type]};`).join('\n');
+  const spec = fields.map((f) => `  { name: '${f.name}', label: ${JSON.stringify(f.label)}, type: '${f.type}', required: ${f.required}${f.options.length ? `, options: ${JSON.stringify(f.options)}` : ''} },`).join('\n');
+  return (
+    `import { collection } from './records';
+
+/** One ${words(one).toLowerCase()}, as it is kept in this browser. Written by add_records: add a field here, in FIELDS and on the page. */
+export interface ${One} {
+  id: string;
+  createdAt: string;
+${lines}
+}
+
+/** Every ${words(one).toLowerCase()}, newest first. */
+export const ${camel(many)} = collection<${One}>(${JSON.stringify(`${camel(app) || 'app'}.${camel(many)}`)});
+
+export interface FieldSpec {
+  name: keyof Omit<${One}, 'id' | 'createdAt'>;
+  label: string;
+  type: ${TYPES.map((t) => `'${t}'`).join(' | ')};
+  required: boolean;
+  options?: string[];
+}
+
+export const ${camel(many).toUpperCase()}_FIELDS: FieldSpec[] = [
+${spec}
+];
+` +
+    String.raw`
+/** A value as a person reads it: money in ` +
+    (currency ?? 'plain figures') +
+    String.raw`, dates in words. */
+export function show(field: FieldSpec, value: unknown): string {
+  if (value === undefined || value === null || value === '') return '';
+  if (field.type === 'money') return ` +
+    (currency ? `new Intl.NumberFormat(${JSON.stringify(currency === 'INR' ? 'en-IN' : undefined)}, { style: 'currency', currency: ${JSON.stringify(currency)}, maximumFractionDigits: 0 }).format(Number(value))` : `Number(value).toLocaleString()`) +
+    String.raw`;
+  if (field.type === 'number') return Number(value).toLocaleString();
+  if (field.type === 'boolean') return value ? 'Yes' : 'No';
+  if (field.type === 'date') return new Date(String(value) + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  if (field.type === 'month') return new Date(String(value) + '-01T00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  return String(value);
+}
+`
+  );
+}
+
+/** src/pages/<Page>.tsx: the list, the form and the delete, from the kit. */
+function pageTsx(page: string, one: string, many: string, fields: Field[], sub: string): string {
+  const One = pascal(one);
+  const list = camel(many);
+  const FIELDS = `${list.toUpperCase()}_FIELDS`;
+  const label = words(many);
+  const lower = words(one).toLowerCase();
+  const empty = `{ ${fields.map((f) => `${f.name}: ${f.type === 'boolean' ? 'false' : "''"}`).join(', ')} }`;
+  const title = fields.find((f) => f.type === 'text') ?? fields[0]!;
+  return (
+    `import { useMemo, useState } from 'react';
+import { Badge, Button, ConfirmDialog, Dialog, EmptyState, Input, Select, Textarea } from '../components/ui';
+import { PageHead, Panel } from '../components/desk';
+import { ${list}, ${FIELDS}, show, type FieldSpec, type ${One} } from '../lib/${list}';
+import { useRecords } from '../lib/records';
+
+/** What the form holds while it is open: every field as the input gives it. */
+type Draft = Record<string, string | boolean>;
+const EMPTY: Draft = ${empty};
+/** The columns of the table and the lines of a card: the first four fields. */
+const SHOWN = ${FIELDS}.slice(0, 4);
+const TITLE = ${JSON.stringify(title.name)};
+
+` +
+    String.raw`function toDraft(item: ` +
+    One +
+    String.raw`): Draft {
+  const draft: Draft = { ...EMPTY };
+  for (const field of ` +
+    FIELDS +
+    String.raw`) {
+    const value = item[field.name];
+    draft[field.name] = field.type === 'boolean' ? Boolean(value) : value === undefined || value === null ? '' : String(value);
+  }
+  return draft;
+}
+
+function fromDraft(draft: Draft): Omit<` +
+    One +
+    String.raw`, 'id' | 'createdAt'> {
+  const out: Record<string, unknown> = {};
+  for (const field of ` +
+    FIELDS +
+    String.raw`) {
+    const value = draft[field.name];
+    out[field.name] = field.type === 'boolean' ? Boolean(value) : field.type === 'number' || field.type === 'money' ? Number(value || 0) : String(value ?? '').trim();
+  }
+  return out as Omit<` +
+    One +
+    String.raw`, 'id' | 'createdAt'>;
+}
+
+/** The input for one field, by its type. */
+function FieldInput({ field, value, error, onChange }: { field: FieldSpec; value: string | boolean; error?: string; onChange: (value: string | boolean) => void }) {
+  const label = field.label + (field.required ? '' : ' (optional)');
+  if (field.type === 'boolean') {
+    return (
+      <label className="flex items-center gap-3 text-sm font-medium text-ink">
+        <input type="checkbox" className="size-4 accent-(--color-accent)" checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} />
+        {field.label}
+      </label>
+    );
+  }
+  if (field.type === 'choice') {
+    return <Select label={label} error={error} options={['', ...(field.options ?? [])].map((option) => ({ value: option, label: option || 'Choose…' }))} value={String(value)} onValueChange={onChange} />;
+  }
+  if (field.type === 'longtext') {
+    return <Textarea label={label} error={error} value={String(value)} onChange={(event) => onChange(event.target.value)} />;
+  }
+  const type = field.type === 'money' || field.type === 'number' ? 'number' : field.type === 'phone' ? 'tel' : field.type === 'email' ? 'email' : field.type === 'date' ? 'date' : field.type === 'month' ? 'month' : 'text';
+  return (
+    <Input
+      label={label}
+      error={error}
+      type={type}
+      inputMode={field.type === 'money' || field.type === 'number' ? 'decimal' : field.type === 'phone' ? 'tel' : undefined}
+      min={field.type === 'money' ? 0 : undefined}
+      step={field.type === 'money' ? 'any' : undefined}
+      value={String(value)}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
+/** A value in a cell: a choice as a badge, the rest as words. */
+function Value({ field, item }: { field: FieldSpec; item: ` +
+    One +
+    String.raw` }) {
+  const text = show(field, item[field.name]);
+  if (field.type === 'choice' && text) return <Badge tone="accent">{text}</Badge>;
+  return <>{text || <span className="text-muted">—</span>}</>;
+}
+
+export function ` +
+    page +
+    String.raw`() {
+  const items = useRecords(` +
+    list +
+    String.raw`);
+  const [query, setQuery] = useState('');
+  const [editing, setEditing] = useState<` +
+    One +
+    String.raw` | 'new' | null>(null);
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [removing, setRemoving] = useState<` +
+    One +
+    String.raw` | null>(null);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? items.filter((item) => SHOWN.some((field) => show(field, item[field.name]).toLowerCase().includes(q))) : items;
+  }, [items, query]);
+
+  const open = (item: ` +
+    One +
+    String.raw` | 'new') => {
+    setDraft(item === 'new' ? EMPTY : toDraft(item));
+    setErrors({});
+    setEditing(item);
+  };
+  const save = () => {
+    const missing: Record<string, string> = {};
+    for (const field of ` +
+    FIELDS +
+    String.raw`) {
+      if (field.required && field.type !== 'boolean' && !String(draft[field.name] ?? '').trim()) missing[field.name] = 'Needed';
+    }
+    setErrors(missing);
+    if (Object.keys(missing).length) return;
+    if (editing === 'new') ` +
+    list +
+    String.raw`.add(fromDraft(draft));
+    else if (editing) ` +
+    list +
+    String.raw`.update(editing.id, fromDraft(draft));
+    setEditing(null);
+  };
+
+  return (
+    <>
+      <PageHead title=` +
+    JSON.stringify(label) +
+    ` sub=${JSON.stringify(sub)} action={<Button icon="plus" onClick={() => open('new')}>${'Add ' + lower}</Button>} />
+` +
+    String.raw`      <Panel
+        title={items.length + (items.length === 1 ? ' ` +
+    lower +
+    String.raw`' : ' ` +
+    words(many).toLowerCase() +
+    String.raw`')}
+        aside={<Input type="search" placeholder="Search" aria-label="Search" value={query} onChange={(event) => setQuery(event.target.value)} className="max-w-56" />}
+      >
+        {!items.length ? (
+          <EmptyState title="Nothing here yet" text="Add the first one and it is kept in this browser." action={<Button icon="plus" onClick={() => open('new')}>` +
+    'Add ' +
+    lower +
+    String.raw`</Button>} />
+        ) : !shown.length ? (
+          <EmptyState title="No match" text="Nothing fits that search." />
+        ) : (
+          <>
+            <table className="hidden w-full text-left text-sm md:table">
+              <thead className="text-muted">
+                <tr className="border-b border-line">
+                  {SHOWN.map((field) => (
+                    <th key={field.name} className={'py-2 pr-4 font-medium' + (field.type === 'money' || field.type === 'number' ? ' text-right' : '')}>
+                      {field.label}
+                    </th>
+                  ))}
+                  <th className="py-2 text-right font-medium">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((item) => (
+                  <tr key={item.id} className="border-b border-line last:border-0">
+                    {SHOWN.map((field) => (
+                      <td key={field.name} className={'py-3 pr-4 text-ink' + (field.type === 'money' || field.type === 'number' ? ' text-right tabular-nums' : '')}>
+                        <Value field={field} item={item} />
+                      </td>
+                    ))}
+                    <td className="py-2 text-right whitespace-nowrap">
+                      <Button size="sm" variant="ghost" icon="pencil" aria-label={'Edit ' + String(item[TITLE as keyof typeof item] ?? '')} onClick={() => open(item)} />
+                      <Button size="sm" variant="ghost" icon="trash-2" aria-label={'Delete ' + String(item[TITLE as keyof typeof item] ?? '')} onClick={() => setRemoving(item)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <ul className="grid gap-3 md:hidden">
+              {shown.map((item) => (
+                <li key={item.id} className="rounded-card border border-line bg-surface p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 font-semibold text-ink">{String(item[TITLE as keyof typeof item] ?? '')}</p>
+                    <span className="flex shrink-0 gap-1">
+                      <Button size="sm" variant="ghost" icon="pencil" aria-label="Edit" onClick={() => open(item)} />
+                      <Button size="sm" variant="ghost" icon="trash-2" aria-label="Delete" onClick={() => setRemoving(item)} />
+                    </span>
+                  </div>
+                  <dl className="mt-2 grid gap-1 text-sm">
+                    {SHOWN.filter((field) => field.name !== TITLE).map((field) => (
+                      <div key={field.name} className="flex justify-between gap-3">
+                        <dt className="text-muted">{field.label}</dt>
+                        <dd className="text-right text-ink">
+                          <Value field={field} item={item} />
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Panel>
+
+      <Dialog
+        open={editing !== null}
+        title={editing === 'new' ? ` +
+    JSON.stringify(`New ${lower}`) +
+    String.raw` : ` +
+    JSON.stringify(`Edit ${lower}`) +
+    String.raw`}
+        onClose={() => setEditing(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button onClick={save}>Save</Button>
+          </>
+        }
+      >
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          {` +
+    FIELDS +
+    String.raw`.map((field) => (
+            <FieldInput key={field.name} field={field} value={draft[field.name] ?? ''} error={errors[field.name]} onChange={(value) => setDraft((d) => ({ ...d, [field.name]: value }))} />
+          ))}
+        </form>
+      </Dialog>
+
+      <ConfirmDialog
+        open={removing !== null}
+        title={'Delete this ` +
+    lower +
+    String.raw`?'}
+        text="It is removed from this browser. This cannot be undone."
+        onConfirm={() => {
+          if (removing) ` +
+    list +
+    String.raw`.remove(removing.id);
+          setRemoving(null);
+        }}
+        onCancel={() => setRemoving(null)}
+      />
+    </>
+  );
+}
+`
+  );
+}
+
+/** Where the app's src/ is: beside its package.json (the workspace's root, or one folder down). */
+async function appRoot(ws: Workspace): Promise<string | undefined> {
+  const here = ws.resolve('.');
+  const isApp = async (dir: string) => (await ws.stat(ws.join(dir, 'package.json')).catch(() => null))?.type === 'file' && (await ws.stat(ws.join(dir, 'src')).catch(() => null))?.type === 'dir';
+  if (await isApp(here)) return here;
+  for (const entry of await ws.listDir(here).catch(() => [])) {
+    if (entry.type === 'dir' && !entry.name.startsWith('.') && entry.name !== 'node_modules' && (await isApp(ws.join(here, entry.name)))) return ws.join(here, entry.name);
+  }
+  return undefined;
+}
+
+export async function addRecords(ws: Workspace, args: RecordsArgs, ctx: Pick<ToolContext, 'checkpoints'>, written?: WrittenFile[]): Promise<string> {
+  const root = await appRoot(ws);
+  if (!root) return 'Not added: no app was found here (a folder with package.json and src/). Make it first with create_project.';
+  const one = camel(args.name);
+  const many = camel(args.plural?.trim() || pluralOf(args.name.trim()));
+  const page = args.page?.trim() ? pascal(args.page) : pascal(many);
+  const fields = fieldsOf(args);
+  const pkg = await ws.readFile(ws.join(root, 'package.json')).catch(() => '{}');
+  const app = (() => {
+    try {
+      return String((JSON.parse(pkg) as { name?: string }).name ?? 'app');
+    } catch {
+      return 'app';
+    }
+  })();
+  const src = (...parts: string[]) => parts.reduce((dir, part) => ws.join(dir, part), ws.join(root, 'src'));
+  const pageFile = src('pages', `${page}.tsx`);
+  const before = await ws.readFile(pageFile).catch(() => null);
+  // A page the agent already built is never written over: only the starter's, or none.
+  if (before !== null && !/Starter: build this part here/.test(before)) {
+    return `Not added: src/pages/${page}.tsx already has its own page. Call add_records with another page name, or change that page by hand.`;
+  }
+  const sub = before?.match(/sub=("[^"]*")/)?.[1] ? JSON.parse(before.match(/sub=("[^"]*")/)![1]!) as string : `Every ${words(one).toLowerCase()}, kept in this browser.`;
+  const writes: [string, string][] = [];
+  if (!(await ws.stat(src('lib', 'records.ts')).catch(() => null))) writes.push([src('lib', 'records.ts'), RECORDS_TS]);
+  writes.push([src('lib', `${many}.ts`), kindTs(app, one, many, fields, args.currency)]);
+  writes.push([pageFile, pageTsx(page, one, many, fields, sub)]);
+  for (const [file, content] of writes) {
+    const was = await ws.readFile(file).catch(() => null);
+    ctx.checkpoints.record(file, was);
+    await ws.writeFile(file, content);
+    written?.push({ path: displayPath(ws, file), before: was, after: content });
+  }
+  const routed = await ws.readFile(src('router.tsx')).then((r) => r.includes(`<${page} />`) || r.includes(`${page}`)).catch(() => false);
+  return [
+    `Added ${words(many).toLowerCase()} from the tested templates: src/lib/${many}.ts (the type ${pascal(one)}, its list ${many} kept in this browser, ${many.toUpperCase()}_FIELDS and show()), src/pages/${page}.tsx (list with search, a table on a computer and cards on a phone, add and edit in a form that checks the required fields, delete after a confirm, empty state)${writes[0]![0].endsWith('records.ts') ? ', and src/lib/records.ts (the list and the useRecords hook)' : ''}.`,
+    routed ? `It is at its route already.` : `Add its route in src/router.tsx and a line in src/data/app.ts if it is a new part.`,
+    `Use the data elsewhere with: import { ${many} } from '../lib/${many}'; import { useRecords } from '../lib/records'; const all = useRecords(${many}); (for the first screen's figures). Change the page only for what this app needs beyond the list (a Mark paid button, a filter); keep the rest.`,
+  ].join('\n');
+}
+
+export const addRecordsTool: Tool<RecordsArgs> = {
+  name: 'add_records',
+  description:
+    'In a front-end app made by create_project (kind react, data kept in the browser): add one kind of record (students, payments, bookings, products…) from tested templates, instead of writing its page and store by hand. It writes the type and its data (src/lib/<plural>.ts, kept in localStorage) and its page (src/pages/<Page>.tsx): a list with search, a table on a computer and cards on a phone, add and edit in a form with each field\'s own input and the required ones checked, delete after a confirm, an empty state, all from the app\'s kit. Call it once per kind of record, first, then change only what the app needs beyond that. Fields: text, longtext, number, money, phone, email, date, month, choice (with options), boolean.',
+  parameters: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', description: 'Singular, e.g. "student", "payment", "booking"' },
+      plural: { type: 'string', description: 'Only when not just adding s, e.g. "people"' },
+      page: { type: 'string', description: 'The page it fills, e.g. "Students" for src/pages/Students.tsx (a starter page create_project made); by default the plural' },
+      currency: { type: 'string', description: 'For money fields: a three-letter code, e.g. "INR"' },
+      fields: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            type: { type: 'string', enum: TYPES },
+            label: { type: 'string' },
+            required: { type: 'boolean' },
+            options: { type: 'array', items: { type: 'string' } },
+          },
+          required: ['name', 'type'],
+        },
+      },
+    },
+    required: ['name', 'fields'],
+  },
+  kind: 'write',
+  label: (a) => `Add ${a.name ?? 'records'} to the app`,
+  async prepare(args, ctx) {
+    const problems = recordsProblems(args);
+    if (problems.length) return toolError(`Not added:\n${problems.map((p) => `- ${p}`).join('\n')}`);
+    return {
+      run: async () => {
+        const written: WrittenFile[] = [];
+        const content = await addRecords(ctx.workspace, args, ctx, written);
+        return { content, summary: content.startsWith('Added') ? `added ${pluralOf(args.name)}` : 'not added', written };
+      },
+    };
+  },
+};

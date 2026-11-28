@@ -1229,7 +1229,7 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     await put(
       'DESIGN.md',
       designMd(design.scheme, design.family, name, description, client) +
-        (dash ? `\n## The first screen\n\n${dash.why} Its arrangement: ${dash.layout.shape}. Keep the arrangement; give it the app's real figures from src/lib/store.ts.\n` : ''),
+        (dash ? `\n## The first screen\n\n${dash.why} Its arrangement: ${dash.layout.shape}. Keep the arrangement; give it the app's real figures (each kind's list in src/lib/, read with useRecords).\n` : ''),
     );
     await put(`${client}src/styles/look.css`, LOOK_CSS);
     await put(`${client}src/main.tsx`, withLookCss(fullstack ? AUTH_MAIN_TSX : MAIN_TSX));
@@ -1447,7 +1447,9 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
           `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 (its theme under @theme in ${cd}src/index.css; no tailwind.config.js) and React Router, set up as a business tool: it opens on its work, in a frame laid out like the owner's reference desk.`,
           `The frame: ${cd}src/components/Layout.tsx (the name and the parts in ${design.family.nav === 'sidebar' ? 'a light side panel' : 'a light bar across the top'}, a tab bar along the bottom on a phone; keep it), src/components/desk.tsx (PageHead, Panel, Action, and every kit part passed through: StatCard, Badge, Dialog, Icon...), src/data/app.ts (the parts: ${desk.map((s) => s.label).join(', ')}) and src/router.tsx (a route for each).`,
           `Each part has a starter page in src/pages/ (${desk.map((s) => `${s.page}.tsx`).join(', ')}): fill each one and keep its PageHead. The first screen (Home.tsx) is the ${lastDashboard?.layout.name ?? 'Ledger'} layout, chosen for this app (DESIGN.md says why): ${lastDashboard?.layout.shape ?? 'four figure tiles, then a wide panel beside a narrow one'}. Keep its arrangement and give it the app's real figures.`,
-          'Data: one typed store module, src/lib/store.ts, saved to localStorage (no server, no sign-in). Write it first, then the pages that use it, each page under about 250 lines.',
+          // From tested templates, not by hand: the tuition app's model wrote a store and four pages, about 900 lines, and
+          // spent 2 to 4 million tokens on its own type errors (28 Nov).
+          `Records: for each kind the app keeps (${desk.slice(1).map((s) => s.label.toLowerCase()).join(', ')}…), call add_records FIRST with its fields and the page it fills (e.g. name "student", page "Students", currency "INR" for rupees): it writes the data (src/lib/<plural>.ts, kept in the browser) and the whole page (list, search, phone cards, add and edit form, delete after a confirm). Then change only what the app needs beyond that (a Mark paid button, the first screen's real figures with useRecords). No server, no sign-in; keep each page under about 250 lines.`,
           `Then: npx tsc -b in ${folder} while working (in this project tsc --noEmit checks nothing), npm run build once at the end, start npm run dev with background=true, and check the running app with check_page and its address.`,
           '',
           designSet(design, ''),

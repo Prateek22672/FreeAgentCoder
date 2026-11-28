@@ -12,6 +12,7 @@ import { fetchUrlTool } from './fetch-url';
 import { diagnoseTool } from './diagnose';
 import type { ApiContract } from './bootCheck';
 import { addResourceTool } from './resource';
+import { addRecordsTool } from './records';
 import { libraryDocsTool } from './library-docs';
 import { findImageTool } from './find-image';
 import { LocalWorkspace } from './local-workspace';
@@ -28,6 +29,7 @@ export { bootCheck, bootCommand, crashOf, isServerPart, mountedLists, startHint,
 export { securityScan } from './securityScan';
 export { missingIds, pageIdNote } from './pageIds';
 export { addResource, addResourceTool, madeScriptIn, pluralOf, resourceProblems, type FieldSpec, type ResourceArgs } from './resource';
+export { addRecords, addRecordsTool, recordsProblems, RECORDS_TS, type RecordField, type RecordsArgs } from './records';
 export { ShadowCheckpoints, type Checkpoint } from './checkpoints';
 export { fetchUrlTool, focusOn, htmlToText, pageFacts, readPage, webFetchTool, type FetchPolicy, type PageRead, type PageRenderer, type PdfReader } from './fetch-url';
 export { parseSearchResults, searchWeb, webSearchTool, type SearchHit } from './web-search';
@@ -126,6 +128,7 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
         diagnoseTool(shell, { contract: opts.apiContract }),
         createProjectTool(shell),
         addResourceTool,
+        addRecordsTool,
         processTool(processes),
         fetchUrlTool,
         libraryDocsTool,
