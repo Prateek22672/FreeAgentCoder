@@ -75,7 +75,8 @@
     ],
     "win": {
       "target": [
-        "nsis"
+        "nsis",
+        "portable"
       ],
       "icon": "build/icon.png",
       "files": [
@@ -121,6 +122,9 @@
       "createStartMenuShortcut": true,
       "artifactName": "Fyx-Setup-${version}.${ext}",
       "shortcutName": "Fyx"
+    },
+    "portable": {
+      "artifactName": "Fyx-Companion-${version}.${ext}"
     }
   }
 }

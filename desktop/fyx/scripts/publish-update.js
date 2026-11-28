@@ -184,6 +184,15 @@ async function main() {
             await upload(rel, out.patchName, out.packed);
             await upload(rel, out.setupName, out.setup);
             await upload(feedRel, 'fyx-latest.json', Buffer.from(out.feed), 'application/json');
+            // Under names that never change, for links that must always work: FreeAgentCoder's Get Fyx and Try it
+            // beside VS Code (0.7.0 points at these; with no file there, Get Fyx said "not out yet", 28 Nov).
+            await upload(feedRel, 'Fyx-Setup.exe', out.setup);
+            const portable = fs.readdirSync(built).find((name) => /^Fyx-Companion(?:-[\d.]+)?\.exe$/.test(name));
+            if (portable) {
+                await upload(feedRel, 'Fyx-Companion.exe', fs.readFileSync(path.join(built, portable)));
+            } else {
+                console.log('no portable Fyx-Companion.exe in the build, so Try it beside VS Code keeps the last one published');
+            }
         }
         console.log(`small update ${(out.packed.length / 1048576).toFixed(1)} MB, installer ${(out.setup.length / 1048576).toFixed(1)} MB`);
         await addToList(feedRel, { product: 'fyx', version: out.version, channel, note: notes, at, bytes: out.setup.length, sha256: out.manifest.full.sha256, url: out.manifest.full.url, id: out.tag }, dry);
