@@ -3815,7 +3815,7 @@ function floatDisplay() {
 }
 
 /** The floating island (0.8.33): in the middle of the top of the screen, over any app, room below it to open up. */
-const FLOAT_ISLAND = { width: 480, height: 150 };
+const FLOAT_ISLAND = { width: 480, height: 172 };
 const ISLAND_DWELL = 450;
 /** In the island's lower half, this short rest opens it (the upper half is left to the tabs). */
 const ISLAND_LOWER_REST = 150;

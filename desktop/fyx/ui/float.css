@@ -367,11 +367,59 @@ body[data-bg]:not([data-style="island"]) .fface { filter: drop-shadow(0 0 1px va
 /* ---- Beside VS Code (0.8.44, the owner, 28 Nov): the island is always a small capsule that shows the task live (its
    name, "Step 2 of 4 · what it is on" and a ring), a little taller and wider than before, never the thin line; pointed at,
    its buttons; pressed, it stays open as the task's controls. Its hairline takes the contrast colour behind it. ---- */
-body:not(.over)[data-style="island"] .fisle.rest.comp { width: fit-content; min-width: 260px; max-width: 400px; padding: 8px 12px 8px 8px; gap: 10px; border-radius: 24px; }
-body:not(.over)[data-style="island"] .fisle.rest.comp .fitext span { display: block; max-height: 16px; opacity: 1; }
+body:not(.over)[data-style="island"] .fisle.rest.comp:not(.mini) { width: fit-content; min-width: 260px; max-width: 400px; padding: 8px 12px 8px 8px; gap: 10px; border-radius: 24px; }
+body:not(.over)[data-style="island"] .fisle.rest.comp:not(.mini) .fitext span { display: block; max-height: 16px; opacity: 1; }
 .fisle.comp .fitext b { max-width: 310px; font-size: 13px; }
 .fisle.comp .fitext span { font-size: 11.5px; }
 .fisle.comp .fiface, .fisle.comp .fiface .sphere { width: 30px; height: 30px; }
 body[data-bg] .fisle.comp { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fc-edge) 35%, transparent), 0 6px 18px rgba(0, 0, 0, .32); }
 .fisle.comp[data-signal="work"] .fiface { animation: none; }
 .fisle.comp[data-signal="ok"] { box-shadow: 0 0 0 1.5px #ffb86b, 0 6px 18px rgba(0, 0, 0, .32); }
+
+/* ---- Beside VS Code, a Dynamic Island (0.8.45, the owner, 28 Nov, with pictures of a phone's: "exactly like the dynamic
+   island size", the big one only when pointed at). #fab in each rule so these win over the island rules above.
+   At rest: a black pill 132 by 28, the orb and one word, the plan's progress drawn round its border.
+   Pointed at or pressed: the island, 360 wide, with the task, the step, a progress bar and the controls inside. ---- */
+body[data-style="island"] #fab .fisle.comp { position: relative; display: block; background: #000; color: #f5f5f7; box-shadow: 0 6px 18px rgba(0, 0, 0, .34); transition: width .4s var(--spring), height .4s var(--spring), border-radius .35s ease, padding .35s ease; }
+body[data-bg] #fab .fisle.comp { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fc-edge) 28%, transparent), 0 6px 18px rgba(0, 0, 0, .34); }
+#fab .fisle.comp .ficompact, #fab .fisle.comp .fiexpand { display: none; }
+
+/* The pill. */
+body:not(.over)[data-style="island"] #fab .fisle.comp.rest { width: 132px; min-width: 132px; max-width: 132px; height: 28px; padding: 0; border-radius: 14px; }
+body:not(.over)[data-style="island"] #fab .fisle.comp.rest .ficompact { position: relative; display: flex; align-items: center; justify-content: flex-end; height: 28px; padding: 0 12px 0 28px; }
+#fab .fisle.comp > .fiface { position: absolute; z-index: 1; left: 4px; top: 4px; transition: left .35s ease, top .35s ease; }
+#fab .fisle.comp > .fiface, #fab .fisle.comp > .fiface .sphere { width: 20px; height: 20px; transition: width .35s ease, height .35s ease; }
+body.over[data-style="island"] #fab .fisle.comp > .fiface, body[data-style="island"] #fab .fisle.comp.open > .fiface { left: 14px; top: 12px; }
+body.over[data-style="island"] #fab .fisle.comp > .fiface, body.over[data-style="island"] #fab .fisle.comp > .fiface .sphere, body[data-style="island"] #fab .fisle.comp.open > .fiface, body[data-style="island"] #fab .fisle.comp.open > .fiface .sphere { width: 30px; height: 30px; }
+#fab .fimini { position: relative; font: 600 11px/1 system-ui, sans-serif; letter-spacing: .02em; font-variant-numeric: tabular-nums; color: #f5f5f7; }
+#fab .fisle.comp[data-state="working"] .fimini { color: #a8e6b8; }
+#fab .fisle.comp[data-state="waiting"] .fimini { color: #ffc98a; }
+#fab .fiborder { position: absolute; inset: 0; width: 132px; height: 28px; overflow: visible; pointer-events: none; }
+#fab .fiborder rect { fill: none; stroke-width: 2; }
+#fab .fiborder .trk { stroke: rgba(255, 255, 255, .14); }
+body[data-bg] #fab .fiborder .trk { stroke: color-mix(in srgb, var(--fc-edge) 26%, transparent); }
+#fab .fiborder .arc { stroke: #8fd6a2; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+#fab .fisle.comp[data-state="waiting"] .fiborder .trk { stroke: #ffb86b; animation: fline-pulse 1.6s ease-in-out infinite; }
+#fab .fisle.comp:is([data-state="failed"], [data-state="stopped"]) .fiborder .trk { stroke: #ff8a80; }
+#fab .fiborder .arc.spin { animation: fborder-run 1.6s linear infinite; }
+@keyframes fborder-run { to { stroke-dashoffset: -100; } }
+
+/* The island. */
+body.over[data-style="island"] #fab .fisle.comp, body[data-style="island"] #fab .fisle.comp.open { width: 360px; min-width: 360px; max-width: 360px; height: auto; padding: 12px 14px 14px; border-radius: 28px; }
+body.over[data-style="island"] #fab .fisle.comp .fiexpand, body[data-style="island"] #fab .fisle.comp.open .fiexpand { display: flex; flex-direction: column; gap: 10px; }
+#fab .fitop { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 30px; padding-left: 40px; }
+#fab .fitop .fitext { display: grid; gap: 2px; flex: 1; min-width: 0; }
+#fab .fitop .fitext b { display: block; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+#fab .fitop .fitext span { display: block; max-height: none; opacity: .72; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+#fab .fitop .fix, #fab .fitop .fimin { display: grid; flex: none; }
+#fab .fiprog { display: flex; align-items: center; gap: 10px; }
+/* An SVG bar: the page's policy refuses inline styles, so a width in a style attribute drew it full. */
+#fab .fibar { flex: 1; min-width: 0; height: 4px; }
+#fab .fibar .t { fill: rgba(255, 255, 255, .16); }
+#fab .fibar .f { fill: #8fd6a2; }
+#fab .fimeta { flex: none; font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; }
+#fab .fictl { display: flex; justify-content: center; gap: 8px; }
+#fab .fictl .fibtn { min-width: 92px; }
+.fimin { display: none; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .08); color: inherit; font: 600 15px/1 system-ui, sans-serif; cursor: pointer; }
+.fimin:hover { background: rgba(255, 255, 255, .16); }
+@media (prefers-reduced-motion: reduce) { #fab .fiborder .arc.spin, #fab .fisle.comp[data-state="waiting"] .fiborder .trk { animation: none; } #fab .fiborder .arc { transition: none; } }

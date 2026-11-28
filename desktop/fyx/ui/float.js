@@ -114,8 +114,8 @@ function mediaControls(m) {
 
 /**
  * The island beside VS Code (the portable Fyx, 0.8.44): only ever FreeAgentCoder's work, never the person's day or old
- * notes (the owner, 28 Nov: it showed a to-do from before Fyx was uninstalled, not the task). At rest a small capsule
- * with the task and its step and a ring, or that it is ready; pointed at, its controls; pressed, it stays open (pinned).
+ * notes (the owner, 28 Nov: it showed a to-do from before Fyx was uninstalled, not the task). Since 0.8.45 a phone-sized
+ * Dynamic Island at rest, the full island when pointed at or pressed (it stays open, pinned, until pressed again).
  */
 function companionIslandHtml(p) {
     const st = p.now.status;
@@ -145,10 +145,30 @@ function companionIslandHtml(p) {
         chip = `<span class="fichip${st.state === 'done' ? ' ok' : ''}">${esc(AGENT_STATE[st.state] || '')}</span>`;
         acts = st.preview ? `${b('preview', 'See it', true)}${b('vscode', 'Review')}` : b('vscode', 'Open', true);
     }
-    // Open when it asks for an OK, or when pressed open; otherwise at rest, still showing the task (never a thin line).
+    // Shaped like a phone's Dynamic Island (0.8.45, the owner, 28 Nov, with pictures: "exactly like the dynamic island
+    // size ... the big one only when hovered"). At rest a small black pill: the orb, one short word ("Ready", "2/4",
+    // "Done") and the plan's progress round its border. Pointed at or pressed, it grows into the island: the task, the step
+    // it is on, a progress bar with the count and the time, and its controls inside. An OK opens it by itself.
     const opens = st?.state === 'waiting' || !!p.pinned;
-    const hide = st?.state === 'waiting' ? '' : `<button class="fix" data-do="quit" title="Close Fyx beside VS Code" aria-label="Close Fyx beside VS Code">×</button>`;
-    return `<span class="fisle comp${opens ? ' open' : ' rest'}" data-signal="${signal}"><span class="fiface">${sphere('small')}</span><span class="fitext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${chip}${hide}</span>${acts ? `<span class="fiacts${opens ? ' open' : ''}">${acts}</span>` : ''}`;
+    const state = st?.state || 'ready';
+    const plan = state === 'working' && st.plan && st.plan.total ? st.plan : null;
+    const pct = state === 'working' ? (plan ? Math.max(6, Math.round((plan.done / plan.total) * 100)) : st.estimate ? Math.max(4, Math.round(estimatePct(st))) : 0) : state === 'done' ? 100 : 0;
+    const word = state === 'working' ? (plan ? `${Math.min(plan.done + 1, plan.total)}/${plan.total}` : 'Working') : state === 'waiting' ? 'Your OK' : state === 'ready' ? 'Ready' : AGENT_STATE[state] || 'Fyx';
+    const took = st?.startedAt ? Math.max(0, Math.round((Date.now() - st.startedAt) / 1000)) : 0;
+    const time = took ? `${Math.floor(took / 60)}:${String(took % 60).padStart(2, '0')}` : '';
+    if (state === 'ready') {
+        title = p.now.project || 'FreeAgentCoder';
+        line = 'Start a task in VS Code: I follow it here';
+    }
+    const arc = pct ? `<rect class="arc" x="1" y="1" width="130" height="26" rx="13" pathLength="100" stroke-dasharray="${pct} 100"/>` : state === 'working' ? '<rect class="arc spin" x="1" y="1" width="130" height="26" rx="13" pathLength="100" stroke-dasharray="18 82"/>' : '';
+    const border = `<svg class="fiborder" viewBox="0 0 132 28" aria-hidden="true"><rect class="trk" x="1" y="1" width="130" height="26" rx="13"/>${arc}</svg>`;
+    const compact = `<span class="ficompact">${border}<span class="fimini">${esc(word)}</span></span>`;
+    const progress = state === 'working' || state === 'done' ? `<span class="fiprog"><svg class="fibar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f" width="${pct || 8}" height="4" rx="2"/></svg><span class="fimeta">${esc([plan ? `${Math.min(plan.done + 1, plan.total)} of ${plan.total}` : '', time].filter(Boolean).join(' · '))}</span></span>` : '';
+    // The ring is the compact pill's; open, the bar shows the progress.
+    const corner = state === 'waiting' ? chip : `${state === 'working' ? '' : chip}${p.pinned ? '<button class="fimin" data-do="pin" title="Make it small again" aria-label="Make it small again">–</button>' : ''}<button class="fix" data-do="quit" title="Close Fyx beside VS Code" aria-label="Close Fyx beside VS Code">×</button>`;
+    const expanded = `<span class="fiexpand"><span class="fitop"><span class="fitext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${corner}</span>${progress}${acts ? `<span class="fictl">${acts}</span>` : ''}</span>`;
+    return `<span class="fisle comp${opens ? ' open' : ' rest'}" data-signal="${signal}" data-state="${state}" title="${opens ? '' : esc(`${title} · ${line}`)}"><span class="fiface">${sphere('small')}</span>${compact}${expanded}</span>`;
+    // One orb for both shapes: two copies would share the sphere's gradient ids, and the hidden one's draw nothing.
 }
 
 function islandHtml(p) {
