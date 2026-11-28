@@ -5,9 +5,10 @@ import { icon } from './icons';
 /**
  * Fyx's island at the top of the panel, for everyone, nothing to install (the owner, 28 Nov, asked again and again:
  * "the moment we open the agent, Fyx should greet as a dynamic island"). When the panel opens it grows from a dot into
- * a capsule that says hello, then settles into a small pill that stays: ready, the step a task is on, that it needs you,
- * or that it is done. Pointed at or pressed, it opens up with what Fyx is and what to try; only its × puts it away, until
- * VS Code starts again.
+ * a capsule that says hello, then settles into a small pill that stays. The pill says something worth a glance (the
+ * owner, 28 Nov: "Ready is not good, and hovered there is no valuable info"): at work the step and the time left with the
+ * progress round its border, then Done, then when the last task finished. Pointed at, the task, its step, a progress bar
+ * and the time; only its × puts it away, until VS Code starts again. Fyx is the blue sphere, as on the desktop.
  */
 
 export interface IslandFyx {
@@ -19,21 +20,44 @@ export interface IslandFyx {
     out: boolean;
 }
 
-type Live = { kind: 'idle' } | { kind: 'working'; done: number; total: number } | { kind: 'waiting' } | { kind: 'done' };
+type Live = { kind: 'idle' } | { kind: 'working'; done: number; total: number; now?: string } | { kind: 'waiting' } | { kind: 'done' };
 
 const GREET_MS = 6_500;
 const NEWS_MS = 4_000;
+/** While a task works, how often the time on the pill moves. */
+const TICK_MS = 5_000;
+
+const shortTask = (prompt: string) => {
+    const line = prompt.split('\n').find((part) => part.trim())?.trim() ?? '';
+    return line.length > 70 ? `${line.slice(0, 69)}…` : line;
+};
+const minutes = (ms: number) => Math.max(0, Math.round(ms / 60_000));
+const clock = (ms: number) => {
+    const s = Math.max(0, Math.round(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
 
 export class FyxIsland {
     readonly el: HTMLElement;
-    private readonly orb = h('span', { class: 'isle-orb', attrs: { 'aria-hidden': 'true' } }, icon('fyx'));
+    private readonly orb = h('span', { class: 'isle-orb', attrs: { 'aria-hidden': 'true' } }, h('span', { class: 'isle-sphere' }));
     private readonly label = h('span', { class: 'isle-label' });
     private readonly title = h('b', { class: 'isle-title' });
     private readonly line = h('span', { class: 'isle-line' });
+    private readonly fill = h('i');
+    private readonly meta = h('span', { class: 'isle-meta' });
+    private readonly progress = h('div', { class: 'isle-progress' }, h('div', { class: 'isle-bar' }, this.fill), this.meta);
+    private readonly ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    private readonly arc = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
     private readonly actions = h('div', { class: 'isle-actions' });
     private fyx: IslandFyx = { installed: false, running: false, beside: false, out: false };
     private live: Live = { kind: 'idle' };
+    private task = '';
+    private startedAt = 0;
+    private endedAt = 0;
+    /** The estimate's upper end, in minutes, when the task has one. */
+    private high = 0;
     private closeTimer: ReturnType<typeof setTimeout> | undefined;
+    private tick: ReturnType<typeof setInterval> | undefined;
     private greeted = false;
     private pinned = false;
     private closed = false;
@@ -46,10 +70,29 @@ export class FyxIsland {
             this.el.classList.add('gone');
             setTimeout(() => (this.el.hidden = true), 320);
         });
+        // The progress round the pill's border: a rounded rectangle drawn as far as the plan has got.
+        this.ring.setAttribute('class', 'isle-ring');
+        this.ring.setAttribute('viewBox', '0 0 132 30');
+        this.ring.setAttribute('aria-hidden', 'true');
+        this.ring.setAttribute('preserveAspectRatio', 'none');
+        const track = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        for (const rect of [track, this.arc]) {
+            rect.setAttribute('x', '1');
+            rect.setAttribute('y', '1');
+            rect.setAttribute('width', '130');
+            rect.setAttribute('height', '28');
+            rect.setAttribute('rx', '14');
+            rect.setAttribute('pathLength', '100');
+        }
+        track.setAttribute('class', 'trk');
+        this.arc.setAttribute('class', 'arc');
+        this.ring.append(track, this.arc);
         const capsule = h(
             'div',
             { class: 'isle-capsule', attrs: { role: 'button', tabindex: '0', 'aria-label': 'Fyx' } },
+            this.ring as unknown as HTMLElement,
             h('div', { class: 'isle-row' }, this.orb, h('span', { class: 'isle-text' }, this.title, this.label, this.line), closeButton),
+            this.progress,
             this.actions,
         );
         capsule.addEventListener('click', () => (this.el.classList.contains('open') ? this.settle() : this.open(true)));
@@ -64,7 +107,9 @@ export class FyxIsland {
         this.el = h('div', { class: 'fyx-island', hidden: true, attrs: { role: 'status', 'aria-live': 'polite' } }, capsule);
         this.el.addEventListener('mouseenter', () => this.open(false));
         this.el.addEventListener('mouseleave', () => {
-            if (!this.pinned) {this.settleSoon(600);}
+            if (!this.pinned) {
+                this.settleSoon(600);
+            }
         });
         this.draw();
     }
@@ -75,9 +120,26 @@ export class FyxIsland {
         this.draw();
     }
 
+    /** A task began: its words, for the island's title, and its clock. */
+    setTask(prompt: string): void {
+        this.task = shortTask(prompt);
+        this.startedAt = Date.now();
+        this.endedAt = 0;
+        this.high = 0;
+        this.draw();
+    }
+
+    /** The task's estimate, from its "Estimate: about 9 to 13 minutes" line. */
+    setEstimate(highMinutes: number): void {
+        this.high = highMinutes;
+        this.draw();
+    }
+
     /** The panel is ready: it comes in and says hello, once a sitting. */
     greet(): void {
-        if (!FYX_BETA || this.closed || this.greeted) {return;}
+        if (!FYX_BETA || this.closed || this.greeted) {
+            return;
+        }
         this.greeted = true;
         this.el.hidden = false;
         // Grows from a dot (the class adds a frame later, so the transition runs).
@@ -91,8 +153,18 @@ export class FyxIsland {
     setLive(next: Live): void {
         const before = this.live.kind;
         this.live = next;
+        if (next.kind === 'done' && before !== 'done') {
+            this.endedAt = Date.now();
+        }
+        // While it works, the time on the pill moves by itself.
+        clearInterval(this.tick);
+        if (next.kind === 'working' || next.kind === 'waiting') {
+            this.tick = setInterval(() => this.draw(), TICK_MS);
+        }
         this.draw();
-        if (this.closed || this.el.hidden) {return;}
+        if (this.closed || this.el.hidden) {
+            return;
+        }
         if (next.kind !== before && (next.kind === 'waiting' || next.kind === 'done' || (next.kind === 'working' && before !== 'working'))) {
             this.open(false, NEWS_MS);
         }
@@ -104,7 +176,9 @@ export class FyxIsland {
         this.el.classList.toggle('hello', hello);
         this.el.classList.add('open');
         this.draw();
-        if (forMs) {this.settleSoon(forMs);}
+        if (forMs) {
+            this.settleSoon(forMs);
+        }
     }
 
     private settleSoon(ms: number): void {
@@ -122,40 +196,72 @@ export class FyxIsland {
     private draw(): void {
         const hello = this.el?.classList.contains('hello');
         const live = this.live;
+        const now = Date.now();
+        const took = this.startedAt ? now - this.startedAt : 0;
+        const left = this.high ? Math.round((this.high * 60_000 - took) / 60_000) : undefined;
+        const step = live.kind === 'working' && live.total ? { at: Math.min(live.done + 1, live.total), of: live.total } : undefined;
+        const pct = live.kind === 'working' ? (step ? Math.max(6, Math.round((live.done / step.of) * 100)) : this.high ? Math.min(96, Math.round((took / (this.high * 60_000)) * 100)) : 0) : live.kind === 'done' ? 100 : 0;
         this.el?.setAttribute('data-live', live.kind);
-        // The pill at rest: one short word or two.
+        this.el?.classList.toggle('spin', live.kind === 'working' && !pct);
+        // The border: as far as the plan has got (a short arc running round when there is nothing to count yet).
+        this.arc.setAttribute('stroke-dasharray', live.kind === 'working' && !pct ? '18 82' : `${pct} 100`);
+
+        // The pill at rest: the step and the time left, Needs you, Done, or when the last task finished.
+        const leftShort = left === undefined ? '' : left >= 1 ? `${left}m` : 'soon';
         this.label.textContent =
-            live.kind === 'working' ? (live.total ? `Step ${Math.min(live.done + 1, live.total)} of ${live.total}` : 'Working') : live.kind === 'waiting' ? 'Needs you' : live.kind === 'done' ? 'Done' : 'Fyx';
-        // Opened: who it is and one line, in a friend's words.
-        this.title.textContent = hello ? 'Hi, I’m Fyx' : live.kind === 'working' ? 'On it' : live.kind === 'waiting' ? 'Your OK is needed' : live.kind === 'done' ? 'All done' : 'Fyx';
+            live.kind === 'working'
+                ? [step ? `${step.at}/${step.of}` : 'Working', leftShort].filter(Boolean).join(' · ')
+                : live.kind === 'waiting'
+                  ? 'Needs you'
+                  : live.kind === 'done'
+                    ? 'Done'
+                    : this.endedAt
+                      ? `Done ${minutes(now - this.endedAt) || '<1'}m ago`
+                      : 'Start a task';
+
+        // Opened: the task itself, what it is doing now, and how far along.
+        const doing = live.kind === 'working' ? [step ? `Step ${step.at} of ${step.of}` : 'Working', live.now].filter(Boolean).join(' · ') : '';
+        this.title.textContent = hello ? 'Hi, I’m Fyx' : live.kind === 'waiting' ? 'Your OK is needed' : live.kind !== 'idle' || this.endedAt ? this.task || 'Your task' : 'Fyx';
         this.line.textContent = hello
             ? this.fyx.installed && this.fyx.running
                 ? 'I’m on your desktop too. Start a task and step away: I’ll keep you posted.'
                 : 'Not an ordinary assistant. I follow your tasks, on your screen, never in your stream.'
             : live.kind === 'working'
-              ? `${live.total ? `Step ${Math.min(live.done + 1, live.total)} of ${live.total}. ` : ''}${this.fyx.running || this.fyx.beside ? 'I’ll follow it over any app.' : 'Step away: I can follow it over any app.'}`
+              ? doing
               : live.kind === 'waiting'
-                ? 'The task is waiting for your answer in the chat.'
+                ? `${this.task ? `${this.task}: ` : ''}answer it in the chat to carry on.`
                 : live.kind === 'done'
-                  ? 'The task has finished. See it in the chat.'
-                  : this.fyx.installed
-                    ? 'Your teammate on this desktop: ask anything, or start a task.'
-                    : 'Your agent, out of VS Code and on your whole desktop.';
-        // One or two things to do, never a row of buttons.
+                  ? `Done${took ? ` in ${minutes((this.endedAt || now) - this.startedAt) || '<1'} min` : ''}. See it in the chat.`
+                  : this.endedAt
+                    ? `Finished ${minutes(now - this.endedAt) || '<1'} min ago. Start the next one any time.`
+                    : this.fyx.installed
+                      ? 'Your teammate on this desktop: ask anything, or start a task.'
+                      : 'Start a task: I show its steps and the time left here.';
+        // The bar and the time, at work and when done.
+        const showBar = !hello && (live.kind === 'working' || live.kind === 'done');
+        this.progress.hidden = !showBar;
+        this.fill.style.width = `${pct || 8}%`;
+        this.meta.textContent = [step ? `${step.at} of ${step.of}` : '', took ? clock(live.kind === 'done' && this.endedAt ? this.endedAt - this.startedAt : took) : '', live.kind === 'working' && left !== undefined ? (left >= 1 ? `about ${left} min left` : 'finishing') : ''].filter(Boolean).join(' · ');
+
+        // Things to do only when nothing is going on: at work, the island is the task's, not an advert.
         const items: HTMLElement[] = [];
-        if (!this.fyx.installed && !this.fyx.beside && this.fyx.out) {
-            items.push(button('Try it beside VS Code', 'primary small', () => this.tryBeside()));
-        } else if (!this.fyx.installed && this.fyx.out) {
-            items.push(button('Get Fyx for desktop', 'primary small', () => this.getFyx()));
+        if (hello || live.kind === 'idle') {
+            if (!this.fyx.installed && !this.fyx.beside && this.fyx.out) {
+                items.push(button('Try it beside VS Code', 'primary small', () => this.tryBeside()));
+            } else if (!this.fyx.installed && this.fyx.out) {
+                items.push(button('Get Fyx for desktop', 'primary small', () => this.getFyx()));
+            }
+            items.push(button(this.fyx.installed ? 'Open Fyx card' : 'What is Fyx?', 'secondary small', () => this.openCard()));
         }
-        items.push(button(this.fyx.installed ? 'Open Fyx card' : 'What is Fyx?', 'secondary small', () => this.openCard()));
         this.actions?.replaceChildren(...items);
+        this.actions.hidden = !items.length;
     }
 }
 
-/** A plan's state as the island counts it. */
-export function liveOf(todos: { status: string }[]): Live {
+/** A plan's state as the island counts it, with the step being worked on. */
+export function liveOf(todos: { status: string; content?: string }[]): Live {
     const total = todos.length;
     const done = todos.filter((t) => t.status === 'completed').length;
-    return { kind: 'working', done, total };
+    const now = todos.find((t) => t.status === 'in_progress')?.content;
+    return { kind: 'working', done, total, ...(now ? { now } : {}) };
 }

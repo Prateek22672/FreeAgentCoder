@@ -25,17 +25,31 @@ export function fyxIslandEl(): HTMLElement {
     return island.el;
 }
 
-/** A task's progress for the island: started, its plan, waiting for an OK, finished. */
-export function fyxIslandLive(event: { type: 'start' } | { type: 'plan'; todos: { status: string }[] } | { type: 'waiting' } | { type: 'resumed' } | { type: 'end' }): void {
-    if (event.type === 'start' || event.type === 'resumed') {
+/** The plan as last seen, so an OK given goes back to the step it was on, not to "Working". */
+let lastPlan: { status: string; content?: string }[] = [];
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** A task's progress for the island: started (with its words), its estimate, its plan, waiting for an OK, finished. */
+export function fyxIslandLive(
+    event: { type: 'start'; prompt: string } | { type: 'estimate'; high: number } | { type: 'plan'; todos: { status: string; content?: string }[] } | { type: 'waiting' } | { type: 'resumed' } | { type: 'end' },
+): void {
+    if (event.type === 'start') {
+        clearTimeout(idleTimer);
+        lastPlan = [];
+        island.setTask(event.prompt);
         island.setLive({ kind: 'working', done: 0, total: 0 });
+    } else if (event.type === 'estimate') {
+        island.setEstimate(event.high);
+    } else if (event.type === 'resumed') {
+        island.setLive(lastPlan.length ? liveOf(lastPlan) : { kind: 'working', done: 0, total: 0 });
     } else if (event.type === 'plan') {
+        lastPlan = event.todos;
         island.setLive(liveOf(event.todos));
     } else if (event.type === 'waiting') {
         island.setLive({ kind: 'waiting' });
     } else {
         island.setLive({ kind: 'done' });
-        setTimeout(() => island.setLive({ kind: 'idle' }), 8_000);
+        idleTimer = setTimeout(() => island.setLive({ kind: 'idle' }), 8_000);
     }
 }
 

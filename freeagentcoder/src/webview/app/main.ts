@@ -1804,7 +1804,9 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
                 running = true;
                 renderComposer();
                 renderQueue(queued);
-                fyxIslandLive({ type: 'start' });
+                if (!message.quiet) {
+                    fyxIslandLive({ type: 'start', prompt: message.prompt });
+                }
             } else if (message.type === 'turnEnd') {
                 running = false;
                 renderComposer();
@@ -1816,6 +1818,12 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
                 fyxIslandLive({ type: 'waiting' });
             } else if (message.type === 'approvalResolved') {
                 fyxIslandLive({ type: 'resumed' });
+            } else if (message.type === 'notice') {
+                // The task's estimate, for the time left on the island.
+                const high = Number(/^Estimate: about \d+ to (\d+) minutes/.exec(message.message)?.[1]);
+                if (high) {
+                    fyxIslandLive({ type: 'estimate', high });
+                }
             }
             transcript.handle(message);
     }
