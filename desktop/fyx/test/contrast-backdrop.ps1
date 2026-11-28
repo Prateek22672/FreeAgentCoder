@@ -27,6 +27,9 @@ $form.Top = $area.Top
 $form.Width = $area.Width
 $form.Height = [int]($area.Height * 0.9)
 $form.ShowInTaskbar = $false
+# Above every ordinary window (the first run sat behind VS Code, so Fyx read VS Code's dark colour each time). Fyx's
+# button and island are kept out of screen reads, so what they read is this colour wherever it sits in the order.
+$form.TopMost = $true
 $born = Get-Date
 $shown = ''
 $timer = New-Object System.Windows.Forms.Timer
