@@ -284,6 +284,34 @@ export type DeskNav = 'sidebar' | 'top' | 'pill';
  * - top: a light top bar with a hairline under it, the parts as quiet links, the current one tinted.
  * - pill: the same bar, the parts in a rounded group with the current one filled.
  */
+/** The frames that suit each family, its own first. */
+const NAVS_FOR: Record<string, DeskNav[]> = {
+  desk: ['sidebar', 'top'],
+  'soft-saas': ['sidebar', 'pill'],
+  'editorial-luxe': ['top', 'sidebar'],
+  airy: ['pill', 'sidebar'],
+  night: ['sidebar', 'top'],
+  'warm-playful': ['pill', 'sidebar'],
+  corporate: ['top', 'sidebar'],
+};
+
+/**
+ * This project's frame: one that suits its family, from its name, and not the one the last app got (the owner, 28 Nov:
+ * "the dashboard could be more like a side bar as well", after a second tuition app came with the same pill bar).
+ */
+export function pickNav(family: string, own: DeskNav, seed: string, recent: string[] = []): DeskNav {
+  const options = NAVS_FOR[family] ?? [own];
+  let hash = 2166136261;
+  for (const ch of seed.toLowerCase()) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
+  // Mixed, so every bit depends on every letter (the lowest bit alone gave six names one frame).
+  hash = (hash ^ (hash >>> 16)) >>> 0;
+  hash = Math.imul(hash, 0x85ebca6b) >>> 0;
+  hash = (hash ^ (hash >>> 13)) >>> 0;
+  const start = hash % options.length;
+  const order = options.map((_, i) => options[(start + i) % options.length]!);
+  return order.find((nav) => nav !== recent[0]) ?? order[0]!;
+}
+
 export function deskLayoutTsx(nav: DeskNav = 'sidebar'): string {
   const head = String.raw`import { NavLink, Outlet } from 'react-router';
 import { appSections } from '../data/app';
@@ -337,35 +365,81 @@ export function Layout() {
 }
 `;
   if (nav === 'sidebar') {
+    // A side panel that opens and closes (the owner, 28 Nov): closed, a rail of the parts' icons; the choice is kept.
     return (
-      head +
+      head.replace("import { NavLink, Outlet } from 'react-router';", "import { useState } from 'react';\nimport { NavLink, Outlet } from 'react-router';").replace(
+        '  return (\n    <div className="min-h-svh bg-paper text-ink">',
+        String.raw`  const [closed, setClosed] = useState(() => {
+    try {
+      return localStorage.getItem('desk.panel') === 'closed';
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () => {
+    setClosed((was) => {
+      try {
+        localStorage.setItem('desk.panel', was ? 'open' : 'closed');
+      } catch {
+        // The choice is a nicety: without storage the panel still opens and closes.
+      }
+      return !was;
+    });
+  };
+  return (
+    <div className="min-h-svh bg-paper text-ink">`,
+      ) +
       String.raw`      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur md:hidden">
         <div className="flex h-14 items-center px-4">{brand}</div>
       </header>
-      <div className="md:grid md:grid-cols-[256px_minmax(0,1fr)]">
+      <div className={'md:grid md:transition-[grid-template-columns] md:duration-300 ' + (closed ? 'md:grid-cols-[76px_minmax(0,1fr)]' : 'md:grid-cols-[256px_minmax(0,1fr)]')}>
         <aside className="hidden border-r border-line bg-surface md:block">
-          <div className="sticky top-0 flex h-svh flex-col gap-1 overflow-y-auto p-4">
-            <div className="px-2 pb-6 pt-2">{brand}</div>
-            <p className="px-3 pb-2 text-xs font-medium text-muted">Workspace</p>
+          <div className={'sticky top-0 flex h-svh flex-col gap-1 overflow-y-auto overflow-x-hidden ' + (closed ? 'items-center px-3 py-4' : 'p-4')}>
+            <div className={'flex items-center gap-2 pb-6 pt-2 ' + (closed ? 'flex-col' : 'justify-between px-2')}>
+              {closed ? (
+                <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-accent font-display text-sm font-semibold text-on-accent shadow-card">
+                  {initials}
+                </span>
+              ) : (
+                brand
+              )}
+              <button
+                type="button"
+                onClick={toggle}
+                aria-label={closed ? 'Open the side panel' : 'Close the side panel'}
+                aria-expanded={!closed}
+                title={closed ? 'Open the side panel' : 'Close the side panel'}
+                className="grid size-8 flex-none place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-ink"
+              >
+                <Icon name={closed ? 'chevron-right' : 'chevron-left'} className="size-4" />
+              </button>
+            </div>
+            {closed ? null : <p className="px-3 pb-2 text-xs font-medium text-muted">Workspace</p>}
             <nav aria-label="Sections" className="grid gap-1">
               {appSections.map((section) => (
                 <NavLink
                   key={section.to}
                   to={section.to}
                   end={section.to === '/'}
+                  title={closed ? section.label : undefined}
+                  aria-label={closed ? section.label : undefined}
                   className={({ isActive }) =>
-                    'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[0.95rem] transition ' + (isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2 hover:text-ink')
+                    'flex items-center rounded-xl text-[0.95rem] transition ' +
+                    (closed ? 'size-11 justify-center ' : 'gap-3 px-3 py-2.5 ') +
+                    (isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2 hover:text-ink')
                   }
                 >
                   <Icon name={section.icon} />
-                  {section.label}
+                  {closed ? null : section.label}
                 </NavLink>
               ))}
             </nav>
-            <div className="mt-auto rounded-card border border-line bg-surface-2 p-4 text-sm">
-              <p className="font-semibold text-ink">{site.note.title}</p>
-              <p className="mt-1 text-muted">{site.note.text}</p>
-            </div>
+            {closed ? null : (
+              <div className="mt-auto rounded-card border border-line bg-surface-2 p-4 text-sm">
+                <p className="font-semibold text-ink">{site.note.title}</p>
+                <p className="mt-1 text-muted">{site.note.text}</p>
+              </div>
+            )}
           </div>
         </aside>
         <main id="main" className="min-w-0 px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-9">

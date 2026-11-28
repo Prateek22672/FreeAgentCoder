@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { APP_KIT_TSX, KIT_API, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, deskLayoutTsx, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, customerFacing, designMd, fontFamily, matchProduct, withProduct, fontLinkTags, pickAppFamily, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
+import { APP_KIT_TSX, KIT_API, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, deskLayoutTsx, pickNav, type DeskNav, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, customerFacing, designMd, fontFamily, matchProduct, withProduct, fontLinkTags, pickAppFamily, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
 import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, type Look, type Picture, type Signature } from '../design';
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES, AUTH_SITE_ROUTER_TSX } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult, type WrittenFile } from '../tools/types';
@@ -11,6 +11,8 @@ import { homedir } from 'node:os';
 
 /** The last create_project's first-screen pick, for the words it sends back (the same call, right after the files). */
 let lastDashboard: DashboardPick | undefined;
+/** The frame the last desk was given (pickNav), for the reply. */
+let lastNav: DeskNav | undefined;
 
 /** Layouts given lately on this computer, newest first: the next project keeps away from the last few. */
 const DASHBOARD_HISTORY = () => process.env.FAC_DESIGN_HISTORY || path.join(homedir(), '.freeagentcoder', 'design-history.json');
@@ -38,23 +40,23 @@ async function recentLandings(): Promise<string[]> {
   }
 }
 
-/** Part sets given lately (partsKey), newest first. */
-async function recentParts(): Promise<string[]> {
+/** Part sets (partsKey) or desk frames given lately, newest first. */
+async function recentOf(key: 'parts' | 'nav'): Promise<string[]> {
   if (historyOff()) return [];
   try {
-    const list = JSON.parse(await fs.readFile(DASHBOARD_HISTORY(), 'utf8')) as { parts?: string }[];
-    return Array.isArray(list) ? list.map((row) => row.parts).filter((key): key is string => typeof key === 'string') : [];
+    const list = JSON.parse(await fs.readFile(DASHBOARD_HISTORY(), 'utf8')) as Record<string, unknown>[];
+    return Array.isArray(list) ? list.map((row) => row[key]).filter((value): value is string => typeof value === 'string') : [];
   } catch {
     return [];
   }
 }
 
-async function rememberDashboard(dashboard: DashboardId | undefined, project: string, landing?: string, parts?: string): Promise<void> {
+async function rememberDashboard(dashboard: DashboardId | undefined, project: string, landing?: string, parts?: string, nav?: string): Promise<void> {
   if (historyOff()) return;
   try {
     const file = DASHBOARD_HISTORY();
     const list = await fs.readFile(file, 'utf8').then((text) => JSON.parse(text) as unknown[]).catch(() => [] as unknown[]);
-    const next = [{ ...(dashboard ? { dashboard } : {}), ...(landing ? { landing } : {}), ...(parts ? { parts } : {}), project, at: Date.now() }, ...(Array.isArray(list) ? list : [])].slice(0, 12);
+    const next = [{ ...(dashboard ? { dashboard } : {}), ...(landing ? { landing } : {}), ...(parts ? { parts } : {}), ...(nav ? { nav } : {}), project, at: Date.now() }, ...(Array.isArray(list) ? list : [])].slice(0, 12);
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, JSON.stringify(next, null, 2), 'utf8');
   } catch {
@@ -1240,12 +1242,16 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     // The look of its own pages (look.css on <html data-look>), the kit, and the landing page made from its sections.
     // The family's set of parts on <html> too (look.css): every tile, card, button, badge and field in the app the same,
     // and its own: picked for this project among the family's, away from the last two sets given.
-    const parts = pickPartSet(design.family.id, name, await recentParts());
+    const parts = pickPartSet(design.family.id, name, await recentOf('parts'));
     await put(`${client}index.html`, INDEX_HTML(name, description, designFonts(design.scheme)).replace('<html lang="en">', `<html lang="en" data-look="${design.scheme.look}" ${partsAttrs(parts)}>`));
     await put(`${client}public/favicon.svg`, FAVICON(name, design.scheme.colors.accent, design.scheme.colors.onAccent));
     await put(`${client}src/components/ui.tsx`, APP_KIT_TSX);
     await put(`${client}src/components/widgets.tsx`, APP_WIDGETS_TSX);
     const desk = fullstack ? undefined : deskFor(name, description, design.family.id, request);
+    // A desk's frame suits its family and differs from the last app's: a side panel that opens and closes, or a bar. Set
+    // on the scheme too, so DESIGN.md and AGENTS.md describe the frame it really has.
+    lastNav = desk ? pickNav(design.family.id, design.family.nav, name, await recentOf('nav')) : undefined;
+    if (lastNav) design.scheme.nav = lastNav;
     // The first screen's layout, picked for what the app keeps and away from the person's last few (dashboards.ts).
     const brief = `${name}. ${description}\n${request ?? ''}`;
     const dash = desk ? pickDashboard(brief, design.family.id, await recentDashboards(), name) : undefined;
@@ -1264,10 +1270,10 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
       await put('src/data/site.ts', deskSiteTs(name, description, deskTagline(`${name}. ${description}`)));
       await put('src/components/desk.tsx', deskKitTsx());
       // The frame follows the family's own navigation (sidebar, top or pill), never one fixed bar for every family.
-      await put('src/components/Layout.tsx', deskLayoutTsx(design.family.nav));
+      await put('src/components/Layout.tsx', deskLayoutTsx(lastNav));
       await put('src/router.tsx', deskRouterTsx(desk));
       await put('src/pages/Home.tsx', dashboardTsx(dash!.layout.id, desk, brief));
-      await rememberDashboard(dash!.layout.id, name, undefined, partsKey(parts));
+      await rememberDashboard(dash!.layout.id, name, undefined, partsKey(parts), lastNav);
       for (const section of desk.slice(1)) await put(`src/pages/${section.page}.tsx`, deskPageTsx(section));
       await put('AGENTS.md', `# ${name}: how this project is built\n\nVite, React, TypeScript, Tailwind CSS 4 (its theme under @theme in src/index.css; no tailwind.config.js) and React Router: routes in src/router.tsx, pages in src/pages/, the frame in src/components/Layout.tsx.\n\n${schemeNotes(design.scheme, design.family, '', `${name}. ${description}`)}\n\n${deskNotes(desk)}\n- The first screen (src/pages/Home.tsx) is the ${dash!.layout.name} layout: ${dash!.layout.shape}. Keep its arrangement.\n`);
     } else {
@@ -1480,7 +1486,7 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
       if (desk && design) {
         return [
           `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 (its theme under @theme in ${cd}src/index.css; no tailwind.config.js) and React Router, set up as a business tool: it opens on its work, in a frame laid out like the owner's reference desk.`,
-          `The frame: ${cd}src/components/Layout.tsx (the name and the parts in ${design.family.nav === 'sidebar' ? 'a light side panel' : 'a light bar across the top'}, a tab bar along the bottom on a phone; keep it), src/components/desk.tsx (PageHead, Panel, Action, and every kit part passed through: StatCard, Badge, Dialog, Icon...), src/data/app.ts (the parts: ${desk.map((s) => s.label).join(', ')}) and src/router.tsx (a route for each).`,
+          `The frame: ${cd}src/components/Layout.tsx (the name and the parts in ${(lastNav ?? design.family.nav) === 'sidebar' ? 'a light side panel that opens and closes' : 'a light bar across the top'}, a tab bar along the bottom on a phone; keep it), src/components/desk.tsx (PageHead, Panel, Action, and every kit part passed through: StatCard, Badge, Dialog, Icon...), src/data/app.ts (the parts: ${desk.map((s) => s.label).join(', ')}) and src/router.tsx (a route for each).`,
           `Each part has a starter page in src/pages/ (${desk.map((s) => `${s.page}.tsx`).join(', ')}): fill each one and keep its PageHead. The first screen (Home.tsx) is the ${lastDashboard?.layout.name ?? 'Ledger'} layout, chosen for this app (DESIGN.md says why): ${lastDashboard?.layout.shape ?? 'four figure tiles, then a wide panel beside a narrow one'}. Keep its arrangement and give it the app's real figures.`,
           // From tested templates, not by hand: the tuition app's model wrote a store and four pages, about 900 lines, and
           // spent 2 to 4 million tokens on its own type errors (28 Nov).

@@ -378,6 +378,10 @@ export function pickPartSet(family: string, seed: string, recent: string[] = [])
   const options = FAMILY_PARTS[family] ?? FAMILY_PARTS.desk!;
   let hash = 2166136261;
   for (const ch of seed.toLowerCase()) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
+  // Mixed, so every bit depends on every letter (the lowest bit alone gave six names one frame).
+  hash = (hash ^ (hash >>> 16)) >>> 0;
+  hash = Math.imul(hash, 0x85ebca6b) >>> 0;
+  hash = (hash ^ (hash >>> 13)) >>> 0;
   const avoid = new Set(recent.slice(0, 2));
   // Combinations in a fixed order from the seed's starting point: the first one not given lately.
   const sizes = PART_KEYS.map((key) => options[key].length);

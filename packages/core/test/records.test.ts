@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { APP_KIT_TSX } from '../src/design/appKit';
 import { APP_WIDGETS_TSX } from '../src/design/appWidgets';
 import { DASHBOARDS, dashboardTsx } from '../src/design/dashboards';
-import { deskKitTsx, deskPageTsx, deskSections, deskSiteTs } from '../src/design/deskFrame';
+import { deskAppTs, deskKitTsx, deskLayoutTsx, deskPageTsx, deskSections, deskSiteTs } from '../src/design/deskFrame';
 import { addRecords, recordsProblems, type RecordsArgs } from '../src/node/records';
 import { LocalWorkspace } from '../src/node/local-workspace';
 import { missingNames } from '../src/tools/imports';
@@ -41,6 +41,11 @@ function kitFiles(): Record<string, string> {
     'src/components/widgets.tsx': APP_WIDGETS_TSX,
     'src/components/desk.tsx': deskKitTsx(),
     'src/data/site.ts': deskSiteTs('Tuition Tracker', 'Fees and students', 'Teaching desk'),
+    'src/data/app.ts': deskAppTs(sections),
+    // The frame in each of its navigations, the side panel that opens and closes among them (28 Nov).
+    'src/components/Layout.tsx': deskLayoutTsx('sidebar'),
+    'src/components/LayoutTop.tsx': deskLayoutTsx('top'),
+    'src/components/LayoutPill.tsx': deskLayoutTsx('pill'),
   };
   for (const section of sections.slice(1)) files[`src/pages/${section.page}.tsx`] = deskPageTsx(section);
   return files;
