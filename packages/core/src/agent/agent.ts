@@ -1052,7 +1052,12 @@ export class Agent {
 
     const output: string[] = [];
     let wake: (() => void) | null = null;
-    const ctx = this.context(signal, (chunk) => {
+    // A tool with a longest run gets its own signal, stopped at that time: a page check whose browser never closed held a
+    // task for 45 minutes on 28 Nov, until the release check gave up on it.
+    const own = tool.maxRunMs ? new AbortController() : undefined;
+    const stopOwn = () => own?.abort(signal.reason);
+    signal.addEventListener('abort', stopOwn, { once: true });
+    const ctx = this.context(own?.signal ?? signal, (chunk) => {
       output.push(chunk);
       wake?.();
     });
@@ -1141,6 +1146,7 @@ export class Agent {
     let done = false;
     let result: ToolResult | undefined;
     let failure: unknown;
+    let overran = false;
     const running = prepared
       .run()
       .then(
@@ -1155,6 +1161,14 @@ export class Agent {
         done = true;
         wake?.();
       });
+    const limit = tool.maxRunMs
+      ? setTimeout(() => {
+          overran = true;
+          own?.abort(new Error(`${call.name} ran past ${Math.round(tool.maxRunMs! / 1000)}s`));
+          done = true;
+          wake?.();
+        }, tool.maxRunMs)
+      : undefined;
     while (!done || output.length) {
       if (output.length) {
         yield { type: 'tool_output', callId: call.id, chunk: output.splice(0).join('') };
@@ -1166,9 +1180,16 @@ export class Agent {
       });
       wake = null;
     }
-    await running;
+    clearTimeout(limit);
+    signal.removeEventListener('abort', stopOwn);
+    // Past its longest run the tool is left to stop by itself; its result, if it ever comes, is not waited for.
+    if (!overran) await running;
 
-    let final = failure !== undefined ? toolError(`${call.name} failed: ${errorText(failure)}`) : result!;
+    let final = overran
+      ? toolError(`${call.name} did not finish within ${Math.round(tool.maxRunMs! / 60_000) || 1} minute${tool.maxRunMs! >= 120_000 ? 's' : ''}, so it was stopped. Nothing it was doing is needed to carry on: build with the project's own command, and if the page must be seen, check it once more later.`)
+      : failure !== undefined
+        ? toolError(`${call.name} failed: ${errorText(failure)}`)
+        : result!;
     if (kind === 'write' && !final.isError && paths.length && this.opts.afterEdit) {
       const note = await this.opts.afterEdit(paths, signal).catch(() => undefined);
       if (note) final = { ...final, content: `${final.content}\n\n${note}` };

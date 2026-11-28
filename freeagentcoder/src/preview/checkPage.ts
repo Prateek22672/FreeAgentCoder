@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
+import { stopBrowser, whenBrowserDone } from './stopBrowser';
 
 /**
  * Loads a web page in a browser nobody sees and reports what went wrong:
@@ -1002,14 +1003,14 @@ export async function renderPage(browser: string, url: string, signal?: AbortSig
             );
             let out = '';
             child.stdout.on('data', (chunk: Buffer) => (out = (out + chunk.toString('utf8')).slice(0, 3_000_000)));
-            const stop = () => child.kill();
+            const stop = () => stopBrowser(child);
             const timer = setTimeout(stop, 25_000);
             signal?.addEventListener('abort', stop, { once: true });
             child.on('error', () => {
                 clearTimeout(timer);
                 resolve(undefined);
             });
-            child.on('close', () => {
+            whenBrowserDone(child, () => {
                 clearTimeout(timer);
                 signal?.removeEventListener('abort', stop);
                 resolve(out.trim() ? out : undefined);
@@ -1064,7 +1065,7 @@ async function loadPage(
             let err = '';
             child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString('utf8')));
             child.stderr.on('data', (chunk: Buffer) => (err = (err + chunk.toString('utf8')).slice(-400_000)));
-            const stop = () => child.kill();
+            const stop = () => stopBrowser(child);
             const timer = setTimeout(() => {
                 slow = true;
                 stop();
@@ -1074,7 +1075,7 @@ async function loadPage(
                 clearTimeout(timer);
                 reject(error);
             });
-            child.on('close', () => {
+            whenBrowserDone(child, () => {
                 clearTimeout(timer);
                 signal?.removeEventListener('abort', stop);
                 resolve({ stdout: out, stderr: err });

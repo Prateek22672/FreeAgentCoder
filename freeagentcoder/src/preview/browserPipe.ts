@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
+import { stopBrowser } from './stopBrowser';
 
 /**
  * A live connection to a browser already on the computer, over a private pipe. There is no open port, so nothing else
@@ -101,7 +102,8 @@ export class BrowserPipe {
 
     async close(): Promise<void> {
         if (!this.closed) {
-            this.child.kill();
+            // The browser and its helpers: killed alone, the helpers stayed running after each test (stopBrowser.ts).
+            stopBrowser(this.child);
             await Promise.race([this.gone, new Promise((resolve) => setTimeout(resolve, 3000))]);
         }
         // The browser can hold its profile for a moment after it exits.

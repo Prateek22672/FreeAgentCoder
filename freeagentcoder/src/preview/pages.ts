@@ -235,6 +235,8 @@ export function checkPageTool(
             required: [],
         },
         kind: 'read',
+        // Each load stops itself at 40s; this is for a browser that never lets go (28 Nov: a task held 45 minutes).
+        maxRunMs: 180_000,
         label: (args) => `Check ${args.path ?? args.url} in a browser`,
         paths: (args, workspace) => (args.path ? [workspace.resolve(args.path)] : []),
         async prepare(args, ctx) {
@@ -302,6 +304,8 @@ export function testAppTool(previews: PagePreviews, onProgress: (progress: Press
             required: [],
         },
         kind: 'read',
+        // It stops pressing at 150s by itself; this is for a browser that never lets go.
+        maxRunMs: 300_000,
         label: (args) => `Agentic test of ${args.path ?? args.url}`,
         paths: (args, workspace) => (args.path ? [workspace.resolve(args.path)] : []),
         async prepare(args, ctx) {

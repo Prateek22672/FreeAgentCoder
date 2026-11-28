@@ -101,6 +101,11 @@ export interface Tool<A = any> {
   label(args: A, ws: Workspace): string;
   /** Absolute paths the call touches, for outside-the-project checks. */
   paths?(args: A, ws: Workspace): string[];
+  /**
+   * The longest a call may run: past it the agent stops waiting, aborts the call's signal and tells the model. For tools
+   * with no time limit of their own that can hang on something outside (a browser whose helper never exits).
+   */
+  maxRunMs?: number;
   /** The shell command (exec tools), for permission rules. */
   command?(args: A): string | undefined;
   /** The URL (network tools), for permission rules. */
