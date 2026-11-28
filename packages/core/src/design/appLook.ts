@@ -288,7 +288,42 @@ export const LOOK_CSS = String.raw`/*
   [data-look="material"] .look-cta-card { border-radius: 16px; box-shadow: var(--look-shadow); }
   [data-look="material"] .look-footer { border-top: 0; background: var(--md-tint); }
 }
+
+/*
+ * The family's set of parts (data-tiles and data-cards on <html>, from PART_SETS): one anatomy for every figure tile
+ * and one surface for every card and panel in the app, so the parts match each other and differ from family to family
+ * (the owner, 28 Nov: "the components are the same every time").
+ */
+/* Tiles: icon on the left of the figure, in a row. */
+[data-tiles="inline"] .kpi { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; }
+[data-tiles="inline"] .kpi-icon { grid-row: span 3; margin: 0; width: 44px; height: 44px; border-radius: 999px; }
+[data-tiles="inline"] .kpi-value { margin-top: 0; font-size: 1.6rem; }
+/* Tiles: the figure first and large, its name under it, the icon small and quiet in the corner. */
+[data-tiles="figure"] .kpi { display: flex; flex-direction: column; }
+[data-tiles="figure"] .kpi-value { order: -1; margin-top: 0; font-size: 2.6rem; line-height: 1; }
+[data-tiles="figure"] .kpi-label { margin-top: 10px; }
+[data-tiles="figure"] .kpi-icon { position: absolute; top: 16px; right: 16px; margin: 0; background: transparent; opacity: 0.55; }
+/* Tiles: flat, no border or shadow, a rule of the accent down the left. */
+[data-tiles="rule"] .kpi { border: 0; box-shadow: none; background: var(--color-surface-2); border-left: 3px solid var(--color-accent); border-radius: 12px; }
+[data-tiles="rule"] .kpi-icon { display: none; }
+/* Cards and panels: a soft lift and no border. */
+[data-cards="lift"] .card, [data-cards="lift"] .panel { border-color: transparent; box-shadow: 0 1px 2px color-mix(in oklab, var(--color-ink) 6%, transparent), 0 8px 24px -12px color-mix(in oklab, var(--color-ink) 18%, transparent); }
+/* Cards and panels: filled with the second surface, no border, no shadow. */
+[data-cards="fill"] .card, [data-cards="fill"] .panel { border-color: transparent; box-shadow: none; background: var(--color-surface-2); }
+/* Cards and panels: a hairline only, no shadow. */
+[data-cards="line"] .card, [data-cards="line"] .panel { box-shadow: none; }
 `;
+
+/** Each family's set of parts: how its figure tiles and its cards look, the same on every page of the app. */
+export const PART_SETS: Record<string, { tiles: 'chip' | 'inline' | 'figure' | 'rule'; cards: 'line' | 'lift' | 'fill' }> = {
+  desk: { tiles: 'chip', cards: 'line' },
+  'soft-saas': { tiles: 'inline', cards: 'lift' },
+  'editorial-luxe': { tiles: 'figure', cards: 'line' },
+  airy: { tiles: 'figure', cards: 'lift' },
+  night: { tiles: 'rule', cards: 'fill' },
+  'warm-playful': { tiles: 'inline', cards: 'fill' },
+  corporate: { tiles: 'rule', cards: 'line' },
+};
 
 /**
  * The roles the kit, the widgets and the look use that a business site's own stylesheet (the landing library's) does

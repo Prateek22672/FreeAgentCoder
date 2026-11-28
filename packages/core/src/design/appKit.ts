@@ -43,7 +43,7 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
 /** A surface for one piece of the screen. */
 export function Card({ children, className, as: Tag = 'section', ...rest }: { children?: ReactNode; className?: string; as?: 'section' | 'div' | 'li' | 'article' } & Omit<HTMLAttributes<HTMLElement>, 'children' | 'className'>) {
   // role, id, aria-label, onClick… pass through (22 Nov: role="listitem" on a Card failed the pet salon's build).
-  return <Tag {...rest} className={cx('min-w-0 rounded-card border border-card-line bg-surface p-5 shadow-card', className)}>{children}</Tag>;
+  return <Tag {...rest} className={cx('card min-w-0 rounded-card border border-card-line bg-surface p-5 shadow-card', className)}>{children}</Tag>;
 }
 
 /** A page's title, a quiet line above it, and its actions on the right. */

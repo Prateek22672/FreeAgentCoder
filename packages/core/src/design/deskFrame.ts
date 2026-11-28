@@ -237,7 +237,7 @@ export function PageHead({ title, sub, action, eyebrow, children }: { title: str
 /** A titled card: its title and one line under it, something small on the right (a count, a link), then its content. */
 export function Panel({ title, sub, aside, children, className = '' }: { title: ReactNode; sub?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={'min-w-0 rounded-card border border-card-line bg-surface p-5 md:p-6 ' + className}>
+    <section className={'panel min-w-0 rounded-card border border-card-line bg-surface p-5 md:p-6 ' + className}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-ink">{title}</h2>

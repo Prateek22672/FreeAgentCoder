@@ -6,7 +6,7 @@ import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUT
 import { toolError, type Tool, type ToolContext, type ToolResult, type WrittenFile } from '../tools/types';
 import { truncateMiddle } from '../util/text';
 import { OWN_WORK, plainForRecords, plainRefusal } from '../util/records';
-import { dashboardTsx, landingKey, pickDashboard, pickLanding, type DashboardId, type DashboardPick } from '../design';
+import { dashboardTsx, landingKey, PART_SETS, pickDashboard, pickLanding, type DashboardId, type DashboardPick } from '../design';
 import { homedir } from 'node:os';
 
 /** The last create_project's first-screen pick, for the words it sends back (the same call, right after the files). */
@@ -1227,7 +1227,9 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
   if (design) {
     await put(`${client}src/index.css`, schemeCss(design.scheme, design.family));
     // The look of its own pages (look.css on <html data-look>), the kit, and the landing page made from its sections.
-    await put(`${client}index.html`, INDEX_HTML(name, description, designFonts(design.scheme)).replace('<html lang="en">', `<html lang="en" data-look="${design.scheme.look}">`));
+    // The family's set of parts on <html> too (look.css): every tile and card in the app the same, and its own.
+    const parts = PART_SETS[design.family.id] ?? { tiles: 'chip', cards: 'line' };
+    await put(`${client}index.html`, INDEX_HTML(name, description, designFonts(design.scheme)).replace('<html lang="en">', `<html lang="en" data-look="${design.scheme.look}" data-tiles="${parts.tiles}" data-cards="${parts.cards}">`));
     await put(`${client}public/favicon.svg`, FAVICON(name, design.scheme.colors.accent, design.scheme.colors.onAccent));
     await put(`${client}src/components/ui.tsx`, APP_KIT_TSX);
     await put(`${client}src/components/widgets.tsx`, APP_WIDGETS_TSX);

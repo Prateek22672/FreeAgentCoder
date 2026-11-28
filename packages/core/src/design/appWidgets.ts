@@ -24,15 +24,15 @@ const SERIES = ['var(--color-chart-1)', 'var(--color-chart-2)', 'var(--color-cha
  */
 export function KpiTile({ label, value, note, trend, icon, className }: { label: ReactNode; value: ReactNode; note?: ReactNode; tone?: number | string; iconTone?: string; trend?: number[]; icon?: ReactNode; className?: string; [extra: string]: unknown }) {
   return (
-    <div className={'relative min-w-0 overflow-hidden rounded-card border border-line bg-surface p-5 shadow-card ' + (className ?? '')}>
-      <span className="mb-4 grid size-9 place-items-center rounded-xl bg-accent-soft text-accent-text" aria-hidden="true">
+    <div className={'kpi relative min-w-0 overflow-hidden rounded-card border border-line bg-surface p-5 shadow-card ' + (className ?? '')}>
+      <span className="kpi-icon mb-4 grid size-9 place-items-center rounded-xl bg-accent-soft text-accent-text" aria-hidden="true">
         {icon ?? (
           <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19V9m6 10V5m6 14v-7m4 7H3" /></svg>
         )}
       </span>
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 font-display text-3xl tabular-nums lining-nums text-ink">{value}</p>
-      {note && <p className="mt-1 text-xs text-muted">{note}</p>}
+      <p className="kpi-label text-sm text-muted">{label}</p>
+      <p className="kpi-value mt-1 font-display text-3xl tabular-nums lining-nums text-ink">{value}</p>
+      {note && <p className="kpi-note mt-1 text-xs text-muted">{note}</p>}
       {trend && trend.length > 1 && <Wave values={trend} className="pointer-events-none absolute inset-x-0 bottom-0 h-12 w-full text-accent opacity-[0.08]" />}
     </div>
   );

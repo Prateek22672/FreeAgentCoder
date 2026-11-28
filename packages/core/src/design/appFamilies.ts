@@ -462,7 +462,7 @@ body {
   h1, h2, h3 {
     font-family: var(--font-display);
     font-weight: ${s.displayWeight};
-  }${s.displayCase === 'uppercase' ? '\n  /* Capitals for the big headings only: on card titles they shouted. */\n  h1, h2 {\n    text-transform: uppercase;\n    letter-spacing: 0.02em;\n  }' : ''}
+  }${s.displayCase === 'uppercase' ? '\n  /* Capitals for the big headings only: on card and panel titles they shouted ("LAST TWELVE WEEKS", 28 Nov). */\n  h1, h2:not(.panel *, .card *, .kpi *) {\n    text-transform: uppercase;\n    letter-spacing: 0.02em;\n  }' : ''}
   /* Headings break into even lines, paragraphs without a lone last word. */
   h1, h2, h3 {
     text-wrap: balance;
