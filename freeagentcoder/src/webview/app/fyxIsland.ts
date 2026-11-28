@@ -64,7 +64,7 @@ export class FyxIsland {
         this.el = h('div', { class: 'fyx-island', hidden: true, attrs: { role: 'status', 'aria-live': 'polite' } }, capsule);
         this.el.addEventListener('mouseenter', () => this.open(false));
         this.el.addEventListener('mouseleave', () => {
-            if (!this.pinned) this.settleSoon(600);
+            if (!this.pinned) {this.settleSoon(600);}
         });
         this.draw();
     }
@@ -77,7 +77,7 @@ export class FyxIsland {
 
     /** The panel is ready: it comes in and says hello, once a sitting. */
     greet(): void {
-        if (!FYX_BETA || this.closed || this.greeted) return;
+        if (!FYX_BETA || this.closed || this.greeted) {return;}
         this.greeted = true;
         this.el.hidden = false;
         // Grows from a dot (the class adds a frame later, so the transition runs).
@@ -92,7 +92,7 @@ export class FyxIsland {
         const before = this.live.kind;
         this.live = next;
         this.draw();
-        if (this.closed || this.el.hidden) return;
+        if (this.closed || this.el.hidden) {return;}
         if (next.kind !== before && (next.kind === 'waiting' || next.kind === 'done' || (next.kind === 'working' && before !== 'working'))) {
             this.open(false, NEWS_MS);
         }
@@ -104,7 +104,7 @@ export class FyxIsland {
         this.el.classList.toggle('hello', hello);
         this.el.classList.add('open');
         this.draw();
-        if (forMs) this.settleSoon(forMs);
+        if (forMs) {this.settleSoon(forMs);}
     }
 
     private settleSoon(ms: number): void {
