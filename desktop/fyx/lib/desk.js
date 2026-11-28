@@ -192,6 +192,65 @@ function displayAffinity(win) {
     }
 }
 
+let gdiApi;
+function gdi() {
+    if (gdiApi !== undefined) {
+        return gdiApi;
+    }
+    gdiApi = null;
+    if (!user32() || !kof) {
+        return gdiApi;
+    }
+    try {
+        const g = kof.load('gdi32.dll');
+        const u = kof.load('user32.dll');
+        gdiApi = {
+            GetDC: u.func('intptr_t __stdcall GetDC(intptr_t hwnd)'),
+            ReleaseDC: u.func('int __stdcall ReleaseDC(intptr_t hwnd, intptr_t hdc)'),
+            GetPixel: g.func('uint32_t __stdcall GetPixel(intptr_t hdc, int x, int y)'),
+        };
+    } catch {
+        gdiApi = null;
+    }
+    return gdiApi;
+}
+
+/**
+ * The screen's colours at these points (physical pixels), as [r, g, b]: what is behind the floating button, so it can
+ * stand out from it (lib/contrast.js). A window kept out of captures is left out of these too, so it reads what is
+ * under it. Points off every screen are skipped.
+ */
+function screenColors(points) {
+    const g = gdi();
+    if (!g) {
+        return [];
+    }
+    let dc = 0;
+    try {
+        dc = g.GetDC(0);
+        if (!dc) {
+            return [];
+        }
+        const out = [];
+        for (const p of points) {
+            const c = g.GetPixel(dc, Math.round(p.x), Math.round(p.y));
+            if (c === 0xffffffff) {
+                continue;
+            }
+            out.push([c & 0xff, (c >>> 8) & 0xff, (c >>> 16) & 0xff]);
+        }
+        return out;
+    } catch {
+        return [];
+    } finally {
+        if (dc) {
+            try {
+                g.ReleaseDC(0, dc);
+            } catch {}
+        }
+    }
+}
+
 /** A Remote Desktop session: Chromium does not leave windows out of captures there. */
 function remoteSession() {
     const a = user32();
@@ -722,4 +781,4 @@ function keyText(vk, scan, hkl) {
     return { text: n > 0 ? String.fromCharCode(...buf.slice(0, n)) : '' };
 }
 
-module.exports = { displayAffinity, remoteSession, keyboardHook, unhookKeyboard, keyboardHooked, mouseHook, unhookMouse, mouseHooked: () => !!msHook, pointIn, hookCounts: () => ({ ...hookCount }), watchForeground, unwatchForeground, frontEvents: () => frontSeen.slice(), foregroundWatched: () => !!fgWatch, modifiers, layoutOf, keyText, mediaKey, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
+module.exports = { screenColors, displayAffinity, remoteSession,keyboardHook, unhookKeyboard, keyboardHooked, mouseHook, unhookMouse, mouseHooked: () => !!msHook, pointIn, hookCounts: () => ({ ...hookCount }), watchForeground, unwatchForeground, frontEvents: () => frontSeen.slice(), foregroundWatched: () => !!fgWatch, modifiers, layoutOf, keyText, mediaKey, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };

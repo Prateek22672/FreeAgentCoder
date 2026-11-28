@@ -464,6 +464,17 @@ setInterval(() => {
 // Passing over the island: it fades almost away so what is under it can be seen and clicked (main.js decides).
 window.fyx.onFloatGhost?.((on) => document.body.classList.toggle('ghost', on));
 
+// What is behind it (main.js reads the screen round it): it stands out from that, light on dark, dark on light, a strong
+// colour of its own on a strong colour (0.8.43).
+window.fyx.onFloatContrast?.((pick) => {
+    if (!pick || !/^#[0-9a-f]{6}$/i.test(pick.line || '') || !/^#[0-9a-f]{6}$/i.test(pick.edge || '')) {
+        return;
+    }
+    document.body.dataset.bg = ['dark', 'light', 'color'].includes(pick.mode) ? pick.mode : 'light';
+    document.body.style.setProperty('--fc-line', pick.line);
+    document.body.style.setProperty('--fc-edge', pick.edge);
+});
+
 // The island tells main.js its real size, so only the island itself takes the mouse (the window is wider than it).
 if (window.ResizeObserver) {
     new ResizeObserver(() => {

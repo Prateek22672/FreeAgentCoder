@@ -43,6 +43,7 @@ const { kindWords, mailMeant } = require('./lib/notForMe');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
+const { pickContrast, pointsAround: contrastPoints } = require('./lib/contrast');
 const { readLive, pickAgent, currentTask, lastWindow, taskKey, COMPANION_AWAY_MS, COMPANION_LONG_MS } = require('./lib/live');
 const { awayFor, BAR, PAD, buttonBox, buttonBounds, snapPlace, openBounds } = require('./lib/float');
 const place_ = require('./lib/place');
@@ -3939,7 +3940,9 @@ function followPointer() {
     // The island takes the mouse only on itself: the capsule at rest, the whole of it once opened up.
     const isle = floatIsland();
     // Only the island's own size takes the mouse (its page tells its size): never the empty window round it.
-    const cw = Math.min(b.width - 8, (islandBox?.w || 244) + 12);
+    // The resting line is small, so the room round it that takes the pointer is wider than the line (0.8.43, the owner:
+    // "how will they know or interact every time").
+    const cw = Math.min(b.width - 8, Math.max((islandBox?.w || 244) + 12, islandBox?.capH < 20 ? 160 : 0));
     // The thin line's area reaches up to the screen's edge, so a flick of the mouse to the top lands on it.
     const ch = Math.min(b.height - 8, (islandBox?.h || 50) + (islandBox?.capH < 20 ? 14 : 10));
     const inIsland = isle && seen && p.x >= b.x + (b.width - cw) / 2 && p.x < b.x + (b.width + cw) / 2 && p.y >= b.y && p.y < b.y + ch;
@@ -4021,8 +4024,40 @@ function followFloat() {
             }
         }, FLOAT_OUT_MS);
     }
+    followContrast();
 }
 const FLOAT_OUT_MS = 170;
+
+/**
+ * What is behind the button or the island, read every two seconds while it rests, so it stands out from it: light over
+ * a dark title bar, dark over a light page, a strong colour of its own over a strongly coloured one (0.8.43, the owner,
+ * 28 Nov: on a black bar the island's dark line could not be seen). Never while it is open, pointed at or dragged.
+ */
+let contrastTick = 0;
+let contrastSent = '';
+function followContrast() {
+    if (process.platform !== 'win32' || !floatUp() || !floater.isVisible() || floatOver || floatOpen || floatDragging) {
+        return;
+    }
+    if (++contrastTick % 4) {
+        return;
+    }
+    const b = floater.getBounds();
+    const cx = b.x + b.width / 2;
+    // The island's line sits at the top middle of its window: beside it and just under it. The button: all round it.
+    const points = floatIsland()
+        ? [-64, 64, -96, 96].map((dx) => ({ x: cx + dx, y: b.y + 8 })).concat([-34, 0, 34].map((dx) => ({ x: cx + dx, y: b.y + 24 })))
+        : contrastPoints(b, 4);
+    const pick = pickContrast(desk.screenColors(points.map((p) => screen.dipToScreenPoint({ x: Math.round(p.x), y: Math.round(p.y) }))));
+    if (!pick) {
+        return;
+    }
+    const said = `${pick.mode} ${pick.line} ${pick.edge}`;
+    if (said !== contrastSent) {
+        contrastSent = said;
+        floater.webContents.send('fyx:floatContrast', pick);
+    }
+}
 let floatGoing;
 
 /** See desk.keepPressable: looked at all the time, because it is Windows and Chromium that lose it, and noted when it happens. */
@@ -4166,6 +4201,8 @@ function createFloat() {
     floater.setIgnoreMouseEvents(true);
     floater.loadFile(path.join(__dirname, 'ui', 'float.html'));
     floater.webContents.once('did-finish-load', () => {
+        // A new page has no colours yet: the next reading is sent whatever it is.
+        contrastSent = '';
         floatAnchor = { h: settings().floatPos?.edge === 'left' ? 'left' : 'right', v: 'top' };
         sendFloat();
         followFloat();

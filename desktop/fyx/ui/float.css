@@ -350,3 +350,16 @@ body:not(.over) .fisle.rest[data-signal="ok"] { background: #ffb86b; animation: 
 body:not(.over) .fisle.rest:is([data-signal="work"], [data-signal="play"]) { background: #8fd6a2; animation: fline-pulse 2.4s ease-in-out infinite; }
 @keyframes fline-pulse { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { body:not(.over) .fisle.rest { animation: none !important; } }
+
+/* ---- Seen whatever is behind it (0.8.43, the owner, 28 Nov: on a black title bar the dark line could not be seen, and
+   the line was too small to find). main.js reads the screen round it and sends a colour that stands out from it
+   (lib/contrast.js): --fc-line for the resting line and the button's ring, --fc-edge for a hairline round the capsule.
+   The line is longer and a little thicker, and the room that takes the pointer is wider than it (main.js). ---- */
+body:not(.over)[data-style="island"] .fisle.rest { width: 88px; min-width: 88px; max-width: 88px; height: 8px; border-radius: 4px; }
+body[data-bg]:not(.over) .fisle.rest[data-signal=""] { background: var(--fc-line); }
+/* A colour that says what waits keeps its colour, with a hairline in the contrast colour so it never sinks into the bar. */
+body[data-bg]:not(.over) .fisle.rest:not([data-signal=""]) { box-shadow: 0 0 0 1.5px var(--fc-edge), 0 1px 4px rgba(0, 0, 0, .35); }
+/* Open over a dark background, the dark capsule gets a light hairline: its shape always shows. */
+body[data-bg="dark"][data-style="island"] .fisle:not(.rest), body[data-bg="dark"].over[data-style="island"] .fisle { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fc-edge) 45%, transparent), 0 6px 18px rgba(0, 0, 0, .32); }
+/* The floating button: a thin ring in the contrast colour, following its shape (round, rounded square). */
+body[data-bg]:not([data-style="island"]) .fface { filter: drop-shadow(0 0 1px var(--fc-line)) drop-shadow(0 0 1px var(--fc-line)); }
