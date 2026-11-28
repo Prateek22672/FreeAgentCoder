@@ -78,10 +78,37 @@ Chromium captures, with magenta‑backdrop evidence crops.
 3. The `--passive-test` hook (`main.js`) now also exposes `today`,
    `createWidget`, `destroyWidget`, the `widget` and `widgetReady` for the sweep.
 
+### 0.8.43 — seen over anything, says hello, comes with VS Code (28 Nov)
+1. **Contrast** (`lib/contrast.js`, pure, `test/contrast.test.js`): every 2 s while
+   the button or island rests, `followContrast()` reads screen pixels just
+   outside it (`desk.screenColors` → GDI `GetPixel`; Fyx is excluded from
+   captures, so it reads what is *behind* it) and sends `fyx:floatContrast`
+   `{mode: dark|light|color, line, edge}`. `ui/float.css` uses `--fc-line`
+   (resting line, button ring) and `--fc-edge` (capsule hairline). Live check:
+   test part **`contrast`** (`test/contrast-backdrop.ps1`, topmost, never takes
+   the keyboard) — 8/8 pass: black/near‑black → light, white → dark, blue → gold.
+2. **Island findability**: resting line 88×8 (was 64×6); the pointer area round a
+   resting line is ≥160 px wide (`followPointer`); on first load the island opens
+   5.5 s with "Fyx is here" (`islandPeeked`).
+3. **Greeting when VS Code opens**: `greetNewWindows()` in `followAgent` — a new
+   `live/` window (or, on Fyx's first read, a focused one) → "FreeAgentCoder is
+   ready" on the island (`islandReply`) or slid out of the button
+   (`floatFlash.kind = 'hello'`; a press opens the ask bar).
+4. **Portable build + fixed public names**: `package.json` win targets
+   `nsis` + `portable` (`Fyx-Companion-<ver>.exe`); `publish-update.js` also
+   uploads `Fyx-Setup.exe` and `Fyx-Companion.exe` to the `fyx-updates` release —
+   FreeAgentCoder 0.7.0's Get Fyx / Try it beside VS Code point there.
+The extension side (FreeAgentCoder repo, not here): it **starts the installed Fyx
+with VS Code** when not running (`startFyxWithVSCode`, setting
+`freeagentcoder.fyxWithVSCode`), and the panel has its own **Fyx island**
+(`src/webview/app/fyxIsland.ts`) for everyone, no install needed.
+
 Recent commits on `capture-protect`:
-`8428a74` view sweep + guards · `c015a86` 0.8.42 capture · `601e7ef` 0.8.41
-paste/focus · `a4ae833` 0.8.41 passive‑typing checkpoint. All under the owner's
-name, none pushed.
+`70ba979` greeting on a new VS Code window · `5c1d189` 0.8.43 version ·
+`291f350`/`f963024` contrast test + peek · `2967bca` contrast + island size ·
+`176bb28` portable + fixed names · `8428a74` view sweep + guards · `c015a86`
+0.8.42 capture · `601e7ef` 0.8.41 paste/focus. All under the owner's name, none
+pushed.
 
 ---
 
