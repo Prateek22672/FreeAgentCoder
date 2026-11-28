@@ -1404,6 +1404,13 @@ ${KIT_API}
 const DESIGN_STEP =
   "Make it look like the design direction in the task, not like this starter: its fonts in one Google Fonts <link> in index.html, its palette as the colours under @theme in src/index.css and as the kit tokens on :root there (--bg, --ink, --accent, --on-accent, --line, --muted), and its motion and surfaces through the kit below. Replace the starter's Layout and pages completely.";
 
+/**
+ * The kit's parts are in the reply, so its files need no reading; the starter files that do are read together. The pet
+ * salon (28 Nov) read seven starter and kit files one step at a time right after this reply, about 10K tokens each.
+ */
+const KIT_LISTED =
+  "The parts of src/components/ui.tsx and widgets.tsx are listed below with their props: there is no need to read those two files (sections.tsx's parts are the ones src/pages/Home.tsx uses). Read a starter file only to change it, and the ones you need together, in one reply.";
+
 /** What the model is told once the project is set up: where things are and how to carry on. */
 /**
  * How a designed page becomes the business's own. Rewritten whole, real pages lost their design: a bakery's hero came
@@ -1467,6 +1474,7 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
           // spent 2 to 4 million tokens on its own type errors (28 Nov).
           `Records: for each kind the app keeps (${desk.slice(1).map((s) => s.label.toLowerCase()).join(', ')}…), call add_records FIRST with its fields and the page it fills (e.g. name "student", page "Students", currency "INR" for rupees): it writes the data (src/lib/<plural>.ts, kept in the browser) and the whole page (list, search, phone cards, add and edit form, delete after a confirm). Then change only what the app needs beyond that (a Mark paid button, the first screen's real figures with useRecords). No server, no sign-in; keep each page under about 250 lines.`,
           `Then: npx tsc -b in ${folder} while working (in this project tsc --noEmit checks nothing), npm run build once at the end, start npm run dev with background=true, and check the running app with check_page and its address.`,
+          KIT_LISTED,
           '',
           designSet(design, ''),
           kitApi(TSX_KIT),
@@ -1482,6 +1490,7 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
         // pet salon, 28 Nov, wrote its bookings store and page itself and spent 2M tokens).
         "Records (bookings, services, customers… anything to add, change or list): call add_records FIRST for each kind, with its fields and the page it fills (e.g. name \"booking\", page \"Bookings\", currency \"INR\"): it writes the data, kept in the browser, and the whole page (bookings by day and time, people with initials, services as cards with the price, or a table), with add, edit and delete after a confirm. Then add its route and a link, and change only what the app needs beyond that.",
         `Then: npm run build in ${folder}, start npm run dev with background=true, and check the running app with check_page and its address.`,
+        ...(design ? [KIT_LISTED] : []),
         '',
         design ? designSet(design, '') : DESIGN_STEP,
         kitApi(TSX_KIT),
