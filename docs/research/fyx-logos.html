@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fyx logo options</title>
+<style>
+  :root { --accent: #e07a55; --ink: #f4f2ee; --dark: #0d0d10; --paper: #fbfaf7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; background: #141416; color: var(--ink); }
+  main { max-width: 1100px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { margin: 0 0 6px; font-size: 28px; font-weight: 650; }
+  p.lede { margin: 0 0 32px; color: #a7a5a0; max-width: 720px; }
+  .grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .opt { border: 1px solid #2a2a2f; border-radius: 18px; overflow: hidden; background: #1a1a1e; }
+  .opt header { padding: 16px 18px 6px; }
+  .opt h2 { margin: 0; font-size: 17px; }
+  .opt .why { margin: 4px 0 0; color: #a7a5a0; font-size: 13px; }
+  .stage { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 22px; }
+  .stage.light { background: var(--paper); }
+  .stage.dark { background: var(--dark); }
+  .sizes svg:nth-child(1) { width: 72px; height: 72px; }
+  .sizes svg:nth-child(2) { width: 32px; height: 32px; }
+  .sizes svg:nth-child(3) { width: 16px; height: 16px; }
+  .context { display: flex; gap: 10px; align-items: center; justify-content: center; padding: 14px 18px 18px; background: #1f1f23; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px; background: var(--dark); color: var(--ink); font-size: 12px; font-weight: 600; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+  .pill svg { width: 20px; height: 20px; }
+  .tab { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #26262b; }
+  .tab svg { width: 20px; height: 20px; }
+  footer { margin-top: 36px; color: #a7a5a0; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Fyx: four marks to choose from</h1>
+  <p class="lede">Original marks drawn for Fyx (no stock or licensed art, so nothing looks like someone else's product). Each is shown large, at 32 px and at 16 px on dark and on light, then where it lives: the island pill and the panel's header button. Solid colours, no gradients. Tell me the number you like; I can also mix them (for example the island's dot inside the bracket mark).</p>
+
+  <div class="grid">
+    <!-- 1. Island -->
+    <section class="opt">
+      <header><h2>1 · Island</h2><p class="why">The dynamic island itself: a dark capsule with a live dot. Says "it sits up top and follows you".</p></header>
+      <div class="stage dark sizes">
+        <svg viewBox="0 0 64 64"><rect x="4" y="18" width="56" height="28" rx="14" fill="#1f1f24" stroke="#3a3a42" stroke-width="1.5"/><circle cx="20" cy="32" r="7" fill="var(--accent)"/><rect x="31" y="29" width="19" height="6" rx="3" fill="#f4f2ee" opacity=".85"/></svg>
+        <svg viewBox="0 0 64 64"><rect x="4" y="18" width="56" height="28" rx="14" fill="#1f1f24" stroke="#3a3a42" stroke-width="2"/><circle cx="20" cy="32" r="8" fill="var(--accent)"/><rect x="31" y="28.5" width="19" height="7" rx="3.5" fill="#f4f2ee" opacity=".85"/></svg>
+        <svg viewBox="0 0 64 64"><rect x="4" y="16" width="56" height="32" rx="16" fill="#1f1f24"/><circle cx="21" cy="32" r="10" fill="var(--accent)"/></svg>
+      </div>
+      <div class="stage light sizes">
+        <svg viewBox="0 0 64 64"><rect x="4" y="18" width="56" height="28" rx="14" fill="#0d0d10"/><circle cx="20" cy="32" r="7" fill="var(--accent)"/><rect x="31" y="29" width="19" height="6" rx="3" fill="#f4f2ee" opacity=".85"/></svg>
+        <svg viewBox="0 0 64 64"><rect x="4" y="18" width="56" height="28" rx="14" fill="#0d0d10"/><circle cx="20" cy="32" r="8" fill="var(--accent)"/><rect x="31" y="28.5" width="19" height="7" rx="3.5" fill="#f4f2ee" opacity=".85"/></svg>
+        <svg viewBox="0 0 64 64"><rect x="4" y="16" width="56" height="32" rx="16" fill="#0d0d10"/><circle cx="21" cy="32" r="10" fill="var(--accent)"/></svg>
+      </div>
+      <div class="context"><span class="pill"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="14" fill="var(--accent)"/></svg>Step 2 of 4</span><span class="tab"><svg viewBox="0 0 64 64"><rect x="4" y="18" width="56" height="28" rx="14" fill="#0d0d10" stroke="#55555f" stroke-width="2"/><circle cx="20" cy="32" r="8" fill="var(--accent)"/></svg></span></div>
+    </section>
+
+    <!-- 2. Orb -->
+    <section class="opt">
+      <header><h2>2 · Orb</h2><p class="why">A solid orb with a small dot circling it: "the teammate that stays". Closest to today's orb, cleaner and bolder.</p></header>
+      <div class="stage dark sizes">
+        <svg viewBox="0 0 64 64"><circle cx="30" cy="34" r="18" fill="var(--accent)"/><path d="M19 27a14 14 0 0 1 12-8" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none" opacity=".55"/><circle cx="50" cy="14" r="5" fill="#f4f2ee"/><path d="M12 48c10 8 30 6 42-10" stroke="#f4f2ee" stroke-width="1.8" fill="none" opacity=".5" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 64 64"><circle cx="30" cy="34" r="19" fill="var(--accent)"/><circle cx="50" cy="14" r="6" fill="#f4f2ee"/></svg>
+        <svg viewBox="0 0 64 64"><circle cx="30" cy="34" r="22" fill="var(--accent)"/><circle cx="51" cy="13" r="8" fill="#f4f2ee"/></svg>
+      </div>
+      <div class="stage light sizes">
+        <svg viewBox="0 0 64 64"><circle cx="30" cy="34" r="18" fill="var(--accent)"/><path d="M19 27a14 14 0 0 1 12-8" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none" opacity=".55"/><circle cx="50" cy="14" r="5" fill="#0d0d10"/><path d="M12 48c10 8 30 6 42-10" stroke="#0d0d10" stroke-width="1.8" fill="none" opacity=".35" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 64 64"><circle cx="30" cy="34" r="19" fill="var(--accent)"/><circle cx="50" cy="14" r="6" fill="#0d0d10"/></svg>
+        <svg viewBox="0 0 64 64"><circle cx="30" cy="34" r="22" fill="var(--accent)"/><circle cx="51" cy="13" r="8" fill="#0d0d10"/></svg>
+      </div>
+      <div class="context"><span class="pill"><svg viewBox="0 0 64 64"><circle cx="30" cy="34" r="19" fill="var(--accent)"/><circle cx="50" cy="14" r="6" fill="#f4f2ee"/></svg>Step 2 of 4</span><span class="tab"><svg viewBox="0 0 64 64"><circle cx="30" cy="34" r="19" fill="var(--accent)"/><circle cx="50" cy="14" r="6" fill="#f4f2ee"/></svg></span></div>
+    </section>
+
+    <!-- 3. Aperture F -->
+    <section class="opt">
+      <header><h2>3 · Aperture F</h2><p class="why">An F cut from a rounded square like a camera shutter: a quiet nod to "on your screen, never in your recording".</p></header>
+      <div class="stage dark sizes">
+        <svg viewBox="0 0 64 64"><rect x="6" y="6" width="52" height="52" rx="16" fill="var(--accent)"/><path d="M22 18h22v8H30v6h12v8H30v8h-8z" fill="#0d0d10"/><path d="M44 18 58 6" stroke="#0d0d10" stroke-width="3" opacity=".35"/></svg>
+        <svg viewBox="0 0 64 64"><rect x="6" y="6" width="52" height="52" rx="16" fill="var(--accent)"/><path d="M22 18h22v8H30v6h12v8H30v8h-8z" fill="#0d0d10"/></svg>
+        <svg viewBox="0 0 64 64"><rect x="4" y="4" width="56" height="56" rx="16" fill="var(--accent)"/><path d="M21 16h24v10H31v6h12v9H31v9H21z" fill="#0d0d10"/></svg>
+      </div>
+      <div class="stage light sizes">
+        <svg viewBox="0 0 64 64"><rect x="6" y="6" width="52" height="52" rx="16" fill="#0d0d10"/><path d="M22 18h22v8H30v6h12v8H30v8h-8z" fill="var(--accent)"/></svg>
+        <svg viewBox="0 0 64 64"><rect x="6" y="6" width="52" height="52" rx="16" fill="#0d0d10"/><path d="M22 18h22v8H30v6h12v8H30v8h-8z" fill="var(--accent)"/></svg>
+        <svg viewBox="0 0 64 64"><rect x="4" y="4" width="56" height="56" rx="16" fill="#0d0d10"/><path d="M21 16h24v10H31v6h12v9H31v9H21z" fill="var(--accent)"/></svg>
+      </div>
+      <div class="context"><span class="pill"><svg viewBox="0 0 64 64"><rect x="6" y="6" width="52" height="52" rx="16" fill="var(--accent)"/><path d="M22 18h22v8H30v6h12v8H30v8h-8z" fill="#0d0d10"/></svg>Step 2 of 4</span><span class="tab"><svg viewBox="0 0 64 64"><rect x="6" y="6" width="52" height="52" rx="16" fill="var(--accent)"/><path d="M22 18h22v8H30v6h12v8H30v8h-8z" fill="#0d0d10"/></svg></span></div>
+    </section>
+
+    <!-- 4. Bracket dot -->
+    <section class="opt">
+      <header><h2>4 · Bracket dot</h2><p class="why">FreeAgentCoder's two brackets with Fyx's live dot in the middle: clearly one family, Fyx as the agent's presence.</p></header>
+      <div class="stage dark sizes">
+        <svg viewBox="0 0 64 64"><path d="M10 12h26v8H18v18h-8z" fill="#f4f2ee"/><path d="M54 52H28v-8h18V26h8z" fill="#f4f2ee"/><circle cx="32" cy="32" r="7" fill="var(--accent)"/></svg>
+        <svg viewBox="0 0 64 64"><path d="M10 12h26v9H19v17h-9z" fill="#f4f2ee"/><path d="M54 52H28v-9h17V26h9z" fill="#f4f2ee"/><circle cx="32" cy="32" r="8" fill="var(--accent)"/></svg>
+        <svg viewBox="0 0 64 64"><path d="M8 10h28v11H19v17H8z" fill="#f4f2ee"/><path d="M56 54H28V43h17V26h11z" fill="#f4f2ee"/><circle cx="32" cy="32" r="9" fill="var(--accent)"/></svg>
+      </div>
+      <div class="stage light sizes">
+        <svg viewBox="0 0 64 64"><path d="M10 12h26v8H18v18h-8z" fill="#0d0d10"/><path d="M54 52H28v-8h18V26h8z" fill="#0d0d10"/><circle cx="32" cy="32" r="7" fill="var(--accent)"/></svg>
+        <svg viewBox="0 0 64 64"><path d="M10 12h26v9H19v17h-9z" fill="#0d0d10"/><path d="M54 52H28v-9h17V26h9z" fill="#0d0d10"/><circle cx="32" cy="32" r="8" fill="var(--accent)"/></svg>
+        <svg viewBox="0 0 64 64"><path d="M8 10h28v11H19v17H8z" fill="#0d0d10"/><path d="M56 54H28V43h17V26h11z" fill="#0d0d10"/><circle cx="32" cy="32" r="9" fill="var(--accent)"/></svg>
+      </div>
+      <div class="context"><span class="pill"><svg viewBox="0 0 64 64"><path d="M10 12h26v9H19v17h-9z" fill="#f4f2ee"/><path d="M54 52H28v-9h17V26h9z" fill="#f4f2ee"/><circle cx="32" cy="32" r="8" fill="var(--accent)"/></svg>Step 2 of 4</span><span class="tab"><svg viewBox="0 0 64 64"><path d="M10 12h26v9H19v17h-9z" fill="#f4f2ee"/><path d="M54 52H28v-9h17V26h9z" fill="#f4f2ee"/><circle cx="32" cy="32" r="8" fill="var(--accent)"/></svg></span></div>
+    </section>
+  </div>
+
+  <footer>Today: the desktop app uses FreeAgentCoder's bracket mark (orange tile), and the panel uses a thin line orb. Whichever you pick becomes the island's orb, the header button, the tray and taskbar icon, and the installer's icon.</footer>
+</main>
+</body>
+</html>
