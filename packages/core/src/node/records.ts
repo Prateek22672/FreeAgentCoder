@@ -10,8 +10,8 @@ import { pluralOf } from './resource';
  * required ones checked, deleting after a confirm, and an empty state, all from the app's kit so it carries the design.
  */
 
-export type RecordFieldType = 'text' | 'longtext' | 'number' | 'money' | 'phone' | 'email' | 'date' | 'month' | 'choice' | 'boolean';
-const TYPES: RecordFieldType[] = ['text', 'longtext', 'number', 'money', 'phone', 'email', 'date', 'month', 'choice', 'boolean'];
+export type RecordFieldType = 'text' | 'longtext' | 'number' | 'money' | 'phone' | 'email' | 'date' | 'time' | 'month' | 'choice' | 'boolean';
+const TYPES: RecordFieldType[] = ['text', 'longtext', 'number', 'money', 'phone', 'email', 'date', 'time', 'month', 'choice', 'boolean'];
 
 export interface RecordField {
   name: string;
@@ -31,7 +31,7 @@ export interface RecordsArgs {
   /** A currency for money fields, e.g. "INR". */
   currency?: string;
   /** The list's layout; by default people get initials, things offered get cards, the rest a table. */
-  layout?: 'table' | 'people' | 'cards';
+  layout?: 'table' | 'people' | 'cards' | 'agenda';
 }
 
 const RESERVED = new Set(['id', 'createdAt', 'updatedAt']);
@@ -55,7 +55,7 @@ export function recordsProblems(args: RecordsArgs): string[] {
     if (f?.type === 'choice' && (!Array.isArray(f.options) || f.options.length < 2)) problems.push(`field "${f.name}" is a choice: give its options, e.g. ["Due", "Paid"].`);
   }
   if (args?.currency && !/^[A-Z]{3}$/.test(args.currency)) problems.push('currency is a three-letter code, e.g. "INR".');
-  if (args?.layout && !['table', 'people', 'cards'].includes(args.layout)) problems.push('layout is table, people or cards (or leave it out).');
+  if (args?.layout && !['table', 'people', 'cards', 'agenda'].includes(args.layout)) problems.push('layout is table, people, cards or agenda (or leave it out).');
   return problems;
 }
 
@@ -70,7 +70,7 @@ interface Field {
 const fieldsOf = (args: RecordsArgs): Field[] =>
   args.fields.map((f) => ({ name: camel(f.name), type: f.type, label: f.label?.trim() || words(f.name), required: !!f.required, options: f.options ?? [] }));
 
-const TS_TYPE: Record<RecordFieldType, string> = { text: 'string', longtext: 'string', number: 'number', money: 'number', phone: 'string', email: 'string', date: 'string', month: 'string', choice: 'string', boolean: 'boolean' };
+const TS_TYPE: Record<RecordFieldType, string> = { text: 'string', longtext: 'string', number: 'number', money: 'number', phone: 'string', email: 'string', date: 'string', time: 'string', month: 'string', choice: 'string', boolean: 'boolean' };
 
 /** src/lib/records.ts: a list of records kept in this browser, and the hook a page reads it with. Written once. */
 export const RECORDS_TS = String.raw`import { useSyncExternalStore } from 'react';
@@ -197,14 +197,16 @@ export function show(field: FieldSpec, value: unknown): string {
 }
 
 /** src/pages/<Page>.tsx: the list, the form and the delete, from the kit. */
-export type RecordsLayout = 'table' | 'people' | 'cards';
+export type RecordsLayout = 'table' | 'people' | 'cards' | 'agenda';
 
 const PEOPLE = /^(?:students?|members?|customers?|clients?|patients?|employees?|staffs?|guests?|tenants?|parents?|people|persons?|contacts?|teachers?|players?|users?|leads?|candidates?|volunteers?|donors?)$/i;
+const AGENDA = /^(?:bookings?|appointments?|sessions?|classes|class|visits?|reservations?|slots?|meetings?|lessons?|shifts?|events?)$/i;
 const OFFERED = /^(?:products?|services?|items?|rooms?|courses?|menus?|dishes?|packages?|plans?|listings?|properties|property|cars?|books?|events?|treatments?|designs?|pieces?|tours?)$/i;
 
 /** The list's layout for these records: people with their initials, cards for what is sold or offered, else a table. */
 export function layoutFor(one: string, many: string, fields: { type: RecordFieldType }[], asked?: RecordsLayout): RecordsLayout {
   if (asked) return asked;
+  if ((AGENDA.test(many) || AGENDA.test(one)) && fields.some((f) => f.type === 'date')) return 'agenda';
   if (PEOPLE.test(many) || PEOPLE.test(one)) return 'people';
   if ((OFFERED.test(many) || OFFERED.test(one)) && fields.some((f) => f.type === 'money')) return 'cards';
   return 'table';
@@ -236,7 +238,9 @@ ${
     ? `\n/** A person's initials, for the round mark beside their name. */\nfunction initials(name: string): string {\n  return name.split(/\\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]!.toUpperCase()).join('') || '?';\n}\n`
     : layout === 'cards'
       ? `\n/** The price, large on each card. */\nconst PRICE = ${FIELDS}.find((field) => field.type === 'money');\n`
-      : ''
+      : layout === 'agenda'
+        ? `\n/** The day and the time each one is on, for the list grouped by day. */\nconst DATE = ${FIELDS}.find((field) => field.type === 'date');\nconst TIME = ${FIELDS}.find((field) => field.type === 'time');\n\n/** The entries by day (soonest first), each day by time. */\nfunction byDay<T extends object>(items: T[]): [string, T[]][] {\n  const at = (item: T, name?: string) => (name ? String((item as Record<string, unknown>)[name] ?? '') : '');\n  const days = new Map<string, T[]>();\n  for (const item of items) {\n    const day = at(item, DATE?.name);\n    days.set(day, [...(days.get(day) ?? []), item]);\n  }\n  const time = (item: T) => at(item, TIME?.name);\n  return [...days.entries()].sort(([a], [b]) => (a || '9999').localeCompare(b || '9999')).map(([day, list]) => [day, list.sort((x, y) => time(x).localeCompare(time(y)))]);\n}\n`
+        : ''
 }
 ` +
     String.raw`function toDraft(item: ` +
@@ -284,7 +288,7 @@ function FieldInput({ field, value, error, onChange }: { field: FieldSpec; value
   if (field.type === 'longtext') {
     return <Textarea label={label} error={error} value={String(value)} onChange={(event) => onChange(event.target.value)} />;
   }
-  const type = field.type === 'money' || field.type === 'number' ? 'number' : field.type === 'phone' ? 'tel' : field.type === 'email' ? 'email' : field.type === 'date' ? 'date' : field.type === 'month' ? 'month' : 'text';
+  const type = field.type === 'money' || field.type === 'number' ? 'number' : field.type === 'phone' ? 'tel' : field.type === 'email' ? 'email' : field.type === 'date' ? 'date' : field.type === 'time' ? 'time' : field.type === 'month' ? 'month' : 'text';
   return (
     <Input
       label={label}
@@ -388,6 +392,48 @@ export function ` +
 
 /** The list in the layout that fits the records: a table, people with their initials, or cards for things sold or offered. */
 function listBody(layout: RecordsLayout): string {
+  if (layout === 'agenda') {
+    return String.raw`          <div className="grid gap-6">
+            {byDay(shown).map(([day, entries]) => (
+              <section key={day || 'none'} aria-label={day && DATE ? show(DATE, day) : 'No day set'}>
+                <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink">
+                  {day && DATE ? show(DATE, day) : 'No day set'}
+                  <span className="text-muted font-normal">{entries.length}</span>
+                </h3>
+                <ul className="grid divide-y divide-line rounded-card border border-line bg-surface">
+                  {entries.map((item) => {
+                    const name = String(item[TITLE as keyof typeof item] ?? '');
+                    return (
+                      <li key={item.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
+                        <span className="text-sm font-semibold tabular-nums text-accent-text">{TIME ? show(TIME, item[TIME.name]) || '—' : '—'}</span>
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium text-ink">{name}</span>
+                          <span className="block truncate text-sm text-muted">
+                            {SHOWN.filter((field) => field.name !== TITLE && field !== DATE && field !== TIME)
+                              .map((field) => show(field, item[field.name]))
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1">
+                          {SHOWN.filter((field) => field.type === 'choice')
+                            .slice(0, 1)
+                            .map((field) => (
+                              <span key={field.name} className="mr-1 hidden sm:inline">
+                                <Value field={field} item={item} />
+                              </span>
+                            ))}
+                          <Button size="sm" variant="ghost" icon="pencil" aria-label={'Edit ' + name} onClick={() => open(item)} />
+                          <Button size="sm" variant="ghost" icon="trash-2" aria-label={'Delete ' + name} onClick={() => setRemoving(item)} />
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>`;
+  }
   if (layout === 'people') {
     return String.raw`          <ul className="grid divide-y divide-line">
             {shown.map((item) => {
@@ -624,7 +670,7 @@ export async function addRecords(ws: Workspace, args: RecordsArgs, ctx: Pick<Too
 export const addRecordsTool: Tool<RecordsArgs> = {
   name: 'add_records',
   description:
-    'In a front-end app made by create_project (kind react, data kept in the browser): add one kind of record (students, payments, bookings, products…) from tested templates, instead of writing its page and store by hand. It writes the type and its data (src/lib/<plural>.ts, kept in localStorage) and its page (src/pages/<Page>.tsx): a list with search, a table on a computer and cards on a phone, add and edit in a form with each field\'s own input and the required ones checked, delete after a confirm, an empty state, all from the app\'s kit. Call it once per kind of record, first, then change only what the app needs beyond that. Fields: text, longtext, number, money, phone, email, date, month, choice (with options), boolean.',
+    'In a front-end app made by create_project (kind react, data kept in the browser): add one kind of record (students, payments, bookings, products…) from tested templates, instead of writing its page and store by hand. It writes the type and its data (src/lib/<plural>.ts, kept in localStorage) and its page (src/pages/<Page>.tsx): a list with search, a table on a computer and cards on a phone, add and edit in a form with each field\'s own input and the required ones checked, delete after a confirm, an empty state, all from the app\'s kit. Call it once per kind of record, first, then change only what the app needs beyond that. Fields: text, longtext, number, money, phone, email, date, time, month, choice (with options), boolean. The list is laid out for the records by itself: people with their initials, bookings by day and time, things sold or offered as cards with the price, the rest as a table.',
   parameters: {
     type: 'object',
     properties: {
@@ -632,7 +678,7 @@ export const addRecordsTool: Tool<RecordsArgs> = {
       plural: { type: 'string', description: 'Only when not just adding s, e.g. "people"' },
       page: { type: 'string', description: 'The page it fills, e.g. "Students" for src/pages/Students.tsx (a starter page create_project made); by default the plural' },
       currency: { type: 'string', description: 'For money fields: a three-letter code, e.g. "INR"' },
-      layout: { type: 'string', enum: ['table', 'people', 'cards'], description: 'The list: people (initials, for students, members, clients), cards (for products, services, rooms), table; chosen by itself when left out' },
+      layout: { type: 'string', enum: ['table', 'people', 'cards', 'agenda'], description: 'The list: people (initials, for students, members, clients), cards (for products, services, rooms), table; chosen by itself when left out' },
       fields: {
         type: 'array',
         items: {
