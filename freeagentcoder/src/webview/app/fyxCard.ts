@@ -9,6 +9,35 @@ import showPic from './fyx/show.webp';
 import talkPic from './fyx/talk.webp';
 import widgetPic from './fyx/widget.webp';
 import { icon } from './icons';
+import { FyxIsland, liveOf } from './fyxIsland';
+
+/** Fyx's island at the top of the panel (fyxIsland.ts): it greets when the panel opens and follows each task. */
+const island = new FyxIsland(
+    () => {
+        openFyx();
+        send({ type: 'fyxState' });
+    },
+    () => send({ type: 'tryCompanion' }),
+    () => send({ type: 'getFyx' }),
+);
+
+export function fyxIslandEl(): HTMLElement {
+    return island.el;
+}
+
+/** A task's progress for the island: started, its plan, waiting for an OK, finished. */
+export function fyxIslandLive(event: { type: 'start' } | { type: 'plan'; todos: { status: string }[] } | { type: 'waiting' } | { type: 'resumed' } | { type: 'end' }): void {
+    if (event.type === 'start' || event.type === 'resumed') {
+        island.setLive({ kind: 'working', done: 0, total: 0 });
+    } else if (event.type === 'plan') {
+        island.setLive(liveOf(event.todos));
+    } else if (event.type === 'waiting') {
+        island.setLive({ kind: 'waiting' });
+    } else {
+        island.setLive({ kind: 'done' });
+        setTimeout(() => island.setLive({ kind: 'idle' }), 8_000);
+    }
+}
 
 /**
  * Fyx, shown where FreeAgentCoder users look: a button in the panel's header (once Fyx can be had, or is already on
@@ -123,6 +152,11 @@ function showNew(): void {
     edge.classList.toggle('following', following);
     edgeText.textContent = following ? EDGE_FOLLOWING : inTask ? EDGE_TASK : EDGE_IDLE;
     edgeOpen.title = following ? 'Fyx is following this task: open it' : 'See what Fyx is';
+    // The island at the top of the panel says all of this now, for everyone (the owner, 28 Nov): the tab stays put away.
+    if (FYX_BETA) {
+        edge.hidden = true;
+        return;
+    }
     if (isNew === !edge.hidden) {
         return;
     }
@@ -180,6 +214,9 @@ export function setFyx(next: FyxState): void {
     headerButton.hidden = !FYX_BETA;
     headerButton.classList.toggle('on', next.installed && next.running);
     showNew();
+    island.setFyx({ installed: next.installed, running: next.running, beside: !!next.companion?.on && !!next.companion.running, out: next.out });
+    // The first word about Fyx means the panel is up and knows it: the island comes in and says hello.
+    island.greet();
     // Drawn again only when something it says has changed.
     if (open && changed) {
         closeOpen?.();

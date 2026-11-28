@@ -7,7 +7,7 @@ import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, Sett
 import { runningWords } from '../../servers/view';
 import type { WelcomeSuggestion } from '../../welcome/suggest';
 import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
-import { fyxButton, fyxEdge, fyxOut, fyxPage, fyxTask, setFyx } from './fyxCard';
+import { fyxButton, fyxEdge, fyxIslandEl, fyxIslandLive, fyxOut, fyxPage, fyxTask, setFyx } from './fyxCard';
 import { bonusClaimed, openWelcome } from './welcome';
 import { button, fill, h, iconButton, send } from './dom';
 import { icon, type IconName } from './icons';
@@ -384,7 +384,7 @@ const foot = h('div', { class: 'composer-foot' });
 const toast = h('div', { class: 'toast', hidden: true, attrs: { role: 'status' } });
 
 const settingsPanel = new SettingsPanel({ close: closeSettings, toast: showToast });
-app.append(h('div', { class: 'chat' }, header, updateBox, banner, h('div', { class: 'chat-body' }, scroller, planBar.el, promptRail.el), h('div', { class: 'composer-wrap' }, runningPanel, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
+app.append(h('div', { class: 'chat' }, header, updateBox, banner, h('div', { class: 'chat-body' }, fyxIslandEl(), scroller, planBar.el, promptRail.el), h('div', { class: 'composer-wrap' }, runningPanel, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
 
 function openSettings(section?: SettingsSection): void {
     closeMenu();
@@ -1804,10 +1804,18 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
                 running = true;
                 renderComposer();
                 renderQueue(queued);
+                fyxIslandLive({ type: 'start' });
             } else if (message.type === 'turnEnd') {
                 running = false;
                 renderComposer();
                 renderQueue(queued);
+                fyxIslandLive({ type: 'end' });
+            } else if (message.type === 'todos') {
+                fyxIslandLive({ type: 'plan', todos: message.todos });
+            } else if (message.type === 'approval') {
+                fyxIslandLive({ type: 'waiting' });
+            } else if (message.type === 'approvalResolved') {
+                fyxIslandLive({ type: 'resumed' });
             }
             transcript.handle(message);
     }

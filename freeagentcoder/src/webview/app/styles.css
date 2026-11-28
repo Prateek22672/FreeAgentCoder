@@ -1729,6 +1729,62 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .welcome { position: relative; }
 .fyx-edge { position: absolute; top: -8px; right: -12px; z-index: 5; display: flex; align-items: center; max-width: 0; overflow: hidden; opacity: 0; border-radius: 999px 0 0 999px; background: color-mix(in srgb, var(--accent) 15%, var(--bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent); transition: max-width 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease; }
 .fyx-edge[hidden] { display: none; }
+
+/*
+ * Fyx's island (fyxIsland.ts): a dark capsule at the top middle of the panel, as a phone's dynamic island. It grows
+ * from a dot when the panel opens and says hello, then rests as a small pill (Fyx, a task's step, Needs you, Done);
+ * pointed at or pressed it opens up. Always dark, so it reads the same on any theme; the accent only on its orb.
+ */
+.fyx-island { position: absolute; top: 6px; left: 50%; z-index: 8; transform: translateX(-50%); max-width: calc(100% - 20px); pointer-events: none; }
+.fyx-island[hidden] { display: none; }
+.chat-body:has(> .fyx-island:not([hidden])) > .scroller { padding-top: 40px; }
+.isle-capsule {
+    pointer-events: auto;
+    display: grid;
+    width: 104px;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 5px 8px 5px 6px;
+    border-radius: 999px;
+    background: #0d0d10;
+    color: #f4f2ee;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    cursor: pointer;
+    transform: scale(0.2);
+    opacity: 0;
+    transition: width 0.5s cubic-bezier(0.3, 1.3, 0.5, 1), padding 0.45s cubic-bezier(0.3, 1.2, 0.5, 1), border-radius 0.45s ease, transform 0.55s cubic-bezier(0.3, 1.4, 0.5, 1), opacity 0.25s ease;
+}
+.fyx-island.in .isle-capsule { transform: none; opacity: 1; }
+.fyx-island.gone .isle-capsule { transform: scale(0.2); opacity: 0; }
+.isle-capsule:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.isle-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.isle-orb { display: grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--accent); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 70%, transparent)); }
+.isle-orb .icon { width: 18px; height: 18px; }
+.isle-text { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.isle-title, .isle-line { display: none; }
+.isle-label { overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.isle-x { display: none; flex: none; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.08); color: rgba(244, 242, 238, 0.75); cursor: pointer; }
+.isle-x .icon { width: 12px; height: 12px; }
+.isle-x:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.isle-actions { display: none; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-left: 28px; }
+.isle-actions .btn.secondary { background: rgba(255, 255, 255, 0.1); color: #f4f2ee; border-color: transparent; }
+/* At rest: a live dot while a task works, amber when it needs you. */
+.fyx-island[data-live="working"] .isle-orb::after, .fyx-island[data-live="waiting"] .isle-orb::after { content: ''; position: absolute; width: 6px; height: 6px; margin: 12px 0 0 12px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px #0d0d10; animation: isle-live 1.8s ease-in-out infinite; }
+.fyx-island[data-live="waiting"] .isle-orb::after { background: var(--warn); }
+.isle-orb { position: relative; }
+.fyx-island[data-live="working"] .isle-capsule, .fyx-island[data-live="waiting"] .isle-capsule { width: 132px; }
+@keyframes isle-live { 50% { opacity: 0.4; } }
+/* Open: the capsule grows wide and tall, says who and what, and offers one or two things. */
+.fyx-island.open .isle-capsule { width: min(380px, calc(100vw - 28px)); padding: 12px 12px 12px 12px; border-radius: 22px; }
+.fyx-island.open .isle-title, .fyx-island.open .isle-line { display: block; }
+.fyx-island.open .isle-label { display: none; }
+.fyx-island.open .isle-title { font-size: 13px; font-weight: 600; }
+.fyx-island.open .isle-line { margin-top: 2px; font-size: 12px; color: rgba(244, 242, 238, 0.7); }
+.fyx-island.open .isle-x { display: grid; }
+.fyx-island.open .isle-actions { display: flex; }
+.fyx-island.open .isle-orb { width: 28px; height: 28px; align-self: start; }
+.fyx-island.open .isle-orb .icon { width: 24px; height: 24px; }
+@media (prefers-reduced-motion: reduce) { .isle-capsule { transition: none; } .fyx-island .isle-orb::after { animation: none; } }
 /* In a running chat: at the top right of the chat, over nothing important, tucked to its orb after a few seconds. */
 .chat-body > .fyx-edge { top: 8px; right: 0; }
 /* Fyx already has the task: no "New", a live green dot on the orb, a wider tab for its longer line. */
