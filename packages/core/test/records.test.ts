@@ -27,6 +27,8 @@ const STUDENTS: RecordsArgs = {
     { name: 'active', type: 'boolean' },
   ],
 };
+const SERVICES: RecordsArgs = { name: 'service', page: 'Services', currency: 'INR', fields: [{ name: 'name', type: 'text', required: true }, { name: 'price', type: 'money', required: true }, { name: 'minutes', type: 'number' }] };
+const PAYMENTS: RecordsArgs = { name: 'payment', page: 'Payments', currency: 'INR', fields: [{ name: 'student', type: 'text', required: true }, { name: 'amount', type: 'money', required: true }, { name: 'month', type: 'month' }, { name: 'status', type: 'choice', options: ['Due', 'Paid'] }] };
 const checkpoints = { record() {} };
 
 function kitFiles(): Record<string, string> {
@@ -58,6 +60,23 @@ describe('add_records: a kind of record in a front-end app from tested templates
     expect(await ws.readFile('/src/lib/students.ts')).toContain("currency: \"INR\"");
   });
 
+  it('lays the list out for what the records are: people with initials, things offered as cards, the rest as a table', async () => {
+    const ws = new MemoryWorkspace(kitFiles());
+    await addRecords(ws, STUDENTS, { checkpoints });
+    await addRecords(ws, SERVICES, { checkpoints });
+    await addRecords(ws, PAYMENTS, { checkpoints });
+    const students = await ws.readFile('/src/pages/Students.tsx');
+    const services = await ws.readFile('/src/pages/Services.tsx');
+    const payments = await ws.readFile('/src/pages/Payments.tsx');
+    expect(students).toContain('initials(name)');
+    expect(services).toContain('const PRICE =');
+    expect(payments).toContain('records-table');
+    for (const [file, text] of [['/src/pages/Students.tsx', students], ['/src/pages/Services.tsx', services], ['/src/pages/Payments.tsx', payments]] as const) {
+      expect(syntaxError(file, text), file).toBeUndefined();
+      expect(await missingNames(ws, file, text), file).toEqual([]);
+    }
+  });
+
   it('never writes over a page the agent already built, and says what is wrong with a spec', async () => {
     const ws = new MemoryWorkspace({ ...kitFiles(), 'src/pages/Students.tsx': 'export function Students() { return <p>Mine</p>; }' });
     expect(await addRecords(ws, STUDENTS, { checkpoints })).toMatch(/^Not added: src\/pages\/Students\.tsx already has its own page/);
@@ -80,7 +99,11 @@ describe('add_records: a kind of record in a front-end app from tested templates
         path.join(dir, 'tsconfig.json'),
         JSON.stringify({ compilerOptions: { target: 'es2023', lib: ['ES2023', 'DOM'], module: 'esnext', moduleResolution: 'bundler', jsx: 'react-jsx', strict: true, noUnusedLocals: true, noUnusedParameters: true, noEmit: true, skipLibCheck: true, isolatedModules: true, types: ['vite/client'] }, include: ['src'] }),
       );
-      await addRecords(new LocalWorkspace(dir), STUDENTS, { checkpoints });
+      const local = new LocalWorkspace(dir);
+      // All three layouts: people (students), cards (services with a price), and a table (payments).
+      expect(await addRecords(local, STUDENTS, { checkpoints })).toMatch(/^Added/);
+      expect(await addRecords(local, SERVICES, { checkpoints })).toMatch(/^Added/);
+      expect(await addRecords(local, PAYMENTS, { checkpoints })).toMatch(/^Added/);
       const sections = deskSections(TUITION);
       for (const layout of DASHBOARDS) writeFileSync(path.join(dir, 'src', 'pages', `Home_${layout.id}.tsx`), dashboardTsx(layout.id, sections, TUITION));
       let output = '';

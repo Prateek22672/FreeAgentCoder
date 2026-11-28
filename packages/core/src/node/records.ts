@@ -30,6 +30,8 @@ export interface RecordsArgs {
   page?: string;
   /** A currency for money fields, e.g. "INR". */
   currency?: string;
+  /** The list's layout; by default people get initials, things offered get cards, the rest a table. */
+  layout?: 'table' | 'people' | 'cards';
 }
 
 const RESERVED = new Set(['id', 'createdAt', 'updatedAt']);
@@ -53,6 +55,7 @@ export function recordsProblems(args: RecordsArgs): string[] {
     if (f?.type === 'choice' && (!Array.isArray(f.options) || f.options.length < 2)) problems.push(`field "${f.name}" is a choice: give its options, e.g. ["Due", "Paid"].`);
   }
   if (args?.currency && !/^[A-Z]{3}$/.test(args.currency)) problems.push('currency is a three-letter code, e.g. "INR".');
+  if (args?.layout && !['table', 'people', 'cards'].includes(args.layout)) problems.push('layout is table, people or cards (or leave it out).');
   return problems;
 }
 
@@ -194,7 +197,20 @@ export function show(field: FieldSpec, value: unknown): string {
 }
 
 /** src/pages/<Page>.tsx: the list, the form and the delete, from the kit. */
-function pageTsx(page: string, one: string, many: string, fields: Field[], sub: string): string {
+export type RecordsLayout = 'table' | 'people' | 'cards';
+
+const PEOPLE = /^(?:students?|members?|customers?|clients?|patients?|employees?|staffs?|guests?|tenants?|parents?|people|persons?|contacts?|teachers?|players?|users?|leads?|candidates?|volunteers?|donors?)$/i;
+const OFFERED = /^(?:products?|services?|items?|rooms?|courses?|menus?|dishes?|packages?|plans?|listings?|properties|property|cars?|books?|events?|treatments?|designs?|pieces?|tours?)$/i;
+
+/** The list's layout for these records: people with their initials, cards for what is sold or offered, else a table. */
+export function layoutFor(one: string, many: string, fields: { type: RecordFieldType }[], asked?: RecordsLayout): RecordsLayout {
+  if (asked) return asked;
+  if (PEOPLE.test(many) || PEOPLE.test(one)) return 'people';
+  if ((OFFERED.test(many) || OFFERED.test(one)) && fields.some((f) => f.type === 'money')) return 'cards';
+  return 'table';
+}
+
+function pageTsx(page: string, one: string, many: string, fields: Field[], sub: string, layout: RecordsLayout = 'table'): string {
   const One = pascal(one);
   const list = camel(many);
   const FIELDS = `${list.toUpperCase()}_FIELDS`;
@@ -215,7 +231,13 @@ const EMPTY: Draft = ${empty};
 /** The columns of the table and the lines of a card: the first four fields. */
 const SHOWN = ${FIELDS}.slice(0, 4);
 const TITLE = ${JSON.stringify(title.name)};
-
+${
+  layout === 'people'
+    ? `\n/** A person's initials, for the round mark beside their name. */\nfunction initials(name: string): string {\n  return name.split(/\\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]!.toUpperCase()).join('') || '?';\n}\n`
+    : layout === 'cards'
+      ? `\n/** The price, large on each card. */\nconst PRICE = ${FIELDS}.find((field) => field.type === 'money');\n`
+      : ''
+}
 ` +
     String.raw`function toDraft(item: ` +
     One +
@@ -354,7 +376,83 @@ export function ` +
         ) : !shown.length ? (
           <EmptyState title="No match" text="Nothing fits that search." />
         ) : (
-          <>
+` +
+    listBody(layout) +
+    String.raw`
+        )}
+      </Panel>
+` +
+    TAIL(page, one, many, fields, list, FIELDS, One, lower)
+  );
+}
+
+/** The list in the layout that fits the records: a table, people with their initials, or cards for things sold or offered. */
+function listBody(layout: RecordsLayout): string {
+  if (layout === 'people') {
+    return String.raw`          <ul className="grid divide-y divide-line">
+            {shown.map((item) => {
+              const name = String(item[TITLE as keyof typeof item] ?? '');
+              return (
+                <li key={item.id} className="flex items-center gap-4 py-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-semibold text-accent-text" aria-hidden="true">
+                    {initials(name)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-ink">{name}</p>
+                    <p className="truncate text-sm text-muted">
+                      {SHOWN.filter((field) => field.name !== TITLE)
+                        .slice(0, 2)
+                        .map((field) => show(field, item[field.name]))
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  {SHOWN.filter((field) => field.name !== TITLE && (field.type === 'choice' || field.type === 'money'))
+                    .slice(0, 1)
+                    .map((field) => (
+                      <span key={field.name} className="hidden text-sm text-ink sm:block">
+                        <Value field={field} item={item} />
+                      </span>
+                    ))}
+                  <span className="flex shrink-0 gap-1">
+                    <Button size="sm" variant="ghost" icon="pencil" aria-label={'Edit ' + name} onClick={() => open(item)} />
+                    <Button size="sm" variant="ghost" icon="trash-2" aria-label={'Delete ' + name} onClick={() => setRemoving(item)} />
+                  </span>
+                </li>
+              );
+            })}
+          </ul>`;
+  }
+  if (layout === 'cards') {
+    return String.raw`          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {shown.map((item) => {
+              const name = String(item[TITLE as keyof typeof item] ?? '');
+              return (
+                <li key={item.id} className="card flex flex-col gap-3 rounded-card border border-card-line bg-surface p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 text-lg font-semibold text-ink">{name}</p>
+                    <span className="flex shrink-0 gap-1">
+                      <Button size="sm" variant="ghost" icon="pencil" aria-label={'Edit ' + name} onClick={() => open(item)} />
+                      <Button size="sm" variant="ghost" icon="trash-2" aria-label={'Delete ' + name} onClick={() => setRemoving(item)} />
+                    </span>
+                  </div>
+                  {PRICE && <p className="font-display text-2xl tracking-tight text-ink">{show(PRICE, item[PRICE.name])}</p>}
+                  <dl className="mt-auto grid gap-1 text-sm">
+                    {SHOWN.filter((field) => field.name !== TITLE && field !== PRICE).map((field) => (
+                      <div key={field.name} className="flex justify-between gap-3">
+                        <dt className="text-muted">{field.label}</dt>
+                        <dd className="text-right text-ink">
+                          <Value field={field} item={item} />
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </li>
+              );
+            })}
+          </ul>`;
+  }
+  return String.raw`          <>
             <table className="records-table hidden w-full text-left text-sm md:table">
               <thead className="text-muted">
                 <tr className="border-b border-line">
@@ -407,10 +505,18 @@ export function ` +
                 </li>
               ))}
             </ul>
-          </>
-        )}
-      </Panel>
+          </>`;
+}
 
+/** After the list: the form to add and edit, the confirm before a delete, and the page's end. */
+function TAIL(page: string, one: string, many: string, fields: Field[], list: string, FIELDS: string, One: string, lower: string): string {
+  void page;
+  void one;
+  void many;
+  void fields;
+  void One;
+  return (
+    String.raw`
       <Dialog
         open={editing !== null}
         title={editing === 'new' ? ` +
@@ -499,7 +605,8 @@ export async function addRecords(ws: Workspace, args: RecordsArgs, ctx: Pick<Too
   const writes: [string, string][] = [];
   if (!(await ws.stat(src('lib', 'records.ts')).catch(() => null))) writes.push([src('lib', 'records.ts'), RECORDS_TS]);
   writes.push([src('lib', `${many}.ts`), kindTs(app, one, many, fields, args.currency)]);
-  writes.push([pageFile, pageTsx(page, one, many, fields, sub)]);
+  const layout = layoutFor(one, many, fields, args.layout);
+  writes.push([pageFile, pageTsx(page, one, many, fields, sub, layout)]);
   for (const [file, content] of writes) {
     const was = await ws.readFile(file).catch(() => null);
     ctx.checkpoints.record(file, was);
@@ -525,6 +632,7 @@ export const addRecordsTool: Tool<RecordsArgs> = {
       plural: { type: 'string', description: 'Only when not just adding s, e.g. "people"' },
       page: { type: 'string', description: 'The page it fills, e.g. "Students" for src/pages/Students.tsx (a starter page create_project made); by default the plural' },
       currency: { type: 'string', description: 'For money fields: a three-letter code, e.g. "INR"' },
+      layout: { type: 'string', enum: ['table', 'people', 'cards'], description: 'The list: people (initials, for students, members, clients), cards (for products, services, rooms), table; chosen by itself when left out' },
       fields: {
         type: 'array',
         items: {
