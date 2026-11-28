@@ -10,7 +10,7 @@ import { fixIconImports, iconNote } from '../util/iconCheck';
 import { routerNote, withRouterImports } from '../util/routerImports';
 import { propsLine, wiringNote } from '../util/wiring';
 import { hidesErrors } from '../util/loosen';
-import { plainForRecords, plainRefusal } from '../util/records';
+import { KEEPS_RECORDS, plainForRecords, plainRefusal } from '../util/records';
 import { emojiProblem } from '../util/emoji';
 import { toolError, type Tool } from './types';
 
@@ -25,6 +25,27 @@ interface Args {
 }
 
 /** A package.json in the file's folder or any folder above it, up to the workspace's root. */
+/** Stores already sent back once, by file: the second try is written. */
+const storesTold = new Set<string>();
+
+/**
+ * Why a new file that keeps records in the browser by hand is sent back once, or undefined: a store module in src/lib,
+ * src/store, src/hooks or src/data that uses localStorage, in an app create_project made (its kit is there), when
+ * add_records has not been used yet (no src/lib/records.ts) and the request keeps records.
+ */
+async function handWrittenStore(ws: Workspace, abs: string, content: unknown, existed: unknown, request: string | undefined): Promise<string | undefined> {
+  if (existed || typeof content !== 'string' || !/localStorage/.test(content)) return undefined;
+  const at = abs.replace(/\\/g, '/');
+  const m = /^(.*)\/src\/(?:lib|store|stores|hooks|data|services)\/[^/]+\.[cm]?[jt]sx?$/.exec(at);
+  if (!m || storesTold.has(at) || !KEEPS_RECORDS.test(request ?? '')) return undefined;
+  const root = m[1]!;
+  const kit = (await ws.stat(`${root}/src/components/ui.tsx`).catch(() => null))?.type === 'file';
+  const used = (await ws.stat(`${root}/src/lib/records.ts`).catch(() => null))?.type === 'file';
+  if (!kit || used) return undefined;
+  storesTold.add(at);
+  return "Not written: this app keeps records, and add_records writes each kind's data (kept in the browser, with a useRecords hook) and its whole page from tested templates. Call add_records for each kind first (e.g. name \"booking\", fields with their types, page \"Bookings\", currency \"INR\"), then write only what it does not cover.";
+}
+
 async function inProject(ws: Workspace, abs: string): Promise<boolean> {
   let dir = ws.dirname(abs);
   for (let i = 0; i < 12; i++) {
@@ -143,6 +164,11 @@ export const writeFileTool: Tool<Args> = {
     }
     const leftOut = leftOutProblem(args.content, 'content');
     if (leftOut) return toolError(leftOut);
+    // A store of records written by hand in an app made by create_project, before add_records was used: told once to use
+    // it (the pet salon and the tuition app, 28 Nov, were told to call it first and wrote their stores and pages by hand,
+    // about 2M tokens each). Never insisted on: the same file sent again is written.
+    const handStore = await handWrittenStore(ws, abs, args.content, st, ctx.request);
+    if (handStore) return toolError(handStore);
     // A server in an app the person asked to be a front end only: on 22 Nov a tuition app got one, and its build started
     // it and never ended. The person's words decide, not the model's plan.
     if (!st && FRONT_END_ONLY.test(ctx.request ?? '') && /\.[cm]?[jt]sx?$/i.test(abs) && STARTS_SERVER.test(args.content)) {
