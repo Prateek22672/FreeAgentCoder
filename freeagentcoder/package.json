@@ -214,6 +214,12 @@
           "scope": "application",
           "markdownDescription": "**Fyx** does everyday tasks on your machine without an AI model: zipping and unzipping, git (status, pull, push, commit with your message, branches, clone, fork), installing and adding packages, running your project's scripts, creating, moving and copying files, and counting lines or sizes. They finish in seconds and use no tokens, and every command still asks the usual permission. It also learns: a short request the AI agent finished with a single command is done by Fyx the next time. Anything else goes to the AI agent as usual."
         },
+        "freeagentcoder.fyxWithVSCode": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "Start **Fyx** for the desktop with VS Code when it is installed and not running, so it can say FreeAgentCoder is ready and follow your tasks over any app. Turn off to start Fyx yourself."
+        },
         "freeagentcoder.taskTokenLimit": {
           "type": "number",
           "default": 500000,

@@ -130,9 +130,35 @@ function isThere(file: string): boolean {
  * nothing about this.
  */
 export function fyxInstalled(dir = COMPANION_DIR, now = Date.now(), appData = process.env.LOCALAPPDATA): boolean {
-    if (fyxRunning(dir, now)) {
-        return true;
+    return fyxRunning(dir, now) || !!fyxProgram(dir, appData);
+}
+
+/**
+ * Fyx comes up with VS Code (the owner, 28 Nov: "once they open the agent, Fyx should appear without manually turning
+ * it on"): the installed app, started when it is not running; Fyx then says FreeAgentCoder is ready, on its island or
+ * beside its button. Windows only; the caller keeps it out of release-check windows and honours the setting.
+ */
+export function startFyxWithVSCode(dir = COMPANION_DIR, now = Date.now()): boolean {
+    if (process.platform !== 'win32' || fyxRunning(dir, now)) {
+        return false;
     }
+    const exe = fyxProgram(dir);
+    if (!exe) {
+        return false;
+    }
+    // Without VS Code's ELECTRON_RUN_AS_NODE, or Fyx starts as plain Node and quits at once (as for the installer).
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+    try {
+        spawn(exe, [], { detached: true, stdio: 'ignore', env }).unref();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Where the installed Fyx program is: where it said it lives, or where its installer puts it; undefined when neither. */
+function fyxProgram(dir = COMPANION_DIR, appData = process.env.LOCALAPPDATA): string | undefined {
     const exe = fyxUsage(dir)?.exe;
     // A program in a temporary folder is the pill (a portable copy unpacks itself there), never the installed app: Fyx
     // 0.8.24 wrote its own path once it showed, and the card said "Installed, not running" and hid the pill (22 Nov).
@@ -142,7 +168,7 @@ export function fyxInstalled(dir = COMPANION_DIR, now = Date.now(), appData = pr
         return path.dirname(folder).toLowerCase() === path.resolve(os.tmpdir()).toLowerCase() && /^[A-Za-z0-9]{20,}$/.test(path.basename(folder));
     };
     const said = typeof exe === 'string' && path.isAbsolute(exe) && /\.exe$/i.test(exe) && !exe.startsWith('\\\\') && !temporary(exe) ? exe : '';
-    return [said, appData ? path.join(appData, 'Programs', 'fyx-desktop', 'Fyx.exe') : ''].some((file) => !!file && isThere(file));
+    return [said, appData ? path.join(appData, 'Programs', 'fyx-desktop', 'Fyx.exe') : ''].find((file) => !!file && isThere(file));
 }
 
 /** Fyx for the panel's button and card: out (has a store page), on this computer, running now, and its shortcuts. */

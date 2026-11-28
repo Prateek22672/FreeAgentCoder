@@ -38,7 +38,7 @@ import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
 import { companionOff, companionOnTask, companionState, ensureCompanion, tryCompanion } from './fyx/companion';
 import { FYX_BETA } from './fyx/beta';
-import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt, type PillOffer } from './fyx/offer';
+import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt, startFyxWithVSCode, type PillOffer } from './fyx/offer';
 import { LiveFeed } from './fyx/live';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
@@ -390,6 +390,15 @@ export class Controller implements vscode.Disposable {
         // automatically"); for someone who has not chosen yet, with the first task (companionOnTask), which asks once.
         if (FYX_BETA) {
             ensureCompanion(context);
+            // The installed Fyx, with VS Code: started if it is not running, a moment after the window settles, never in a
+            // release check's own windows (their folders sit under "FreeAgentCoder release check") and not when turned off.
+            const withFyx = setTimeout(() => {
+                const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '';
+                if (!this.release && !/FreeAgentCoder release check/i.test(folder) && vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('fyxWithVSCode', true)) {
+                    startFyxWithVSCode();
+                }
+            }, 4_000);
+            this.disposables.push({ dispose: () => clearTimeout(withFyx) });
         }
         const followFyx = setInterval(() => {
             const now = fyxState();
