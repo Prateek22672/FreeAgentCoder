@@ -21,6 +21,8 @@ const HOME = `<!doctype html><title>Shop</title><body>
 <nav style="position:fixed;top:0;left:0;width:240px;transform:translateX(-100%)"><button>Slid away</button></nav>
 <form onsubmit="return false"><input required name="email"><button>Join</button></form>
 <button disabled>Off for now</button>
+<button onclick="window.open('tel:+919876543210', '_self')">Call Priya</button>
+<button onclick="window.open('https://wa.me/919876543210', '_blank')">WhatsApp Priya</button>
 <p id="out"></p></body>`;
 const ABOUT = `<!doctype html><title>About</title><body><a href="/">Home</a><button onclick="this.textContent = 'thanks'">Say thanks</button></body>`;
 // A small app with sign-in: a landing page whose Sign in is a plain link, a form that signs in (a cookie) and moves on
@@ -100,6 +102,11 @@ describe('the agentic test, in a real browser', async () => {
         for (const label of ['Add to cart', 'About', 'Open menu', 'Refresh prices', 'Say thanks']) {
             expect(result(label)?.outcome, label).toBe('worked');
         }
+    });
+
+    it.skipIf(!browser)('counts a button that opens a call, WhatsApp or another site as working, without opening it (the tuition app, 28 Nov)', () => {
+        expect(result('Call Priya')?.outcome).toBe('worked');
+        expect(result('WhatsApp Priya')?.outcome).toBe('worked');
     });
 
     it.skipIf(!browser)('reaches what a press opened', () => {

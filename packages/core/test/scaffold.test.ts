@@ -30,7 +30,7 @@ const refusal = async (args: Record<string, unknown>) => {
 };
 
 describe('create_project', () => {
-  it("sends back a plain page for an app that keeps records, once (tuition release check, 22 Nov: 3.4M tokens in one app.js)", async () => {
+  it("sends back a plain page for an app that keeps records, twice (tuition release check, 22 Nov: 3.4M tokens in one app.js; the pet salon ignored a single refusal, 28 Nov)", async () => {
     const tuition = 'Make a small app for a home tuition teacher: a list of students with their class and phone, monthly fees marked paid or due in rupees, a reminder list of who still owes this month. Front end only, save in the browser.';
     const withRequest = (request: string) => ({ ...(ctx() as object), request }) as never;
     const prepare = async (request: string) => {
@@ -38,7 +38,8 @@ describe('create_project', () => {
       return 'content' in prepared ? prepared.content : 'prepared';
     };
     expect(await prepare(tuition)).toContain("create_project kind 'react'");
-    // Sent again: the person may truly want plain HTML.
+    expect(await prepare(tuition)).toContain("create_project with kind 'react'");
+    // A third time: the person may truly want plain HTML in words the check does not know.
     expect(await prepare(tuition)).not.toContain("kind 'react'");
     // Asked for in so many words, or a site with nothing to keep: never sent back.
     expect(await prepare(`${tuition} Plain HTML, no framework.`)).not.toContain("kind 'react'");

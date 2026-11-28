@@ -10,7 +10,7 @@ describe('imports of files that do not exist', () => {
       'client/src/lib/api.ts': 'export const api = 1;',
       'client/src/components/index.ts': 'export {};',
       'client/src/index.css': '',
-      'server/src/app.ts': 'export {};',
+      'server/src/app.ts': 'export const app = {};',
     });
 
   it('finds the missing page, and nothing that is there in any of its spellings', async () => {
@@ -37,5 +37,38 @@ export { api, parts, Login, Settings, Reports };`;
     // Packages and other files are not its business.
     await workspace.writeFile('/server/src/index.ts', "import express from 'express';\nimport { app } from './app';\nexport { express, app };");
     expect(await importsNote(workspace, ['/server/src/index.ts', '/client/src/index.css'])).toBeUndefined();
+  });
+});
+
+describe('names a project file does not export (the tuition app, 28 Nov)', () => {
+  // desk.tsx passed only some kit parts through; Home.tsx imported StatCard from it and the build failed with TS2305.
+  const kit = () =>
+    new MemoryWorkspace({
+      'src/components/ui.tsx': "export { KpiTile } from './widgets';\nexport function StatCard() { return null; }\nexport function Card() { return null; }\nexport type IconName = 'plus';\nexport const Modal = 1;",
+      'src/components/widgets.tsx': 'export function KpiTile() { return null; }\nexport function Donut() { return null; }',
+      'src/components/desk.tsx': "export { Card, type IconName } from './ui';\nexport function PageHead() { return null; }",
+      'src/lib/store.ts': "export * from 'zustand';\nexport const store = 1;",
+    });
+
+  it('says which name is missing and which file beside it has it, right after the write', async () => {
+    const workspace = kit();
+    await workspace.writeFile('/src/pages/Home.tsx', "import { PageHead, Card, StatCard, Donut as Ring } from '../components/desk';\nexport default PageHead;");
+    const note = await importsNote(workspace, ['/src/pages/Home.tsx']);
+    expect(note).toContain('"../components/desk" does not export StatCard, Donut');
+    expect(note).toContain('StatCard is in src/components/ui.tsx');
+    expect(note).toContain('Donut is in src/components/widgets.tsx');
+  });
+
+  it('is quiet once the file passes everything through, and follows export * across files', async () => {
+    const workspace = kit();
+    await workspace.writeFile('/src/components/desk.tsx', "export * from './ui';\nexport function PageHead() { return null; }");
+    await workspace.writeFile('/src/pages/Home.tsx', "import { PageHead, Card, StatCard, KpiTile, Modal, type IconName } from '../components/desk';\nexport default PageHead;");
+    expect(await importsNote(workspace, ['/src/pages/Home.tsx'])).toBeUndefined();
+  });
+
+  it('says nothing on a guess: a star export from a package, or a default import', async () => {
+    const workspace = kit();
+    await workspace.writeFile('/src/pages/Store.tsx', "import { create, store } from '../lib/store';\nimport Desk from '../components/desk';\nexport default [create, store, Desk];");
+    expect(await importsNote(workspace, ['/src/pages/Store.tsx'])).toBeUndefined();
   });
 });

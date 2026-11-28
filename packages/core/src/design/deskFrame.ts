@@ -208,8 +208,9 @@ import { Icon, type IconName } from './ui';
  * card) and Action (a page's one main button). Build pages from these and the kit (ui.tsx, widgets.tsx).
  */
 
-// The kit's common parts, from here too: "import { Card } from './desk'" failed a build on 15 Nov.
-export { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Icon, Input, Pill, Select, Textarea, type IconName } from './ui';
+// Every part of the kit, from here too: "import { Card } from './desk'" failed a build on 15 Nov, and
+// "import { StatCard } from '../components/desk'" a tuition app's on 28 Nov. The parts defined below win over the kit's.
+export * from './ui';
 
 /**
  * The head of every page: the date as a quiet line in normal case (tracked all-caps eyebrows are a stock generic-AI
@@ -522,8 +523,8 @@ export function deskNotes(sections: DeskSection[]): string {
     '',
     'This is an app, so it opens on its work, never on a landing page: no hero, no marketing sections, no footer.',
     '',
-    '- src/components/Layout.tsx: the top bar in the accent (the name, the tagline), the side panel of parts under "Workspace", a tab bar along the bottom on a phone. Keep it.',
-    '- src/components/desk.tsx: Icon, PageHead (every page starts with it), Panel (a titled card), Action (a page\'s one main button), Badge.',
+    "- src/components/Layout.tsx: the app's frame (the name and its parts in a side panel or a top bar, as the design family has it), a tab bar along the bottom on a phone. Keep it.",
+    "- src/components/desk.tsx: PageHead (every page starts with it), Panel (a titled card), Action (a page's one main button), and every part of the kit (StatCard, Badge, Dialog, Icon...) passed through, so import them from either file.",
     `- src/data/app.ts: the parts (${sections.map((s) => s.label).join(', ')}). Add one: a line there, its route in src/router.tsx, its page in src/pages/.`,
     '- Each part has its page in src/pages/ with its PageHead: fill those pages, from the kit (src/components/ui.tsx, widgets.tsx) and desk.tsx.',
     '- Data: one typed store module, src/lib/store.ts, saved to localStorage; pages read and change it through it.',

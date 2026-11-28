@@ -468,6 +468,8 @@ export interface GateView {
     required: boolean;
     status: 'passed' | 'failed' | 'not_run';
     exitCode?: number | null;
+    /** It ran, but before the last change: "Not run again since the last change", not "Not run". */
+    stale?: boolean;
 }
 
 export type ToWebview =

@@ -26,8 +26,12 @@ const write = async (file: string, request: string) => {
 describe('an app that keeps records begun by hand as a plain page (tuition rc3, 22 Nov)', () => {
   const tuition = 'Make a small app for a home tuition teacher: a list of students with their class and phone, monthly fees marked paid or due in rupees, a reminder list of who still owes this month. Front end only, save in the browser.';
 
-  it('is sent to create_project once, and written when the same call comes again', async () => {
-    expect(await write('index.html', tuition)).toContain("create_project kind 'react'");
+  it('is sent to create_project twice, more firmly the second time, and written only on a third try (the pet salon, 28 Nov)', async () => {
+    const first = await write('index.html', tuition);
+    expect(first).toContain("create_project kind 'react' now");
+    // The first refusal no longer invites sending the same call again: the pet salon did exactly that.
+    expect(first).not.toMatch(/send the same call again/i);
+    expect(await write('index.html', tuition)).toContain("Call create_project with kind 'react' as your next step");
     expect(await write('index.html', tuition)).toBe('written');
   });
 

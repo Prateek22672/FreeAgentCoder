@@ -61,14 +61,15 @@ export const APP_FAMILIES: AppFamily[] = [
     displayCase: 'none',
     detail: { hue: 80, l: 0.72, c: 0.08 },
     signature: [
-      'a top bar in the accent: the brand mark on a small tile in the detail colour, the shop name in letter-spaced capitals with a smaller line under it, a quiet "demo" or status pill and the avatar on the right',
-      'a white sidebar on the page colour: a small letter-spaced "WORKSPACE" label, nav items with an icon each, the current one on bg-accent-soft in the accent, a soft help card near the bottom and Settings last',
-      'every page head the same: an eyebrow in the detail colour (small, bold, letter-spaced capitals: the date or the section), the title in the display serif, one muted line under it, and one primary action (bg-accent) on the right',
+      // No accent slab across the top (the owner, 28 Nov: "looks like a ten-year-old government website"), and no
+      // letter-spaced capitals for labels (a stock generic-AI marker): the name sits at the top of a light side panel.
+      'a white side panel the full height of the page: the brand mark on a small tile in the accent and the name in the display face at its top, with a smaller muted line under it; nav items with an icon each, the current one on bg-accent-soft in the accent, a soft note card near the bottom; no coloured bar across the top',
+      'every page head the same: a quiet muted line in normal case (the date or the section), the title in the display serif, one muted line under it, and one primary action (bg-accent) on the right',
       'KPI cards in a row: white, one hairline border, an icon on a small bg-accent-soft chip, a small muted label, the figure large in ink, a muted note; never a coloured or gradient card',
       'a bar trend in the accent in steps (the latest or today strongest, the rest lighter) with the figures above the bars, and an attention list with a count chip and one outlined button per row',
-      'product cards: an emoji or icon on a soft cream well with the category in small capitals, the name bold and the weight on the right, the SKU and stock muted, the price large, and Add on a soft chip; filter pills, the current one filled in the accent',
+      'product cards: a line icon (from the kit\'s Icon) on a soft cream well with the category as a small muted line, the name bold and the weight on the right, the SKU and stock muted, the price large, and Add on a soft chip; filter pills, the current one filled in the accent',
     ],
-    avoid: ['gradients on cards or tiles', 'more than one bright colour', 'a dark sidebar', 'shadows heavier than a hairline', 'orange or yellow pages', 'emoji in headings'],
+    avoid: ['gradients on cards or tiles', 'more than one bright colour', 'a dark sidebar', 'a coloured bar across the top', 'shadows heavier than a hairline', 'orange or yellow pages', 'emoji anywhere (icons instead)', 'letter-spaced capital labels'],
   },
   {
     id: 'soft-saas',

@@ -10,7 +10,7 @@ import { fixIconImports, iconNote } from '../util/iconCheck';
 import { routerNote, withRouterImports } from '../util/routerImports';
 import { propsLine, wiringNote } from '../util/wiring';
 import { hidesErrors } from '../util/loosen';
-import { PLAIN_REFUSED, plainForRecords } from '../util/records';
+import { plainForRecords, plainRefusal } from '../util/records';
 import { toolError, type Tool } from './types';
 
 /** The person's request says the app is a front end only (the extension's frontEndOnly reads it the same way). */
@@ -151,9 +151,9 @@ export const writeFileTool: Tool<Args> = {
     }
     // An app that keeps records begun by hand as a plain page (a new .html or plain .js file, with no project around it):
     // the tuition release check (rc3, 22 Nov) never called create_project and wrote index.html, styles.css, storage.js
-    // and a 686-line app.js. Refused once, before the first such file; asked for plain HTML, it is written next time.
+    // and a 686-line app.js. Refused twice (once was ignored: the pet salon, 28 Nov); asked for plain HTML, it is written.
     if (!st && /\.(?:html?|[cm]?js)$/i.test(abs) && !(await inProject(ws, abs)) && plainForRecords(ctx.request)) {
-      return toolError(`Not written: ${PLAIN_REFUSED}`);
+      return toolError(`Not written: ${plainRefusal(ctx.request)}`);
     }
     const first = unwrapContent(abs, args.content);
     const repaired = repairEscaped(abs, first.content);

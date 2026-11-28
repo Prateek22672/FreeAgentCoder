@@ -6,7 +6,7 @@ import { icon, type IconName } from './icons';
 import { renderMarkdown } from './markdown';
 import { PlanRoute } from './plan';
 import { outputSummary } from './commandSummary';
-import { plainStep } from './plainStep';
+import { plainProblem, plainStep } from './plainStep';
 import { nextMotion, nextWord, WORD_EVERY_MS, workingMark } from './working';
 
 type Msg<T extends ToWebview['type']> = Extract<ToWebview, { type: T }>;
@@ -611,6 +611,17 @@ class TurnView {
         // Continue after a pause carries on the same work, so it shows as a thin line, not as something the person wrote.
         // The model still receives "Continue where you left off." (it helps it pick up); only how it shows changed.
         const continued = CONTINUE.test(message.prompt.trim()) && !message.attachments?.length;
+        // A pause's Continue and Wrap up belong to that moment: once the work goes on, or something else starts, they are
+        // gone (28 Nov: the owner saw Continue still on the paused card above a task that had already continued).
+        document.querySelectorAll('.turn-end .btn.continue, .turn-end .btn.wrap-up').forEach((el) => el.remove());
+        document.querySelectorAll('.turn-end .turn-actions').forEach((el) => {
+            if (!el.childElementCount) {
+                el.remove();
+            }
+        });
+        document.querySelectorAll('.turn-end .standing p.muted').forEach((el) => {
+            el.textContent = continued ? 'Continued below.' : '';
+        });
         if (continued) {
             this.root.classList.add('continued');
             this.root.prepend(h('div', { class: 'continued-line', attrs: { role: 'separator' } }, icon('refresh'), h('span', { text: 'Continued' })));
@@ -1171,6 +1182,10 @@ class TurnView {
     }
 
     checks(message: Msg<'checks'>): void {
+        // A check that is optional and never ran says nothing about the work: shown as a red ✕ "Skipped" (lint and tests
+        // a starter does not have), it read as three failures (the owner, 28 Nov).
+        const shown = message.gates.filter((g) => g.required || g.status !== 'not_run');
+        message = { ...message, gates: shown };
         const blocking = message.gates.filter((g) => g.required && g.status !== 'passed').length;
         const passed = message.gates.filter((g) => g.status === 'passed').length;
         const card = h('div', { class: `card checks${blocking ? ' has-blocking' : ''}` });
@@ -1198,7 +1213,7 @@ class TurnView {
                     ? ['check', 'passed', 'Passed']
                     : gate.status === 'failed'
                       ? ['alert', 'failed', `Failed${gate.exitCode !== null && gate.exitCode !== undefined ? ` · exit ${gate.exitCode}` : ''}`]
-                      : ['close', 'not-run', gate.required ? 'Not run' : 'Skipped'];
+                      : ['close', 'not-run', gate.stale ? 'Not run again since the last change' : gate.required ? 'Not run' : 'Skipped'];
             gates.append(
                 h(
                     'div',
@@ -1325,7 +1340,7 @@ class TurnView {
                 lines.push(h('li', { text: `Not started yet: ${s.left.join('; ')}` }));
             }
             if (s.problem) {
-                lines.push(h('li', { class: 'standing-problem', text: `Still not working: ${s.problem}` }));
+                lines.push(h('li', { class: 'standing-problem', text: `Still not working: ${plainProblem(s.problem)}`, title: s.problem }));
             }
             const next =
                 message.reason === 'aborted'

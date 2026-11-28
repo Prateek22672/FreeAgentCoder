@@ -4,6 +4,46 @@
  * "old_string was not found" and "Your script threw", a working task read to the user as a project that had failed.
  * The words the agent got stay one click away.
  */
+/**
+ * What is still broken, said in words a person reads: "src/pages/Home.tsx(1,34): error TS2305: Module
+ * '"../components/desk"' has no exported member 'StatCard'." on a paused task's card (28 Nov) read as a crash log.
+ * The compiler's own words stay in the line's tooltip.
+ */
+export function plainProblem(text: string): string {
+    const line = text.replace(/\s+/g, ' ').trim();
+    const ts = /^(?:Error: )?([\w./\\-]+\.[cm]?[jt]sx?)[(:](\d+)[,:]\d+\)?:? ?error TS(\d+): (.*)$/.exec(line);
+    if (ts) {
+        const [, file, row, code, rest] = ts as unknown as [string, string, string, string, string];
+        const page = file.replace(/\\/g, '/').replace(/^.*\/src\//, 'src/');
+        const name = /'([\w$]+)'/.exec(rest.replace(/^Module '[^']*' /, ''))?.[1];
+        const from = /(?:Module )?'"?([^'"]+)"?'/.exec(rest)?.[1];
+        switch (code) {
+            case '2305':
+            case '2724':
+            case '2614':
+                return `${page} uses ${name ?? 'a part'} from ${from ?? 'another file'}, which does not have it, so the build stops there.`;
+            case '2307':
+                return `${page} imports ${from ?? 'a file'}, which is not there, so the build stops there.`;
+            case '2304':
+                return `${page} (line ${row}) uses ${name ?? 'a name'} without bringing it in, so the build stops there.`;
+            case '2339':
+                return `${page} (line ${row}) asks for ${name ?? 'something'} on a value that does not have it.`;
+            case '2322':
+            case '2345':
+            case '2741':
+            case '2739':
+                return `${page} (line ${row}) passes a value of the wrong shape, so the build stops there.`;
+            default:
+                return `The build stops at ${page}, line ${row}.`;
+        }
+    }
+    const vite = /(?:Failed to resolve import|Could not resolve) "([^"]+)" from "([^"]+)"/.exec(line);
+    if (vite) {
+        return `${vite[2]} imports ${vite[1]}, which is not there.`;
+    }
+    return line.length > 180 ? `${line.slice(0, 177)}…` : line;
+}
+
 export function plainStep(tool: string, error: string): string {
     const text = error.replace(/\s+/g, ' ');
     if (tool === 'edit_file' || tool === 'write_file' || tool === 'multi_edit') {

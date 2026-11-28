@@ -134,15 +134,27 @@ describe('the task token limit', () => {
     return agent;
   }
 
-  it('lets a task that is still changing files run on once', async () => {
+  it('lets a task that is still changing files run on by itself, one limit at a time, up to four limits (the owner, 28 Nov)', async () => {
+    const agent = agentWith(
+      Array.from({ length: 8 }, (_, i) => call('write_file', { path: `src/f${i}.ts`, content: `export const f${i} = ${i};\n` })).concat([say('Done.')]),
+    );
+    const events = await collect(agent.run('change a'));
+    const notices = events.filter((e) => e.type === 'notice' && /making progress/.test(e.message));
+    // Three more limits after the first, then a pause at the ceiling.
+    expect(notices).toHaveLength(3);
+    expect(notices[0]!.type === 'notice' && notices[0]!.message).toMatch(/carries on by itself/);
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'budget' });
+  });
+
+  it('finishes without pausing when the task ends inside the stretch', async () => {
     const agent = agentWith([
       call('write_file', { path: 'src/one.ts', content: 'export const one = 1;\n' }),
       call('write_file', { path: 'src/two.ts', content: 'export const two = 2;\n' }),
       say('Done.'),
     ]);
     const events = await collect(agent.run('change a'));
-    expect(events.some((e) => e.type === 'notice' && /still making progress/.test(e.message))).toBe(true);
-    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'budget' });
+    expect(events.some((e) => e.type === 'notice' && /making progress/.test(e.message))).toBe(true);
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'completed' });
   });
 
   it('pauses a task that is only reading', async () => {

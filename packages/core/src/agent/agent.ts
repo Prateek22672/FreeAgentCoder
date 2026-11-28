@@ -198,9 +198,14 @@ const SAME_ERROR_DIAGNOSE = 2;
 const SAME_ERROR_STOP = 5;
 /** Steps sent to a strong model after an error repeats. */
 const STRONG_STEPS = 2;
-/** Past the task token limit, a task that changed files or ran something successfully this recently runs on, up to this multiple. */
+/**
+ * Past the task token limit, a task that changed files or ran something successfully this recently runs on, one more
+ * limit at a time, up to this multiple: only a task that has stopped landing changes, or is going round in circles,
+ * pauses (the owner, 27 Oct and again 28 Nov: a tuition app paused at 1M while it was still fixing its build, and was
+ * continued by hand three times).
+ */
 const PROGRESS_WINDOW = 3;
-const BUDGET_STRETCH = 2;
+const BUDGET_STRETCH = 4;
 const PROGRESS_TOOLS = new Set(['write_file', 'edit_file', 'run_command', 'edit_document']);
 /** Steps in a row where every call failed: guidance at the first, a stop at the second. */
 const FAILED_STEPS_GUIDE = 3;
@@ -529,7 +534,8 @@ export class Agent {
     /** Per error: the calls that hit it and what came back, newest last (for the second opinion's brief). */
     const errorTries = new Map<string, { call: string; result: string }[]>();
     let strongSteps = 0;
-    let overBudget = false;
+    /** Limits run past so far: each one granted only while the task is still landing changes. */
+    let stretches = 0;
     /** The last step that changed a file or ran a command successfully. */
     let lastProgress = 0;
     let timeChecked = false;
@@ -546,14 +552,18 @@ export class Agent {
         return;
       }
       const used = this.usage.inputTokens + this.usage.outputTokens - usedAtStart;
-      if (this.maxTurnTokens > 0 && used >= this.maxTurnTokens * (overBudget ? BUDGET_STRETCH : 1)) {
-        // A task still landing changes is let run on once, up to a hard ceiling; one going round in circles stops here.
-        const looping = [...errorsSeen.values()].some((n) => n >= SAME_ERROR_DIAGNOSE);
-        if (!overBudget && lastProgress > 0 && step - lastProgress <= PROGRESS_WINDOW && !looping) {
-          overBudget = true;
+      if (this.maxTurnTokens > 0 && used >= this.maxTurnTokens * (1 + stretches)) {
+        // A task still landing changes runs on one limit at a time, up to a hard ceiling; one going round in circles stops here.
+        // The same error three times is a circle (twice is a slip it has already had a second opinion on).
+        const looping = [...errorsSeen.values()].some((n) => n > SAME_ERROR_DIAGNOSE);
+        if (stretches < BUDGET_STRETCH - 1 && lastProgress > 0 && step - lastProgress <= PROGRESS_WINDOW && !looping) {
+          stretches++;
           yield {
             type: 'notice',
-            message: `This task has used ${Math.round(used / 1000)}K tokens and is still making progress, so it carries on (up to ${Math.round((this.maxTurnTokens * BUDGET_STRETCH) / 1000)}K).`,
+            message:
+              stretches === 1
+                ? `This task has used ${Math.round(used / 1000)}K tokens and is still making progress, so it carries on by itself (it stops only if it gets stuck, or at ${Math.round((this.maxTurnTokens * BUDGET_STRETCH) / 1000)}K).`
+                : `Still making progress at ${Math.round(used / 1000)}K tokens, so it carries on.`,
           };
         } else {
           yield { type: 'done', reason: 'budget', steps: step - 1 };

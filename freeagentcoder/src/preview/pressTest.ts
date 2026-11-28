@@ -86,6 +86,13 @@ export function looksRisky(label: string): boolean {
 const IN_PAGE = String.raw`(() => {
   if (window.__facTest) return;
   let changes = 0;
+  // A button that opens a phone call, WhatsApp or another site through window.open works, though the page stays as it
+  // was: counted here, and nothing is really opened. On 28 Nov a tuition app's "Call" and "WhatsApp" buttons
+  // (window.open of tel: and wa.me) read as 20 dead buttons, and the agent spent a Continue arguing with the test.
+  const opened = [];
+  try {
+    window.open = function (url) { opened.push(String(url == null ? '' : url)); return null; };
+  } catch (e) {}
   const ours = (node) => { const el = node && node.nodeType === 1 ? node : node && node.parentElement; return !!(el && el.closest && el.closest('[data-fac-test]')); };
   const watch = () => new MutationObserver((list) => {
     for (const m of list) {
@@ -135,6 +142,8 @@ const IN_PAGE = String.raw`(() => {
   };
   window.__facTest = {
     changes: () => changes,
+    opened: () => opened.length,
+    lastOpened: () => opened[opened.length - 1] || '',
     list: () => {
       const out = new Map();
       for (const el of all()) {
@@ -530,6 +539,7 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
                 const urlBefore = await evaluate<string>('location.href');
                 const scrollBefore = await evaluate<number>('scrollY');
                 const changesBefore = await evaluate<number>('window.__facTest.changes()');
+                const openedBefore = await evaluate<number>('window.__facTest.opened ? window.__facTest.opened() : 0').catch(() => 0);
                 seenWatcher.reset();
                 if (options.watch) {
                     await evaluate(`window.__facTest.pointer(${aim.x}, ${aim.y}, true)`);
@@ -542,8 +552,9 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
                 const urlAfter = await evaluate<string>('location.href').catch(() => urlBefore);
                 const changesAfter = await evaluate<number>('window.__facTest ? window.__facTest.changes() : 0').catch(() => changesBefore);
                 const scrollAfter = await evaluate<number>('scrollY').catch(() => scrollBefore);
+                const openedAfter = await evaluate<number>('window.__facTest && window.__facTest.opened ? window.__facTest.opened() : 0').catch(() => openedBefore);
                 const moved = pageKey(urlAfter) !== pageKey(urlBefore);
-                const did = moved || urlAfter !== urlBefore || seenWatcher.navigated || seenWatcher.popup || seenWatcher.dialog || seenWatcher.requests > 0 || changesAfter !== changesBefore || scrollAfter !== scrollBefore;
+                const did = moved || urlAfter !== urlBefore || seenWatcher.navigated || seenWatcher.popup || seenWatcher.dialog || seenWatcher.requests > 0 || changesAfter !== changesBefore || scrollAfter !== scrollBefore || openedAfter > openedBefore;
                 const errors = [...new Set(seenWatcher.errors)];
                 // A link to a place on this page: whether that place exists settles it. Already being there is not a fault.
                 const place = control.href ? /^[^#]*#([\w-]+)$/.exec(control.href)?.[1] : undefined;

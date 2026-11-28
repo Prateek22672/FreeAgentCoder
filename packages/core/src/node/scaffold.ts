@@ -5,7 +5,7 @@ import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, lan
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES, AUTH_SITE_ROUTER_TSX } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult, type WrittenFile } from '../tools/types';
 import { truncateMiddle } from '../util/text';
-import { OWN_WORK, PLAIN_REFUSED, plainForRecords } from '../util/records';
+import { OWN_WORK, plainForRecords, plainRefusal } from '../util/records';
 import { chatCommands, chatFiles, chatNextSteps, type ChatStack } from './chatStarter';
 import { extensionFiles, extensionNextSteps } from './extensionStarter';
 import { creditLine, stockPhotos } from './find-image';
@@ -1402,7 +1402,7 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
       if (desk && design) {
         return [
           `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 (its theme under @theme in ${cd}src/index.css; no tailwind.config.js) and React Router, set up as a business tool: it opens on its work, in a frame laid out like the owner's reference desk.`,
-          `The frame: ${cd}src/components/Layout.tsx (a top bar in the accent, the parts in a side panel under "Workspace", a tab bar along the bottom on a phone), src/components/desk.tsx (Icon, PageHead, Panel, Action, Badge), src/data/app.ts (the parts: ${desk.map((s) => s.label).join(', ')}) and src/router.tsx (a route for each).`,
+          `The frame: ${cd}src/components/Layout.tsx (the name and the parts in ${design.family.nav === 'sidebar' ? 'a light side panel' : 'a light bar across the top'}, a tab bar along the bottom on a phone; keep it), src/components/desk.tsx (PageHead, Panel, Action, and every kit part passed through: StatCard, Badge, Dialog, Icon...), src/data/app.ts (the parts: ${desk.map((s) => s.label).join(', ')}) and src/router.tsx (a route for each).`,
           `Each part has a starter page in src/pages/ (${desk.map((s) => `${s.page}.tsx`).join(', ')}): fill each one and keep its PageHead. The dashboard (Home.tsx) keeps its layout: four tiles with the app's real figures, a wide panel (a chart) beside a narrow one (what needs attention).`,
           'Data: one typed store module, src/lib/store.ts, saved to localStorage (no server, no sign-in). Write it first, then the pages that use it, each page under about 250 lines.',
           `Then: npx tsc -b in ${folder} while working (in this project tsc --noEmit checks nothing), npm run build once at the end, start npm run dev with background=true, and check the running app with check_page and its address.`,
@@ -1588,7 +1588,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
       // An app that keeps records, set up as a plain page: it gets none of the kit, the app frame or their checks. The
       // tuition release check (22 Nov) did, and spent 3.4M tokens hand-writing students and fees in one app.js. Said
       // once; a person who asked for plain HTML gets it when the call comes again.
-      if (args.kind === 'static' && plainForRecords(ctx.request)) return toolError(`Not set up: ${PLAIN_REFUSED}`);
+      if (args.kind === 'static' && plainForRecords(ctx.request)) return toolError(`Not set up: ${plainRefusal(ctx.request)}`);
       const workspace = ctx.workspace;
       const entries = await fs.readdir(workspace.root).catch(() => ['?']);
       // An empty folder opened for the work is where the project goes, whatever name the model gives it: on 15 Nov the

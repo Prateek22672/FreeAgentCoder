@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { plainStep } from './plainStep';
+import { plainProblem, plainStep } from './plainStep';
+
+describe("what is still broken on a paused task's card, in plain words (the owner, 28 Nov)", () => {
+    it('says which page uses a part its file does not have, instead of the compiler line', () => {
+        expect(plainProblem(`src/pages/Home.tsx(1,34): error TS2305: Module '"../components/desk"' has no exported member 'StatCard'.`)).toBe(
+            'src/pages/Home.tsx uses StatCard from ../components/desk, which does not have it, so the build stops there.',
+        );
+        expect(plainProblem(`src/pages/Payments.tsx(3,140): error TS2724: '"../lib/store"' has no exported member named 'FeeRecord'. Did you mean 'getFees'?`)).toBe(
+            'src/pages/Payments.tsx uses FeeRecord from ../lib/store, which does not have it, so the build stops there.',
+        );
+    });
+
+    it('gives the line for other compiler errors, and leaves words that are already plain alone', () => {
+        expect(plainProblem("src/pages/Students.tsx(42,7): error TS2304: Cannot find name 'useMemo'.")).toBe('src/pages/Students.tsx (line 42) uses useMemo without bringing it in, so the build stops there.');
+        expect(plainProblem('src/App.tsx(9,3): error TS2322: Type \'string\' is not assignable to type \'number\'.')).toBe('src/App.tsx (line 9) passes a value of the wrong shape, so the build stops there.');
+        expect(plainProblem('src/App.tsx(9,3): error TS1005: \';\' expected.')).toBe('The build stops at src/App.tsx, line 9.');
+        expect(plainProblem('The Save button does nothing on /settings')).toBe('The Save button does nothing on /settings');
+    });
+});
 
 describe('a step that did not work, in plain words', () => {
     it('says what happened to an edit and what comes next, with no tool words', () => {

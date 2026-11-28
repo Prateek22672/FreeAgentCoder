@@ -1008,7 +1008,10 @@ export class AgentSession implements vscode.Disposable {
                 });
             }
         }
-        if (gates) {
+        // A paused task is not done, so it has no quality report yet: "1 required check not passing" and a build "Not run"
+        // on a task that was still fixing its build read as a failure (the owner, 28 Nov). Where it stands says what is left.
+        const paused = reason === 'budget' || reason === 'max_steps';
+        if (gates && !paused) {
             this.options.post({
                 type: 'checks',
                 turnId: turn.id,
