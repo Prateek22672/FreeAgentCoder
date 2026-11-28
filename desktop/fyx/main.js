@@ -2726,6 +2726,9 @@ function greetNewWindows(lives, now = Date.now()) {
 
 /** When the island beside VS Code was last drawn again for its clock. */
 let islandTickAt = 0;
+/** Until when the big card beside VS Code may show: only after Details in the island, for 12 seconds. */
+let companionCardUntil = 0;
+const COMPANION_CARD_MS = 12_000;
 
 async function followAgent() {
     tellNow();
@@ -2751,6 +2754,14 @@ async function followAgent() {
         });
         if (!pick && COMPANION && Date.now() < helloUntil && !agentDismissed.has('hello')) {
             pick = { status: COMPANION_HELLO, view: 'pill', key: 'hello' };
+        }
+        // Beside VS Code the island says it all: the big card comes only when asked for with Details in the island, and
+        // goes by itself 12 seconds later (the owner, 28 Nov: "shown only when clicked on the island ... a cool-down").
+        if (COMPANION && Date.now() > companionCardUntil) {
+            if (winMode === 'agent') {
+                hide();
+            }
+            return;
         }
         // The island chosen: the agent's state is on the island already, and a moment goes there too, opened up.
         if (!COMPANION && floatIsland()) {
@@ -4358,6 +4369,14 @@ async function floatAct(action) {
             return openBox();
         }
         return show('mail', false, false, { mail: Number(uid) ? { view: 'opening', uid: Number(uid) } : { view: 'list' } });
+    }
+    // Details in the island beside VS Code: the big card, for 12 seconds.
+    if (action === 'card') {
+        companionCardUntil = Date.now() + COMPANION_CARD_MS;
+        lastAgent = '';
+        void followAgent();
+        setTimeout(() => void followAgent(), COMPANION_CARD_MS + 300);
+        return undefined;
     }
     // Beside VS Code, a press on the island opens it as the task's controls, and a second press folds it (0.8.44).
     if (action === 'pin') {

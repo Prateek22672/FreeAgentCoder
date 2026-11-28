@@ -131,7 +131,7 @@ function companionIslandHtml(p) {
         line = plan ? `Step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}${plan.now ? ` · ${plan.now}` : st.doing ? ` · ${st.doing}` : ''}` : st.doing || 'FreeAgentCoder is on it';
         const pct = plan ? Math.max(6, Math.round((plan.done / plan.total) * 100)) : st.estimate ? Math.max(4, Math.round(estimatePct(st))) : 0;
         chip = `<svg class="firing${pct ? '' : ' spin'}" viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="15"/><circle class="arc" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct || 26} 100"/></svg>`;
-        acts = `${b('vscode', 'Open', true)}${b('stop', 'Stop')}`;
+        acts = `${b('vscode', 'Open', true)}${b('card', 'Details')}${b('stop', 'Stop')}`;
         signal = 'work';
     } else if (st?.state === 'waiting') {
         title = st.approval?.label || 'FreeAgentCoder needs your OK';
@@ -143,7 +143,7 @@ function companionIslandHtml(p) {
         title = st.task;
         line = AGENT_STATE[st.state] || '';
         chip = `<span class="fichip${st.state === 'done' ? ' ok' : ''}">${esc(AGENT_STATE[st.state] || '')}</span>`;
-        acts = st.preview ? `${b('preview', 'See it', true)}${b('vscode', 'Review')}` : b('vscode', 'Open', true);
+        acts = st.preview ? `${b('preview', 'See it', true)}${b('vscode', 'Review')}${b('card', 'Details')}` : `${b('vscode', 'Open', true)}${b('card', 'Details')}`;
     }
     // Shaped like a phone's Dynamic Island (0.8.45, the owner, 28 Nov, with pictures: "exactly like the dynamic island
     // size ... the big one only when hovered"). At rest a small black pill: the orb, one short word ("Ready", "2/4",
@@ -160,10 +160,10 @@ function companionIslandHtml(p) {
     const leftShort = leftMin === undefined ? '' : leftMin >= 1 ? `${leftMin}m` : 'soon';
     const leftWords = leftMin === undefined ? '' : leftMin >= 1 ? `about ${leftMin} min left` : 'finishing';
     const step = plan ? `${Math.min(plan.done + 1, plan.total)}/${plan.total}` : '';
-    const word = state === 'working' ? [step || 'Working', leftShort].filter(Boolean).join(' · ') : state === 'waiting' ? 'Your OK' : state === 'ready' ? 'Ready' : AGENT_STATE[state] || 'Fyx';
+    const word = state === 'working' ? [step || 'Working', leftShort].filter(Boolean).join(' · ') : state === 'waiting' ? 'Your OK' : state === 'ready' ? 'Start a task' : state === 'done' && st.endedAt && Date.now() - st.endedAt > 60_000 ? `Done ${Math.round((Date.now() - st.endedAt) / 60_000)}m ago` : AGENT_STATE[state] || 'Fyx';
     if (state === 'ready') {
         title = p.now.project || 'FreeAgentCoder';
-        line = 'Start a task in VS Code: I follow it here';
+        line = 'Start a task in VS Code: its steps and time left show here';
     }
     const arc = pct ? `<rect class="arc" x="1" y="1" width="130" height="26" rx="13" pathLength="100" stroke-dasharray="${pct} 100"/>` : state === 'working' ? '<rect class="arc spin" x="1" y="1" width="130" height="26" rx="13" pathLength="100" stroke-dasharray="18 82"/>' : '';
     const border = `<svg class="fiborder" viewBox="0 0 132 28" aria-hidden="true"><rect class="trk" x="1" y="1" width="130" height="26" rx="13"/>${arc}</svg>`;
