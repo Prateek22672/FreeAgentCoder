@@ -41,6 +41,8 @@ export interface LiveStatus {
     /** Minutes, from the person's own tasks of the kind. */
     estimate?: { low: number; high: number };
     steps: number;
+    /** The plan's progress: steps done of all, and the one it is on. */
+    plan?: { done: number; total: number; now?: string };
     doing?: string;
     approval?: { id: string; label: string; dangerous: boolean };
     files?: number;
@@ -72,7 +74,7 @@ const ENDED: Record<string, LiveState> = { completed: 'done', aborted: 'stopped'
 export function nextStatus(s: LiveStatus, m: ToWebview, now: number, project?: string): LiveStatus {
     switch (m.type) {
         case 'turnStart':
-            return { ...s, at: now, state: 'working', task: firstLine(m.prompt), project, startedAt: m.at || now, endedAt: undefined, estimate: undefined, steps: 0, doing: undefined, approval: undefined, files: undefined, preview: undefined, reply: undefined };
+            return { ...s, at: now, state: 'working', task: firstLine(m.prompt), project, startedAt: m.at || now, endedAt: undefined, estimate: undefined, steps: 0, doing: undefined, approval: undefined, files: undefined, preview: undefined, reply: undefined, plan: undefined };
         case 'text':
             // Arriving word by word: tidied when the task ends, or the spaces between the pieces would go.
             return s.state === 'working' ? { ...s, reply: `${s.reply ?? ''}${m.delta}`.slice(0, 600) } : s;
@@ -84,6 +86,15 @@ export function nextStatus(s: LiveStatus, m: ToWebview, now: number, project?: s
             return s.state === 'working' || s.state === 'waiting' ? { ...s, at: now, doing: firstLine(m.label) } : s;
         case 'toolEnd':
             return s.state === 'working' ? { ...s, at: now, steps: s.steps + 1 } : s;
+        case 'todos': {
+            // The plan's progress for Fyx's island: "Step 2 of 4" and what that step is (the owner, 28 Nov: it should show
+            // the task live, not only what tool ran last).
+            if (s.state !== 'working' && s.state !== 'waiting') return s;
+            const total = m.todos.length;
+            const done = m.todos.filter((t) => t.status === 'completed').length;
+            const current = m.todos.find((t) => t.status === 'in_progress')?.content;
+            return { ...s, at: now, plan: total ? { done, total, ...(current ? { now: firstLine(current) } : {}) } : undefined };
+        }
         case 'approval':
             return { ...s, at: now, state: 'waiting', approval: { id: m.approval.id, label: firstLine(m.approval.label), dangerous: m.approval.dangerous } };
         case 'approvalResolved':
