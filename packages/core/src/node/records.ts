@@ -31,7 +31,7 @@ export interface RecordsArgs {
   /** A currency for money fields, e.g. "INR". */
   currency?: string;
   /** The list's layout; by default people get initials, things offered get cards, the rest a table. */
-  layout?: 'table' | 'people' | 'cards' | 'agenda';
+  layout?: RecordsLayout;
 }
 
 const RESERVED = new Set(['id', 'createdAt', 'updatedAt']);
@@ -55,7 +55,7 @@ export function recordsProblems(args: RecordsArgs): string[] {
     if (f?.type === 'choice' && (!Array.isArray(f.options) || f.options.length < 2)) problems.push(`field "${f.name}" is a choice: give its options, e.g. ["Due", "Paid"].`);
   }
   if (args?.currency && !/^[A-Z]{3}$/.test(args.currency)) problems.push('currency is a three-letter code, e.g. "INR".');
-  if (args?.layout && !['table', 'people', 'cards', 'agenda'].includes(args.layout)) problems.push('layout is table, people, cards or agenda (or leave it out).');
+  if (args?.layout && !RECORDS_LAYOUTS.includes(args.layout)) problems.push('layout is table, people, cards, agenda or calendar (or leave it out).');
   return problems;
 }
 
@@ -197,16 +197,22 @@ export function show(field: FieldSpec, value: unknown): string {
 }
 
 /** src/pages/<Page>.tsx: the list, the form and the delete, from the kit. */
-export type RecordsLayout = 'table' | 'people' | 'cards' | 'agenda';
+export type RecordsLayout = 'table' | 'people' | 'cards' | 'agenda' | 'calendar';
+export const RECORDS_LAYOUTS: RecordsLayout[] = ['table', 'people', 'cards', 'agenda', 'calendar'];
 
 const PEOPLE = /^(?:students?|members?|customers?|clients?|patients?|employees?|staffs?|guests?|tenants?|parents?|people|persons?|contacts?|teachers?|players?|users?|leads?|candidates?|volunteers?|donors?)$/i;
-const AGENDA = /^(?:bookings?|appointments?|sessions?|classes|class|visits?|reservations?|slots?|meetings?|lessons?|shifts?|events?)$/i;
-const OFFERED = /^(?:products?|services?|items?|rooms?|courses?|menus?|dishes?|packages?|plans?|listings?|properties|property|cars?|books?|events?|treatments?|designs?|pieces?|tours?)$/i;
+/** Booked for a day and a time: a list by day, the soonest first (today's appointments at a glance). */
+const AGENDA = /^(?:bookings?|appointments?|sessions?|visits?|slots?)$/i;
+/** Spread over the month: a month grid, each day with what is on it. */
+const CALENDAR = /^(?:classes|class|reservations?|meetings?|lessons?|shifts?|events?|batches|batch|deadlines?|exams?|trips?|holidays?|leaves?)$/i;
+const OFFERED = /^(?:products?|services?|items?|rooms?|courses?|menus?|dishes?|packages?|plans?|listings?|properties|property|cars?|books?|treatments?|designs?|pieces?|tours?)$/i;
 
 /** The list's layout for these records: people with their initials, cards for what is sold or offered, else a table. */
 export function layoutFor(one: string, many: string, fields: { type: RecordFieldType }[], asked?: RecordsLayout): RecordsLayout {
   if (asked) return asked;
-  if ((AGENDA.test(many) || AGENDA.test(one)) && fields.some((f) => f.type === 'date')) return 'agenda';
+  const dated = fields.some((f) => f.type === 'date');
+  if ((CALENDAR.test(many) || CALENDAR.test(one)) && dated) return 'calendar';
+  if ((AGENDA.test(many) || AGENDA.test(one)) && dated) return 'agenda';
   if (PEOPLE.test(many) || PEOPLE.test(one)) return 'people';
   if ((OFFERED.test(many) || OFFERED.test(one)) && fields.some((f) => f.type === 'money')) return 'cards';
   return 'table';
@@ -240,7 +246,9 @@ ${
       ? `\n/** The price, large on each card. */\nconst PRICE = ${FIELDS}.find((field) => field.type === 'money');\n`
       : layout === 'agenda'
         ? `\n/** The day and the time each one is on, for the list grouped by day. */\nconst DATE = ${FIELDS}.find((field) => field.type === 'date');\nconst TIME = ${FIELDS}.find((field) => field.type === 'time');\n\n/** The entries by day (soonest first), each day by time. */\nfunction byDay<T extends object>(items: T[]): [string, T[]][] {\n  const at = (item: T, name?: string) => (name ? String((item as Record<string, unknown>)[name] ?? '') : '');\n  const days = new Map<string, T[]>();\n  for (const item of items) {\n    const day = at(item, DATE?.name);\n    days.set(day, [...(days.get(day) ?? []), item]);\n  }\n  const time = (item: T) => at(item, TIME?.name);\n  return [...days.entries()].sort(([a], [b]) => (a || '9999').localeCompare(b || '9999')).map(([day, list]) => [day, list.sort((x, y) => time(x).localeCompare(time(y)))]);\n}\n`
-        : ''
+        : layout === 'calendar'
+          ? calendarPrelude(FIELDS, One)
+          : ''
 }
 ` +
     String.raw`function toDraft(item: ` +
@@ -390,8 +398,165 @@ export function ` +
   );
 }
 
+/**
+ * The month view: a grid of the month's days, each with what is on it (on a phone, a dot for each), and the chosen day's
+ * list under it with its edit and delete buttons. A day cell is one button that picks the day: no buttons inside it.
+ */
+function calendarPrelude(FIELDS: string, One: string): string {
+  return (
+    String.raw`
+/** The day and the time each one is on, for the month. */
+const DATE = ` +
+    FIELDS +
+    String.raw`.find((field) => field.type === 'date');
+const TIME = ` +
+    FIELDS +
+    String.raw`.find((field) => field.type === 'time');
+const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** A day as the date field keeps it: 2026-11-28. */
+function dayKey(day: Date): string {
+  return day.getFullYear() + '-' + String(day.getMonth() + 1).padStart(2, '0') + '-' + String(day.getDate()).padStart(2, '0');
+}
+
+/** The days of a month's grid: from the Monday on or before the 1st to the Sunday on or after its last day. */
+function monthGrid(month: Date): Date[] {
+  const day = new Date(month.getFullYear(), month.getMonth(), 1);
+  day.setDate(1 - ((day.getDay() + 6) % 7));
+  const last = new Date(month.getFullYear(), month.getMonth() + 1, 0);
+  const days: Date[] = [];
+  while (day <= last || day.getDay() !== 1) {
+    days.push(new Date(day));
+    day.setDate(day.getDate() + 1);
+  }
+  return days;
+}
+
+/** The month as a grid, each day with what is on it, and the chosen day's entries under it. */
+function MonthView({ items, onEdit, onRemove }: { items: ` +
+    One +
+    String.raw`[]; onEdit: (item: ` +
+    One +
+    String.raw`) => void; onRemove: (item: ` +
+    One +
+    String.raw`) => void }) {
+  const today = dayKey(new Date());
+  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [picked, setPicked] = useState(today);
+  const onDay = useMemo(() => {
+    const days = new Map<string, ` +
+    One +
+    String.raw`[]>();
+    for (const item of items) {
+      const day = DATE ? String(item[DATE.name] ?? '') : '';
+      if (day) days.set(day, [...(days.get(day) ?? []), item]);
+    }
+    const time = (item: ` +
+    One +
+    String.raw`) => (TIME ? String(item[TIME.name] ?? '') : '');
+    for (const list of days.values()) list.sort((a, b) => time(a).localeCompare(time(b)));
+    return days;
+  }, [items]);
+  const nameOf = (item: ` +
+    One +
+    String.raw`) => String(item[TITLE as keyof typeof item] ?? '');
+  const chosen = onDay.get(picked) ?? [];
+  const goTo = (by: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + by, 1));
+  const backToToday = () => {
+    const now = new Date();
+    setMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+    setPicked(today);
+  };
+  return (
+    <div className="grid gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-semibold text-ink">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</p>
+        <span className="flex items-center gap-1">
+          <Button size="sm" variant="ghost" icon="chevron-left" aria-label="Previous month" onClick={() => goTo(-1)} />
+          <Button size="sm" variant="secondary" onClick={backToToday}>Today</Button>
+          <Button size="sm" variant="ghost" icon="chevron-right" aria-label="Next month" onClick={() => goTo(1)} />
+        </span>
+      </div>
+      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-card border border-line bg-line">
+        {WEEK.map((name) => (
+          <span key={name} className="bg-surface-2 px-1 py-1.5 text-center text-xs font-medium text-muted">{name}</span>
+        ))}
+        {monthGrid(month).map((day) => {
+          const key = dayKey(day);
+          const entries = onDay.get(key) ?? [];
+          const inMonth = day.getMonth() === month.getMonth();
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={picked === key}
+              aria-label={day.toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) + (entries.length ? ', ' + entries.length + ' on this day' : '')}
+              onClick={() => setPicked(key)}
+              className={'flex min-h-14 min-w-0 flex-col gap-1 bg-surface p-1.5 text-left sm:min-h-24 ' + (inMonth ? 'text-ink ' : 'text-muted ') + (picked === key ? 'ring-2 ring-inset ring-accent' : 'hover:bg-surface-2')}
+            >
+              <span className={'grid size-6 place-items-center rounded-full text-xs tabular-nums ' + (key === today ? 'bg-accent font-semibold text-on-accent' : '')}>{day.getDate()}</span>
+              <span className="hidden min-w-0 flex-col gap-0.5 sm:flex">
+                {entries.slice(0, 3).map((item) => (
+                  <span key={item.id} className="truncate rounded bg-accent-soft px-1.5 py-0.5 text-xs text-accent-text">
+                    {(TIME && item[TIME.name] ? show(TIME, item[TIME.name]) + ' ' : '') + nameOf(item)}
+                  </span>
+                ))}
+                {entries.length > 3 ? <span className="px-1 text-xs text-muted">{'+' + (entries.length - 3) + ' more'}</span> : null}
+              </span>
+              {entries.length ? (
+                <span className="flex gap-0.5 sm:hidden" aria-hidden="true">
+                  {entries.slice(0, 3).map((item) => (
+                    <span key={item.id} className="size-1.5 rounded-full bg-accent" />
+                  ))}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+      <section aria-label="The chosen day">
+        <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink">
+          {DATE ? show(DATE, picked) : picked}
+          <span className="font-normal text-muted">{chosen.length}</span>
+        </h3>
+        {chosen.length ? (
+          <ul className="grid divide-y divide-line rounded-card border border-line bg-surface">
+            {chosen.map((item) => (
+              <li key={item.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
+                <span className="text-sm font-semibold tabular-nums text-accent-text">{TIME ? show(TIME, item[TIME.name]) || '—' : '—'}</span>
+                <span className="min-w-0 truncate font-medium text-ink">{nameOf(item)}</span>
+                <span className="flex shrink-0 items-center gap-1">
+                  {` +
+    FIELDS +
+    String.raw`.filter((field) => field.type === 'choice')
+                    .slice(0, 1)
+                    .map((field) => (
+                      <span key={field.name} className="mr-1 hidden sm:inline">
+                        <Value field={field} item={item} />
+                      </span>
+                    ))}
+                  <Button size="sm" variant="ghost" icon="pencil" aria-label={'Edit ' + nameOf(item)} onClick={() => onEdit(item)} />
+                  <Button size="sm" variant="ghost" icon="trash-2" aria-label={'Delete ' + nameOf(item)} onClick={() => onRemove(item)} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted">Nothing on this day.</p>
+        )}
+      </section>
+    </div>
+  );
+}
+`
+  );
+}
+
 /** The list in the layout that fits the records: a table, people with their initials, or cards for things sold or offered. */
 function listBody(layout: RecordsLayout): string {
+  if (layout === 'calendar') {
+    return String.raw`          <MonthView items={shown} onEdit={open} onRemove={setRemoving} />`;
+  }
   if (layout === 'agenda') {
     return String.raw`          <div className="grid gap-6">
             {byDay(shown).map(([day, entries]) => (
@@ -678,7 +843,7 @@ export const addRecordsTool: Tool<RecordsArgs> = {
       plural: { type: 'string', description: 'Only when not just adding s, e.g. "people"' },
       page: { type: 'string', description: 'The page it fills, e.g. "Students" for src/pages/Students.tsx (a starter page create_project made); by default the plural' },
       currency: { type: 'string', description: 'For money fields: a three-letter code, e.g. "INR"' },
-      layout: { type: 'string', enum: ['table', 'people', 'cards', 'agenda'], description: 'The list: people (initials, for students, members, clients), cards (for products, services, rooms), table; chosen by itself when left out' },
+      layout: { type: 'string', enum: RECORDS_LAYOUTS, description: 'The list: people (students, clients), cards (products, services), agenda (by day), calendar (a month), table; chosen by itself when left out' },
       fields: {
         type: 'array',
         items: {

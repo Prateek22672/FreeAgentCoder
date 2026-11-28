@@ -30,6 +30,7 @@ const STUDENTS: RecordsArgs = {
 const SERVICES: RecordsArgs = { name: 'service', page: 'Services', currency: 'INR', fields: [{ name: 'name', type: 'text', required: true }, { name: 'price', type: 'money', required: true }, { name: 'minutes', type: 'number' }] };
 const PAYMENTS: RecordsArgs = { name: 'payment', page: 'Payments', currency: 'INR', fields: [{ name: 'student', type: 'text', required: true }, { name: 'amount', type: 'money', required: true }, { name: 'month', type: 'month' }, { name: 'status', type: 'choice', options: ['Due', 'Paid'] }] };
 const BOOKINGS: RecordsArgs = { name: 'booking', page: 'Bookings', currency: 'INR', fields: [{ name: 'pet', type: 'text', required: true }, { name: 'owner', type: 'text' }, { name: 'day', type: 'date', required: true }, { name: 'time', type: 'time' }, { name: 'service', type: 'choice', options: ['Bath', 'Haircut'] }] };
+const LESSONS: RecordsArgs = { name: 'lesson', page: 'Lessons', fields: [{ name: 'student', type: 'text', required: true }, { name: 'day', type: 'date', required: true }, { name: 'time', type: 'time' }, { name: 'subject', type: 'choice', options: ['Maths', 'Science'] }] };
 const checkpoints = { record() {} };
 
 function kitFiles(): Record<string, string> {
@@ -67,7 +68,13 @@ describe('add_records: a kind of record in a front-end app from tested templates
     await addRecords(ws, SERVICES, { checkpoints });
     await addRecords(ws, PAYMENTS, { checkpoints });
     await addRecords(ws, BOOKINGS, { checkpoints });
+    await addRecords(ws, LESSONS, { checkpoints });
     expect(await ws.readFile('/src/pages/Bookings.tsx')).toContain('byDay(shown)');
+    // Lessons spread over the month: a month grid (28 Nov: every dated list was the same day-by-day list).
+    const lessons = await ws.readFile('/src/pages/Lessons.tsx');
+    expect(lessons).toContain('<MonthView items={shown}');
+    expect(syntaxError('/src/pages/Lessons.tsx', lessons)).toBeUndefined();
+    expect(await missingNames(ws, '/src/pages/Lessons.tsx', lessons)).toEqual([]);
     const students = await ws.readFile('/src/pages/Students.tsx');
     const services = await ws.readFile('/src/pages/Services.tsx');
     const payments = await ws.readFile('/src/pages/Payments.tsx');
@@ -108,6 +115,7 @@ describe('add_records: a kind of record in a front-end app from tested templates
       expect(await addRecords(local, SERVICES, { checkpoints })).toMatch(/^Added/);
       expect(await addRecords(local, PAYMENTS, { checkpoints })).toMatch(/^Added/);
       expect(await addRecords(local, BOOKINGS, { checkpoints })).toMatch(/^Added/);
+      expect(await addRecords(local, LESSONS, { checkpoints })).toMatch(/^Added/);
       const sections = deskSections(TUITION);
       for (const layout of DASHBOARDS) writeFileSync(path.join(dir, 'src', 'pages', `Home_${layout.id}.tsx`), dashboardTsx(layout.id, sections, TUITION));
       let output = '';
