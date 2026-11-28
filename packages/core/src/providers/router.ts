@@ -160,6 +160,8 @@ const MAX_TRANSIENT_COOLDOWN_MS = 5 * 60_000;
 const DAY_PARK_MS = 3 * 3_600_000;
 /** A minute's rate limit shorter than this is waited out on the same model once, rather than switching. */
 const SHORT_WAIT_MS = 20_000;
+/** Thinking this long without starting its answer, while another model could take over: the next model carries on. */
+const THINK_LIMIT_MS = 100_000;
 /** How long a busy model is set aside; doubles while it stays busy. */
 const OVERLOAD_PARK_MS = 10 * 60_000;
 /** How long an overloaded provider's other models rest after two of them were busy in a row. */
@@ -538,9 +540,22 @@ export class ModelRouter {
         const temperature = lastError?.kind === 'bad_tool_call' ? 0.2 : entry.temperature;
         const firstReplyMs = hasAlternative ? this.firstReplyWindow(entry, estimate) : undefined;
         const loop = new LoopWatch();
+        // Thinking with nothing said or called yet, timed from its first thought: every thought resets the idle timer,
+        // so a model could think for minutes (Nemotron Ultra, 2m 38s on one step of a small app, 28 Nov).
+        let thinkingSince = 0;
+        let answering = false;
         for await (const event of entry.provider.stream({ ...req, model: entry.model, temperature, firstReplyMs })) {
           if ((event.type === 'text' || event.type === 'reasoning') && loop.feed(event.delta)) {
             throw new ProviderError(`${entry.provider.id}: the model wrote the same sentence over and over ("${loop.repeated.slice(0, 60)}")`, 'server');
+          }
+          if (event.type === 'text' || event.type === 'tool_call') {
+            answering = true;
+          } else if (event.type === 'reasoning' && !answering) {
+            thinkingSince ||= this.now();
+            // Another model could take over, and the task is not one held to strong models: set this one aside a while.
+            if (hasAlternative && !req.strong && this.now() - thinkingSince > THINK_LIMIT_MS) {
+              throw new ProviderError(`${entry.provider.id}: the model thought for over ${THINK_LIMIT_MS / 1000}s without starting its answer`, 'network', { provider: entry.provider.id });
+            }
           }
           if (event.type === 'done') {
             this.cooldownUntil.delete(entry);
@@ -643,6 +658,7 @@ function describe(error: ProviderError): string {
   if (error.overloaded) return `${/in (\d+)s/.exec(error.message)?.[1] ?? 'no'}s with no reply: busy at the provider`;
   if (isOverloaded(error)) return 'busy at the provider';
   if (error.message.includes('the same sentence over and over')) return 'it wrote the same sentence over and over';
+  if (error.message.includes('without starting its answer')) return `it thought for over ${THINK_LIMIT_MS / 1000}s without answering`;
   switch (error.kind) {
     case 'rate_limit':
       return 'rate limit';

@@ -54,7 +54,14 @@ const MORE = [
 /** The tab's line: on the new-chat page, and while a task runs (the moment Fyx is most use: you can leave). */
 const EDGE_IDLE = 'Not an ordinary assistant';
 const EDGE_TASK = 'Step away: Fyx follows this task for you';
+/**
+ * Where Fyx already runs (the app, or beside VS Code), the same place says it has the task in hand, live, so the person
+ * knows they can go (the owner, 28 Nov: "show another interaction, live: you can carry on with your other tasks, I will
+ * keep you updated outside VS Code as well"). Its × puts it away until VS Code starts again.
+ */
+const EDGE_FOLLOWING = 'Fyx has this task: carry on, I’ll keep you posted outside VS Code';
 let taskRunning = false;
+let followingClosed = false;
 
 let state: FyxState | undefined;
 let open: HTMLElement | undefined;
@@ -76,6 +83,12 @@ const edgeOpen = h('button', { class: 'fyx-edge-open', attrs: { type: 'button', 
 edgeOpen.addEventListener('click', openFromPage);
 const edgeClose = h('button', { class: 'fyx-edge-close', attrs: { type: 'button', title: 'Don’t show this again', 'aria-label': 'Don’t show this again' } }, icon('close'));
 edgeClose.addEventListener('click', () => {
+    if (edge.classList.contains('following')) {
+        // Only the live line goes, for this sitting: the offer to new people is a separate thing.
+        followingClosed = true;
+        showNew();
+        return;
+    }
     if (state) {
         state = { ...state, fresh: false };
     }
@@ -101,9 +114,15 @@ function openFromPage(): void {
  */
 function showNew(): void {
     const beside = !!state?.companion?.on && !!state.companion.running;
-    const isNew = FYX_BETA && (onNewChat || taskRunning) && !!state && state.out && !state.installed && !beside && state.fresh;
-    headerButton.classList.toggle('fresh', isNew && onNewChat);
-    edgeText.textContent = taskRunning && !onNewChat ? EDGE_TASK : EDGE_IDLE;
+    const inTask = taskRunning && !onNewChat;
+    const offer = FYX_BETA && (onNewChat || taskRunning) && !!state && state.out && !state.installed && !beside && state.fresh;
+    // Fyx is already here (the app running, or beside VS Code): during a task, the live line instead of an offer.
+    const following = FYX_BETA && inTask && !!state && ((state.installed && state.running) || beside) && !followingClosed;
+    const isNew = offer || following;
+    headerButton.classList.toggle('fresh', offer && onNewChat);
+    edge.classList.toggle('following', following);
+    edgeText.textContent = following ? EDGE_FOLLOWING : inTask ? EDGE_TASK : EDGE_IDLE;
+    edgeOpen.title = following ? 'Fyx is following this task: open it' : 'See what Fyx is';
     if (isNew === !edge.hidden) {
         return;
     }

@@ -2774,7 +2774,7 @@ export class Controller implements vscode.Disposable {
             if (daily) {
                 // Without a retry time, look again in a few hours rather than hammering a spent key.
                 this.usage.markExhausted(key.id, Date.now() + (error.retryAfterMs ?? 4 * 3_600_000));
-                this.warnDailyLimit(key);
+                this.warnDailyLimit(key, result.model);
             } else {
                 this.usage.setCooldown(key.id, Date.now() + (error.retryAfterMs ?? 60_000));
             }
@@ -2793,18 +2793,22 @@ export class Controller implements vscode.Disposable {
      * free trial as a backup, and the key comes back by itself when its limit resets. It used to say the task pauses,
      * while the trial was right there behind the keys.
      */
-    private warnDailyLimit(key: RoutableKey): void {
+    private warnDailyLimit(key: RoutableKey, model?: string): void {
         const turnId = this.session.turnId;
-        if (!turnId || this.dailyWarned.has(key.id)) {
+        const said = `${key.id}|${model ?? ''}`;
+        if (!turnId || this.dailyWarned.has(said)) {
             return;
         }
-        this.dailyWarned.add(key.id);
+        this.dailyWarned.add(said);
         const backup = vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('freeTrial', true) && !this.usage.invalidReason(TRIAL_PROVIDER);
+        // Free limits are per model (Gemini: 20 requests a day each), so the model is named: "Gemini · Agentic CLI is out
+        // of today's free requests" read as the whole key being spent while its other models still answered (28 Nov).
+        const what = model ? `${providerLabel(key.provider)} · ${model.replace(/^.*\//, '')} (${key.label})` : `${providerLabel(key.provider)} · ${key.label}`;
         this.post({
             type: 'notice',
             turnId,
             level: 'info',
-            message: `${providerLabel(key.provider)} · ${key.label} is out of today's free requests, so your other keys carry on${backup ? ', then the free trial if they run out too' : ''}. It comes back by itself when its limit resets.`,
+            message: `${what} has used today's free requests, so the next model carries on${backup ? ', then the free trial if every one runs out' : ''}. It comes back by itself when its limit resets.`,
         });
     }
 

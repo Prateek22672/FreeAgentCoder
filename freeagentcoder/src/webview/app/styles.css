@@ -872,23 +872,20 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .composer-wrap { padding: 8px 10px; border-top: 1px solid var(--border-soft); }
 .composer-shell { position: relative; }
 /*
- * A thin border with a faint sweep of the accent through it, as Claude's box has (the owner, 28 Nov): quiet at rest,
- * a little warmer while typing. Two backgrounds: the box's own colour inside, the gradient only in the 1px border.
+ * As Claude's box: a plain, quiet border at rest, no colour at all (the owner, 28 Nov: "continuously orange, no colour
+ * until clicked"), and a faint sweep of the accent through the border only while typing in it. Two backgrounds when
+ * focused: the box's own colour inside, the gradient only in the 1px border.
  */
 .composer {
     z-index: 1;
     position: relative;
-    border: 1px solid transparent;
+    border: 1px solid var(--vscode-input-border, var(--border-soft, var(--border)));
     border-radius: 12px;
-    background:
-        linear-gradient(var(--vscode-input-background), var(--vscode-input-background)) padding-box,
-        linear-gradient(120deg,
-            color-mix(in srgb, var(--accent) 38%, var(--vscode-input-border, var(--border))),
-            color-mix(in srgb, var(--accent) 12%, var(--vscode-input-border, var(--border))) 45%,
-            color-mix(in srgb, var(--accent) 30%, var(--vscode-input-border, var(--border)))) border-box;
-    transition: box-shadow 0.18s ease;
+    background: var(--vscode-input-background);
+    transition: box-shadow 0.18s ease, border-color 0.18s ease;
 }
 .composer:focus-within {
+    border-color: transparent;
     background:
         linear-gradient(var(--vscode-input-background), var(--vscode-input-background)) padding-box,
         linear-gradient(120deg,
@@ -1698,6 +1695,13 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .fyx-edge[hidden] { display: none; }
 /* In a running chat: at the top right of the chat, over nothing important, tucked to its orb after a few seconds. */
 .chat-body > .fyx-edge { top: 8px; right: 0; }
+/* Fyx already has the task: no "New", a live green dot on the orb, a wider tab for its longer line. */
+.fyx-edge.following .fyx-new { display: none; }
+.fyx-edge.following.in { max-width: min(360px, calc(100vw - 12px)); }
+.fyx-edge.following .fyx-edge-open { position: relative; }
+.fyx-edge.following .fyx-edge-open::before { content: ""; position: absolute; left: 22px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--bg); animation: fyx-live 2.4s ease-in-out infinite; }
+@keyframes fyx-live { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .fyx-edge.following .fyx-edge-open::before { animation: none; } }
 .fyx-edge.in { max-width: min(280px, calc(100vw - 12px)); opacity: 1; }
 .fyx-edge.in.tucked { max-width: 58px; }
 .fyx-edge-text, .fyx-edge-open > .icon:last-child, .fyx-edge-close { transition: opacity 0.3s ease; }

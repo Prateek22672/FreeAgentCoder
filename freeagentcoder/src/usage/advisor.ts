@@ -87,7 +87,14 @@ export function estimatePromptsLeft(input: { keys: KeyView[]; learnedLimits: Rec
     let remaining = 0;
     let known = 0;
     let learnedGemini = false;
+    // Groq's requests are too small for a build step (about 6,500 tokens, where a step sends about 22K), so its daily
+    // requests are not prompts a build can use: counted, they showed "27+ prompts left" while builds paused (28 Nov).
+    let small = 0;
     for (const key of usable) {
+        if (key.provider === 'groq') {
+            small++;
+            continue;
+        }
         const reported = reportedDailyRequests(key, input.now);
         if (reported !== undefined) {
             remaining += reported;
@@ -105,7 +112,7 @@ export function estimatePromptsLeft(input: { keys: KeyView[]; learnedLimits: Rec
             basis: "None of your active keys has reported a daily request limit yet, so prompts left can't be estimated. Gemini names its limit the first time you reach it; Groq and OpenRouter report theirs with every response.",
         };
     }
-    const partial = known < usable.length;
+    const partial = known < usable.length - small;
     return {
         value: Math.floor(remaining / perPrompt),
         requestsLeft: remaining,
@@ -113,7 +120,9 @@ export function estimatePromptsLeft(input: { keys: KeyView[]; learnedLimits: Rec
         requestsPerPrompt: rounded,
         basis: `${remaining.toLocaleString('en-US')} requests left today across ${known} of ${plural(usable.length, 'active key')} with a known daily limit, at ${rate}.${
             partial ? ' Keys without a known limit add more on top.' : ''
-        }${learnedGemini ? ' Gemini limits are shared by keys from the same Google Cloud project.' : ''}`,
+        }${small ? ` ${plural(small, 'Groq key')} ${small === 1 ? 'is' : 'are'} left out: Groq answers quick questions, but its requests are too small for a build.` : ''}${
+            learnedGemini ? ' Gemini limits are shared by keys from the same Google Cloud project.' : ''
+        }`,
     };
 }
 
