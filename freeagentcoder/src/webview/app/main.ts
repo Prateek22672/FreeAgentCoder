@@ -85,8 +85,10 @@ const header = h(
  * held 5173 and 4000 with nothing anywhere to say so.
  */
 let servers: ServerView[] = [];
-const runningLabel = h('span', { text: '' });
-const runningButton = h('button', { class: 'running-pill', hidden: true, attrs: { type: 'button', 'aria-expanded': 'false' } }, h('span', { class: 'running-dot', attrs: { 'aria-hidden': 'true' } }), runningLabel);
+const runningLabel = h('span', { class: 'running-long', text: '' });
+/** On a narrow panel: the count alone beside the dot. */
+const runningShort = h('span', { class: 'running-short', text: '' });
+const runningButton = h('button', { class: 'running-pill', hidden: true, attrs: { type: 'button', 'aria-expanded': 'false' } }, h('span', { class: 'running-dot', attrs: { 'aria-hidden': 'true' } }), runningLabel, runningShort);
 // In the composer's row with the mode and the model, and its list opens just above the box, where the eyes already are
 // (the owner, 28 Nov: "like Claude's 1 agent", not a panel dropping from the top).
 const runningPanel = h('div', { class: 'running-panel', hidden: true, attrs: { role: 'region', 'aria-label': 'Running servers' } });
@@ -163,6 +165,8 @@ function renderRunning(): void {
     // something runs, a plain dark one when nothing does.
     runningButton.hidden = false;
     runningLabel.textContent = runningWords(servers) || '0 running';
+    runningShort.textContent = String(servers.length);
+    runningButton.setAttribute('aria-label', `Servers: ${runningLabel.textContent}`);
     runningButton.classList.toggle('idle', !servers.length);
     runningButton.classList.toggle('has-failed', servers.some((s) => s.state === 'failed'));
     runningButton.title = servers.length
@@ -404,6 +408,11 @@ function modelName(ref: string): string {
 /** A welcome bonus not yet claimed: one click on the welcome screen. */
 let bonusOffer: number | undefined;
 /** The bonus not yet claimed, as a quiet link in the footer: a gift pill on the home screen read as an advert. */
+/** A status line item's words, in full and short: a narrow panel shows the short ones, so nothing stacks or hides. */
+function footWords(long: string, short: string): HTMLElement {
+    return h('span', { class: 'foot-words' }, h('span', { class: 'foot-long', text: long }), short ? h('span', { class: 'foot-short', text: short }) : null);
+}
+
 function bonusLink(): HTMLElement | null {
     if (!bonusOffer) {
         return null;
@@ -411,7 +420,7 @@ function bonusLink(): HTMLElement | null {
     const link = h(
         'button',
         { class: 'foot-link foot-bonus', title: `${compactNumber(bonusOffer)} free bonus tokens, once: they are used when your keys or the daily trial run out. Click to claim them.`, attrs: { type: 'button' } },
-        `+${compactNumber(bonusOffer)} bonus · Claim`,
+        footWords(`+${compactNumber(bonusOffer)} bonus · Claim`, `+${compactNumber(bonusOffer)}`),
     );
     link.addEventListener('click', () => {
         link.setAttribute('disabled', '');
@@ -776,11 +785,16 @@ function renderComposer(): void {
         document.querySelector('.chat-body')?.append(fyxEdge());
     }
     const mode = MODES[settings?.mode ?? 'auto-edit'];
-    modeButton.replaceChildren(icon(mode.icon), h('span', { text: mode.label }), icon('chevronDown', 'caret'));
-    modeButton.title = `Permissions — ${mode.description}`;
+    // The words are a class of their own: on a narrow panel they give way and the icon stays, as Claude's do (a rule
+    // that hid every span hid the icons too, and left two blank buttons, 28 Nov).
+    modeButton.replaceChildren(icon(mode.icon), h('span', { class: 'pill-label', text: mode.label }), icon('chevronDown', 'caret'));
+    modeButton.title = `Permissions: ${mode.label}. ${mode.description}`;
+    modeButton.setAttribute('aria-label', `Permissions: ${mode.label}`);
     const model = settings?.model ?? 'auto';
-    modelButton.replaceChildren(icon(model === 'auto' ? 'spark' : model === 'fyx' ? 'bolt' : 'layers'), h('span', { text: model === 'auto' ? 'Best model' : modelName(model) }), icon('chevronDown', 'caret'));
-    modelButton.title = model === 'auto' ? 'Smart routing: fast models for quick tasks, strong models for builds' : `Model: ${model}`;
+    const modelLabel = model === 'auto' ? 'Best model' : modelName(model);
+    modelButton.replaceChildren(icon(model === 'auto' ? 'spark' : model === 'fyx' ? 'bolt' : 'layers'), h('span', { class: 'pill-label', text: modelLabel }), icon('chevronDown', 'caret'));
+    modelButton.title = model === 'auto' ? 'Model: Best model. Smart routing: fast models for quick tasks, strong models for builds' : `Model: ${model}`;
+    modelButton.setAttribute('aria-label', `Model: ${modelLabel}`);
     renderSendButton();
     input.placeholder = running ? 'Add a message: it is sent when this task finishes' : idlePlaceholder();
     renderFoot();
@@ -807,14 +821,14 @@ function renderFoot(): void {
         const keysTitle = count
             ? `${count} API key${count === 1 ? ' is' : 's are'} working now. When one reaches its limit, FreeAgentCoder moves on to the next. Click to see and manage them.`
             : 'No API key is working now. Click to add a free one in a minute.';
-        const keys = h('button', { class: 'foot-link', title: keysTitle, attrs: { type: 'button' } }, h('span', { class: `status-dot ${count ? 'active' : 'invalid'}` }), `${count} key${count === 1 ? '' : 's'} active`);
+        const keys = h('button', { class: 'foot-link', title: keysTitle, attrs: { type: 'button' } }, h('span', { class: `status-dot ${count ? 'active' : 'invalid'}` }), footWords(`${count} key${count === 1 ? '' : 's'} active`, `${count} key${count === 1 ? '' : 's'}`));
         keys.addEventListener('click', () => openSettings('keys'));
         const today = settings.usage.today.inputTokens + settings.usage.today.outputTokens;
         const usageLink = h(
             'button',
             { class: 'foot-link', title: 'Tokens FreeAgentCoder used today on this computer, across your keys and the free trial. Click for usage and limits.', attrs: { type: 'button' } },
             icon('gauge'),
-            `${compactNumber(today)} tokens today`,
+            footWords(`${compactNumber(today)} tokens today`, compactNumber(today)),
         );
         usageLink.addEventListener('click', () => openSettings('usage'));
         parts.push(keys);
@@ -826,7 +840,7 @@ function renderFoot(): void {
                 'button',
                 { class: `foot-link${low ? ' warn' : ''}`, title: `${left.basis} Click for details.`, attrs: { type: 'button' } },
                 icon('spark'),
-                `${left.atLeast ? `${left.value}+` : `≈${left.value}`} prompts left`,
+                footWords(`${left.atLeast ? `${left.value}+` : `≈${left.value}`} prompts left`, left.atLeast ? `${left.value}+` : `≈${left.value}`),
             );
             leftLink.addEventListener('click', () => openSettings('overview'));
             parts.push(leftLink);
@@ -857,7 +871,7 @@ function renderFoot(): void {
             ),
         );
     }
-    const shield = h('button', { class: 'foot-link foot-crocs', title: 'CROCS Security: chats stay on this computer, secrets are hidden from the model. Learn more.', attrs: { type: 'button' } }, icon('shield'), 'CROCS');
+    const shield = h('button', { class: 'foot-link foot-crocs', title: 'CROCS Security: chats stay on this computer, secrets are hidden from the model. Learn more.', attrs: { type: 'button', 'aria-label': 'CROCS Security' } }, icon('shield'), footWords('CROCS', ''));
     shield.addEventListener('click', () => openCrocs());
     quiet.push(shield);
     const bonus = bonusLink();
@@ -920,7 +934,7 @@ function closeMenu(): void {
 }
 
 function openAddMenu(): void {
-    const commands = SLASH_COMMANDS.filter((command) => command.group === 'Add to the message');
+    const commands = SLASH_COMMANDS.filter((command) => command.group === 'Context');
     openMenu(addButton, [
         ...commands.map((command): MenuItem => ({ kind: 'item', label: command.label, description: command.description, icon: command.icon, run: () => runSlash(command.id) })),
         { kind: 'header', label: '' },
@@ -1065,11 +1079,14 @@ function renderSlash(): void {
             group = command.group;
             rows.push(h('div', { class: 'menu-header', text: group }));
         }
+        // One line each, as Claude's "/" list: the name, and on the right what is set now (the model, the permissions);
+        // what it does is its tooltip. Rows with a line under each made a short list fill the panel (28 Nov).
+        const value = command.id === 'model' ? (settings?.model ?? 'auto') === 'auto' ? 'Best model' : modelName(settings!.model) : command.id === 'mode' ? MODES[settings?.mode ?? 'auto-edit'].label : undefined;
         const row = h(
             'button',
-            { class: `menu-item${index === current.index ? ' active' : ''}`, attrs: { type: 'button' } },
-            icon(command.icon),
-            h('span', { class: 'menu-text' }, h('span', { class: 'menu-label', text: command.label }), h('span', { class: 'menu-desc', text: command.description })),
+            { class: `menu-item slash-row${index === current.index ? ' active' : ''}`, title: command.description, attrs: { type: 'button' } },
+            h('span', { class: 'menu-label', text: command.label }),
+            value ? h('span', { class: 'menu-value', text: value }) : null,
         );
         // The box keeps its focus and caret; the click itself must not close a list the command opens.
         row.addEventListener('mousedown', (event) => event.preventDefault());

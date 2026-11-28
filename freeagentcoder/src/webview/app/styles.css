@@ -1010,6 +1010,13 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .menu-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
 .menu-desc { font-size: 11.5px; line-height: 1.4; opacity: 0.68; }
 .menu-check { align-self: center; width: 15px; height: 15px; color: var(--fg); }
+/* The "/" list, as Claude's: one line a row, the name on the left, what is set now on the right, quiet section names. */
+.slash-row { align-items: center; gap: 12px; padding: 7px 10px; }
+.slash-row .menu-label { flex: 1; min-width: 0; font-size: 13px; font-weight: 400; }
+.menu-value { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.menu:has(.slash-row) .menu-header { padding: 8px 10px 3px; font-size: 12px; }
+.menu:has(.slash-row) .menu-header + .slash-row { margin-top: 0; }
+.menu:has(.slash-row) .slash-row + .menu-header { margin-top: 4px; border-top: 1px solid var(--border-soft); padding-top: 9px; }
 
 .toast {
     position: fixed;
@@ -1662,15 +1669,35 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .icon-btn, .send-btn, .running-pill, .header-actions { flex: none; }
 .pill { flex: 0 1 auto; min-width: 30px; }
 .pill .icon, .pill .caret { flex: none; }
+/*
+ * Three sizes, as Claude's composer does it (the owner, 28 Nov): nothing is ever hidden, the words give way and the
+ * icons stay, each with its full name in its tooltip.
+ *   wide (over 420px): icon, name and arrow; medium: icon and a small arrow; narrow (340px or less): the icon alone,
+ *   the running chip as its dot and count, the status line in its short words.
+ */
+.running-short, .foot-short { display: none; }
+.foot-words { display: inline-flex; min-width: 0; }
+.foot-sub, .foot-main { flex-wrap: nowrap; }
+.foot-link { white-space: nowrap; }
+@media (max-width: 420px) {
+    .pill-label { display: none; }
+    .pill { max-width: none; gap: 2px; padding: 0 5px; }
+    .pill .caret { width: 9px; height: 9px; opacity: 0.7; }
+}
 @media (max-width: 340px) {
     .app-header { padding: 6px 4px 6px 6px; }
     .header-actions { gap: 0; }
     .chat-name { margin-right: 2px; padding: 2px 4px; }
-    /* The count stays in words even here (the owner, 28 Nov: only a dot was left, read as a mystery button). */
-    .running-pill { padding: 0 8px; margin-right: 2px; max-width: none; }
-    .pill { max-width: none; padding: 0 4px; }
-    .pill > span { display: none; }
     .composer-bar { gap: 2px; padding: 4px 4px 6px; }
+    .pill { width: 28px; justify-content: center; padding: 0; }
+    .pill .caret { display: none; }
+    .running-pill { padding: 0 8px; gap: 5px; max-width: none; }
+    .running-long { display: none; }
+    .running-short { display: inline; }
+    .foot-long { display: none; }
+    .foot-short { display: inline; }
+    .composer-foot { gap: 2px 10px; }
+    .foot-main, .foot-sub { gap: 2px 10px; }
 }
 
 /* The Fyx button: a small orb that glows softly, brighter while Fyx runs. */
