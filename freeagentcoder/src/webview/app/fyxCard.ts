@@ -32,6 +32,17 @@ const SHOWS: { pic: string; alt: string; title: string; text: string }[] = [
     { pic: dayPic, alt: "Today's to-dos and the coding work left to pick up", title: 'Your day, ready', text: 'To-dos and paused work, the moment the laptop opens.' },
 ];
 
+/**
+ * What sets Fyx apart, each a short line that is true of it today (the owner, 28 Nov): kept out of screenshots,
+ * recordings and screen sharing since 0.8.42 (Windows 10 2004 or later, not over Remote Desktop), the task followed
+ * over any app, and a friend's conversation when you want one.
+ */
+const WHY: { icon: 'eyeOff' | 'bolt' | 'spark'; title: string; text: string }[] = [
+    { icon: 'eyeOff', title: 'On your screen, never in your stream.', text: 'Record, stream or share your screen in peace: Fyx stays out of the picture.' },
+    { icon: 'bolt', title: 'Your work keeps moving.', text: 'The agent’s progress, its questions and results follow you over any app.' },
+    { icon: 'spark', title: 'Someone to talk to.', text: 'Between tasks, Fyx talks with you like a friend would, not like a command line.' },
+];
+
 /** The longer explanations, for whoever wants them: folded, at the very end. */
 const MORE = [
     'While you are in another app, a slim bar shows the step, the time and about how long is left. A card opens only when the agent needs your OK or has a result. It stays quiet for short tasks and over full-screen windows.',
@@ -39,6 +50,11 @@ const MORE = [
     'Show it: press its keys, drag a box round anything on screen, and FreeAgentCoder gets the picture and fixes it.',
     'Make it yours: three looks and any colour you like for the main tile, the floating button’s shape and size, the shortcuts, and when it shows up. The widget and the button can each be turned off.',
 ];
+
+/** The tab's line: on the new-chat page, and while a task runs (the moment Fyx is most use: you can leave). */
+const EDGE_IDLE = 'Not an ordinary assistant';
+const EDGE_TASK = 'Step away: Fyx follows this task for you';
+let taskRunning = false;
 
 let state: FyxState | undefined;
 let open: HTMLElement | undefined;
@@ -55,7 +71,8 @@ const headerButton = h(
 );
 headerButton.addEventListener('click', openFromPage);
 
-const edgeOpen = h('button', { class: 'fyx-edge-open', attrs: { type: 'button', title: 'See what Fyx is' } }, icon('fyx'), h('span', { class: 'fyx-new', text: 'New' }), h('span', { class: 'fyx-edge-text', text: 'Your agent, on your desktop' }), icon('chevron'));
+const edgeText = h('span', { class: 'fyx-edge-text', text: EDGE_IDLE });
+const edgeOpen = h('button', { class: 'fyx-edge-open', attrs: { type: 'button', title: 'See what Fyx is' } }, icon('fyx'), h('span', { class: 'fyx-new', text: 'New' }), edgeText, icon('chevron'));
 edgeOpen.addEventListener('click', openFromPage);
 const edgeClose = h('button', { class: 'fyx-edge-close', attrs: { type: 'button', title: 'Don’t show this again', 'aria-label': 'Don’t show this again' } }, icon('close'));
 edgeClose.addEventListener('click', () => {
@@ -71,19 +88,22 @@ let edgeTimer: ReturnType<typeof setTimeout> | undefined;
 
 function openFromPage(): void {
     const wasNew = state?.fresh;
-    if (state) {
-        state = { ...state, fresh: false };
-    }
-    showNew();
+    // Opening the card leaves the tab where it is, tucked: only its × puts it away (the owner, 28 Nov).
+    edge.classList.add('tucked');
     openFyx();
     // What the card says is checked again now: Fyx may have been started or quit since the panel opened.
     send({ type: wasNew ? 'fyxOpened' : 'fyxState' });
 }
 
-/** "New" shows on the new-chat page, for someone who can get Fyx and has not looked yet. */
+/**
+ * The tab shows on the new-chat page, and while a task runs (with a line for that moment), for someone who can have
+ * Fyx and has not closed the tab; never where Fyx is already beside VS Code or on the desktop.
+ */
 function showNew(): void {
-    const isNew = FYX_BETA && onNewChat && !!state && state.out && !state.installed && state.fresh;
-    headerButton.classList.toggle('fresh', isNew);
+    const beside = !!state?.companion?.on && !!state.companion.running;
+    const isNew = FYX_BETA && (onNewChat || taskRunning) && !!state && state.out && !state.installed && !beside && state.fresh;
+    headerButton.classList.toggle('fresh', isNew && onNewChat);
+    edgeText.textContent = taskRunning && !onNewChat ? EDGE_TASK : EDGE_IDLE;
     if (isNew === !edge.hidden) {
         return;
     }
@@ -107,6 +127,15 @@ export function fyxEdge(): HTMLElement {
 /** The new-chat page came or went: a chat keeps the plain icon. */
 export function fyxPage(newChat: boolean): void {
     onNewChat = newChat;
+    showNew();
+}
+
+/** A task started or ended: while one runs, the tab offers to follow it outside VS Code. */
+export function fyxTask(running: boolean): void {
+    if (taskRunning === running) {
+        return;
+    }
+    taskRunning = running;
     showNew();
 }
 
@@ -214,8 +243,10 @@ export function openFyx(): void {
     const dialog = h(
         'div',
         { class: 'crocs-dialog fyx-dialog', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'fyx-title' } },
-        h('div', { class: 'crocs-head' }, h('span', { class: 'crocs-badge fyx-badge' }, icon('fyx')), h('div', {}, h('h2', { attrs: { id: 'fyx-title' } }, 'Fyx ', h('span', { class: 'fyx-beta-chip', text: 'Beta' })), h('div', { class: 'crocs-sub', text: 'On your whole desktop' })), closeButton),
-        h('p', { class: 'crocs-intro fyx-intro' }, h('b', { text: 'More than an assistant. ' }), 'Your coding agent, out of VS Code and on your desktop, with premium widgets you can make your own.'),
+        h('div', { class: 'crocs-head' }, h('span', { class: 'crocs-badge fyx-badge' }, icon('fyx')), h('div', {}, h('h2', { attrs: { id: 'fyx-title' } }, 'Fyx ', h('span', { class: 'fyx-beta-chip', text: 'Beta' })), h('div', { class: 'crocs-sub', text: 'Desktop beta, for developers first' })), closeButton),
+        h('p', { class: 'crocs-intro fyx-intro' }, h('b', { text: 'Not an ordinary assistant. ' }), 'The teammate that stays: your agent, out of VS Code and on your whole desktop.'),
+        // Why it is worth trying, in three lines a person reads at a glance (the owner, 28 Nov).
+        h('ul', { class: 'fyx-why' }, ...WHY.map((line) => h('li', {}, icon(line.icon), h('span', {}, h('b', { text: line.title }), ` ${line.text}`)))),
         h(
             'figure',
             { class: 'fyx-hero' },

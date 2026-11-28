@@ -378,8 +378,10 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .update-list li + li { margin-top: 3px; }
 .update-list li:last-child { list-style: none; margin-left: -16px; margin-top: 6px; font-style: italic; }
 /* Servers running on this computer: a green button in the header, a list under it, and a card on the home screen. */
-.running-pill { display: inline-flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; margin-left: auto; margin-right: 6px; padding: 2px 9px; border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--fg); font-size: 11px; cursor: pointer; }
-.running-pill:hover { background: color-mix(in srgb, var(--ok) 24%, transparent); }
+/* In the composer's row, a quiet chip with its green dot (like Claude's "1 agent"): the list opens above the box. */
+.running-pill { display: inline-flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; max-width: 40%; height: 24px; margin-left: 2px; padding: 0 9px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); font-size: 11.5px; cursor: pointer; }
+.running-pill > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.running-pill:hover, .running-pill[aria-expanded="true"] { background: color-mix(in srgb, var(--fg) 13%, transparent); }
 .running-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
 /* Where a server is in its life: a soft pulse while it starts, grey while it stops, red when it failed (with why). */
 .running-dot.starting { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); animation: server-starting 1.6s ease-in-out infinite; }
@@ -391,8 +393,10 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .server-state.failed { color: var(--bad); }
 .server-row.is-stopping, .server-row.is-failed .server-meta { opacity: 0.75; }
 .running-pill.has-failed .running-dot { background: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 20%, transparent); }
-.running-panel { margin: 0 10px 8px; padding: 8px 10px; border: 1px solid var(--border, var(--vscode-panel-border)); border-radius: 8px; background: var(--vscode-editorWidget-background, var(--bg)); }
-.running-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.running-panel { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--border, var(--vscode-panel-border)); border-radius: 12px; background: var(--vscode-editorWidget-background, var(--bg)); box-shadow: 0 6px 22px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3)); animation: running-rise 0.16s ease-out; }
+@keyframes running-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .running-panel { animation: none; } }
+.running-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .running-actions { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; }
 .server-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .server-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -786,6 +790,15 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .standing ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; }
 .standing .standing-problem { color: var(--warn); }
 .standing p { margin: 0; }
+/*
+ * A pause, as calm as Claude's (the owner, 28 Nov): one soft card, a thin accent line on its left, the state in a
+ * sentence, where it stands, and the two ways on. No dashed rule, no alarm colour for something that is not a failure.
+ */
+.turn-end.warn { gap: 10px; padding: 12px 14px; border: 0; border-left: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); border-radius: 4px 12px 12px 4px; background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.turn-end.warn .turn-end-line strong { font-weight: 600; }
+.turn-end.warn .turn-end-line > .icon { color: var(--accent); }
+.turn-end.warn .standing { padding: 0; background: transparent; }
+.turn-end.warn .standing > b { display: none; }
 /* The proof: what was really checked, one quiet chip each; a check from before the last change is dimmed. */
 .proof { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; }
 .proof-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: 999px; font-size: 11px; line-height: 1.6; color: var(--fg); background: color-mix(in srgb, var(--fg) 6%, transparent); }
@@ -858,8 +871,38 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 /* Composer */
 .composer-wrap { padding: 8px 10px; border-top: 1px solid var(--border-soft); }
 .composer-shell { position: relative; }
-.composer { z-index: 1; position: relative; border: 1px solid var(--vscode-input-border, var(--border)); border-radius: 10px; background: var(--vscode-input-background); }
-.composer:focus-within { border-color: color-mix(in srgb, var(--accent) 45%, var(--vscode-input-border, var(--border))); }
+/*
+ * A thin border with a faint sweep of the accent through it, as Claude's box has (the owner, 28 Nov): quiet at rest,
+ * a little warmer while typing. Two backgrounds: the box's own colour inside, the gradient only in the 1px border.
+ */
+.composer {
+    z-index: 1;
+    position: relative;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background:
+        linear-gradient(var(--vscode-input-background), var(--vscode-input-background)) padding-box,
+        linear-gradient(120deg,
+            color-mix(in srgb, var(--accent) 38%, var(--vscode-input-border, var(--border))),
+            color-mix(in srgb, var(--accent) 12%, var(--vscode-input-border, var(--border))) 45%,
+            color-mix(in srgb, var(--accent) 30%, var(--vscode-input-border, var(--border)))) border-box;
+    transition: box-shadow 0.18s ease;
+}
+.composer:focus-within {
+    background:
+        linear-gradient(var(--vscode-input-background), var(--vscode-input-background)) padding-box,
+        linear-gradient(120deg,
+            color-mix(in srgb, var(--accent) 85%, transparent),
+            color-mix(in srgb, var(--accent) 35%, var(--vscode-input-border, var(--border))) 45%,
+            color-mix(in srgb, var(--accent) 70%, transparent)) border-box;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent);
+}
+/* The box no longer needs the bracket corners: its border carries the accent. */
+.composer::before, .composer::after { display: none; }
+@media (forced-colors: active) { .composer { border-color: CanvasText; background: Canvas; } }
+/* The "/" for every command, beside "+": a typed slash, not an icon, as it is what it inserts. */
+.slash-btn { width: 24px; height: 24px; }
+.slash-glyph { display: inline-grid; place-items: center; width: 15px; height: 15px; border: 1.3px solid currentColor; border-radius: 3.5px; font-size: 10px; font-weight: 700; line-height: 1; }
 .composer-input {
     display: block;
     width: 100%;
@@ -917,12 +960,16 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 /* The context ring: fills as the chat grows; hover for what fills it. */
 .ctx-ring { width: 12px; height: 12px; flex: none; color: var(--accent); }
 .foot-ctx.warn .ctx-ring { color: var(--warn); }
-/* Two levels: what matters while working, then the rest, quieter and a touch smaller. */
-.composer-foot { flex-direction: column; align-items: stretch; gap: 2px; }
+/*
+ * One line, both sides used (the owner, 28 Nov: all of it stacked on the left): what matters while working on the
+ * left, the day's numbers and CROCS on the right; on a narrow panel the right side wraps under, aligned right.
+ */
+.composer-foot { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 14px; }
 .foot-main, .foot-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; }
-.foot-sub { opacity: 0.78; }
+.foot-sub { margin-left: auto; justify-content: flex-end; opacity: 0.8; }
 .foot-sub .foot-link, .foot-sub .foot-bonus { font-size: 10.5px; }
 .foot-sub .foot-link .icon { width: 11px; height: 11px; }
+.foot-main .foot-ctx { margin-left: 0; }
 .foot-ctx.warn { color: var(--warn); }
 
 .status-dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
@@ -947,14 +994,18 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
     color: var(--vscode-menu-foreground, var(--fg));
     box-shadow: 0 6px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.35));
 }
-.menu-header { padding: 6px 8px 2px; color: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; }
-.menu-header:empty { height: 1px; margin: 4px 0; padding: 0; background: var(--border-soft); }
-.menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 5px; background: transparent; text-align: left; cursor: pointer; }
-.menu-item:hover, .menu-item.active { background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground)); color: var(--vscode-menu-selectionForeground, inherit); }
-.menu-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.menu-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.menu-desc { font-size: 11px; opacity: 0.7; }
-.menu-check { color: var(--accent); }
+/* Laid out as Claude's menus are (the owner, 28 Nov): an icon, the name, a line under it, a check on the one in use. */
+.menu { padding: 6px; border-radius: 12px; }
+.menu-header { padding: 6px 10px 4px; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+.menu-header:empty { height: 1px; margin: 5px 4px; padding: 0; background: var(--border-soft); }
+.menu-item { display: flex; align-items: flex-start; gap: 11px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.menu-item > .icon:first-child { width: 17px; height: 17px; margin-top: 1px; flex: none; opacity: 0.85; }
+.menu-item:hover, .menu-item.active { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.menu-item.selected { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.menu-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.menu-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.menu-desc { font-size: 11.5px; line-height: 1.4; opacity: 0.68; }
+.menu-check { align-self: center; width: 15px; height: 15px; color: var(--fg); }
 
 .toast {
     position: fixed;
@@ -1575,6 +1626,10 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .fyx-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
 .fyx-status.on .fyx-dot { background: #3fb950; box-shadow: 0 0 6px #3fb950; }
 .fyx-intro b { font-weight: 650; }
+.fyx-why { list-style: none; display: grid; gap: 8px; margin: 0 0 14px; padding: 0; }
+.fyx-why li { display: flex; align-items: flex-start; gap: 10px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fyx-why li > .icon { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--accent); }
+.fyx-why b { color: var(--fg); font-weight: 600; }
 .fyx-hero { position: relative; margin: 0 0 10px; border-radius: 10px; overflow: hidden; background: #0e0b18; }
 .fyx-hero img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
 .fyx-hero figcaption { position: absolute; left: 8px; bottom: 8px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(0, 0, 0, 0.58); backdrop-filter: blur(6px); }
@@ -1641,6 +1696,8 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .welcome { position: relative; }
 .fyx-edge { position: absolute; top: -8px; right: -12px; z-index: 5; display: flex; align-items: center; max-width: 0; overflow: hidden; opacity: 0; border-radius: 999px 0 0 999px; background: color-mix(in srgb, var(--accent) 15%, var(--bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent); transition: max-width 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease; }
 .fyx-edge[hidden] { display: none; }
+/* In a running chat: at the top right of the chat, over nothing important, tucked to its orb after a few seconds. */
+.chat-body > .fyx-edge { top: 8px; right: 0; }
 .fyx-edge.in { max-width: min(280px, calc(100vw - 12px)); opacity: 1; }
 .fyx-edge.in.tucked { max-width: 58px; }
 .fyx-edge-text, .fyx-edge-open > .icon:last-child, .fyx-edge-close { transition: opacity 0.3s ease; }

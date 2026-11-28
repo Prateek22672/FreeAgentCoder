@@ -35,7 +35,6 @@ const CLICKED = 'freeagentcoder.fyx.clicked';
 const OPENED = 'freeagentcoder.fyx.opened';
 const NEW_OVER = 'freeagentcoder.fyx.newOver';
 const NEW_SINCE = 'freeagentcoder.fyx.newSince';
-const NEW_LASTS_MS = 14 * 24 * 3_600_000;
 const TASKS_DONE = 'freeagentcoder.fyx.tasksDone';
 /** A minute away during a task is the moment; five tasks for someone who shows no other one. */
 export const AWAY_MS = 60_000;
@@ -68,16 +67,19 @@ export function offerState(context: vscode.ExtensionContext): { offered: boolean
  * Whether the new-chat page still says "New" about Fyx: until it is installed, the person waves it away, or two weeks
  * have gone by. Opening its card once used to end it, so it was seen once and easily missed after that.
  */
+/**
+ * The tab at the panel's edge stays, tucked to its orb, until the person closes it with its × or has Fyx: it went
+ * after two weeks, and opening the card once hid it too, so the way back to Fyx was gone (the owner, 28 Nov: "visible,
+ * not hidden, unless they click the cross").
+ */
 export function fyxIsNew(context: vscode.ExtensionContext, now = Date.now()): boolean {
     if (context.globalState.get<boolean>(NEW_OVER) === true || fyxInstalled()) {
         return false;
     }
-    const since = context.globalState.get<number>(NEW_SINCE);
-    if (since === undefined) {
+    if (context.globalState.get<number>(NEW_SINCE) === undefined) {
         void context.globalState.update(NEW_SINCE, now);
-        return true;
     }
-    return now - since < NEW_LASTS_MS;
+    return true;
 }
 
 export async function fyxCardOpened(context: vscode.ExtensionContext): Promise<void> {

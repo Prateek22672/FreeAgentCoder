@@ -3,6 +3,9 @@ const esbuild = require("esbuild");
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
 
+/** Fyx's public downloads: the release desktop/fyx/scripts/publish-update.js refreshes with every Fyx it publishes. */
+const FYX_RELEASES = 'https://github.com/Prateek22672/FreeAgentCoder-Codeloft/releases/download/fyx-updates';
+
 /**
  * @type {import('esbuild').Plugin}
  */
@@ -45,14 +48,17 @@ const shared = {
 	// When this build was made: shown beside the version in Settings, so a test install can be told from another.
 	define: {
 		__FAC_BUILT__: JSON.stringify(new Date().toISOString()),
-		// The Fyx beta in the panel (the header orb, its card, Try it beside VS Code, the offers): held back to 0.7.0 so
-		// 0.6.9 ships as a fix release (the owner, 14 Nov). FYX_BETA=1 turns it on, as a test build or 0.7.0 does.
-		__FYX_BETA__: JSON.stringify(process.env.FYX_BETA === '1'),
+		// The Fyx beta in the panel (the header orb, its card, Try it beside VS Code, the offers): held back from 0.6.9, a
+		// fix release (the owner, 14 Nov), and on from 0.7.0 (a 0.7.0 build without it lost the orb, 28 Nov). FYX_BETA=0
+		// turns it off.
+		__FYX_BETA__: JSON.stringify(process.env.FYX_BETA !== '0'),
 		// Where Get Fyx goes: the public download (the Store's web installer or the release feed), set at release time as
 		// FYX_STORE_URL. Until then Get Fyx and the "New" badge stay hidden. FYX_TEST_INSTALLER is for test builds only.
-		__FYX_URL__: JSON.stringify(process.env.FYX_STORE_URL || process.env.FYX_TEST_INSTALLER || ''),
+		// Without either, the newest Fyx installer on the public releases, under the name publish-update.js keeps current
+		// (a build with none said "Fyx for the desktop is not out yet" on every Get Fyx, 28 Nov).
+		__FYX_URL__: JSON.stringify(process.env.FYX_STORE_URL || process.env.FYX_TEST_INSTALLER || `${FYX_RELEASES}/Fyx-Setup.exe`),
 		// The portable Fyx beside VS Code (src/fyx/companion.ts): its public download, or a local copy in a test build.
-		__FYX_COMPANION__: JSON.stringify(process.env.FYX_COMPANION_URL || process.env.FYX_TEST_COMPANION || ''),
+		__FYX_COMPANION__: JSON.stringify(process.env.FYX_COMPANION_URL || process.env.FYX_TEST_COMPANION || `${FYX_RELEASES}/Fyx-Companion.exe`),
 	},
 	minify: production,
 	sourcemap: !production,

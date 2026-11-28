@@ -135,7 +135,8 @@ export const PRESETS: Record<string, ProviderPreset> = {
     needsKey: true,
     free: true,
     defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
-    models: ['nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3-super-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'z-ai/glm-5.3'],
+    // Nemotron 3 Super and GLM-5.3 were retired (NVIDIA's model list, 28 Nov): their successors take their places.
+    models: ['nvidia/nemotron-3-ultra-550b-a55b', 'z-ai/glm-5.3-flash', 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
     prefer: [/^nvidia\/nemotron-[\d.]+-ultra/, /^nvidia\/nemotron-[\d.]+-super/, /^nvidia\/nemotron-[\d.]+-lightning/, /^z-ai\/glm-\d/],
     // Checked with a live key: the Nemotron models take reasoning_effort, and use it well on hard steps.
     reasoningEffort: true,

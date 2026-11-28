@@ -695,8 +695,9 @@ export class AgentSession implements vscode.Disposable {
                     fresh: first && plan.fresh,
                     knownFiles: first ? plan.knownFiles : undefined,
                     tools: plan.tools,
-                    // Quick tasks need little thinking; hard ones as much as the model gives; the rest each provider's default.
-                    effort: plan.tier === 'fast' ? 'low' : plan.grade === 'hard' ? 'high' : undefined,
+                    // Quick tasks need little thinking, hard ones as much as the model gives, the rest a medium amount: left to
+                    // the provider's default, Nemotron Ultra thought for 2m 38s on one step of a small tuition app (28 Nov).
+                    effort: plan.tier === 'fast' ? 'low' : plan.grade === 'hard' ? 'high' : 'medium',
                     // A hard task stays on strong models: it waits a little for one that is cooling down rather than
                     // going on with a weak fallback, which in the release check ignored the page check twice.
                     strong: plan.grade === 'hard',

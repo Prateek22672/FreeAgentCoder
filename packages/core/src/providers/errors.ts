@@ -130,7 +130,9 @@ export function classify(status: number, code: string, message: string): Provide
   if (
     status === 404 ||
     c.includes('model_not_found') ||
-    /model.{0,80}(not found|does not exist|decommissioned|deprecated|no longer (supported|available)|is not supported)|no such model|unknown model|invalid model/.test(m)
+    // NVIDIA's words for a retired model run to 96 characters ("…reached its end of life on 2026-10-03 and is no longer
+    // available"): with 80 it read as a rejected request, was cooled for a minute and tried again, 53 times out of 54.
+    /model.{0,200}(not found|does not exist|decommissioned|deprecated|retired|end[ -]of[ -]life|no longer (supported|available)|is not supported)|no such model|unknown model|invalid model/.test(m)
   ) {
     return 'model_not_found';
   }

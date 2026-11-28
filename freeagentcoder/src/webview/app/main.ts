@@ -7,7 +7,7 @@ import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, Sett
 import { runningWords } from '../../servers/view';
 import type { WelcomeSuggestion } from '../../welcome/suggest';
 import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
-import { fyxButton, fyxEdge, fyxOut, fyxPage, setFyx } from './fyxCard';
+import { fyxButton, fyxEdge, fyxOut, fyxPage, fyxTask, setFyx } from './fyxCard';
 import { bonusClaimed, openWelcome } from './welcome';
 import { button, fill, h, iconButton, send } from './dom';
 import { icon, type IconName } from './icons';
@@ -87,8 +87,9 @@ const header = h(
 let servers: ServerView[] = [];
 const runningLabel = h('span', { text: '' });
 const runningButton = h('button', { class: 'running-pill', hidden: true, attrs: { type: 'button', 'aria-expanded': 'false' } }, h('span', { class: 'running-dot', attrs: { 'aria-hidden': 'true' } }), runningLabel);
+// In the composer's row with the mode and the model, and its list opens just above the box, where the eyes already are
+// (the owner, 28 Nov: "like Claude's 1 agent", not a panel dropping from the top).
 const runningPanel = h('div', { class: 'running-panel', hidden: true, attrs: { role: 'region', 'aria-label': 'Running servers' } });
-header.insertBefore(runningButton, header.querySelector('.header-actions'));
 
 /** The address with its port standing out; a click copies it, and says so. */
 function serverAddress(server: ServerView): HTMLElement {
@@ -315,6 +316,17 @@ const menu = h('div', { class: 'menu', hidden: true });
 const fileInput = h('input', { hidden: true, attrs: { type: 'file', multiple: '', accept: ACCEPT } });
 // "+" holds what can go with a message (files, a project file, a web page) and the way to every command.
 const addButton = iconButton('plus', 'Add files, a project file or a web page. Type / for every command.', () => openAddMenu());
+// Every command, one press away, as Claude's composer has it (the owner, 28 Nov).
+const slashButton = h('button', { class: 'icon-btn slash-btn', title: 'Commands (or type / at the start of a message)', attrs: { type: 'button', 'aria-label': 'Commands' } }, h('span', { class: 'slash-glyph', text: '/' }));
+slashButton.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (slash && !menu.hidden) {
+        closeMenu();
+        return;
+    }
+    writeAtStart('/');
+    checkSlash();
+});
 const attachRow = h('div', { class: 'attach-row', hidden: true });
 /** Messages typed while a task runs: sent when it finishes, or one of them now, as a note it reads at its next step. */
 const queueBox = h('div', { class: 'queue-box', hidden: true, attrs: { role: 'region', 'aria-label': 'Messages waiting for this task' } });
@@ -341,7 +353,7 @@ const composer = h(
     queueBox,
     attachRow,
     input,
-    h('div', { class: 'composer-bar' }, addButton, modeButton, modelButton, h('span', { class: 'spacer' }), sendButton),
+    h('div', { class: 'composer-bar' }, addButton, slashButton, modeButton, modelButton, runningButton, h('span', { class: 'spacer' }), sendButton),
     fileInput,
 );
 /** The ring of colour that sweeps once around the box when a prompt is sent. */
@@ -364,7 +376,7 @@ const foot = h('div', { class: 'composer-foot' });
 const toast = h('div', { class: 'toast', hidden: true, attrs: { role: 'status' } });
 
 const settingsPanel = new SettingsPanel({ close: closeSettings, toast: showToast });
-app.append(h('div', { class: 'chat' }, header, updateBox, runningPanel, banner, h('div', { class: 'chat-body' }, scroller, planBar.el, promptRail.el), h('div', { class: 'composer-wrap' }, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
+app.append(h('div', { class: 'chat' }, header, updateBox, banner, h('div', { class: 'chat-body' }, scroller, planBar.el, promptRail.el), h('div', { class: 'composer-wrap' }, runningPanel, h('div', { class: 'composer-shell' }, sendGlow, composer), foot)), settingsPanel.el, toast);
 
 function openSettings(section?: SettingsSection): void {
     closeMenu();
@@ -753,6 +765,12 @@ function updateEmpty(): void {
 }
 
 function renderComposer(): void {
+    // While a task runs, Fyx's tab sits at the top of the chat and offers to follow it outside VS Code; the home screen
+    // puts it back in its own corner when it is drawn.
+    fyxTask(running);
+    if (running) {
+        document.querySelector('.chat-body')?.append(fyxEdge());
+    }
     const mode = MODES[settings?.mode ?? 'auto-edit'];
     modeButton.replaceChildren(icon(mode.icon), h('span', { text: mode.label }), icon('chevronDown', 'caret'));
     modeButton.title = `Permissions — ${mode.description}`;

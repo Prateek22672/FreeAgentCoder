@@ -40,8 +40,10 @@ export const TIER_MODELS: Record<string, Record<Tier, string[]>> = {
     // Big open models on NVIDIA's free developer tier: strong at long, tool-heavy builds.
     nvidia: {
         // Measured 2026-10-11: Nemotron answers in 1-16 s with correct tool calls; Kimi K3 and DeepSeek V4.1 Flash did not answer within 3 minutes.
-        fast: ['nvidia/nemotron-3-super-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b'],
-        deep: ['nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3-super-120b-a12b', 'z-ai/glm-5.3'],
+        // 28 Nov: Nemotron 3 Super and GLM-5.3 were retired (gone from NVIDIA's model list), so every build fell on Ultra
+        // alone; their successors are here instead. Not yet measured on a real build.
+        fast: ['nvidia/nemotron-3.5-lightning-30b-a3b', 'z-ai/glm-5.3-flash'],
+        deep: ['nvidia/nemotron-3-ultra-550b-a55b', 'z-ai/glm-5.3-flash', 'nvidia/nemotron-3.5-super-vl-120b-a12b'],
     },
     mistral: { fast: ['mistral-small-latest'], deep: ['mistral-medium-latest'] },
     cohere: { fast: ['command-a-plus-05-2026'], deep: ['command-a-plus-05-2026'] },
