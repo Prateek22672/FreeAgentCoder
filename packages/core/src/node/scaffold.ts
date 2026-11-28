@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { APP_KIT_TSX, KIT_API, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, DESK_LAYOUT_TSX, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, customerFacing, designMd, fontFamily, matchProduct, withProduct, fontLinkTags, pickAppFamily, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
+import { APP_KIT_TSX, KIT_API, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, deskLayoutTsx, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, customerFacing, designMd, fontFamily, matchProduct, withProduct, fontLinkTags, pickAppFamily, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
 import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, type Look, type Picture, type Signature } from '../design';
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES, AUTH_SITE_ROUTER_TSX } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult, type WrittenFile } from '../tools/types';
@@ -1196,7 +1196,8 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
       await put('src/data/app.ts', deskAppTs(desk));
       await put('src/data/site.ts', deskSiteTs(name, description, deskTagline(`${name}. ${description}`)));
       await put('src/components/desk.tsx', deskKitTsx());
-      await put('src/components/Layout.tsx', DESK_LAYOUT_TSX);
+      // The frame follows the family's own navigation (sidebar, top or pill), never one fixed bar for every family.
+      await put('src/components/Layout.tsx', deskLayoutTsx(design.family.nav));
       await put('src/router.tsx', deskRouterTsx(desk));
       await put('src/pages/Home.tsx', deskHomeTsx(desk));
       for (const section of desk.slice(1)) await put(`src/pages/${section.page}.tsx`, deskPageTsx(section));

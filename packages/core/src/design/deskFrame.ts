@@ -211,14 +211,17 @@ import { Icon, type IconName } from './ui';
 // The kit's common parts, from here too: "import { Card } from './desk'" failed a build on 15 Nov.
 export { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Icon, Input, Pill, Select, Textarea, type IconName } from './ui';
 
-/** The head of every page: the date in small capitals, the title in the display face, one line on what the page is for, its one main action. */
+/**
+ * The head of every page: the date as a quiet line in normal case (tracked all-caps eyebrows are a stock generic-AI
+ * marker, the owner's 28 Nov review), the title in the display face, one line on what the page is for, its one main action.
+ */
 export function PageHead({ title, sub, action, eyebrow, children }: { title: string; sub?: string; action?: ReactNode; eyebrow?: string; children?: ReactNode }) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <header className="grid gap-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">{eyebrow ?? today}</p>
+          <p className="text-sm font-medium text-muted">{eyebrow ?? today}</p>
           <h1 className="mt-2 font-display text-3xl leading-tight tracking-tight text-ink md:text-4xl">{title}</h1>
           {sub && <p className="mt-2 max-w-2xl text-sm text-muted md:text-base">{sub}</p>}
         </div>
@@ -267,16 +270,25 @@ export function Action({ children, icon, quiet, variant, className = '', type = 
 `;
 }
 
-/** src/components/Layout.tsx: the top bar, the side panel (a tab bar on a phone), the page. */
-export const DESK_LAYOUT_TSX = String.raw`import { NavLink, Outlet } from 'react-router';
+/** How a family lays out its navigation (AppFamily.nav). */
+export type DeskNav = 'sidebar' | 'top' | 'pill';
+
+/**
+ * src/components/Layout.tsx: the app's frame, in the family's own navigation (the owner, 28 Nov: a full-width bar in the
+ * accent read as a ten-year-old government site, and one dated part spoils a good screen). The accent sits only on the
+ * small mark and the current item, never as a slab across the page. Every variant: the page on paper, a slim translucent
+ * bar on a phone with a tab bar along the bottom, and no landing page, hero or footer: the app opens on its work.
+ * - sidebar: the name at the top of a full-height side panel, the parts under "Workspace", no top bar on a computer.
+ * - top: a light top bar with a hairline under it, the parts as quiet links, the current one tinted.
+ * - pill: the same bar, the parts in a rounded group with the current one filled.
+ */
+export function deskLayoutTsx(nav: DeskNav = 'sidebar'): string {
+  const head = String.raw`import { NavLink, Outlet } from 'react-router';
 import { appSections } from '../data/app';
 import { site } from '../data/site';
 import { Icon } from './desk';
 
-/**
- * The app's frame: a top bar in the accent with the name, the parts in a side panel under "Workspace" (a tab bar along
- * the bottom on a phone), and the page on paper. No landing page, hero or footer: the app opens on its work.
- */
+/** The app's frame (navigation: ${nav}). Keep it: every page renders inside it. */
 export function Layout() {
   const initials = site.name
     .split(/\s+/)
@@ -284,28 +296,55 @@ export function Layout() {
     .slice(0, 2)
     .map((word) => word.charAt(0).toUpperCase())
     .join('');
+  const brand = (
+    <div className="flex min-w-0 items-center gap-3">
+      <span aria-hidden="true" className="grid size-9 flex-none place-items-center rounded-xl bg-accent font-display text-sm font-semibold text-on-accent shadow-card">
+        {initials}
+      </span>
+      <div className="min-w-0 leading-tight">
+        <p className="truncate font-display text-[0.95rem] font-semibold text-ink">{site.name}</p>
+        <p className="truncate text-xs text-muted">{site.tagline}</p>
+      </div>
+    </div>
+  );
   return (
     <div className="min-h-svh bg-paper text-ink">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-ink focus:px-4 focus:py-2 focus:text-paper">
         Skip to content
       </a>
-      <header className="sticky top-0 z-30 bg-accent text-on-accent">
-        <div className="flex h-16 items-center justify-between gap-4 px-4 md:h-18 md:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-xl bg-detail font-display text-base font-semibold text-accent">
-              {initials}
-            </span>
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-semibold uppercase tracking-[0.14em]">{site.name}</p>
-              <p className="truncate text-[11px] uppercase tracking-[0.22em] opacity-70">{site.tagline}</p>
-            </div>
-          </div>
-        </div>
+`;
+  const tabs = String.raw`      <nav
+        aria-label="Sections"
+        className="fixed inset-x-0 bottom-0 z-30 grid border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        style={{ gridTemplateColumns: 'repeat(' + Math.min(appSections.length, 5) + ', minmax(0, 1fr))' }}
+      >
+        {appSections.slice(0, 5).map((section) => (
+          <NavLink
+            key={section.to}
+            to={section.to}
+            end={section.to === '/'}
+            className={({ isActive }) => 'flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium ' + (isActive ? 'text-accent-text' : 'text-muted')}
+          >
+            <Icon name={section.icon} />
+            {section.label}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  );
+}
+`;
+  if (nav === 'sidebar') {
+    return (
+      head +
+      String.raw`      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur md:hidden">
+        <div className="flex h-14 items-center px-4">{brand}</div>
       </header>
-      <div className="md:grid md:grid-cols-[248px_minmax(0,1fr)]">
+      <div className="md:grid md:grid-cols-[256px_minmax(0,1fr)]">
         <aside className="hidden border-r border-line bg-surface md:block">
-          <div className="sticky top-18 flex h-[calc(100svh-72px)] flex-col gap-2 overflow-y-auto p-4">
-            <p className="px-3 pb-2 pt-4 text-xs font-semibold uppercase tracking-[0.18em] text-muted">Workspace</p>
+          <div className="sticky top-0 flex h-svh flex-col gap-1 overflow-y-auto p-4">
+            <div className="px-2 pb-6 pt-2">{brand}</div>
+            <p className="px-3 pb-2 text-xs font-medium text-muted">Workspace</p>
             <nav aria-label="Sections" className="grid gap-1">
               {appSections.map((section) => (
                 <NavLink
@@ -333,27 +372,44 @@ export function Layout() {
           </div>
         </main>
       </div>
-      <nav
-        aria-label="Sections"
-        className="fixed inset-x-0 bottom-0 z-30 grid border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
-        style={{ gridTemplateColumns: 'repeat(' + Math.min(appSections.length, 5) + ', minmax(0, 1fr))' }}
-      >
-        {appSections.slice(0, 5).map((section) => (
-          <NavLink
-            key={section.to}
-            to={section.to}
-            end={section.to === '/'}
-            className={({ isActive }) => 'flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium ' + (isActive ? 'text-accent-text' : 'text-muted')}
-          >
-            <Icon name={section.icon} />
-            {section.label}
-          </NavLink>
-        ))}
-      </nav>
-    </div>
+` +
+      tabs
+    );
+  }
+  const group = nav === 'pill' ? 'hidden items-center gap-1 rounded-full border border-line bg-surface-2 p-1 md:flex' : 'hidden items-center gap-1 md:flex';
+  const item =
+    nav === 'pill'
+      ? `'rounded-full px-4 py-1.5 text-sm transition ' + (isActive ? 'bg-accent font-semibold text-on-accent shadow-card' : 'text-muted hover:text-ink')`
+      : `'rounded-lg px-3 py-2 text-sm transition ' + (isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2 hover:text-ink')`;
+  return (
+    head +
+    String.raw`      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-6 px-4 md:h-16 md:px-8">
+          {brand}
+          <nav aria-label="Sections" className="${group}">
+            {appSections.map((section) => (
+              <NavLink key={section.to} to={section.to} end={section.to === '/'} className={({ isActive }) => ${item}}>
+                {section.label}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+      </header>
+      <main id="main" className="min-w-0 px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-9">
+        <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-6">
+          <Outlet />
+          <p className="pt-4 text-xs text-muted">
+            <span className="font-semibold text-ink">{site.note.title}.</span> {site.note.text}
+          </p>
+        </div>
+      </main>
+` +
+    tabs
   );
 }
-`;
+
+/** The sidebar frame, as before for callers that do not pass a family (and the tests that read it). */
+export const DESK_LAYOUT_TSX = deskLayoutTsx('sidebar');
 
 /** src/pages/Home.tsx: the dashboard, laid out as the reference's: four tiles, a chart beside a list. */
 export function deskHomeTsx(sections: DeskSection[]): string {
