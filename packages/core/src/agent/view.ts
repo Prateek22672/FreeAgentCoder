@@ -42,12 +42,13 @@ const RECENT_STEPS = 2;
  * one task (15 Nov), each read a step of about 20K tokens. Keeping it in view costs far less than reading it again.
  */
 const READ_KEEP_STEPS = 10;
-const READ_KEEP_FILES = 4;
+/** Six since writes count too (28 Nov): four were filled by the newest writes, and the reads they pushed out were read again. */
+const READ_KEEP_FILES = 6;
 /**
  * At most this much of those reads, together. Without it, four 640-line pages rode along whole in every request of a
  * Continue: about 31K tokens a request on 15 Nov, against 15K before them. A file bigger than this is cut as before.
  */
-const READ_KEEP_CHARS = 24_000;
+const READ_KEEP_CHARS = 28_000;
 /** Steps the agent's own notes stay whole, and the length under which one is left as it is. */
 /** How the agent's own notes start in the request: from FreeAgentCoder, not from the person. */
 export const SYSTEM_NOTE = '[Note from FreeAgentCoder, not from the person] ';
@@ -126,9 +127,12 @@ export function wholeReadInView(messages: Message[], path: string): number | und
     const at = stepOf.get(m.toolCallId) ?? 0;
     if (WRITES.has(m.name)) {
       if (p === want) changedAt = Math.max(changedAt, at);
+      // Sized as requestView sizes it, so the same files count as kept. A file whose newest copy is a write is read
+      // when asked (changedAt below): the write has no line numbers to edit by.
       if (m.name === 'write_file' && at >= (newest.get(p) ?? 0)) {
         newest.set(p, at);
-        size.set(p, 0);
+        const content = call?.args.content;
+        size.set(p, typeof content === 'string' ? content.length : 0);
       }
     } else if (READS.has(m.name) && isWholeRead(call, m.content) && at >= (newest.get(p) ?? 0)) {
       newest.set(p, at);
@@ -184,8 +188,10 @@ export function requestView(messages: Message[]): Message[] {
   // outdated: the edit's own result shows what changed, and the read stays as the rest of the file (see READ_KEEP_STEPS).
   const newest = new Map<string, number>();
   const changes = new Map<string, number[]>();
-  /** The length of each file's newest whole read (0 for a write, which has no read to keep). */
+  /** The length of each file's newest whole read, or of the text of its newest write. */
   const readSize = new Map<string, number>();
+  /** The call of each file's newest write, when that write is its newest whole copy. */
+  const writeCall = new Map<string, string>();
   for (const m of messages) {
     if (m.role !== 'tool' || m.isError) continue;
     const call = calls.get(m.toolCallId);
@@ -194,16 +200,21 @@ export function requestView(messages: Message[]): Message[] {
     const at = stepOf.get(m.toolCallId) ?? 0;
     if (WRITES.has(m.name)) {
       changes.set(path, [...(changes.get(path) ?? []), at]);
-      // A whole new file stands in for any read before it.
+      // A whole new file stands in for any read before it, and is kept like one: its text taken out after two steps,
+      // models read back what they had just written (28 Nov: the pet salon read its own types.ts four times and the
+      // bookings page six, a step of 10-15K tokens each).
       if (m.name === 'write_file' && at >= (newest.get(path) ?? 0)) {
         newest.set(path, at);
-        readSize.set(path, 0);
+        const content = call?.args.content;
+        readSize.set(path, typeof content === 'string' ? content.length : 0);
+        writeCall.set(path, m.toolCallId);
       }
     } else if (READS.has(m.name) && isWholeRead(call, m.content)) {
       // A read of only part of a file does not stand in for an earlier read of more of it.
       if (at >= (newest.get(path) ?? 0)) {
         newest.set(path, at);
         readSize.set(path, Math.min(m.content.length, RECENT_READ_CHARS));
+        writeCall.delete(path);
       }
     }
   }
@@ -217,6 +228,8 @@ export function requestView(messages: Message[]): Message[] {
     keptChars += size;
     keptWhole.add(path);
   }
+  /** The write calls whose text stays in the request: each the newest whole copy of a file kept whole. */
+  const keptWrites = new Set([...writeCall].filter(([path]) => keptWhole.has(path)).map(([, id]) => id));
 
   // A call sent without its text (a weak model copying the trimmed calls above): from then on the last few good edits keep
   // their text, as examples of a whole call. The tuition release check (22 Nov) ended on five edits in a row with no
@@ -253,7 +266,7 @@ export function requestView(messages: Message[]): Message[] {
       if (lastStep - seen < RECENT_STEPS) return m;
       let trimmed = false;
       const toolCalls = m.toolCalls.map((call) => {
-        const big = examples.has(call.id) ? [] : BULKY_ARGS.filter((key) => typeof call.args[key] === 'string' && (call.args[key] as string).length > OLD_BODY_OVER);
+        const big = examples.has(call.id) || keptWrites.has(call.id) ? [] : BULKY_ARGS.filter((key) => typeof call.args[key] === 'string' && (call.args[key] as string).length > OLD_BODY_OVER);
         if (!big.length) return call;
         trimmed = true;
         const args = { ...call.args };
@@ -304,6 +317,12 @@ export function requestView(messages: Message[]): Message[] {
   function resultView(m: ToolMessage): ToolMessage {
     const at = stepOf.get(m.toolCallId) ?? lastStep;
     const path = pathOf(calls.get(m.toolCallId));
+    if (path && keptWrites.has(m.toolCallId)) {
+      const after = (changes.get(path) ?? []).filter((step) => step > at);
+      if (!after.length || m.content.startsWith('[')) return m;
+      changed = true;
+      return { ...m, content: `[${path} as written at step ${at} (the text of that write_file call), before your edits at step${after.length > 1 ? 's' : ''} ${after.join(', ')}: their results show what changed.]\n${m.content}` };
+    }
     if (READS.has(m.name) && !m.isError && path && (newest.get(path) ?? 0) > at) {
       changed = true;
       return { ...m, content: `[Outdated: ${path} was read again or changed later; the newer content is further down.]` };

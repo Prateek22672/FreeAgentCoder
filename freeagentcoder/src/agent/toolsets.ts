@@ -128,8 +128,11 @@ export interface TaskShape {
     frontEnd?: boolean;
 }
 
-/** Tools a new front-end-only build never needs. */
-const NOT_FOR_FRONT_END = new Set(['check_api', 'inspect_environment']);
+/**
+ * Tools a new front-end-only build never needs. library_docs too: it builds with the kit create_project writes, whose
+ * parts are listed when read (28 Nov: about 200 tokens a request, 90 requests a build, and not called once).
+ */
+const NOT_FOR_FRONT_END = new Set(['check_api', 'inspect_environment', 'library_docs']);
 
 /** The tool names for a task; undefined means all of them. */
 export function toolsFor(task: TaskShape): string[] | undefined {
@@ -142,7 +145,10 @@ export function toolsFor(task: TaskShape): string[] | undefined {
     if (task.machine) {
         return MACHINE_TOOLS;
     }
-    const browser = task.browser || task.drives ? ['browser'] : [];
+    // A new build is checked with check_page and test_app (and by the session before it ends), so the browser's
+    // definition (about 480 tokens) rides along only when the person asked for a browser (28 Nov: called in one build of
+    // six, the one that stopped on its browser checks).
+    const browser = task.drives || (task.browser && !task.newBuild) ? ['browser'] : [];
     if (task.explain) {
         return [...READ_TOOLS, ...browser];
     }

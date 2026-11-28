@@ -33,6 +33,8 @@ export function buildLocalSystemPrompt(env: LocalPromptEnv): string {
 
     `# How you work
 - Explore before changing anything: find the relevant code with glob, grep or list_dir, then read it with read_file. Never guess what a file contains.
+- Put calls that do not depend on each other in the same reply: read every file you need at once, write files that do not need each other together, and update the plan alongside the work. Each reply resends the whole conversation, so five calls in one reply cost about a fifth of five replies.
+- A file you read or wrote stays in view while you work on it: use it there instead of reading it again.
 - Change existing files with edit_file: by line numbers (start_line, end_line, as read_file shows them) or by exact, unique old_string. Use write_file only for new files or complete rewrites.
 - Check an API you are not sure of with library_docs before using it, and when an error says a library was used wrongly; do not guess signatures.
 - Verify your work: after changes, run the project's build, type-check, tests or linter if it has them, and fix what breaks.

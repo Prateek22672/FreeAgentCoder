@@ -21,9 +21,19 @@ describe('toolsFor', () => {
         const front = toolsFor({ tier: 'deep', newBuild: true, frontEnd: true })!;
         expect(front).not.toContain('check_api');
         expect(front).not.toContain('inspect_environment');
-        expect(front).toEqual(expect.arrayContaining(['create_project', 'check_page', 'test_app', 'diagnose', 'library_docs']));
+        expect(front).toEqual(expect.arrayContaining(['create_project', 'check_page', 'test_app', 'diagnose', 'add_records']));
+        // Built with the kit: no library docs (28 Nov: never called, about 200 tokens a request).
+        expect(front).not.toContain('library_docs');
         // Changing an existing app keeps every tool.
         expect(toolsFor({ tier: 'deep', frontEnd: true })).toContain('check_api');
+        expect(toolsFor({ tier: 'deep', frontEnd: true })).toContain('library_docs');
+    });
+
+    it('gives a new build the browser only when the person asked for one (check_page and test_app cover a build)', () => {
+        expect(toolsFor({ tier: 'deep', newBuild: true, frontEnd: true, browser: true })).not.toContain('browser');
+        expect(toolsFor({ tier: 'deep', newBuild: true, frontEnd: true, browser: true, drives: true })).toContain('browser');
+        // Changing an existing app about a page keeps it.
+        expect(toolsFor({ tier: 'deep', browser: true })).toContain('browser');
     });
 
     it('adds the image and document tools only where the result is visual', () => {

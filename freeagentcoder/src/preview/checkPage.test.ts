@@ -213,10 +213,23 @@ describe('scripts on one page, when they are spent (21 Nov: 90 checks used as a 
             return target === 'http://localhost:8080' ? 'Not run: http://localhost:8080 has been checked with a script 5 times' : undefined;
         });
         const ctx = { workspace: {}, signal: new AbortController().signal } as never;
-        expect(await tool.prepare({ url: 'http://localhost:8080/', script: 'return 1;' }, ctx)).toMatchObject({ isError: true });
+        // Spent: the page is checked plain instead, and the answer says the script was not run (28 Nov: refused outright,
+        // the tuition app sent five more scripts in a row).
+        const spent = await tool.prepare({ url: 'http://localhost:8080/', script: 'return 1;' }, ctx);
+        expect('run' in spent).toBe(true);
+        const plain = await (spent as { run: () => Promise<{ content: string }> }).run();
+        expect(plain.content).toMatch(/^Your script was not run: http:\/\/localhost:8080 has been checked with a script 5 times/);
+        expect(plain.content).toContain('The page as it loads, without a script:');
         expect('run' in (await tool.prepare({ url: 'http://localhost:8080/' }, ctx))).toBe(true);
         expect('run' in (await tool.prepare({ url: 'http://localhost:5173/', script: 'return 1;' }, ctx))).toBe(true);
         expect(asked).toEqual(['http://localhost:8080', 'http://localhost:5173']);
+    });
+
+    it('refuses a spent script when the plain check already ran with nothing changed since', async () => {
+        const previews = { checkUrl: async () => report() } as unknown as PagePreviews;
+        const tool = checkPageTool(previews, (key) => !key.includes('return'), () => 'Not run: four browser scripts have failed in this task');
+        const ctx = { workspace: {}, signal: new AbortController().signal } as never;
+        expect(await tool.prepare({ url: 'http://localhost:8080/', script: 'return 1;' }, ctx)).toMatchObject({ isError: true, content: 'Not run: four browser scripts have failed in this task' });
     });
 });
 

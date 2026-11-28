@@ -6,6 +6,7 @@ import { cascadeNote } from '../tools/css-layers';
 import { importsNote } from '../tools/imports';
 import { fieldsNote } from '../util/fields';
 import { envNote } from '../util/envKeys';
+import { sendsLinkNote } from '../util/sendsLink';
 import { kitNote } from '../tools/kit-misuse';
 import {
   isPrepared,
@@ -823,6 +824,9 @@ export class Agent {
           content: hideSecrets(truncateMiddle(result.content, MAX_RESULT_CHARS)),
           ...(result.isError ? { isError: true } : {}),
         });
+        // The project is set up: create_project's definition (about 500 tokens) no longer rides on every later request
+        // of the turn, about 90 of them in a measured build (28 Nov).
+        if (call.name === 'create_project' && !result.isError) this.turnSchemas = this.turnSchemas.filter((t) => t.name !== 'create_project');
       }
 
       // Read as a question, asked to build: the turn ends here with a plain way on, instead of the model printing every file
@@ -953,7 +957,10 @@ export class Agent {
       return result;
     };
 
-    if (!tool || !this.turnSchemas.some((t) => t.name === call.name)) {
+    // A look-up the task was not given is run all the same: models call grep from habit, and a new build (which is not
+    // given it) spent a step on each refusal, three in each of two apps on 28 Nov. Only for a task that has tools at all.
+    const lookUp = !!tool && LOOKING_TOOLS.has(call.name) && this.turnSchemas.length > 0;
+    if (!tool || (!lookUp && !this.turnSchemas.some((t) => t.name === call.name))) {
       yield { type: 'tool_start', call, label: call.name };
       const available = this.turnSchemas.map((t) => t.name).join(', ');
       // A task set up to read and answer, asked to write or run: it was misread (see READ_ONLY_STOP).
@@ -966,7 +973,7 @@ export class Agent {
       }
       return yield* finish(
         call.name,
-        toolError(tool ? `${call.name} is not available for this quick task. Use one of: ${available}, or say what you need it for.` : `Unknown tool "${call.name}". Available tools: ${available}.`),
+        toolError(tool ? `${call.name} is not available for this task. Use one of: ${available}, or say what you need it for.` : `Unknown tool "${call.name}". Available tools: ${available}.`),
       );
     }
     if (call.argsError) {
@@ -1175,6 +1182,7 @@ export class Agent {
         importsNote(this.workspace, paths).catch(() => undefined),
         fieldsNote(this.workspace, paths).catch(() => undefined),
         envNote(this.workspace, paths).catch(() => undefined),
+        sendsLinkNote(this.workspace, paths, this.opts.request?.()).catch(() => undefined),
       ]);
       const found = notes.filter(Boolean).join('\n\n');
       if (found) final = { ...final, content: `${final.content}\n\n${found}` };

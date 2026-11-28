@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import { toolError, type Tool } from '@agentic/core';
+import { toolError, type Tool, type ToolResult } from '@agentic/core';
 import { checkPage, describeReport, findBrowser, OBSERVER_SHIM, probeScript, SCRIPT_BUDGET_MS, scriptProvedNothing, type PageReport } from './checkPage';
 import { describePressReport, pressEverything, pressProblems, type PressOptions, type PressProgress, type PressReport } from './pressTest';
 import { isLocalAddress, startProbeProxy } from './probeProxy';
@@ -239,15 +239,22 @@ export function checkPageTool(
         paths: (args, workspace) => (args.path ? [workspace.resolve(args.path)] : []),
         async prepare(args, ctx) {
             const workspace = ctx.workspace;
-            const script = args.script?.trim() || undefined;
+            let script = args.script?.trim() || undefined;
             // A real task loaded the same two pages 30 times, each showing the sign-in screen, and spent 3M tokens.
             if (repeated?.(pageCheckKey(args))) {
                 return toolError(repeatedCheckNote(args.url ?? args.path ?? 'the page'));
             }
             const spent = script ? scriptsSpent?.((args.url ?? args.path ?? '').trim().replace(/\/+$/, '')) : undefined;
             if (spent) {
-                return toolError(spent);
+                // No more scripts: the page is checked plain instead, so the step still shows something. Refused outright,
+                // the tuition app sent five more scripts in a row, each a step of about 15K tokens (28 Nov).
+                if (repeated?.(pageCheckKey({ ...args, script: undefined }))) {
+                    return toolError(spent);
+                }
+                script = undefined;
             }
+            const plainNote = spent ? `${spent.replace(/^Not run:/, 'Your script was not run:')}\n\nThe page as it loads, without a script:\n` : '';
+            const noted = (result: ToolResult): ToolResult => (plainNote ? { ...result, content: `${plainNote}${result.content}` } : result);
             if (!args.path) {
                 const url = args.url?.trim() ?? '';
                 if (!isLocalAddress(url)) {
@@ -257,7 +264,7 @@ export function checkPageTool(
                     run: async () => {
                         const report = await previews.checkUrl(url, ctx.signal, script);
                         const made = script && report?.scriptError !== undefined ? madeScripts?.(script) : undefined;
-                        return answerFor(url.replace(/\/+$/, ''), url, report, ctx.offered?.has('browser'), made);
+                        return noted(answerFor(url.replace(/\/+$/, ''), url, report, ctx.offered?.has('browser'), made));
                     },
                 };
             }
@@ -274,7 +281,7 @@ export function checkPageTool(
                     `${shown} is the page of an app its dev server builds (it loads its code from /src/), so opened as a file it is always blank, whatever the code says. Start the app's dev server (npm run dev, with background=true) if it is not running, and check its address with url instead, e.g. http://localhost:5173/.`,
                 );
             }
-            return { run: async () => answerFor(file, shown, await previews.check(workspace.root, file, ctx.signal, script), ctx.offered?.has('browser')) };
+            return { run: async () => noted(answerFor(file, shown, await previews.check(workspace.root, file, ctx.signal, script), ctx.offered?.has('browser'))) };
         },
     };
 }
