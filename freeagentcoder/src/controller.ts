@@ -2245,7 +2245,8 @@ export class Controller implements vscode.Disposable {
             };
             const title = said[message.reason];
             if (title) {
-                notifySystem(`FreeAgentCoder: ${title}`, what);
+                // News, not a question: shown without a sound (the owner, 28 Nov: sounds "all of a sudden").
+                notifySystem(`FreeAgentCoder: ${title}`, what, process.platform, 'silent');
             }
         }
     }

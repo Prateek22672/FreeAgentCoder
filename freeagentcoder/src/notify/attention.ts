@@ -15,20 +15,24 @@ const WINDOWS_TOAST = [
     '$t = [System.Security.SecurityElement]::Escape($env:FAC_TITLE)',
     '$b = [System.Security.SecurityElement]::Escape($env:FAC_BODY)',
     '$xml = New-Object Windows.Data.Xml.Dom.XmlDocument',
-    '$xml.LoadXml("<toast><visual><binding template=\'ToastGeneric\'><text>$t</text><text>$b</text></binding></visual><audio src=\'ms-winsoundevent:Notification.Reminder\'/></toast>")',
+    // The system's soft sound, or none: the Reminder chime it used rang at every finish and pause (the owner, 28 Nov:
+    // "annoying sounds coming all of a sudden").
+    '$a = "<audio src=\'ms-winsoundevent:Notification.Default\'/>"',
+    'if ($env:FAC_SOUND -eq \'silent\') { $a = "<audio silent=\'true\'/>" }',
+    '$xml.LoadXml("<toast><visual><binding template=\'ToastGeneric\'><text>$t</text><text>$b</text></binding></visual>$a</toast>")',
     "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($xml))",
 ].join('; ');
 
 const appleText = (text: string) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 /** The command that shows it on this platform, or undefined where there is none. */
-export function notifyCommand(platform: NodeJS.Platform, title: string, body: string): { file: string; args: string[]; env?: Record<string, string> } | undefined {
+export function notifyCommand(platform: NodeJS.Platform, title: string, body: string, sound: NotifySound = 'silent'): { file: string; args: string[]; env?: Record<string, string> } | undefined {
     switch (platform) {
         case 'win32':
             // The words go in through the environment, never into the script, so no quote in them can change it.
-            return { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', WINDOWS_TOAST], env: { FAC_TITLE: title, FAC_BODY: body } };
+            return { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', WINDOWS_TOAST], env: { FAC_TITLE: title, FAC_BODY: body, FAC_SOUND: sound } };
         case 'darwin':
-            return { file: 'osascript', args: ['-e', `display notification ${appleText(body)} with title ${appleText(title)} sound name "Glass"`] };
+            return { file: 'osascript', args: ['-e', `display notification ${appleText(body)} with title ${appleText(title)}${sound === 'silent' ? '' : ' sound name "Glass"'}`] };
         case 'linux':
             return { file: 'notify-send', args: ['--app-name=FreeAgentCoder', title, body] };
         default:
@@ -36,8 +40,11 @@ export function notifyCommand(platform: NodeJS.Platform, title: string, body: st
     }
 }
 
-export function notifySystem(title: string, body: string, platform: NodeJS.Platform = process.platform): void {
-    const command = notifyCommand(platform, title.slice(0, 120), body.slice(0, 240));
+/** Silent unless asked for (the owner, 28 Nov: "no more annoying sounds"): the toast shows, nothing rings. */
+export type NotifySound = 'soft' | 'silent';
+
+export function notifySystem(title: string, body: string, platform: NodeJS.Platform = process.platform, sound: NotifySound = 'silent'): void {
+    const command = notifyCommand(platform, title.slice(0, 120), body.slice(0, 240), sound);
     if (!command) {
         return;
     }
