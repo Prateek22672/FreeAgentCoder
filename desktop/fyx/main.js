@@ -3785,6 +3785,8 @@ const floatIsland = (s = settings()) => s.floatStyle === 'island';
 /** With the island chosen, everything Fyx says comes through it (the owner, 23 Nov: one sleek place, not buttons everywhere). */
 let islandMoment = null;
 let islandReply = null;
+/** The island has said where it is once since Fyx started. */
+let islandPeeked = false;
 /** What is playing (lib/media.js), the island's own size (from its page), and "just the basics" (no mail or moments). */
 let mediaNow = null;
 let stopMedia = null;
@@ -4204,6 +4206,13 @@ function createFloat() {
         // A new page has no colours yet: the next reading is sent whatever it is.
         contrastSent = '';
         floatAnchor = { h: settings().floatPos?.edge === 'left' ? 'left' : 'right', v: 'top' };
+        // The island says where it is when it first comes up, open for a few seconds, before it rests as a line, so the line
+        // means something (0.8.43, the owner: "how will they know or interact every time as it switches to that line").
+        if (floatIsland() && !COMPANION && !islandPeeked) {
+            islandPeeked = true;
+            islandReply = { title: 'Fyx is here', line: 'Rest your pointer on the line up here to open me', until: Date.now() + 5500 };
+            setTimeout(() => sendFloat(), 5600);
+        }
         sendFloat();
         followFloat();
     });

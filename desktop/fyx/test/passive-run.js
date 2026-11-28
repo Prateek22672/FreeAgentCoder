@@ -965,6 +965,59 @@ module.exports = async function passiveRun(m) {
         return finish();
     }
 
+    if (part === 'contrast') {
+        // 0.8.43: the island and the button stand out from what is behind them. A backdrop of one colour at a time behind
+        // them (test/contrast-backdrop.ps1, never takes the keyboard); what the floating page shows is read after it has
+        // had time to look (it reads the screen every two seconds at rest). No key, no click.
+        const { spawn } = require('node:child_process');
+        const os = require('node:os');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fyx-contrast-'));
+        const ctl = path.join(dir, 'colour.txt');
+        const stop = path.join(dir, 'stop');
+        const out = path.join(dir, 'backdrop.json');
+        fs.writeFileSync(ctl, '000000');
+        spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'contrast-backdrop.ps1'), '-Out', out, '-Stop', stop, '-ColorFile', ctl], { windowsHide: false, stdio: 'ignore' });
+        try {
+            for (let i = 0; i < 60 && !fs.existsSync(out); i++) {
+                await wait(250);
+            }
+            const read = async () => {
+                const f = m.floater && !m.floater.isDestroyed() ? m.floater : null;
+                if (!f) {
+                    return { bg: '', line: '', missing: true };
+                }
+                const seen = JSON.parse(await f.webContents.executeJavaScript(`JSON.stringify({ bg: document.body.dataset.bg || '', line: document.body.style.getPropertyValue('--fc-line'), style: document.body.dataset.style || '' })`));
+                return { ...seen, visible: f.isVisible() };
+            };
+            const shownAs = (colour) => {
+                for (let i = 0; i < 20; i++) {
+                    try {
+                        if (JSON.parse(fs.readFileSync(out, 'utf8')).color === colour) {
+                            return true;
+                        }
+                    } catch {}
+                }
+                return false;
+            };
+            for (const style of ['island', 'icon']) {
+                m.floatSet({ float: true, floatStyle: style });
+                await wait(2500);
+                for (const [colour, want] of [['000000', 'dark'], ['FFFFFF', 'light'], ['1E5ADC', 'color'], ['141416', 'dark']]) {
+                    fs.writeFileSync(ctl, colour);
+                    await wait(600);
+                    const backdrop = shownAs(colour);
+                    await wait(4000);
+                    const seen = await read();
+                    record(`C-${style}-${colour}`, `The ${style === 'island' ? 'island' : 'floating button'} over #${colour} reads it as ${want} and takes a colour that stands out`, seen.bg === want && /^#[0-9a-f]{6}$/i.test(seen.line.trim()), { ...seen, backdrop });
+                }
+            }
+        } finally {
+            fs.writeFileSync(stop, '');
+            m.floatSet({ floatStyle: 'icon' });
+        }
+        return finish();
+    }
+
     if (part === 'float-diag') {
         // What decides whether the floating button shows, read twice a second for 6 s (no key, no click).
         const rows = [];
