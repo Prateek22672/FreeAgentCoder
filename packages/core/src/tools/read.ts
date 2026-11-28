@@ -2,6 +2,7 @@ import { displayPath } from '../workspace/types';
 import { looksBinary } from '../workspace/walk';
 import { CURL_JAR_HEADER } from '../util/cookies';
 import { suggestSimilar } from './common';
+import { isKitFile, kitCard } from './kitCard';
 import { toolError, type Tool, type ToolContext, type ToolResult } from './types';
 
 const MAX_LINES = 2000;
@@ -97,6 +98,10 @@ async function readFile(args: Args, ctx: ToolContext): Promise<ToolResult> {
   }
   ctx.files.markRead(abs, st.mtimeMs);
   if (!text) return { content: `${shown} is empty.`, summary: 'empty file' };
+  // The kit, unchanged: its parts and props, not its 450 lines (kitCard.ts). A short range by line number is read as asked.
+  if ((args.limit === undefined || args.limit > 80) && isKitFile(abs, text)) {
+    return { content: kitCard(shown, text), summary: "the kit's parts and props" };
+  }
 
   const notebook = /\.ipynb$/i.test(abs) ? renderNotebook(text) : null;
   const lines = (notebook ?? text).split(/\r?\n/);

@@ -1478,6 +1478,9 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
         `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 (configured: theme colours and fonts go under @theme in ${cd}src/index.css; there is no tailwind.config.js), and React Router.`,
         `Structure: ${cd}src/router.tsx (every route), src/components/Layout.tsx (header, navigation, footer), src/pages/ (one component per page; Home and NotFound are starters to replace), src/data/site.ts (name, description, navigation), and add src/hooks/ and src/lib/ as needed.`,
         'Now write the real pages and components for the request, replacing the starter content. Add a page: its component in src/pages/, a route in src/router.tsx, a link in src/data/site.ts.',
+        // The landing path keeps records too (a salon's bookings and services): from tested templates, not by hand (the
+        // pet salon, 28 Nov, wrote its bookings store and page itself and spent 2M tokens).
+        "Records (bookings, services, customers… anything to add, change or list): call add_records FIRST for each kind, with its fields and the page it fills (e.g. name \"booking\", page \"Bookings\", currency \"INR\"): it writes the data, kept in the browser, and the whole page (bookings by day and time, people with initials, services as cards with the price, or a table), with add, edit and delete after a confirm. Then add its route and a link, and change only what the app needs beyond that.",
         `Then: npm run build in ${folder}, start npm run dev with background=true, and check the running app with check_page and its address.`,
         '',
         design ? designSet(design, '') : DESIGN_STEP,
