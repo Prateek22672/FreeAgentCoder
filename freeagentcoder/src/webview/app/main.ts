@@ -159,24 +159,28 @@ function serverList(list: ServerView[]): HTMLElement {
 }
 
 function renderRunning(): void {
-    runningButton.hidden = !servers.length;
-    runningLabel.textContent = runningWords(servers);
+    // Always there, as Claude's "0 agents" is (the owner, 28 Nov): the count in words, a green dot that glows while
+    // something runs, a plain dark one when nothing does.
+    runningButton.hidden = false;
+    runningLabel.textContent = runningWords(servers) || '0 running';
+    runningButton.classList.toggle('idle', !servers.length);
     runningButton.classList.toggle('has-failed', servers.some((s) => s.state === 'failed'));
-    runningButton.title = servers.map((s) => `${s.url || s.detail || ''} · ${s.project}${s.state ? ` (${s.state})` : ''}`).join('\n');
-    if (!servers.length) {
-        runningPanel.hidden = true;
-        runningButton.setAttribute('aria-expanded', 'false');
-    }
+    runningButton.title = servers.length
+        ? servers.map((s) => `${s.url || s.detail || ''} · ${s.project}${s.state ? ` (${s.state})` : ''}`).join('\n')
+        : 'Nothing is running on this computer. An app the agent starts shows here, with Open and Stop.';
     if (!runningPanel.hidden) {
         // A close button beside Refresh (22 Nov): the only way to put it away was the header's chip again.
         const close = iconButton('close', 'Close', closeRunning);
         fill(
             runningPanel,
             h('div', { class: 'running-head' }, h('span', { text: 'Running on this computer' }), h('span', { class: 'running-actions' }, button('Refresh', 'link-button', () => send({ type: 'refreshServers' })), close)),
-            serverList(servers),
+            servers.length ? serverList(servers) : h('p', { class: 'running-none', text: 'Nothing is running. An app the agent starts shows here, with its address, Open and Stop.' }),
         );
     }
 }
+
+// Drawn at once, "0 running", before the first list of servers comes.
+renderRunning();
 
 /** The servers panel takes or gives back height: someone following the newest rows stays with them. */
 function keepFollowing(): void {

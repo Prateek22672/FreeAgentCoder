@@ -382,6 +382,13 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .running-pill { display: inline-flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; max-width: 40%; height: 24px; margin-left: 2px; padding: 0 9px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); font-size: 11.5px; cursor: pointer; }
 .running-pill > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .running-pill:hover, .running-pill[aria-expanded="true"] { background: color-mix(in srgb, var(--fg) 13%, transparent); }
+/* Running: the green dot breathes its glow. Nothing running: a plain dark dot and quieter words. */
+.running-pill:not(.idle) .running-dot:not(.starting, .stopping, .failed) { animation: running-glow 2.4s ease-in-out infinite; }
+@keyframes running-glow { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 32%, transparent); } }
+.running-pill.idle { color: var(--muted); }
+.running-pill.idle .running-dot { background: color-mix(in srgb, var(--fg) 30%, transparent); box-shadow: none; animation: none; }
+.running-none { margin: 2px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+@media (prefers-reduced-motion: reduce) { .running-pill .running-dot { animation: none !important; } }
 .running-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
 /* Where a server is in its life: a soft pulse while it starts, grey while it stops, red when it failed (with why). */
 .running-dot.starting { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); animation: server-starting 1.6s ease-in-out infinite; }
@@ -1659,8 +1666,8 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
     .app-header { padding: 6px 4px 6px 6px; }
     .header-actions { gap: 0; }
     .chat-name { margin-right: 2px; padding: 2px 4px; }
-    .running-pill { padding: 2px 6px; margin-right: 2px; }
-    .running-pill > span:not(.running-dot) { display: none; }
+    /* The count stays in words even here (the owner, 28 Nov: only a dot was left, read as a mystery button). */
+    .running-pill { padding: 0 8px; margin-right: 2px; max-width: none; }
     .pill { max-width: none; padding: 0 4px; }
     .pill > span { display: none; }
     .composer-bar { gap: 2px; padding: 4px 4px 6px; }

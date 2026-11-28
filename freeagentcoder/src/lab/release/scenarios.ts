@@ -29,6 +29,11 @@ export type Grader =
     | { type: 'facts'; label: string }
     /** The page (built first by an earlier grader when it needs a build) loads with no errors, nothing hidden or cut off, at desktop and phone widths; screenshots of both. */
     | { type: 'page'; label: string; page: string }
+    /**
+     * Looks made for this app, not a stock template: no emoji in its screens, and not Tailwind's stock slate page with
+     * a stock blue accent, unless the person asked for blue (the owner's 28 Nov review of the pet salon).
+     */
+    | { type: 'look'; label: string }
     /** The newest .zip opens to one folder named after the project, without node_modules, .env or older zips. */
     | { type: 'zip'; label: string }
     /** The API starts, answers its health check, and a new account can sign up and sign in. */
@@ -324,6 +329,8 @@ export const SCENARIOS: Scenario[] = [
         graders: [
             { type: 'file', label: 'Started with create_project (the kit, its design written down)', path: 'DESIGN.md' },
             { type: 'command', label: 'Builds', command: 'npm run build', timeout: 300 },
+            { type: 'page', label: 'The built app is clean on desktop and phone (screenshots saved)', page: 'dist/index.html', warn: true },
+            { type: 'look', label: 'Looks made for it: no emoji, not stock slate and blue', warn: true },
             { type: 'imports', label: 'Every import is there' },
             { type: 'text', label: 'Bookings can be cancelled', contains: ['cancel'] },
             { type: 'limit', label: 'Within 1M tokens, 25 minutes, two pauses', tokens: 1_000_000, minutes: 25, pauses: 2 },
@@ -343,6 +350,8 @@ export const SCENARIOS: Scenario[] = [
         graders: [
             { type: 'file', label: 'Started with create_project (the kit, its design written down)', path: 'DESIGN.md' },
             { type: 'command', label: 'Builds', command: 'npm run build', timeout: 300 },
+            { type: 'page', label: 'The built app is clean on desktop and phone (screenshots saved)', page: 'dist/index.html', warn: true },
+            { type: 'look', label: 'Looks made for it: no emoji, not stock slate and blue', warn: true },
             { type: 'imports', label: 'Every import is there' },
             { type: 'text', label: 'Fees can be marked paid', contains: ['paid'] },
             { type: 'limit', label: 'Within 1M tokens, 25 minutes, two pauses', tokens: 1_000_000, minutes: 25, pauses: 2 },
@@ -362,6 +371,8 @@ export const SCENARIOS: Scenario[] = [
         minutes: 40,
         graders: [
             { type: 'command', label: 'Builds', command: 'npm run build', timeout: 300 },
+            { type: 'page', label: 'The built app is clean on desktop and phone (screenshots saved)', page: 'dist/index.html', warn: true },
+            { type: 'look', label: 'Looks made for it: no emoji, not stock slate and blue', warn: true },
             { type: 'imports', label: 'Every import is there' },
             { type: 'wired', label: 'Every screen is given what it uses (nothing "Not wired")' },
             { type: 'text', label: 'Returns refund as cash or UPI', contains: ['refund', 'upi'] },

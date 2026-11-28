@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import * as net from 'node:net';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { brokenImports, fieldIssues, wiringIssues } from '@agentic/core';
+import { brokenImports, emojiIn, fieldIssues, wiringIssues } from '@agentic/core';
 import { LocalWorkspace } from '@agentic/core/node';
 import { inventedFacts, siteSources, withoutPlaceholders } from '../../agent/facts';
 import { SIGN_IN_ROUTES, SIGN_UP_ROUTES } from '../../agent/signInCheck';
@@ -123,6 +123,28 @@ async function sourceFiles(root: string, limit = 2000): Promise<string[]> {
                     await walk(full, depth + 1);
                 }
             } else if (/\.(?:[cm]?[jt]sx?)$/i.test(entry.name)) {
+                out.push(full);
+            }
+        }
+    };
+    await walk(root, 0);
+    return out;
+}
+
+/** The app's screens and styles (what a person sees), outside dependencies and builds. */
+async function screenFiles(root: string, limit = 800): Promise<string[]> {
+    const out: string[] = [];
+    const walk = async (dir: string, depth: number): Promise<void> => {
+        if (depth > 8 || out.length >= limit) {
+            return;
+        }
+        for (const entry of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                if (!SKIPPED.has(entry.name) && entry.name !== 'dist' && entry.name !== 'build') {
+                    await walk(full, depth + 1);
+                }
+            } else if (/\.(?:[jt]sx|vue|svelte|html?|css)$/i.test(entry.name)) {
                 out.push(full);
             }
         }
@@ -307,6 +329,27 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
             const workspace = new LocalWorkspace(root);
             const broken = await brokenImports(workspace, await sourceFiles(root));
             return { passed: !broken.length, detail: broken.slice(0, 4).map((b) => `${b.file} imports ${b.missing.join(', ')}`).join('; ') || undefined };
+        }
+        case 'look': {
+            const asked = scenario.prompts.join('\n');
+            const screens = await screenFiles(root);
+            const texts = await Promise.all(screens.map(async (file) => [path.relative(root, file).replace(/\\/g, '/'), await fs.readFile(file, 'utf8').catch(() => '')] as const));
+            const problems: string[] = [];
+            if (!/\bemoji/i.test(asked)) {
+                const withEmoji = texts.map(([file, text]) => [file, emojiIn(text)] as const).filter(([, found]) => found.length);
+                if (withEmoji.length) {
+                    problems.push(`emoji in ${withEmoji.slice(0, 3).map(([file, found]) => `${file} (${found.slice(0, 4).join(' ')})`).join(', ')}`);
+                }
+            }
+            // Tailwind's stock look: a slate or grey page and a stock blue or indigo accent, the template every generic app has.
+            const all = texts.map(([, text]) => text).join('\n');
+            const count = (re: RegExp) => (all.match(re) ?? []).length;
+            const stockBlue = count(/\b(?:bg|text|border|ring|from|to)-(?:blue|indigo)-(?:500|600|700|800)\b|#(?:2563eb|3b82f6|1d4ed8|1e40af|4f46e5|6366f1)\b/gi);
+            const slatePage = count(/\bbg-(?:slate|gray|zinc)-(?:50|100)\b|#(?:f8fafc|f1f5f9|f9fafb|f3f4f6)\b/gi);
+            if (!/\bblue|indigo\b/i.test(asked) && stockBlue >= 3) {
+                problems.push(`Tailwind's stock blue as its colour (${stockBlue} uses${slatePage ? `, on a stock slate page (${slatePage})` : ''}), not the design it was given`);
+            }
+            return { passed: !problems.length, detail: problems.join('; ') || undefined };
         }
         case 'wired': {
             const workspace = new LocalWorkspace(root);
