@@ -79,7 +79,7 @@ export function Button({ children, label: text, variant, tone, quiet, size = 'md
   const look = VARIANTS[VARIANT_OF[quiet ? 'quiet' : (variant ?? tone ?? 'primary')] ?? 'primary'];
   if (children == null && text != null) children = text;
   const classes = cx(
-    'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+    'btn inline-flex items-center justify-center gap-2 rounded-full font-semibold transition disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
     SIZES[size as keyof typeof SIZES] ?? SIZES.md,
     look,
     className,

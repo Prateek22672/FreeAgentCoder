@@ -312,17 +312,32 @@ export const LOOK_CSS = String.raw`/*
 [data-cards="fill"] .card, [data-cards="fill"] .panel { border-color: transparent; box-shadow: none; background: var(--color-surface-2); }
 /* Cards and panels: a hairline only, no shadow. */
 [data-cards="line"] .card, [data-cards="line"] .panel { box-shadow: none; }
+/* Buttons: one shape for all of them, the kit's and the desk's main action alike. */
+[data-buttons="pill"] .btn { border-radius: 999px; }
+[data-buttons="rounded"] .btn { border-radius: 12px; }
+[data-buttons="square"] .btn { border-radius: 8px; }
+/* Tables: striped rows, or hairlines only (the default). */
+[data-tables="striped"] .records-table tbody tr:nth-child(even) > td { background: color-mix(in oklab, var(--color-surface-2) 70%, transparent); }
+[data-tables="striped"] .records-table tbody tr > td:first-child { border-radius: 8px 0 0 8px; }
+[data-tables="striped"] .records-table tbody tr > td:last-child { border-radius: 0 8px 8px 0; }
 `;
 
 /** Each family's set of parts: how its figure tiles and its cards look, the same on every page of the app. */
-export const PART_SETS: Record<string, { tiles: 'chip' | 'inline' | 'figure' | 'rule'; cards: 'line' | 'lift' | 'fill' }> = {
-  desk: { tiles: 'chip', cards: 'line' },
-  'soft-saas': { tiles: 'inline', cards: 'lift' },
-  'editorial-luxe': { tiles: 'figure', cards: 'line' },
-  airy: { tiles: 'figure', cards: 'lift' },
-  night: { tiles: 'rule', cards: 'fill' },
-  'warm-playful': { tiles: 'inline', cards: 'fill' },
-  corporate: { tiles: 'rule', cards: 'line' },
+export interface PartSet {
+  tiles: 'chip' | 'inline' | 'figure' | 'rule';
+  cards: 'line' | 'lift' | 'fill';
+  buttons: 'pill' | 'rounded' | 'square';
+  tables: 'lines' | 'striped';
+}
+
+export const PART_SETS: Record<string, PartSet> = {
+  desk: { tiles: 'chip', cards: 'line', buttons: 'rounded', tables: 'lines' },
+  'soft-saas': { tiles: 'inline', cards: 'lift', buttons: 'rounded', tables: 'lines' },
+  'editorial-luxe': { tiles: 'figure', cards: 'line', buttons: 'square', tables: 'lines' },
+  airy: { tiles: 'figure', cards: 'lift', buttons: 'pill', tables: 'striped' },
+  night: { tiles: 'rule', cards: 'fill', buttons: 'rounded', tables: 'striped' },
+  'warm-playful': { tiles: 'inline', cards: 'fill', buttons: 'pill', tables: 'striped' },
+  corporate: { tiles: 'rule', cards: 'line', buttons: 'square', tables: 'striped' },
 };
 
 /**

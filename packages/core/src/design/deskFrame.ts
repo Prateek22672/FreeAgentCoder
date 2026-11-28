@@ -258,7 +258,7 @@ export function Action({ children, icon, quiet, variant, className = '', type = 
       type={type}
       {...rest}
       className={
-        'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ' +
+        'btn inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ' +
         (second ? 'border border-line-strong bg-surface text-ink hover:bg-surface-2 ' : 'bg-accent text-on-accent shadow-card hover:opacity-90 ') +
         className
       }

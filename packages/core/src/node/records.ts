@@ -355,7 +355,7 @@ export function ` +
           <EmptyState title="No match" text="Nothing fits that search." />
         ) : (
           <>
-            <table className="hidden w-full text-left text-sm md:table">
+            <table className="records-table hidden w-full text-left text-sm md:table">
               <thead className="text-muted">
                 <tr className="border-b border-line">
                   {SHOWN.map((field) => (

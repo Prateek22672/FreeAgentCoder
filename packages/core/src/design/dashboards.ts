@@ -579,7 +579,7 @@ export function Home() {
         }
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[32rem] text-left text-sm">
+          <table className="records-table w-full min-w-[32rem] text-left text-sm">
             <thead className="text-muted">
               <tr className="border-b border-line">
                 <th className="py-2 pr-4 font-medium">Name</th>
