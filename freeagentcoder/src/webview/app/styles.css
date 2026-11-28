@@ -876,7 +876,8 @@ details[open] > summary .caret { transform: rotate(90deg); }
 select.input { background: var(--vscode-dropdown-background, var(--vscode-input-background)); color: var(--vscode-dropdown-foreground, var(--fg)); }
 
 /* Composer */
-.composer-wrap { padding: 8px 10px; border-top: 1px solid var(--border-soft); }
+/* No rule above the box: it sits close under the chat, as Claude's does (the owner, 28 Nov). */
+.composer-wrap { padding: 2px 10px 8px; }
 .composer-shell { position: relative; }
 /*
  * As Claude's box: a plain, quiet border at rest, no colour at all (the owner, 28 Nov: "continuously orange, no colour
@@ -921,7 +922,8 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
     line-height: 1.45;
 }
 .composer-input::placeholder { color: var(--vscode-input-placeholderForeground); }
-.composer-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px; }
+/* Inside the box, a hairline between what is typed and the buttons under it, as Claude's box has. */
+.composer-bar { display: flex; align-items: center; gap: 4px; margin-top: 6px; padding: 6px 6px 6px; border-top: 1px solid color-mix(in srgb, var(--fg) 9%, transparent); }
 .spacer { flex: 1; }
 .pill {
     display: inline-flex;
