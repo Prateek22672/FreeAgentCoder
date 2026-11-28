@@ -219,6 +219,9 @@ export function TaskList({ items, onToggle }: { items: { id: string; text: strin
 /** A row of people or things ranked, each with its count and a bar of its share. */
 export function RankedList({ items }: { items: { name: string; value: number; note?: string }[] }) {
   const top = Math.max(...items.map((i) => i.value), 1);
+  // Bars only when they compare something: all the same, each would be full and say nothing (a tuition app's reminders,
+  // 28 Nov: five full bars beside five names).
+  const ranked = new Set(items.map((i) => i.value)).size > 1;
   return (
     <ol className="grid gap-3">
       {items.map((item, i) => (
@@ -226,9 +229,11 @@ export function RankedList({ items }: { items: { name: string; value: number; no
           <span className="text-sm text-muted">{i + 1}.</span>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-ink">{item.name}</p>
-            <div className="mt-1 h-1.5 rounded-full bg-surface-2">
-              <div className="h-1.5 rounded-full bg-accent" style={{ width: Math.max(4, (item.value / top) * 100) + '%' }} />
-            </div>
+            {ranked && (
+              <div className="mt-1 h-1.5 rounded-full bg-surface-2">
+                <div className="h-1.5 rounded-full bg-accent" style={{ width: Math.max(4, (item.value / top) * 100) + '%' }} />
+              </div>
+            )}
           </div>
           <span className="text-sm tabular-nums text-muted">{item.note ?? item.value}</span>
         </li>
