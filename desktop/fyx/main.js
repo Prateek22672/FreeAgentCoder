@@ -2682,6 +2682,48 @@ function tellNow() {
     sendFloat(now);
 }
 
+/**
+ * A VS Code window has just opened with FreeAgentCoder in it: Fyx says it is there, at once, on the island or as a pill
+ * slid out of the button (0.8.43, the owner, 28 Nov: "once they open the agent, the island or anything should appear,
+ * without manually turning it on"). Each window once. Windows already open when Fyx starts are greeted only if VS Code
+ * is in front (Fyx was most likely just started by it).
+ */
+const liveSeen = new Set();
+let liveReadOnce = false;
+function greetNewWindows(lives, now = Date.now()) {
+    const fresh = lives.filter((s) => !liveSeen.has(s.window));
+    fresh.forEach((s) => liveSeen.add(s.window));
+    const first = !liveReadOnce;
+    liveReadOnce = true;
+    if (COMPANION || !fresh.length || fullscreenFront()) {
+        return;
+    }
+    const opened = first ? fresh.find((s) => s.focused) : fresh.find((s) => now - s.at < 60_000);
+    if (!opened) {
+        return;
+    }
+    const title = 'FreeAgentCoder is ready';
+    const line = `${opened.project ? `${opened.project}: ` : ''}I'll keep you posted on its tasks, here and over any app`;
+    if (floatIsland()) {
+        islandReply = { title, line, until: now + 7000 };
+        sendFloat();
+        setTimeout(() => sendFloat(), 7100);
+        return;
+    }
+    if (!floatUp() || floatHidden(settings(), now, floatHiddenNow) || floatOpen) {
+        return;
+    }
+    clearTimeout(floatFlashTimer);
+    floatFlash = { title, text: line, uid: null, kind: 'hello' };
+    floatUsedAt = now;
+    setFloatTuck(false);
+    if (floater.isVisible()) {
+        floater.setBounds(floatHome());
+    }
+    sendFloat();
+    floatFlashTimer = setTimeout(endFloatFlash, 9000);
+}
+
 async function followAgent() {
     tellNow();
     // Fyx's answer to a moment is still showing.
@@ -2690,7 +2732,9 @@ async function followAgent() {
     }
     following = true;
     try {
-        let pick = pickAgent(readLive(FILES.live), {
+        const lives = readLive(FILES.live);
+        greetNewWindows(lives);
+        let pick = pickAgent(lives, {
             mode: settings().agentCard || 'always',
             dismissed: agentDismissed,
             fullscreen: fullscreenFront(),
@@ -4295,7 +4339,12 @@ async function floatAct(action) {
     const leave = { talk: () => openBox({ hear: true }), mail: () => show('mail'), ask: () => openBox(), siri: () => openBox(), show: () => startCapture(), today: () => show('today'), settings: () => show('settings'), newtask: () => show('bar', false, false, { newTask: true }), vscode: () => agentAct('open', now.key) };
     if (action === 'flash') {
         const uid = floatFlash?.uid;
+        const hello = floatFlash?.kind === 'hello';
         endFloatFlash();
+        // The hello when VS Code opened: a press asks Fyx something, as the button's own press does.
+        if (hello) {
+            return openBox();
+        }
         return show('mail', false, false, { mail: Number(uid) ? { view: 'opening', uid: Number(uid) } : { view: 'list' } });
     }
     if (action === 'toggle') {
