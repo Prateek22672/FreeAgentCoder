@@ -49,6 +49,8 @@ const READ_KEEP_FILES = 6;
  * Continue: about 31K tokens a request on 15 Nov, against 15K before them. A file bigger than this is cut as before.
  */
 const READ_KEEP_CHARS = 28_000;
+/** An old read shorter than this stays as it is: the line in its place would cost about as much. */
+const FOLD_READ_OVER = 600;
 /** Steps the agent's own notes stay whole, and the length under which one is left as it is. */
 /** How the agent's own notes start in the request: from FreeAgentCoder, not from the person. */
 export const SYSTEM_NOTE = '[Note from FreeAgentCoder, not from the person] ';
@@ -334,6 +336,14 @@ export function requestView(messages: Message[]): Message[] {
       if (!note && body === m.content) return m;
       changed = true;
       return { ...m, content: `${note}${body}` };
+    }
+    // A read the task has moved on from (not kept whole, ten steps old): one line, not 4,000 characters of its start and
+    // end for the rest of the turn. The tuition app (28 Nov) read twenty files to look around, and their cut copies rode
+    // on every later request, about 23K tokens each.
+    if (READS.has(m.name) && !m.isError && path && lastStep - at >= READ_KEEP_STEPS && m.content.length > FOLD_READ_OVER && !m.content.startsWith(NOT_READ_AGAIN)) {
+      changed = true;
+      const lines = m.content.split('\n').length;
+      return { ...m, content: `[${path}: read at step ${at} (about ${lines} lines), folded to save tokens since the task moved on. Read it again if you need its text.]` };
     }
     const recent = lastStep - at < RECENT_STEPS;
     const max = READS.has(m.name) ? (recent ? RECENT_READ_CHARS : OLD_RESULT_CHARS) : recent ? RECENT_RESULT_CHARS : OLD_OUTPUT_CHARS;

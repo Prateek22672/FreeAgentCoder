@@ -177,8 +177,22 @@ describe('what each request carries', () => {
     const kept = requestView(messages).find((m) => m.role === 'tool' && m.content.includes('START'))!.content;
     expect(kept.length).toBeGreaterThan(20_000);
     for (let i = 0; i < 6; i++) messages.push(...step(`f${i}`, 'list_dir', { path: '.' }, 'a.ts'));
-    const later = requestView(messages).find((m) => m.role === 'tool' && m.content.includes('START'))!.content;
-    expect(later.length).toBeLessThan(4_200);
+    // Ten steps on, the task has moved on: one line in its place (28 Nov), not a 4,000-character cut.
+    const later = (requestView(messages).find((m) => m.role === 'tool' && (m as { toolCallId: string }).toolCallId === 'a') as { content: string }).content;
+    expect(later).toBe('[src/big.ts: read at step 1 (about 1 lines), folded to save tokens since the task moved on. Read it again if you need its text.]');
+  });
+
+  it('keeps a short old read as it is, and cuts a read under ten steps old as before', () => {
+    const messages = [...step('s', 'read_file', { path: 'src/tiny.ts' }, 'export const a = 1;'), ...step('b', 'read_file', { path: 'src/big.ts' }, 'z'.repeat(9_000))];
+    for (let i = 0; i < 6; i++) messages.push(...step(`r${i}`, 'read_file', { path: `src/f${i}.ts` }, `${i}`.repeat(5_000)));
+    // big.ts is 7 steps old and pushed out of the six kept: cut, not folded.
+    const view = requestView(messages);
+    const content = (id: string) => (view.find((m) => m.role === 'tool' && (m as { toolCallId: string }).toolCallId === id) as { content: string }).content;
+    expect(content('b').length).toBeLessThan(4_200);
+    expect(content('b').startsWith('z')).toBe(true);
+    for (let i = 0; i < 6; i++) messages.push(...step(`l${i}`, 'list_dir', { path: '.' }, 'a.ts'));
+    const later = requestView(messages);
+    expect((later.find((m) => m.role === 'tool' && (m as { toolCallId: string }).toolCallId === 's') as { content: string }).content).toBe('export const a = 1;');
   });
 
   it('keeps whole reads only while they fit 24K characters together, newest first', () => {
