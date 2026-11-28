@@ -86,3 +86,40 @@ export async function fieldIssues(ws: Workspace, dir = ws.root, files?: string[]
   }
   return issues;
 }
+
+/** The folder with the package.json nearest to a file, or the workspace's root. */
+async function projectDir(ws: Workspace, file: string): Promise<string> {
+  for (let dir = ws.dirname(file); ws.isInside(dir); ) {
+    if ((await ws.stat(ws.join(dir, 'package.json')).catch(() => null))?.type === 'file') return dir;
+    const up = ws.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return ws.root;
+}
+
+/** Each mismatch said at most twice: after that, the agent has heard it. */
+const told = new Map<string, number>();
+
+/**
+ * Right after a write: a field the written file reads or sets under a second name. On 28 Nov the desk upgrade saved
+ * refundAmount while the returns screen read refundTotal, and discountAmount beside discountTotal; it was found only at
+ * the very end, when the run had no time left to fix it.
+ */
+export async function fieldsNote(ws: Workspace, paths: string[]): Promise<string | undefined> {
+  const code = paths.filter((p) => CODE.test(p));
+  if (!code.length) return undefined;
+  const written = code.map((p) => ws.relative(p));
+  const out: string[] = [];
+  for (const dir of new Set(await Promise.all(code.map((p) => projectDir(ws, p))))) {
+    for (const issue of await fieldIssues(ws, dir)) {
+      if (!written.some((rel) => issue.file === rel || issue.message.includes(rel))) continue;
+      const times = told.get(issue.message) ?? 0;
+      if (times >= 2) continue;
+      told.set(issue.message, times + 1);
+      out.push(`Problem: ${issue.message}`);
+      if (out.length >= 2) return out.join('\n');
+    }
+  }
+  return out.length ? out.join('\n') : undefined;
+}

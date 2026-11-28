@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryWorkspace } from '../src/workspace/memory';
-import { fieldIssues } from '../src/util/fields';
+import { fieldIssues, fieldsNote } from '../src/util/fields';
 
 describe('one field under two names (a tester\'s jewellery desk, 22 Nov: every invoice said "Cash")', () => {
   it('names both, where each is read and where each is set', async () => {
@@ -21,5 +21,23 @@ describe('one field under two names (a tester\'s jewellery desk, 22 Nov: every i
       'src/a.js': 'export const f = (o) => o.paymentMethod + o.paymentStatus + o.customerName + o.storeName;\n',
     });
     expect(await fieldIssues(ws)).toEqual([]);
+  });
+});
+
+describe('a field under two names is said right after the write (the desk upgrade, 28 Nov)', () => {
+  it('speaks after a write that touches the field, at most twice, and not after writes elsewhere', async () => {
+    const ws = new MemoryWorkspace({
+      'package.json': '{}',
+      'src/store.js': 'export function refund(r) {\n  return { refundAmount: r.total };\n}\nexport const show = (x) => x.refundAmount;\n',
+      'src/pages/Returns.jsx': 'export const Total = ({ r }) => <b>{r.refundTotal}</b>;\nexport function save(r) {\n  r.refundTotal = 5;\n}\n',
+      'src/pages/About.jsx': 'export const About = () => <p>About</p>;\n',
+    });
+    const note = await fieldsNote(ws, ['/src/pages/Returns.jsx']);
+    expect(note).toContain('One field under two names');
+    expect(note).toContain('refundTotal');
+    expect(await fieldsNote(ws, ['/src/pages/About.jsx'])).toBeUndefined();
+    expect(await fieldsNote(ws, ['/src/store.js'])).toContain('refundAmount');
+    // Said twice: the agent has heard it.
+    expect(await fieldsNote(ws, ['/src/pages/Returns.jsx'])).toBeUndefined();
   });
 });

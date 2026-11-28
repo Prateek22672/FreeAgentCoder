@@ -4,6 +4,7 @@ import { ContextTooLargeError, estimateRequestTokens, type ModelRouter } from '.
 import { validateArgs } from '../tools/schema';
 import { cascadeNote } from '../tools/css-layers';
 import { importsNote } from '../tools/imports';
+import { fieldsNote } from '../util/fields';
 import { kitNote } from '../tools/kit-misuse';
 import {
   isPrepared,
@@ -1171,6 +1172,7 @@ export class Agent {
         cascadeNote(this.workspace, paths).catch(() => undefined),
         kitNote(this.workspace, paths).catch(() => undefined),
         importsNote(this.workspace, paths).catch(() => undefined),
+        fieldsNote(this.workspace, paths).catch(() => undefined),
       ]);
       const found = notes.filter(Boolean).join('\n\n');
       if (found) final = { ...final, content: `${final.content}\n\n${found}` };
