@@ -3831,6 +3831,8 @@ let islandMoment = null;
 let islandReply = null;
 /** The island has said where it is once since Fyx started. */
 let islandPeeked = false;
+/** Pressed open beside VS Code: the task's controls stay open until pressed again (0.8.44, the owner, 28 Nov). */
+let islandPinned = false;
 /** What is playing (lib/media.js), the island's own size (from its page), and "just the basics" (no mail or moments). */
 let mediaNow = null;
 let stopMedia = null;
@@ -3938,14 +3940,15 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     }
     const folded = !!announceKey && announceKey !== 'ask' && Date.now() - islandAnnounce.at > ISLAND_ANNOUNCE;
     const replying = isle && islandReply && islandReply.until > Date.now();
-    islandOpenNow = isle && ((!!announceKey && !folded) || !!replying);
+    // Pressed open (beside VS Code): it stays open as the task's controls until pressed again (0.8.44).
+    islandOpenNow = isle && ((!!announceKey && !folded) || !!replying || islandPinned);
     const list = todos();
     const midnight = new Date().setHours(0, 0, 0, 0);
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
         open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : floatIsland(s) ? Math.min(s.floatOpacity ?? 70, 60) : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
-        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION,
+        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned,
     });
 }
 
@@ -4346,6 +4349,12 @@ async function floatAct(action) {
             return openBox();
         }
         return show('mail', false, false, { mail: Number(uid) ? { view: 'opening', uid: Number(uid) } : { view: 'list' } });
+    }
+    // Beside VS Code, a press on the island opens it as the task's controls, and a second press folds it (0.8.44).
+    if (action === 'pin') {
+        islandPinned = !islandPinned;
+        sendFloat();
+        return undefined;
     }
     if (action === 'toggle') {
         endFloatFlash();

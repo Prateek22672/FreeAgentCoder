@@ -340,26 +340,38 @@ body.over[data-style="island"] .fix, .fisle.open .fix { display: grid; }
 /* ---- The island at rest is a thin line at the top middle (0.8.40), like a notch: it covers nothing you would click.
    Pointed at (a quarter second) or when something arrives, it grows down into the island; it shrinks back after. Its
    colour says what waits: new (purple), your OK (amber), at work or playing (green, breathing). ---- */
-body:not(.over)[data-style="island"] .fisle.rest { width: 64px; min-width: 64px; max-width: 64px; height: 6px; padding: 0; gap: 0; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
-body:not(.over)[data-style="island"] .fisle.rest > * { display: none; }
-body:not(.over)[data-style="island"] .fisle.rest + .fiacts { display: none; }
-body[data-style="island"]:has(.fisle.rest) { opacity: 1; }
+body:not(.over)[data-style="island"] .fisle.rest:not(.comp) { width: 64px; min-width: 64px; max-width: 64px; height: 6px; padding: 0; gap: 0; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+body:not(.over)[data-style="island"] .fisle.rest:not(.comp) > * { display: none; }
+body:not(.over)[data-style="island"] .fisle.rest:not(.comp) + .fiacts { display: none; }
+body[data-style="island"]:has(.fisle.rest:not(.comp)) { opacity: 1; }
 .fisle { transition: width .45s var(--spring), height .45s var(--spring), padding .45s var(--spring), border-radius .4s ease, background-color .3s ease; }
-body:not(.over) .fisle.rest[data-signal="new"] { background: #d0bcff; }
-body:not(.over) .fisle.rest[data-signal="ok"] { background: #ffb86b; animation: fline-pulse 1.6s ease-in-out infinite; }
-body:not(.over) .fisle.rest:is([data-signal="work"], [data-signal="play"]) { background: #8fd6a2; animation: fline-pulse 2.4s ease-in-out infinite; }
+body:not(.over) .fisle.rest:not(.comp)[data-signal="new"] { background: #d0bcff; }
+body:not(.over) .fisle.rest:not(.comp)[data-signal="ok"] { background: #ffb86b; animation: fline-pulse 1.6s ease-in-out infinite; }
+body:not(.over) .fisle.rest:not(.comp):is([data-signal="work"], [data-signal="play"]) { background: #8fd6a2; animation: fline-pulse 2.4s ease-in-out infinite; }
 @keyframes fline-pulse { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { body:not(.over) .fisle.rest { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { body:not(.over) .fisle.rest:not(.comp) { animation: none !important; } }
 
 /* ---- Seen whatever is behind it (0.8.43, the owner, 28 Nov: on a black title bar the dark line could not be seen, and
    the line was too small to find). main.js reads the screen round it and sends a colour that stands out from it
    (lib/contrast.js): --fc-line for the resting line and the button's ring, --fc-edge for a hairline round the capsule.
    The line is longer and a little thicker, and the room that takes the pointer is wider than it (main.js). ---- */
-body:not(.over)[data-style="island"] .fisle.rest { width: 88px; min-width: 88px; max-width: 88px; height: 8px; border-radius: 4px; }
-body[data-bg]:not(.over) .fisle.rest[data-signal=""] { background: var(--fc-line); }
+body:not(.over)[data-style="island"] .fisle.rest:not(.comp) { width: 88px; min-width: 88px; max-width: 88px; height: 8px; border-radius: 4px; }
+body[data-bg]:not(.over) .fisle.rest:not(.comp)[data-signal=""] { background: var(--fc-line); }
 /* A colour that says what waits keeps its colour, with a hairline in the contrast colour so it never sinks into the bar. */
-body[data-bg]:not(.over) .fisle.rest:not([data-signal=""]) { box-shadow: 0 0 0 1.5px var(--fc-edge), 0 1px 4px rgba(0, 0, 0, .35); }
+body[data-bg]:not(.over) .fisle.rest:not(.comp):not([data-signal=""]) { box-shadow: 0 0 0 1.5px var(--fc-edge), 0 1px 4px rgba(0, 0, 0, .35); }
 /* Open over a dark background, the dark capsule gets a light hairline: its shape always shows. */
 body[data-bg="dark"][data-style="island"] .fisle:not(.rest), body[data-bg="dark"].over[data-style="island"] .fisle { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fc-edge) 45%, transparent), 0 6px 18px rgba(0, 0, 0, .32); }
 /* The floating button: a thin ring in the contrast colour, following its shape (round, rounded square). */
 body[data-bg]:not([data-style="island"]) .fface { filter: drop-shadow(0 0 1px var(--fc-line)) drop-shadow(0 0 1px var(--fc-line)); }
+
+/* ---- Beside VS Code (0.8.44, the owner, 28 Nov): the island is always a small capsule that shows the task live (its
+   name, "Step 2 of 4 · what it is on" and a ring), a little taller and wider than before, never the thin line; pointed at,
+   its buttons; pressed, it stays open as the task's controls. Its hairline takes the contrast colour behind it. ---- */
+body:not(.over)[data-style="island"] .fisle.rest.comp { width: fit-content; min-width: 260px; max-width: 400px; padding: 8px 12px 8px 8px; gap: 10px; border-radius: 24px; }
+body:not(.over)[data-style="island"] .fisle.rest.comp .fitext span { display: block; max-height: 16px; opacity: 1; }
+.fisle.comp .fitext b { max-width: 310px; font-size: 13px; }
+.fisle.comp .fitext span { font-size: 11.5px; }
+.fisle.comp .fiface, .fisle.comp .fiface .sphere { width: 30px; height: 30px; }
+body[data-bg] .fisle.comp { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fc-edge) 35%, transparent), 0 6px 18px rgba(0, 0, 0, .32); }
+.fisle.comp[data-signal="work"] .fiface { animation: none; }
+.fisle.comp[data-signal="ok"] { box-shadow: 0 0 0 1.5px #ffb86b, 0 6px 18px rgba(0, 0, 0, .32); }

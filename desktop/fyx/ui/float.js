@@ -112,7 +112,49 @@ function mediaControls(m) {
     return `${i('prev', MEDIA_ICONS.prev, 'Previous')}${i('playpause', m.playing ? MEDIA_ICONS.pause : MEDIA_ICONS.play, m.playing ? 'Pause' : 'Play')}${i('next', MEDIA_ICONS.next, 'Next')}${i('mute', m.muted ? MEDIA_ICONS.muted : MEDIA_ICONS.sound, m.muted ? 'Sound on' : 'Mute')}`;
 }
 
+/**
+ * The island beside VS Code (the portable Fyx, 0.8.44): only ever FreeAgentCoder's work, never the person's day or old
+ * notes (the owner, 28 Nov: it showed a to-do from before Fyx was uninstalled, not the task). At rest a small capsule
+ * with the task and its step and a ring, or that it is ready; pointed at, its controls; pressed, it stays open (pinned).
+ */
+function companionIslandHtml(p) {
+    const st = p.now.status;
+    const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
+    let title = 'Ready';
+    let line = p.now.project ? `${p.now.project}: start a task, I follow it here` : 'Start a task in VS Code: I follow it here';
+    let chip = '';
+    let acts = b('vscode', 'Open VS Code', true);
+    let signal = '';
+    if (st?.state === 'working') {
+        const plan = st.plan && st.plan.total ? st.plan : null;
+        title = st.task;
+        line = plan ? `Step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}${plan.now ? ` · ${plan.now}` : st.doing ? ` · ${st.doing}` : ''}` : st.doing || 'FreeAgentCoder is on it';
+        const pct = plan ? Math.max(6, Math.round((plan.done / plan.total) * 100)) : st.estimate ? Math.max(4, Math.round(estimatePct(st))) : 0;
+        chip = `<svg class="firing${pct ? '' : ' spin'}" viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="15"/><circle class="arc" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct || 26} 100"/></svg>`;
+        acts = `${b('vscode', 'Open', true)}${b('stop', 'Stop')}`;
+        signal = 'work';
+    } else if (st?.state === 'waiting') {
+        title = st.approval?.label || 'FreeAgentCoder needs your OK';
+        line = st.task;
+        chip = '<span class="fichip warn">Your OK</span>';
+        acts = `${b('allow', 'Allow', true)}${b('deny', 'Deny')}`;
+        signal = 'ok';
+    } else if (st && ['done', 'failed', 'paused', 'stopped'].includes(st.state)) {
+        title = st.task;
+        line = AGENT_STATE[st.state] || '';
+        chip = `<span class="fichip${st.state === 'done' ? ' ok' : ''}">${esc(AGENT_STATE[st.state] || '')}</span>`;
+        acts = st.preview ? `${b('preview', 'See it', true)}${b('vscode', 'Review')}` : b('vscode', 'Open', true);
+    }
+    // Open when it asks for an OK, or when pressed open; otherwise at rest, still showing the task (never a thin line).
+    const opens = st?.state === 'waiting' || !!p.pinned;
+    const hide = st?.state === 'waiting' ? '' : `<button class="fix" data-do="quit" title="Close Fyx beside VS Code" aria-label="Close Fyx beside VS Code">×</button>`;
+    return `<span class="fisle comp${opens ? ' open' : ' rest'}" data-signal="${signal}"><span class="fiface">${sphere('small')}</span><span class="fitext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${chip}${hide}</span>${acts ? `<span class="fiacts${opens ? ' open' : ''}">${acts}</span>` : ''}`;
+}
+
 function islandHtml(p) {
+    if (p.companion) {
+        return companionIslandHtml(p);
+    }
     const st = p.now.status;
     const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
     // At rest it says what is next (Fyx's line, else the day's count), not just its name.
@@ -372,7 +414,8 @@ fab.addEventListener('pointerdown', (e) => {
     if (shown?.style === 'island') {
         e.stopPropagation();
         const button = e.target.closest('[data-do]');
-        void window.fyx.floatAct(button ? button.dataset.do : shown?.flash ? 'flash' : 'ask');
+        // Beside VS Code a press on the island opens (or folds) its controls; elsewhere it opens the bar, ready to type.
+        void window.fyx.floatAct(button ? button.dataset.do : shown?.companion ? 'pin' : shown?.flash ? 'flash' : 'ask');
         return;
     }
     if (e.target.closest('.fhide')) {
