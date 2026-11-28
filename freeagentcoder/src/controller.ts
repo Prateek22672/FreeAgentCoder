@@ -288,6 +288,8 @@ export class Controller implements vscode.Disposable {
     private selfResumes = { limits: 0, budget: 0 };
     /** The parts so far of a task that paused at its token limit, reported once it ends. */
     private pausedPart?: { specialist?: string; shape: TaskCounts };
+    /** The tools of the task now going on, for its Continues (see toolsFor). */
+    private taskTools?: { tools: string[] | undefined };
     /**
      * Why the last pause at the token limit did not carry on by itself, for the report when the person leaves it:
      * 68% of reported stops were "token-limit" (10 Nov), and the admin could not say which kind of pause people left.
@@ -1644,8 +1646,10 @@ export class Controller implements vscode.Disposable {
             timeCheckAt: this.taskClock?.budgetMs ? Date.now() + Math.max(60_000, this.taskClock.budgetMs - this.taskClock.ms) : undefined,
             // Work that should change something is told once to stop exploring. Explaining, answering and running are reading.
             focusAfterReads: !general && !test && understood && !['explain', 'question', 'product', 'run', 'chore'].includes(understood.kind) ? FOCUS_AFTER_READS : undefined,
-            // A web question needs only the web: the site's other pages, a fetch away.
-            tools: planned ? PLAN_TOOLS : webPages.length ? ['fetch_url'] : this.withMcp(toolsFor({
+            // A web question needs only the web: the site's other pages, a fetch away. Continue and Wrap up keep the tools
+            // of the task they carry on: read as a new request, "Continue where you left off" got every tool back,
+            // the browser too, and a build spent nine steps in it (28 Nov).
+            tools: this.toolsFor(typed, planned ? PLAN_TOOLS : webPages.length ? ['fetch_url'] : this.withMcp(toolsFor({
                 tier,
                 general,
                 machine,
@@ -1661,7 +1665,7 @@ export class Controller implements vscode.Disposable {
                 drives,
                 fullstack: playbooks.some((p) => p.id === 'fullstack'),
                 frontEnd: newBuild && playbooks.some((p) => p.id === 'web') && !playbooks.some((p) => p.id === 'fullstack' || p.id === 'node-api' || p.id === 'chat'),
-            })),
+            }))),
             // A greeting or a general question: a tiny prompt and only the last couple of exchanges, not the coding agent's whole setup.
             chat: webPages.length
                 ? { system: WEB_SYSTEM, history: 4 }
@@ -2083,6 +2087,15 @@ export class Controller implements vscode.Disposable {
     /** Keeps the panel's list of running servers current: now, every 10 seconds, and after each task. */
     private watchServers(): void {
         this.servers.watch();
+    }
+
+    /** The tools for this turn: a Continue or Wrap up keeps those of the task it carries on; any other request sets them. */
+    private toolsFor(typed: string, shaped: string[] | undefined): string[] | undefined {
+        if ((typed === CONTINUE_PROMPT || typed === WRAP_UP_PROMPT) && this.taskTools) {
+            return this.taskTools.tools;
+        }
+        this.taskTools = { tools: shaped };
+        return shaped;
     }
 
     /** use_mcp joins a task's tools only when a server is connected: no definition sent for nothing. */

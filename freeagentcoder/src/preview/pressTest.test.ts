@@ -9,6 +9,7 @@ const HOME = `<!doctype html><title>Shop</title><body>
 <nav><a href="/about">About</a><a href="#">Dead link</a><a href="https://example.com/x">Docs</a></nav>
 <button id="good" onclick="document.getElementById('out').textContent = 'added'">Add to cart</button>
 <button>Does nothing</button>
+<button>-1</button>
 <button onclick="throw new Error('cart is broken')">Crash me</button>
 <button onclick="fetch('/api/fail')">Save draft</button>
 <button onclick="fetch('/api/ok')">Refresh prices</button>
@@ -20,6 +21,7 @@ const HOME = `<!doctype html><title>Shop</title><body>
 <aside inert><button>Inert drawer button</button></aside>
 <nav style="position:fixed;top:0;left:0;width:240px;transform:translateX(-100%)"><button>Slid away</button></nav>
 <form onsubmit="return false"><input required name="email"><button>Join</button></form>
+<form onsubmit="event.preventDefault(); if (!this.pet.value || !this.day.value || !this.at.value || !this.kind.value || !this.phone.value) throw new Error('the booking form was sent empty'); document.getElementById('out').textContent = 'booked ' + this.pet.value + ' ' + this.day.value;"><label>Pet name <input name="pet"></label><label>Phone <input type="tel" name="phone"></label><label>Day <input type="date" name="day"></label><label>Time <input type="time" name="at"></label><select name="kind"><option value="">Choose…</option><option value="bath">Bath</option></select><button type="submit">Save booking</button></form>
 <button disabled>Off for now</button>
 <button onclick="window.open('tel:+919876543210', '_self')">Call Priya</button>
 <button onclick="window.open('https://wa.me/919876543210', '_blank')">WhatsApp Priya</button>
@@ -148,6 +150,17 @@ describe('the agentic test, in a real browser', async () => {
 
     it.skipIf(!browser)('does not call a form that needs filling in dead', () => {
         expect(result('Join')?.outcome).toBe('needs-input');
+    });
+
+    it.skipIf(!browser)('fills a form a Save button sends with sample values, then presses it (28 Nov: agents wrote ~30 steps of scripts for this)', () => {
+        // Sent empty, the form throws: worked means every field was filled, the date and time in their own formats.
+        expect(result('Save booking')?.outcome).toBe('worked');
+    });
+
+    it.skipIf(!browser)('does not call a minus that lowers nothing dead: it may be at its lowest (the desk upgrade, 28 Nov)', () => {
+        expect(result('-1')?.outcome).toBe('at-limit');
+        expect(pressProblems(report).map((p) => p.label)).not.toContain('-1');
+        expect(describePressReport(report)).toContain('Not counted as problems: -1 on /');
     });
 
     it.skipIf(!browser)('counts honestly as it goes, and ends with all of them', () => {

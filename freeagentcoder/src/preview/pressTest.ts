@@ -6,7 +6,9 @@ import { BrowserPipe, type BrowserEvent } from './browserPipe';
  * A press goes through the browser's own input and hit testing, so a control covered by something else is found too.
  */
 
-export type PressOutcome = 'worked' | 'dead' | 'error' | 'covered' | 'needs-input';
+export type PressOutcome = 'worked' | 'dead' | 'error' | 'covered' | 'needs-input' | 'at-limit';
+/** A control that lowers a number: "-", "−1", "Decrease", "Remove one", "Minus". */
+const LOWERS = /^(?:[-−–]\s*\d*|decrease\b.*|reduce\b.*|minus\b.*|remove one\b.*|less)$/i;
 
 export interface PressResult {
     page: string;
@@ -151,6 +153,60 @@ const IN_PAGE = String.raw`(() => {
         if (!out.has(key)) out.set(key, { key, role: roleOf(el), label: labelOf(el).slice(0, 80), href: el.tagName === 'A' ? el.href : undefined, download: el.hasAttribute('download'), target: blank(el) ? '_blank' : undefined });
       }
       return [...out.values()];
+    },
+    // The empty fields of the form a button sends, filled with sample values by their kind, as a person trying the app
+    // would: the agents wrote browser scripts for this, guessing labels and date formats (28 Nov: about 30 steps of a
+    // pet salon build). Only a button that saves (Save, Add, Create, Book, Submit) in a form or a dialog; values go in
+    // through the element's own setter and input and change events, so React sees them. Says how many it filled.
+    fill: (key) => {
+      const el = all().find((candidate) => keyOf(candidate) === key);
+      if (!el) return 0;
+      // Never a sign-in, join or search form: made-up details there are refused, which would read as a fault.
+      if (!/^(save|add|create|book|submit|confirm|update|done|record)\b/i.test(labelOf(el))) return 0;
+      const scope = el.form || (el.closest && el.closest('form, [role=dialog], dialog'));
+      if (!scope) return 0;
+      const pad = (n) => String(n).padStart(2, '0');
+      const now = new Date();
+      const day = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+      const nameOf = (input) => ((input.labels && input.labels[0] && input.labels[0].innerText) || input.getAttribute('aria-label') || input.placeholder || input.name || '').toLowerCase();
+      const sample = (input) => {
+        const kind = (input.type || 'text').toLowerCase();
+        const name = nameOf(input);
+        if (kind === 'email' || /e-?mail/.test(name)) return 'test@example.com';
+        if (kind === 'tel' || /phone|mobile|whatsapp/.test(name)) return '9876543210';
+        if (kind === 'number' || kind === 'range') return String(Math.max(Number(input.min) || 0, 1));
+        if (kind === 'date') return day;
+        if (kind === 'time') return '10:00';
+        if (kind === 'month') return day.slice(0, 7);
+        if (kind === 'datetime-local') return day + 'T10:00';
+        if (kind === 'url' || /website|url|link/.test(name)) return 'https://example.com';
+        if (kind === 'password') return 'Test-pass-123';
+        if (kind === 'color') return '#336699';
+        if (/price|amount|fee|cost|rate|qty|quantity/.test(name)) return '100';
+        if (/name/.test(name)) return 'Test Name';
+        return 'Test ' + (name.split(/\s+/)[0] || 'entry');
+      };
+      let filled = 0;
+      for (const input of scope.querySelectorAll('input, select, textarea')) {
+        if (input.disabled || input.readOnly || !seen(input) || input.value) continue;
+        const kind = (input.type || '').toLowerCase();
+        if (['hidden', 'checkbox', 'radio', 'file', 'submit', 'button', 'reset', 'image', 'search'].includes(kind)) continue;
+        let value;
+        if (input.tagName === 'SELECT') {
+          const option = [...input.options].find((o) => o.value && !o.disabled);
+          if (!option) continue;
+          value = option.value;
+        } else {
+          value = sample(input);
+        }
+        const proto = input.tagName === 'SELECT' ? HTMLSelectElement.prototype : input.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, 'value');
+        if (setter && setter.set) setter.set.call(input, value); else input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        filled++;
+      }
+      return filled;
     },
     aim: (key) => {
       const el = all().find((candidate) => keyOf(candidate) === key);
@@ -524,8 +580,14 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
                     record('covered', `something sits on top of ${name}, so a person cannot press it`);
                     continue;
                 }
+                // A button that saves a form: its empty fields filled with sample values first, then pressed as a person would.
+                const filled = await evaluate<number>(`window.__facTest.fill(${JSON.stringify(control.key)})`).catch(() => 0);
+                if (filled) {
+                    await settle(200, 1200);
+                    aim = (await evaluate<Aim | null>(aimAt)) ?? aim;
+                }
                 if (aim.invalidForm) {
-                    record('needs-input', 'a form that needs filling in first');
+                    record('needs-input', filled ? `a form that still needs filling in after ${filled} field${filled === 1 ? ' was' : 's were'} filled with sample values` : 'a form that needs filling in first');
                     continue;
                 }
 
@@ -575,6 +637,10 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
                 } else if (toHere) {
                     const others = [...linksHere].filter((label) => label !== control.label).slice(0, 3).map((label) => `"${label}"`);
                     record('dead', `it links to the page it is on, as ${others.join(', ')} ${others.length > 1 ? 'do' : 'does'}, so it opens nothing: their own addresses are missing (look at how the links are made, e.g. the nav items' keys)`);
+                } else if (LOWERS.test(control.label.trim())) {
+                    // A minus that does nothing is right at the lowest number (stock at 0, one item left): the desk upgrade
+                    // (28 Nov) was told its "-1" was dead four times and kept changing a button that worked.
+                    record('at-limit', 'it lowers a number and did nothing, which is right when the number is already at its lowest');
                 } else {
                     record('dead', 'pressing it did nothing: the page did not change and no request was sent');
                 }
@@ -627,6 +693,10 @@ export function describePressReport(report: PressReport): string {
     const inputs = report.results.filter((r) => r.outcome === 'needs-input');
     if (inputs.length) {
         lines.push(`Not judged, as they need a form filled in first (use check_page with a script for these): ${names(inputs.map((r) => r.label))}.`);
+    }
+    const lowest = report.results.filter((r) => r.outcome === 'at-limit');
+    if (lowest.length) {
+        lines.push(`Not counted as problems: ${names(lowest.map((r) => `${r.label} on ${r.page}`))} lowered nothing, as is right when the number is already at its lowest. Only if it should still lower it there, look at that button's code.`);
     }
     if (report.risky.length) {
         lines.push(`Not pressed, as a press could do real harm: ${names(report.risky.map((r) => r.label))}.`);
