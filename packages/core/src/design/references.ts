@@ -41,8 +41,9 @@ export const DESIGN_REFERENCES: DesignReference[] = [
     parts: [
       'page head: gold eyebrow (9-10px, bold, letter-spaced capitals: the date or the section), Playfair title 32px, one muted line, one primary button on the right',
       'KPI row of 4: white card, 1px line, 31px icon chip on #f0f2eb, 10px muted label, 22px figure, 10px muted note (amber when it warns)',
-      'a 1.3fr / 1fr grid: a bar trend (one green in steps, the current bar strongest, figures above) beside an attention list (count chip, emoji art tile, name, muted line, one outlined button)',
-      'product cards: 112px cream gradient-free well with an emoji, category in 8px capitals, name and weight in a line, SKU and stock muted, price 13px bold, "Add" on a soft green chip',
+      'a 1.3fr / 1fr grid: a bar trend (one green in steps, the current bar strongest, figures above) beside an attention list (count chip, a line icon on a soft tile, name, muted line, one outlined button)',
+      // A line icon, not an emoji (the owner, 28 Nov), and the category as a small muted line, not tracked capitals.
+      'product cards: 112px cream gradient-free well with a line icon from lucide-react, the category as a small muted line, name and weight in a line, SKU and stock muted, price 13px bold, "Add" on a soft green chip',
       'billing: products grid beside a sticky 315px bill card (lines with steppers, subtotal, discount in green, dashed rule, grand total large in the primary, full-width primary button)',
     ],
     avoid: ['coloured KPI cards', 'more than green and gold', 'heavy shadows', 'centred page titles'],

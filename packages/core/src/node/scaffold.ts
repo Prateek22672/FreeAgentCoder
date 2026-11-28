@@ -875,7 +875,8 @@ export function stepsFor(kind: ProjectKind, dir: string, cwd: string, made: stri
   });
   const clientInstalls = (client: string): Step[] => [
     { label: 'Install its packages', command: 'npm install', cwd: client },
-    { label: 'Add React Router', command: 'npm install react-router', cwd: client },
+    // lucide-react (ISC): every icon a page needs, so none reaches for an emoji (the owner, 28 Nov: "icons, not emojis").
+    { label: 'Add React Router and the icon set', command: 'npm install react-router lucide-react', cwd: client },
     { label: 'Add Tailwind CSS 4', command: 'npm install -D tailwindcss @tailwindcss/vite', cwd: client },
   ];
   switch (kind) {

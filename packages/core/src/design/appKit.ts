@@ -23,6 +23,7 @@ export const KIT_API = [
   '- StatCard({ label, value, delta: number, trend: number[] }), KpiTile({ label, value, note, trend }), Chips({ label, options: { value, label, count }[], selected, onToggle }), Segmented({ label, options, value, onChange }).',
   '- AreaChart({ labels, series: { name, values }[] }), Donut({ label, total, parts: { name, value }[] }), RankedList({ items: { name, value }[] }), MiniCalendar({ marked: day numbers }).',
   '- Icon({ name, className }), names: plus, minus, x, check, edit, pencil, trash-2, search, filter, calendar, user, phone, bookings, settings, tag, download, send, receipt, package, shopping-cart, trending-up, info, alert-triangle, chevron-right, arrow-left, sparkles.',
+  "- Any other icon: import it by name from lucide-react, which the starter has (import { PawPrint, Scissors, CalendarDays } from 'lucide-react'; <PawPrint className=\"size-4\" aria-hidden />). Icons, never emoji, in the app's screens.",
 ].join('\n');
 
 export const APP_KIT_TSX = String.raw`import { cloneElement, isValidElement, useEffect, useRef, type ComponentProps, type HTMLAttributes, type ReactNode } from 'react';
