@@ -107,10 +107,10 @@ export function Button({ children, label: text, variant, tone, quiet, size = 'md
 /** A small count or state beside a title: neutral, or a colour that means something. */
 const BADGES = { quiet: 'bg-surface-2 text-muted', neutral: 'bg-surface-2 text-muted', detail: 'bg-detail/20 text-ink', accent: 'bg-accent-soft text-accent-text', success: 'bg-success/10 text-success', warning: 'bg-warning/10 text-warning', danger: 'bg-danger/10 text-danger' } as const;
 export function Badge({ children, tone = 'quiet', className }: { children: ReactNode; tone?: keyof typeof BADGES | (string & {}); className?: string }) {
-  return <span className={cx('inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums', BADGES[tone as keyof typeof BADGES] ?? BADGES.quiet, className)}>{children}</span>;
+  return <span className={cx('kit-badge inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums', BADGES[tone as keyof typeof BADGES] ?? BADGES.quiet, className)}>{children}</span>;
 }
 
-const FIELD = 'min-h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-offset-1 focus:outline-accent disabled:opacity-60';
+const FIELD = 'kit-field min-h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-muted focus:outline-2 focus:outline-offset-1 focus:outline-accent disabled:opacity-60';
 
 /** A label over its control, with a hint or an error under it. */
 export function Field({ label, hint, error, children, className }: { label?: ReactNode; hint?: ReactNode; error?: ReactNode; children: ReactNode; className?: string }) {
@@ -155,7 +155,7 @@ const TONES = {
 
 /** A status in a few words ("Confirmed", "Pending", "Cancelled"), coloured by what it means. */
 export function Pill({ tone = 'neutral', children, className }: { tone?: keyof typeof TONES | (string & {}); children: ReactNode; className?: string }) {
-  return <span className={cx('inline-flex items-center rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold', TONES[tone as keyof typeof TONES] ?? TONES.neutral, className)}>{children}</span>;
+  return <span className={cx('kit-pill inline-flex items-center rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-semibold', TONES[tone as keyof typeof TONES] ?? TONES.neutral, className)}>{children}</span>;
 }
 
 /** A row of small bars for a trend, in the accent: the last one full. */

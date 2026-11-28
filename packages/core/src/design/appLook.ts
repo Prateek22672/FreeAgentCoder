@@ -320,25 +320,79 @@ export const LOOK_CSS = String.raw`/*
 [data-tables="striped"] .records-table tbody tr:nth-child(even) > td { background: color-mix(in oklab, var(--color-surface-2) 70%, transparent); }
 [data-tables="striped"] .records-table tbody tr > td:first-child { border-radius: 8px 0 0 8px; }
 [data-tables="striped"] .records-table tbody tr > td:last-child { border-radius: 0 8px 8px 0; }
+/* Badges and status pills: a soft tint (the default), an outline in their colour, a dot before the word, or a square tag. */
+[data-badges="outline"] .kit-badge, [data-badges="outline"] .kit-pill { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 45%, transparent); }
+[data-badges="dot"] .kit-badge, [data-badges="dot"] .kit-pill { background: transparent; padding-inline: 0; gap: 6px; }
+[data-badges="dot"] .kit-badge::before, [data-badges="dot"] .kit-pill::before { content: ''; width: 7px; height: 7px; border-radius: 999px; background: currentColor; flex: none; }
+[data-badges="square"] .kit-badge, [data-badges="square"] .kit-pill { border-radius: 6px; }
+/* Form fields: a box (the default), filled with the second surface, or an underline only. */
+[data-fields="filled"] .kit-field { background: var(--color-surface-2); border-color: transparent; }
+[data-fields="filled"] .kit-field:hover { border-color: var(--color-line); }
+[data-fields="line"] .kit-field { border-width: 0 0 1px; border-radius: 0; background: transparent; padding-inline: 2px; }
+[data-fields="line"] .kit-field:focus { outline: none; border-bottom: 2px solid var(--color-accent); }
 `;
 
-/** Each family's set of parts: how its figure tiles and its cards look, the same on every page of the app. */
+/** Each family's set of parts: how its figure tiles, cards, buttons, tables, badges and fields look, the same on every page. */
 export interface PartSet {
   tiles: 'chip' | 'inline' | 'figure' | 'rule';
   cards: 'line' | 'lift' | 'fill';
   buttons: 'pill' | 'rounded' | 'square';
   tables: 'lines' | 'striped';
+  badges: 'soft' | 'outline' | 'dot' | 'square';
+  fields: 'box' | 'filled' | 'line';
 }
 
-export const PART_SETS: Record<string, PartSet> = {
-  desk: { tiles: 'chip', cards: 'line', buttons: 'rounded', tables: 'lines' },
-  'soft-saas': { tiles: 'inline', cards: 'lift', buttons: 'rounded', tables: 'lines' },
-  'editorial-luxe': { tiles: 'figure', cards: 'line', buttons: 'square', tables: 'lines' },
-  airy: { tiles: 'figure', cards: 'lift', buttons: 'pill', tables: 'striped' },
-  night: { tiles: 'rule', cards: 'fill', buttons: 'rounded', tables: 'striped' },
-  'warm-playful': { tiles: 'inline', cards: 'fill', buttons: 'pill', tables: 'striped' },
-  corporate: { tiles: 'rule', cards: 'line', buttons: 'square', tables: 'striped' },
+/**
+ * The parts that suit each family, the first of each its usual one. A project gets one of each, from its name and away
+ * from the last two sets given on this computer (pickPartSet), so two booking apps of one family no longer match part
+ * for part (the owner, 28 Nov: "the components are the same every time").
+ */
+export const FAMILY_PARTS: Record<string, { [K in keyof PartSet]: PartSet[K][] }> = {
+  desk: { tiles: ['chip', 'inline', 'rule'], cards: ['line', 'lift'], buttons: ['rounded', 'square'], tables: ['lines', 'striped'], badges: ['soft', 'outline', 'square'], fields: ['box', 'filled'] },
+  'soft-saas': { tiles: ['inline', 'chip', 'figure'], cards: ['lift', 'line'], buttons: ['rounded', 'pill'], tables: ['lines', 'striped'], badges: ['soft', 'dot'], fields: ['box', 'filled'] },
+  'editorial-luxe': { tiles: ['figure', 'rule'], cards: ['line', 'fill'], buttons: ['square', 'pill'], tables: ['lines'], badges: ['outline', 'dot'], fields: ['line', 'box'] },
+  airy: { tiles: ['figure', 'inline'], cards: ['lift', 'line'], buttons: ['pill', 'rounded'], tables: ['striped', 'lines'], badges: ['soft', 'dot'], fields: ['filled', 'box'] },
+  night: { tiles: ['rule', 'figure', 'inline'], cards: ['fill', 'line'], buttons: ['rounded', 'pill'], tables: ['striped', 'lines'], badges: ['soft', 'outline'], fields: ['filled', 'box'] },
+  'warm-playful': { tiles: ['inline', 'chip'], cards: ['fill', 'lift'], buttons: ['pill', 'rounded'], tables: ['striped', 'lines'], badges: ['soft', 'dot'], fields: ['filled', 'box'] },
+  corporate: { tiles: ['rule', 'chip', 'inline'], cards: ['line', 'lift'], buttons: ['square', 'rounded'], tables: ['striped', 'lines'], badges: ['square', 'soft', 'outline'], fields: ['box', 'line'] },
 };
+
+const PART_KEYS: (keyof PartSet)[] = ['tiles', 'cards', 'buttons', 'tables', 'badges', 'fields'];
+
+/** Each family's usual set: the first part of each kind. */
+export const PART_SETS: Record<string, PartSet> = Object.fromEntries(
+  Object.entries(FAMILY_PARTS).map(([family, options]) => [family, Object.fromEntries(PART_KEYS.map((key) => [key, options[key][0]])) as unknown as PartSet]),
+);
+
+/** A part set as one word for the history: chip-line-rounded-lines-soft-box. */
+export const partsKey = (parts: PartSet): string => PART_KEYS.map((key) => parts[key]).join('-');
+
+/** The <html> attributes that switch a part set on (look.css). */
+export const partsAttrs = (parts: PartSet): string => PART_KEYS.map((key) => `data-${key}="${parts[key]}"`).join(' ');
+
+/**
+ * One part of each kind for this project: chosen from its name (the same name gives the same set), among the parts
+ * that suit its family, and never one of the last two sets given (the next choice in turn is taken instead).
+ */
+export function pickPartSet(family: string, seed: string, recent: string[] = []): PartSet {
+  const options = FAMILY_PARTS[family] ?? FAMILY_PARTS.desk!;
+  let hash = 2166136261;
+  for (const ch of seed.toLowerCase()) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const avoid = new Set(recent.slice(0, 2));
+  // Combinations in a fixed order from the seed's starting point: the first one not given lately.
+  const sizes = PART_KEYS.map((key) => options[key].length);
+  const total = sizes.reduce((a, b) => a * b, 1);
+  for (let step = 0; step < total; step++) {
+    let n = (hash + step * 7919) % total;
+    const parts = {} as Record<keyof PartSet, string>;
+    PART_KEYS.forEach((key, i) => {
+      parts[key] = options[key][n % sizes[i]!]!;
+      n = Math.floor(n / sizes[i]!);
+    });
+    if (!avoid.has(partsKey(parts as unknown as PartSet))) return parts as unknown as PartSet;
+  }
+  return PART_SETS[family] ?? PART_SETS.desk!;
+}
 
 /**
  * The roles the kit, the widgets and the look use that a business site's own stylesheet (the landing library's) does

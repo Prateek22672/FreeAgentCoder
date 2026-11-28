@@ -24,7 +24,7 @@ export { APP_SECTIONS_TSX } from './appSections';
 export { APP_WIDGETS_TSX } from './appWidgets';
 export { DESK_LAYOUT_TSX, deskLayoutTsx, type DeskNav, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection } from './deskFrame';
 export { DASHBOARDS, dashboardTsx, pickDashboard, signalsOf, type DashboardId, type DashboardLayout, type DashboardPick } from './dashboards';
-export { APP_MENU_TS, AUTH_SHELL_TSX, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, LOOKS_FOR, lookHomeTsx, lookLayoutTsx, lookSiteTs, landingKey, pickLanding, PART_SETS, type HeroKind, type LandingLayout, type LookStyle } from './appLook';
+export { APP_MENU_TS, AUTH_SHELL_TSX, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, LOOKS_FOR, lookHomeTsx, lookLayoutTsx, lookSiteTs, landingKey, pickLanding, PART_SETS, FAMILY_PARTS, pickPartSet, partsKey, partsAttrs, type PartSet, type HeroKind, type LandingLayout, type LookStyle } from './appLook';
 export { FONT_LIBRARY, fontFamily, fontHas, fontHrefs, fontLinkTags, fontsFor, fontsLine, type FontFamily, type FontKind, type FontSource, type FontUse } from './fonts';
 
 /** What the pickers read: the playground's brief, or what the editor reads from a request. */
