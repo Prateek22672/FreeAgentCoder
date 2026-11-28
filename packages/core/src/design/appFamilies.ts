@@ -167,7 +167,7 @@ export const APP_FAMILIES: AppFamily[] = [
     id: 'warm-playful',
     name: 'Warm playful',
     fits: 'habits, hobbies, food and recipes, pets, kids and families, students, communities, planners',
-    tags: ['habit', 'hobby', 'recipe', 'food', 'cook', 'pet', 'kid', 'family', 'student', 'school', 'learn', 'community', 'club', 'planner', 'journal', 'garden', 'plant', 'fitness', 'workout', 'reading', 'book'],
+    tags: ['habit', 'hobby', 'recipe', 'food', 'cook', 'pet', 'groom', 'grooming', 'dog', 'cat', 'vet', 'kid', 'family', 'student', 'school', 'tuition', 'tutor', 'teacher', 'class', 'learn', 'community', 'club', 'planner', 'journal', 'garden', 'plant', 'fitness', 'workout', 'yoga', 'dance', 'bakery', 'daycare', 'reading', 'book'],
     theme: 'light',
     page: { l: 0.972, c: 0.028, hue: 88 },
     surface: 'outlined',
@@ -261,11 +261,20 @@ export function appFamily(id: string): AppFamily | undefined {
 }
 
 /** The family a brief points to by its words, or one of the everyday four by its name. */
+/**
+ * Words for what an app does, which any kind of business has: they count half, so what the business is (a pet salon,
+ * a home tutor) decides its look. A pet grooming salon's booking app went to the corporate family on "booking" and
+ * "appointments" (28 Nov), and a tuition teacher's to an analytics look on "dashboard".
+ */
+const FUNCTION_WORDS = new Set(['booking', 'appointment', 'schedule', 'reservation', 'dashboard', 'report', 'orders', 'invoice', 'billing', 'bill', 'cart', 'store', 'shop', 'admin', 'metrics', 'kpi', 'team', 'planner', 'counter', 'desk']);
+
 export function pickAppFamily(brief: string, seed = brief): AppFamily {
   const text = ` ${brief.toLowerCase()} `;
   let best: { family: AppFamily; score: number } | undefined;
   for (const family of APP_FAMILIES) {
-    const score = family.tags.filter((tag) => new RegExp(`\\b${tag.replace(/[-]/g, '[- ]?')}(?:s|es)?\\b`).test(text)).length;
+    const score = family.tags
+      .filter((tag) => new RegExp(`\\b${tag.replace(/[-]/g, '[- ]?')}(?:s|es)?\\b`).test(text))
+      .reduce((sum, tag) => sum + (FUNCTION_WORDS.has(tag) ? 0.5 : 1), 0);
     if (score && (!best || score > best.score)) best = { family, score };
   }
   return best?.family ?? pick(APP_FAMILIES.filter((f) => ['soft-saas', 'corporate', 'warm-playful', 'airy'].includes(f.id)), `family:${seed}`);

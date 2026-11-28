@@ -82,3 +82,17 @@ describe('app families: a look of its own for each project, that always reads', 
     }
   });
 });
+
+describe('what the business is decides its look, not what the app does (the owner, 28 Nov)', () => {
+  it('gives a pet salon’s booking app and a home tutor’s fee tracker the warm family, not corporate or analytics', () => {
+    const pet = "Make a booking app for a small pet grooming salon: today's appointments, add, edit or cancel a booking (ask before cancelling), a services list with prices in rupees, and a simple landing page. Front end only, save in the browser.";
+    const tuition = 'Make a small app for a home tuition teacher: a list of students with their class and phone, monthly fees marked paid or due in rupees, a reminder list of who still owes this month, and a simple dashboard of the month’s collection. Front end only, save in the browser.';
+    expect(pickAppFamily(pet).id).toBe('warm-playful');
+    expect(pickAppFamily(tuition).id).toBe('warm-playful');
+  });
+
+  it('still gives a clinic’s appointments and a shop’s billing desk their own families', () => {
+    expect(pickAppFamily('Appointments and patient records for a dental clinic').id).toBe('corporate');
+    expect(pickAppFamily('A billing desk for my jewellery shop with GST invoices and stock').id).toBe('desk');
+  });
+});
