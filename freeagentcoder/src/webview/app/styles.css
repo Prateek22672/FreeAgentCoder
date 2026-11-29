@@ -1849,3 +1849,14 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 @keyframes fyx-sweep { 0%, 62% { background-position: 130% 0; } 100% { background-position: -30% 0; } }
 @keyframes fyx-arrive { from { transform: scale(0.82); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .fyx-new, .fyx-btn.fresh, .fyx-btn.fresh::before, .fyx-edge::after { animation: none; } .fyx-edge { transition: none; } }
+
+/* Fyx's own colour (the owner, 29 Nov: "which is better, dark blue, light blue or orange?"): everything that is Fyx's is
+   its deep blue, the colour of its sphere; orange stays FreeAgentCoder's. Two clear identities that sit well together. */
+.fyx-dialog, .fyx-island, .fyx-btn { --fyx: #5468ef; --fyx-hover: #6576f3; --fyx-soft: #8ea4ff; }
+.fyx-dialog .btn.primary, .fyx-island .btn.primary { background: var(--fyx); border-color: var(--fyx); color: #fff; }
+.fyx-dialog .btn.primary:hover, .fyx-island .btn.primary:hover { background: var(--fyx-hover); border-color: var(--fyx-hover); }
+.fyx-dialog .btn.primary:focus-visible, .fyx-island .btn.primary:focus-visible { outline-color: var(--fyx-soft); }
+.fyx-dialog .fyx-why li > .icon { color: var(--fyx-soft); }
+.fyx-dialog .fyx-beta-chip { color: var(--fyx-soft); background: color-mix(in srgb, var(--fyx) 20%, transparent); }
+.fyx-dialog .crocs-badge.fyx-badge { background: color-mix(in srgb, var(--fyx) 16%, transparent); }
+.fyx-btn.fresh { background: color-mix(in srgb, var(--fyx) 16%, transparent); }

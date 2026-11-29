@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { COMPANION_DIR } from './desktop';
+import { downloadTo } from './download';
 
 /**
  * "Add Fyx to your desktop": offered in Fyx's own words at a moment it would have helped, never as an advert.
@@ -237,7 +238,20 @@ function state(context: vscode.ExtensionContext, pill?: PillOffer): OfferState {
     };
 }
 
-/** One click: the store page opens with its Get button. */
+/** The installer, started without VS Code's ELECTRON_RUN_AS_NODE: Fyx started with it set runs as plain Node and quits. */
+function runInstaller(file: string): void {
+    // The installer starts Fyx when it is done ("installed, but it never opened", 22 Nov, when the variable came along).
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+    spawn(file, [], { detached: true, stdio: 'ignore', env }).unref();
+    void vscode.window.showInformationMessage('Installing Fyx. It starts by itself when it is ready.');
+}
+
+/**
+ * One click installs it: on Windows the installer is fetched inside VS Code, with its progress, and started (the owner,
+ * 29 Nov: "why is it not directly installing?" when Get Fyx went to the browser's downloads). The page opens elsewhere,
+ * or when the download fails.
+ */
 export async function getFyx(context: vscode.ExtensionContext): Promise<void> {
     if (!FYX_STORE_URL) {
         await vscode.window.showInformationMessage('Fyx for the desktop is not out yet.');
@@ -245,13 +259,16 @@ export async function getFyx(context: vscode.ExtensionContext): Promise<void> {
     }
     await context.globalState.update(CLICKED, true);
     if (/^[a-z]:\\.*\.exe$/i.test(FYX_STORE_URL)) {
-        // Without VS Code's ELECTRON_RUN_AS_NODE: the installer starts Fyx when it is done, and Fyx with it set starts as
-        // plain Node and quits at once ("installed, but it never opened", 22 Nov).
-        const env = { ...process.env };
-        delete env.ELECTRON_RUN_AS_NODE;
-        spawn(FYX_STORE_URL, [], { detached: true, stdio: 'ignore', env }).unref();
-        void vscode.window.showInformationMessage('Installing Fyx. It starts by itself when it is ready.');
+        runInstaller(FYX_STORE_URL);
         return;
+    }
+    if (process.platform === 'win32' && /^https:\/\/.+\.exe(?:\?.*)?$/i.test(FYX_STORE_URL)) {
+        const setup = path.join(context.globalStorageUri.fsPath, 'fyx-setup', 'Fyx-Setup.exe');
+        if (await downloadTo(FYX_STORE_URL, setup, 'Getting Fyx for your desktop')) {
+            runInstaller(setup);
+            return;
+        }
+        void vscode.window.showWarningMessage('Fyx could not be downloaded just now, so its download opens in your browser instead.');
     }
     await vscode.env.openExternal(vscode.Uri.parse(FYX_STORE_URL));
 }

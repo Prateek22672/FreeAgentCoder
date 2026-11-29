@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { COMPANION_DIR } from './desktop';
+import { downloadTo } from './download';
 import { fyxInstalled } from './offer';
 
 /**
@@ -55,48 +56,11 @@ function programPath(context: vscode.ExtensionContext): string {
 }
 
 /** Downloads the portable Fyx once (about 150 MB), with progress; false when it could not be had. */
-async function fetchProgram(context: vscode.ExtensionContext, target: string): Promise<boolean> {
+async function fetchProgram(_context: vscode.ExtensionContext, target: string): Promise<boolean> {
     if (fs.existsSync(target)) {
         return true;
     }
-    if (!/^https:\/\//i.test(COMPANION_SOURCE)) {
-        return false;
-    }
-    return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Getting Fyx for beside VS Code', cancellable: true }, async (progress, cancel) => {
-        const controller = new AbortController();
-        cancel.onCancellationRequested(() => controller.abort());
-        try {
-            const response = await fetch(COMPANION_SOURCE, { signal: controller.signal, redirect: 'follow' });
-            if (!response.ok || !response.body) {
-                return false;
-            }
-            const total = Number(response.headers.get('content-length')) || 0;
-            await fs.promises.mkdir(path.dirname(target), { recursive: true });
-            const partial = `${target}.part`;
-            const out = fs.createWriteStream(partial);
-            let got = 0;
-            let shown = 0;
-            const reader = response.body.getReader();
-            for (;;) {
-                const { done, value } = await reader.read();
-                if (done) {
-                    break;
-                }
-                got += value.length;
-                out.write(Buffer.from(value));
-                const percent = total ? Math.floor((got / total) * 100) : 0;
-                if (percent > shown) {
-                    progress.report({ increment: percent - shown, message: `${Math.round(got / 1_048_576)} MB` });
-                    shown = percent;
-                }
-            }
-            await new Promise<void>((resolve, reject) => out.end((error?: Error | null) => (error ? reject(error) : resolve())));
-            await fs.promises.rename(partial, target);
-            return true;
-        } catch {
-            return false;
-        }
-    });
+    return downloadTo(COMPANION_SOURCE, target, 'Getting Fyx for beside VS Code');
 }
 
 /** FreeAgentCoder's "Turn off": Fyx closes the pill when this file is newer than its start (Fyx 0.8.24). */
