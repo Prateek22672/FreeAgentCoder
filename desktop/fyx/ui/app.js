@@ -1576,7 +1576,7 @@ function floatBlock(s) {
     return `<label class="toggle"><span>Floating button over my apps${s.floatAway ? '<small class="state">Hidden for the hour: it comes back by itself</small>' : '<small class="state">Tap it for everything. Drag it to either side</small>'}</span><input type="checkbox" id="t-float" ${s.float ? 'checked' : ''}></label>
         ${s.float
             ? `<div class="toggle"><span>Its shape</span>${floatSeg('floatStyle', s.floatStyle, [['icon', 'Round'], ['bar', 'Pill'], ['island', 'Island']])}</div>
-               ${s.floatStyle === 'island' ? `<div class="toggle"><span>Island face<small class="state">Fyx's dot, or a little robot that blinks and waves now and then</small></span>${floatSeg('islandFace', s.islandFace === 'robot' ? 'robot' : 'dot', [['dot', 'Dot'], ['robot', 'Robot']])}</div>` : ''}
+               ${s.floatStyle === 'island' ? `<div class="toggle"><span>Island face<small class="state">Fyx's dot, or a little bot that blinks, waves and looks where you point</small></span>${floatSeg('islandFace', ['robot', 'soft'].includes(s.islandFace) ? s.islandFace : 'dot', [['dot', 'Dot'], ['soft', 'Soft bot'], ['robot', 'Bot']])}</div>` : ''}
                <div class="toggle"><span>Tuck into the edge when idle<small class="state">Out of the way of your work. Rest the pointer on the edge to bring it back</small></span>${floatSeg('floatTuck', s.floatTuck === false ? 'off' : 'on', [['on', 'On'], ['off', 'Off']])}</div>`
             : ''}`;
 }

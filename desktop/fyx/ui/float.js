@@ -202,7 +202,11 @@ const dySphere = '<span class="dysph" aria-hidden="true"></span>';
 const dyBot = (mood = 'idle') =>
     `<span class="dybot" data-mood="${mood}" aria-hidden="true"><i class="bglow"></i><span class="bhead"><i class="bant"></i><i class="borb"></i><i class="barc"></i><i class="bphone l"></i><i class="bphone r"></i><span class="bbody"><span class="bvisor"><span class="beyes"><i class="beye"></i><i class="beye"></i></span><span class="bglass"><i></i><i></i><i></i></span><i class="bmouth"></i></span></span></span><i class="bhand l"></i><i class="bhand r"></i></span>`;
 /** Fyx's mark on the island: its dot, or the robot when that is the face chosen. */
-const dyMark = (mood) => (shown?.islandFace === 'robot' ? dyBot(mood) : dySphere);
+/**
+ * Fyx's mark on the island: its dot, the bot with a face screen, or the soft bot (0.8.61, the owner's pick): a plain white
+ * body with black dot eyes, still Fyx's own by its orb on an antenna.
+ */
+const dyMark = (mood) => (shown?.islandFace === 'robot' ? dyBot(mood) : shown?.islandFace === 'soft' ? dyBot(mood).replace('class="dybot"', 'class="dybot soft"') : dySphere);
 /**
  * The bot's mood from the agent (0.8.58): thinking at the start, typing with its glasses on through the middle, finishing
  * near the end; a raised hand for an OK, a laugh when done, sad when it failed.
@@ -564,7 +568,7 @@ function botMove(move) {
     bots.forEach((b) => b.classList.add(`m-${move}`));
     setTimeout(() => document.querySelectorAll('.dybot').forEach((b) => b.classList.remove(`m-${move}`)), BOT_MOVES[move]);
 }
-const botMay = () => shown?.islandFace === 'robot' && document.visibilityState === 'visible' && !document.body.classList.contains('ghost') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const botMay = () => ['robot', 'soft'].includes(shown?.islandFace) && document.visibilityState === 'visible' && !document.body.classList.contains('ghost') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function botLife() {
     clearTimeout(botTimer);
     const mood = document.querySelector('.fisle.dyn .dybot')?.dataset.mood || 'idle';

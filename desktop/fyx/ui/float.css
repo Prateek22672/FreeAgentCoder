@@ -750,3 +750,23 @@ body.dragging #fab .fisle.dyn { cursor: grabbing; }
 @media (prefers-reduced-motion: reduce) {
     #fab .dybot * { animation: none !important; }
 }
+
+/* ---- 0.8.61: the soft bot (the owner's pick): a plain white body, black dot eyes, no face screen; Fyx's orb on its antenna
+   keeps it Fyx's own. Its hands rest low at its sides, and its moods are the bot's, drawn in ink on white. ---- */
+#fab .dybot.soft { --eye: #17171c; }
+#fab .dybot.soft .bbody { top: .22em; height: .56em; border-radius: .27em; box-shadow: inset 0 -.045em 0 #d9dce4; }
+#fab .dybot.soft .bvisor { background: transparent; }
+#fab .dybot.soft .beyes { top: .2em; }
+#fab .dybot.soft .beye { width: .08em; height: .12em; border-radius: .05em; box-shadow: none; }
+#fab .dybot.soft .bglass i:nth-child(1), #fab .dybot.soft .bglass i:nth-child(2) { border-color: #17171c; }
+#fab .dybot.soft .bglass i:nth-child(3) { background: #17171c; }
+#fab .dybot.soft .bglow { opacity: .4; }
+#fab .dybot.soft[data-mood="idle"] .bhand.r, #fab .dybot.soft[data-mood="think"] .bhand.l { right: .02em; top: .6em; }
+#fab .dybot.soft[data-mood="idle"] .bhand.l { left: .02em; top: .6em; }
+/* Its moods' eyes keep their shapes on the soft face: arcs when happy, closed when listening, narrowed at work. */
+#fab .dybot.soft[data-mood="done"] .beye, #fab .dybot.soft[data-mood="finish"] .beye { top: .05em; width: .1em; height: .06em; border-radius: .07em .07em 0 0; }
+#fab .dybot.soft[data-mood="music"] .beye { top: .05em; width: .1em; height: .06em; border-radius: 0 0 .07em .07em; }
+#fab .dybot.soft[data-mood="work"] .beye { top: .04em; height: .085em; }
+#fab .dybot.soft[data-mood="wait"] .beye { top: .0em; height: .15em; }
+#fab .dybot.soft .bmouth { top: .31em; left: .225em; width: .12em; height: .06em; }
+#fab .dybot.soft[data-mood="done"] .beye { top: .02em; }
