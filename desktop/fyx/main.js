@@ -2652,6 +2652,11 @@ const agentCollapsed = new Set();
 
 /** A full-screen window in front (a film, a game, a call, slides): nothing is put over it. */
 function fullscreenFront() {
+    // Windows' own measure first (0.8.52): a maximised window that fills the screen is not full screen.
+    const asked = desk.fullscreenApp();
+    if (asked !== undefined) {
+        return asked;
+    }
     const r = desk.frontRect();
     if (!r || r.desktop || r.width <= 0) {
         return false;

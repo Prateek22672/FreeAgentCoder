@@ -80,6 +80,8 @@ function user32() {
             GetWindowThreadProcessId: lib.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)'),
             GetWindowDisplayAffinity: lib.func('bool __stdcall GetWindowDisplayAffinity(intptr_t hwnd, _Out_ uint32_t *affinity)'),
             GetSystemMetrics: lib.func('int __stdcall GetSystemMetrics(int index)'),
+            // Windows' own answer to "is a full-screen app on" (a video, a game, a presentation), as it uses to hold notifications.
+            SHQueryUserNotificationState: koffi.load('shell32.dll').func('int __stdcall SHQueryUserNotificationState(_Out_ int *state)'),
             SendMessageTimeoutW: lib.func('intptr_t __stdcall SendMessageTimeoutW(intptr_t hwnd, uint32_t msg, uintptr_t w, intptr_t l, uint32_t flags, uint32_t ms, _Out_ uintptr_t *result)'),
             readMemory: kernel.func('void __stdcall RtlMoveMemory(_Out_ void *dest, intptr_t src, size_t n)'),
             writeMemory: kernel.func('RtlMoveMemory', 'void', ['intptr_t', 'void *', 'size_t']),
@@ -474,6 +476,28 @@ function isAbove(win, hwnd) {
 }
 
 /** The window in front, in screen pixels, and whether it is the desktop itself. */
+/**
+ * A full-screen app is in front, by Windows' own measure (0.8.52): a video, a game or a presentation, never a maximised
+ * window (the owner, 29 Nov: the island came and went as a maximised VS Code, with the taskbar hidden, filled the screen).
+ * Undefined where Windows cannot say.
+ */
+function fullscreenApp() {
+    const u = user32();
+    if (!u?.SHQueryUserNotificationState) {
+        return undefined;
+    }
+    try {
+        const out = [0];
+        if (u.SHQueryUserNotificationState(out) !== 0) {
+            return undefined;
+        }
+        // 2 busy (a full-screen app), 3 a full-screen game, 4 presentation mode.
+        return out[0] === 2 || out[0] === 3 || out[0] === 4;
+    } catch {
+        return undefined;
+    }
+}
+
 function frontRect() {
     const a = user32();
     if (!a) {
@@ -781,4 +805,4 @@ function keyText(vk, scan, hkl) {
     return { text: n > 0 ? String.fromCharCode(...buf.slice(0, n)) : '' };
 }
 
-module.exports = { screenColors, displayAffinity, remoteSession,keyboardHook, unhookKeyboard, keyboardHooked, mouseHook, unhookMouse, mouseHooked: () => !!msHook, pointIn, hookCounts: () => ({ ...hookCount }), watchForeground, unwatchForeground, frontEvents: () => frontSeen.slice(), foregroundWatched: () => !!fgWatch, modifiers, layoutOf, keyText, mediaKey, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
+module.exports = { fullscreenApp, screenColors, displayAffinity, remoteSession,keyboardHook, unhookKeyboard, keyboardHooked, mouseHook, unhookMouse, mouseHooked: () => !!msHook, pointIn, hookCounts: () => ({ ...hookCount }), watchForeground, unwatchForeground, frontEvents: () => frontSeen.slice(), foregroundWatched: () => !!fgWatch, modifiers, layoutOf, keyText, mediaKey, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };

@@ -438,7 +438,8 @@ body[data-bg] #fab .fisle.dyn { box-shadow: 0 0 0 1px color-mix(in srgb, var(--f
 #fab .fisle.dyn .dye { display: none; }
 body.over[data-style="island"] #fab .fisle.dyn, body[data-style="island"] #fab .fisle.dyn.open { width: 372px; height: auto; padding: 14px 16px 14px; border-radius: 30px; }
 body.over[data-style="island"] #fab .fisle.dyn .dyc, body[data-style="island"] #fab .fisle.dyn.open .dyc { display: none; }
-body.over[data-style="island"] #fab .fisle.dyn .dye, body[data-style="island"] #fab .fisle.dyn.open .dye { display: flex; flex-direction: column; gap: 10px; animation: dy-in .32s ease both; }
+/* No fade on the card: it replayed at every redraw (each few seconds while music plays) and read as flicker (0.8.52). */
+body.over[data-style="island"] #fab .fisle.dyn .dye, body[data-style="island"] #fab .fisle.dyn.open .dye { display: flex; flex-direction: column; gap: 10px; }
 @keyframes dy-in { from { opacity: 0; transform: scale(.97); } }
 #fab .dyl, #fab .dyr { display: flex; align-items: center; min-width: 0; }
 /* The tones. */
@@ -506,18 +507,37 @@ body.over[data-style="island"] #fab .fisle.dyn .dye, body[data-style="island"] #
 /* The progress round the pill's border at rest. */
 #fab .dyring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 body.over #fab .dyring, #fab .fisle.dyn.open .dyring { display: none; }
-#fab .dyring rect { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+#fab .dyring rect { fill: none; stroke-width: 2; }
 #fab .dyring .trk { stroke: rgba(255, 255, 255, .12); }
 #fab .dyring .arc { stroke: currentColor; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
-#fab .dyring.spin .arc { animation: fborder-run 1.6s linear infinite; }
+/* Nothing to count yet: the border breathes in the activity's colour, nothing runs round it. */
+#fab .dyring.dybreathe .arc { animation: dy-breathe 1.8s ease-in-out infinite; }
+@keyframes dy-breathe { 0%, 100% { opacity: .25; } 50% { opacity: .9; } }
 /* Several live at once: dots in the card, a bubble beside the pill. */
 #fab .dydots { display: flex; justify-content: center; gap: 6px; }
 #fab .dydot { width: 6px; height: 6px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .3); cursor: pointer; transition: background .2s ease, transform .2s ease; }
 #fab .dydot.on { background: #f5f5f7; transform: scale(1.15); }
 #fab .dyb { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #000; box-shadow: 0 6px 20px rgba(0, 0, 0, .38); cursor: pointer; transition: transform .3s cubic-bezier(.32, .72, 0, 1), opacity .3s ease; }
 #fab .dyb:hover { transform: scale(1.08); }
-body.over #fab .dyb { opacity: 0; transform: scale(.6); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
     #fab .fisle.dyn, #fab .dyb { transition: none; }
-    #fab .dye, #fab .dywave.on i, #fab .dyring.spin .arc { animation: none !important; }
+    #fab .dye, #fab .dywave.on i, #fab .dyring.dybreathe .arc { animation: none !important; }
 }
+
+/* ---- 0.8.52: wider resting forms, as a phone shows them (the owner, 29 Nov, with pictures): what plays (its tile, title,
+   artist and waveform), the timer (pause and stop at hand, "Timer 18:24"), a mail (who). And arrows to switch. ---- */
+body:not(.over)[data-style="island"] #fab .fisle.dyn.wide.rest { width: 264px; height: 44px; border-radius: 22px; }
+#fab .fisle.dyn.wide .dyc { height: 44px; padding: 0 14px 0 7px; gap: 10px; }
+#fab .dymid { display: grid; flex: 1; gap: 1px; min-width: 0; text-align: left; line-height: 1.2; }
+#fab .dymid b { overflow: hidden; font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+#fab .dymid span { overflow: hidden; font-size: 11px; opacity: .6; text-overflow: ellipsis; white-space: nowrap; }
+#fab .dyart.md { width: 30px; height: 30px; border-radius: 8px; }
+#fab .dyart.md svg { width: 16px; height: 16px; }
+#fab .dyart.sm { width: 20px; height: 20px; border-radius: 6px; }
+#fab .dypair-sm { display: flex; gap: 6px; }
+#fab .dyround.sm { width: 28px; height: 28px; }
+#fab .dyround.sm svg { width: 13px; height: 13px; }
+#fab .dyw small { font-size: 11px; font-weight: 500; opacity: .85; }
+#fab .dydots { align-items: center; gap: 7px; }
+#fab .dynav { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: rgba(255, 255, 255, .55); font: 500 17px/1 system-ui, sans-serif; cursor: pointer; transition: color .15s ease, background .15s ease; }
+#fab .dynav:hover { color: #fff; background: rgba(255, 255, 255, .1); }

@@ -222,6 +222,9 @@ function dyActivities(p) {
             tone: 'blue',
             lead: `<span class="dyi blue">${DY.mail}</span>`,
             trail: '<span class="dyw blue">New</span>',
+            // At rest the sender, as a phone shows who joined (0.8.52).
+            wide: true,
+            mid: `<span class="dymid"><b>${esc(p.flash.title)}</b><span>New mail</span></span>`,
             body: `<span class="dyrow"><span class="dyico blue">${DY.mail}</span><span class="dyt"><b>${esc(p.flash.title)}</b><span>${esc(p.flash.text || '')}</span></span><button class="fix" data-do="hide2h" title="Not now" aria-label="Not now">×</button></span><span class="dyctl">${b('flash', 'Open it', true)}</span>`,
         });
     }
@@ -260,8 +263,11 @@ function dyActivities(p) {
             id: 'timer',
             tone: 'orange',
             ring: pct,
-            lead: `<span class="dyi orange">${DY.timer}</span>`,
-            trail: `<span class="dyw orange" ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span>`,
+            // At rest its pause and stop at hand, and "Timer 18:24" in orange, as on a phone (0.8.52).
+            wide: true,
+            lead: `<span class="dypair-sm"><button class="dyround sm orange" data-do="${f.paused ? 'focus:resume' : 'focus:pause'}" title="${f.paused ? 'Go on' : 'Pause'}" aria-label="${f.paused ? 'Go on' : 'Pause'}">${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="dyround sm grey" data-do="focus:stop" title="Stop" aria-label="Stop">${DY.x}</button></span>`,
+            bubbleLead: `<span class="dyi orange">${DY.timer}</span>`,
+            trail: `<span class="dyw orange"><small>Timer </small><span ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span></span>`,
             body: `<span class="dyrow"><span class="dyico orange">${DY.timer}</span><span class="dyt"><b>${esc(f.task)}</b><span>${f.paused ? 'Focus · paused' : 'Focus'}</span></span><span class="dybig orange" ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span></span><span class="dyctl dypair"><button class="dyround orange" data-do="${f.paused ? 'focus:resume' : 'focus:pause'}" title="${f.paused ? 'Go on' : 'Pause'}" aria-label="${f.paused ? 'Go on' : 'Pause'}">${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="dyround grey" data-do="focus:stop" title="Stop" aria-label="Stop">${DY.stop}</button></span>`,
         });
     }
@@ -273,7 +279,11 @@ function dyActivities(p) {
         out.push({
             id: 'media',
             tone: 'white',
-            lead: `<span class="dyart sm" data-app="${app}">${DY.note}</span>`,
+            // At rest the track itself: its tile, title and artist, and the waveform, as a phone shows it (0.8.52).
+            wide: true,
+            lead: `<span class="dyart md" data-app="${app}">${DY.note}</span>`,
+            bubbleLead: `<span class="dyart sm" data-app="${app}">${DY.note}</span>`,
+            mid: `<span class="dymid"><b>${esc(m.title)}</b><span>${esc(m.artist || m.app || '')}</span></span>`,
             trail: m.playing ? dyWave(true) : `<span class="dyi">${MEDIA_ICONS.pause}</span>`,
             body: `<span class="dyrow"><span class="dyart" data-app="${app}">${DY.note}</span><span class="dyt"><b>${esc(m.title)}</b><span>${esc([m.artist, m.app].filter(Boolean).join(' · '))}</span></span>${dyWave(m.playing)}</span>${known ? `<span class="dyprog"><span class="dytime" data-mpos>${dyClock(pos)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f white" data-mbar width="${Math.round((pos / m.end) * 100)}" height="4" rx="2"/></svg><span class="dytime" data-mleft>-${dyClock(m.end - pos)}</span></span>` : ''}<span class="dyctl media"><button class="fimb" data-do="media:prev" title="Previous" aria-label="Previous">${MEDIA_ICONS.prev}</button><button class="fimb big" data-do="media:playpause" title="${m.playing ? 'Pause' : 'Play'}" aria-label="${m.playing ? 'Pause' : 'Play'}">${m.playing ? MEDIA_ICONS.pause : MEDIA_ICONS.play}</button><button class="fimb" data-do="media:next" title="Next" aria-label="Next">${MEDIA_ICONS.next}</button><button class="fimb" data-do="media:mute" title="${m.muted ? 'Sound on' : 'Mute'}" aria-label="${m.muted ? 'Sound on' : 'Mute'}">${m.muted ? MEDIA_ICONS.muted : MEDIA_ICONS.sound}</button></span>`,
         });
@@ -301,11 +311,45 @@ function dynIslandHtml(p) {
         const word = p.total ? `${p.done}/${p.total} today` : 'Fyx';
         return `<span class="dystack"><span class="fisle dyn${opens ? ' open' : ' rest'}" data-tone="idle"><span class="dyc"><span class="dyl">${dySphere}</span><span class="dyr"><span class="dyw">${esc(word)}</span></span></span><span class="dye"><span class="dyrow"><span class="dyico">${dySphere}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="fix" data-do="hide2h" title="Hide for 2 hours" aria-label="Hide for 2 hours">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span></span></span></span>`;
     }
-    const ring = typeof sel.ring === 'number' || sel.spin ? `<svg class="dyring${sel.spin ? ' spin' : ''}" viewBox="0 0 156 32" preserveAspectRatio="none" aria-hidden="true"><rect class="trk" x="1" y="1" width="154" height="30" rx="15" pathLength="100"/><rect class="arc ${sel.tone}" x="1" y="1" width="154" height="30" rx="15" pathLength="100" stroke-dasharray="${sel.spin ? '18 82' : `${sel.ring || 0} 100`}"/></svg>` : '';
-    const dots = acts.length > 1 ? `<span class="dydots">${acts.map((a) => `<button class="dydot${a === sel ? ' on' : ''}" data-sel="${a.id}" title="${a.id}" aria-label="Show ${a.id}"></button>`).join('')}</span>` : '';
-    const bubble = other && !opens ? `<span class="dyb" data-sel="${other.id}" data-tone="${other.tone}" title="Switch" role="button" aria-label="Show the other one">${other.lead}</span>` : '';
-    return `<span class="dystack"><span class="fisle dyn${opens ? ' open' : ' rest'}" data-tone="${sel.tone}" data-kind="${sel.id}">${ring}<span class="dyc"><span class="dyl">${sel.lead}</span><span class="dyr">${sel.trail}</span></span><span class="dye">${sel.body}${dots}</span></span>${bubble}</span>`;
+    // The progress round the border, drawn to the pill's own size; while there is nothing to count it breathes (0.8.52: a
+    // running dash drew streaks across the pill on Windows, "a windmill").
+    const [w, hgt] = sel.wide ? [264, 44] : [156, 32];
+    const ring = typeof sel.ring === 'number' || sel.spin ? `<svg class="dyring${sel.spin ? ' dybreathe' : ''}" viewBox="0 0 ${w} ${hgt}" aria-hidden="true"><rect class="trk" x="1" y="1" width="${w - 2}" height="${hgt - 2}" rx="${hgt / 2 - 1}" pathLength="100"/><rect class="arc ${sel.tone}" x="1" y="1" width="${w - 2}" height="${hgt - 2}" rx="${hgt / 2 - 1}" pathLength="100" stroke-dasharray="${sel.spin ? '100 0' : `${sel.ring || 0} 100`}"/></svg>` : '';
+    // Several live: the card's dots with arrows either side; the bubble beside the pill, open or not (0.8.52: it hid
+    // as the pointer reached it, so nothing could be switched).
+    const at = acts.indexOf(sel);
+    const prev = acts[(at - 1 + acts.length) % acts.length];
+    const next = acts[(at + 1) % acts.length];
+    const dots = acts.length > 1 ? `<span class="dydots"><button class="dynav" data-sel="${prev.id}" title="Previous" aria-label="Previous">‹</button>${acts.map((a) => `<button class="dydot${a === sel ? ' on' : ''}" data-sel="${a.id}" title="${a.id}" aria-label="Show ${a.id}"></button>`).join('')}<button class="dynav" data-sel="${next.id}" title="Next" aria-label="Next">›</button></span>` : '';
+    const bubble = other ? `<span class="dyb" data-sel="${other.id}" data-tone="${other.tone}" title="Switch" role="button" aria-label="Show the other one">${other.bubbleLead || other.lead}</span>` : '';
+    return `<span class="dystack"><span class="fisle dyn${sel.wide ? ' wide' : ''}${opens ? ' open' : ' rest'}" data-tone="${sel.tone}" data-kind="${sel.id}">${ring}<span class="dyc"><span class="dyl">${sel.lead}</span>${sel.mid || ''}<span class="dyr">${sel.trail}</span></span><span class="dye">${sel.body}${dots}</span></span>${bubble}</span>`;
 }
+
+/** Scrolling over the island switches between its live things, as swiping does on a phone (0.8.52). */
+let dyWheelAt = 0;
+fab.addEventListener(
+    'wheel',
+    (e) => {
+        if (shown?.style !== 'island' || !fab.querySelector('.dyn') || Date.now() - dyWheelAt < 350) {
+            return;
+        }
+        const acts = dyActivities(shown);
+        if (acts.length < 2) {
+            return;
+        }
+        const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (Math.abs(d) < 8) {
+            return;
+        }
+        e.preventDefault();
+        dyWheelAt = Date.now();
+        const at = Math.max(0, acts.findIndex((a) => a.id === dySel));
+        dySel = acts[(at + (d > 0 ? 1 : acts.length - 1)) % acts.length].id;
+        lastButton = '';
+        drawButton(shown);
+    },
+    { passive: false },
+);
 
 /** The live times in the island (a countdown, the time since a task began, a track's place) move each second in place. */
 setInterval(() => {
