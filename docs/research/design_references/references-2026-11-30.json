@@ -1,0 +1,2714 @@
+[
+ {
+  "id": "asha-portfolio-mono",
+  "file": "landings-2026-11-30/L1-asha-rao-portfolio-white-mono.png",
+  "kind": "landing",
+  "family": "editorial-luxe",
+  "name": "Portfolio landing, white mono with a pistachio arrow",
+  "fits": "portfolio, personal website, product designer, ux designer, ui designer, freelancer, resume, cv, consultant, architect, photographer, creative studio, personal brand",
+  "mode": "light",
+  "palette": {
+   "page": "#ffffff",
+   "surface": "#ffffff",
+   "surface2": "#dfdbd2",
+   "line": "#e0e0e0",
+   "ink": "#000000",
+   "muted": "#5f5f5f",
+   "accent": "#000000",
+   "onAccent": "#ffffff",
+   "detail": "#cceaa8",
+   "positive": "#4f7a2b",
+   "negative": "#b3261e",
+   "warning": null,
+   "chart": [
+    "#000000",
+    "#949494",
+    "#cceaa8",
+    "#c6c0b4"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "line",
+   "muted",
+   "positive",
+   "negative",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Switzer",
+   "body": "Switzer",
+   "numbers": "Inconsolata",
+   "why": "Ink-overlap test against 10 grotesks: Switzer 300 matches 'Asha' at 0.92 and 'Rao' at 0.97 (Geist 0.64-0.67, Inter Tight 0.59-0.60, Hanken 0.52-0.63), Switzer 400 is also the best fit for the 20px body line; neo-grotesk with flat-sided S, tail-less double-storey a and a straight diagonal R leg. The eyebrow and the 'YOUR PORTRAIT' caption render as a narrow humanist system mono (Consolas-like); Inconsolata is the Google face drawn after it. Load it as the third family for eyebrows and captions."
+  },
+  "type": {
+   "hero": "120px / 300 / -0.035em / Title Case, two lines at line-height 0.93 (112px between baselines); line 2 in #949494",
+   "sectionTitle": "56px / 300 / -0.03em / sentence case (not in the shot; same face and weight as the hero)",
+   "kpi": null,
+   "body": "20px / 400 / 0 / sentence case, line-height 1.6 (32px), #5f5f5f",
+   "label": "13px / 400 / 0.1em / UPPERCASE nav links; buttons 15px / 600 / -0.02em / sentence case",
+   "small": "13px / 400 / 0 / sentence case (captions and footer; not in the shot)",
+   "eyebrow": "11px / 400 / 0.2em / UPPERCASE Inconsolata, #979797, after a 32x1px #949494 rule and a 12px gap"
+  },
+  "radius": {
+   "card": 0,
+   "control": 23,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 28,
+   "cardPadding": 24,
+   "pageMargin": 100,
+   "density": "airy"
+  },
+  "shadow": "none",
+  "layout": "White page, no section bands or borders. Nav row 76px tall with no background: wordmark 'Asha Rao' (16px/600 #000000) at x=58; on the right, WORK / ABOUT / EXPERIENCE links 28px apart, then a black 'CONTACT' button (105x43, radius 10) ending at x=1382 (58px side padding), all centred on y=38. Hero fills the 900px viewport inside a 1240px container (x 100-1340) with a ~200px empty band under the nav. Two columns: left text column ~540px wide, right column a 444x555 (4:5) portrait block at x 896-1339, y 273-827, square corners. The left stack is bottom-aligned with the portrait: eyebrow at y~400, 36px gap, two-line name (cap top y=449, baselines 530/642), 48px gap, two-line intro (y 691-741, max-width 520px), 40px gap, button row (y 782-827) whose bottom lines up with the portrait's bottom edge.",
+  "parts": [
+   "Nav link: Switzer 13px/400 UPPERCASE, letter-spacing 0.1em, #5f5f5f, 28px apart, no underline; hover -> #000000.",
+   "Nav button 'CONTACT': #000000 fill, #fcfcfc 13px/600 UPPERCASE at 0.08em, 105x43px, padding 0 18px, radius 10px, no border, no shadow.",
+   "Eyebrow: 32x1px #949494 rule, 12px gap, Inconsolata 11px UPPERCASE at 0.2em in #979797, two facts joined by ' · ' (PRODUCT DESIGNER · BENGALURU).",
+   "Hero name: Switzer 300 at 120px, -0.035em, line-height 0.93; first name #000000, surname on its own line in #949494; left edge x=100.",
+   "Primary CTA pill: #000000 fill, 46px tall, radius 23px, padding-left 20px; label 15px/600 #fcfcfc at -0.02em; a 34px #cceaa8 circle inset 6px from the right and top/bottom holds a 16px #000000 right arrow; ~165px wide in total.",
+   "Text link 'Get in touch': 16px/400 #000000 with a 1px #e0e0e0 bottom border 10px below the baseline (border-bottom, not text-decoration), placed 28px right of the CTA.",
+   "Portrait block: 444x555 (4:5), square corners, solid #d2ccc0 stone fill (or the real photo), no border; caption 'YOUR PORTRAIT' in Inconsolata 11px/700 UPPERCASE at 0.08em, #fcfcfc, inset 18px left and 22px from the bottom.",
+   "Intro paragraph: 20px/400 #5f5f5f, line-height 32px, max-width 520px, 2 lines."
+  ],
+  "charts": [],
+  "signature": "A huge light (300) two-tone name, black first line over a #949494 second line, beside a tall square-cornered 4:5 stone portrait; the only colour on the page is the pistachio (#cceaa8) arrow disc inside the black pill CTA.",
+  "avoid": [
+   "a second accent colour beyond the pistachio disc",
+   "bold or heavy hero weights (keep 300)",
+   "rounded corners on the portrait or media blocks",
+   "card shadows, tinted section bands or borders around blocks",
+   "centred hero text",
+   "a gradient on the portrait placeholder"
+  ],
+  "solidNote": "The portrait placeholder is a diagonal gradient (#e9e5dc top-left to #bbb6ac bottom-right); use solid #d2ccc0 or the real photo."
+ },
+ {
+  "id": "crumb-bakery-oat-olive-italic",
+  "file": "landings-2026-11-30/L2-crumb-co-bakery-oat-olive-italic.png",
+  "kind": "landing",
+  "family": "warm-playful",
+  "name": "Bakery landing, oat with one olive italic word",
+  "fits": "bakery, sourdough, cafe, patisserie, cake shop, artisan bread, coffee shop, deli, home baker, chocolatier, food brand, local food shop",
+  "mode": "light",
+  "palette": {
+   "page": "#eaeae4",
+   "surface": "#f0f0ea",
+   "surface2": "#e4e4de",
+   "line": "#d4d2cc",
+   "ink": "#16150f",
+   "muted": "#63625b",
+   "accent": "#836200",
+   "onAccent": "#eaeae4",
+   "detail": "#edcd1f",
+   "positive": "#5b6b2a",
+   "negative": "#a8432a",
+   "warning": null,
+   "chart": [
+    "#7e6000",
+    "#12120c",
+    "#edcd1f",
+    "#a89066"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "surface",
+   "surface2",
+   "line",
+   "muted",
+   "detail",
+   "positive",
+   "negative",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Albert Sans",
+   "body": "Albert Sans",
+   "numbers": "DM Mono",
+   "why": "Ink-overlap test on 'Made': Albert Sans 500 scores 0.96 (Figtree 0.81, Gantari 0.76, Satoshi 0.67); the Et-style ampersand in 'Crumb & Co', the long hyphen, the slanted-cut t and a true italic that keeps the double-storey a are all Albert Sans. The olive eyebrow is a rounded mono (round C and O, traditional &), closest to DM Mono; load it as the eyebrow face."
+  },
+  "type": {
+   "hero": "172px / 500 / -0.02em / sentence case, 2 lines at line-height 0.9 (156px between baselines), #12120c; one word in Albert Sans Italic 500, olive #7e6000",
+   "sectionTitle": "56px / 500 / -0.02em / sentence case (not in the shot; same face)",
+   "kpi": null,
+   "body": "20px / 400 / 0 / sentence case, line-height 1.6 (32px), #63625b, max-width 420px",
+   "label": "13px / 400 / 0.08em / UPPERCASE nav links #63625b; nav button 13px / 600 / 0.07em / UPPERCASE",
+   "small": "14px / 400 / 0 / sentence case (captions; not in the shot)",
+   "eyebrow": "13px / 500 / 0.15em / UPPERCASE DM Mono, olive #7e6000, after a 7px #edcd1f dot and a 12px gap"
+  },
+  "radius": {
+   "card": 16,
+   "control": 10,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 28,
+   "cardPadding": 24,
+   "pageMargin": 120,
+   "density": "airy"
+  },
+  "shadow": "none",
+  "layout": "Warm oat page edge to edge, no section bands. Nav row 76px tall, no background or border: wordmark 'Crumb & Co' at x=58; on the right MENU / ABOUT / VISIT 28px apart and the ink 'ORDER AHEAD' button (143x45) ending at x=1382, all centred on y=38. Content container x 120-1320 (1200px). The headline starts ~110px under the nav (cap top y=189) and spans the container in 2 lines at 172px (baselines 309/465). A 1px #d4d2cc hairline crosses the container at y=539, ~46px under the descenders. Below it a two-column row (left ~475px, 48px gap, right 677px): the photo card starts 29px under the hairline at x=643 and runs past the fold; the left column is bottom-weighted, with its top left empty, the eyebrow at y~787 and the lead paragraph 40px lower.",
+  "parts": [
+   "Wordmark 'Crumb & Co': Albert Sans 16px/500 #12120c, the ampersand in the face's Et-style form, no logo mark.",
+   "Nav link: 13px/400 UPPERCASE at 0.08em, #63625b, 28px apart, no underline; hover -> #12120c.",
+   "Nav button 'ORDER AHEAD': #12120c fill, #eaeae4 13px/600 UPPERCASE at 0.07em, 143x45px, padding 0 19px, radius 10px, no border or shadow.",
+   "Display headline: Albert Sans 500 at 172px, -0.02em, line-height 0.9, #12120c, sentence case with real punctuation ('Made by hand, / every morning.'); exactly one word set in Albert Sans Italic 500 in #7e6000.",
+   "Hairline: 1px solid #d4d2cc across the full 1200px container between the headline and the content row.",
+   "Eyebrow: 7px #edcd1f dot, 12px gap, DM Mono 13px/500 UPPERCASE at 0.15em in #7e6000, parts joined by ' · ' (CRUMB & CO · ARTISAN BAKERY, PUNE).",
+   "Lead paragraph: 20px/400, line-height 32px, #63625b, max-width 420px, 28px under the eyebrow.",
+   "Photo card: 677px wide landscape food close-up, radius 16px, no border, no shadow, allowed to run below the fold."
+  ],
+  "charts": [],
+  "signature": "A 172px near-black Albert Sans headline filling the oat page with a single olive italic word, closed by a hairline and a 16px-rounded photo card: type-led, warm and quiet.",
+  "avoid": [
+   "serif display faces (the italic is the sans's own italic)",
+   "pure white or cool grey backgrounds (keep the warm oat #eaeae4)",
+   "olive or yellow buttons (buttons stay ink #12120c)",
+   "more than one coloured word in the headline",
+   "card shadows, borders or tinted section bands",
+   "centred hero text"
+  ],
+  "solidNote": null
+ },
+ {
+  "id": "crumb-bakery-split-yellow-cta",
+  "file": "landings-2026-11-30/L3-crumb-co-bakery-split-yellow-cta.png",
+  "kind": "landing",
+  "family": "warm-playful",
+  "name": "Bakery landing, split hero with a yellow CTA",
+  "fits": "bakery, sourdough, custom cakes, cake shop, patisserie, cafe, dessert shop, home baker, order online, local food shop, catering, food delivery",
+  "mode": "light",
+  "palette": {
+   "page": "#eaeae4",
+   "surface": "#f0f0ea",
+   "surface2": "#e4e4de",
+   "line": "#bcbab2",
+   "ink": "#1b1a14",
+   "muted": "#63625b",
+   "accent": "#ebcc24",
+   "onAccent": "#1b1a14",
+   "detail": "#7b6704",
+   "positive": "#5b6b2a",
+   "negative": "#a8432a",
+   "warning": null,
+   "chart": [
+    "#eacc24",
+    "#181812",
+    "#7b6704",
+    "#c6c6c0"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "surface",
+   "surface2",
+   "line",
+   "muted",
+   "detail",
+   "positive",
+   "negative",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Albert Sans",
+   "body": "Albert Sans",
+   "numbers": "Inconsolata",
+   "why": "Ink-overlap test on 'Artisan': Albert Sans 500 scores 0.95 (Figtree 0.81, Gantari 0.76, General Sans 0.73); the Et-style '&' in '& Custom' confirms it. The eyebrow here renders as a narrow humanist system mono (Consolas-like, ClearType fringes); Inconsolata is the Google face drawn after Consolas, so load it for the eyebrow."
+  },
+  "type": {
+   "hero": "84px / 500 / -0.02em / Title Case, 4 short lines at line-height 1.02 (86px), #181812; the last word sits on a 5px #eacc24 bar",
+   "sectionTitle": "48px / 500 / -0.02em / Title Case (not in the shot)",
+   "kpi": null,
+   "body": "20px / 400 / 0 / sentence case, line-height 1.6 (32px), #63625b, max-width 570px",
+   "label": "13px / 400 / 0.08em / UPPERCASE nav links; buttons 14px / 600 / 0 / Title Case",
+   "small": "14px / 400 / 0 / Title Case trust line joined by ' · ', #63625b; announcement bar 14px / 400 / 0 / sentence case",
+   "eyebrow": "12px / 600 / 0.2em / UPPERCASE Inconsolata, olive #7b6704, after a 28x1px #7b6704 rule and a 12px gap"
+  },
+  "radius": {
+   "card": 0,
+   "control": 24,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 28,
+   "cardPadding": 24,
+   "pageMargin": 120,
+   "density": "airy"
+  },
+  "shadow": "none",
+  "layout": "A 40px ink announcement bar (#181812) with one centred sentence in #eaeae4. Below it a 76px nav row with no background: wordmark at x=58; OUR MENU / ABOUT US / CONTACT 28px apart and the ink 'ORDER NOW' button (127x45, radius 10) ending at x=1382, centred on y=78. Hero = two-column grid inside x 120-1320: text column 580px, 91px gap, photo column 529px. The text column stacks from y=206: eyebrow; 44px gap; 4-line 84px headline (y 259-576); 48px gap; 3-line body (y 624-705); 32px gap; button row (y 737-784); 46px gap; trust line (y 830). The photo is 529x352 (3:2), square corners, vertically centred on the text column (y 355-706).",
+  "parts": [
+   "Announcement bar: full width, 40px tall, #181812 fill, one 14px/400 #eaeae4 sentence centred, no close button.",
+   "Nav: wordmark 'Crumb & Co' Albert Sans 16px/500 #181812; links 13px UPPERCASE at 0.08em #63625b, 28px apart; 'ORDER NOW' button #181812 fill with #eaeae4 13px/600 UPPERCASE at 0.07em, 127x45, radius 10.",
+   "Eyebrow: 28x1px #7b6704 rule, 12px gap, Inconsolata 12px/600 UPPERCASE at 0.2em in #7b6704 (AUTHENTIC FLAVORS, HANDCRAFTED WITH LOVE).",
+   "Headline: Albert Sans 500 84px, -0.02em, line-height 1.02, #181812, Title Case broken into 4 short lines; the final word gets a 5px #eacc24 bar 8px under the baseline, spanning the word only (not the period); build it as a border-bottom on a span, not text-decoration.",
+   "Primary CTA: #eacc24 pill 185x48, radius 24, padding-left 26px, label 14px/600 #181812, then a 28px #181812 disc (14px gap, 13px right inset, 10px top and bottom) holding a 14px #eacc24 right arrow.",
+   "Secondary CTA: transparent pill 189x48, 1px #bcbab2 border, radius 24, 14px/600 #181812 label, padding 0 26px, 12px after the primary.",
+   "Trust line: 14px/400 #63625b, three short claims joined by ' · ' (Freshly Baked Daily · Premium Ingredients · Local Pune Delivery), 46px under the buttons.",
+   "Photo: 529x352 (3:2) food photo, square corners, no border, no shadow."
+  ],
+  "charts": [],
+  "signature": "Split hero: a 4-line 84px Albert Sans title whose last word rests on a thick 5px yellow (#eacc24) bar, echoed by a yellow pill CTA with an ink arrow disc, under a thin ink announcement strip.",
+  "avoid": [
+   "large yellow areas (yellow only on the CTA and the underline bar)",
+   "rounded photo corners in this variant",
+   "shadows or gradients on buttons",
+   "white page background",
+   "a third CTA in the hero",
+   "centred alignment"
+  ],
+  "solidNote": null
+ },
+ {
+  "id": "crumb-bakery-italic-photo",
+  "file": "landings-2026-11-30/L4-crumb-co-bakery-italic-photo.png",
+  "kind": "landing",
+  "family": "warm-playful",
+  "name": "Bakery landing, olive italic middle line over a rounded photo",
+  "fits": "bakery, sourdough, custom cakes, celebration cakes, patisserie, cafe, artisan bread, cake shop, home baker, food brand, local food shop",
+  "mode": "light",
+  "palette": {
+   "page": "#eaeae4",
+   "surface": "#f0f0ea",
+   "surface2": "#e4e4de",
+   "line": "#d4d2cc",
+   "ink": "#16150f",
+   "muted": "#63625b",
+   "accent": "#836200",
+   "onAccent": "#eaeae4",
+   "detail": "#edcd1f",
+   "positive": "#5b6b2a",
+   "negative": "#a8432a",
+   "warning": null,
+   "chart": [
+    "#7e6000",
+    "#12120c",
+    "#edcd1f",
+    "#a89066"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "surface",
+   "surface2",
+   "line",
+   "muted",
+   "detail",
+   "positive",
+   "negative",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Albert Sans",
+   "body": "Albert Sans",
+   "numbers": "DM Mono",
+   "why": "Ink-overlap test on 'made fresh.': Albert Sans 500 scores 0.92 (Gantari 0.78, Figtree 0.72, Satoshi 0.65); the long hyphen in 'Hand-crafted' and the italic that keeps a double-storey a in 'cakes' (Albert Sans Italic ranks first on 'custom cakes') are its tells. The eyebrow is a rounded mono, closest to DM Mono."
+  },
+  "type": {
+   "hero": "105px / 500 / -0.02em / sentence case, 3 lines at line-height 0.9 (95px), #12120c; the whole middle line in Albert Sans Italic 500, olive #7e6000",
+   "sectionTitle": "56px / 500 / -0.02em / sentence case (not in the shot)",
+   "kpi": null,
+   "body": "20px / 400 / 0 / sentence case, line-height 1.6 (32px), #63625b, max-width 420px",
+   "label": "13px / 400 / 0.08em / UPPERCASE nav links #63625b; nav button 13px / 600 / 0.07em / UPPERCASE",
+   "small": "14px / 400 / 0 / sentence case (captions; not in the shot)",
+   "eyebrow": "12px / 500 / 0.17em / UPPERCASE DM Mono, olive #7e6000, after a 7px #edcd1f dot and a 12px gap"
+  },
+  "radius": {
+   "card": 16,
+   "control": 10,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 28,
+   "cardPadding": 24,
+   "pageMargin": 120,
+   "density": "airy"
+  },
+  "shadow": "none",
+  "layout": "Same frame as the oat bakery page: 76px nav (wordmark at x=58; MENU / OUR STORY / VISIT US 28px apart; ink 'ORDER AHEAD' 143x45 ending at x=1382; centred on y=38), content container x 120-1320. Headline starts ~105px under the nav (cap top y=182), 3 lines at 105px (baselines 255/350/445), left-aligned and running to x~1295 on its longest line. A 1px #d4d2cc hairline spans the container at y=513 (68px under the last baseline). Below it a two-column row (left ~475px, 48px gap, right 677px): the photo card starts at y=542, x=643, radius 16, running past the fold; the left column stays empty at the top, with the eyebrow at y~793 and a 2-line lead paragraph from y=838.",
+  "parts": [
+   "Wordmark 'Crumb & Co': Albert Sans 16px/500 #12120c, Et-style ampersand.",
+   "Nav link: 13px/400 UPPERCASE at 0.08em, #63625b, 28px apart; nav button #12120c fill, #eaeae4 13px/600 UPPERCASE at 0.07em, 143x45, radius 10.",
+   "Display headline: Albert Sans 500 at 105px, -0.02em, line-height 0.9, three lines; line 1 and line 3 in #12120c, line 2 entirely in Albert Sans Italic 500 #7e6000 ('custom cakes'), sentence case with a closing period.",
+   "Hairline: 1px solid #d4d2cc across the 1200px container, 68px under the headline.",
+   "Eyebrow: 7px #edcd1f dot, 12px gap, DM Mono 12px/500 UPPERCASE at 0.17em in #7e6000 (CRUMB & CO · ARTISAN BAKERY IN PUNE).",
+   "Lead paragraph: 20px/400, line-height 32px, #63625b, max-width 420px, 2 lines, 40px under the eyebrow.",
+   "Photo card: 677px wide close-up food photo, radius 16px, no border, no shadow, 29px under the hairline, running below the fold."
+  ],
+  "charts": [],
+  "signature": "Three-line 105px headline whose entire middle line is olive italic, over a hairline and a 16px-rounded close-up photo on an oat page.",
+  "avoid": [
+   "serif italics (use Albert Sans Italic)",
+   "colouring more than the middle line",
+   "white or cool grey page",
+   "olive or yellow fills on buttons",
+   "shadows, borders or tinted bands",
+   "centred text"
+  ],
+  "solidNote": null
+ },
+ {
+  "id": "intelly-clinic-pastel-tiles",
+  "file": "dashboards-2026-11-30/01-intelly-clinic-pastel-tiles-black-rail.png",
+  "kind": "dashboard",
+  "family": "corporate",
+  "name": "Clinic dashboard, pastel tiles on a black rail",
+  "fits": "clinic, doctor, medical practice, patients, patient management, hospital, healthcare, therapist, dentist, physiotherapy, appointments, schedule, telehealth, care team",
+  "mode": "light",
+  "palette": {
+   "page": "#d9d5d4",
+   "surface": "#dedad9",
+   "surface2": "#fcfcfc",
+   "line": "#e4dede",
+   "ink": "#060606",
+   "muted": "#868283",
+   "accent": "#e1b0d6",
+   "onAccent": "#060606",
+   "detail": "#b0bfdc",
+   "positive": "#93a23a",
+   "negative": "#b8336a",
+   "warning": "#eac856",
+   "chart": [
+    "#060606",
+    "#eac856",
+    "#deaed2",
+    "#93a23a",
+    "#b0bfdc"
+   ],
+   "sidebar": "#050505"
+  },
+  "estimated": [
+   "surface2",
+   "line",
+   "muted",
+   "detail",
+   "positive",
+   "negative",
+   "warning",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Inter Tight",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "On the de-rotated greeting, Inter Tight 600 is the best ink overlap of 16 faces (0.50 vs Onest 0.48, Manrope 0.44, Inter 0.42): a tight semibold neo-grotesk with a spurred G and single-storey g. Small UI text reads as plain Inter; KPIs and times use Inter with tabular figures. The 'intelly' wordmark can be Inter Tight Italic 600."
+  },
+  "type": {
+   "pageTitle": "40px / 600 / -0.02em / sentence case greeting ('Good morning, Dr.Olivia')",
+   "cardTitle": "20px / 600 / -0.01em / sentence case ending in a colon ('Patients:')",
+   "kpi": "16px / 700 / -0.01em / value plus short unit ('14 pers', '03:45 h'), with a 10px/500 caption at 55% ink beneath",
+   "body": "14px / 400 / 0 / sentence case, #868283 (2-line greeting subtitle, max-width 760px)",
+   "label": "12px / 600 / 0 / sentence case (chips, time pills); list sub-lines 12px / 400 muted",
+   "small": "10px / 500 / 0.04em / UPPERCASE weekday heads (MO TU WE); axis times 11px / 400",
+   "eyebrow": "11px / 400 / 0 / sentence case rail group labels ('General', 'Tools') in #5f5f5f"
+  },
+  "radius": {
+   "card": 24,
+   "control": 999,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 12,
+   "cardPadding": 20,
+   "pageMargin": 28,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "Three zones on a light warm-grey canvas (colours are read off a photographed tablet, so the canvas measures #d8d2d2): a 248px black rail on the left with 28px rounded inner corners; a ~760px main column; a ~400px right column for the calendar and day timeline. Header row ~64px: a 32px pink search disc plus borderless search text at left; filter chips (Patients filled black, Education and Prescription outlined) and three 40px black round icon buttons (profile, bell, settings) at right. Main column: 40px greeting plus a 2-line muted subtitle, then a 2x2 tile mosaic with unequal widths: row 1 yellow 'Patients' (37%) + pink 'Visits summary' (63%), ~270px tall, with a 'Show all...' link above the pink tile's right corner; row 2 olive 'By condition' + periwinkle 'Sessions' at 50/50, ~165px tall; 12px gaps. Below: 'Patient's list' (40%, with a black 'Today' dropdown pill) beside 'Visit details' (60%), the selected list row fused into the pink details panel. Right column: month calendar, a black 'Add event' pill with two round icon buttons, then the 'May 15' timeline.",
+  "parts": [
+   "Black rail: #000000, 248px wide, 28px radius on its inner corners; 'intelly' wordmark 24px italic 600 #fcfcfc at top; group labels 'General'/'Tools' 11px #5f5f5f; items 14px/500 #969694 with 18px outline icons on 40px rows; active item text and icon in #deaed2 with a 3x20px #deaed2 bar on the rail's left edge; a 28px round collapse toggle straddling the rail's right edge.",
+   "Pastel stat tile: solid fill (#eac856 yellow, #deaed2 pink, #93a23a olive, #b0bfdc periwinkle), radius 24, padding 20; title 20px/600 #060606 with a trailing colon; a row of 3 KPIs 24px apart (16px/700 value + 10px caption); the active KPI has a 3px #060606 underline, the others a 1px #060606 underline at 30%; one oversized decorative shape in a deeper tone of the tile (heart #d788c0, inverted triangle #6b7923, 12-point star #6e95ce, blob #e5b826) clipped by the tile's right edge.",
+   "Patient row: 76px tall, radius 24, #ded8d8 fill with a 1px #e4dede rim; 40px round badge tinted with the patient's hue at 60% holding a 20px outline icon; name 15px/600 #060606 over a 12px muted diagnosis; right-aligned time pill (28px tall, 12px/600) tinted in the same hue. The selected row turns #deaed2 and joins the Visit details panel edge to edge (no gap, inverted 24px corner at the join).",
+   "Visit details panel: #deaed2, radius 24, padding 24; patient name as an underlined link 16px/600 in deep pink #8a4d76; meta line 13px; phone number in a #fcfcfc pill; symptom chips (Fever, Cough, Heart Burn) 26px pills in #d788c0 at 40% with 12px/500 ink text; label/value rows (Last Checked, Observation, Prescription) on a 120px / 1fr grid, labels 12px muted, values 13px ink.",
+   "Black pill button 'Add event': #060606, 52px tall, radius 999, 14px/600 #fcfcfc centred, ~240px wide; paired with two 44px round outline icon buttons (1px #060606 at 20%).",
+   "Calendar: month label in a #deaed2 pill (13px/600 ink, 28px tall) between left and right arrows; weekday heads 10px UPPERCASE #868283; 7-column grid of 44px cells, day numbers 14px/500 ink, outside days at 35% opacity; today in a 36px #deaed2 disc with a bold #8a4d76 number; ISO week numbers in a right column, 11px muted.",
+   "Day timeline: 56px time column (12px muted); past events at 35% opacity; current time '08:10' 12px/700 in #8a4d76 with a 1px dashed #8a4d76 line across; current event row with a 32px #eac856 avatar disc, 14px/600 title and overlapping 20px participant dots.",
+   "Header chips and icons: 'Patients' chip filled #060606 with #fcfcfc 12px/600 text; 'Education'/'Prescription' outlined 1px #060606 at 30%; all 28px tall, radius 999; three 40px #060606 round buttons with 18px #fcfcfc outline icons."
+  ],
+  "charts": [
+   "Patients tile column chart: 8-10 thin columns 8px wide with 4px rounded ends on the yellow tile; the tallest column solid #060606, the rest drawn as 2px dotted #060606 outlines at 40% with short solid caps; no axes, no gridlines, no legend; 10px time labels in the two bottom corners.",
+   "Visits summary line chart: 2px #060606 polyline with small irregular steps (not smoothed), no area fill; the latest point is an 8px filled #060606 dot with a 1px dashed #060606 drop line to the x-axis; x-axis times 11px at 60% ink with the current time bold; no y-axis, no gridlines, no tooltip box; a decorative #d788c0 heart fills the top-right.",
+   "By condition and Sessions tiles carry illustration, not data: an inverted triangle (#6b7923) and a 12-point star (#6e95ce) clipped at the tile edge beside three KPIs."
+  ],
+  "signature": "A black rail beside a warm-grey canvas holding four flat pastel tiles (yellow, pink, olive, periwinkle), each with one oversized geometric shape in a deeper tone, and a selected patient row that flows into a pink detail panel.",
+  "avoid": [
+   "white cards with drop shadows",
+   "gradients or blur on tiles and shapes",
+   "more pastel hues than the four tile colours",
+   "coloured text on the pastel tiles (keep ink #060606)",
+   "borders around the tiles",
+   "corner radius under 20px on tiles, rows and panels"
+  ],
+  "solidNote": "List rows and side panels look frosted (translucent white over the canvas) and the yellow tile carries a blurred blob: use solid #ded8d8 rows with a 1px #e4dede rim and a sharp solid #e5b826 shape, with no blur and no gradient."
+ },
+ {
+  "id": "alexatel-telecom-dark-lavender",
+  "file": "dashboards-2026-11-30/02-alexatel-telecom-dark-lavender-pink.png",
+  "kind": "dashboard",
+  "family": "night",
+  "name": "Telecom dashboard, dark with lavender and pink",
+  "fits": "telecom, mobile operator, isp, internet provider, broadband, tariff plans, subscriptions, customer support, call center, operator console, network monitoring, messaging, partnerships",
+  "mode": "dark",
+  "palette": {
+   "page": "#0d0d0d",
+   "surface": "#1e1e1e",
+   "surface2": "#272727",
+   "line": "#2a2a2a",
+   "ink": "#ffffff",
+   "muted": "#9d9d9d",
+   "accent": "#9090cc",
+   "onAccent": "#ffffff",
+   "detail": "#fdc3ff",
+   "positive": "#8fd9a8",
+   "negative": "#f28b8b",
+   "warning": "#fcc6a8",
+   "chart": [
+    "#9090cc",
+    "#fdc3ff",
+    "#fcc6a8",
+    "#8fd9a8"
+   ],
+   "sidebar": "#1e1e1e"
+  },
+  "estimated": [
+   "line",
+   "ink",
+   "onAccent",
+   "muted",
+   "detail",
+   "positive",
+   "negative",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "General Sans",
+   "body": "General Sans",
+   "numbers": "General Sans",
+   "why": "Medium-weight neo-grotesk with a straight-tailed y, double-storey a and a round open C (a Neue Montreal look). General Sans 500 fits 'My Dashboard' at 32px with ~0 tracking (ink overlap 0.76, tied with Inter Tight, ahead of Inter 0.70); axis numbers and times in the same face with tabular figures."
+  },
+  "type": {
+   "pageTitle": "32px / 500 / -0.01em / Title Case ('My Dashboard'), #ffffff",
+   "cardTitle": "24px / 500 / -0.01em / Title Case ('Network Speed', 'Current Partnerships'); feature-card titles 15px / 500; right-column headings 20px / 500",
+   "kpi": "32px / 500 / -0.01em / tabular figures (no KPI in the shot; reuse the page-title size)",
+   "body": "18px / 400 / 0 / sentence case, #e4e4e4 ('Read more on the website'); names 18px / 500 #ffffff",
+   "label": "13px / 400 / 0 / sentence case, #9d9d9d (checklist rows); range tabs 18px / 500",
+   "small": "14px / 400 / 0 / sentence case: message previews #707072, sub-lines ('1 partner') #4e4e50, axis labels #4d4d4d",
+   "eyebrow": null
+  },
+  "radius": {
+   "card": 12,
+   "control": 999,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 16,
+   "cardPadding": 24,
+   "pageMargin": 28,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "1440x1024 app (ignore the light grey #dedede backdrop). The frame is #1e1e1e: a 136px icon rail on the left (no divider) and a 300px right column (x 1092-1392) share it. The header band is 130px: 'My Dashboard' at x=180, y~74; a 336x58 search pill at x 692-1026; at the far right a bell, a 48px avatar and a 46px logout circle. The main area is a recessed #0c0c0c well at x 136-1056 (920px), starting at y=130, 24px top corners, bleeding off the bottom, 28px padding. Inside the well: a row of three 276x190 feature cards (16px gaps); a full-width 860x364 'Network Speed' chart card; a 'Current Partnerships' heading; two 82px partner rows (16px gap). Every card inside the well is #1e1e1e again, separated by tone only. Right column, top to bottom: 'Online consultation with an operator' + '+ Join', the lavender operator card, 'Messages' (5 items), 'Update News' composer, 'Send Messages' recipient chips.",
+  "parts": [
+   "Icon rail: 136px on #1e1e1e, no divider; logo mark (two stacked outlined capsules, lavender to pink, ~40px) over the wordmark ALEXATEL 11px/600 #ffffff; 6 nav icons (22px outline, #9d9d9d) centred at x=68, 68px apart; the active item is a 60px #fdc3ff disc with a #0c0c0c outline icon.",
+   "Recessed well: #0c0c0c, 24px top corners, 28px padding; all content inside sits on #1e1e1e cards: no borders, no shadows, separation by tone only.",
+   "Feature card (x3, 276x190, 16px gaps): #1e1e1e, radius 12, padding 20; centred header = 32px pastel icon disc (#fdc3ff, #9090cc or #fcc6a8 with a 16px #0c0c0c glyph) + 15px/500 #ffffff title; 3 checklist rows, each a 16px outline check-circle in #d2d2d2 + 13px #9d9d9d text, 14px apart.",
+   "Range tabs: 'Daily  Weekly  Monthly' 18px/500 #ffffff, 36px apart, top-right of the chart card; the selected tab is #9090cc with a 2px #9090cc underline the width of the word, 8px below.",
+   "Partner row: #1e1e1e, radius 12, 82px tall, padding 0 24px; 48px avatar disc (#fcc6a8 with an ink glyph, or a photo); name 18px/500 #ffffff over a 14px #4e4e50 sub-line; middle column from 40%: 18px #e4e4e4 line + link row (16px link icon #d2d2d2, 15px link text #5b5db2); right: 146x46 status pill, 18px #ffffff text on a 20% tint (green #2a3a2f or pink #402f3f).",
+   "Operator card: #9090cc fill, radius 8, 286x64, padding 0 12px; 40px photo avatar, 17px/500 #ffffff name, #ffffff phone and kebab icons at the right.",
+   "Message item: 48px round photo, 14px gap, name 15px/600 #ffffff over a one-line 15px #707072 preview cut with an ellipsis; 70px pitch, no dividers.",
+   "Search and header controls: #242424 search pill 336x58, radius 999, 'Search...' 15px #c6c6c6 at a 24px inset, 20px #ffffff search icon 18px from the right; 46px #242424 round logout button; bell with a small lavender dot.",
+   "Composer and recipient chips: input 44px tall, #0c0c0c, radius 12, 13px #9f9f9f text, #ffffff paper-plane icon at the right; chips are 42px pills on #2a273c (lavender tint) or #3d2f3e (pink tint) with a 32px avatar, 15px/600 #ffffff name and a 14px #ffffff close x."
+  ],
+  "charts": [
+   "Network Speed: two smooth (monotone spline) series over 12 months, Jan-Dec. Series 1 #9090cc and series 2 #fdc3ff, 2.5px strokes, 10px filled dot markers in the series colour at every data point. Area under each line filled with a flat 10% tint (#29292f lavender, #342f35 pink). Y-axis 0-200 in steps of 50, 14px #4d4d4d labels at the left; 1px #222222 horizontal gridlines at each step; x labels Jan-Dec 14px #4d4d4d below; no legend (the Daily/Weekly/Monthly tabs sit top-right); no tooltip shown; card padding 30px."
+  ],
+  "signature": "A grayscale dark stack (#1e1e1e frame, a recessed #0c0c0c well, #1e1e1e cards back on top) lit only by two pastels: lavender #9090cc and pink #fdc3ff, seen in the dual spline chart with dot markers, the pink active-nav disc and the lavender operator card.",
+  "avoid": [
+   "borders or shadows on cards (separation is tone only)",
+   "light or white cards",
+   "saturated or neon accents (keep lavender, pink and peach pastel)",
+   "gradient area fills under the chart lines",
+   "a pure #000000 page",
+   "more than three accent hues"
+  ],
+  "solidNote": "The areas under both chart lines are vertical gradients (series colour fading to transparent); use flat tints instead (#29292f under lavender, #342f35 under pink) or no fill."
+ },
+ {
+  "id": "store-overview-dark-rings",
+  "file": "dashboards-2026-11-30/03-store-overview-dark-purple-rings.png",
+  "kind": "dashboard",
+  "family": "night",
+  "name": "Store overview, charcoal with purple area and ring chart",
+  "fits": "store, shop, online store, ecommerce, seller dashboard, orders, sales, revenue, balance, products, customers, cash flow, admin, back office",
+  "mode": "dark",
+  "palette": {
+   "page": "#292c31",
+   "surface": "#16171b",
+   "surface2": "#33363b",
+   "line": "#2b2c31",
+   "ink": "#ffffff",
+   "muted": "#8d8d95",
+   "accent": "#067ff5",
+   "onAccent": "#ffffff",
+   "detail": "#9048ea",
+   "positive": "#18c678",
+   "negative": "#f64e48",
+   "warning": "#f6a848",
+   "chart": [
+    "#9048ea",
+    "#f03096",
+    "#f64e48",
+    "#18c678"
+   ],
+   "sidebar": "#16171b"
+  },
+  "estimated": [
+   "surface2",
+   "muted",
+   "accent",
+   "detail",
+   "positive",
+   "negative",
+   "warning",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Satoshi",
+   "body": "Satoshi",
+   "numbers": "Satoshi",
+   "why": "Wide geometric grotesk with round 'o' and 'e', double-storey 'a', flag-topped '1' with no foot and oval tall zeros in '$10.080'; bold weights look like Gilroy, whose closest free match is Satoshi (Fontshare)"
+  },
+  "type": {
+   "pageTitle": "36px / 700 / -0.01em / sentence (greeting 'Welcome back!' with a waving-hand emoji, a 16px / 600 'Hi Felix,' line above)",
+   "cardTitle": "20px / 600 / 0 / sentence",
+   "kpi": "52px / 700 / -0.02em / tabular figures",
+   "body": "16px / 500 / 0 / sentence",
+   "label": "15px / 500 / 0 / sentence, muted",
+   "small": "13px / 500 / 0 / sentence (chart axis days, sub-lines)"
+  },
+  "radius": {
+   "card": 24,
+   "control": 24,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 16,
+   "cardPadding": 24,
+   "pageMargin": 32,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "Fixed left sidebar 280px in the card colour #121218 (same tone as the cards, a 1px #303136 right edge), padding 16px: logo mark + collapse icon at top, nav list from 112px, and at the bottom 'Help & information', a 'Dark mode' switch row and a white promo card. Main area on the lighter charcoal page #242a30 with 32px padding. Header row 48px: search field 360px wide on the left; on the right a blue pill CTA '+ Create new order', two 44px round icon buttons (chat, bell with red dot) and a 44px avatar. 24px below: greeting block left, and a 'Today | Week' segmented control + calendar icon right-aligned on the same row. Then a full-width Balance card (~1096 x 455px): left 45% holds a 'Total revenue | Total expenditure' segmented toggle and the 52px KPI with a trend chip; right 55% holds the area chart with a small chart-type toggle above it; the bottom 112px is a 4-column stat strip inside a bordered inner well. Below, two cards 16px apart: Order (42% width, concentric ring chart + legend) and Recent order (58%, a table, here locked behind an 'Unlock Pro' overlay).",
+  "parts": [
+   "Sidebar nav item: 48px tall, radius 24 (pill), padding 0 16px, 20px outline icon + 16px / 500 label; inactive label #9d9ea3; active item gets the page colour #242a30 as a pill fill with #fcfcfc text and a filled icon; locked items are dimmed to #54545a with a 14px lock icon right-aligned",
+   "Search field: 360 x 48px, radius 14, fill surface2 #33363b, no border, 18px search icon muted at 16px left, placeholder 15px / 500 muted",
+   "Primary CTA: pill 48px tall, padding 0 24px, fill accent #067ff5, '+' icon 18px and label 15px / 600 #fcfcfc; neighbouring icon buttons are 44px circles in surface2 #33363b with 20px #fcfcfc outline icons, a 8px red #f64e48 dot on the bell",
+   "Segmented control that flips with its ground: on the page it is a track #121218 with the active segment #2a2a30; inside a card it is a track #33363b with the active segment #121218; height 36px, radius pill, labels 14px / 600 (active #fcfcfc, inactive muted #68676d)",
+   "KPI block: value 52px / 700 #fcfcfc followed by a trend chip (pill, 1px #2a2a30 border, fill #121218, height 28, padding 0 10px, green #18c678 up-trend arrow 16px + '24%' 14px / 600 ink)",
+   "Stat strip: inner well with 1px #2a2a30 border, radius 16, 4 equal columns split by 1px #24242a dividers, each column padding 16px 20px: label 15px / 500 muted, then a 20px trend arrow (green #18c678 up / red #f64e48 down) + value 24px / 700 ink",
+   "Ring-chart legend: rows 30px apart, 10px round dot in the series colour + label 14px / 500 ink + count 14px / 700 ink; card header 'Order' 20px / 600 left and a 'Detail >' link 14px / 600 in #3a8ef0 right",
+   "Promo card in the sidebar: solid #fcfcfc, radius 16, padding 16, centred: small 'Pro' badge (radius 6, fill #9048ea, white 13px / 700), price '$10/mo' 32px / 700 #121218, sub-line 12px muted, full-width black pill button 'Upgrade now' 44px #121218 with white 14px / 600 text; a 16px close x top-right",
+   "Locked-feature overlay: the table behind is shown at 30% opacity; centred modal card #121218, radius 16, padding 24, 28px purple door icon, 'Unlock Pro' 18px / 700, sub-line 13px muted, white pill button 'Get Started' 44px tall #fcfcfc with #121218 14px / 600 text; table status badges are solid pills: green #24ae6c, blue #429cf0, orange #f6a848 with white 12px / 600 text"
+  ],
+  "charts": [
+   "Area chart (Balance card, right 55%, ~500 x 170px): one series, 2.5px #9048ea monotone curve, fill under the line solid #2a1e42 to the baseline; dashed horizontal gridlines 1px #2a2a30 (4px dash, 4px gap); no y-axis labels; x labels Mo..Sun 13px / 500 muted under a 1px #2a2a30 baseline; last point marked with a 10px #9048ea dot in a 3px #fcfcfc ring; tooltip is a white #fcfcfc box, radius 8, padding 8px 12px, date 12px / 500 #68676d and value 18px / 700 #121218, placed above-left of the point; above the chart a 2-button icon toggle (area / line) track #121218, 1px #2a2a30 border, active #2a2a30",
+   "Concentric ring chart (Order card, ~210px diameter): 4 rings, stroke 16px each with 6px gaps, rounded caps, each ring sits on a full-circle track #2a2a30; outer to inner: #9048ea (Success), #f03096 (Waiting), #f64e48 (Cancel), #18c678 (Processing); arcs start at 12 o'clock and run clockwise; no labels on the rings, legend sits to the left with the total '86' at 32px / 700 and a small green trend arrow"
+  ],
+  "signature": "Near-black cards (#121218) floating on a LIGHTER charcoal page (#242a30), with a single bright blue pill CTA and purple data (area line + outer ring); the 4-ring concentric order chart with rounded caps on dark tracks.",
+  "avoid": [
+   "making cards lighter than the page (the cards must be the darker tone)",
+   "using the blue CTA colour in charts (charts are purple / pink / red / green)",
+   "visible card borders or drop shadows on the main cards",
+   "gradient area fills, gradient logo or badge fills, backdrop blur",
+   "square corners: cards 24px, controls pill"
+  ],
+  "solidNote": "The area under the purple line is a purple-to-transparent gradient: use one solid fill #2a1e42 under the line. The logo mark and the 'Pro' badge use a pink-purple-blue gradient: use solid #9048ea. The 'Unlock Pro' overlay blurs the table: instead show the table at 30% opacity with the solid #121218 modal on top. Ignore the pastel gradient backdrop around the app window."
+ },
+ {
+  "id": "vento-analytics-ai-tiles",
+  "file": "dashboards-2026-11-30/04-vento-analytics-white-multicolour-ai.png",
+  "kind": "dashboard",
+  "family": "soft-saas",
+  "name": "Analytics with AI assistant, white cards on grey, multicolour data",
+  "fits": "analytics, business analytics, finance overview, budget, spending, revenue, sales, report builder, kpi, ai assistant, inventory, marketing, operations, admin",
+  "mode": "light",
+  "palette": {
+   "page": "#f5f5f5",
+   "surface": "#ffffff",
+   "surface2": "#f6f6f6",
+   "line": "#f5f5f5",
+   "ink": "#0c0c0c",
+   "muted": "#6a6a6a",
+   "accent": "#2c8ffb",
+   "onAccent": "#ffffff",
+   "detail": "#9c6cde",
+   "positive": "#06b47e",
+   "negative": "#e2474b",
+   "warning": "#f0cc18",
+   "chart": [
+    "#2c8ffb",
+    "#06b47e",
+    "#f0cc18",
+    "#7230fc",
+    "#1d4fc4"
+   ],
+   "sidebar": "#ffffff"
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "positive",
+   "negative",
+   "warning",
+   "chart[1]",
+   "chart[2]",
+   "chart[3]",
+   "chart[4]"
+  ],
+  "fonts": {
+   "heading": "Inter",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "Neutral grotesk with tall x-height, flat-terminal '2' and '5', open '6' and squared commas in '253,056'; small UI text has Inter's even, slightly wide spacing; KPI numbers are set in a medium weight (500), not bold"
+  },
+  "type": {
+   "pageTitle": "22px / 600 / -0.01em / sentence ('Overview')",
+   "cardTitle": "18px / 600 / -0.01em / sentence",
+   "kpi": "48px / 500 / -0.03em / tabular; first digit group #0c0c0c, the rest after the comma muted #828282",
+   "body": "13px / 400 / 0 / sentence, line-height 20px",
+   "label": "15px / 600 / 0 / sentence (KPI card labels after a coloured dot); nav labels 14px / 500",
+   "small": "11px / 500 / 0.06em / uppercase (table headers, #a8a8a8); axis labels 11px / 400 muted"
+  },
+  "radius": {
+   "card": 12,
+   "control": 22,
+   "chip": 6
+  },
+  "spacing": {
+   "gap": 8,
+   "cardPadding": 18,
+   "pageMargin": 12,
+   "density": "compact"
+  },
+  "shadow": "none",
+  "layout": "Light grey page #f0f0f0 with a 12px margin, and every block a white #fcfcfc card with 12px radius separated by tight 8px gutters (no borders, no shadows). Left: a floating white sidebar card 230px wide, full height. Right of it a header row 48px tall without a card: 'Overview' title + a period segmented control on the left; on the right a 36px round icon button, a white '+ New Report' pill and a black 'Upgrade to Plus' pill. Below, a 4-column grid: three equal columns (~252px) plus a wider right column (~380px). Row 1 (190px): three KPI cards in columns 1-3; the 'Vento AI' assistant panel spans column 4 across rows 1-2. Row 2 (~330px): 'Total Balance' bar chart and 'Performance' line chart, each half of columns 1-3. Row 3 (~370px): 'Spent Amount' liquid gauge (column 1), 'Spending' table (columns 2-3), 'Revenue' gauge (column 4).",
+  "parts": [
+   "Sidebar card: white, radius 12, padding 12; logo row (blue molecule mark 28px + 'Vento®' 22px / 700 ink + a collapse toggle right); nav rows 36px, radius 8, 16px outline icon + 14px / 500 muted label; active 'Home' row has fill #f6f6f6, ink label and a filled icon; keyboard hints '⌘N', '⌘S' right-aligned 12px / 500 #a8a8a8; section label 'MY DASHBOARD' 10px / 600 / 0.08em uppercase #a8a8a8; dashboard links use 8px coloured dots (pink #e07cc8, yellow #f0cc18, green #06b47e, coral #e8704e); 'Add new' link in accent #2a8af6 with a dashed-circle plus icon",
+   "Sidebar footer: user row (32px round avatar, name 14px / 600, email 12px muted, kebab icon) above a full-width 2-option theme toggle (sun / moon), track #f6f6f6 height 36 radius 8, active segment white",
+   "Header buttons: round 36px icon button (white, 1px #eaeaea ring); '+ New Report' white pill 44px tall, padding 0 18px, 14px / 500 ink; 'Upgrade to Plus' pill 44px, fill #121218, text #fcfcfc 14px / 600; period tabs 'This month | Last month | Custom' on a white 36px container radius 8, active label ink 600, others muted 500",
+   "KPI card: 190px tall, padding 18; label row = 8px coloured dot (coral #e8704e, pink #e07cc8, green #06b47e) + label 15px / 600 ink; value 48px / 500 two-tone; delta chip at the bottom: fill #f6f6f6, radius 6, height 26, padding 0 8px, trend icon 14px (red #e2474b down / green #06b47e up) + '12% since last month' 13px / 500 muted",
+   "Card header pattern: title 18px / 600 left, a 28px round 'open' button (fill #f6f6f6, 14px diagonal arrow ↗ muted) right",
+   "AI assistant panel: top row = '✦ Vento AI' chip (fill #f6f6f6, radius 6, 12px / 600 ink, purple #9c6cde sparkle) and a 'Pin' chip (fill #eaf6fc, accent text 12px / 600, pin icon); heading emoji + 'Ask me anything' 18px / 600; three prompt tiles stacked 8px apart, radius 10, padding 14: Revenue on #eaf6fc, Profit on #def6f0, Spending on #fceafc, each with a 16px icon in its series colour, title 15px / 600 ink and body 13px / 400 #4d5358, line-height 20",
+   "AI input bar pinned to the panel bottom: pill 48px tall, fill #f0f0f0, a 20px purple #9c6cde sparkle icon left, placeholder 'Just ask me anything!' 14px muted, a 16px mic icon right",
+   "Spending table: column headers 'CATEGORY / AMOUNT SPENT / STATUS' 11px / 500 / 0.06em uppercase #a8a8a8 over a 1px #f0f0f0 line; rows 56px, no row dividers; category = 28px rounded-square icon tile (radius 8) tinted per row (#fdecee red, #eaf3fd blue, #fceafc pink, #def6f0 mint, #f0eafc lavender) + name 13px / 600 ink; amount 13px / 500 ink; status = 6px dot (#06b47e Within Budget / #e2474b Over Budget) + 13px / 500 ink"
+  ],
+  "charts": [
+   "Bar histogram 'Total Balance': ~40 thin bars 6px wide with 3px gaps, square tops, solid #2a8af6, no gridlines, no y-axis; x labels 7:00 .. 13:00 11px muted; under it a 6px share bar with radius 3 split purple #7230fc 60% / green #12966c 27% / yellow #eacc36 13%, and a legend row of 10px rounded squares + 13px / 500 muted labels (Bank Transfer, MoMo, Cash)",
+   "Smooth multi-line 'Performance': three 2.5px curves #1d4fc4 (New arrivals), #3fbf7f (Bestsellers), #f2b443 (Slow-movers), no fills, no markers except the hovered point (8px dot); y labels 0 .. 250k 11px muted on the left, x labels W1 .. W5; no horizontal gridlines; hover = 1px dashed vertical #0c0c0c line with 4px end dots and a borderless floating label ('W3 · Bestsellers' 12px muted, '$159k' 15px / 600 ink + red trend icon); legend of 10px rounded squares under the chart",
+   "Liquid-fill circle 'Spent Amount': 150px circle with a 3px #2a8af6 outline, filled to 72% with solid #2a8af6 (front wave) over a #b4d8fc back wave; centre label '72%' 18px / 600 #fcfcfc; legend squares Marketing #b4d8fc and Operations #2a8af6",
+   "Arc gauge 'Revenue': 270° open-bottom arc, 20px stroke, round caps, 3 segments with 8px gaps: #2a8af6 Online, #06b47e Retail, #f0cc18 Wholesale; centre value '$483K' 44px / 600 ink + 'Total Revenue' 14px muted; legend row of 10px rounded squares underneath"
+  ],
+  "signature": "A grey frame holding white cards on tight 8px gutters, KPIs whose leading digits are black and the rest grey, and a right-hand AI assistant column of three pastel prompt tiles (blue, mint, pink) above a pill input.",
+  "avoid": [
+   "wide gutters or big card padding (the grid is tight: 8px gaps)",
+   "borders or shadows on cards (separation comes from white on #f0f0f0)",
+   "bold 700 KPI numbers (they are 500 with the grey tail)",
+   "a coloured primary button (the main CTA is black, blue is for data and links)",
+   "saturated fills on the AI tiles (they are pale tints)"
+  ],
+  "solidNote": "The AI sparkle icons are drawn with a purple-pink gradient: use solid #9c6cde. Everything else is already solid. Ignore the pale grey backdrop around the app frame."
+ },
+ {
+  "id": "icarepro-hospital-chips",
+  "file": "dashboards-2026-11-30/05-icarepro-hospital-white-colour-chips.png",
+  "kind": "dashboard",
+  "family": "corporate",
+  "name": "Hospital admin, white with coloured icon chips and royal-blue charts",
+  "fits": "hospital, clinic, health, medical, patients, doctors, appointments, staff, room allotment, billing, records, ambulance, healthcare admin",
+  "mode": "light",
+  "palette": {
+   "page": "#ffffff",
+   "surface": "#ffffff",
+   "surface2": "#f4f5f7",
+   "line": "#efefef",
+   "ink": "#0a0a0a",
+   "muted": "#7a7a7a",
+   "accent": "#0c42f0",
+   "onAccent": "#ffffff",
+   "detail": "#7872fc",
+   "positive": "#06ba60",
+   "negative": "#ea180c",
+   "warning": "#fc8460",
+   "chart": [
+    "#0c42f0",
+    "#7872fc",
+    "#9c9cea",
+    "#fc365a"
+   ],
+   "sidebar": "#ffffff"
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "positive",
+   "negative",
+   "chart[3]"
+  ],
+  "fonts": {
+   "heading": "Poppins",
+   "body": "Poppins",
+   "numbers": "Poppins",
+   "why": "Geometric sans with near-circular 'o' and 'e', wide letters, straight-tailed 'y' and the typical Poppins wordmark look in 'ICarePro'; figures in '680.00' are round and wide"
+  },
+  "type": {
+   "pageTitle": "30px / 500 / -0.01em / sentence (the 'ICarePro' wordmark; the shot has no page heading, use 24px / 600 if one is needed)",
+   "cardTitle": "18px / 500 / 0 / sentence",
+   "kpi": "28px / 600 / 0 / tabular",
+   "body": "14px / 400 / 0 / sentence (table cells 13px / 500)",
+   "label": "14px / 400 / 0 / sentence, muted (KPI labels); nav 16px / 400 ink",
+   "small": "11px / 400 / 0 / sentence (axis labels #b0b0b0, doctor qualifications)"
+  },
+  "radius": {
+   "card": 12,
+   "control": 8,
+   "chip": 10
+  },
+  "spacing": {
+   "gap": 20,
+   "cardPadding": 20,
+   "pageMargin": 32,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "All-white app. Left sidebar 256px with a 1px #f0f0f0 right divider: wordmark at top (32px padding), nav list, 'Setting' and 'Logout' pinned at the bottom. Header 80px across the main area with a 1px #f0f0f0 bottom divider: a round hamburger button on the left; on the right a month dropdown, search and bell icons, a 1px vertical divider and avatar + name/role. Content padding 32px. Row 1: four equal KPI cards (~266 x 150px, 18px apart). Row 2 (24px below): two equal chart cards (~550 x 300px): 'Hospital Survey' line chart and 'Common Diseases Report' stacked columns. Row 3: 'Booked Appointment' table card (58%) + 'Doctors List' card (42%). Cards are separated from the white page only by a 1px #eaeaea border.",
+  "parts": [
+   "Sidebar nav: rows 40px tall with 16px between rows, 20px outline icon + 16px / 400 ink label; expandable items show a '+' 16px at the right edge; active 'Dashboard' row: fill #eaf0f0, radius 8, label 16px / 500, filled 2x2 grid icon",
+   "Header: 40px round hamburger button (1px #eaeaea border, white); month dropdown 'Apr-2023' = calendar icon + 14px / 600 ink + chevron, 36px tall, 1px #eaeaea border, radius 8; 24px search and bell outline icons (bell with a 6px accent #0c42f0 dot); 1px #eaeaea vertical divider; 40px round avatar + name 15px / 600 + role 'Admin' 12px muted",
+   "KPI card: 1px #eaeaea border, radius 12, padding 20, height 150; 40px icon chip, radius 10, solid colour per metric (#f66666 appointments, #fc8466 operations, #1ec0c0 new patients, #1e9cfc earning) with a 20px white line icon; label 14px / 400 muted; value 28px / 600 ink; a sparkline 90 x 30px at the right, vertically aligned with the value",
+   "Chart card header: title 18px / 500 ink; legend row under the title (10px dots + 13px / 400 ink labels); a date-range dropdown at the right: fill #f0f0f6, radius 8, height 32, '10 - 16 Apr -2023' 13px / 500 + chevron",
+   "Kebab (⋮) 20px icon at the top-right of table cards, ink",
+   "Table: header band fill #f0f0f6, radius 8, height 40, labels 13px / 500 ink; rows 64px separated by 1px #eaeaea; first cell = 28px round avatar (on a teal or grey circle) + 'Dr.Allison Curtis' 13px / 500; plain cells 13px / 400 ink; actions = 16px pencil (ink) and 16px trash (#f06c7e)",
+   "Doctors list rows: avatar 28px + name 13px / 600 + qualifications 11px / 400 muted under it; status = 6px dot (#06ba60 'Available', #ea180c 'Absend') + 13px / 400 ink"
+  ],
+  "charts": [
+   "Smooth line chart 'Hospital Survey': two 2px curves, #6654f0 New Patients and #fc365a Old Patients, no fill, no markers; y labels 00 .. 05 11px #b0b0b0 at the left, x labels '10 Apr' .. '16 Apr'; dotted horizontal gridlines 1px #eaeaea; hover = dotted vertical line + tooltip card (white, 1px #eaeaea border, radius 8, padding 10px 12px, header '13 Apr' 12px / 600, rows: 8px dot + label 12px muted + value 12px / 600 ink)",
+   "Stacked column chart 'Common Diseases Report': 7 columns 28px wide, top corners radius 4; stack from bottom: #0c42f0, #7872fc, #9c9cea, #dedefc (lightest on top); same axis, dotted gridlines and tooltip style as the line chart",
+   "KPI sparklines: 1.5px jagged line in #2e55f0, ~90 x 30px, no fill, no axis"
+  ],
+  "signature": "Pure white UI where each KPI carries a small solid colour chip (coral, orange, teal, blue) and all charts speak in one royal blue family (#0c42f0 to #dedefc), set in Poppins.",
+  "avoid": [
+   "grey page backgrounds (page and cards are both white, split by 1px #eaeaea borders)",
+   "multicolour charts beyond the blue family plus the one red series",
+   "drop shadows on cards",
+   "bold Poppins everywhere (titles are 500, body 400)",
+   "pill-shaped buttons (controls are 8px radius)"
+  ],
+  "solidNote": "The chart legend dots are tiny blue-to-violet and pink-to-red gradients: use solid #6654f0 and #fc365a. Ignore the grey backdrop around the window."
+ },
+ {
+  "id": "zenwallet-black-lime",
+  "file": "dashboards-2026-11-30/06-zenwallet-crypto-dark-lime.png",
+  "kind": "dashboard",
+  "family": "night",
+  "name": "Crypto wallet, black with lime",
+  "fits": "crypto wallet, crypto, wallet, portfolio, trading, exchange, assets, bitcoin, investments, stocks, fintech, balance",
+  "mode": "dark",
+  "palette": {
+   "page": "#030303",
+   "surface": "#1c1c1c",
+   "surface2": "#131313",
+   "line": "#2a2a2a",
+   "ink": "#fafafa",
+   "muted": "#7a7a7e",
+   "accent": "#a8f654",
+   "onAccent": "#143d00",
+   "detail": "#354a21",
+   "positive": "#57c26a",
+   "negative": "#e0525a",
+   "warning": "#eacc54",
+   "chart": [
+    "#aeea7e",
+    "#eacc54"
+   ],
+   "sidebar": "#101010"
+  },
+  "estimated": [
+   "line",
+   "ink",
+   "muted",
+   "accent",
+   "onAccent",
+   "positive",
+   "negative",
+   "warning",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Space Grotesk",
+   "body": "Space Grotesk",
+   "numbers": "Space Grotesk",
+   "why": "Grotesk with the quirky Space Grotesk 'y', 'a' and 'G', squarish rounds, and light-weight large figures in '$ 48,392.00'; the 'ZenWallet.' wordmark mixes 700 'Zen' with 400 'Wallet.'"
+  },
+  "type": {
+   "pageTitle": "24px / 500 / 0 / sentence ('Welcome Back, Cooper!')",
+   "cardTitle": "22px / 600 / -0.01em / sentence ('Top Assets', 'My Portfolio')",
+   "kpi": "44px / 400 / -0.01em / tabular; asset-card values 28px / 600",
+   "body": "14px / 500 / 0 / sentence (table names and values 14px / 600)",
+   "label": "14px / 500 / 0.04em / uppercase (sidebar sections 'MENU', 'OTHER')",
+   "small": "13px / 400 / 0 / sentence (dates, tickers, axis months)"
+  },
+  "radius": {
+   "card": 12,
+   "control": 8,
+   "chip": 8
+  },
+  "spacing": {
+   "gap": 24,
+   "cardPadding": 24,
+   "pageMargin": 24,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "Three full-height columns: sidebar 240px (#0c0c0c), main 810px on pure black #000000 with 24px padding, right panel 390px (#181818) with 24px padding. Main column top to bottom: greeting 24px; balance KPI 44px with a green delta line; a full-width two-line chart ~250px tall with a month axis; a filter row (chips left, search 280px right) 24px below; a full-width data table with zebra rows and a pagination footer. Right panel: search and bell square buttons + avatar at the top right; 'Top Assets' header with a '⋯' button and two side-by-side asset cards; 'My Portfolio' header and a 7-row asset list; a floating 'See More' pill over the list bottom.",
+  "parts": [
+   "Sidebar: wordmark 'ZenWallet.' 28px at the top (padding 24); section labels 'MENU' / 'OTHER' 14px / 500 uppercase #8a9a80; nav rows 40px, 20px outline icon + 16px / 500 label #c0cdb3; the active row is a solid lime block: fill accent #a8f654, radius 6, icon and label #143d00 at 600",
+   "Sidebar promo card at the bottom: fill #181e18, radius 12, padding 16, centred title 15px / 600 #fafafa with '50% OFF' in lime, a 3D product illustration, then a full-width lime button 'Go Premium →' 40px tall, radius 8, #143d00 14px / 600 text",
+   "Filter chips and search: 40px tall, radius 8, fill surface2 #121212, 1px #2a2a2a border, 14px / 500 ink; chip 'BTC,ETH, =1' has a 14px × close icon; 'More filters' has a 16px filter-lines icon; search has a 16px magnifier and muted placeholder",
+   "Data table: container 1px #2a2a2a border, radius 10, overflow hidden; header row 44px fill #181818, labels 13px / 500 muted with ↓ sort arrows; body rows 72px with zebra fills alternating #121212 / #181818 and no dividers; columns: checkbox, asset (32px coin avatar + name 14px / 600 ink + date 13px muted), price (14px / 600 + change 13px / 500 green or red), balance (two lines), proportion bar, kebab ⋮",
+   "Checkbox: 18px, radius 4; checked = lime #a8f654 fill with a #143d00 check; unchecked = 1px #3a3a3a border, transparent; header checkbox shows a lime 'minus'",
+   "Table footer: 'Page 1 of 10' 14px / 500 ink on the left; 'Previous' and 'Next' outline buttons 36px tall, radius 8, 1px #2a2a2a border, fill #121212, 14px / 600 ink",
+   "Top Assets card: fill #242424, 1px #363636 border, radius 12, padding 16; 36px coin icon; name 13px muted; value 28px / 600 ink; change 12px / 500 green or red + 'Per Year' 12px muted; centred 'View Details' 13px / 600 lime link with underline",
+   "Portfolio list row: 78px, 1px #2a2a2a bottom divider; 36px coin icon + name 15px / 600 + ticker 13px muted; right-aligned value 14px / 600 ink and change 13px / 500 green or red",
+   "Square icon buttons in the right panel: 44px, radius 10, fill #2a2a2a, 20px #fafafa outline icons; the '⋯' section button is 32px, radius 8, fill #2a2a2a; 'See More' is a 36px pill fill #2a2a2a, 13px / 600 ink"
+  ],
+  "charts": [
+   "Two-line price chart: smooth 2px lines #aeea7e and #eacc54 on black, no fills; horizontal gridlines 1px dashed #2a2a2a (3px dash, 3px gap); a dashed 1px #d0d0d0 vertical cursor on the selected month, whose x label is bold #fafafa while the other months are 13px muted; each line ends in a value pill at the right edge (fill = the line colour #a8f654 / #eacc54, text #0c0c0c 13px / 600, pill radius, padding 4px 10px)",
+   "Proportion bars in the table: 100 x 6px track #303030, radius 3, fill lime #a8f654 to the share"
+  ],
+  "signature": "Pure black canvas with one acid-lime colour doing all the work (active nav block, checkboxes, progress bars, CTA, chart pill), Space Grotesk type and a zebra-striped data table.",
+  "avoid": [
+   "a second bright accent (only lime; yellow only as the second chart series)",
+   "white or light cards",
+   "rounded-pill nav items (the active nav is a 6px-radius block)",
+   "glass blur and coloured glows",
+   "heavy KPI weight (the balance figure is 400)"
+  ],
+  "solidNote": "The sidebar fades from an olive-green glow (#30481e) at the top to black, the right panel has an olive-yellow glow at the top, and the Top Assets cards are translucent glass. Use solid colours: sidebar #0c0c0c, right panel #181818, asset cards #242424 with a 1px #363636 border; keep #30481e only as a flat tint if one is needed (e.g. the promo card can be #181e18). Ignore the teal-blue gradient backdrop around the window."
+ },
+ {
+  "id": "cryptech-cream-lime-tiles",
+  "file": "dashboards-2026-11-30/07-cryptech-cream-lime-teal-tiles.png",
+  "kind": "dashboard",
+  "family": "soft-saas",
+  "name": "Crypto market, cream with lime and teal tiles",
+  "fits": "crypto, crypto market, market tracker, coins, exchange, prices, portfolio, trading, stocks, watchlist, fintech, sentiment",
+  "mode": "light",
+  "palette": {
+   "page": "#edece7",
+   "surface": "#ffffff",
+   "surface2": "#f1f8f1",
+   "line": "#edece7",
+   "ink": "#0d0d0f",
+   "muted": "#999999",
+   "accent": "#e7fe55",
+   "onAccent": "#0d0d0f",
+   "detail": "#bee8ec",
+   "positive": "#1f9f2e",
+   "negative": "#e5483a",
+   "warning": "#fce48a",
+   "chart": [
+    "#b2d300",
+    "#ea6c66",
+    "#f6a88a",
+    "#fce48a",
+    "#4eea48"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "muted",
+   "positive",
+   "negative",
+   "warning",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Inter Tight",
+   "body": "Inter",
+   "numbers": "Inter Tight",
+   "why": "Tight neo-grotesk (Helvetica Now feel): flag-topped '1', narrow '$' with a through-stroke, closed 'C' and straight-tailed 'y' in 'Cryptech'; numbers and titles are set tight, small table text is plain Inter"
+  },
+  "type": {
+   "pageTitle": "18px / 600 / -0.01em / sentence (logo 'Cryptech'; there is no page heading)",
+   "cardTitle": "20px / 600 / -0.02em / sentence ('Crypto Market Cap', 'All Crypto' 18px / 600)",
+   "kpi": "30px / 600 / -0.02em / tabular (coin tile values)",
+   "body": "13px / 500 / 0 / sentence (table cells)",
+   "label": "18px / 500 / 0 / sentence (coin names on tiles); nav 14px / 500",
+   "small": "12px / 400 / 0 / sentence (axis, change %, filter pills)"
+  },
+  "radius": {
+   "card": 28,
+   "control": 24,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 16,
+   "cardPadding": 20,
+   "pageMargin": 24,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "No sidebar. Cream page #eaeae4 with a 24px margin. Top bar 64px: logo (black diamond mark + 'Cryptech') left; a centred white pill holding the nav items (Dashboard active, Exchange, Analytics, Transaction, My Wallet); on the right three 48px white circle icon buttons (search, chat, bell) and a 48px avatar. Row 1 (~430px): left 45% a 2 x 2 grid of coin tiles (each ~300 x 190px, 16px gaps); right 55% the 'Crypto Market Cap' column-chart card. Row 2: 'All Crypto' table card (~64%) beside the 'Fear and Greed Index' gauge card (~36%). Every block is white or a solid pastel tile with a 28px radius, no borders, no shadows. (Measured from a laptop mockup; sizes scaled from the tilted screen, ~2.4x.)",
+  "parts": [
+   "Top nav: white pill container 48px tall, radius 999, padding 4; items 14px / 500 ink, padding 0 18px; active item = solid #1e1e1e pill with #fcfcfc text; right side icon buttons are 48px white circles with 20px ink outline icons",
+   "Coin tile: radius 28, padding 20, ~300 x 190px; fill per tile: lime accent #e4fc54 (lead coin), teal detail #bae4ea (second highlight), white #fcfcfc (others); content = 48px white circle with the coin glyph in ink (1px #eaeae4 ring on white tiles) + coin name 18px / 500; a 1.5px black sparkline ~90 x 40px at the top-right; change line '0.34% ↗' 13px / 400 muted; value 30px / 600 / -0.02em ink",
+   "Timeframe selector: five 36px circles '1D 1W 1M 6M 1Y', fill surface2 #f0f6f0, text 12px / 500 ink; active = #1e1e1e fill, #fcfcfc text",
+   "Filter pills above the table: height 32, radius 999, fill #f0f6f0, 12px / 500 ink with ⇅ or ▽ icons ('Volume(24H)', 'Market Cap(24H)', 'Filters')",
+   "Crypto table: header labels 13px / 500 ink (Name, Price, 1h %, 24h %, Market Cap, Volume, Last 7 Days); rows 44px with no dividers and no zebra; coin glyph 20px outline in ink + name 13px / 500; % cells coloured green #1f9f2e or red #e5483a followed by an 8px ▲ / ▼ triangle; last column a 60 x 18px sparkline in the same green or red",
+   "Sentiment tiles under the gauge: three tiles radius 14, ~100 x 72px, value 20px / 600 ink + label 12px / 400 ink; 'Greed' on mint #e4fcde, 'Neutral' on cream #fcf6de; captions 'Yesterday / Last Week / Last Month' 12px / 500 ink above each",
+   "Chart tooltip: solid #1e1e1e bubble, radius 14, padding 8px 14px, a 6px caret pointing down; label 'Market Cap' 11px / 400 #a0a0a0, value '$2.63T' 15px / 600 #fcfcfc"
+  ],
+  "charts": [
+   "Step column chart 'Crypto Market Cap': 7 flush columns (no gaps), each a flat 3px top stroke #b2d300 with a solid pale-lime fill #f6fccc below; y labels $1.0T .. $3.5T 11px muted on the left; x labels Mon .. Sun 12px muted; no gridlines; dark bubble tooltip above the hovered column",
+   "Fear and Greed gauge: 180° arc split into 5 rounded segments 16px thick with 6px gaps: #ea6c66, #f6a88a, #fce48a, #baf69c, #4eea48; a 10px #0c0c0c dot marks the value on the arc; centre value '68' 28px / 600 + 'Greed' 12px muted",
+   "Sparklines: on tiles 1.5px #0c0c0c, ~90 x 40px, no fill; in the table 1.5px #2fae4e (up) or #e07a6b (down), ~60 x 18px"
+  ],
+  "signature": "Big 28px-radius tiles on a warm cream page, with the lead tile in acid lime and one in pale teal, black hand-drawn-looking sparklines, and black pill accents (active nav, tooltip, active timeframe).",
+  "avoid": [
+   "a sidebar (navigation lives in the centred top pill)",
+   "small radii (tiles and cards are 28px, controls are pills)",
+   "borders or shadows on tiles",
+   "lime text on white (lime is only a fill, text on it is black)",
+   "dark mode or grey page; the page is cream #eaeae4"
+  ],
+  "solidNote": "The market-cap columns fade from pale lime to white and each gauge segment shades from one colour into the next: use the solid column fill #f6fccc under a #b2d300 top stroke, and one solid colour per gauge segment as listed. Ignore the laptop mockup and the dark backdrop."
+ },
+ {
+  "id": "trackify-crm-purple-orange",
+  "file": "dashboards-2026-11-30/08-trackify-crm-white-purple-orange.png",
+  "kind": "dashboard",
+  "family": "soft-saas",
+  "name": "Sales CRM, white with purple and orange data",
+  "fits": "crm, sales, deals, contacts, companies, pipeline, leads, revenue forecast, marketing, emails, tasks, sales team, b2b",
+  "mode": "light",
+  "palette": {
+   "page": "#ffffff",
+   "surface": "#ffffff",
+   "surface2": "#f9f9fb",
+   "line": "#ededed",
+   "ink": "#0e0e10",
+   "muted": "#6f6f71",
+   "accent": "#181824",
+   "onAccent": "#ffffff",
+   "detail": "#b478f0",
+   "positive": "#1e2a60",
+   "negative": "#e42a1e",
+   "warning": null,
+   "chart": [
+    "#b478f0",
+    "#ea7e48",
+    "#6078f6",
+    "#84ba3c"
+   ],
+   "sidebar": "#f9f9fb"
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "accent",
+   "positive",
+   "negative",
+   "chart[2]",
+   "chart[3]"
+  ],
+  "fonts": {
+   "heading": "Poppins",
+   "body": "Poppins",
+   "numbers": "Poppins",
+   "why": "Geometric Poppins letterforms: round 'o', 'a' with a short bowl, wide '$28.500' figures with a flat-based '2', and the 'Trackify.' wordmark; titles are 500, numbers 600"
+  },
+  "type": {
+   "pageTitle": "22px / 600 / 0 / sentence ('Dashboard' in the header)",
+   "cardTitle": "18px / 500 / 0 / sentence",
+   "kpi": "32px / 600 / 0 / tabular",
+   "body": "14px / 500 / 0 / sentence (tabs, nav 15px / 500)",
+   "label": "12px / 500 / 0.02em / uppercase (sidebar sections 'MAIN MENU', 'MARKETING', 'PREFERENCES', muted)",
+   "small": "12px / 400 / 0 / sentence (axis months, deltas 'vs last month' 13px)"
+  },
+  "radius": {
+   "card": 10,
+   "control": 8,
+   "chip": 6
+  },
+  "spacing": {
+   "gap": 16,
+   "cardPadding": 16,
+   "pageMargin": 16,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "Sidebar 272px in light grey #f6f6f6 with a 1px #eaeaea right border; white main area. Header 72px with a 1px #eaeaea bottom border: 'Dashboard' title left; 'Need help' outline button, bell button with a red badge, a divider and an avatar stack on the right. Content padding 16px. A toolbar row: segmented tabs (Overview, Sales, Order, Report) left; 'Filter' outline and 'Export all' dark buttons right. Row 1: three equal KPI cards (~364 x 204px). Row 2 (~450px): 'Revenue forecast' line chart (66%) + 'Source' half-donut card (34%). Row 3: full-width 'Table data sales'. 16px gaps; all cards white with a 1px #eaeaea border.",
+  "parts": [
+   "Sidebar: logo = 28px navy #1e2a6e rounded-square mark (radius 6) with a white glyph + 'Trackify' 20px / 600 ink and a purple #b478f0 period; collapse icon right; search input white, 40px, radius 8, 1px #eaeaea border, 16px magnifier, placeholder 14px muted, and a '⌘ F' key hint (1px #d0d0d0 border, radius 4, 12px muted)",
+   "Sidebar nav: section labels 12px / 500 uppercase muted with 16px above; rows 40px, 18px outline icon + 15px / 500 #202022 label; active row: fill #f0f0f0, 1px #e8e8ea border, radius 8",
+   "Sidebar bottom: promo card (white, radius 10, 1px #eaeaea border, padding 12): a black chip '⏳ 20 days left' (fill #181824, radius 6, 12px / 600 white), a close ×, text 12px muted, and a full-width 'View plan' outline button 36px; below it a user card (white, radius 10, border) with a 32px avatar, name 13px / 600, email 12px muted and an up/down chevron",
+   "Header actions: 'Need help' outline button 40px, radius 8, 1px #e0e0e0 border, '?' icon + 14px / 500 ink; bell as a 40px outline square with a 14px red #e42a1e count badge; overlapping 36px avatars (-8px) plus an 'MP' initials chip and a '+' circle",
+   "Toolbar: tabs track #f0f0f0, height 40, radius 8, padding 3; active tab white with 1px #eaeaea border, 14px / 500 ink; inactive 14px / 500 #4f4e54; 'Filter' = outline button with a sliders icon; 'Export all' = fill accent #181824, radius 8, 40px, download icon + 14px / 500 #fcfcfc",
+   "KPI card: white, 1px #eaeaea border, radius 10, padding 16; title 18px / 500 + a 32px outline kebab button (radius 8) right; value 32px / 600 ink; delta = 14px filled circle icon (navy #1e2a60 with a white up arrow when good, red #e42a1e when bad) + percent 13px / 600 in the same colour + 'vs last month' 13px / 400 muted; a spark-bar well below",
+   "Spark-bar well: fill #f6f6f6, 1px #ececec border, radius 8, padding 12; six month columns 44px wide, each a 3px top cap #9a9a9a over a #ececec block of varying height; the current month cap is #b478f0 over #ead8fc; month labels 12px muted under",
+   "Data table: card title 'Table data sales' 18px / 500 + a 180px search input, 'Sort by' dropdown, 'Filter' button and kebab on the right; header row fill #f6f6f6 with 1px #eaeaea vertical column dividers, labels 13px / 500 ink with ⇅ icons; rows 52px with 1px #eaeaea dividers; checkbox column; company cell with a 20px black round logo; owner with a 24px avatar; stage chip '• New' (white, 1px #d0d0d0 border, radius 6, 12px / 500)"
+  ],
+  "charts": [
+   "Line chart 'Revenue forecast': three straight-segment polylines 2px: #a84ef0 Profit margin, #ea6018 Operating expenses (with a solid #fdf1ea area fill down to the axis), #3c48ea Sales revenue; points shown only at the hovered month (8px dot, 2px white ring); the part after the last actual month continues as a dashed lighter line; y labels $0 .. $30K 12px muted, x labels Jan .. Dec with the hovered month bold ink; horizontal gridlines 1px dashed #ececec; hover line 1px solid #d0d0d0; tooltip = white card, radius 8, 1px #eaeaea border, shadow 0 4px 12px rgba(0,0,0,0.06), header 'July, 2025' 13px / 500 on a #f6f6f6 band, rows: 8px series dot + value 13px / 600 ink + delta 12px / 600 navy right-aligned; legend centred under the chart after a 1px #eaeaea divider: 8px dots + 14px / 400 labels",
+   "Half-donut 'Source': 180° arc in 4 rounded segments 24px thick with 6px gaps: #ea7e48 55%, #b478f0 20%, #6078f6 15%, #84ba3c 10%; centre 'Total' 13px muted + '12.450' 28px / 600 ink; legend rows below: 3 x 16px colour bar + label 14px / 500 ink, value 14px / 400 muted, percent 14px / 600 ink right-aligned; a full-width 'View details' outline button 36px at the card bottom",
+   "KPI spark-bars: 6 grey capped blocks in a #f6f6f6 well, the current month highlighted with a #b478f0 cap over #ead8fc"
+  ],
+  "signature": "Calm white CRM in Poppins where purple marks 'now' (current-month cap, first series) and orange carries the big share, a navy circle-arrow for good deltas, and grey capped spark-bars inside soft wells.",
+  "avoid": [
+   "a purple primary button (actions are near-black #181824 or outline)",
+   "green for positive deltas (good is navy #1e2a60)",
+   "heavy shadows; cards are flat with 1px #eaeaea borders",
+   "large radii (cards 10px, controls 8px)",
+   "smooth curved lines in the forecast chart (segments are straight)"
+  ],
+  "solidNote": "The KPI spark-bars and the area under the orange line fade from colour to white: use flat fills instead (#ececec blocks with a #9a9a9a 3px cap, #ead8fc under the purple cap, and a solid #fdf1ea area under the orange line). Ignore the lavender backdrop."
+ },
+ {
+  "id": "loud-black-violet-lime",
+  "file": "dashboards-2026-11-30/09-loud-money-black-purple-lime.png",
+  "kind": "dashboard",
+  "family": "night",
+  "name": "Money analytics, pure black with violet and a lime line",
+  "fits": "finance, fintech, money app, revenue, spending tracker, expenses, budgeting, personal finance, wallet, payments, transactions, banking, analytics",
+  "mode": "dark",
+  "palette": {
+   "page": "#010101",
+   "surface": "#1a1a1c",
+   "surface2": "#1e1e1e",
+   "line": "#2f2f2f",
+   "ink": "#ffffff",
+   "muted": "#a8a8a8",
+   "accent": "#7b48eb",
+   "onAccent": "#ffffff",
+   "detail": "#c8f534",
+   "positive": "#56bde3",
+   "negative": "#f0553f",
+   "warning": null,
+   "chart": [
+    "#7848ea",
+    "#c8f534",
+    "#a8a8a8",
+    "#8a60ea",
+    "#6c42cc"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "line",
+   "ink",
+   "muted",
+   "onAccent",
+   "detail",
+   "positive",
+   "negative",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "DM Sans",
+   "body": "DM Sans",
+   "numbers": "DM Sans",
+   "why": "Geometric grotesque with round o/c/e, double-storey a, single-storey g with an open tail and straight-legged y in 'Welcome back, Angela'; flagged 1 without a foot and open 6/9 in '$16,957.00'; very low stroke contrast, 400 for the greeting and 600 for the figures and list names."
+  },
+  "type": {
+   "pageTitle": "46px / 400 / -0.02em / sentence case, the name after the comma in muted",
+   "cardTitle": "18px / 500 / -0.01em / sentence case",
+   "kpi": "46px / 600 / -0.02em / tabular figures, the '.00' decimals in muted at the same size",
+   "body": "14px / 600 / 0 / sentence case (list names, amounts); prose 14px / 400",
+   "label": "16px / 400 / 0 / sentence case, muted (e.g. 'Total revenue'); nav pill text 15px / 500",
+   "small": "12px / 400 / 0 / sentence case, muted (axis months, day and hour labels, legend)"
+  },
+  "radius": {
+   "card": 20,
+   "control": 999,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 16,
+   "cardPadding": 20,
+   "pageMargin": 24,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "No sidebar: one pure black canvas (#000000) with 24px side margins. Row 1 (56px): round logo + 'Loud' wordmark left, a 5-pill text nav centred (Dashboard, Analytics active, Transactions, Reports, Settings), search and mail circle buttons plus a 52px avatar right. Row 2 (about 70px below): the greeting 'Welcome back, Angela' left and a Week/Month/Year segmented control right. Row 3 (about 265px tall): a left block 32% wide (label, big KPI, available-to-spend line, Transfer / Request / more buttons) and a right revenue-split strip chart 68% wide (three segments Invest 33%, Products 45%, Other 22% under one dashed Average line, start and end dates under it). Row 4: three equal cards (about 455 x 395px each, 16px gaps): Analytics line chart, Activity by time heatmap, Recent transactions list.",
+  "parts": [
+   "Top nav: pills 46px tall, padding 0 24px, gap 6px, full-round; inactive fill surface2 #1e1e1e with muted #a8a8a8 15px/500 text; active fill #ffffff with #000000 15px/500 text. Right side: 52px circles in #1e1e1e with 20px white outline icons (search, mail with a 8px negative-red dot top-right) and a 52px circular photo avatar.",
+   "Logo: 44px circle in violet #7848ea with a lighter lavender quarter (#c4b0f5) like a pie, wordmark 'Loud' 22px/600 ink, 12px gap.",
+   "Segmented control: track #1e1e1e, 46px tall, full-round, 4px inner padding; segments Week / Month / Year 15px; active segment fill #2a2a2a with ink 600 text, inactive text muted 400.",
+   "Revenue summary block: 'Total revenue' 16px muted, KPI '$16,957' 46px/600 ink + '.00' muted, delta '+12.67%' 13px/500 in positive cyan #56bde3 bottom-aligned 8px right of the KPI; line 'Available to spend:' 13px muted + '$16,957.00' 13px/600 ink; buttons 'Transfer ↑' and 'Request ↓' as white #ffffff pills 46px tall, padding 0 20px, #000000 14px/500 text with a 16px arrow; a 46px 'more' circle, transparent with a 1px #3a3a3a ring and a white vertical kebab.",
+   "Card shell: surface #181818, radius 20, padding 20, no border, no shadow. Header row: 20px white outline icon + title 18px/500 ink with 10px gap; at the right a 40px circle action button (fill #1e1e1e, 18px icon: kebab, arrow-up-right or search).",
+   "Transaction row: 60px tall, no dividers. Name 14px/600 ink in the first 35%; category chip: 30px tall pill, fill #262626, padding 0 12px, a 6px dot (lime #c8f534 for Multimedia, violet #7848ea for Transfer, cyan #56bde3 for Beauty) + label 13px/400 muted; amount right-aligned 14px/600 ink ('-$40.00' and '+$500.00' both stay white); trailing 16px vertical kebab in muted.",
+   "Chart tooltip pills: fill #242424, radius 8, padding 6px 10px, a 2 x 12px colour bar (lime or white) then the value 13px/500 ink; stacked 8px apart beside the hovered point.",
+   "Legend: 12px squares with 3px radius (lime #c8f534 for Income, #a8a8a8 for Expenses) + label 13px/400 muted, 16px between items, placed under the card title."
+  ],
+  "charts": [
+   "Analytics line chart: two smooth (monotone) splines, no gridlines, no y-axis. Income = 2px solid lime #c8f534 with a flat area fill #1f2219 under it; Expenses = 2px dashed (5px dash, 4px gap) #a8a8a8. Hover: a 1px dashed #3a3a3a vertical guide, 7px filled dots (lime and white) on each line, stacked tooltip pills to the right. X labels: months 12px muted, centred under each point.",
+   "Activity by time heatmap: 7 columns (Mon-Sun) x 6 rows (1 pm-6 pm), cells about 45 x 33px, 6px gaps, radius 8. Five-step violet ramp, darker = less: #2e2547, #4b3190, #6c42cc, #8a60ea, #ab8bee. Day labels 12px muted above, hour labels 12px muted left. Legend bottom-right: 'Less' + five 12px squares in the ramp + 'More', 12px muted.",
+   "Revenue split strip: three segments separated by 1px #2f2f2f full-height verticals; each segment shows its value at the top (16px/500 ink, e.g. '$4,465.00') and a caption above the bars ('+ 23%' 13px/600 ink + 'Invest' 13px muted). Invest = one solid rounded bar #7848ea, 56px tall, radius 8. Products = 23 vertical capsules 7px wide on a 15px pitch, 56px tall, the first half #8a60ea and the rest #6c42cc. Other = 7 capsules in dim violet #2f2651. A 1px dashed #6f6f6f horizontal average line across all three with an 'Average' pill (#1e1e1e fill, 12px/500 ink, 24px tall) at the right third. Dates 13px muted under the first and last segment."
+  ],
+  "signature": "Pure black page with #181818 rounded cards and a white active pill in an all-pill nav; the 46px greeting with the name in grey; violet #7848ea carried as a heat ramp and striped capsule bars, with lime only as the secondary line colour.",
+  "avoid": [
+   "a grey or navy page instead of pure #000000",
+   "borders or shadows on cards",
+   "lime as the main brand colour (it stays secondary to violet)",
+   "red text for negative amounts in the list (amounts stay white)",
+   "square corners on nav, buttons or chips",
+   "gridlines or a y-axis on the line chart"
+  ],
+  "solidNote": "The area under the Income line fades lime-to-transparent and the logo is a violet gradient; use a flat #1f2219 area fill (or none) and a flat #7848ea logo with a #c4b0f5 quarter. The lime-to-violet backdrop around the window is presentation only."
+ },
+ {
+  "id": "noble-olive-lime",
+  "file": "dashboards-2026-11-30/10-noblefinance-dark-olive-lime.png",
+  "kind": "dashboard",
+  "family": "night",
+  "name": "Finance, dark olive with lime",
+  "fits": "finance, banking, wallet, cards, transactions, cashflow, expenses, payments, fintech, accounting, budget, crypto wallet, money transfer",
+  "mode": "dark",
+  "palette": {
+   "page": "#181914",
+   "surface": "#1c1f18",
+   "surface2": "#2a2b26",
+   "line": "#272a23",
+   "ink": "#f7f7f2",
+   "muted": "#93948f",
+   "accent": "#b7e872",
+   "onAccent": "#151611",
+   "detail": "#84966c",
+   "positive": "#b7e872",
+   "negative": "#ec5b52",
+   "warning": "#cbb866",
+   "chart": [
+    "#b4e472",
+    "#84966c",
+    "#34402a"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "detail",
+   "negative",
+   "warning",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Inter",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "Neo-grotesque with a tall x-height, double-storey a and angle-cut t in 'Transaction', compact figures in '$2,00,000' (flat-bottomed 2, straight 7); the 'NobleFinance' wordmark is the same family in italic 400 with 'Finance' in lime."
+  },
+  "type": {
+   "pageTitle": "32px / 500 / -0.02em / Title Case",
+   "cardTitle": "16px / 500 / -0.01em / Title Case",
+   "kpi": "32px / 600 / -0.02em / tabular figures",
+   "body": "13px / 500 / 0 / Title Case (table cells, list labels)",
+   "label": "12px / 500 / 0 / Title Case (table headers in #d3d4cf, dropdown text 13px)",
+   "small": "11px / 400 / 0 / sentence case, muted (captions, axis labels, percentages)"
+  },
+  "radius": {
+   "card": 16,
+   "control": 999,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 16,
+   "cardPadding": 20,
+   "pageMargin": 24,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "Dark olive canvas. A 96px icon rail on the far left (round buttons sit straight on the page, no panel), with the wordmark above it at the top-left. Top bar 72px: wordmark left, a 420px search pill right of centre, a notification circle and avatar at the right. Content to the right of the rail with a 24px right margin: page header (title + '+11%' chip, one-line subtitle, 'Monthly' dropdown at the far right), then two columns 62/38 with 16px gaps. Left: a row of three equal KPI cards (about 256 x 164px), the Cashflow column-chart card (about 360px tall), the Transactions History table card. Right: the My Card widget (credit card + pager dots, about 330px tall) above the Expenses Categories card (dot-strip list, about 370px).",
+  "parts": [
+   "Icon rail: 52px circles, fill #2a2a24, 20px outline icons in #d8d8d6, 10px vertical gap; active = same fill with a 2px #b4e472 ring and a lime-tinted icon; bottom pair = theme toggle: moon in a solid lime #b4e472 circle with #12120c icon, sun in a dark #2a2a24 circle.",
+   "KPI card: surface #181e18, 1px #242a1e border, radius 16, padding 20; title 16px/500 ink top-left, a 40px icon well circle (#2a2a24, 18px outline icon) top-right; value 32px/600 ink -0.02em 24px below; caption 'In the past 12 months' 12px muted.",
+   "Status chip '+11%': lime #b4e472 fill, #12120c 11px/600 text, 20px tall, padding 0 8px, full-round, 12px right of the page title.",
+   "Pill inputs and dropdowns ('Search', 'Monthly', 'All Accounts', 'Transaction Number', 'Select Type'): 40-44px tall, fill #1e1e18, 1px #2a2a24 border, full-round, padding 0 16px, 13px/500 ink text, 16px search or chevron icon at the right.",
+   "Credit card widget: lime #b4e472 card about 400 x 220px, radius 20, padding 20; chip 40 x 30px in darker lime #9cc45c radius 6; contactless icon top-right; number '1234 1234 1234 1234' 20px/600 #12120c letter-spacing 0.08em; name 'OLIVIA RHYE' 14px/700 uppercase 0.04em; 'Balance Amount' 11px/500 then '$2,00,000' 24px/700; Exp and CVV columns 12px/500 labels over 15px/600 values. Behind it a second plate #2a2e24, inset 16px each side and 10px lower. Pager dots 6px under it (active lime, others #3a3d35).",
+   "Transactions table: header row uses the page tone #181812 (darker than the card), 40px tall, 12px/500 #d3d4cf with a sort arrow; rows 64px with 1px #242a1e dividers; a 36px direction circle (incoming: lime #b4e472 with a dark ↙ arrow; outgoing: #ec5b52 with a dark ↗ arrow); description 13px/500 ink over date 12px muted; ID 13px/500 ink; two stacked category chips 18px tall, 11px/500 (green: fill #123a1f, text #4caf6e; gold: fill #5f5634, text #d4c581) and a '+2' 24px circle #2a2a24; amount '15.00 USDT' 13px/600 ink over 'Balance: 15.15 USDT' 12px muted.",
+   "$ / % toggle: track #1e1e18, 32px tall, full-round; active segment is a 28px circle with fill #2a2f22, 1px #b4e472 ring and lime text; inactive '$' in muted.",
+   "Card header: 18px outline icon in a 28px circle (#2a2a24) + title 16px/500 ink; controls right-aligned in the same row."
+  ],
+  "charts": [
+   "Cashflow column chart: 12 monthly columns that almost touch (2px gaps), flat fill #34402a with a 2px #b4e472 cap line on top of each column; no gridlines; y-axis 0-100 labels 11px muted on the left; x labels Jan-Dec 11px muted. Reference: a 1px dashed #c9cfc0 line across the plot at the target value with a '$179' label chip (fill #24301a, #b4e472 11px/600 text, full-round) at its left end.",
+   "Expenses Categories dot strip: one row per category (16px outline icon + 13px ink label in the first 35%), a 1.5px #4a4e44 horizontal track, then 6-9 dots along it in sizes 6, 8, 10, 14 and one big 30px bubble marking the value, all in sage #84966c; the top row (highlighted) uses lime #b4e472 for every dot; the percentage right-aligned 11px/500 muted. Rows 30px apart."
+  ],
+  "signature": "Olive-tinted near-black surfaces where the only bright object is the lime #b4e472 credit card, plus lime-capped dark olive columns, the circular icon rail and the bubble dot-strip category chart.",
+  "avoid": [
+   "neutral grey or blue-black backgrounds (keep the faint green-olive tint)",
+   "lime fills beyond the credit card, small chips, the incoming icon and one active state",
+   "bright saturated column fills (columns stay dark olive with a thin lime cap)",
+   "square icon buttons (the rail and icon wells are circles)",
+   "drop shadows or glows"
+  ],
+  "solidNote": "Columns fade from #3a4628 at the top to #1e2219 at the base and the active rail button glows lime; use flat #34402a columns with the 2px lime cap, and a flat #2a2a24 button with a 2px #b4e472 ring instead of the glow."
+ },
+ {
+  "id": "financia-black-neon-yellow",
+  "file": "dashboards-2026-11-30/11-financia-dark-neon-yellow.png",
+  "kind": "dashboard",
+  "family": "night",
+  "name": "Finance, near-black with neon yellow",
+  "fits": "finance, budgeting, expenses, income tracker, spending categories, wallet, payments, money transfer, savings, fintech, banking, exchange",
+  "mode": "dark",
+  "palette": {
+   "page": "#161616",
+   "surface": "#181818",
+   "surface2": "#1f1f1f",
+   "line": "#252525",
+   "ink": "#fcfcfc",
+   "muted": "#9a9a9a",
+   "accent": "#defc18",
+   "onAccent": "#161616",
+   "detail": "#4e60de",
+   "positive": "#7fd18a",
+   "negative": "#e88a82",
+   "warning": null,
+   "chart": [
+    "#4e60de",
+    "#c0a2f0",
+    "#ffffff",
+    "#6ec2a8",
+    "#c1b470"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "positive",
+   "negative",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Inter",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "Neutral grotesque used light: the large figures '$19,270.56' are regular 400, not bold; tall x-height and double-storey a in 'Manage Balance'; 600 only for card titles ('Transaction') and chip labels."
+  },
+  "type": {
+   "pageTitle": "24px / 600 / -0.01em / Title Case (no page title on screen; matches the card-title style one step up)",
+   "cardTitle": "18px / 600 / -0.01em / Title Case",
+   "kpi": "32px / 400 / -0.02em / tabular figures in the top strip; 28px / 400 inside cards",
+   "body": "14px / 400 / 0 / sentence case (table cells in #d6d6d6)",
+   "label": "14px / 400 / 0 / Title Case, muted (KPI labels, nav items 14px / 500)",
+   "small": "12px / 400 / 0 / sentence case, muted (chart captions, legends)"
+  },
+  "radius": {
+   "card": 12,
+   "control": 999,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 24,
+   "cardPadding": 24,
+   "pageMargin": 24,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "No sidebar; full-width canvas #121212 with 24px margins. Top nav bar 76px with a 1px #1e1e1e bottom divider: brand left, icon+label nav centred (Dashboard active, My Wallet, Transfer, Transactions, Payment, Exchange), clock and mail circle buttons plus avatar right. Below, a borderless KPI strip (156px): three KPIs separated by 1px #1e1e1e vertical dividers and a 'Manage Balance' pill at the far right; a 1px divider; a full-width category-spend strip (130px) of five tick-bar segments sized by amount; a filter-chip row (44px) with two circle icon buttons at the right. Then a two-column card grid 52/48 with 24px gaps: the left column stacks the Budget usage card and the Transaction table card, the right column is one tall Income Sources card (dot-matrix chart over an income list).",
+  "parts": [
+   "Top nav item: 18px outline icon + label 14px/500 muted, 28px between items; active 'Dashboard' is a 40px pill (fill #24241e) with ink text and icon and a 2px #defc18 bar centred under it at 40% of its width. Right: 40px circles (fill #1e1e1e, 1px #303030 border, 18px icon) and a 40px avatar.",
+   "KPI strip item: label 14px muted; value 32px/400 ink, 8px below; delta chip 24px tall pill, padding 0 8px, 12px/500, 12px right of the value — positive: fill #163a1c, 1px #2f6a38 border, text #7fd18a; negative: fill #3a1a18, 1px #6a2e2a border, text #e88a82.",
+   "'Manage Balance' button: 44px tall pill, fill #1e1e1e, 1px #303030 border, padding 0 18px, 16px outline icon + 14px/500 ink.",
+   "Filter chips: 44px tall pills, padding 0 20px, 8px gap, fill #242424, 14px/600 ink; active 'All' fill #defc18 with #121212 text.",
+   "Card shell: surface #181818, 1px #1e1e1e border, radius 12, padding 24. Header: label 14px muted over a 28px/400 ink figure (or an 18px/600 title); right side two 40px circles 8px apart: an outline one (fill #1e1e1e, 1px #303030, 16px icon) and an accent one (fill #defc18, #121212 ↗ arrow 16px).",
+   "Budget usage bar: three segments with 4px gaps — #4e60de 50%, #c0a2f0 30%, #fafafa 20% — 6px tall, radius 3; from the start of each segment a 1px #3a3a3a line rises 48px to its percentage label (14px/600 ink); legend under it: 6px dots + labels 13px/500 ink (Unused, Used, Reserved).",
+   "Nested table: container fill #1e1e1e, 1px #2a2a2a border, radius 12, padding 8; header row fill #303030, radius 8, 40px tall, 13px/600 ink; rows 48px with 1px #2a2a2a dividers; 28px circular avatar + name 14px/400 #d6d6d6; amount right-aligned 14px/500.",
+   "Income list row: 60px tall, 1px #242424 divider; 40px circle well (#242424) with an 18px outline icon, label 15px/400 ink, value right-aligned 16px/600 ink."
+  ],
+  "charts": [
+   "Category spend strip: five segments side by side, each with a label 13px muted, a value 18px/600 ink, then a 52px-tall run of 2px vertical ticks on a 6px pitch in the category colour (blue #4e60de, gold #c1b470, teal #6ec2a8, lavender-violet #c0a2f0 to #4e60de, lime-yellow #c8d45c), led by one taller 70px marker tick at the segment start.",
+   "Dot-matrix column chart (Income Sources): a grid of 7px round dots on a 13px pitch, about 44 columns x 10 rows; empty positions #2a2a2a, the previous period's columns #a8a8a8, the current period's columns #ffffff; captions under the two halves ('June, $30,732' 12px muted, 'July, $30,032' 12px/500 ink); no axes, no gridlines.",
+   "Budget usage segmented bar (see parts): thin 6px track split by share, labels hung on 1px drop lines, dot legend below."
+  ],
+  "signature": "Neon yellow #defc18 used only on the active filter chip and the round ↗ action buttons against near-black; big figures in a light 400 weight; the multicolour hairline-tick category strip and the white dot-matrix chart.",
+  "avoid": [
+   "coloured card backgrounds",
+   "bold 700 KPIs",
+   "yellow text on dark (yellow is a fill only)",
+   "more than one yellow element per card header",
+   "chunky bars instead of 2px ticks and dots",
+   "a light theme"
+  ],
+  "solidNote": "Soft coloured glows sit under the category ticks and under the active nav pill, and the ticks fade from pale to full colour; drop the glows, draw every tick in its full category colour, and mark the active nav pill with a flat 2px #defc18 bar."
+ },
+ {
+  "id": "lumos-cream-orange",
+  "file": "dashboards-2026-11-30/12-lumos-solar-warm-cream-orange.png",
+  "kind": "dashboard",
+  "family": "soft-saas",
+  "name": "Solar energy, warm cream with orange and yellow",
+  "fits": "solar, energy, power monitoring, electricity, smart home, utilities, battery, EV charging, IoT, sustainability, home automation, green energy",
+  "mode": "light",
+  "palette": {
+   "page": "#dddbcf",
+   "surface": "#f8f6ea",
+   "surface2": "#dbdad6",
+   "line": "#e9e6dd",
+   "ink": "#222220",
+   "muted": "#8a8a84",
+   "accent": "#f64800",
+   "onAccent": "#ffffff",
+   "detail": "#fcba00",
+   "positive": "#3f9d5a",
+   "negative": "#d0342c",
+   "warning": "#fcba00",
+   "chart": [
+    "#84847e",
+    "#f64800",
+    "#fcba00",
+    "#c9c7bf"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "line",
+   "ink",
+   "muted",
+   "accent",
+   "onAccent",
+   "positive",
+   "negative",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Outfit",
+   "body": "Outfit",
+   "numbers": "Outfit",
+   "why": "Geometric sans with single-storey a and g, circular o and a deep-vertex M in 'Solar panels Managment' at a light 300; width-matched: 'Solar panels' is 5.45em in Outfit 300, which gives 47px at 1440."
+  },
+  "type": {
+   "pageTitle": "46px / 300 / -0.01em / sentence case, two lines, line-height 1.1",
+   "cardTitle": "17px / 400 / 0 / Title Case",
+   "kpi": "18px / 400 / 0 / figures with the unit ('kW', 'AUD', '%') in #b4b4ae at the same size",
+   "body": "13px / 400 / 0 / sentence case",
+   "label": "13px / 400 / 0 / Title Case (tabs, nav)",
+   "small": "11px / 400 / 0 / sentence case, muted (captions, legends, chart labels)"
+  },
+  "radius": {
+   "card": 16,
+   "control": 12,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 8,
+   "cardPadding": 24,
+   "pageMargin": 16,
+   "density": "airy"
+  },
+  "shadow": "0 1px 2px rgba(74, 64, 40, 0.08)",
+  "layout": "Warm grey canvas, 16px margins, no sidebar. Top bar 80px: logo left, tab group centred (Analysis, Overview active, Energy, Reports), rounded-square icon buttons and avatar right. A hero zone about 560px tall: headline, two-line subtitle and four square tool buttons in the left 25%; a large centred product illustration (the 3D house, about 60% wide) with floating callout cards (Transducer at left-middle, an Earning/weather card about 300px wide at the right) and a small vertical toggle stack beside the image. Bottom: four cards in one row with 8px gaps — Current Power 29%, Energy Balance Today 21%, a stacked pair Earning + CO2 Savings Total 23%, Total Energy 23% — about 290px tall and running past the fold.",
+  "parts": [
+   "Logo: three slanted orange bars (#f64800, 30 x 20px) + 'Lumos' 16px/400 ink, 10px gap.",
+   "Tab group: each tab 40px tall, padding 0 20px, radius 12, 4px gaps, fill surface2 #d8d8d2, text 13px/400 #6b6b66; active 'Overview' fill #f6f6f0 with ink text.",
+   "Icon buttons: 40px rounded squares (radius 12), fill #d8d8d2, 18px solid ink icons; notification dot 6px #f64800 at the top-right; avatar 40px with radius 12.",
+   "Tool button row: four 44px squares, radius 12, 8px gaps, fill #d8d8d2 with 18px solid ink icons; the active one fill #f6f6f0 with an orange #f64800 warning triangle.",
+   "Metric card: surface #f6f6ea, radius 16, padding 24, the 2px shadow; title 17px/400 ink top-left, a 16px ↗ arrow ink top-right; values 18px/400 ink with the unit in #b4b4ae, caption 11px muted right-aligned beneath ('September 2024'); a small 16px solid orange or yellow glyph icon at the left of the value row; a 4px dot pager centred at the bottom.",
+   "Floating callout card (Transducer): #f6f6ea, radius 16, padding 16, about 180 x 110px; label 12px/400 ink, value 18px/400 ink, caption 11px muted, 18px refresh icon top-right.",
+   "Weather block: 40px sun icon in #fcba00 (filled disc with short rays), '13 °C' 18px/400 ink over 'Clear sky' 11px muted; wind icon + '5.3 m/s' 13px muted at the right.",
+   "Vertical toggle stack: three 36px squares, radius 10, fill #f6f6f0, 8px gaps; the active one shows a yellow #fcba00 sun, others ink glyphs.",
+   "Legend: 8px circles in #f64800 / #fcba00 + labels 11px muted, stacked 6px apart at the card's top-left."
+  ],
+  "charts": [
+   "Current Power grouped tick bars: a background of 1px vertical lines in #e9e6dd every 10px across the full plot height; bars 3px wide with rounded tops in three groups of 8 — #84847e (Sun), #f64800 (Returns), #fcba00 (Electrics); no axes; each group's figure sits above it ('4.42 kW' 18px/400 + unit in #b4b4ae, caption 11px muted).",
+   "Energy Balance arc: the top half of a circle wider than the card, 5px stroke, butt caps: #f64800 for the first 60%, #fcba00 to 90%, #c9c7bf for the rest; values at the bottom corners ('↑ 2.15 kW' with an orange caret, '↓ 3.41 kW' with a yellow caret, 18px/400 + muted unit).",
+   "Total Energy dial: a 260° arc made of 1px radial ticks every 2°, orange #f64800 for the filled share and #c9c7bf for the rest, with a 3px orange progress stroke along the outer edge; centre value '300 kW' 18px/400; needle = 16px orange circle with a white centre and a short tapered pointer.",
+   "Earning mini chart: short horizontal dashes 12 x 3px in orange and yellow placed on the same 1px #e9e6dd vertical grid; tiny 9px muted date labels underneath."
+  ],
+  "signature": "Cream cards on a warm grey page around one large product render, a light 300 Outfit 46px headline, and orange #f64800 + yellow #fcba00 data drawn as hairline ticks, thin arcs and a tick-mark dial.",
+  "avoid": [
+   "pure #ffffff cards or cool blue-grey surfaces",
+   "heavy headings (keep 300-400 weights)",
+   "blue or purple accents",
+   "thick or wide chart bars",
+   "dense tables in the hero zone",
+   "shadows larger than 2px"
+  ],
+  "solidNote": "The page is a vertical gradient from #d2d2d0 (top) to sand #d8ceb4 (bottom) and the cards are frosted white-to-cream glass; use a flat page #d8d8cc, flat cards #f6f6ea, floating callouts and active controls #f6f6f0, and treat the 3D house as an image slot (or leave it out)."
+ },
+ {
+  "id": "exon-security-black-green",
+  "file": "dashboards-2026-11-30/13-exon-security-dark-green-gauge.png",
+  "kind": "dashboard",
+  "family": "night",
+  "name": "Security monitor, black with signal green",
+  "fits": "security, cybersecurity, threat monitoring, network monitoring, devices, IT admin, devops, SIEM, server monitoring, infrastructure, firewall, AI insights",
+  "mode": "dark",
+  "palette": {
+   "page": "#010103",
+   "surface": "#151517",
+   "surface2": "#1c1c1e",
+   "line": "#1f1f21",
+   "ink": "#f4f4f6",
+   "muted": "#8e8e92",
+   "accent": "#42e47e",
+   "onAccent": "#0e0e10",
+   "detail": "#7d97d8",
+   "positive": "#42e47e",
+   "negative": "#f27175",
+   "warning": "#e6f274",
+   "chart": [
+    "#42e47e",
+    "#7d97d8",
+    "#f27175",
+    "#e6f274"
+   ],
+   "sidebar": "#010103"
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "detail",
+   "negative",
+   "warning",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Inter",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "Grotesque UI face: double-storey a, flat-cut t and straight-tailed y in 'Alerts & Incidents' and 'AI Threat Forecast', 600 card titles, compact percentages ('65%', '92%') that need tabular-nums in the score column."
+  },
+  "type": {
+   "pageTitle": "16px / 600 / -0.01em / Title Case (the 'Dashboard' breadcrumb in the top bar; there is no large page title)",
+   "cardTitle": "18px / 600 / -0.01em / Title Case",
+   "kpi": "30px / 500 / -0.02em / the '%' in muted; mini stats 20px / 500",
+   "body": "14px / 400 / 0 / sentence case (table cells, nav 14px / 500)",
+   "label": "13px / 400 / 0 / Title Case, muted (stat captions, status labels; table headers dimmer #636366)",
+   "small": "12px / 400 / 0 / muted (axis labels, emails, captions)"
+  },
+  "radius": {
+   "card": 12,
+   "control": 8,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 20,
+   "cardPadding": 20,
+   "pageMargin": 20,
+   "density": "compact"
+  },
+  "shadow": "none",
+  "layout": "Black page. Fixed left sidebar 256px (#000000, no border): logo row with collapse icon, nav list, then Help & Support, Settings, the Upgrade to PRO card and a user row at the bottom. The main area is one rounded panel (#0c0c0c, radius 16, 1px #18181a border) inset 20px from the window's top, right and bottom; inside: a 52px top bar (breadcrumb icon + 'Dashboard' left; 280px search input with ⌘ K keycaps, a 'Run AI' button and a bell button right) and a two-row grid with 20px gaps: row 1 = System Health 39% + AI Threat Forecast 61% (about 470px tall); row 2 = Connected Systems table 61% + Network Activity map 39% (about 330px).",
+  "parts": [
+   "Sidebar nav item: 40px tall, padding 0 12px, 16px outline icon + 14px/500 text in #a9a9ab, 4px gaps; active 'Dashboard' fill #1c1c1e, radius 8, ink text; 'Alerts & Incidents' carries a 6px #f9d571 dot at the right; 'Network' carries a 'Live' pill (fill #0c3a1e, text #42e47e 11px/600, 20px tall).",
+   "Card shell: surface #121212, 1px #18181a border, radius 12, padding 20; header row 48px with the title 18px/600 ink left and a small button right, separated from the body by a 1px #232325 line.",
+   "Small button ('Run Scan', 'Refresh', 'Run AI'): 32px tall, padding 0 12px, fill #18181e, 1px #2a2a2c border, radius 8, optional 14px icon + 13px/500 ink.",
+   "Search input: 36px tall, fill #0c0c0c, 1px #242426 border, radius 8, 16px search icon, placeholder 13px muted, two 20px keycaps ('⌘', 'K') fill #1e1e20 radius 4, 11px muted.",
+   "Mini stat: a 16px dotted ring icon in #7d97d8 + '65' 20px/500 ink + '%' muted, caption 'CPU Usage' 12px muted under it; three across the card top.",
+   "Status grid under the gauge: two columns, each a 1px #2a2a2c left rule with 12px padding; lines 'Firewall: Active' = label 13px muted + value 13px/500 ink, 6px line gap.",
+   "Connected Systems rows: each row is its own tile — fill #18181e, 1px #222224 border, radius 10, 48px tall, 6px apart; a 28px icon square (fill #242426, radius 6) + name 14px ink; workload 14px ink; score meter = 10 bars 2 x 10px with 2px gaps coloured by level (#f27175 / #42e47e / #e6f274) with the rest #3a3a3c, then '25%' 13px; threat pill 22px tall: dot + text 12px/500, fill = level colour at 15%, 1px border = level colour at 40% (High red, Low green, Medium yellow); patches = 14px status icon + 13px ink.",
+   "AI Insight box: fill #18181a, 1px #242426 border, radius 10, padding 12px 14px; '✦ AI Insight' 12px/500 in #5fd6a0; body 13px muted with an underlined ink link.",
+   "Upgrade card: fill #122a78, 1px #2a44a8 border, radius 12, padding 16; title 16px/600 white, text 12px #c8d2f0, full-width button 36px tall fill #1e3a96, 1px #3a56c0 border, radius 8, 13px/600 white."
+  ],
+  "charts": [
+   "System Health gauge: a semicircle of 26 radial capsules (each about 12 x 44px, fully rounded, 4px apart); filled capsules #42e47e (here 19 of 26), the rest #222224; centre value '76' 30px/500 ink + '%' muted, caption 'calculated demo value' 12px muted; '0' and '100' 12px muted at the two ends.",
+   "AI Threat Forecast line chart: y-axis 0-60 labels 12px muted on the left, x dates 12px muted; no horizontal gridlines; Actual Threats = 2px solid #7d97d8 drawn as straight angular segments (plateaus and ramps, not curves); Predicted = 2px dashed #42e47e (3px dash, 3px gap). Hover: a 1px #3a3a3c vertical crosshair with a small white triangle on the x-axis, a 6px green dot and a 6px blue square on the lines; tooltip card fill #1e1e20, 1px #2e2e30, radius 8, padding 10px 12px: date 13px/500 ink, rows of a 3 x 12px colour bar + label 12px muted + value 13px/600 ink right-aligned, a '+17%' row with a 14px green check circle and an 'AI Confidence: High' row with a green bar.",
+   "Network Activity map: dark street map (land #2a2a2e, streets #3a3a40, labels 10px muted) with a range segmented control 'ALL 1D 1W 1M 3M' (active fill #3a3a3c, 12px/600 ink; others muted); pins = 32px circles with white 14px glyphs: blue #4a6cf7 lock, orange #f08a24 key, red #f27175 with two concentric 1px rings at 40% and 20% opacity; alert label pill fill #0c0c0c, 12px/500 ink with a yellow ⚠; zoom +/- buttons 24px squares bottom-right."
+  ],
+  "signature": "A black sidebar beside one rounded #0c0c0c panel; the green capsule-segment semicircle gauge; an angular blue actual line against a green dashed forecast; table rows as separate tiles with 10-bar score meters and outlined status pills.",
+  "avoid": [
+   "coloured card fills",
+   "card radius above 16px",
+   "shaded or gradient gauge capsules",
+   "green for paragraphs or long text",
+   "borders brighter than #2a2a2c",
+   "smooth curves in the forecast (keep angular segments)"
+  ],
+  "solidNote": "The gauge capsules are 3D-shaded, the Upgrade card is a glowing blue gradient and the active nav item has a soft gradient; use flat #42e47e / #222224 capsules, a flat #122a78 Upgrade card with a 1px #2a44a8 border, and a flat #1c1c1e active item. The faint green column shading behind the forecast can be dropped."
+ },
+ {
+  "id": "rinesk-sage-lime",
+  "file": "dashboards-2026-11-30/14-rinesk-calls-sage-frosted-lime.png",
+  "kind": "dashboard",
+  "family": "airy",
+  "name": "Call centre analytics, frosted sage with lime",
+  "fits": "call centre, calls, contact center, support team, customer service, CSAT, team performance, agents, sales calls, telephony, voice analytics, helpdesk",
+  "mode": "light",
+  "palette": {
+   "page": "#93adae",
+   "surface": "#98b0b2",
+   "surface2": "#acc2c0",
+   "line": "#a2babc",
+   "ink": "#1c2626",
+   "muted": "#647a78",
+   "accent": "#eafc2a",
+   "onAccent": "#1c2008",
+   "detail": "#f2f7f6",
+   "positive": "#2f7d5b",
+   "negative": "#b5483f",
+   "warning": null,
+   "chart": [
+    "#eafc2a",
+    "#f2f7f6",
+    "#6b8381"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "onAccent",
+   "detail",
+   "positive",
+   "negative",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Outfit",
+   "body": "Outfit",
+   "numbers": "Outfit",
+   "why": "Single-storey a in 'Hey, Matthew!' and 'Statistics', geometric round 0 and flagged 1 in '10.8k' at a thin 300; width-matched: the greeting is 6.53em in Outfit 500, giving 31px at 1440, and '10.8' gives 80px at 300."
+  },
+  "type": {
+   "pageTitle": "30px / 500 / -0.01em / sentence case; second line 30px / 300 in muted",
+   "cardTitle": "20px / 500 / -0.01em / sentence case (hero block title 'All Calls' 24px / 400)",
+   "kpi": "80px / 300 / -0.03em / with the unit 'k' at 36px / 400; card KPI '98%' 36px / 300",
+   "body": "16px / 400 / 0 / Title Case names; descriptions 13px / 400 muted",
+   "label": "13px / 400 / 0 / sentence case, muted (card eyebrows like 'Agents performance', table headers); nav 14px / 500",
+   "small": "12px / 400 / 0 / muted (axis labels, captions, '11.2k calls' values 13px / 500 ink)"
+  },
+  "radius": {
+   "card": 16,
+   "control": 14,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 12,
+   "cardPadding": 16,
+   "pageMargin": 12,
+   "density": "airy"
+  },
+  "shadow": "none",
+  "layout": "Frosted sage window, no sidebar. A lighter hero panel spans the full width at the top (#a8c0c0, about 585px tall, 24px radius on the outer corners): a 72px nav row (logo + wordmark left, text nav centred with one active pill, two icon squares + avatar right); a profile row on the left (avatar tile, role + name, lime 'Add teammate' button, search square) with the two-line greeting on the right and a round history button at the far right; then a 5-icon mini rail at the far left, the 'All Calls' block with the huge 10.8k KPI and a 3-line legend (left 40%), and the wide calls chart (right 60%) with week labels on top and a y-axis on the right. Below the hero, on the darker #90a8ae base: a full-width text tab row (48px, 1px #a2baba bottom line) and a 4-card grid 32/17/32/17 with 12px gaps (Agents performance table, CSAT gauge, CSAT Over Time bars, Prediction rate), each with a second card stacked below.",
+  "parts": [
+   "Text nav: items 14px/500 in muted #647a78, 28px apart; active 'Statistics' = pill 40px tall, padding 0 18px, radius 14, fill #d8dede, ink text.",
+   "Icon squares and tiles: 40px, radius 12, fill #9cb4ae (a step darker than the hero), 18px ink glyphs; avatar tiles 40-54px with radius 12; the round history button 52px circle fill #e4eae8 with an ink 18px icon.",
+   "Primary button 'Add teammate': fill #eafc2a, text #1c2008 13px/600, 48px tall, padding 0 24px, radius 16; a 40px search square beside it.",
+   "Hero KPI block: title 'All Calls' 24px/400 ink, description 13px muted (2 lines, 300px max), 'Need help?' 13px/600 ink; KPI '10.8' 80px/300 ink + 'k' 36px/400; legend list at the right: rows 28px apart = marker (lime 10 x 3px dash, white 6px dot, grey 6px dot) + label 13px muted + value right-aligned 13px/500 ink ('11.2k calls').",
+   "Tab row: text tabs 13px/400 muted spread evenly; the active 'CSAT Surveys' 13px/600 ink with a 2px ink underline sitting on the row's 1px #a2baba bottom line; a kebab at the far right.",
+   "Card: surface #96aeae, 1px #a2baba border, radius 16, padding 16; eyebrow 13px muted, title 20px/500 ink 8px below, an expand glyph 14px muted top-right; time selector 'Week ⌄' 13px muted top-right where needed.",
+   "Agents table: header 13px muted with a 1px #a2baba line; rows 56px: 40px rounded-square photo (radius 10), name 16px/400 ink over team 12px muted, CSAT '96%' 16px/400 ink, calls rated right-aligned 16px/400 ink.",
+   "Chart tooltip: fill #b4c8be, radius 12, padding 10px 14px, date 13px/500 ink, then three lines of value 13px/600 ink + label 12px muted."
+  ],
+  "charts": [
+   "Calls chart (hero): a baseline across the plot; above it white #f2f7f6 vertical bars 2px wide on a 20px pitch with varied heights, below it mirrored short ticks in #6b8381; a smooth 2px lime #eafc2a prediction line plus a second fainter 1px lime line, with no area fill; the selected day is a lime bar with a 2px ink tick below the baseline and the frosted tooltip above; week labels W1-W5 13px muted along the top, y-axis labels (600 to -100) 12px muted on the right; no gridlines.",
+   "CSAT gauge: a 4px lime #eafc2a arc (about 140°, round caps) under the '98%' figure, caption 'Satisfied' 12px muted centred beneath.",
+   "CSAT Over Time: thin bars 3px wide on a 9px pitch; background bars #7f9797, the two series as taller bars — Customer in lime #eafc2a, VI in white #f2f7f6 — clustered around three peaks; legend dots 6px + 13px muted labels top-left; x labels 'Jun 1, Jun 8, Jun 16, Jun 20' 12px muted.",
+   "Prediction rate: legend rows (white dot Answered '516 calls', grey dot Inbound '1k calls') and a 3px white #f2f7f6 arc (about 120°) with '+ 28 vs. last month' 12px muted under it."
+  ],
+  "signature": "A muted sage-teal monochrome with dark ink and one lime #eafc2a used for the main button, logo, prediction line and highlighted bar; an 80px light-weight KPI; white hairline bar charts on the sage glass.",
+  "avoid": [
+   "white or bright cards",
+   "any saturated colour other than the lime",
+   "heavy shadows",
+   "bold large figures (keep 300 for big numbers)",
+   "a dark theme",
+   "lime text on the sage surfaces (lime is a fill or a line, with dark text on it)"
+  ],
+  "solidNote": "Everything is frosted glass with soft gradients (the hero shifts from #adc3c1 at the left to greener #afc5b9 at the right) and the chart has a translucent lime glow; use flat page #90a8ae, hero #a8c0c0, cards #96aeae, tooltip #b4c8be, and draw the lime lines without any fill or glow."
+ },
+ {
+  "id": "salezy-blue-hatched",
+  "file": "dashboards-2026-11-30/15-salezy-sales-blue-grey-hatched.png",
+  "kind": "dashboard",
+  "family": "soft-saas",
+  "name": "Sales, blue on grey with hatched bars",
+  "fits": "sales, orders, ecommerce, online store, revenue, customers, products, CRM, sales reports, marketplace, store admin, recent sales",
+  "mode": "light",
+  "palette": {
+   "page": "#fafafa",
+   "surface": "#ffffff",
+   "surface2": "#f5f5f5",
+   "line": "#ececec",
+   "ink": "#0b0f14",
+   "muted": "#6b6e72",
+   "accent": "#1f76f9",
+   "onAccent": "#ffffff",
+   "detail": "#78a8f6",
+   "positive": "#4f9e45",
+   "negative": "#e5484d",
+   "warning": "#d99a4e",
+   "chart": [
+    "#1e72f6",
+    "#91d5b6",
+    "#d6f1e2",
+    "#dedede"
+   ],
+   "sidebar": "#ffffff"
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "positive",
+   "negative",
+   "warning",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Inter",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "Double-storey a, flat-cut t, tall x-height and the plain straight-sided numerals in 2,500 / $5,567.00 (flagged 1, open 4) are Inter; headings are Inter 600 with slight negative tracking, KPI numbers Inter 400."
+  },
+  "type": {
+   "pageTitle": "26px / 600 / -0.02em / sentence",
+   "cardTitle": "18px / 500 / -0.01em / title case (KPI tile titles 15px / 500)",
+   "kpi": "32px / 400 / -0.02em / numerals (hero chart value 40px / 600 with the decimals in muted)",
+   "body": "15px / 400 / 0 / sentence",
+   "label": "14px / 400 / 0 / sentence, muted (table headers; sidebar section labels 13px)",
+   "small": "12px / 500 / 0 / sentence (delta chips, status chips; captions 12px / 400 muted)"
+  },
+  "radius": {
+   "card": 18,
+   "control": 12,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 20,
+   "cardPadding": 24,
+   "pageMargin": 20,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "Everything floats as separate white cards on a #f6f6f6 canvas with a 20px margin. Left: a white sidebar card 268px wide, full height, radius 18: logo row (36px accent rounded-square app icon + 'Salezy' 24px/600), a collapsible 'Main Menu' section label with chevron, 6 nav items 44px tall, a 1px divider, a 'Tools' section with 3 integration rows (20px brand-coloured square icons) plus '+ Add New Tool', and an upsell card pinned to the bottom. Right column: a 72px white header card (radius 18) with the page name 'Overview' 20px/600, a 360px search well with Cmd K keycaps, and on the right a help circle, a bell circle and a 40px avatar. Under it a greeting row: 'Welcome back, Sajibur!' + muted date line on the left, 'This Month' dropdown and 'Export' button on the right. Then a 4-up KPI tile row (equal columns, 20px gaps), then a two-card row split ~66/34 ('Revenue Insights' bar chart, 'Sales Overview' segmented gauge), then a full-width 'Recent Sales' table card.",
+  "parts": [
+   "Sidebar nav item: 44px tall, 12px side padding, radius 12, 18px Lucide-style outline icon (1.5px stroke) + label 15px/500 muted; active = bg #f6f6fc with ink label and a 3px x 20px accent #1e72f6 rail flush on the sidebar card's left edge; count badge = 20px accent circle with white 11px/600 number at the right.",
+   "KPI tile: white, radius 18, padding 16, no border; top row = 32px circle icon (first tile accent fill with white glyph, others #f0f0f0 with ink glyph) + title 15px/500 ink + 16px info-circle icon in muted at the far right; value 32px/400 ink 12px below; footer = delta chip (pill, 22px tall, #ecf9e8 bg, green 12px/500 text with up arrow) + 'From the Last month:' 12px muted.",
+   "Segmented toggle 'Monthly | Yearly': two pills 32px tall; inactive = white with 1px #eaeaea border and ink 14px text; active = near-black #111111 pill with white 14px text and a 4px white dot before the label.",
+   "Header icon buttons: 36px circles, white with 1px #eaeaea border, 18px outline icons; the bell carries a 6px red #e5484d dot; avatar 40px circle.",
+   "Sales Overview gauge card: title 18px/500 + '...' kebab; 180-degree arc built from 14 separate radial rounded blocks (about 30 x 22px, radius 6, 4px gaps): first 8 accent #1e72f6, next 2 #78a8f6, next 2 #c4d9fb, last 2 #f0f0f0; centre '70.8%' 32px/400 ink over 'Sales Growth' 11px muted; footer 'Sales' 13px muted, '$3,884.00' 16px/600 left and 'Target' muted + '$20,000.00' 16px/600 right, then an 8px pill progress bar (accent fill on #f0f0f0 track).",
+   "Table toolbar: a #f0f0f0 well (radius 14, padding 12) holding the title 'Recent Sales' 18px/500 on the left and on the right a white search input (36px tall, 240px wide, radius 10, search icon), a white 'All Category' dropdown and a white 'Filter' button with a filter-lines icon (all radius 10).",
+   "Data table: inside a container with 1px #eaeaea border and radius 12; header row 48px on #f6f6f6 with 14px/400 muted labels; body rows 56px, white, 1px #eaeaea dividers, cells 15px/400 ink; leading 16px checkbox (radius 4, 1px #d8d8d8 border); status chips pill 24px tall 12px/500: Pending = #fdf6e4 bg, 1px #f3e2c0 border, #d99a4e text; Completed = #ecf9e8 bg, 1px #cdebd0 border, #4f9e45 text.",
+   "Upsell card at the sidebar bottom: #f6f6f6 well, radius 14, padding 14; accent sparkle icon + 'Boost with AI' 16px/600; 12px muted two-line description; full-width 40px accent button, radius 12, white 14px/500 'Upgrade to Pro'.",
+   "Outline buttons 'This Month' / 'Export': 40px tall, white, 1px #eaeaea border, radius 10, 14px/500 ink with a chevron or upload icon."
+  ],
+  "charts": [
+   "Revenue Insights column chart: 12 monthly bars, each a fully rounded pill about 34px wide; inactive months = #f0f0f0 fill with 45-degree diagonal hatch stripes in #dedede (2px stripe, 6px pitch); the selected month is a solid accent #1e72f6 pill with a 10px white circle with a 3px accent ring sitting on its top and an accent tooltip pill above ('$22,430', 11px/500 white, 4px pointer). Y axis on the left 0k-40k in 12px muted, dashed 1px #eaeaea horizontal gridlines, month abbreviations 12px muted under the bars, no vertical grid. Legend top-right: 8px dots + 12px ink labels: Earning #1e72f6, Sales #91d5b6, Refunds #d6f1e2.",
+   "Segmented semicircle gauge of 14 rounded blocks in four tone steps of the accent (see parts), no needle, value in the centre.",
+   "Target progress bar: 8px pill, accent fill on #f0f0f0."
+  ],
+  "signature": "Pill-shaped bars hatched in diagonal grey with one solid blue month carrying a tooltip, and the 14-block segmented blue gauge; every region (sidebar, header, tiles) is its own borderless white card floating on light grey.",
+  "avoid": [
+   "solid grey or coloured fills for the inactive bars (the diagonal hatch is the identity)",
+   "a dark or coloured sidebar or header",
+   "borders or drop shadows around cards (flat white on #f6f6f6)",
+   "a second strong brand colour; blue is the only saturated colour besides status chips",
+   "square-cornered bars or a continuous gauge stroke instead of separate blocks",
+   "a gradient on the highlighted bar"
+  ],
+  "solidNote": "The highlighted month bar and the 'Upgrade to Pro' button fade from blue to white/light blue in the picture; use solid #1e72f6 for both. Drop the faint grid-square texture behind 'Revenue Insights' and keep the card plain white."
+ },
+ {
+  "id": "opspulse-frosted-yellow",
+  "file": "dashboards-2026-11-30/16-opspulse-ai-frosted-yellow-green.png",
+  "kind": "dashboard",
+  "family": "soft-saas",
+  "name": "AI ops, pale frosted cards with a yellow CTA and green micro-bars",
+  "fits": "AI agents, AI ops, agent monitoring, LLM costs, token usage, API usage, compliance, approvals, workflows, automation, control room, observability, uptime, latency",
+  "mode": "light",
+  "palette": {
+   "page": "#e5e9ea",
+   "surface": "#f9fafa",
+   "surface2": "#fcfcfc",
+   "line": "#eaeaea",
+   "ink": "#0b0c0e",
+   "muted": "#6e7385",
+   "accent": "#feea57",
+   "onAccent": "#14140f",
+   "detail": "#1a8933",
+   "positive": "#3a984f",
+   "negative": "#d23d43",
+   "warning": "#df8333",
+   "chart": [
+    "#3a984f",
+    "#f06c00",
+    "#0aa5e0",
+    "#d23d43",
+    "#e7be34"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "surface2",
+   "ink",
+   "muted",
+   "accent",
+   "onAccent",
+   "detail",
+   "positive",
+   "negative",
+   "warning",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Urbanist",
+   "body": "Urbanist",
+   "numbers": "Urbanist",
+   "why": "Low-contrast geometric sans with circular O, C, G and e, a narrow S, flat-sided M in 2.4M, round-dotted i and a light medium weight on the 40px greeting; letter widths matched Urbanist when rendered side by side (Outfit is the near-twin but heavier)."
+  },
+  "type": {
+   "pageTitle": "40px / 500 / -0.02em / sentence",
+   "cardTitle": "20px / 500 / -0.01em / sentence",
+   "kpi": "28px / 500 / -0.02em / numerals",
+   "body": "14px / 400 / 0 / sentence (table cells 13px / 500)",
+   "label": "14px / 400 / 0 / title case, muted bluish grey (KPI tile labels, table headers 12px)",
+   "small": "12px / 400 / 0 / sentence (comparison lines; chips 11px / 600)"
+  },
+  "radius": {
+   "card": 16,
+   "control": 999,
+   "chip": 6
+  },
+  "spacing": {
+   "gap": 6,
+   "cardPadding": 16,
+   "pageMargin": 24,
+   "density": "regular"
+  },
+  "shadow": "0 1px 2px rgba(16, 24, 32, 0.04), 0 8px 24px rgba(16, 24, 32, 0.06)",
+  "layout": "No sidebar. Top bar 64px: logo on the left (orange sunburst mark + 'OpsPulse' 16px/600), a centred icon nav = the active 'Dashboard' pill (white, grid icon + label) followed by ten 36px circular icon buttons, and on the right search and theme circles, an 'English' pill with a globe icon and a 40px avatar. Hero row: on the left 'Welcome Back, Orbix' 40px/500 with a 13px muted one-line subtitle; on the right a row of 44px pill buttons (New Agent, Connect Data, Review Approval, View Workspace) ending in the yellow 'Launch Demo' CTA. Below the hero two floating cards ~340px wide: 'Getting Started' checklist on the left and the 'Compliance pulse' gauge on the right, with open page between them. Then a 4-up row of KPI tiles (equal columns, tight 6px gaps) with micro-charts, then a two-card row split 47/53: '30-day Cost Forecast' and 'Live Runs Stream' table.",
+  "parts": [
+   "Pill action button (solid version of the glass pills): 44px tall, padding 0 16px, radius 999, bg #f6f6f6, 1px #fcfcfc border, shadow 0 1px 2px rgba(16,24,32,0.06); 16px filled dark icon + 13px/500 ink label. CTA 'Launch Demo': same shape, bg accent #feea57, ink label, black video icon.",
+   "Icon nav: 36px circles, bg #f6f6f6, 1px #fcfcfc border, 16px outline icons in ink; active item = white #fcfcfc pill 36px tall with grid icon + 'Dashboard' 13px/500 and a 1px #f6e9a0 yellow outline.",
+   "KPI tile: radius 16, padding 16, surface bg; top row = label 14px/400 muted + '...' kebab muted at right; value 28px/500 ink with an inline delta chip (radius 4, 20px tall, 11px/600, trend arrow): up = #3a984f text on #e3f2e3, down = #d23d43 on #fbe3e3; 'Compare from last 24hrs' 12px muted; a 40px-tall micro-chart fills the bottom.",
+   "Getting Started card: title 20px/500; 12px muted two-line description; 8px pill progress bar (#1a8933 fill on #e8ecd9 track) with '30%' 12px/600 green at its right; an inner white panel (#fcfcfc, radius 12, padding 8 12) of four 36px rows: 18px circle status (done = green check in a #dcefdc circle with the label muted and struck through; todo = 1.5px #9aa0a6 empty circle with ink 13px/400 label).",
+   "Compliance pulse card: title 20px/500 + 32px circular '...' button; three-segment semicircle arc (16px stroke, round caps, 8px gaps): orange #f06c00 0-45%, green #1a8933 50-80%, blue #0382f5 85-100%; centre 'Policy Coverage' 12px muted over '94%' 36px/500; below an inner white panel list (rows 28px, 12px muted text) with right-aligned chips 'Active' (#3a984f on #e3f2e3) and '1 Draft' (#df8333 on #fbeadb), radius 4.",
+   "Cost forecast card: label '30-day Cost Forecast' 14px muted, '$3,890' 28px/500, delta chip + 'Projected spend for next 30 days' 12px muted; a 28px-tall capacity bar of three segments (see charts) with percent labels 12px above each segment start and a 1px tick; legend of 8px dots (Unused cyan, Used orange, Reserved green) 13px; a 'Confidence' strip = inner panel 40px tall, 1px #e4e4e4 border, radius 10, warning triangle icon #e7be34 on a pale yellow circle, '87%' 14px/600 ink + 'vs last month' 11px muted on the right.",
+   "Live Runs Stream: header = 6px green #1fbf4a live dot + 'Live Runs Stream' 16px/500, right a 'Last 50' pill chip (#e4e4ea bg, 11px muted); inner white panel radius 12 with 12px muted column labels (Name, Time, Latency, Status) and 40px rows split by 1px #eaeaea, cells 12-13px ink, Time and Latency centred; status chips outlined radius 4, 11px/500: Live = 1px #a8d8b0 border, #3a984f text, #eef8ef bg; Closed = 1px #f0b4b4 border, #c2373a text, #fdeeee bg."
+  ],
+  "charts": [
+   "Token micro-chart: 26 vertical 2px bars on a 6px pitch, all 30px tall; elapsed bars green #3a984f, future bars #d8d8d8, one red #d23d43 outlier; the current bar is 8px taller with a '18%' 12px muted label above. No axes, no grid.",
+   "Cost micro-chart: about 60 bars 3px wide, 2px gaps, heights tracing a double bell curve; elapsed part green #3a984f, the remainder #d8d8d8; '15%' label above the peak.",
+   "Success-rate micro-chart: thin 2px bars in pairs (green #3a984f and red #d23d43) of varying height over evenly spaced light grey #d8d8d8 placeholder bars.",
+   "P95 latency micro-chart: dot-matrix columns (3px square dots, 2px gaps, up to 9 rows) coloured by band left to right: green #3a984f, yellow #e7be34, red #d23d43, then grey #d8d8d8 for the rest; '12%' label above the red band.",
+   "Capacity bar: 'Unused' = 2px vertical cyan #0aa5e0 lines on a 4px pitch, 'Used' = one solid orange #f06c00 block radius 4, 'Reserved' = 7 solid green #1a8933 rounded squares (radius 4, 4px gaps).",
+   "Compliance gauge: three solid coloured arc segments with round caps (see parts), no track, no needle."
+  ],
+  "signature": "Tiny data-ink micro-charts (2px bars, dot matrices) inside small KPI tiles, one bright yellow pill CTA among pale pill buttons, and a three-colour arc gauge, all on pale whitish cards over a soft blue-grey page.",
+  "avoid": [
+   "backdrop-filter blur, translucent cards or the background colour blobs",
+   "thick bar charts with axes inside the KPI tiles",
+   "a sidebar",
+   "yellow on anything except the main CTA (and the yellow latency band)",
+   "dark mode",
+   "wide gaps between the KPI tiles (they sit 6px apart)"
+  ],
+  "solidNote": "The picture sits on a blurred yellow and blue gradient blob with frosted (backdrop-blur, ~60% white) cards and glass pill buttons. Solid equivalent: page #e4e4ea, cards #f6f6f6 with a 1px #fcfcfc border and the soft shadow above, inner panels #fcfcfc, pill buttons #f6f6f6; keep yellow only on the Launch Demo button (#feea57). No blobs, no blur."
+ },
+ {
+  "id": "zetcrypto-light-tricolour",
+  "file": "dashboards-2026-11-30/17-zetcrypto-light-blue-purple-orange.png",
+  "kind": "dashboard",
+  "family": "soft-saas",
+  "name": "Crypto, white cards on lilac grey with blue, purple and orange",
+  "fits": "crypto, trading, wallet, exchange, swaps, transfers, investments, portfolio, stocks, profit tracking, personal finance, fintech",
+  "mode": "light",
+  "palette": {
+   "page": "#f2f3f7",
+   "surface": "#ffffff",
+   "surface2": "#f7f7f7",
+   "line": "#ebedef",
+   "ink": "#0a0b0d",
+   "muted": "#8f9196",
+   "accent": "#2578ff",
+   "onAccent": "#ffffff",
+   "detail": "#8a66fc",
+   "positive": "#2e9d62",
+   "negative": "#e0555b",
+   "warning": null,
+   "chart": [
+    "#8f6aff",
+    "#2578ff",
+    "#ff6409",
+    "#fff4ef",
+    "#ccbaf6"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "positive",
+   "negative"
+  ],
+  "fonts": {
+   "heading": "Urbanist",
+   "body": "Urbanist",
+   "numbers": "Urbanist",
+   "why": "Geometric low-contrast sans, same family as the OpsPulse shot: circular o and d, narrow S and f, straight-legged R, flat-topped 5 and open 6 in $50,600.56; the width-to-cap ratio of 'Adom Shafi' measured 7.2 against Urbanist 7.5 (Lexend 8.2 is too wide)."
+  },
+  "type": {
+   "pageTitle": "42px / 500 / -0.01em / title case (eyebrow above it 15px / 400 muted)",
+   "cardTitle": "18px / 500 / 0 / title case (section cards 'Opportunity', 'Daily Profit' 22px / 400)",
+   "kpi": "30px / 500 / -0.01em / numerals (hero progress values 26px / 400)",
+   "body": "15px / 500 / 0 / sentence",
+   "label": "13px / 400 / 0 / title case, muted",
+   "small": "12px / 400 / 0 / sentence (axis labels 11px)"
+  },
+  "radius": {
+   "card": 20,
+   "control": 999,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 12,
+   "cardPadding": 20,
+   "pageMargin": 32,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "No sidebar. Header row 72px: logo (stacked chevron mark + 'ZETCRYPTO' with ZET in 700 and CRYPTO in 400) on the left, a centred text nav (Home active ink 15px/500; Trade, Bridges, Earn, Buy Crypto muted 15px/400, about 60px apart), on the right two 40px outlined circle icon buttons (bell, settings) and a 40px avatar. Hero row: on the left a muted eyebrow 'Zetcrypto Overview' over the 42px name; on the right two progress widgets side by side (about 430px each) separated by 1px vertical rules, each = muted label + big value on one line and a bar below. Then a 3-column card grid 344px / 1fr / 283px with 12px gaps: left 'Menu' card (four round quick actions + Recent Transfers list), centre price-chart card, right 'Quick Trade' card. Row 2: 'Opportunity' (wide) and 'Daily Profit' cards under the left and centre columns; the right column continues with the 'Order' card whose nested stocks panel runs to the bottom.",
+  "parts": [
+   "Quick action: 44px circle (#f6f6f6 fill, 1px #eaeaea border) with an 18px ink outline icon and a 13px/500 label 6px below; four in a row (Buy, Send, Receive, Add Cash).",
+   "Transfer row: pill row (radius 999) 52px tall, white with 1px #eaeaea border, padding 0 16px 0 8px; 32px #f6f6f6 circle with a black coin glyph; name 15px/500 ink over '0.6225' 12px muted; right-aligned amount 15px/500 in positive '+$63,556.50' or negative '-$12,896.45'.",
+   "Timeframe control: pill group 36px tall on #f6f6f6; active '. LIVE' white pill with a 4px ink dot; '1D 1W 1M 1Y' 13px/500 muted; a separate 'Filter' pill with a sliders icon and a 22px black circle badge '02' (white 10px); on the right 'Auto Sell/Buy' 12px + an On/Off toggle where 'On' is a black pill with white text and 'Off' is muted text.",
+   "Hero progress widget: 18px bar; filled part solid accent #2478fc (second widget purple #8a66fc), radius 6, with a 2px white inner ring; the unfilled remainder is 45-degree diagonal hatch lines in #d2d8d8 on the page colour; a small black pin marker (10x12, pointed bottom) above the end of the fill; under the bar left '$9,322' 13px/500 + 'Overload' 11px muted, right '$22,450' + 'Plan To Get'.",
+   "Quick Trade card: header = 36px outlined circle with an arrow icon + 'Quick Trade' 16px/500 + 32px #f6f6f6 circle search button; 'Total volume this +9,566.00' 12px with the number in accent; two stacked 52px fields (#f6f6f6, radius 14) 'Bitcoin v' left / '$160,600.60' right, overlapped at their seam by a 32px black circle swap button with white arrows; full-width 44px accent pill button with white 14px/500 'Confirm Swap'.",
+   "Daily Profit card: title 22px/400 left, '$152,652' 30px/500 right with 'up-right arrow +15% Monthly' 13px/500 in positive; three bottom-aligned blocks with radius 16 (heights 100% / 75% / 60%), first solid orange #fc6006, the others peach #fcf0ea, each topped by a value 15px/500 and a 12px muted caption; a 40px outlined circle arrow button bottom right.",
+   "Order / My Stocks: a row (white pill, Amazon logo in a 32px circle, ticker 11px muted over name 14px/600, value right) then a #f6f6f6 inner panel radius 16 with '$50,600.56' 24px/500 + 'P/L LMC' 12px muted, holding a white sub-panel radius 16 with '$14,500.82' 20px/500, a 2px accent line chart, 'My Stocks' 12px muted over 'Amazon' 18px/600 and an outlined green pill chip '+90.8%' (1px positive border, positive 12px/500 text).",
+   "Header icon buttons: 40px circles, transparent with 1px #e4e4e4 border, 18px ink outline icons; nav text links without underline or background."
+  ],
+  "charts": [
+   "Price chart as OHLC range bars: each period is a 2px vertical purple #8a66fc line with short 6px left/right ticks for open/close, alternating with pale lavender #ccbaf6 ghost bars; a dashed 1px #b4d2f6 horizontal current-price line with a pale blue pill tag '2,500.60' (12px ink on #e6f0fd) at the right; dual y-axes in 11px muted (left 0-20k, right 50-200); x-axis month initials 12px/600 ink; no gridlines.",
+   "Opportunity: three columns separated by 1px #eaeaea vertical rules that start at each value label ('$6,320' 16px/500 + 'USD' 10px); at the column feet one 20px horizontal bar each: a solid purple #8a66fc pill, a blue #2478fc bar made of 2px vertical stripes on a 4px pitch, an orange #fc6006 bar striped the same way; captions '+19% Market cap' 11px muted; underneath, a month axis inside a pill-shaped track with the current month bold ink; a side 'Add insight' mini card (purple square bullet, '+40% Up this week', outlined pill button).",
+   "Daily Profit: three bottom-aligned rounded blocks (orange then peach), no axes.",
+   "My Stocks: smooth 2px accent #2478fc line, no fill, no axes, no grid."
+  ],
+  "signature": "Three data hues (blue, purple, orange) on white cards over a lilac-grey page, with hatched remainders and vertical-striped bars, one oversized solid orange block in Daily Profit, and pill rows plus round icon buttons everywhere.",
+  "avoid": [
+   "a sidebar or a dark header",
+   "candlesticks with filled bodies (use thin range bars)",
+   "gradients on bars or blocks",
+   "square corners on rows, fields or buttons",
+   "a fourth strong hue or rainbow series",
+   "card borders or drop shadows (cards are flat white on #f0f0f6)"
+  ],
+  "solidNote": "Already solid; the peach Daily Profit blocks show a faint top-to-bottom fade in the picture: use flat #fcf0ea."
+ },
+ {
+  "id": "emaily-lavender-navy-pills",
+  "file": "dashboards-2026-11-30/18-emaily-campaigns-lavender-navy-pills.png",
+  "kind": "dashboard",
+  "family": "soft-saas",
+  "name": "Email campaigns, lavender with navy pills",
+  "fits": "email campaigns, email marketing, newsletters, marketing, leads, campaign analytics, open rate, click rate, unsubscribes, promotions, audience, outreach",
+  "mode": "light",
+  "palette": {
+   "page": "#efedfa",
+   "surface": "#ffffff",
+   "surface2": "#f6f6fe",
+   "line": "#e6e4f0",
+   "ink": "#0d0a1a",
+   "muted": "#8e8c99",
+   "accent": "#0f0b1e",
+   "onAccent": "#ffffff",
+   "detail": "#92b6f2",
+   "positive": "#5cbf88",
+   "negative": "#d4596e",
+   "warning": "#f6c27a",
+   "chart": [
+    "#d890a0",
+    "#9090c0",
+    "#a8c0ec",
+    "#70c088",
+    "#f8d8b0"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "line",
+   "ink",
+   "muted",
+   "accent",
+   "detail",
+   "positive",
+   "negative",
+   "warning",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Inter",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "Slanted-cut t, double-storey a, single-storey g in 'Campaign', flagged 1 and slashed-circle % in 12,430 / 38.2%; titles in Inter 500 with tight tracking, labels in Inter 400."
+  },
+  "type": {
+   "pageTitle": "34px / 500 / -0.02em / title case",
+   "cardTitle": "16px / 500 / -0.01em / title case (chart card title 20px / 500)",
+   "kpi": "32px / 500 / -0.02em / numerals",
+   "body": "14px / 400 / 0 / sentence",
+   "label": "14px / 500 / 0 / title case (pill tabs; muted when inactive)",
+   "small": "12px / 500 / 0 / sentence (deltas, chips, axis labels 12px / 400 muted)"
+  },
+  "radius": {
+   "card": 22,
+   "control": 999,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 10,
+   "cardPadding": 20,
+   "pageMargin": 24,
+   "density": "regular"
+  },
+  "shadow": "0 1px 2px rgba(15, 11, 30, 0.04)",
+  "layout": "No sidebar. Top bar: a white logo pill (black person glyph + 'Emaily' 18px/600) on the left, then a row of white tab pills with icons (Dashboard, Leads, Campaign = active navy, Analytics, Promote); on the right a white search pill 220px, an 'ENG' language pill with globe and chevron, a 44px white bell circle with a red dot and a 44px avatar with a white ring. Page header: 40px white square back button (radius 12), title 'Winter Sale Launch' 34px/500, a grey 'Completed' chip, meta items (clock + 'Send on Jan 10, 2026 at 6:10 PM', people + '18,430 Audience') 14px muted; on the right 'Duplicate' and 'Edit' light pills and the navy 'Export CSV' pill. Sub-tab row: navy 'Overview' pill + white pills (Content, Audience, Deliverability) with muted labels; on the right a 'Last 30 days' select pill and a round refresh button. Grid of 4 equal columns with 10px gaps: column 1 stacks three KPI cards (Emails Sent, Conversion Rate, Unsubscribes); columns 2-4 carry a top row of three KPI cards (Open Rate, Click Rate, Revenue) and below them one 'Campaign Performance' chart card spanning 3 columns and 2 KPI-card heights.",
+  "parts": [
+   "Tab pill: 40px tall, padding 0 18px, radius 999, white bg, no border; 18px outline icon + 14px/500 label in muted; active = navy #0f0b1e bg with white icon and label.",
+   "Primary pill 'Export CSV': 48px tall, padding 0 20px, navy #0f0b1e, white 15px/500 label with a download-box icon; secondary pills 'Duplicate' / 'Edit': 44px, #f6f6fc bg, ink 15px/500 with outline icon.",
+   "KPI card: white, radius 22, padding 20; title 16px/500 ink top-left; top-right a 26px rounded-square arrow button (radius 8, white, 1px #e6e4f0 border, periwinkle #5b7fd6 chevron); delta line 13px/500 with a 6px filled triangle (positive green up / negative rose down); value 32px/500 ink bottom-left; the right ~55% of the card holds a pastel mini-chart with a value chip.",
+   "Value chip on mini-charts: pill 22px tall, padding 0 8px, 12px/500: strong green #70c088 bg with ink text (Click Rate), pale green #e0f8d0 bg with #3c6b3c text (Conversion), peach #f8d8b0 bg with #6b4a1f text (Open Rate).",
+   "Status chip 'Completed': pill 26px tall, #f0f0f6 bg, 13px/500 muted text, no border.",
+   "Select pill 'Last 30 days' / 'Last 07 days': white, 40px, radius 999, 14px muted label + chevron; companion 40px white circle button (refresh or expand icon in periwinkle).",
+   "Chart legend: 8px dots + 14px/400 ink labels inline, 16px apart (Click Rate rose, Unsubscribes violet-grey, Revenue periwinkle).",
+   "Chart tooltip: navy #0f0b1e box, radius 8, padding 8 12, white 13px/500 'Unsubscribes: 0.3%', no arrow; crosshair = 1px #8890b8 vertical line with a 12px hollow circle marker (white fill, 2px #a0a0c0 ring)."
+  ],
+  "charts": [
+   "Campaign Performance: three thin 1.5px straight-segment lines (Click Rate #d890a0, Unsubscribes #9090c0, Revenue #a8c0ec); the area under each line is filled with 1px vertical hatch lines in the series colour every 5px at ~50% opacity (no gradient); y-axis on the right 0-40k 12px muted; x-axis dates 'Feb 7 ... Feb 13' 12px muted; dashed 1px #e6e4f0 horizontal gridlines; navy tooltip and crosshair as in parts.",
+   "Emails Sent: thin 3px semicircle arc in periwinkle #92b6f2 from 0 to ~85% with a round cap and a 6px dot at the end, '12k+' 12px periwinkle label inside.",
+   "Open Rate: lollipop stems (1px #d8d8e0 lines with 4px dots) along a baseline of 4px pill segments in #e6e4f0; the highlighted stem and its segment are peach #f6c27a with the '38.2%' peach chip above.",
+   "Click Rate: dot-matrix columns (3px dots, 3px gaps); the highlighted columns green #70c088 with the '27.2%' chip, the rest #d8d8e0.",
+   "Conversion Rate: 7 bottom-aligned bars in solid #f0f0f6; the highlighted bar pale green #e0f8d0 with a 2px #70c088 top cap and the '17.2%' chip.",
+   "Unsubscribes: a 1px horizontal range axis with a small box marker (#bccbf2 fill, 1px #93a6c7 border) and a '40+' periwinkle label above."
+  ],
+  "signature": "Everything is a pill: white pill tabs, buttons and selects on a lavender page, with navy as the only filled colour for the active tab and primary action; pastel mini-charts (arc, stems, dot matrix) in very rounded white cards; a thin-line performance chart with vertical hatch fills and a navy tooltip.",
+  "avoid": [
+   "saturated chart colours (keep pastel rose, violet-grey, periwinkle, mint, peach)",
+   "square buttons, tabs or selects",
+   "a left sidebar",
+   "gradient area fills (use the vertical hatch or a flat 15% tint)",
+   "pure black #000 for the active pills (it is deep navy)",
+   "visible card borders or heavy shadows"
+  ],
+  "solidNote": "The page shows a faint lavender-to-pink wash near the bottom and the Conversion bars fade to white; use solid #eaeaf6 for the page and solid #f0f0f6 bars. The hatch fills under the lines are a pattern, not a gradient, and can stay."
+ },
+ {
+  "id": "quartrevenue-dark-teal",
+  "file": "dashboards-2026-11-30/19-quartrevenue-dark-teal-purple.png",
+  "kind": "dashboard",
+  "family": "night",
+  "name": "Revenue CRM, near-black with teal and a purple gauge",
+  "fits": "sales CRM, revenue, deals, pipeline, customers, quarterly goals, B2B sales, wholesale, distributors, account management, sales team, new deals",
+  "mode": "dark",
+  "palette": {
+   "page": "#0a0a0a",
+   "surface": "#0f0f0f",
+   "surface2": "#121212",
+   "line": "#1a1c20",
+   "ink": "#f2f2f2",
+   "muted": "#8a8a8a",
+   "accent": "#2de3c0",
+   "onAccent": "#04130f",
+   "detail": "#a68cfc",
+   "positive": "#44c24b",
+   "negative": "#e0464f",
+   "warning": null,
+   "chart": [
+    "#3cbf44",
+    "#1e86bd",
+    "#a68cfc",
+    "#2de3c0"
+   ],
+   "sidebar": "#0f0f0f"
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "accent",
+   "onAccent",
+   "detail",
+   "positive",
+   "negative",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Inter",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "Spurred G, double-storey a and single-storey g in 'Good Morning', straight-sided M and the plain 1/5/% in '15%' are Inter; card titles Inter 600, big percentages Inter 500."
+  },
+  "type": {
+   "pageTitle": "26px / 500 / -0.01em / sentence (breadcrumb 14px / 400 muted with the current page in ink)",
+   "cardTitle": "22px / 600 / -0.01em / sentence",
+   "kpi": "56px / 500 / -0.03em / numerals (stat tiles 26px / 700 in teal)",
+   "body": "14px / 400 / 0 / sentence, muted (names 15px / 500 ink)",
+   "label": "14px / 500 / 0 / sentence, muted",
+   "small": "12px / 400 / 0 / sentence (axis labels, company lines 13px)"
+  },
+  "radius": {
+   "card": 16,
+   "control": 12,
+   "chip": 14
+  },
+  "spacing": {
+   "gap": 20,
+   "cardPadding": 24,
+   "pageMargin": 18,
+   "density": "airy"
+  },
+  "shadow": "none",
+  "layout": "Dark app with a floating left sidebar card about 300px wide (18px from the window edge, full height, radius 16, 1px line border): white octagon-ring logo at the top, a search input, a widely spaced nav list (52px row pitch: Dashboard, Customers, All reports, Geography, Conversations, Deals, Export) and at the bottom the user block (32px avatar, name 16px/500, mint 'Admin' pill), Settings and a red Log out. Main column: header row with the greeting 'Good Morning, Maria Johnson' + breadcrumb on the left, a centred 360px search input, and on the right the user's name over location (12px muted) with a 36px avatar and chevron. Card grid with 20px gaps: row 1 = three equal cards (Revenues, Lost deals, Quarter goal gauge); row 2 = two halves, 'Customers' list on the left, on the right the 'Growth' area-chart card over three small stat tiles (Top month, Top year, Top buyer); row 3 = three equal cards (Chats, Top states, New deals).",
+  "parts": [
+   "KPI card: surface #0c0c0c, 1px #18181e border, radius 16, padding 24, min-height 260px; title 22px/600 ink; value 56px/500 ink with a 20px green #44c24b up-right arrow beside it; one-line description 14px muted; footer link 14px/500 in blue #4a94c8 with a right arrow, pinned to the card bottom.",
+   "Sidebar nav: 16px outline icons + 15px/500 labels, 52px row pitch, no active background; active = ink #f2f2f2, others muted #8a8a8a; 'Log out' in negative #e0464f with a logout icon.",
+   "Search input: 40px tall, radius 12, bg #0c0c0c with 1px #18181e border, 16px search icon and 'Search....' placeholder 14px muted.",
+   "Customer row: 36px round avatar, name 15px/500 ink over company 13px muted, 56px row; selected row = teal-tinted bg #0c241e, radius 16, padding 12 16, with teal #1f9970 outline action icons on the right (chat, star, pencil), a 1px vertical divider and a kebab.",
+   "Stat tile (Top month / Top year / Top buyer): radius 16, padding 20, 1px border; label 15px/500 muted; value 26px/700 in accent teal #2de3c0 with a 15px/500 teal or 13px muted sub-line ('2026', '96K sold so far'); Top buyer shows a 24px avatar, name 14px/600 and company 11px muted.",
+   "New-deal chip: 46px tall rounded rectangle, radius 14, bg #0c241e, padding 0 14px; 16px outlined plus-in-rounded-square icon + label 15px/500 in teal #4ecbac; chips wrap with 10px gaps.",
+   "Chats: 'Chats' title + '2 unread messages' 14px muted; unread = 52px rounded-square tile (radius 14, bg #0c241e) holding a 32px avatar with a 6px teal dot; read = a bare 32px avatar.",
+   "Role chip 'Admin': pill 18px tall, accent #2de3c0 bg, 10px/600 #04130f text."
+  ],
+  "charts": [
+   "Quarter goal: 180-degree arc gauge, 16px stroke with round caps, track #1e1e1e, value arc solid purple #a68cfc; '84%' 32px/500 ink centred in the arc; title centred above; 'All goals' blue link below.",
+   "Growth: area chart for 2019-2026; line = 2px green #3cbf44 dotted (2px dots, 3px gaps) through straight segments; area filled solid dark green #0f2e10; a full grid of 1px #1a1a1a vertical and horizontal lines; axis labels 12px muted (y: 0, 10k, 20k, 50k, 100k); 'Yearly v' select in muted at the top right; no legend, no markers.",
+   "Top states: horizontal bars 28px tall, radius 4, 8px apart, solid blue #1e86bd, length proportional; state code 14px/700 white inside on the left, value '120K' 11px/500 muted inside at the right end; no axis."
+  ],
+  "signature": "Near-black cards with hairline borders and lots of empty space, oversized 56px white percentages, teal-mint reserved for highlights (selected row tint, deal chips, Top month numbers, Admin pill) and one purple arc gauge.",
+  "avoid": [
+   "pure #000000 cards or a single flat black (keep #0c0c0c cards on #060606 with #18181e borders)",
+   "glows, neon or gradient fills",
+   "coloured card backgrounds (only the teal tint #0c241e on selected rows and chips)",
+   "dense tables or compact spacing",
+   "pill-shaped buttons for links (links are plain blue text with an arrow)",
+   "drop shadows"
+  ],
+  "solidNote": "The gauge arc (violet to lilac), the Growth area (green fading to transparent) and the Top-states bars (bright cyan fading to slate) are gradients in the picture; use a solid #a68cfc arc, a solid #0f2e10 area under the dotted #3cbf44 line, and solid #1e86bd bars."
+ },
+ {
+  "id": "orbix-white-ledger",
+  "file": "dashboards-2026-11-30/20-orbix-transactions-white-table.png",
+  "kind": "dashboard",
+  "family": "corporate",
+  "name": "Transactions ledger, white table with pastel status pills",
+  "fits": "transactions, payments, banking, business account, accounting, bookkeeping, invoices, bill pay, expenses, reimbursements, finance team, ledger, receipts",
+  "mode": "light",
+  "palette": {
+   "page": "#fbfbfc",
+   "surface": "#ffffff",
+   "surface2": "#f2f4f6",
+   "line": "#ebebed",
+   "ink": "#16181d",
+   "muted": "#7a7f8a",
+   "accent": "#1f42cf",
+   "onAccent": "#ffffff",
+   "detail": "#2b2f3a",
+   "positive": "#286a4b",
+   "negative": "#934b51",
+   "warning": "#88512d",
+   "chart": [
+    "#96ccfc",
+    "#fcc0a2",
+    "#dea2c6",
+    "#f6cca2"
+   ],
+   "sidebar": "#ffffff"
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "accent",
+   "detail",
+   "positive",
+   "negative",
+   "warning"
+  ],
+  "fonts": {
+   "heading": "Inter",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "Neutral grotesk with double-storey a, flat-cut t, tabular-looking numerals in '$129.00' and 'Oct 12-2026', and medium-weight 13px table cells: Inter; the page title is Inter 600."
+  },
+  "type": {
+   "pageTitle": "24px / 600 / -0.01em / title case (subtitle 13px / 400 light muted #a9afbb)",
+   "cardTitle": "16px / 500 / 0 / title case",
+   "kpi": "20px / 500 / -0.01em / numerals with currency code",
+   "body": "13px / 500 / 0 / sentence (table cells; nav 15px / 500)",
+   "label": "12px / 400 / 0 / title case, muted (table headers; sidebar section label 'Workflows' 12px / 500)",
+   "small": "12px / 400 / 0 / sentence ('Showing 1-10 of 124 result')"
+  },
+  "radius": {
+   "card": 12,
+   "control": 10,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 18,
+   "cardPadding": 16,
+   "pageMargin": 18,
+   "density": "regular"
+  },
+  "shadow": "0 1px 2px rgba(16, 24, 40, 0.04)",
+  "layout": "Finance back office. Left white sidebar 248px, full height, 1px #eaeaea right border: a workspace switcher at the top (#f6f6fc bg, radius 10, 32px dark-green round logo, 'Agency' 11px muted over 'Orbix Studio Team' 14px/600, up-down chevron), nav items with outline icons, a 'Workflows' section label with more items, and a promo card pinned to the bottom. Top bar 64px, white, 1px bottom border: right-aligned search well (360px, Cmd K keycaps), two 36px icon buttons (eye-off, bell) and a 40px rounded-square avatar. Content on the #f6f6fc page with 18px margins: title 'Transactions' + subtitle on the left, a 'Match Receipts' outline button on the right; a 3-up row of summary cards (equal, 18px gaps); a full-width table card with a toolbar (title left; Data Views, Filters, Date, Keywords, Amount dropdown buttons and 'Export All' right) and 10 rows; a footer line outside the card ('Showing 1-10 of 124 result' left; 'Rows per page' select, Previous and Next buttons right).",
+  "parts": [
+   "Nav item: 36px tall, padding 0 10px, radius 8, 16px outline icon + 15px/500 label in #3a404b; active = bg #dee4fc with icon and label in accent #1f42cf; expandable items carry a chevron at the right.",
+   "Summary card: radius 12, 1px #eaeaea border, padding 16, 120px tall; 32px round icon chip (#fcfcfc, 16px ink glyph: =, down-arrow, up-arrow) top-left; value '+4,234.00 USD' 20px/500 ink; caption 'Money in' 13px muted. Card fill is a solid pastel per card instead of the picture's colour blob: net change #eaf3fe, money in #fff0e8, money out #fbecf4.",
+   "Toolbar dropdown button: 40px tall, padding 0 12px, white, 1px #dedee4 border, radius 10, 13px/500 ink label + 14px muted chevron; 'Filters' and 'Export All' have leading icons; 'Match Receipts' is the same with a receipt icon.",
+   "Table: header row 44px on #f0f0f6 with 12px/400 muted labels; body rows 56px, white, 1px #eaeaea dividers, hovered row #f6f6fc; cells 13px/500 ink; leading 16px checkbox (radius 4, 1.5px #c6c6cc border); payee cell = 24px circle logo on #f0f0f6 + name 13px/500, truncated with an ellipsis.",
+   "Status chip: pill 24px tall, padding 0 10px, 12px/500, no border: Completed #d3f2ea bg / #286a4b text; Canceled #fadbe1 / #934b51; Pending Review #f6e2d4 / #88512d.",
+   "In-row controls: method chip = outlined pill 30px (1px #dedee4) with a 14px card icon + 'Wire 5663 654 ******' 12px/500; GL code = outlined pill select 30px with chevron; attachment = 28px round #f0f0f6 button with a + icon (#e4e4ea on hover).",
+   "Pagination: 'Rows per page' 12px muted + 40px select (white, 1px #dedee4, radius 10); 'Previous' and 'Next' 40px outline buttons with arrow icons, 13px/500 ink.",
+   "Sidebar promo card: white, 1px #eaeaea border, radius 14, padding 8: a credit-card illustration (white card, gold chip, 'GlobalLink' 11px) in a #f6f6fc well, 'Accept credit cards and bank payment' 15px/600 centred, full-width 44px charcoal #2b2f3a button radius 10 with white 14px/500 'Set up now'.",
+   "Search well: 36px tall, #f6f6fc bg, radius 10, search icon + 'Search...' 13px muted, two 18px keycap chips (white, 1px border, 11px) for Cmd and K."
+  ],
+  "charts": [
+   "No data chart on this screen; colour lives in the three summary cards. If a chart is added: thin 2px lines or radius-8 bars in #96ccfc, #fcc0a2, #dea2c6, #f6cca2 on white, 1px dashed #eaeaea horizontal gridlines, 12px muted axis labels, no legend box (8px dots inline)."
+  ],
+  "signature": "A calm, dense white ledger: 56px rows with pastel status pills and outlined pill selects inside each row, a soft-blue active nav item, and three softly coloured summary cards over a pale blue-grey page.",
+  "avoid": [
+   "colour blobs, mesh or gradients on the summary cards (use the solid pastels)",
+   "saturated status colours (keep pastel fills with dark text)",
+   "a dark sidebar",
+   "card radii above 12px or heavy shadows",
+   "bold or uppercase table headers",
+   "zebra striping"
+  ],
+  "solidNote": "The three summary cards use blurred multi-colour gradient blobs (blue/pink, cyan/peach, orchid/peach) and 'Set up now' has a subtle top-lighter gradient; use one solid pastel fill per card (#eaf3fe, #fff0e8, #fbecf4) with ink text and a solid #2b2f3a button."
+ },
+ {
+  "id": "analytics-pro-pastel-purple",
+  "file": "dashboards-2026-11-30/21-analytics-pro-white-purple-pink-yellow.png",
+  "kind": "dashboard",
+  "family": "soft-saas",
+  "name": "Analytics, white with pastel purple, pink and yellow",
+  "fits": "analytics, analytics dashboard, fintech, finance analytics, crypto wallet, investments, portfolio, assets, credit score, spending, payments, merchants, transactions, currency exchange, admin dashboard",
+  "mode": "light",
+  "palette": {
+   "page": "#fafafa",
+   "surface": "#ffffff",
+   "surface2": "#f2f2f2",
+   "line": "#ededed",
+   "ink": "#141414",
+   "muted": "#6e6e6e",
+   "accent": "#978fed",
+   "onAccent": "#ffffff",
+   "detail": "#f6d28a",
+   "positive": "#4e8c4d",
+   "negative": "#c45d5e",
+   "warning": "#e89336",
+   "chart": [
+    "#a29cf0",
+    "#f096e4",
+    "#f8d58b"
+   ],
+   "sidebar": "#ffffff"
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "positive",
+   "negative",
+   "warning"
+  ],
+  "fonts": {
+   "heading": "Inter",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "Neutral grotesk with Inter's flat-flag 1, closed 4 and straight-legged K in 6,4K and 124,420.50, a tall x-height in the nav labels, regular/medium-weight figures with tight tracking and small UPPERCASE grey card labels; no geometric or rounded letterforms anywhere."
+  },
+  "type": {
+   "pageTitle": "none on screen (cards start at the top); if a page needs one: 32px / 600 / -0.02em / sentence case",
+   "cardTitle": "16px / 500 / 0.02em / UPPERCASE in muted (OPPORTUNITIES, YOUR CREDIT SCORE)",
+   "kpi": "44px / 500 / -0.02em / none (hero 12,3K 54px / 400; balance 124,420.50 44px / 600 with the decimals .50 in 400)",
+   "body": "15px / 400 / 0 / sentence case",
+   "label": "17px / 500 / 0 / Title Case for nav items; mini-tile labels 13px / 500 / 0.02em / UPPERCASE after a 6px colour dot",
+   "small": "12px / 400 / 0 / sentence case in muted (dates, IDs; axis 11px); chips 11px / 600"
+  },
+  "radius": {
+   "card": 14,
+   "control": 10,
+   "chip": 5
+  },
+  "spacing": {
+   "gap": 24,
+   "cardPadding": 24,
+   "pageMargin": 28,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "Fixed left sidebar 310px wide in white (sidebar colour) with no border, set apart from the main area only by the #f6f6f6 page grey. Sidebar top to bottom: workspace switcher box, search input, 8 nav items, then pinned to the bottom Settings, Logout, a Light/Dark segmented switch and the user row. No header in the main area: cards start 28px from the top. The main area is three rows of white cards with 24px gaps and a 28px page margin: row 1 = Opportunities card (64%) + stock card (36%); row 2 = transaction receipt card (32%) + credit score gauge card (27%) + Your Asset card (41%); row 3 = stacked-bar analysis card (57%) + line-chart card (43%). Outer cards are flat white, radius 14, no border, no shadow; only the tiles inside cards get a 1px line border.",
+  "parts": [
+   "Sidebar nav item: 46px tall, 12px horizontal padding, 22px outline icon (1.5px stroke, ink) + 17px/500 ink label; the active item gets a #f6f6fc fill with radius 8 and a 3px x 18px accent bar (#968aea, radius 2) sitting 10px left of the item; a count badge on the right is a 22px #f6f6fc circle with a 13px/500 ink number.",
+   "Workspace switcher at the sidebar top: 256 x 60px box, 1px line border, radius 10; 34px #141414 logo tile (radius 8) with a purple cube glyph, name 15px/600 ink over plan 12px muted, up-down chevron on the right.",
+   "Search input: 40px tall, 1px line border, radius 10, placeholder 14px muted on the left, 18px magnifier icon in ink on the right.",
+   "Change chip: 18px tall, 6px horizontal padding, radius 5, 11px/600 text; up = #ddefe2 fill with positive text (+3.4%), down = #fdeae9 fill with negative text (-1.4%); always 8px to the right of a number.",
+   "Mini stat tile (2x2 grid inside the Opportunities card, 12px apart): white with a 1px line border, radius 10, padding 12px 14px; line 1 = 6px dot in the series colour + 13px/500 UPPERCASE muted label; line 2 = 24px/500 ink value + change chip.",
+   "Receipt card: a 70px top band of thin vertical lavender hairlines (solid build: #f6f6fc), a 48px accent circle (#968aea) with a white plus on the band edge, amount 24px/600 ink, fiat value 14px/600, 'Transaction ID' 12px muted + copy icon; then a full-width 44px primary button (#141414 fill, white 14px/500, radius 8) and under it a 44px secondary button (surface2 fill, ink text, radius 8).",
+   "Segmented filter (All Assets / Crypto): 26px tall buttons, radius 6, 12px/500, 6px apart; active = #141414 fill with white text, inactive = surface2 fill with ink text.",
+   "Asset list row: 52px tall white row, 1px line border, radius 10, padding 0 14px: name 14px/600 ink, a 40 x 16px sparkline, value 14px/500 ink right-aligned, change chip at the far right; rows 8px apart.",
+   "Sidebar foot: Light/Dark switch = 52px #f6f6f6 track radius 12 split in two, the active half white (radius 10) with a sun icon + 'Light' 14px/600, the other half muted with a moon; user row below a 1px line divider = 44px round avatar, name 18px/600 ink, email 13px muted, vertical kebab on the right."
+  ],
+  "charts": [
+   "Segmented progress strip under the Opportunities figure: one 6px-tall row of four segments (purple #a29cf0 22%, teal #ace5e4 32%, yellow #f6d28a 12%, blue #7283e9 30%; teal and blue estimated), 8px gaps between segments, drawn in the picture as 1px vertical hairlines (build as flat fills); no labels, the mini tiles' dots repeat these colours.",
+   "Stacked bar chart (Accenture Analysis): 6 bars 30px wide with 34px gaps, each a full-height #ededed track with radius 4 at the top; stacked from the bottom yellow #f6d28a, pink #f096e4, purple #a29cf0 with no gaps between the parts; no axes, no gridlines, no value labels; legend = vertical list on the right: dot + 13px UPPERCASE label, 24px/500 value + change chip, 60px between entries.",
+   "Line/area chart (Asset Generated): one 2px accent (#968aea) smooth line rising left to right; area below filled #f6f6fc (the picture uses vertical lavender hairlines every 3px); y labels $100-$1000 on the left in 11px muted, no gridlines; hovered point = 8px hollow circle (2px accent stroke, white fill) with a 1px vertical accent guide; tooltip = white box, 1px line border, radius 8, padding 8px 12px, date 11px muted over value 16px/600 ink + positive chip.",
+   "Credit score gauge: 180-degree arc, 10px stroke with round caps in four parts red #d5655f, yellow #f6d28a, orange #e89336, green #75c57f with 6px gaps; an inner ring of 2px grey dots; current point = 12px white knob with a 3px orange ring; centre value 32px/600 ink, caption 12px/600 ink + 11px muted date, then a 22px surface2 pill button with 11px muted text and a small bordered value box under it.",
+   "Sparklines and stock chart: tiny 1.5px area lines (Bitcoin orange #e89336, Dollars green #4e8c4d) 40 x 16px; the stock card's price chart is a 1.5px accent line over a #f6f6fc tile (radius 8) with the price 20px/600 ink and a change chip centred above it."
+  ],
+  "signature": "A pastel trio, purple #a29cf0, pink #f096e4 and yellow #f6d28a, on pure white cards over a #f6f6f6 page, with big regular-weight numbers (44-54px) and small UPPERCASE grey card labels; black #141414 appears only on the primary button and the active segmented tab.",
+  "avoid": [
+   "saturated or dark brand colours (the chart colours must stay pastel)",
+   "shadows or visible borders on the outer cards",
+   "heavy 700+ numbers (keep 400-600)",
+   "a coloured sidebar or a top header bar",
+   "title-case card titles (they are small UPPERCASE grey labels)",
+   "gradients on bars, the gauge or the receipt band"
+  ],
+  "solidNote": "The picture fills bars, the progress strip, the receipt band and the area chart with fine vertical hairlines that fade, and gives the gauge knob a soft orange glow. Build them as flat solid fills: series colours for bars and segments, #f6f6fc for the area and the receipt band, and no glow."
+ },
+ {
+  "id": "rexora-sales-mint-orange",
+  "file": "dashboards-2026-11-30/22-rexora-sales-mint-orange-map.png",
+  "kind": "dashboard",
+  "family": "soft-saas",
+  "name": "Sales, mint-grey page with lime, orange and purple",
+  "fits": "sales, sales analytics, sales dashboard, ecommerce, online store, revenue, profit, orders, customers, top products, refunds, reports, country sales, world map, marketing analytics",
+  "mode": "light",
+  "palette": {
+   "page": "#f2f7fa",
+   "surface": "#ffffff",
+   "surface2": "#fbfcfe",
+   "line": "#ededed",
+   "ink": "#0c0f08",
+   "muted": "#6d6d6b",
+   "accent": "#b4ea72",
+   "onAccent": "#0c0f08",
+   "detail": "#b299ff",
+   "positive": "#309e12",
+   "negative": "#fe2328",
+   "warning": null,
+   "chart": [
+    "#f07e2a",
+    "#b299ff",
+    "#f0f1f3"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "onAccent",
+   "positive",
+   "negative"
+  ],
+  "fonts": {
+   "heading": "Inter",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "Plain neo-grotesk: double-storey a, flat-flag 1 and a $ with a full vertical stroke in $98,643.24; card titles are regular-weight Inter at 20px and the KPI figures Inter Semibold with tight tracking; no geometric or rounded letterforms."
+  },
+  "type": {
+   "pageTitle": "24px / 500 / -0.01em / sentence case ('Welcome, Name' + waving-hand emoji); subtitle 15px / 400 / 0 in ink at 80%",
+   "cardTitle": "20px / 500 / -0.01em / Title Case for section cards (Total Profit Overview); KPI tile titles 20px / 400 / -0.01em in #5e5e5a",
+   "kpi": "40px / 600 / -0.02em / none (12,485); hero figures $98,643.24 40px / 500 and 45,6370 46px / 500",
+   "body": "15px / 400 / 0 / sentence case",
+   "label": "16px / 400 / 0 / Title Case for the nav links; product names 18px / 500",
+   "small": "14px / 400 / 0 / sentence case in muted (vs Last Week, View Details, axis and month labels); chips 13px / 500"
+  },
+  "radius": {
+   "card": 16,
+   "control": 999,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 16,
+   "cardPadding": 20,
+   "pageMargin": 24,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "No sidebar. Header row about 60px tall: wordmark on the left (three stacked rounded black bars + 'Rexora' 26px/600); a centred segmented nav = one white pill container 53px tall holding 5 text links, the active one in a 41px lime (#b4ea72) pill with ink text; on the right a 50px white round bell button with a red dot and a white user pill (40px avatar, name 15px/600 over role 12px muted, chevron). Then a welcome row: title + one-line subtitle on the left, a white 'Export Report' pill (44px, circled share icon) on the right. Then 4 equal KPI cards in one row (181px tall). Row 2 = Total Profit Overview bar-chart card (2/3) + Top Products list card (1/3). Row 3 mirrors it = Customer Orders line card (1/3) + Sales by Countries map card (2/3). All cards white, radius 16, 16px gaps, 24px page margin on the mint-grey page.",
+  "parts": [
+   "Top nav segmented pill: white container 53px tall, radius 999, 6px inner padding; links 16px/400 in #5e5e5a with 22px horizontal padding; active link = 41px lime #b4ea72 pill with ink 16px/500 text.",
+   "KPI card: white, radius 16, padding 20px, 181px tall; title 20px/400 #5e5e5a top-left; 40px round icon button top-right (page-colour fill #f0f6f6, 20px ink outline icon); value 40px/600 ink; footer row in 14px: a small positive triangle + '+3.1%' in positive (or a down triangle + '-0.6%' in negative), 'vs Last Week' muted, and 'View Details' + diagonal arrow in muted on the right.",
+   "Lime change chip: 25px tall pill, #bafc66 fill, ink 13px/500 '+8.4%' + 12px diagonal arrow, placed 12px right of a big figure; a 36px tall version sits under Customer Orders beside a muted '+245'.",
+   "Source stat: 40px round surface2 tile with a brand logo (Shopify, Amazon), then name 13px muted over '206 Payment' 15px/500 ink; two of them sit top-right of the chart card.",
+   "Top product row: surface2 (#f6fcfc) row, radius 12, 94px tall, padding 12px; 72px square image tile (radius 12, page-colour fill) with the product photo, name 18px/500 ink over category 14px muted, price 20px/500 ink right-aligned; rows 12px apart, the list scrolls inside the card.",
+   "Card header: title 20-22px/500 ink on the left, a 20px horizontal three-dot icon in ink on the right; an optional 13px muted date line under the title.",
+   "Filter select: white pill 36px tall, 1px line border, 14px/400 ink label + 14px chevron, 14px horizontal padding; two of them top-right of the map card.",
+   "Dark map tooltip: #0c0f08 box radius 8, padding 8px 12px, a 24px round flag, country 12px in #a0a39c over amount 16px/600 white, with an 8px downward pointer onto the country."
+  ],
+  "charts": [
+   "Monthly bar chart: 12 bars about 42px wide with 28px gaps; each bar is two stacked blocks (radius 6) with a 4px white gap: a tall lower block and a short upper block, both #f0f0f0 with white 45-degree hatch in the picture; the selected month is orange #f07e2a and its upper block carries a 12px orange dot with a white ring. Y axis 0k-100k on the left in 14px muted, dashed 1px #eaeaea gridlines, month labels below in 14px muted. Tooltip = white card radius 10, 1px line border, month 13px muted, then rows of a 10px dot + value 14px/600 ink.",
+   "Line chart (Customer Orders): smooth 2.5px #ae96fc line, area below filled pale lavender #f2eeff, a 40px-wide highlight column #e9e3ff behind the selected point, a 10px purple dot with a white ring, a white value tag above it (radius 8, 13px/500 ink); no axes, no gridlines.",
+   "World map: flat silhouette map in #ededed on white, top countries filled #ae96fc, dark tooltips pinned to each; the card's left side lists 'Top Performing Country' 13px muted, '$120,000' 22px/500 ink, country 12px muted, then 'Revenue Growth' and '+34%' the same way.",
+   "Legend: one row of 12px round dots (#f0f0f0 for Total Sales, #f07e2a for Total Revenue) with 12px muted labels under the hero figure."
+  ],
+  "signature": "A mint-grey page (#f0f6f6) with floating white cards, a lime pill marking the active nav item and every positive chip, one orange bar picked out among light-grey bars, and purple kept for the map and the line chart only.",
+  "avoid": [
+   "a sidebar (navigation is the centred pill bar)",
+   "lime as a text colour (it is always a fill under dark text)",
+   "more than one orange bar at a time",
+   "dark or coloured card backgrounds",
+   "card shadows",
+   "square chips or square nav items"
+  ],
+  "solidNote": "Bars carry diagonal hatch stripes and the line chart's fill fades out. Build grey bars flat #f0f0f0, the selected bar flat #f07e2a, the area under the line flat #f2eeff and the highlight column flat #e9e3ff; no hatch, no fade."
+ },
+ {
+  "id": "noteflow-kanban-orange",
+  "file": "dashboards-2026-11-30/23-noteflow-tasks-light-orange-kanban.png",
+  "kind": "dashboard",
+  "family": "soft-saas",
+  "name": "Tasks kanban, light grey with orange",
+  "fits": "tasks, kanban, task board, project management, to-do list, team tasks, sprint board, task tracker, workspace, files, folders, documents, agency projects, client projects, planner, notes",
+  "mode": "light",
+  "palette": {
+   "page": "#f7f7f7",
+   "surface": "#ffffff",
+   "surface2": "#f5f5f5",
+   "line": "#eeeeee",
+   "ink": "#050505",
+   "muted": "#636363",
+   "accent": "#ec542c",
+   "onAccent": "#ffffff",
+   "detail": "#2a8af1",
+   "positive": "#0bb435",
+   "negative": "#e46a6f",
+   "warning": "#de754e",
+   "chart": [
+    "#e45126",
+    "#2a8af1",
+    "#0bb435"
+   ],
+   "sidebar": "#ffffff"
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "accent",
+   "detail",
+   "positive",
+   "negative",
+   "warning",
+   "chart"
+  ],
+  "fonts": {
+   "heading": "Urbanist",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "Headings and card titles use a geometric sans with a single-storey a (Sajibur, and), round o and d, a single-storey g with an open curled tail and a barred G: Urbanist set Bold. Subtitles, nav, chips and dates switch to a neutral grotesk with a double-storey a (track status, New Design): Inter."
+  },
+  "type": {
+   "pageTitle": "40px / 700 / -0.02em / sentence case (Urbanist); subtitle 16px / 400 / 0 in muted (Inter)",
+   "cardTitle": "16px / 700 / -0.01em / Title Case (Urbanist)",
+   "kpi": "no large figures; folder counts such as '54 Files' 16px / 700 / -0.01em (Urbanist) over a 14px / 400 muted name",
+   "body": "14px / 400 / 0 / sentence case (Inter), card subtitles in muted",
+   "label": "15px / 500 / 0 / Title Case for nav links and view tabs; chips 13px / 500 / 0",
+   "small": "13px / 400 / 0 / sentence case (due dates, '0/5' progress counts with the done count in ink 600, attachment and comment counts in muted)"
+  },
+  "radius": {
+   "card": 14,
+   "control": 999,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 20,
+   "cardPadding": 18,
+   "pageMargin": 20,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "Everything floats as white capsules on a #f6f6f6 page. Header row of four separate white 56px-tall pills: logo pill (36px orange round logo + 'Noteflow' 16px/700), centred nav pill (6 links, the active link only darker ink 500 with no fill), avatar-stack pill (four 34px avatars overlapping 8px + '+10' + chevron), and a utility pill (search and bell as 40px surface2 circles, the bell with an orange dot, a 40px orange user avatar + chevron). Left rail 56px wide made of three separate white vertical capsules: theme (sun active on a surface2 circle, moon), main nav (7 outline icons, active = 44px #000000 circle with a white icon), bottom (help, logout). Main column: greeting H1 + subtitle, a full-width white announcement bar (64px), a 4-column x 2-row grid of white folder tiles, a toolbar row (view-switch capsule left, actions capsule right), a 1px line divider, then 4 equal kanban columns (about 316px each, 20px gaps), each topped by a white status header card and followed by white task cards stacked 16px apart.",
+  "parts": [
+   "Task card: white, radius 14, 1px #f0f0f0 border, padding 18px; a priority chip on top; title 16px/700 Urbanist ink; subtitle 14px muted; progress row (list icon + 'Progress' 14px muted on the left, '1/5' 14px on the right with the first digit ink 600); a 10px progress bar (pill, surface2 track, fill in the column's status colour); a surface2 due pill (32px tall, calendar icon, 'Due to:' muted + date ink 500, 13px); a 1px line divider; footer = three 24px avatars overlapping 6px with a 2px white ring on the left, paperclip + count and speech bubble + count in 13px muted on the right.",
+   "Priority chip: 24px tall pill, 10px horizontal padding, 14px outline flag icon + 13px/500 label; Low = #ecf9ef fill with #3db75b text, Medium = #fcf1ed fill with #de754e text, High = #ffefef fill with #e46a6f text.",
+   "Kanban column header: white card radius 14, 48px tall, padding 0 14px; a status chip (28px pill: icon + label + 20px count bubble) and a vertical kebab on the right; Not Started = surface2 fill, ink text, white bubble; In Progress = #fcf1ed fill, accent text, #fbe0d6 bubble; Under Review = #eef7ff fill, #2a8af1 text; Completed = #ecf9ef fill, #3db75b text.",
+   "Folder tile: white, radius 14, 72px tall, padding 0 16px; a 40px surface2 circle with a 20px outline file icon, count 16px/700 Urbanist ink over the folder name 14px muted, vertical kebab on the right; the first tile is 'Add New Folder' with a plus in the circle and a 16px/500 label.",
+   "Announcement bar: full-width white bar radius 14, 64px tall, padding 0 16px; a 32px orange round AI icon, a bold 15px/600 ink lead sentence followed by 15px muted text, and a surface2 'View Details' pill (40px tall, 15px/500 ink) on the right.",
+   "View switcher: white capsule 56px tall; tabs Board / Timeline / Spreadsheet / Calendar each with an 18px outline icon + 15px/500 label; the active tab is a 40px surface2 pill with ink text, the others muted.",
+   "Action buttons: a white capsule holding two 40px pills 8px apart: 'Ask Noteflow AI' (accent fill, white 15px/500, sparkle icon) and 'Create Task' (#000000 fill, white 15px/500, plus icon).",
+   "Icon rail capsule: white, 56px wide, radius 999, 16px vertical padding, 20px ink outline icons 28px apart; the active icon sits in a 44px #000000 circle with a white icon."
+  ],
+  "charts": [
+   "Progress bars are the only data graphic: 10px tall pill, surface2 track, fill #e45126 (in progress), #2a8af1 (under review) or #0bb435 (completed), length = done/total; the picture adds faint light diagonal stripes on the fill (drop them); no axes, only the 'n/5' count above the right end."
+  ],
+  "signature": "Detached white capsules everywhere (logo, nav, avatars, utilities, side rail, toolbars) on a flat #f6f6f6 page, bold Urbanist titles over Inter body text, and soft-tinted status chips (green, orange, red, blue) whose colours repeat in the progress bars; black is kept for the active rail icon and the Create Task button.",
+  "avoid": [
+   "a full-height filled sidebar or one continuous header bar",
+   "dark mode or a coloured page background",
+   "square buttons or chips (all controls are pills)",
+   "strong card shadows",
+   "mixing status colours inside one column",
+   "Urbanist for body text"
+  ],
+  "solidNote": "The 'Ask Noteflow AI' button and the AI icon use an orange-to-pink gradient, and the progress fills have a diagonal sheen. Use solid accent #ec542c with white text for the AI button and icon, and flat status colours for the progress fills."
+ },
+ {
+  "id": "orbix-health-lime-orange",
+  "file": "dashboards-2026-11-30/24-orbix-health-grey-lime-orange.png",
+  "kind": "dashboard",
+  "family": "corporate",
+  "name": "Health records, grey with lime and orange",
+  "fits": "health records, health, healthcare, patient dashboard, vitals, heart rate, oxygen, blood pressure, fitness, wellness, calories, workouts, clinic, medical analytics, wearable, breathing",
+  "mode": "light",
+  "palette": {
+   "page": "#f5f5f5",
+   "surface": "#ffffff",
+   "surface2": "#fafafa",
+   "line": "#e9e7e6",
+   "ink": "#000000",
+   "muted": "#8a8a8a",
+   "accent": "#dcff6f",
+   "onAccent": "#000000",
+   "detail": "#deeff9",
+   "positive": "#d7ff65",
+   "negative": "#ef4818",
+   "warning": null,
+   "chart": [
+    "#ef4818",
+    "#e9e7e6",
+    "#dcff6f"
+   ],
+   "sidebar": "#ffffff"
+  },
+  "estimated": [
+   "muted",
+   "negative",
+   "chart[0]"
+  ],
+  "fonts": {
+   "heading": "Inter Tight",
+   "body": "Inter",
+   "numbers": "Inter Tight",
+   "why": "'Dashboard', 'Take A Breath Now' and the big readings (97.5, 89, 10.57) are a Helvetica-style neo-grotesk at regular weight: a with a small tail, R with a straight leg, 1 with a short flag, straight-stemmed 7 and tight spacing; Inter Tight is the closest Google match. The small labels read as Inter."
+  },
+  "type": {
+   "pageTitle": "46px / 400 / -0.02em / Title Case ('Dashboard'), with a 16px / 400 muted breadcrumb ('Health Records') 6px above",
+   "cardTitle": "16px / 500 / 0 / Title Case after a 12px orange square ('Analytics'); note blocks 11px / 500 / 0.04em / UPPERCASE",
+   "kpi": "60px / 400 / -0.03em / none (97.5, 89, 10.57) with the unit 28px / 400 set 8px after; secondary figures 32px / 400 / -0.02em (19,365.29, 09.45, 265)",
+   "body": "15px / 400 / 0 / sentence case",
+   "label": "14px / 500 / 0 / Title Case (tabs, 'Tracker', 'Oxygen', 'Wellness')",
+   "small": "12px / 400 / 0 / sentence case in muted ('±0.2% from last week', axis, KCAL); chips 11px / 600"
+  },
+  "radius": {
+   "card": 16,
+   "control": 999,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 12,
+   "cardPadding": 18,
+   "pageMargin": 36,
+   "density": "compact"
+  },
+  "shadow": "none",
+  "layout": "A white frame (sidebar colour): a white top bar about 112px tall and a white left rail about 124px wide carry the navigation; the working area is one big #f0f0f0 panel with a 36px top-left radius that starts under the bar and right of the rail. Top bar: a surface2 workspace switcher pill on the left (40px dark-teal #00434a round logo, 'Orbix Studio' 15px/600 over 'Dashboard' 12px muted, up-down chevron) followed by three 44px round icon buttons; on the right two 44px surface2 round icon buttons (heart, sparkle), a bell + date pill ('Sat, 26 Aug' with a black count badge) and a 58px #000000 round menu button. Left rail: a column of 48px white round buttons with text or icons, the active ones black; two more at the bottom (expand, black arrow). Panel header: breadcrumb + 46px title on the left; on the right a white date-range pill, a white '24h' select pill and a black 'Weekly' pill. Grid inside the panel, 12px gaps: row 1 = Analytics bar-chart card (55%) + a stacked pair Oxygen (white) over bpm (light blue #deeaf6) (20%) + Wellness card (25%); row 2 = lime body-metric card with an anatomy illustration (32%) + lollipop weekday chart card (23%) + 'Take A Breath Now' card (45%).",
+  "parts": [
+   "Rail button: 48px circle, white fill, 1px line border, 11px/500 ink label ('SpO2', 'BMD', 'Pulse') or an 18px icon; active = #000000 fill with white text; 8px vertical gap.",
+   "Reading card (Oxygen): white card radius 16, padding 18px; label 14px/400 muted top-left, value 60px/400 ink with a 28px/400 unit, footnote '±0.2% from last week' 12px muted at the bottom; its bpm twin uses the detail fill #deeaf6 with the same layout and a time ('12:02') as the label.",
+   "Lime chip: 18px tall pill, #d8fc6c fill, 11px/600 ink text with a 10px diagonal arrow ('30min', '10%', '278%'); on the lime card the chip turns white with ink text.",
+   "Filter tab row: pills 42px tall, 1px line border, white fill, 14px/500 ink text, 16px horizontal padding, 6px apart; the active pill = #d8fc6c fill with no border.",
+   "Lime metric card: solid #d8fc6c card, radius 16, padding 20px; a white chip ('06%') top-left, a stepper of four 14px dots (#b8d85a) where the current one is a 22px black ring around a black dot, label 'db' 18px/400, value 60px/400 black; an anatomical line illustration overlaps its right edge.",
+   "Header controls: date-range pill (white, 50px tall, calendar icon in a surface2 circle, 'Sep 02 - Sep 09' 14px/500, chevron), select pill '24h' (white, clock icon), and the 'Weekly' pill: #000000, 54px tall, white 14px/500 text and a 36px white circle holding a black arrow.",
+   "Wellness card: top row of two tag chips (lime circle 'W' + 'Wellness' 12px, black circle 'N' + 'News'), value 32px/400 + lime chip, caption 12px ink; an 11px/500 UPPERCASE note with one underlined word and 18px round +/- buttons (lime and surface2); two stat cells split by 1px line rules: '265' 32px/400 + 'KCAL' 11px, 'Calories Burned' 12px/500.",
+   "Breath card: white, two-line title 34px/400 ink, a right-aligned 13px note (first words ink 600, rest muted), and a bottom inner bar (surface2 pill 56px tall) holding a white pill '35,m2' 13px, a 13px status sentence and a 40px white round fingerprint button."
+  ],
+  "charts": [
+   "Rounded column chart (Analytics): about 18 columns 18px wide with 6px gaps and fully rounded ends (radius 9), #e4e4e4 by default; highlighted months solid orange #ef4818; the tallest highlighted column carries a 10px white dot with an orange ring and a 13px/500 value label ('3.62%') above it; y labels 00%-10% in 13px muted on the left; one dotted 1px #e4e4e4 guide at the top value; month labels 13px/500 ink below.",
+   "Lollipop chart (weekdays): 7 thin 2px #f0f0f0 stems from the baseline with 12px lime #d8fc6c dots at the values, a lime chip with the change floating above the highest one, weekday letters S M T W T F S in 13px/500 ink under the stems; no axes, no gridlines.",
+   "Tracker readings row (above the columns): label 'Tracker' 15px ink, then two readings 32px/400 with 10px superscript units (AM, F) and a lime chip after each; 20px round +/- zoom buttons on the far right."
+  ],
+  "signature": "A grey working panel with a rounded top-left corner inside a white frame, solid lime #d8fc6c highlights (one full lime card, lime pills and dots) against one hot orange-red #ef4818 column accent, and huge light-weight Helvetica-style readings (60px / 400).",
+  "avoid": [
+   "bold or heavy numbers",
+   "lime text on white (lime is only ever a fill under black text)",
+   "more than two orange columns",
+   "a coloured sidebar or dark mode",
+   "square buttons (every control is a circle or a pill)",
+   "card shadows"
+  ],
+  "solidNote": null
+ },
+ {
+  "id": "finexy-green-lime",
+  "file": "dashboards-2026-11-30/25-finexy-finance-grey-green-lime.png",
+  "kind": "dashboard",
+  "family": "corporate",
+  "name": "Finance, grey with deep green and lime",
+  "fits": "finance, banking, wallet, payments, money transfer, cards, balance, income, expenses, profit and loss, spending limit, budget, transactions, invoices, multi-currency, fintech",
+  "mode": "light",
+  "palette": {
+   "page": "#f6f6f6",
+   "surface": "#ffffff",
+   "surface2": "#f6f6f6",
+   "line": "#efefef",
+   "ink": "#1e1e16",
+   "muted": "#6c6c6a",
+   "accent": "#aef042",
+   "onAccent": "#1e1e16",
+   "detail": "#0c6030",
+   "positive": "#62c87b",
+   "negative": "#e47571",
+   "warning": "#fedb25",
+   "chart": [
+    "#aef042",
+    "#1e1e16",
+    "#0c6030"
+   ],
+   "sidebar": "#ffffff"
+  },
+  "estimated": [
+   "muted",
+   "positive",
+   "negative",
+   "warning"
+  ],
+  "fonts": {
+   "heading": "Inter",
+   "body": "Inter",
+   "numbers": "Inter",
+   "why": "Neutral grotesk throughout: barred G, double-storey a and Inter's g in 'Good morning, Oripio'; the figures $689,372.00 and $950 have Inter's flat-flag 1, open 4 and a $ with a full stroke, set Medium; table cells and labels are Inter Regular."
+  },
+  "type": {
+   "pageTitle": "40px / 500 / -0.02em / sentence case; subtitle 16px / 400 / 0 in muted",
+   "cardTitle": "22px / 500 / -0.01em / Title Case (Total Income, Recent Activities); tile titles 16px / 400 / 0 in ink at 80% (Total Balance, Total Spending)",
+   "kpi": "36px / 500 / -0.02em / none for tile amounts ($950); 30px / 500 / -0.02em for the balance ($689,372.00)",
+   "body": "15px / 400 / 0 / sentence case (table cells, activity names)",
+   "label": "16px / 400 / 0 / Title Case for nav links; table headers and chart labels 14px / 400 / 0 in muted",
+   "small": "12px / 400 / 0 / sentence case in muted ('This month', 'than last month'; card limits 10px); chips 12px / 500"
+  },
+  "radius": {
+   "card": 16,
+   "control": 999,
+   "chip": "pill"
+  },
+  "spacing": {
+   "gap": 20,
+   "cardPadding": 16,
+   "pageMargin": 20,
+   "density": "regular"
+  },
+  "shadow": "none",
+  "layout": "Capsule shell on a #f6f6f6 page: header of four white 56px-tall pills: logo pill (36px deep-green round logo + 'Finexy' 16px/600), centred nav pill (6 links, active = 40px #1e1e12 pill with white text), utility pill (search, bell with an orange dot, info; 22px outline icons), user pill (40px avatar, name 15px/500 over a truncated email 12px muted, chevron). Left rail 56px wide of three white vertical capsules (theme sun/moon; 7 nav icons with the active one in a 46px #1e1e12 circle; help and logout at the bottom). Main: greeting H1 + subtitle, then a grid of 3 equal columns with 20px gaps: row 1 = Total Balance card, a white card holding four 2x2 stat tiles, Total Income chart card; row 2 = the left column stacks Monthly Spending Limit and My Cards, the right two columns hold one Recent Activities table card.",
+  "parts": [
+   "Stat tile (2x2 inside a white card, 8px gaps): surface2 tile radius 14, padding 16px; title 16px/400 ink-80% top-left, a 36px round icon button top-right (#e5e5e3 fill, 18px outline icon), amount 36px/500 ink, then a chip + 'This month' 12px muted. The first tile is featured: solid deep green (detail #0c6030) with white text and a darker #185a4e chip with white text.",
+   "Change chip: 22px tall pill, 8px horizontal padding, 12px/500 with an up or down arrow; up = #ecf9ef fill + positive text, down = #f4e6e5 fill + negative text.",
+   "Action buttons: two equal 46px pills side by side, 8px apart: 'Transfer' = lime #aef042 fill with ink 16px/500 text and a swap icon; 'Request' = surface2 fill with ink text and the same icon.",
+   "Wallets well: surface2 inner panel radius 14, padding 10px; header 'Wallets | Total 6 wallets' 13px (first word ink 500, rest muted); three white mini cards radius 10, padding 10px: 18px round flag + currency code 12px/500 + kebab, amount 15px/600 ink, 'Limit is $10k a month' 9px muted, status 11px/500 in positive ('Active') or #db8e6f ('Inactive').",
+   "Currency select: white pill 26px tall, 1px line border, 16px round flag + 'USD' 12px + chevron, top-right of the balance card.",
+   "Table: inside a 1px line-bordered box radius 14; header row surface2, 46px tall, 14px/400 muted; body rows 50px tall, white, 15px/400 ink; columns = 16px checkbox (1px #dededc border, radius 4; checked = #1e1e12 fill with a white tick), Order ID, 28px app-icon tile + activity name, price, status (6px dot + label: Completed #3faf80, Pending #f40504, In Progress #fedb25), date, horizontal kebab; the selected row takes the surface2 fill.",
+   "Search and filter: a 42px white input with a 1px #f0f0f0 border, radius 14, 18px magnifier + 'Search' 14px muted; beside it a 42px white 'Filter' button with a filter-lines icon, same border and radius.",
+   "Spending limit bar: 10px pill; filled part solid #166538 (detail family), remainder #f0f0f0; under it '$1,400.00' 13px/600 ink + 'spent out of' 11px muted on the left and '$5,500.00' 13px muted on the right.",
+   "Payment cards: 160 x 108px cards radius 14 in a horizontal scroll inside the My Cards card (header = 40px bordered icon circle + 'My Cards' 18px/500 + a surface2 '+ Add new' pill): a #1e1e12 card with a Mastercard mark and a dark-green #185a4e card; each has a contactless icon + white 'Active' pill (11px), 'Card Number' 10px muted over '**** **** 6782' 13px/600 white, EXP and CVV columns."
+  ],
+  "charts": [
+   "Stacked column chart (Profit and Loss) inside a surface2 well radius 14: 8 columns 34px wide with 22px gaps; bottom block = loss in #1e1e12, top block = profit in lime #aef042, each radius 8, 4px gap between them; y labels 00-50k in 13px muted, dashed 1px #e0e0e0 gridlines, month labels 13px muted; legend top-right = 10px rounded squares + 13px ink labels ('Profit' lime, 'Loss' ink)."
+  ],
+  "signature": "A capsule header and side rail on a light grey page, a lime #aef042 primary button and lime profit bars paired with near-black #1e1e12 loss bars and active states, one deep-green featured stat tile, and grey tiles nested inside white cards.",
+  "avoid": [
+   "a filled sidebar or dark mode",
+   "lime text on white",
+   "more than one deep-green featured tile per row",
+   "bright blue or purple accents",
+   "card shadows",
+   "sharp corners on buttons or tiles"
+  ],
+  "solidNote": "The featured 'Total Earnings' tile is a vertical gradient (#75c13a to #014e3e), the green payment card has a radial glow and a faint square pattern sits on the dark card, and profit bars plus the spending bar remainder carry diagonal hatch. Build a solid #0c6030 tile with white text, a solid #185a4e payment card, a plain #1e1e12 card, flat lime #aef042 profit bars and a flat #f0f0f0 remainder."
+ },
+ {
+  "id": "company-overview-lavender",
+  "file": "dashboards-2026-11-30/26-company-overview-white-lavender.png",
+  "kind": "dashboard",
+  "family": "soft-saas",
+  "name": "Company overview, white with lavender",
+  "fits": "company overview, business dashboard, CRM, leads, deals, sales target, orders, order tracking, invoices, reports, activities, growth, revenue, team members, product sales, analytics",
+  "mode": "light",
+  "palette": {
+   "page": "#fafafa",
+   "surface": "#ffffff",
+   "surface2": "#fafafa",
+   "line": "#ecedec",
+   "ink": "#111111",
+   "muted": "#848484",
+   "accent": "#a073fe",
+   "onAccent": "#ffffff",
+   "detail": "#637dff",
+   "positive": "#7fdf5e",
+   "negative": "#f27877",
+   "warning": null,
+   "chart": [
+    "#a073fe",
+    "#637dff",
+    "#d7bef9"
+   ],
+   "sidebar": null
+  },
+  "estimated": [
+   "ink",
+   "muted",
+   "accent",
+   "detail",
+   "positive",
+   "negative"
+  ],
+  "fonts": {
+   "heading": "Inter Tight",
+   "body": "Inter",
+   "numbers": "Inter Tight",
+   "why": "Large light-looking titles (Company Overview, Order Tracker, Track Your Today's Growth) and figures (40,256) are a Helvetica-style neo-grotesk at regular weight: a with a tail, y with a straight descender, round C and O, compact spacing; Inter Tight is the closest Google match. Tiny labels and nav read as Inter."
+  },
+  "type": {
+   "pageTitle": "38px / 400 / -0.02em / Title Case",
+   "cardTitle": "30px / 400 / -0.02em / Title Case",
+   "kpi": "32px / 500 / -0.02em / none (40,256); chart callouts 24px / 400 (5.203k, $20,000,000); hero display 56px / 400 / -0.03em in white over two lines",
+   "body": "14px / 400 / 0 / sentence case",
+   "label": "14px / 400 / 0 / Title Case in muted for nav links; legend items 13px / 400 in ink",
+   "small": "11px / 400 / 0 / sentence case in muted (axis numbers, 'Total Sales', 'This Year', action-bar button labels)"
+  },
+  "radius": {
+   "card": 14,
+   "control": 8,
+   "chip": 4
+  },
+  "spacing": {
+   "gap": 10,
+   "cardPadding": 30,
+   "pageMargin": 30,
+   "density": "airy"
+  },
+  "shadow": "none",
+  "layout": "No sidebar. Top bar about 96px tall on the #f6f6f6 page: purple pinwheel logo on the left; centred text nav (Leads, Analytics, Deals, Activities, Reports, Invoice, Orders) with the active item in a black #1e1f1e rounded rectangle; on the right three 45px white square icon buttons radius 10 (bell, chat, logo). Page header row: H1 on the left; 'Access Members' 12px muted above five 32px square avatars (radius 4, overlapping 4px) in the middle; on the right a row of 40px #eaeaea buttons radius 8 (search, filter, date range + chevron, 'Create Report' with a flag icon, '+ Add Member'). Grid: left two-thirds = Order Tracker card full width on top, then Products Details (62%) + Sales Target (38%); right third = one tall lavender hero card spanning both rows. 10px gaps, 30px page margin, white cards radius 14 with no borders.",
+  "parts": [
+   "Card header: title 30px/400 ink top-left inside 30px padding; top-right a row of 37px square icon buttons (#f4f7f4 fill, radius 8, 18px outline icon in #949494), 6px apart.",
+   "Lavender hero card: solid lavender #ccaef6, radius 16, padding 24px, all text white: a 56px/400 two-line headline, a 14px subtitle at 85% white, a 37px square settings button top-right (white at 20%); a semicircle gauge; three outlined sub-tiles (1px white-at-50% border, radius 8, padding 10px) with 'Day Revenue' 10px over '$32,511' 24px/400; a 1px white-at-40% divider; 'Company Growth' 12px with a mini white bar chart and an up arrow + '42%' 36px/300 at the bottom-left.",
+   "Nav active state: #1e1f1e rounded rectangle 46px tall, radius 8, 22px horizontal padding, 14px/400 white text; inactive links 14px/400 #929292 with 26px between them.",
+   "Action bar button: 40px tall, #eaeaea fill, radius 8, 12px horizontal padding, 16px outline icon + 11px/400 muted label; icon-only ones are 40px squares; 6px apart.",
+   "Side stat block (Products Details): 'Total Sales' 11px muted over '40,256' 32px/500 ink and a green trend arrow + 'Grow Everyday' 9px muted; below it two #f6f9f6 boxes radius 8, padding 10px: a small trend icon (green up, red down) + 11px muted label, value 16px/600 ink.",
+   "Legend: 8px round dots (purple #a073fe, blue #637dff) + 13px/400 ink labels stacked under the card title, 10px apart.",
+   "Chart callout: an 11px muted label over a 24px/400 ink value set right of a line's end dot; on the area chart a small value tag (#c6a2f6 fill, radius 4, 11px/500 ink, padding 3px 6px) above the selected point with a dashed 1px vertical guide."
+  ],
+  "charts": [
+   "Order Tracker: two S-curves (sigmoid steps) on one baseline, 2px strokes, purple #a073fe (Offline) and blue #637dff (Online), each rising from flat to a plateau and ending in a dot (8px purple, 12px blue) with a callout to its right; underneath a ruler of 1px #8d8d8d ticks 4px apart, 22px tall with every 10th tick 28px, scale numbers 0-20,000 in 11px muted below; no gridlines, no y axis.",
+   "Products Details: step histogram of 7 adjacent bars with no gaps (Mon-Sun), each filled with 1px vertical #d6bbf7 lines 2px apart that fade toward the bottom; y labels 0-5000 and day labels in 11px muted; no gridlines.",
+   "Sales Target: smooth area chart, 2px #b98ff3 stroke, pale #f8f4fe fill under the line, 7px purple dots at each month, a value tag + dashed guide on the selected month; y labels $500K-$200K and months Jan-Jun in 11px muted; no gridlines.",
+   "Hero gauge: a 180-degree arc, its done part a solid 3px white stroke, the rest 1px white ticks 3px apart; a 1px white needle from the centre to a 10px white dot on the arc; the value in a small white rectangle (radius 4, 11px lavender text '56%') with 'Today Growth' 12px white under it.",
+   "Hero mini bars: 8 adjacent columns made of 1px white vertical lines, heights 40-100%, y labels 0-100% and day labels in 8px white at 70%."
+  ],
+  "signature": "Large thin Helvetica-style titles on a near-white page, one tall lavender hero panel with white display text on the right, and line-textured charts (ruler ticks, hairline bars) in purple and periwinkle blue; the only dark element is the black active nav item.",
+  "avoid": [
+   "bold heavy headings (titles stay 400)",
+   "a saturated purple hero (it is soft lavender)",
+   "a sidebar",
+   "visible card borders or shadows",
+   "a fully rounded pill for the active nav (it is a radius-8 rectangle)",
+   "gradient fills on the hero card or the bars"
+  ],
+  "solidNote": "The hero card is a diagonal lavender gradient (#e3d1fb top-left to #c4a2f5) with glassy outlined tiles, the bars and the curve starts fade to white, and the area fill fades. Build a flat #ccaef6 hero with white text and 1px white outlined tiles, flat #e6d7fb bars with a 2px #d2baf6 top edge, full-opacity strokes and a flat #f8f4fe area fill."
+ }
+]

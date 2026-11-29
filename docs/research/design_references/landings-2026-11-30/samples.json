@@ -1,0 +1,458 @@
+{
+ "landings-2026-11-30/L1-asha-rao-portfolio-white-mono.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 76.93
+   },
+   {
+    "hex": "#c6c0b4",
+    "share": 1.99
+   },
+   {
+    "hex": "#ccc6ba",
+    "share": 1.71
+   },
+   {
+    "hex": "#d2ccc0",
+    "share": 1.45
+   },
+   {
+    "hex": "#ded8d2",
+    "share": 1.27
+   },
+   {
+    "hex": "#c0baae",
+    "share": 1.26
+   },
+   {
+    "hex": "#d8d2cc",
+    "share": 1.24
+   },
+   {
+    "hex": "#d8d2c6",
+    "share": 1.11
+   },
+   {
+    "hex": "#d2ccc6",
+    "share": 1.03
+   },
+   {
+    "hex": "#ccc6c0",
+    "share": 0.9
+   },
+   {
+    "hex": "#d8d8cc",
+    "share": 0.87
+   },
+   {
+    "hex": "#ded8cc",
+    "share": 0.79
+   },
+   {
+    "hex": "#d2d2c6",
+    "share": 0.79
+   },
+   {
+    "hex": "#c6c0ba",
+    "share": 0.7
+   },
+   {
+    "hex": "#000000",
+    "share": 0.69
+   },
+   {
+    "hex": "#deded2",
+    "share": 0.68
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#c6e4a2",
+    "share": 0.02
+   },
+   {
+    "hex": "#cceaa8",
+    "share": 0.02
+   },
+   {
+    "hex": "#d2f0ae",
+    "share": 0.0
+   },
+   {
+    "hex": "#d2f0a8",
+    "share": 0.0
+   },
+   {
+    "hex": "#c0de9c",
+    "share": 0.0
+   },
+   {
+    "hex": "#ccf0a8",
+    "share": 0.0
+   },
+   {
+    "hex": "#c6de9c",
+    "share": 0.0
+   },
+   {
+    "hex": "#bad89c",
+    "share": 0.0
+   },
+   {
+    "hex": "#cceaa2",
+    "share": 0.0
+   },
+   {
+    "hex": "#aecc8a",
+    "share": 0.0
+   }
+  ]
+ },
+ "landings-2026-11-30/L2-crumb-co-bakery-oat-olive-italic.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "top": [
+   {
+    "hex": "#eaeade",
+    "share": 67.11
+   },
+   {
+    "hex": "#d8d8d8",
+    "share": 3.02
+   },
+   {
+    "hex": "#12120c",
+    "share": 2.44
+   },
+   {
+    "hex": "#eaeae4",
+    "share": 1.85
+   },
+   {
+    "hex": "#dedede",
+    "share": 1.45
+   },
+   {
+    "hex": "#0c0c06",
+    "share": 1.24
+   },
+   {
+    "hex": "#f0f0ea",
+    "share": 1.02
+   },
+   {
+    "hex": "#e4e4de",
+    "share": 0.8
+   },
+   {
+    "hex": "#eae4de",
+    "share": 0.61
+   },
+   {
+    "hex": "#d2d2d2",
+    "share": 0.6
+   },
+   {
+    "hex": "#7e6000",
+    "share": 0.52
+   },
+   {
+    "hex": "#f0eae4",
+    "share": 0.47
+   },
+   {
+    "hex": "#120c06",
+    "share": 0.4
+   },
+   {
+    "hex": "#d8dede",
+    "share": 0.34
+   },
+   {
+    "hex": "#7e5a00",
+    "share": 0.32
+   },
+   {
+    "hex": "#d8d8de",
+    "share": 0.3
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#7e6000",
+    "share": 0.52
+   },
+   {
+    "hex": "#7e5a00",
+    "share": 0.32
+   },
+   {
+    "hex": "#4e3018",
+    "share": 0.1
+   },
+   {
+    "hex": "#603c1e",
+    "share": 0.1
+   },
+   {
+    "hex": "#54361e",
+    "share": 0.09
+   },
+   {
+    "hex": "#483018",
+    "share": 0.09
+   },
+   {
+    "hex": "#664224",
+    "share": 0.09
+   },
+   {
+    "hex": "#603c24",
+    "share": 0.07
+   },
+   {
+    "hex": "#543618",
+    "share": 0.06
+   },
+   {
+    "hex": "#5a3c24",
+    "share": 0.06
+   }
+  ]
+ },
+ "landings-2026-11-30/L3-crumb-co-bakery-split-yellow-cta.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "top": [
+   {
+    "hex": "#eae4de",
+    "share": 68.5
+   },
+   {
+    "hex": "#181812",
+    "share": 3.92
+   },
+   {
+    "hex": "#eaeae4",
+    "share": 1.62
+   },
+   {
+    "hex": "#e4e4de",
+    "share": 1.0
+   },
+   {
+    "hex": "#0c0c06",
+    "share": 0.81
+   },
+   {
+    "hex": "#12120c",
+    "share": 0.75
+   },
+   {
+    "hex": "#1e1e18",
+    "share": 0.65
+   },
+   {
+    "hex": "#c6c6c0",
+    "share": 0.51
+   },
+   {
+    "hex": "#f0eae4",
+    "share": 0.5
+   },
+   {
+    "hex": "#eaeade",
+    "share": 0.43
+   },
+   {
+    "hex": "#f0f0ea",
+    "share": 0.34
+   },
+   {
+    "hex": "#f0f0e4",
+    "share": 0.26
+   },
+   {
+    "hex": "#deded8",
+    "share": 0.26
+   },
+   {
+    "hex": "#eacc1e",
+    "share": 0.25
+   },
+   {
+    "hex": "#18120c",
+    "share": 0.23
+   },
+   {
+    "hex": "#eae4e4",
+    "share": 0.21
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#eacc1e",
+    "share": 0.25
+   },
+   {
+    "hex": "#eac61e",
+    "share": 0.06
+   },
+   {
+    "hex": "#eacc24",
+    "share": 0.06
+   },
+   {
+    "hex": "#ead266",
+    "share": 0.05
+   },
+   {
+    "hex": "#48361e",
+    "share": 0.04
+   },
+   {
+    "hex": "#eadea8",
+    "share": 0.04
+   },
+   {
+    "hex": "#eacc2a",
+    "share": 0.04
+   },
+   {
+    "hex": "#eacc48",
+    "share": 0.04
+   },
+   {
+    "hex": "#90420c",
+    "share": 0.03
+   },
+   {
+    "hex": "#483618",
+    "share": 0.03
+   }
+  ]
+ },
+ "landings-2026-11-30/L4-crumb-co-bakery-italic-photo.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "top": [
+   {
+    "hex": "#eaeade",
+    "share": 67.86
+   },
+   {
+    "hex": "#eaeae4",
+    "share": 2.27
+   },
+   {
+    "hex": "#0c0c06",
+    "share": 0.89
+   },
+   {
+    "hex": "#f0f0ea",
+    "share": 0.83
+   },
+   {
+    "hex": "#12120c",
+    "share": 0.6
+   },
+   {
+    "hex": "#eae4de",
+    "share": 0.54
+   },
+   {
+    "hex": "#f0eae4",
+    "share": 0.5
+   },
+   {
+    "hex": "#e4e4d8",
+    "share": 0.41
+   },
+   {
+    "hex": "#7e5a00",
+    "share": 0.38
+   },
+   {
+    "hex": "#f0f0e4",
+    "share": 0.32
+   },
+   {
+    "hex": "#060600",
+    "share": 0.22
+   },
+   {
+    "hex": "#f0eaea",
+    "share": 0.18
+   },
+   {
+    "hex": "#e4e4de",
+    "share": 0.17
+   },
+   {
+    "hex": "#a89066",
+    "share": 0.17
+   },
+   {
+    "hex": "#a8966c",
+    "share": 0.17
+   },
+   {
+    "hex": "#ae966c",
+    "share": 0.17
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#7e5a00",
+    "share": 0.38
+   },
+   {
+    "hex": "#7e6000",
+    "share": 0.15
+   },
+   {
+    "hex": "#e4d8ba",
+    "share": 0.07
+   },
+   {
+    "hex": "#eadec0",
+    "share": 0.06
+   },
+   {
+    "hex": "#785a00",
+    "share": 0.04
+   },
+   {
+    "hex": "#8a6c12",
+    "share": 0.04
+   },
+   {
+    "hex": "#ded2ba",
+    "share": 0.04
+   },
+   {
+    "hex": "#e4d8b4",
+    "share": 0.04
+   },
+   {
+    "hex": "#ead8ba",
+    "share": 0.04
+   },
+   {
+    "hex": "#9c843c",
+    "share": 0.03
+   }
+  ]
+ }
+}

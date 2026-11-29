@@ -1,4 +1,5 @@
 import { referenceFor, referenceNotes } from './references';
+import { themeById, themeNotes } from './referenceScheme';
 import { contrast, hexOklch, oklchHex, readable, type Oklch } from './color';
 import { CALM_LOOKS, LOOKS_FOR, type LookStyle } from './appLook';
 import { fontHas } from './fonts';
@@ -245,6 +246,8 @@ export interface AppScheme {
   density: AppFamily['density'];
   nav: AppFamily['nav'];
   shadow: string;
+  /** The owner's reference design it wears as its theme (referenceThemes.ts), when it wears one. */
+  reference?: string;
 }
 
 /** FNV-1a: the same words, the same choice, every time. */
@@ -582,8 +585,11 @@ ${KIT_API}`,
     `- Never: ${family.avoid.join(', ')}.`,
     // What kind of product it is, from the design knowledge (productDesign.ts): its colours and fonts are above.
     ...(s.product ? [s.product.notes] : []),
-    // A real dashboard the owner chose, in this family: its layout and parts (src/design/references.ts).
+    // The reference design it wears (referenceThemes.ts, 30 Nov): its frame, parts and charts. Else a real dashboard the
+    // owner chose in this family, for its layout and parts (src/design/references.ts).
     ...(() => {
+      const theme = themeById(s.reference);
+      if (theme) return [themeNotes(theme)];
       const ref = referenceFor(family.id, `${s.colors.accent}|${s.fonts.display}|${s.radius}`, brief);
       return ref ? [referenceNotes(ref)] : [];
     })(),

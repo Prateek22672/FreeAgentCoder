@@ -1,0 +1,2966 @@
+{
+ "dashboards-2026-11-30/01-intelly-clinic-pastel-tiles-black-rail.png": {
+  "size": [
+   800,
+   600
+  ],
+  "top": [
+   {
+    "hex": "#d8d2d2",
+    "share": 7.15
+   },
+   {
+    "hex": "#000000",
+    "share": 2.54
+   },
+   {
+    "hex": "#5a7eba",
+    "share": 1.4
+   },
+   {
+    "hex": "#060606",
+    "share": 1.37
+   },
+   {
+    "hex": "#baaed2",
+    "share": 1.35
+   },
+   {
+    "hex": "#ded8d8",
+    "share": 1.21
+   },
+   {
+    "hex": "#deaed2",
+    "share": 1.11
+   },
+   {
+    "hex": "#dea8d2",
+    "share": 1.01
+   },
+   {
+    "hex": "#d8d8d2",
+    "share": 0.91
+   },
+   {
+    "hex": "#5478b4",
+    "share": 0.79
+   },
+   {
+    "hex": "#aea8cc",
+    "share": 0.77
+   },
+   {
+    "hex": "#d8d8d8",
+    "share": 0.74
+   },
+   {
+    "hex": "#c0b4d2",
+    "share": 0.71
+   },
+   {
+    "hex": "#aea8d2",
+    "share": 0.7
+   },
+   {
+    "hex": "#6684b4",
+    "share": 0.7
+   },
+   {
+    "hex": "#b4aed2",
+    "share": 0.66
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#5a7eba",
+    "share": 1.4
+   },
+   {
+    "hex": "#deaed2",
+    "share": 1.11
+   },
+   {
+    "hex": "#dea8d2",
+    "share": 1.01
+   },
+   {
+    "hex": "#5478b4",
+    "share": 0.79
+   },
+   {
+    "hex": "#7890c6",
+    "share": 0.62
+   },
+   {
+    "hex": "#f6d272",
+    "share": 0.6
+   },
+   {
+    "hex": "#365a90",
+    "share": 0.6
+   },
+   {
+    "hex": "#5a7eb4",
+    "share": 0.55
+   },
+   {
+    "hex": "#f6d878",
+    "share": 0.54
+   },
+   {
+    "hex": "#deb442",
+    "share": 0.51
+   }
+  ]
+ },
+ "dashboards-2026-11-30/02-alexatel-telecom-dark-lavender-pink.png": {
+  "size": [
+   800,
+   600
+  ],
+  "top": [
+   {
+    "hex": "#181818",
+    "share": 46.23
+   },
+   {
+    "hex": "#dedede",
+    "share": 22.2
+   },
+   {
+    "hex": "#0c0c0c",
+    "share": 10.23
+   },
+   {
+    "hex": "#121212",
+    "share": 2.78
+   },
+   {
+    "hex": "#1e1e1e",
+    "share": 1.96
+   },
+   {
+    "hex": "#242424",
+    "share": 1.48
+   },
+   {
+    "hex": "#18181e",
+    "share": 1.0
+   },
+   {
+    "hex": "#1e1e24",
+    "share": 0.81
+   },
+   {
+    "hex": "#060606",
+    "share": 0.63
+   },
+   {
+    "hex": "#24242a",
+    "share": 0.57
+   },
+   {
+    "hex": "#363636",
+    "share": 0.46
+   },
+   {
+    "hex": "#2a2a2a",
+    "share": 0.38
+   },
+   {
+    "hex": "#303030",
+    "share": 0.37
+   },
+   {
+    "hex": "#241e24",
+    "share": 0.32
+   },
+   {
+    "hex": "#c6c6c6",
+    "share": 0.31
+   },
+   {
+    "hex": "#8a90cc",
+    "share": 0.3
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#8a90cc",
+    "share": 0.3
+   },
+   {
+    "hex": "#9090cc",
+    "share": 0.12
+   },
+   {
+    "hex": "#8a8acc",
+    "share": 0.11
+   },
+   {
+    "hex": "#9696d8",
+    "share": 0.08
+   },
+   {
+    "hex": "#9090d2",
+    "share": 0.02
+   },
+   {
+    "hex": "#fcc6a8",
+    "share": 0.01
+   },
+   {
+    "hex": "#9090d8",
+    "share": 0.01
+   },
+   {
+    "hex": "#fcbaa2",
+    "share": 0.01
+   },
+   {
+    "hex": "#f0baf0",
+    "share": 0.01
+   },
+   {
+    "hex": "#fcc0a2",
+    "share": 0.01
+   }
+  ]
+ },
+ "dashboards-2026-11-30/03-store-overview-dark-purple-rings.png": {
+  "size": [
+   800,
+   600
+  ],
+  "top": [
+   {
+    "hex": "#121218",
+    "share": 33.2
+   },
+   {
+    "hex": "#242a30",
+    "share": 9.45
+   },
+   {
+    "hex": "#2a2a30",
+    "share": 5.46
+   },
+   {
+    "hex": "#181e1e",
+    "share": 3.41
+   },
+   {
+    "hex": "#121818",
+    "share": 3.06
+   },
+   {
+    "hex": "#18181e",
+    "share": 2.42
+   },
+   {
+    "hex": "#fcfcfc",
+    "share": 1.97
+   },
+   {
+    "hex": "#dec6ea",
+    "share": 1.34
+   },
+   {
+    "hex": "#d8d2f0",
+    "share": 1.29
+   },
+   {
+    "hex": "#debae4",
+    "share": 1.23
+   },
+   {
+    "hex": "#181818",
+    "share": 1.17
+   },
+   {
+    "hex": "#242a2a",
+    "share": 1.09
+   },
+   {
+    "hex": "#d8d8f6",
+    "share": 1.01
+   },
+   {
+    "hex": "#dec0e4",
+    "share": 1.0
+   },
+   {
+    "hex": "#1e1e1e",
+    "share": 0.97
+   },
+   {
+    "hex": "#1e1e24",
+    "share": 0.94
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#dec6ea",
+    "share": 1.34
+   },
+   {
+    "hex": "#debae4",
+    "share": 1.23
+   },
+   {
+    "hex": "#dec0e4",
+    "share": 1.0
+   },
+   {
+    "hex": "#c0aee4",
+    "share": 0.91
+   },
+   {
+    "hex": "#a8a8e4",
+    "share": 0.82
+   },
+   {
+    "hex": "#b4a8e4",
+    "share": 0.81
+   },
+   {
+    "hex": "#96a2e4",
+    "share": 0.76
+   },
+   {
+    "hex": "#9ca2e4",
+    "share": 0.73
+   },
+   {
+    "hex": "#90a2e4",
+    "share": 0.7
+   },
+   {
+    "hex": "#aea8e4",
+    "share": 0.67
+   }
+  ]
+ },
+ "dashboards-2026-11-30/04-vento-analytics-white-multicolour-ai.png": {
+  "size": [
+   800,
+   600
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 45.98
+   },
+   {
+    "hex": "#dee4e4",
+    "share": 17.3
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 7.47
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 5.69
+   },
+   {
+    "hex": "#dee4ea",
+    "share": 1.86
+   },
+   {
+    "hex": "#e4eaea",
+    "share": 1.78
+   },
+   {
+    "hex": "#def6f0",
+    "share": 0.82
+   },
+   {
+    "hex": "#f0f6f6",
+    "share": 0.76
+   },
+   {
+    "hex": "#f6fcfc",
+    "share": 0.76
+   },
+   {
+    "hex": "#fcfcf6",
+    "share": 0.65
+   },
+   {
+    "hex": "#f0f6fc",
+    "share": 0.62
+   },
+   {
+    "hex": "#eaf6fc",
+    "share": 0.57
+   },
+   {
+    "hex": "#f6f0f0",
+    "share": 0.56
+   },
+   {
+    "hex": "#f6f0f6",
+    "share": 0.47
+   },
+   {
+    "hex": "#fceafc",
+    "share": 0.43
+   },
+   {
+    "hex": "#2a8af6",
+    "share": 0.42
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#2a8af6",
+    "share": 0.42
+   },
+   {
+    "hex": "#2a90f6",
+    "share": 0.13
+   },
+   {
+    "hex": "#2a90fc",
+    "share": 0.08
+   },
+   {
+    "hex": "#2a8afc",
+    "share": 0.08
+   },
+   {
+    "hex": "#3084d8",
+    "share": 0.04
+   },
+   {
+    "hex": "#9c6cde",
+    "share": 0.04
+   },
+   {
+    "hex": "#6024de",
+    "share": 0.04
+   },
+   {
+    "hex": "#2a8af0",
+    "share": 0.03
+   },
+   {
+    "hex": "#3684d8",
+    "share": 0.03
+   },
+   {
+    "hex": "#b4d8fc",
+    "share": 0.03
+   }
+  ]
+ },
+ "dashboards-2026-11-30/05-icarepro-hospital-white-colour-chips.png": {
+  "size": [
+   800,
+   600
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 56.32
+   },
+   {
+    "hex": "#babac0",
+    "share": 22.77
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 7.89
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 1.49
+   },
+   {
+    "hex": "#f0f0f6",
+    "share": 0.78
+   },
+   {
+    "hex": "#f0f6f6",
+    "share": 0.67
+   },
+   {
+    "hex": "#eaeaea",
+    "share": 0.34
+   },
+   {
+    "hex": "#bababa",
+    "share": 0.34
+   },
+   {
+    "hex": "#bac0c0",
+    "share": 0.34
+   },
+   {
+    "hex": "#fcfcf6",
+    "share": 0.3
+   },
+   {
+    "hex": "#e4e4e4",
+    "share": 0.28
+   },
+   {
+    "hex": "#eaf0f0",
+    "share": 0.27
+   },
+   {
+    "hex": "#d2d2d2",
+    "share": 0.27
+   },
+   {
+    "hex": "#dedede",
+    "share": 0.24
+   },
+   {
+    "hex": "#b4b4b4",
+    "share": 0.23
+   },
+   {
+    "hex": "#c6c6c6",
+    "share": 0.23
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#0c42f0",
+    "share": 0.1
+   },
+   {
+    "hex": "#0642f0",
+    "share": 0.09
+   },
+   {
+    "hex": "#0c42f6",
+    "share": 0.06
+   },
+   {
+    "hex": "#7872fc",
+    "share": 0.05
+   },
+   {
+    "hex": "#9c9cea",
+    "share": 0.04
+   },
+   {
+    "hex": "#7272fc",
+    "share": 0.04
+   },
+   {
+    "hex": "#0642f6",
+    "share": 0.03
+   },
+   {
+    "hex": "#9c9ce4",
+    "share": 0.03
+   },
+   {
+    "hex": "#0c48f0",
+    "share": 0.03
+   },
+   {
+    "hex": "#fc8460",
+    "share": 0.03
+   }
+  ]
+ },
+ "dashboards-2026-11-30/06-zenwallet-crypto-dark-lime.png": {
+  "size": [
+   800,
+   600
+  ],
+  "top": [
+   {
+    "hex": "#000000",
+    "share": 13.97
+   },
+   {
+    "hex": "#181818",
+    "share": 11.5
+   },
+   {
+    "hex": "#121212",
+    "share": 8.43
+   },
+   {
+    "hex": "#0c0c0c",
+    "share": 4.88
+   },
+   {
+    "hex": "#1e1e1e",
+    "share": 2.09
+   },
+   {
+    "hex": "#060606",
+    "share": 1.98
+   },
+   {
+    "hex": "#060600",
+    "share": 1.62
+   },
+   {
+    "hex": "#181e18",
+    "share": 1.46
+   },
+   {
+    "hex": "#18181e",
+    "share": 1.3
+   },
+   {
+    "hex": "#1e1818",
+    "share": 1.28
+   },
+   {
+    "hex": "#060c06",
+    "share": 1.16
+   },
+   {
+    "hex": "#00c08a",
+    "share": 1.12
+   },
+   {
+    "hex": "#0078a8",
+    "share": 0.94
+   },
+   {
+    "hex": "#060c0c",
+    "share": 0.84
+   },
+   {
+    "hex": "#007eb4",
+    "share": 0.71
+   },
+   {
+    "hex": "#000600",
+    "share": 0.69
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#00c08a",
+    "share": 1.12
+   },
+   {
+    "hex": "#0078a8",
+    "share": 0.94
+   },
+   {
+    "hex": "#007eb4",
+    "share": 0.71
+   },
+   {
+    "hex": "#00ba8a",
+    "share": 0.65
+   },
+   {
+    "hex": "#30481e",
+    "share": 0.58
+   },
+   {
+    "hex": "#007eae",
+    "share": 0.54
+   },
+   {
+    "hex": "#36481e",
+    "share": 0.37
+   },
+   {
+    "hex": "#00729c",
+    "share": 0.35
+   },
+   {
+    "hex": "#00b484",
+    "share": 0.3
+   },
+   {
+    "hex": "#0078ae",
+    "share": 0.3
+   }
+  ]
+ },
+ "dashboards-2026-11-30/07-cryptech-cream-lime-teal-tiles.png": {
+  "size": [
+   800,
+   600
+  ],
+  "top": [
+   {
+    "hex": "#242424",
+    "share": 30.25
+   },
+   {
+    "hex": "#fcfcfc",
+    "share": 25.55
+   },
+   {
+    "hex": "#eaeae4",
+    "share": 7.6
+   },
+   {
+    "hex": "#000000",
+    "share": 2.37
+   },
+   {
+    "hex": "#060606",
+    "share": 2.18
+   },
+   {
+    "hex": "#0c0c0c",
+    "share": 2.05
+   },
+   {
+    "hex": "#bae4ea",
+    "share": 1.47
+   },
+   {
+    "hex": "#121218",
+    "share": 1.46
+   },
+   {
+    "hex": "#e4fc54",
+    "share": 1.35
+   },
+   {
+    "hex": "#06060c",
+    "share": 1.31
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 1.16
+   },
+   {
+    "hex": "#fcfcf6",
+    "share": 0.98
+   },
+   {
+    "hex": "#18181e",
+    "share": 0.82
+   },
+   {
+    "hex": "#f0f6f0",
+    "share": 0.75
+   },
+   {
+    "hex": "#121212",
+    "share": 0.7
+   },
+   {
+    "hex": "#1e1e1e",
+    "share": 0.65
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#bae4ea",
+    "share": 1.47
+   },
+   {
+    "hex": "#e4fc54",
+    "share": 1.35
+   },
+   {
+    "hex": "#e4fc4e",
+    "share": 0.22
+   },
+   {
+    "hex": "#eafc54",
+    "share": 0.13
+   },
+   {
+    "hex": "#c0e4ea",
+    "share": 0.12
+   },
+   {
+    "hex": "#bae4e4",
+    "share": 0.07
+   },
+   {
+    "hex": "#e4fc48",
+    "share": 0.07
+   },
+   {
+    "hex": "#c0eaea",
+    "share": 0.07
+   },
+   {
+    "hex": "#e4f654",
+    "share": 0.02
+   },
+   {
+    "hex": "#c6eaea",
+    "share": 0.02
+   }
+  ]
+ },
+ "dashboards-2026-11-30/08-trackify-crm-white-purple-orange.png": {
+  "size": [
+   800,
+   540
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 44.41
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 19.36
+   },
+   {
+    "hex": "#ead8fc",
+    "share": 14.08
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 3.88
+   },
+   {
+    "hex": "#f6f6fc",
+    "share": 2.44
+   },
+   {
+    "hex": "#f0f0f6",
+    "share": 1.38
+   },
+   {
+    "hex": "#fcf6f6",
+    "share": 1.09
+   },
+   {
+    "hex": "#fcfcf6",
+    "share": 0.9
+   },
+   {
+    "hex": "#eaeaea",
+    "share": 0.56
+   },
+   {
+    "hex": "#f6f0f6",
+    "share": 0.53
+   },
+   {
+    "hex": "#fcf6f0",
+    "share": 0.44
+   },
+   {
+    "hex": "#e4e4e4",
+    "share": 0.33
+   },
+   {
+    "hex": "#ead8f6",
+    "share": 0.29
+   },
+   {
+    "hex": "#f6f6f0",
+    "share": 0.28
+   },
+   {
+    "hex": "#dedede",
+    "share": 0.27
+   },
+   {
+    "hex": "#f6f0f0",
+    "share": 0.27
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#ea7e48",
+    "share": 0.06
+   },
+   {
+    "hex": "#b478f0",
+    "share": 0.03
+   },
+   {
+    "hex": "#f07e48",
+    "share": 0.03
+   },
+   {
+    "hex": "#ea7e42",
+    "share": 0.03
+   },
+   {
+    "hex": "#ea783c",
+    "share": 0.02
+   },
+   {
+    "hex": "#f6ccb4",
+    "share": 0.02
+   },
+   {
+    "hex": "#ea7236",
+    "share": 0.02
+   },
+   {
+    "hex": "#f07e42",
+    "share": 0.02
+   },
+   {
+    "hex": "#d2aef0",
+    "share": 0.01
+   },
+   {
+    "hex": "#f6ba9c",
+    "share": 0.01
+   }
+  ]
+ },
+ "dashboards-2026-11-30/09-loud-money-black-purple-lime.png": {
+  "size": [
+   800,
+   800
+  ],
+  "top": [
+   {
+    "hex": "#000000",
+    "share": 24.96
+   },
+   {
+    "hex": "#181818",
+    "share": 12.87
+   },
+   {
+    "hex": "#7848ea",
+    "share": 8.18
+   },
+   {
+    "hex": "#8a5aea",
+    "share": 3.13
+   },
+   {
+    "hex": "#7848e4",
+    "share": 2.7
+   },
+   {
+    "hex": "#8a60ea",
+    "share": 2.1
+   },
+   {
+    "hex": "#7242d8",
+    "share": 1.71
+   },
+   {
+    "hex": "#6c42cc",
+    "share": 1.55
+   },
+   {
+    "hex": "#1e1e1e",
+    "share": 1.47
+   },
+   {
+    "hex": "#7842ea",
+    "share": 1.22
+   },
+   {
+    "hex": "#18181e",
+    "share": 1.08
+   },
+   {
+    "hex": "#121212",
+    "share": 0.98
+   },
+   {
+    "hex": "#6c42d2",
+    "share": 0.91
+   },
+   {
+    "hex": "#7248de",
+    "share": 0.79
+   },
+   {
+    "hex": "#c0d284",
+    "share": 0.61
+   },
+   {
+    "hex": "#7242de",
+    "share": 0.6
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#7848ea",
+    "share": 8.18
+   },
+   {
+    "hex": "#8a5aea",
+    "share": 3.13
+   },
+   {
+    "hex": "#7848e4",
+    "share": 2.7
+   },
+   {
+    "hex": "#8a60ea",
+    "share": 2.1
+   },
+   {
+    "hex": "#7242d8",
+    "share": 1.71
+   },
+   {
+    "hex": "#6c42cc",
+    "share": 1.55
+   },
+   {
+    "hex": "#7842ea",
+    "share": 1.22
+   },
+   {
+    "hex": "#6c42d2",
+    "share": 0.91
+   },
+   {
+    "hex": "#7248de",
+    "share": 0.79
+   },
+   {
+    "hex": "#c0d284",
+    "share": 0.61
+   }
+  ]
+ },
+ "dashboards-2026-11-30/10-noblefinance-dark-olive-lime.png": {
+  "size": [
+   800,
+   600
+  ],
+  "top": [
+   {
+    "hex": "#cccccc",
+    "share": 21.76
+   },
+   {
+    "hex": "#181812",
+    "share": 13.9
+   },
+   {
+    "hex": "#121212",
+    "share": 12.92
+   },
+   {
+    "hex": "#181e18",
+    "share": 7.38
+   },
+   {
+    "hex": "#181e12",
+    "share": 4.21
+   },
+   {
+    "hex": "#1e1e18",
+    "share": 4.11
+   },
+   {
+    "hex": "#121812",
+    "share": 3.99
+   },
+   {
+    "hex": "#181818",
+    "share": 2.88
+   },
+   {
+    "hex": "#b4e472",
+    "share": 2.87
+   },
+   {
+    "hex": "#12120c",
+    "share": 2.81
+   },
+   {
+    "hex": "#24241e",
+    "share": 1.21
+   },
+   {
+    "hex": "#1e2418",
+    "share": 0.9
+   },
+   {
+    "hex": "#1e241e",
+    "share": 0.74
+   },
+   {
+    "hex": "#242424",
+    "share": 0.7
+   },
+   {
+    "hex": "#2a2a24",
+    "share": 0.6
+   },
+   {
+    "hex": "#242a1e",
+    "share": 0.6
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#b4e472",
+    "share": 2.87
+   },
+   {
+    "hex": "#b4e46c",
+    "share": 0.55
+   },
+   {
+    "hex": "#baea72",
+    "share": 0.1
+   },
+   {
+    "hex": "#bae472",
+    "share": 0.1
+   },
+   {
+    "hex": "#b4ea72",
+    "share": 0.06
+   },
+   {
+    "hex": "#baea78",
+    "share": 0.06
+   },
+   {
+    "hex": "#b4ea6c",
+    "share": 0.05
+   },
+   {
+    "hex": "#bae478",
+    "share": 0.05
+   },
+   {
+    "hex": "#b4d87e",
+    "share": 0.04
+   },
+   {
+    "hex": "#c0e47e",
+    "share": 0.04
+   }
+  ]
+ },
+ "dashboards-2026-11-30/11-financia-dark-neon-yellow.png": {
+  "size": [
+   800,
+   600
+  ],
+  "top": [
+   {
+    "hex": "#121212",
+    "share": 38.75
+   },
+   {
+    "hex": "#a8a8a8",
+    "share": 21.74
+   },
+   {
+    "hex": "#181818",
+    "share": 14.79
+   },
+   {
+    "hex": "#1e1e1e",
+    "share": 5.32
+   },
+   {
+    "hex": "#0c0c0c",
+    "share": 1.51
+   },
+   {
+    "hex": "#303030",
+    "share": 1.27
+   },
+   {
+    "hex": "#2a2a2a",
+    "share": 1.09
+   },
+   {
+    "hex": "#242424",
+    "share": 1.09
+   },
+   {
+    "hex": "#aeaeae",
+    "share": 0.58
+   },
+   {
+    "hex": "#a2a2a2",
+    "share": 0.58
+   },
+   {
+    "hex": "#909090",
+    "share": 0.39
+   },
+   {
+    "hex": "#121218",
+    "share": 0.38
+   },
+   {
+    "hex": "#363636",
+    "share": 0.36
+   },
+   {
+    "hex": "#3c3c3c",
+    "share": 0.3
+   },
+   {
+    "hex": "#484848",
+    "share": 0.28
+   },
+   {
+    "hex": "#424242",
+    "share": 0.27
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#defc18",
+    "share": 0.06
+   },
+   {
+    "hex": "#defc1e",
+    "share": 0.05
+   },
+   {
+    "hex": "#24245a",
+    "share": 0.03
+   },
+   {
+    "hex": "#4e60de",
+    "share": 0.03
+   },
+   {
+    "hex": "#defc24",
+    "share": 0.03
+   },
+   {
+    "hex": "#c0a2f0",
+    "share": 0.02
+   },
+   {
+    "hex": "#5460de",
+    "share": 0.02
+   },
+   {
+    "hex": "#defc12",
+    "share": 0.02
+   },
+   {
+    "hex": "#364296",
+    "share": 0.02
+   },
+   {
+    "hex": "#36429c",
+    "share": 0.02
+   }
+  ]
+ },
+ "dashboards-2026-11-30/12-lumos-solar-warm-cream-orange.png": {
+  "size": [
+   800,
+   600
+  ],
+  "top": [
+   {
+    "hex": "#a8a8a8",
+    "share": 13.45
+   },
+   {
+    "hex": "#b4ae9c",
+    "share": 8.37
+   },
+   {
+    "hex": "#f6f6ea",
+    "share": 6.59
+   },
+   {
+    "hex": "#d2d2d2",
+    "share": 4.94
+   },
+   {
+    "hex": "#d2d2cc",
+    "share": 4.83
+   },
+   {
+    "hex": "#cccccc",
+    "share": 4.56
+   },
+   {
+    "hex": "#aeae9c",
+    "share": 2.96
+   },
+   {
+    "hex": "#f6f0ea",
+    "share": 2.86
+   },
+   {
+    "hex": "#f6f6f0",
+    "share": 2.08
+   },
+   {
+    "hex": "#d8d8cc",
+    "share": 2.05
+   },
+   {
+    "hex": "#aeaea2",
+    "share": 2.02
+   },
+   {
+    "hex": "#d8d8d2",
+    "share": 2.01
+   },
+   {
+    "hex": "#c0c0c6",
+    "share": 1.49
+   },
+   {
+    "hex": "#d2d2d8",
+    "share": 1.35
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 1.31
+   },
+   {
+    "hex": "#aeaea8",
+    "share": 1.31
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#d8cca2",
+    "share": 0.08
+   },
+   {
+    "hex": "#d8cc9c",
+    "share": 0.08
+   },
+   {
+    "hex": "#d8cca8",
+    "share": 0.07
+   },
+   {
+    "hex": "#d8ccae",
+    "share": 0.07
+   },
+   {
+    "hex": "#d8c696",
+    "share": 0.04
+   },
+   {
+    "hex": "#d8cc96",
+    "share": 0.03
+   },
+   {
+    "hex": "#fcba00",
+    "share": 0.03
+   },
+   {
+    "hex": "#e4dec6",
+    "share": 0.02
+   },
+   {
+    "hex": "#f0ae90",
+    "share": 0.02
+   },
+   {
+    "hex": "#decc96",
+    "share": 0.02
+   }
+  ]
+ },
+ "dashboards-2026-11-30/13-exon-security-dark-green-gauge.png": {
+  "size": [
+   800,
+   600
+  ],
+  "top": [
+   {
+    "hex": "#121212",
+    "share": 17.81
+   },
+   {
+    "hex": "#babac6",
+    "share": 16.27
+   },
+   {
+    "hex": "#000000",
+    "share": 10.16
+   },
+   {
+    "hex": "#babac0",
+    "share": 7.82
+   },
+   {
+    "hex": "#181818",
+    "share": 5.43
+   },
+   {
+    "hex": "#0c0c0c",
+    "share": 5.25
+   },
+   {
+    "hex": "#d8d8de",
+    "share": 4.68
+   },
+   {
+    "hex": "#121218",
+    "share": 4.24
+   },
+   {
+    "hex": "#18181e",
+    "share": 1.69
+   },
+   {
+    "hex": "#c0c0c6",
+    "share": 1.67
+   },
+   {
+    "hex": "#d2d2d8",
+    "share": 1.39
+   },
+   {
+    "hex": "#0c0c12",
+    "share": 1.36
+   },
+   {
+    "hex": "#c6c6cc",
+    "share": 1.32
+   },
+   {
+    "hex": "#ccccd2",
+    "share": 1.3
+   },
+   {
+    "hex": "#1e1e1e",
+    "share": 1.22
+   },
+   {
+    "hex": "#ded8de",
+    "share": 1.02
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#42e47e",
+    "share": 0.03
+   },
+   {
+    "hex": "#42ea84",
+    "share": 0.03
+   },
+   {
+    "hex": "#0c1e54",
+    "share": 0.03
+   },
+   {
+    "hex": "#122a78",
+    "share": 0.02
+   },
+   {
+    "hex": "#24305a",
+    "share": 0.02
+   },
+   {
+    "hex": "#122a7e",
+    "share": 0.02
+   },
+   {
+    "hex": "#243054",
+    "share": 0.02
+   },
+   {
+    "hex": "#48ea84",
+    "share": 0.02
+   },
+   {
+    "hex": "#42de7e",
+    "share": 0.02
+   },
+   {
+    "hex": "#42d878",
+    "share": 0.02
+   }
+  ]
+ },
+ "dashboards-2026-11-30/14-rinesk-calls-sage-frosted-lime.png": {
+  "size": [
+   752,
+   564
+  ],
+  "top": [
+   {
+    "hex": "#848a8a",
+    "share": 16.65
+   },
+   {
+    "hex": "#96aeae",
+    "share": 14.24
+   },
+   {
+    "hex": "#8a9c9c",
+    "share": 9.76
+   },
+   {
+    "hex": "#a8c0c0",
+    "share": 5.57
+   },
+   {
+    "hex": "#90a8ae",
+    "share": 4.91
+   },
+   {
+    "hex": "#a2baba",
+    "share": 4.49
+   },
+   {
+    "hex": "#aec0ba",
+    "share": 4.07
+   },
+   {
+    "hex": "#a8c0ba",
+    "share": 3.61
+   },
+   {
+    "hex": "#8a9696",
+    "share": 3.19
+   },
+   {
+    "hex": "#a8baba",
+    "share": 2.62
+   },
+   {
+    "hex": "#aec0c0",
+    "share": 2.39
+   },
+   {
+    "hex": "#a2bab4",
+    "share": 2.08
+   },
+   {
+    "hex": "#a8c0b4",
+    "share": 2.03
+   },
+   {
+    "hex": "#9cb4ba",
+    "share": 2.0
+   },
+   {
+    "hex": "#849090",
+    "share": 1.78
+   },
+   {
+    "hex": "#90a8a8",
+    "share": 1.54
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#eafc2a",
+    "share": 0.03
+   },
+   {
+    "hex": "#eafc30",
+    "share": 0.03
+   },
+   {
+    "hex": "#eafc24",
+    "share": 0.03
+   },
+   {
+    "hex": "#e4f62a",
+    "share": 0.01
+   },
+   {
+    "hex": "#eafc36",
+    "share": 0.01
+   },
+   {
+    "hex": "#eaf630",
+    "share": 0.01
+   },
+   {
+    "hex": "#b4cc90",
+    "share": 0.01
+   },
+   {
+    "hex": "#eaf63c",
+    "share": 0.01
+   },
+   {
+    "hex": "#d2e466",
+    "share": 0.01
+   },
+   {
+    "hex": "#def054",
+    "share": 0.01
+   }
+  ]
+ },
+ "dashboards-2026-11-30/15-salezy-sales-blue-grey-hatched.png": {
+  "size": [
+   1024,
+   768
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 42.08
+   },
+   {
+    "hex": "#d8def0",
+    "share": 22.21
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 21.07
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 1.92
+   },
+   {
+    "hex": "#fcfcf6",
+    "share": 1.58
+   },
+   {
+    "hex": "#eaeaea",
+    "share": 1.06
+   },
+   {
+    "hex": "#d8e4f0",
+    "share": 1.0
+   },
+   {
+    "hex": "#f6f6fc",
+    "share": 0.49
+   },
+   {
+    "hex": "#e4e4e4",
+    "share": 0.42
+   },
+   {
+    "hex": "#d8d8d8",
+    "share": 0.29
+   },
+   {
+    "hex": "#d2d2d2",
+    "share": 0.28
+   },
+   {
+    "hex": "#dedede",
+    "share": 0.26
+   },
+   {
+    "hex": "#cccccc",
+    "share": 0.23
+   },
+   {
+    "hex": "#1e72f6",
+    "share": 0.22
+   },
+   {
+    "hex": "#c0c0c0",
+    "share": 0.22
+   },
+   {
+    "hex": "#c6c6c6",
+    "share": 0.2
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#1e72f6",
+    "share": 0.22
+   },
+   {
+    "hex": "#1872f6",
+    "share": 0.12
+   },
+   {
+    "hex": "#78a8f6",
+    "share": 0.06
+   },
+   {
+    "hex": "#186cf6",
+    "share": 0.05
+   },
+   {
+    "hex": "#126cf6",
+    "share": 0.05
+   },
+   {
+    "hex": "#72a8f6",
+    "share": 0.04
+   },
+   {
+    "hex": "#8abaf0",
+    "share": 0.04
+   },
+   {
+    "hex": "#2478f6",
+    "share": 0.04
+   },
+   {
+    "hex": "#307ef6",
+    "share": 0.04
+   },
+   {
+    "hex": "#428af6",
+    "share": 0.03
+   }
+  ]
+ },
+ "dashboards-2026-11-30/16-opspulse-ai-frosted-yellow-green.png": {
+  "size": [
+   1024,
+   768
+  ],
+  "top": [
+   {
+    "hex": "#dedede",
+    "share": 7.99
+   },
+   {
+    "hex": "#e4e4ea",
+    "share": 5.67
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 4.01
+   },
+   {
+    "hex": "#d8d8d8",
+    "share": 3.76
+   },
+   {
+    "hex": "#c0c0c0",
+    "share": 3.5
+   },
+   {
+    "hex": "#e4eaea",
+    "share": 2.98
+   },
+   {
+    "hex": "#eaf0f0",
+    "share": 2.96
+   },
+   {
+    "hex": "#e4e4e4",
+    "share": 2.79
+   },
+   {
+    "hex": "#eaeaea",
+    "share": 2.69
+   },
+   {
+    "hex": "#c6c6c6",
+    "share": 2.55
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 2.2
+   },
+   {
+    "hex": "#bababa",
+    "share": 2.12
+   },
+   {
+    "hex": "#cccccc",
+    "share": 2.1
+   },
+   {
+    "hex": "#f0f0e4",
+    "share": 1.59
+   },
+   {
+    "hex": "#d2d2d2",
+    "share": 1.5
+   },
+   {
+    "hex": "#f0f6f6",
+    "share": 1.39
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#f0cc48",
+    "share": 0.56
+   },
+   {
+    "hex": "#f0cc4e",
+    "share": 0.41
+   },
+   {
+    "hex": "#f0cc54",
+    "share": 0.36
+   },
+   {
+    "hex": "#f0cc42",
+    "share": 0.36
+   },
+   {
+    "hex": "#f0cc5a",
+    "share": 0.26
+   },
+   {
+    "hex": "#f0cc6c",
+    "share": 0.24
+   },
+   {
+    "hex": "#e4ccc0",
+    "share": 0.23
+   },
+   {
+    "hex": "#f0cc72",
+    "share": 0.23
+   },
+   {
+    "hex": "#f0cc66",
+    "share": 0.23
+   },
+   {
+    "hex": "#eacca8",
+    "share": 0.22
+   }
+  ]
+ },
+ "dashboards-2026-11-30/17-zetcrypto-light-blue-purple-orange.png": {
+  "size": [
+   1024,
+   768
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 35.79
+   },
+   {
+    "hex": "#f0f0f6",
+    "share": 19.98
+   },
+   {
+    "hex": "#ccd2d2",
+    "share": 18.75
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 3.44
+   },
+   {
+    "hex": "#d2d8d8",
+    "share": 3.22
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 3.01
+   },
+   {
+    "hex": "#eaf0f0",
+    "share": 1.13
+   },
+   {
+    "hex": "#fcf0ea",
+    "share": 1.08
+   },
+   {
+    "hex": "#f0f6f6",
+    "share": 1.01
+   },
+   {
+    "hex": "#d2d2d2",
+    "share": 0.98
+   },
+   {
+    "hex": "#fc6006",
+    "share": 0.94
+   },
+   {
+    "hex": "#f6fcfc",
+    "share": 0.89
+   },
+   {
+    "hex": "#f6f6fc",
+    "share": 0.87
+   },
+   {
+    "hex": "#2478fc",
+    "share": 0.28
+   },
+   {
+    "hex": "#eaeaea",
+    "share": 0.28
+   },
+   {
+    "hex": "#e4e4e4",
+    "share": 0.25
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#fc6006",
+    "share": 0.94
+   },
+   {
+    "hex": "#2478fc",
+    "share": 0.28
+   },
+   {
+    "hex": "#8a66fc",
+    "share": 0.12
+   },
+   {
+    "hex": "#2472fc",
+    "share": 0.1
+   },
+   {
+    "hex": "#1e72fc",
+    "share": 0.08
+   },
+   {
+    "hex": "#8a66f6",
+    "share": 0.06
+   },
+   {
+    "hex": "#b4d2f6",
+    "share": 0.05
+   },
+   {
+    "hex": "#9c84f0",
+    "share": 0.04
+   },
+   {
+    "hex": "#ccbaf6",
+    "share": 0.04
+   },
+   {
+    "hex": "#9066fc",
+    "share": 0.04
+   }
+  ]
+ },
+ "dashboards-2026-11-30/18-emaily-campaigns-lavender-navy-pills.png": {
+  "size": [
+   1024,
+   1024
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 27.28
+   },
+   {
+    "hex": "#9cc6f0",
+    "share": 25.18
+   },
+   {
+    "hex": "#eaeaf6",
+    "share": 5.61
+   },
+   {
+    "hex": "#000000",
+    "share": 3.33
+   },
+   {
+    "hex": "#f0eaf6",
+    "share": 1.93
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 1.89
+   },
+   {
+    "hex": "#f6f6fc",
+    "share": 1.61
+   },
+   {
+    "hex": "#d8eaf6",
+    "share": 1.4
+   },
+   {
+    "hex": "#d2e4f6",
+    "share": 1.16
+   },
+   {
+    "hex": "#f0f0f6",
+    "share": 1.14
+   },
+   {
+    "hex": "#d8e4f6",
+    "share": 0.88
+   },
+   {
+    "hex": "#a2c6f0",
+    "share": 0.81
+   },
+   {
+    "hex": "#eaeafc",
+    "share": 0.75
+   },
+   {
+    "hex": "#f0eaf0",
+    "share": 0.63
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 0.56
+   },
+   {
+    "hex": "#9cc6f6",
+    "share": 0.52
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#9cc6f0",
+    "share": 25.18
+   },
+   {
+    "hex": "#a2c6f0",
+    "share": 0.81
+   },
+   {
+    "hex": "#9cc6f6",
+    "share": 0.52
+   },
+   {
+    "hex": "#a2c6f6",
+    "share": 0.23
+   },
+   {
+    "hex": "#bad8f6",
+    "share": 0.14
+   },
+   {
+    "hex": "#a8ccf6",
+    "share": 0.12
+   },
+   {
+    "hex": "#b4d2f6",
+    "share": 0.12
+   },
+   {
+    "hex": "#a8ccf0",
+    "share": 0.11
+   },
+   {
+    "hex": "#a2ccf6",
+    "share": 0.08
+   },
+   {
+    "hex": "#3c7e00",
+    "share": 0.07
+   }
+  ]
+ },
+ "dashboards-2026-11-30/19-quartrevenue-dark-teal-purple.png": {
+  "size": [
+   1024,
+   768
+  ],
+  "top": [
+   {
+    "hex": "#0c0c0c",
+    "share": 47.37
+   },
+   {
+    "hex": "#060606",
+    "share": 7.48
+   },
+   {
+    "hex": "#060612",
+    "share": 3.79
+   },
+   {
+    "hex": "#060c18",
+    "share": 2.18
+   },
+   {
+    "hex": "#361242",
+    "share": 1.62
+   },
+   {
+    "hex": "#180c2a",
+    "share": 1.56
+   },
+   {
+    "hex": "#361248",
+    "share": 1.54
+   },
+   {
+    "hex": "#06060c",
+    "share": 1.34
+   },
+   {
+    "hex": "#0c241e",
+    "share": 1.24
+   },
+   {
+    "hex": "#18181e",
+    "share": 1.06
+   },
+   {
+    "hex": "#121212",
+    "share": 0.91
+   },
+   {
+    "hex": "#301242",
+    "share": 0.81
+   },
+   {
+    "hex": "#361848",
+    "share": 0.78
+   },
+   {
+    "hex": "#12241e",
+    "share": 0.73
+   },
+   {
+    "hex": "#30123c",
+    "share": 0.7
+   },
+   {
+    "hex": "#0c0c1e",
+    "share": 0.7
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#361848",
+    "share": 0.78
+   },
+   {
+    "hex": "#2a184e",
+    "share": 0.48
+   },
+   {
+    "hex": "#3c1848",
+    "share": 0.34
+   },
+   {
+    "hex": "#241848",
+    "share": 0.25
+   },
+   {
+    "hex": "#782472",
+    "share": 0.2
+   },
+   {
+    "hex": "#2a1848",
+    "share": 0.19
+   },
+   {
+    "hex": "#7e2472",
+    "share": 0.18
+   },
+   {
+    "hex": "#3c184e",
+    "share": 0.15
+   },
+   {
+    "hex": "#30184e",
+    "share": 0.15
+   },
+   {
+    "hex": "#722472",
+    "share": 0.14
+   }
+  ]
+ },
+ "dashboards-2026-11-30/20-orbix-transactions-white-table.png": {
+  "size": [
+   1024,
+   768
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 35.2
+   },
+   {
+    "hex": "#e4e4e4",
+    "share": 27.29
+   },
+   {
+    "hex": "#f0f6f6",
+    "share": 12.07
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 5.94
+   },
+   {
+    "hex": "#f0f0f6",
+    "share": 3.27
+   },
+   {
+    "hex": "#f6f6fc",
+    "share": 1.33
+   },
+   {
+    "hex": "#f6fcfc",
+    "share": 0.76
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 0.73
+   },
+   {
+    "hex": "#eaeaea",
+    "share": 0.57
+   },
+   {
+    "hex": "#dee4fc",
+    "share": 0.24
+   },
+   {
+    "hex": "#d2d2d8",
+    "share": 0.2
+   },
+   {
+    "hex": "#dedee4",
+    "share": 0.2
+   },
+   {
+    "hex": "#e4e4ea",
+    "share": 0.19
+   },
+   {
+    "hex": "#c6c6cc",
+    "share": 0.19
+   },
+   {
+    "hex": "#d8d8de",
+    "share": 0.18
+   },
+   {
+    "hex": "#babac0",
+    "share": 0.16
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#b4d8fc",
+    "share": 0.03
+   },
+   {
+    "hex": "#f6cca2",
+    "share": 0.03
+   },
+   {
+    "hex": "#dea2c6",
+    "share": 0.03
+   },
+   {
+    "hex": "#aed8fc",
+    "share": 0.02
+   },
+   {
+    "hex": "#fcc0a2",
+    "share": 0.02
+   },
+   {
+    "hex": "#a2d2fc",
+    "share": 0.02
+   },
+   {
+    "hex": "#fcc0a8",
+    "share": 0.02
+   },
+   {
+    "hex": "#96ccfc",
+    "share": 0.02
+   },
+   {
+    "hex": "#fcc6a8",
+    "share": 0.02
+   },
+   {
+    "hex": "#fcba9c",
+    "share": 0.02
+   }
+  ]
+ },
+ "dashboards-2026-11-30/21-analytics-pro-white-purple-pink-yellow.png": {
+  "size": [
+   1024,
+   768
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 43.32
+   },
+   {
+    "hex": "#d8d8d8",
+    "share": 31.1
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 10.34
+   },
+   {
+    "hex": "#f6f6fc",
+    "share": 2.9
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 1.68
+   },
+   {
+    "hex": "#eaeaea",
+    "share": 0.89
+   },
+   {
+    "hex": "#f0f0fc",
+    "share": 0.79
+   },
+   {
+    "hex": "#d2d8d8",
+    "share": 0.45
+   },
+   {
+    "hex": "#f6f0fc",
+    "share": 0.28
+   },
+   {
+    "hex": "#e4e4e4",
+    "share": 0.26
+   },
+   {
+    "hex": "#d8d8de",
+    "share": 0.26
+   },
+   {
+    "hex": "#f6d28a",
+    "share": 0.26
+   },
+   {
+    "hex": "#c6c6c6",
+    "share": 0.24
+   },
+   {
+    "hex": "#dedede",
+    "share": 0.24
+   },
+   {
+    "hex": "#c0c0c0",
+    "share": 0.23
+   },
+   {
+    "hex": "#f6fcfc",
+    "share": 0.22
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#f6d28a",
+    "share": 0.26
+   },
+   {
+    "hex": "#f096e4",
+    "share": 0.18
+   },
+   {
+    "hex": "#a29cf0",
+    "share": 0.16
+   },
+   {
+    "hex": "#f6d284",
+    "share": 0.08
+   },
+   {
+    "hex": "#b4aef6",
+    "share": 0.03
+   },
+   {
+    "hex": "#968aea",
+    "share": 0.03
+   },
+   {
+    "hex": "#f09ce4",
+    "share": 0.03
+   },
+   {
+    "hex": "#f6d89c",
+    "share": 0.02
+   },
+   {
+    "hex": "#bab4f0",
+    "share": 0.02
+   },
+   {
+    "hex": "#908aea",
+    "share": 0.02
+   }
+  ]
+ },
+ "dashboards-2026-11-30/22-rexora-sales-mint-orange-map.png": {
+  "size": [
+   1024,
+   768
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 42.9
+   },
+   {
+    "hex": "#f0f6f6",
+    "share": 16.31
+   },
+   {
+    "hex": "#f6fcfc",
+    "share": 5.15
+   },
+   {
+    "hex": "#f0f0f6",
+    "share": 2.85
+   },
+   {
+    "hex": "#eaeaea",
+    "share": 2.31
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 1.88
+   },
+   {
+    "hex": "#f6f6fc",
+    "share": 1.57
+   },
+   {
+    "hex": "#d8e4de",
+    "share": 1.39
+   },
+   {
+    "hex": "#d2e4d8",
+    "share": 1.28
+   },
+   {
+    "hex": "#d8e4d8",
+    "share": 1.04
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 0.81
+   },
+   {
+    "hex": "#d2ded8",
+    "share": 0.76
+   },
+   {
+    "hex": "#ccd8d2",
+    "share": 0.69
+   },
+   {
+    "hex": "#c0d2d2",
+    "share": 0.64
+   },
+   {
+    "hex": "#ccded8",
+    "share": 0.61
+   },
+   {
+    "hex": "#ccd8d8",
+    "share": 0.57
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#f07e2a",
+    "share": 0.2
+   },
+   {
+    "hex": "#ae96fc",
+    "share": 0.2
+   },
+   {
+    "hex": "#bafc66",
+    "share": 0.05
+   },
+   {
+    "hex": "#b4ea72",
+    "share": 0.05
+   },
+   {
+    "hex": "#a8ae4e",
+    "share": 0.04
+   },
+   {
+    "hex": "#aeb454",
+    "share": 0.04
+   },
+   {
+    "hex": "#728a42",
+    "share": 0.04
+   },
+   {
+    "hex": "#aeb44e",
+    "share": 0.04
+   },
+   {
+    "hex": "#a2ae42",
+    "share": 0.03
+   },
+   {
+    "hex": "#b4ba54",
+    "share": 0.03
+   }
+  ]
+ },
+ "dashboards-2026-11-30/23-noteflow-tasks-light-orange-kanban.png": {
+  "size": [
+   1024,
+   768
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 36.24
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 28.98
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 1.71
+   },
+   {
+    "hex": "#3caee4",
+    "share": 0.48
+   },
+   {
+    "hex": "#c6c6c6",
+    "share": 0.43
+   },
+   {
+    "hex": "#eaeaea",
+    "share": 0.43
+   },
+   {
+    "hex": "#c0c0c0",
+    "share": 0.41
+   },
+   {
+    "hex": "#cccccc",
+    "share": 0.41
+   },
+   {
+    "hex": "#42aee4",
+    "share": 0.39
+   },
+   {
+    "hex": "#54baea",
+    "share": 0.38
+   },
+   {
+    "hex": "#d2d2d2",
+    "share": 0.36
+   },
+   {
+    "hex": "#e4e4e4",
+    "share": 0.35
+   },
+   {
+    "hex": "#bababa",
+    "share": 0.35
+   },
+   {
+    "hex": "#d8d8d8",
+    "share": 0.34
+   },
+   {
+    "hex": "#5ac0ea",
+    "share": 0.34
+   },
+   {
+    "hex": "#dedede",
+    "share": 0.32
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#3caee4",
+    "share": 0.48
+   },
+   {
+    "hex": "#42aee4",
+    "share": 0.39
+   },
+   {
+    "hex": "#54baea",
+    "share": 0.38
+   },
+   {
+    "hex": "#5ac0ea",
+    "share": 0.34
+   },
+   {
+    "hex": "#7ed2f0",
+    "share": 0.3
+   },
+   {
+    "hex": "#48b4ea",
+    "share": 0.28
+   },
+   {
+    "hex": "#42aeea",
+    "share": 0.24
+   },
+   {
+    "hex": "#84d8f6",
+    "share": 0.19
+   },
+   {
+    "hex": "#5a841e",
+    "share": 0.18
+   },
+   {
+    "hex": "#84d8f0",
+    "share": 0.17
+   }
+  ]
+ },
+ "dashboards-2026-11-30/24-orbix-health-grey-lime-orange.png": {
+  "size": [
+   1024,
+   768
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 23.52
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 10.81
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 7.46
+   },
+   {
+    "hex": "#f6fce4",
+    "share": 4.05
+   },
+   {
+    "hex": "#e4e4e4",
+    "share": 3.19
+   },
+   {
+    "hex": "#f6fcea",
+    "share": 2.08
+   },
+   {
+    "hex": "#fcfcea",
+    "share": 2.06
+   },
+   {
+    "hex": "#d8fc6c",
+    "share": 1.98
+   },
+   {
+    "hex": "#000000",
+    "share": 1.76
+   },
+   {
+    "hex": "#fcfcf0",
+    "share": 1.72
+   },
+   {
+    "hex": "#f6f6de",
+    "share": 1.55
+   },
+   {
+    "hex": "#f6f6d8",
+    "share": 1.37
+   },
+   {
+    "hex": "#908a84",
+    "share": 1.33
+   },
+   {
+    "hex": "#d2fc60",
+    "share": 1.29
+   },
+   {
+    "hex": "#f6fcde",
+    "share": 1.21
+   },
+   {
+    "hex": "#deeaf6",
+    "share": 1.1
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#d8fc6c",
+    "share": 1.98
+   },
+   {
+    "hex": "#d2fc60",
+    "share": 1.29
+   },
+   {
+    "hex": "#defc78",
+    "share": 0.81
+   },
+   {
+    "hex": "#defc7e",
+    "share": 0.79
+   },
+   {
+    "hex": "#defc84",
+    "share": 0.73
+   },
+   {
+    "hex": "#d8fc72",
+    "share": 0.66
+   },
+   {
+    "hex": "#e4fc90",
+    "share": 0.66
+   },
+   {
+    "hex": "#defc72",
+    "share": 0.58
+   },
+   {
+    "hex": "#e4fc96",
+    "share": 0.5
+   },
+   {
+    "hex": "#eafca8",
+    "share": 0.48
+   }
+  ]
+ },
+ "dashboards-2026-11-30/25-finexy-finance-grey-green-lime.png": {
+  "size": [
+   1024,
+   768
+  ],
+  "top": [
+   {
+    "hex": "#f6f6f6",
+    "share": 32.4
+   },
+   {
+    "hex": "#fcfcfc",
+    "share": 27.71
+   },
+   {
+    "hex": "#e4e4ea",
+    "share": 22.22
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 1.97
+   },
+   {
+    "hex": "#eaeaea",
+    "share": 1.0
+   },
+   {
+    "hex": "#1e1e12",
+    "share": 0.93
+   },
+   {
+    "hex": "#e4eaea",
+    "share": 0.67
+   },
+   {
+    "hex": "#f0f0f6",
+    "share": 0.44
+   },
+   {
+    "hex": "#aef042",
+    "share": 0.4
+   },
+   {
+    "hex": "#e4e4e4",
+    "share": 0.37
+   },
+   {
+    "hex": "#cccccc",
+    "share": 0.34
+   },
+   {
+    "hex": "#dedede",
+    "share": 0.31
+   },
+   {
+    "hex": "#d8d8d8",
+    "share": 0.3
+   },
+   {
+    "hex": "#c6c6c6",
+    "share": 0.3
+   },
+   {
+    "hex": "#d2d2d2",
+    "share": 0.29
+   },
+   {
+    "hex": "#181812",
+    "share": 0.28
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#aef042",
+    "share": 0.4
+   },
+   {
+    "hex": "#aef03c",
+    "share": 0.16
+   },
+   {
+    "hex": "#aef63c",
+    "share": 0.11
+   },
+   {
+    "hex": "#185a4e",
+    "share": 0.05
+   },
+   {
+    "hex": "#0c6030",
+    "share": 0.05
+   },
+   {
+    "hex": "#aef636",
+    "share": 0.04
+   },
+   {
+    "hex": "#c6f672",
+    "share": 0.03
+   },
+   {
+    "hex": "#a2e436",
+    "share": 0.03
+   },
+   {
+    "hex": "#1e6c30",
+    "share": 0.03
+   },
+   {
+    "hex": "#b4f054",
+    "share": 0.03
+   }
+  ]
+ },
+ "dashboards-2026-11-30/26-company-overview-white-lavender.png": {
+  "size": [
+   1024,
+   768
+  ],
+  "top": [
+   {
+    "hex": "#fcfcfc",
+    "share": 25.9
+   },
+   {
+    "hex": "#f6f6f6",
+    "share": 17.53
+   },
+   {
+    "hex": "#eaeaea",
+    "share": 10.81
+   },
+   {
+    "hex": "#cccccc",
+    "share": 10.75
+   },
+   {
+    "hex": "#d2baf6",
+    "share": 2.64
+   },
+   {
+    "hex": "#dedede",
+    "share": 2.57
+   },
+   {
+    "hex": "#d8c0f6",
+    "share": 2.5
+   },
+   {
+    "hex": "#c6a2f6",
+    "share": 2.44
+   },
+   {
+    "hex": "#d2d2d2",
+    "share": 2.23
+   },
+   {
+    "hex": "#e4e4e4",
+    "share": 2.05
+   },
+   {
+    "hex": "#d8d8d8",
+    "share": 2.0
+   },
+   {
+    "hex": "#ccaef6",
+    "share": 1.92
+   },
+   {
+    "hex": "#d2b4f6",
+    "share": 1.75
+   },
+   {
+    "hex": "#f0f0f0",
+    "share": 1.35
+   },
+   {
+    "hex": "#c6a8f6",
+    "share": 1.06
+   },
+   {
+    "hex": "#eaf0ea",
+    "share": 0.89
+   }
+  ],
+  "vivid": [
+   {
+    "hex": "#d2baf6",
+    "share": 2.64
+   },
+   {
+    "hex": "#c6a2f6",
+    "share": 2.44
+   },
+   {
+    "hex": "#ccaef6",
+    "share": 1.92
+   },
+   {
+    "hex": "#d2b4f6",
+    "share": 1.75
+   },
+   {
+    "hex": "#c6a8f6",
+    "share": 1.06
+   },
+   {
+    "hex": "#cca8f6",
+    "share": 0.87
+   },
+   {
+    "hex": "#ccb4f6",
+    "share": 0.48
+   },
+   {
+    "hex": "#d8baf6",
+    "share": 0.36
+   },
+   {
+    "hex": "#c69cf6",
+    "share": 0.16
+   },
+   {
+    "hex": "#c09cf6",
+    "share": 0.16
+   }
+  ]
+ }
+}
