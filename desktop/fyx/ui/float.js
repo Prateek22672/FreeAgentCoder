@@ -486,9 +486,20 @@ function dyHome(p) {
         lead: dyMark(p.media?.playing ? 'music' : 'idle'),
         // Beside the agent's sphere a second sphere read as two Fyxes (the owner: one sphere on screen): Fyx's things instead.
         bubbleLead: `<span class="dyi white">${DY.grid}</span>`,
-        trail: `<span class="dyw">${esc(word)}</span>`,
+        trail: `<span class="dyw dyrot" data-rotate>${esc(homeLines(p)[homeAt % homeLines(p).length])}</span>`,
         body: `<span class="dyrow"><span class="dyico">${dyMark(p.media?.playing ? 'music' : 'idle')}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="dyhide" data-do="hide2h" title="Hide Fyx for 2 hours" aria-label="Hide Fyx for 2 hours"><i></i><span>Hide 2h</span></button><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>${dyVolume(p)}`,
     };
+}
+
+/** What the resting pill says in turn: the hello, the time, the date and, when a city is set, the weather. */
+let homeAt = 0;
+let homeTick = 0;
+function homeLines(p) {
+    const now = new Date();
+    const w = p.weather && !p.weather.missing ? `${p.weather.temp}° ${p.weather.place || ''}`.trim() : '';
+    return [p.hi || 'Fyx', now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }), w]
+        .filter(Boolean)
+        .filter((line) => line.length <= 18);
 }
 
 /** The day's open to-dos, up to four, each ticked off with one press; the count at rest. */
@@ -682,6 +693,20 @@ fab.addEventListener(
 setInterval(() => {
     for (const el of document.querySelectorAll('[data-until]')) {
         el.textContent = dyClock((Number(el.dataset.until) - Date.now()) / 1000);
+    }
+    // The resting pill's words turn every six seconds (0.8.64, the owner: "weather, date or time switching, not a static
+    // hi"): a soft fade, words swapped while hidden, never cut.
+    const rot = document.querySelector('[data-rotate]');
+    if (rot && shown && ++homeTick % 6 === 0) {
+        const lines = homeLines(shown);
+        if (lines.length > 1) {
+            homeAt = (homeAt + 1) % lines.length;
+            rot.classList.add('swap');
+            setTimeout(() => {
+                rot.textContent = lines[homeAt % lines.length];
+                rot.classList.remove('swap');
+            }, 220);
+        }
     }
     const clock = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     for (const el of document.querySelectorAll('[data-dyclock]')) {
