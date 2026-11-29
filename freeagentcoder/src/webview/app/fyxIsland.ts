@@ -56,6 +56,9 @@ export class FyxIsland {
     private endedAt = 0;
     /** The estimate's upper end, in minutes, when the task has one. */
     private high = 0;
+    /** Get Fyx at work: its download's progress, then the installer running, or a failure. */
+    private install: { stage: 'downloading' | 'installing' | 'failed'; got?: number; total?: number } | undefined;
+    private installDone: ReturnType<typeof setTimeout> | undefined;
     private closeTimer: ReturnType<typeof setTimeout> | undefined;
     private tick: ReturnType<typeof setInterval> | undefined;
     private greeted = false;
@@ -133,6 +136,26 @@ export class FyxIsland {
     setEstimate(highMinutes: number): void {
         this.high = highMinutes;
         this.draw();
+    }
+
+    /**
+     * Get Fyx at work, on the island where it is seen (the owner, 29 Nov: the download ran unseen in the status bar): it
+     * opens with the download's progress, then says the installer is running, and settles once Fyx is on its way.
+     */
+    setInstall(step: { stage: 'downloading' | 'installing' | 'failed'; got?: number; total?: number }): void {
+        this.install = step;
+        clearTimeout(this.installDone);
+        this.closed = false;
+        this.el.hidden = false;
+        this.el.classList.remove('gone');
+        this.el.classList.add('in');
+        this.open(true);
+        if (step.stage !== 'downloading') {
+            this.installDone = setTimeout(() => {
+                this.install = undefined;
+                this.settle();
+            }, step.stage === 'installing' ? 15_000 : 8_000);
+        }
     }
 
     /** The panel is ready: it comes in and says hello, once a sitting. */
@@ -243,6 +266,28 @@ export class FyxIsland {
         this.fill.style.width = `${pct || 8}%`;
         this.meta.textContent = [step ? `${step.at} of ${step.of}` : '', took ? clock(live.kind === 'done' && this.endedAt ? this.endedAt - this.startedAt : took) : '', live.kind === 'working' && left !== undefined ? (left >= 1 ? `about ${left} min left` : 'finishing') : ''].filter(Boolean).join(' · ');
 
+        // Get Fyx at work: its progress in place of everything else.
+        const install = this.install;
+        if (install) {
+            const mb = (bytes = 0) => Math.round(bytes / 1_048_576);
+            const share = install.stage === 'downloading' && install.total ? Math.round(((install.got ?? 0) / install.total) * 100) : install.stage === 'installing' ? 100 : 0;
+            this.el.setAttribute('data-live', install.stage === 'failed' ? 'waiting' : 'working');
+            this.label.textContent = install.stage === 'downloading' ? `Getting Fyx ${share}%` : install.stage === 'installing' ? 'Installing' : 'Not got';
+            this.title.textContent = install.stage === 'downloading' ? 'Getting Fyx for your desktop' : install.stage === 'installing' ? 'Installing Fyx' : 'Fyx could not be downloaded';
+            this.line.textContent =
+                install.stage === 'downloading'
+                    ? 'One click: it installs and opens by itself when this is done.'
+                    : install.stage === 'installing'
+                      ? 'The installer is running. Fyx opens by itself when it is ready.'
+                      : 'Its download opens in your browser instead.';
+            this.progress.hidden = install.stage === 'failed';
+            this.fill.style.width = `${Math.max(4, share)}%`;
+            this.meta.textContent = install.stage === 'downloading' ? (install.total ? `${mb(install.got)} of ${mb(install.total)} MB` : `${mb(install.got)} MB`) : install.stage === 'installing' ? 'Downloaded' : '';
+            this.arc.setAttribute('stroke-dasharray', `${share} 100`);
+            this.actions.replaceChildren();
+            this.actions.hidden = true;
+            return;
+        }
         // Things to do only when nothing is going on: at work, the island is the task's, not an advert.
         const items: HTMLElement[] = [];
         if (hello || live.kind === 'idle') {

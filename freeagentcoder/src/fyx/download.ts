@@ -2,11 +2,14 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 
+/** How far a download has got, for a progress the person can see (Fyx's island). */
+export type DownloadProgress = (got: number, total: number) => void;
+
 /**
  * A file from the web into `target`, with VS Code's progress (megabytes so far) and a Cancel: written beside it first and
  * moved into place only when whole, so a broken download never runs. True when it is there.
  */
-export async function downloadTo(url: string, target: string, title: string): Promise<boolean> {
+export async function downloadTo(url: string, target: string, title: string, onProgress?: DownloadProgress): Promise<boolean> {
     if (!/^https:\/\//i.test(url)) {
         return false;
     }
@@ -32,6 +35,7 @@ export async function downloadTo(url: string, target: string, title: string): Pr
                 }
                 got += value.length;
                 out.write(Buffer.from(value));
+                onProgress?.(got, total);
                 const percent = total ? Math.floor((got / total) * 100) : 0;
                 if (percent > shown) {
                     progress.report({ increment: percent - shown, message: `${Math.round(got / 1_048_576)} MB` });

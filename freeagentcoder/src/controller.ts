@@ -637,7 +637,8 @@ export class Controller implements vscode.Disposable {
                 return;
             }
             case 'getFyx':
-                await getFyx(this.context);
+                // Its progress on the island, as it comes (the owner, 29 Nov: install with a progress to see).
+                await getFyx(this.context, (step) => this.sink?.post({ type: 'fyxInstall', ...step }));
                 this.postFyx();
                 return;
             case 'tryCompanion':

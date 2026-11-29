@@ -7,7 +7,7 @@ import type { AttachmentInput, PermissionMode, ServerView, SettingsSection, Sett
 import { runningWords } from '../../servers/view';
 import type { WelcomeSuggestion } from '../../welcome/suggest';
 import { crocsLine, crocsLink, openCrocs, setCrocsSharing } from './crocs';
-import { fyxButton, fyxEdge, fyxIslandEl, fyxIslandLive, fyxOut, fyxPage, fyxTask, setFyx } from './fyxCard';
+import { fyxButton, fyxEdge, fyxInstall, fyxIslandEl, fyxIslandLive, fyxOut, fyxPage, fyxTask, setFyx } from './fyxCard';
 import { bonusClaimed, openWelcome } from './welcome';
 import { button, fill, h, iconButton, send } from './dom';
 import { icon, type IconName } from './icons';
@@ -1818,6 +1818,8 @@ window.addEventListener('message', (event: MessageEvent<ToWebview>) => {
                 fyxIslandLive({ type: 'waiting' });
             } else if (message.type === 'approvalResolved') {
                 fyxIslandLive({ type: 'resumed' });
+            } else if (message.type === 'fyxInstall') {
+                fyxInstall(message);
             } else if (message.type === 'notice') {
                 // The task's estimate, for the time left on the island.
                 const high = Number(/^Estimate: about \d+ to (\d+) minutes/.exec(message.message)?.[1]);

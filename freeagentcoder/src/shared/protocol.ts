@@ -542,6 +542,8 @@ export type ToWebview =
     | { type: 'notice'; turnId: string; message: string; level: 'info' | 'warn'; action?: { label: string; mcp: string } }
     /** Fyx on the desktop, for the header's button and its card. */
     | { type: 'fyx'; out: boolean; installed: boolean; running: boolean; fresh: boolean; keys: { bar: string; show: string }; companion?: { available: boolean; on: boolean; running: boolean } }
+    /** Get Fyx at work: the installer's download (bytes so far of all), then the installer running, or a failure. */
+    | { type: 'fyxInstall'; stage: 'downloading' | 'installing' | 'failed'; got?: number; total?: number }
     | {
           type: 'error';
           turnId?: string;

@@ -21,6 +21,11 @@ const island = new FyxIsland(
     () => send({ type: 'getFyx' }),
 );
 
+/** Get Fyx at work, shown on the island. */
+export function fyxInstall(step: { stage: 'downloading' | 'installing' | 'failed'; got?: number; total?: number }): void {
+    island.setInstall(step);
+}
+
 export function fyxIslandEl(): HTMLElement {
     return island.el;
 }
