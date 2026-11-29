@@ -61,6 +61,8 @@ export class FyxIsland {
     private installDone: ReturnType<typeof setTimeout> | undefined;
     private closeTimer: ReturnType<typeof setTimeout> | undefined;
     private tick: ReturnType<typeof setInterval> | undefined;
+    /** Told when the island comes on screen or goes: the header's Fyx button stands in for it only while it is away. */
+    onShown: (shown: boolean) => void = () => undefined;
     private greeted = false;
     private pinned = false;
     private closed = false;
@@ -70,6 +72,7 @@ export class FyxIsland {
         closeButton.addEventListener('click', (event) => {
             event.stopPropagation();
             this.closed = true;
+            this.onShown(false);
             this.el.classList.add('gone');
             setTimeout(() => (this.el.hidden = true), 320);
         });
@@ -147,6 +150,7 @@ export class FyxIsland {
         clearTimeout(this.installDone);
         this.closed = false;
         this.el.hidden = false;
+        this.onShown(true);
         this.el.classList.remove('gone');
         this.el.classList.add('in');
         this.open(true);
@@ -165,6 +169,7 @@ export class FyxIsland {
         }
         this.greeted = true;
         this.el.hidden = false;
+        this.onShown(true);
         // Grows from a dot (the class adds a frame later, so the transition runs).
         requestAnimationFrame(() => {
             this.el.classList.add('in');

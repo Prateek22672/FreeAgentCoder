@@ -26,6 +26,12 @@ export function fyxInstall(step: { stage: 'downloading' | 'installing' | 'failed
     island.setInstall(step);
 }
 
+let islandShown = false;
+island.onShown = (shown) => {
+    islandShown = shown;
+    headerButton.hidden = !FYX_BETA || shown;
+};
+
 export function fyxIslandEl(): HTMLElement {
     return island.el;
 }
@@ -231,7 +237,8 @@ export function setFyx(next: FyxState): void {
     state = next;
     // There once the panel knows about Fyx, in a build with the beta (0.7.0); Get Fyx and the "New" badge wait for a
     // public download (out).
-    headerButton.hidden = !FYX_BETA;
+    // One Fyx sphere on screen at a time (the owner, 29 Nov: "two rounds, one is enough"): the button only while the island is away.
+    headerButton.hidden = !FYX_BETA || islandShown;
     headerButton.classList.toggle('on', next.installed && next.running);
     showNew();
     island.setFyx({ installed: next.installed, running: next.running, beside: !!next.companion?.on && !!next.companion.running, out: next.out });
