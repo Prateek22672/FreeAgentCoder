@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
+// Supabase as recordLearning sees it: every call answered, and kept to look at.
+const supabaseRest = vi.hoisted(() => vi.fn(async (_path: string, _init?: { body?: unknown }) => new Response(null, { status: 204 })));
+vi.mock('../lib/kv', () => ({ supabaseAvailable: true, supabaseRest }));
 
-const { aggregateKinds, isShareablePattern, isShareableRule, learnedOrder, parseLearning, ruleHash } = await import('../lib/learning');
+const { aggregateKinds, isShareablePattern, isShareableRule, learnedOrder, parseLearning, recordLearning, ruleHash, sortDeviceHealth } = await import('../lib/learning');
 
 const install = '0b5f3c1e-7a2d-4c8e-9f10-123456789abc';
 
@@ -51,6 +54,59 @@ describe('what installs may share', () => {
 
     it('merges the same rule however it is spelled', () => {
         expect(ruleHash('Use pnpm, not npm.')).toBe(ruleHash('use PNPM not npm'));
+    });
+});
+
+describe('what the guards on devices saw (the owner, 30 Nov: "see what we missed")', () => {
+    const good = [
+        { product: 'fac', version: '0.7.0', kind: 'error', where: 'session.ts:212', count: 3 },
+        { product: 'fac', version: '0.7.0', kind: 'crash', where: 'extension.js:1:48211', count: 1 },
+        { product: 'fyx', version: '0.8.59', kind: 'offscreen', where: 'pill.js:88', count: 2 },
+        { product: 'fac', version: '0.7.0', kind: 'stuck', where: 'tool:run_command', count: 10_000 },
+    ];
+
+    it('keeps rows exactly as the guards write them and drops anything else', () => {
+        const report = parseLearning({
+            v: 1,
+            install,
+            extension: '0.7.0',
+            health: [
+                ...good,
+                { product: 'vscode', version: '0.7.0', kind: 'error', where: 'session.ts:1', count: 1 },
+                { product: 'fac', version: '0.7', kind: 'error', where: 'session.ts:1', count: 1 },
+                { product: 'fac', version: '0.7.0-beta', kind: 'error', where: 'session.ts:1', count: 1 },
+                { product: 'fac', version: '0.7.0', kind: 'segfault', where: 'session.ts:1', count: 1 },
+                { product: 'fac', version: '0.7.0', kind: 'error', where: 'C:\\Users\\ravi\\shop\\api.ts:4', count: 1 },
+                { product: 'fac', version: '0.7.0', kind: 'error', where: '/home/ravi/api.ts:4', count: 1 },
+                { product: 'fac', version: '0.7.0', kind: 'stuck', where: 'make me a tuition app', count: 1 },
+                { product: 'fac', version: '0.7.0', kind: 'error', where: 'session.ts:1', count: 0 },
+                { product: 'fac', version: '0.7.0', kind: 'error', where: 'session.ts:1', count: 10_001 },
+                { product: 'fac', version: '0.7.0', kind: 'error', where: 'session.ts:1', count: 2.5 },
+                { product: 'fac', version: '0.7.0', kind: 'error', where: 'session.ts:1', count: '3' },
+                'not a row',
+                null,
+            ],
+        })!;
+        expect(report.health).toEqual(good);
+        // Older installs send no health at all.
+        expect(parseLearning({ v: 1, install })!.health).toEqual([]);
+    });
+
+    it('stores each row through fac_learn_health, with the install so installs count once each', async () => {
+        supabaseRest.mockClear();
+        const report = parseLearning({ v: 1, install, extension: '0.7.0', health: good.slice(0, 2) })!;
+        await recordLearning(report);
+        const calls = supabaseRest.mock.calls.filter(([path]) => path === 'rpc/fac_learn_health');
+        expect(calls.map(([, init]) => init?.body)).toEqual([
+            { p_product: 'fac', p_version: '0.7.0', p_kind: 'error', p_where: 'session.ts:212', p_count: 3, p_install: install },
+            { p_product: 'fac', p_version: '0.7.0', p_kind: 'crash', p_where: 'extension.js:1:48211', p_count: 1, p_install: install },
+        ]);
+    });
+
+    it('lists FreeAgentCoder before Fyx, the newest version first, the most frequent first within it', () => {
+        const row = (product: 'fac' | 'fyx', version: string, occurrences: number) => ({ product, version, kind: 'error', where: 'a.ts:1', occurrences, installs: 1, first_seen: '', last_seen: '2026-11-30' });
+        const sorted = sortDeviceHealth([row('fyx', '0.8.59', 9), row('fac', '0.6.9', 50), row('fac', '0.7.0', 2), row('fac', '0.7.0', 7), row('fac', '0.6.10', 1)]);
+        expect(sorted.map((r) => `${r.product} ${r.version} ${r.occurrences}`)).toEqual(['fac 0.7.0 7', 'fac 0.7.0 2', 'fac 0.6.10 1', 'fac 0.6.9 50', 'fyx 0.8.59 9']);
     });
 });
 

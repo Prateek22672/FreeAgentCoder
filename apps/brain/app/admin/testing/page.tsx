@@ -6,6 +6,7 @@ import { CopyButton } from '@/app/testers/copy-button';
 import { buildOfOffer, offerOfBuild, productLines, publicBuilds } from '@/lib/publicBuilds';
 import { isSignedIn } from '@/lib/admin';
 import { labToken } from '@/lib/lab';
+import { listDeviceHealth, type DeviceHealthRow } from '@/lib/learning';
 import { publishedVersions } from '@/lib/marketplace';
 import { SITE_URL } from '@/lib/site';
 import {
@@ -168,6 +169,68 @@ function SubmissionRow({ s }: { s: Submission }) {
     );
 }
 
+const PRODUCT_NAMES: Record<DeviceHealthRow['product'], string> = { fac: 'FreeAgentCoder', fyx: 'Fyx' };
+const KIND_NAMES: Record<string, string> = {
+    crash: 'Crash',
+    error: 'Error',
+    loop: 'Loop',
+    stuck: 'Stuck task',
+    restart: 'Restart',
+    memory: 'Memory',
+    lag: 'Lag',
+    offscreen: 'Off screen',
+    orphan: 'Left running',
+    'safe-mode': 'Safe start',
+    timer: 'Timer',
+};
+
+/**
+ * What the guards on testers' and users' computers caught (the owner, 30 Nov: "make abnormal behaviour from testers'
+ * devices visible in the admin pages so we see what we missed"). Undefined rows: the table could not be read.
+ */
+function DeviceProblems({ rows }: { rows: DeviceHealthRow[] | undefined }) {
+    return (
+        <Card title="Device problems" subtitle="What the guards in FreeAgentCoder and Fyx caught on the computers of testers and users who share: one row per kind of problem and place in the code, newest version first.">
+            {rows === undefined ? (
+                <p className="text-[13px] text-bad">Could not read them. If the table does not exist yet, run the &ldquo;Device health&rdquo; part of apps/brain/supabase/learning.sql once in the Supabase SQL editor.</p>
+            ) : rows.length ? (
+                <div className="overflow-x-auto rounded-lg border border-line">
+                    <table className="w-full min-w-160 text-[12.5px]">
+                        <thead className="bg-panel-2 text-left text-[11px] uppercase tracking-wide text-muted">
+                            <tr>
+                                <th scope="col" className="px-3 py-2 font-medium">Product</th>
+                                <th scope="col" className="px-3 py-2 font-medium">Version</th>
+                                <th scope="col" className="px-3 py-2 font-medium">Kind</th>
+                                <th scope="col" className="px-3 py-2 font-medium">Where</th>
+                                <th scope="col" className="px-3 py-2 text-right font-medium">Times</th>
+                                <th scope="col" className="px-3 py-2 text-right font-medium">Installs</th>
+                                <th scope="col" className="px-3 py-2 font-medium">Last seen</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {rows.map((row) => (
+                                <tr key={`${row.product}|${row.version}|${row.kind}|${row.where}`} className="border-t border-line">
+                                    <td className="px-3 py-1.5 text-fg">{PRODUCT_NAMES[row.product] ?? row.product}</td>
+                                    <td className="px-3 py-1.5 tabular-nums text-muted">{row.version}</td>
+                                    <td className="px-3 py-1.5 text-fg">{KIND_NAMES[row.kind] ?? row.kind}</td>
+                                    <td className="px-3 py-1.5">
+                                        <code className="break-all font-mono text-[12px] text-fg">{row.where}</code>
+                                    </td>
+                                    <td className="px-3 py-1.5 text-right tabular-nums text-fg">{row.occurrences.toLocaleString('en-US')}</td>
+                                    <td className="px-3 py-1.5 text-right tabular-nums text-muted">{row.installs.toLocaleString('en-US')}</td>
+                                    <td className="px-3 py-1.5 tabular-nums text-faint">{day(Date.parse(row.last_seen))}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            ) : (
+                <p className="text-[13px] text-faint">Nothing yet. Rows appear here as installs that share send what their guards saw (FreeAgentCoder 0.7.0 on).</p>
+            )}
+        </Card>
+    );
+}
+
 /**
  * Testing the agent after a release: who is testing, what has been covered, every
  * run with its zip, and the waiting batch to hand over and evaluate in one go.
@@ -185,7 +248,14 @@ export default async function TestingPage({ searchParams }: { searchParams: Prom
     }
     const filter = await searchParams;
     const now = Date.now();
-    const [testers, submissions, settings, builds, published_] = await Promise.all([listTesters(), listSubmissions(), readTestingSettings(), listBuilds().catch(() => []), publicBuilds()]);
+    const [testers, submissions, settings, builds, published_, deviceProblems] = await Promise.all([
+        listTesters(),
+        listSubmissions(),
+        readTestingSettings(),
+        listBuilds().catch(() => []),
+        publicBuilds(),
+        listDeviceHealth().catch(() => undefined),
+    ]);
     const released = await publishedVersions();
     const hidden = await hiddenSubmissions(submissions.length);
     const versions = versionsInUse(submissions);
@@ -373,6 +443,10 @@ export default async function TestingPage({ searchParams }: { searchParams: Prom
                         </div>
                     ))}
                 </Card>
+            </section>
+
+            <section id="device-problems" className="mt-4">
+                <DeviceProblems rows={deviceProblems} />
             </section>
 
             <section id="submissions" className="mt-4">

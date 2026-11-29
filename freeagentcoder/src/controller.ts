@@ -38,6 +38,9 @@ import { FYX_MODEL, FyxProvider } from './fyx/provider';
 import { writeToday, type SharedKey } from './fyx/desktop';
 import { companionOff, companionOnTask, companionState, ensureCompanion, tryCompanion } from './fyx/companion';
 import { FYX_BETA } from './fyx/beta';
+import { watchTasks } from './guard/guard';
+import { logGuardError } from './guard/guardLog';
+import { inSafeMode } from './guard/safeMode';
 import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getFyx, offerAt, startFyxWithVSCode, type PillOffer } from './fyx/offer';
 import { LiveFeed } from './fyx/live';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
@@ -314,6 +317,8 @@ export class Controller implements vscode.Disposable {
     private lastEndReason?: string;
     private learnedCommands?: LearnedCommands;
     private fleet: FleetSender;
+    /** The guard's watch on the tasks: a stall said once, and what they left running (guard/guard.ts). */
+    private tasksGuard?: ReturnType<typeof watchTasks>;
     /** The kind of the running task and the model that answered last, for its outcome. */
     /** "strong" for a hard task: the grade its outcome is filed under, so the admin learns which models do best on them. */
     private turnShape: { kind: string; tier: Tier | 'strong' } = { kind: 'other', tier: 'fast' };
@@ -396,7 +401,8 @@ export class Controller implements vscode.Disposable {
         let fyxSeen = JSON.stringify([fyxState(), companionState(context)]);
         // Fyx beside VS Code: with VS Code for whoever kept it on (the owner, 22 Nov: "active through VS Code
         // automatically"); for someone who has not chosen yet, with the first task (companionOnTask), which asks once.
-        if (FYX_BETA) {
+        // Not in a safe start (guard/safeMode.ts): after three failed starts the extras wait for a normal one.
+        if (FYX_BETA && !inSafeMode()) {
             ensureCompanion(context);
             // The installed Fyx, with VS Code: started if it is not running, a moment after the window settles, never in a
             // release check's own windows (their folders sit under "FreeAgentCoder release check") and not when turned off.
@@ -488,6 +494,10 @@ export class Controller implements vscode.Disposable {
                 this.scheduleSettings(true);
             }),
         );
+        // After the session, so it is disposed after it: the session stops what its tasks started, then the guard stops
+        // anything still running and crosses this window off as closed cleanly.
+        this.tasksGuard = watchTasks({ busy: () => this.busy, stop: () => this.session.stop(), unattended: () => !!this.release, children: () => this.session.children() });
+        this.disposables.push(this.tasksGuard);
     }
 
     async init(): Promise<void> {
@@ -565,6 +575,8 @@ export class Controller implements vscode.Disposable {
         try {
             await this.dispatch(message);
         } catch (error) {
+            // In the guard's log by where in our code it came from, so the admin sees it (guard/guardLog.ts).
+            logGuardError(error);
             this.errorLog.add({ kind: 'extension', source: `Action: ${message.type}`, message: errorMessage(error), recovered: false, action: 'Shown to you' });
             this.post({ type: 'toast', level: 'error', message: errorMessage(error) });
         }
@@ -1147,7 +1159,7 @@ export class Controller implements vscode.Disposable {
             this.router.newTask();
             // Fyx beside VS Code comes up by itself with a new task, or comes back if it was closed (a build with the
             // beta; never in a release check). Turned off, it stays off.
-            if (FYX_BETA && !this.release) {
+            if (FYX_BETA && !this.release && !inSafeMode()) {
                 void companionOnTask(this.context).then(() => this.postFyx());
             }
         }
@@ -3781,6 +3793,7 @@ export class Controller implements vscode.Disposable {
         if (message.type === 'agenticTest') {
             this.turnTested = true;
         }
+        this.tasksGuard?.saw(message);
         // Release-check windows report to Fyx too: the owner watches them on the island (28 Nov, "Ready" while a test
         // ran). Their notifications below stay off.
         this.liveFeed.message(message);

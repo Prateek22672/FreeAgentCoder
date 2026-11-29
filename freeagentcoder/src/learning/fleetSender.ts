@@ -2,6 +2,7 @@ import type * as vscode from 'vscode';
 import { SITE_URL } from '../shared/site';
 import type { Telemetry } from '../telemetry/telemetry';
 import { emptyQueue, enqueue, queueSize, type Queue } from './fleet';
+import { pendingHealth, skipHealth, writeSentMarker } from './health';
 
 const QUEUE = 'freeagentcoder.learning.queue';
 const SENT = 'freeagentcoder.learning.sent';
@@ -38,21 +39,30 @@ export class FleetSender {
 
     /** The batch that would be sent now, for "See exactly what is sent". */
     preview(): Record<string, unknown> {
-        return { v: 1, install: '(a random id made on this install)', extension: String(this.context.extension.packageJSON.version ?? ''), ...this.queue };
+        const health = this.sharing ? pendingHealth().rows : [];
+        return { v: 1, install: '(a random id made on this install)', extension: String(this.context.extension.packageJSON.version ?? ''), ...this.queue, ...(health.length ? { health } : {}) };
     }
 
     /** Sharing was turned off: what was queued and not yet sent is deleted, so nothing more ever leaves. */
     async discard(): Promise<void> {
         this.queue = emptyQueue();
+        skipHealth();
         await this.context.globalState.update(QUEUE, this.queue);
     }
 
     async flush(force = false): Promise<void> {
-        if (!this.sharing || !queueSize(this.queue)) {
+        if (!this.sharing) {
+            // What the guards logged while sharing is off never goes later either (learning/health.ts).
+            skipHealth();
             return;
         }
         const last = this.context.globalState.get<number>(SENT) ?? 0;
         if (!force && Date.now() - last < EVERY_MS) {
+            return;
+        }
+        // The guards' counts go with the batch, or on their own when nothing else is waiting.
+        const health = pendingHealth();
+        if (!queueSize(this.queue) && !health.rows.length) {
             return;
         }
         const batch = this.queue;
@@ -60,7 +70,13 @@ export class FleetSender {
             const response = await fetch(`${SITE_URL}/api/learn`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ v: 1, install: this.telemetry.installId(), extension: String(this.context.extension.packageJSON.version ?? ''), ...batch }),
+                body: JSON.stringify({
+                    v: 1,
+                    install: this.telemetry.installId(),
+                    extension: String(this.context.extension.packageJSON.version ?? ''),
+                    ...batch,
+                    ...(health.rows.length ? { health: health.rows } : {}),
+                }),
                 signal: AbortSignal.timeout(TIMEOUT_MS),
             });
             // A refused batch would be refused again: drop it rather than retry forever.
@@ -70,6 +86,7 @@ export class FleetSender {
         } catch {
             return;
         }
+        writeSentMarker(health.marker);
         // Items added while sending stay for next time.
         const sent = new Set<unknown>(Object.values(batch).flat());
         this.queue = Object.fromEntries(Object.entries(this.queue).map(([k, list]) => [k, (list as unknown[]).filter((item) => !sent.has(item))])) as unknown as Queue;

@@ -1863,6 +1863,14 @@ export class AgentSession implements vscode.Disposable {
     }
 
     /**
+     * Every process this session's tasks have running in the background (servers, watchers), with the program each was
+     * started with, for the guard's list of what to stop if VS Code goes without closing (guard/orphans.ts).
+     */
+    children(): { pid: number; program: string; startedAt: number }[] {
+        return (this.local?.processes.list() ?? []).flatMap((proc) => (!proc.exited && proc.child.pid !== undefined ? [{ pid: proc.child.pid, program: proc.child.spawnfile, startedAt: proc.startedAt }] : []));
+    }
+
+    /**
      * The servers this session started, for the panel's states: the latest start of each app (a failed start the agent
      * then fixed is not shown as failed), with what it printed so far.
      */

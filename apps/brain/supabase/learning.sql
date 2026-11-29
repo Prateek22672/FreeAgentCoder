@@ -193,3 +193,40 @@ $$;
 revoke all on function public.fac_learning_first(text, text, text), public.fac_learn_lesson(text, text, text, text),
     public.fac_learn_error(text, text, text, integer, integer), public.fac_learn_fyx(text, text, text),
     public.fac_model_scores(integer) from public, anon, authenticated;
+
+-- Device health (added 30 Nov 2026, extension 0.7.0 on): what the guards on testers' and users' devices saw, for the
+-- Testing page's "Device problems". The extension's guard and Fyx's each log a kind of problem (a crash, an error, a
+-- stuck task, a process left running, a safe start...) with the place in our code or the rule that saw it; installs
+-- that share send the counts. Counts only: never what anyone typed, no file contents, no paths. Paste this part alone
+-- in the SQL editor if the rest has run before.
+create table if not exists public.fac_device_health (
+    product text not null check (product in ('fac', 'fyx')),
+    version text not null,
+    kind text not null,
+    -- "where" is a word SQL keeps for itself, so the column is always written in double quotes.
+    "where" text not null,
+    occurrences bigint not null default 0,
+    installs integer not null default 1,
+    first_seen timestamptz not null default now(),
+    last_seen timestamptz not null default now(),
+    unique (product, version, kind, "where")
+);
+create index if not exists fac_device_health_recent on public.fac_device_health (last_seen desc);
+alter table public.fac_device_health enable row level security;
+revoke all on table public.fac_device_health from anon, authenticated;
+
+create or replace function public.fac_learn_health(p_product text, p_version text, p_kind text, p_where text, p_count integer, p_install text) returns void
+language plpgsql as $$
+declare
+    fresh boolean := public.fac_learning_first('health', p_product || ' ' || p_version || ' ' || p_kind || ' ' || p_where, p_install);
+begin
+    insert into public.fac_device_health (product, version, kind, "where", occurrences)
+    values (p_product, p_version, p_kind, p_where, greatest(p_count, 1))
+    on conflict (product, version, kind, "where") do update set
+        occurrences = public.fac_device_health.occurrences + greatest(p_count, 1),
+        installs = public.fac_device_health.installs + case when fresh then 1 else 0 end,
+        last_seen = now();
+end;
+$$;
+
+revoke all on function public.fac_learn_health(text, text, text, text, integer, text) from public, anon, authenticated;

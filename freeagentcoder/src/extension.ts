@@ -15,8 +15,19 @@ import { openTour, openTourOnce, TOUR_COMMAND } from './welcome/tour';
 const FYX_KEYS = 'freeagentcoder.fyxKeys';
 
 export function activate(context: vscode.ExtensionContext): void {
-    // The silent guard: browsers left behind stopped, VS Code's own sounds said once (guard/guard.ts).
-    startGuard(context);
+    // The silent guard first: browsers left behind stopped, VS Code's own sounds said once, and this start written down,
+    // so a start that fails three times in ten minutes comes back as a safe one (guard/guard.ts).
+    const guard = startGuard(context);
+    try {
+        startUp(context);
+    } catch (error) {
+        guard.failed(error);
+        throw error;
+    }
+    guard.done();
+}
+
+function startUp(context: vscode.ExtensionContext): void {
     // "Add Fyx to my desktop" is in the command list only once Fyx has a store page.
     void vscode.commands.executeCommand('setContext', 'freeagentcoder.fyxOut', !!FYX_STORE_URL);
     // Read before the controller records this version as seen.
