@@ -247,7 +247,12 @@ export function activate(context: vscode.ExtensionContext): void {
             return;
         }
         await vscode.commands.executeCommand(`${ChatViewProvider.leftViewType}.focus`).then(undefined, () => undefined);
-        await openTourOnce(context.globalState, kind, context.extensionMode === vscode.ExtensionMode.Production, () => openTour(context.extension.id));
+        const toured = await openTourOnce(context.globalState, kind, context.extensionMode === vscode.ExtensionMode.Production, () => openTour(context.extension.id));
+        // The tour's first step says where it lives: a toast saying the same at the same moment was one thing too many for
+        // someone new (30 Nov, the owner: "clear, not a lot at once"). It is said only when the tour did not open.
+        if (toured) {
+            return;
+        }
         const choice = await vscode.window.showInformationMessage(
             'FreeAgentCoder is installed. Find it any time on the left bar, with the button at the top right of any editor, or at the bottom right.',
             'Open the chat',
