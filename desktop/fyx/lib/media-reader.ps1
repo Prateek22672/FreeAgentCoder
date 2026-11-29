@@ -44,19 +44,51 @@ interface IFyxDeviceEnumerator {
 [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
 class FyxDeviceEnumerator { }
 public static class FyxSound {
-    public static bool Muted() {
+    static IFyxEndpointVolume Endpoint() {
         var enumerator = (IFyxDeviceEnumerator)(new FyxDeviceEnumerator());
         IFyxDevice device;
         enumerator.GetDefaultAudioEndpoint(0, 1, out device);
         var id = typeof(IFyxEndpointVolume).GUID;
         object o;
         device.Activate(ref id, 23, IntPtr.Zero, out o);
+        return (IFyxEndpointVolume)o;
+    }
+    public static bool Muted() {
         bool muted;
-        ((IFyxEndpointVolume)o).GetMute(out muted);
+        Endpoint().GetMute(out muted);
         return muted;
+    }
+    public static int Volume() {
+        float level;
+        Endpoint().GetMasterVolumeLevelScalar(out level);
+        return (int)Math.Round(level * 100);
+    }
+    public static void SetVolume(int percent) {
+        var none = Guid.Empty;
+        Endpoint().SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(100, percent)) / 100f, ref none);
+    }
+    public static void SetMute(bool on) {
+        var none = Guid.Empty;
+        Endpoint().SetMute(on, ref none);
     }
 }
 '@
+
+# The island's volume (0.8.56): Fyx writes "volume 40" or "mute on|off" to this file beside the script, and it is set here
+# straight through Windows' own sound settings, with no volume keys (they pop up Windows' own volume box).
+$soundFile = Join-Path $PSScriptRoot 'fyx-sound-cmd.txt'
+function Set-Sound {
+    if (-not (Test-Path -LiteralPath $soundFile)) { return $false }
+    $line = ''
+    try { $line = [string](Get-Content -LiteralPath $soundFile -Raw) } catch { }
+    Remove-Item -LiteralPath $soundFile -Force -ErrorAction SilentlyContinue
+    $parts = $line.Trim() -split '\s+'
+    try {
+        if ($parts[0] -eq 'volume' -and $parts.Count -gt 1) { [FyxSound]::SetVolume([int]$parts[1]); [FyxSound]::SetMute($false) }
+        elseif ($parts[0] -eq 'mute' -and $parts.Count -gt 1) { [FyxSound]::SetMute($parts[1] -eq 'on') }
+    } catch { }
+    return $true
+}
 
 $last = ''
 while ($true) {
@@ -79,11 +111,16 @@ while ($true) {
         }
     } catch { }
     try { $state.muted = [FyxSound]::Muted() } catch { }
+    try { $state.volume = [FyxSound]::Volume() } catch { }
     $json = $state | ConvertTo-Json -Compress
     if ($json -ne $last) {
         $last = $json
         [Console]::Out.WriteLine($json)
         [Console]::Out.Flush()
     }
-    Start-Sleep -Milliseconds 1500
+    # A volume asked for on the island is set within a fifth of a second, and the new level goes out at once.
+    for ($i = 0; $i -lt 8; $i++) {
+        if (Set-Sound) { break }
+        Start-Sleep -Milliseconds 190
+    }
 }

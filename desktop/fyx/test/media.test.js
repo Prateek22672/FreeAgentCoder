@@ -13,3 +13,10 @@ test('what is playing, read from the reader\'s line, with a friendly app name', 
     assert.equal(appName('SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify'), 'Spotify');
     assert.equal(appName('MSEdge'), 'Edge');
 });
+
+test('the reader gives the volume as a whole percent, when it has one (0.8.56)', () => {
+    const { parseMedia } = require('../lib/media');
+    assert.equal(parseMedia('{"status":"none","muted":false,"volume":28}').volume, 28);
+    assert.equal(parseMedia('{"status":"none","volume":140}').volume, 100);
+    assert.equal(parseMedia('{"status":"none"}').volume, undefined);
+});

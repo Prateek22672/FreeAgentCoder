@@ -599,3 +599,52 @@ body.over[data-style="island"] #fab .fisle.dyn, body[data-style="island"] #fab .
 #fab .dypreset:active { transform: scale(.94); }
 /* The OK on a finished timer is a drawn tick, not a filled shape. */
 #fab .dyround.orange.dyok svg { fill: none; stroke: currentColor; stroke-width: 2.6; }
+
+/* ---- 0.8.56 (the owner, 29 Nov) ---- */
+/* Solid at all times ("better don't fade it"): a quick click on its top half still reaches the tab under it, unfaded. */
+body.ghost[data-style="island"] { opacity: 1 !important; }
+/* Hide for 2 hours: a small dot beside the ×, which says what it does when pointed at. */
+#fab .dyhide { display: flex; align-items: center; flex: none; gap: 0; height: 22px; padding: 0 8px; border: 0; border-radius: 11px; color: #8e8e93; background: transparent; font: 600 11px/1 system-ui, sans-serif; cursor: pointer; transition: background-color .15s ease, gap .15s ease; }
+#fab .dyhide i { display: block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #636366; }
+#fab .dyhide span { max-width: 0; overflow: hidden; white-space: nowrap; transition: max-width .2s ease; }
+#fab .dyhide:hover { gap: 6px; background: #1c1c1e; }
+#fab .dyhide:hover span { max-width: 64px; }
+/* The battery: drawn to its level, green with a bolt while charging, red when low. */
+#fab .dybatt { flex: none; width: 24px; height: 13px; }
+#fab .dyi .dybatt, #fab .dyico .dybatt { width: 22px; height: 12px; }
+#fab .dybatt .o { fill: none; stroke: currentColor; stroke-width: 1.4; opacity: .55; }
+#fab .dybatt .n { fill: currentColor; stroke: none; opacity: .55; }
+#fab .dybatt .l { fill: currentColor; stroke: none; }
+#fab .dybatt .bolt { fill: #fff; stroke: #000; stroke-width: .7; }
+#fab .dypower { display: flex; flex: none; align-items: center; gap: 5px; color: #f5f5f7; font: 600 11.5px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#fab .dypower.green { color: #30d158; }
+#fab .dypower.red { color: #ff453a; }
+/* The volume: mute, a bar to press or drag, and the level. */
+#fab .dyvol { display: flex; align-items: center; gap: 10px; }
+#fab .dyvolb { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; color: #f5f5f7; background: #1c1c1e; cursor: pointer; }
+#fab .dyvolb svg { width: 14px; height: 14px; fill: currentColor; }
+#fab .dyvolhit { display: flex; flex: 1; align-items: center; height: 22px; cursor: pointer; touch-action: none; }
+#fab .dyvolbar { width: 100%; height: 6px; }
+#fab .dyvolbar .t { fill: #333336; }
+#fab .dyvolbar .f { fill: #f5f5f7; }
+#fab .dyvoln { flex: none; min-width: 32px; color: #8e8e93; font: 600 11px/1 system-ui, sans-serif; text-align: right; font-variant-numeric: tabular-nums; }
+/* The timer: a ruler that fills orange as the time goes, as the owner's reference shows it. */
+#fab .dyruler { display: flex; align-items: flex-end; justify-content: space-between; height: 22px; padding: 0 2px; }
+#fab .dyruler i { display: block; width: 2px; height: 9px; border-radius: 1px; background: #3a3a3c; transition: background-color .3s ease; }
+#fab .dyruler i.mid { height: 14px; }
+#fab .dyruler i.big { height: 20px; }
+#fab .dyruler i.on { background: #ff9f0a; }
+#fab .dytimer { gap: 10px; }
+#fab .dytimer .dypair-sm { gap: 8px; }
+#fab .dytimer .dyround { width: 34px; height: 34px; }
+#fab .dytimer .dyround svg { width: 15px; height: 15px; }
+/* First-time hints: a line in the open card, and one under the pill when a second thing first joins it. */
+#fab .dystack { position: relative; }
+#fab .dyhint { display: block; color: #8e8e93; font: 500 11px/1.3 system-ui, sans-serif; text-align: center; }
+#fab .dyhint.rest { position: absolute; top: 40px; left: 50%; padding: 5px 11px; border-radius: 11px; color: #f5f5f7; background: #1c1c1e; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); white-space: nowrap; transform: translateX(-50%); pointer-events: none; animation: dy-hint .3s ease both; }
+@keyframes dy-hint { from { opacity: 0; transform: translate(-50%, -4px); } }
+body.over #fab .dyhint.rest { display: none; }
+body.dragging #fab .fisle.dyn { cursor: grabbing; }
+#fab .dyvol .dypower { margin-left: 4px; padding-left: 10px; border-left: 1px solid #2c2c2e; }
+#fab .dyvol.only { justify-content: flex-end; }
+#fab .dyvol.only .dypower { margin: 0; padding: 0; border: 0; }

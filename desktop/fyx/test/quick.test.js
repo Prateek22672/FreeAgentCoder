@@ -90,3 +90,14 @@ test('a timer and the music, said outright, are done with no model (29 Nov: "2 m
     assert.equal(plan('timer'), undefined);
     assert.equal(plan('2 min timer and open spotify'), undefined);
 });
+
+test('the volume, said outright, is set with no model, and mute is never a toggle (0.8.56)', () => {
+    const first = (line) => plan(line)?.actions[0];
+    assert.deepEqual(first('volume 40'), { type: 'volume', level: 40 });
+    assert.deepEqual(first('set the volume to 75%'), { type: 'volume', level: 75 });
+    assert.deepEqual(first('volume up'), { type: 'volume', step: 10 });
+    assert.deepEqual(first('turn it down'), { type: 'volume', step: -10 });
+    assert.deepEqual(first('a bit quieter'), { type: 'volume', step: -10 });
+    assert.deepEqual(first('mute'), { type: 'volume', mute: true });
+    assert.deepEqual(first('unmute the sound'), { type: 'volume', mute: false });
+});

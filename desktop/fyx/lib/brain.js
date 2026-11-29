@@ -10,7 +10,7 @@
 const { interpret } = require('./commands');
 const { validAddress } = require('./mail');
 
-const ACTIONS = new Set(['timer', 'media', 'whats_on', 'open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project', 'suggest_vscode', 'read_mail', 'find_mail', 'compose_mail', 'compose_message']);
+const ACTIONS = new Set(['timer', 'media', 'volume', 'whats_on', 'open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project', 'suggest_vscode', 'read_mail', 'find_mail', 'compose_mail', 'compose_message']);
 /** Work that goes to FreeAgentCoder in VS Code: offered, not done, while the person has chosen Desktop. */
 const VSCODE_WORK = new Set(['vscode_task', 'run_project']);
 const PLACES = new Set(['downloads', 'documents', 'desktop', 'pictures', 'music', 'videos', 'home']);
@@ -31,6 +31,7 @@ Actions you may use (one for each thing asked, at most 6, in order):
 - {"type":"complete_todo","text":"..."}: the person says they finished one of their to-dos.
 - {"type":"timer","do":"start","minutes":2} (or "seconds":30): a countdown on Fyx's island at the top of the screen, like a phone's timer. {"type":"timer","do":"pause|resume|stop"} for the one running. A timer, a countdown or "N minutes" of something is this, not a reminder.
 - {"type":"media","do":"play|pause|next|previous|mute"}: the music or video playing on this computer (Spotify, YouTube, any player).
+- {"type":"volume","level":40} to set the computer's volume (0 to 100), {"type":"volume","step":10} or {"type":"volume","step":-10} to turn it up or down, {"type":"volume","mute":true|false} for sound off or on.
 - {"type":"vscode_task","text":"...","project":"<project or empty>"}: coding work for FreeAgentCoder in VS Code (build, fix, add a feature, explain or test code, git, zip). Write the request clearly for the coding agent.
 - {"type":"run_project","project":"<project>"}: start a project's app.
 - {"type":"open_project","project":"<project>"}: open a project in VS Code.
@@ -44,7 +45,7 @@ Actions you may use (one for each thing asked, at most 6, in order):
 Rules:
 - Take only the actions the request asks for. Never add one it did not ask for.
 - A question about the coding task, the agent or the build (how far, is it done, what is it doing): answer from "FreeAgentCoder now" above, with no action.
-- Never say you did, or will do, anything no action here does. You have no alarm, no system tray, no volume level, no settings and no other app's controls: say in a few words what you can do instead. Never send the person to look for something somewhere else.
+- Never say you did, or will do, anything no action here does. You have no alarm, no system tray, no settings and no other app's controls: say in a few words what you can do instead. Never send the person to look for something somewhere else.
 - You cannot read WhatsApp messages or any other chat, as those apps do not allow it: say so if asked. Nothing is ever sent by you: the person presses Send.
 - One request often holds several jobs: split it. "Learn unit 3 of software testing and disaster" is two to-dos; "open spotify and remind me at 6 to stretch" is two actions.
 - Write each to-do as a clear, complete task in the person's words, spelled right: expand shorthand ("u3" is Unit 3) and complete a name from their other to-dos or projects ("disaster" next to a "Disaster Management" to-do is Disaster Management). Keep "tomorrow" or a day when they said one.
@@ -163,6 +164,18 @@ function parsePlan(raw, projects = [], target = 'desktop') {
                 }
                 break;
             }
+            case 'volume': {
+                const level = Number(a.level);
+                const step = Number(a.step);
+                if (typeof a.mute === 'boolean') {
+                    actions.push({ type: 'volume', mute: a.mute });
+                } else if (a.level !== undefined && Number.isFinite(level)) {
+                    actions.push({ type: 'volume', level: Math.max(0, Math.min(100, Math.round(level))) });
+                } else if (Number.isFinite(step) && step !== 0) {
+                    actions.push({ type: 'volume', step: Math.max(-100, Math.min(100, Math.round(step))) });
+                }
+                break;
+            }
             case 'media': {
                 const what = MEDIA_DO[String(a.do || '').toLowerCase()];
                 if (what) {
@@ -236,6 +249,9 @@ const TIMER_BEFORE = new RegExp(String.raw`^(?:(?:set|start|put|create|make|give
 const TIMER_AFTER = new RegExp(String.raw`^(?:(?:set|start|put|create|make|run)\s+)?(?:me\s+)?(?:a\s+|the\s+)?(?:timer|countdown)\s+(?:for\s+|of\s+)?${AMOUNT}[\s-]*${UNIT}(?:\s+please)?$`, 'i');
 const TIMER_DO = /^(stop|cancel|end|clear|pause|hold|resume|continue|unpause)\s+(?:the\s+|my\s+)?(?:timer|countdown)$/i;
 const MEDIA_LINE = /^(play|resume|pause|stop|next|skip|previous|prev|go back|mute|unmute)(?:\s+(?:the\s+|this\s+|my\s+|a\s+)?(?:music|song|track|video|audio|sound|playback|media|it))?(?:\s+(?:song|track|video))?$/i;
+// "volume 40", "set the volume to 40%", "volume up", "turn it down", "louder", "a bit quieter".
+const VOLUME_TO = /^(?:set\s+|make\s+|put\s+)?(?:the\s+)?(?:volume|sound)\s+(?:to\s+|at\s+)?(\d{1,3})\s*%?$/i;
+const VOLUME_STEP = /^(?:(?:turn|put)\s+(?:it|the\s+(?:volume|sound|music))\s+(up|down)|(?:volume|sound)\s+(up|down)|(?:a\s+(?:bit|little)\s+)?(louder|quieter|softer))(?:\s+please)?$/i;
 
 /** Seconds in "2 min", "thirty seconds", "an hour". */
 function seconds(amount, unit) {
@@ -270,7 +286,22 @@ function timerOrMedia(line) {
     const media = MEDIA_LINE.exec(line);
     if (media) {
         const what = MEDIA_DO[media[1].toLowerCase().replace('go back', 'back')];
+        // Mute and unmute are said outright: never a toggle that could do the opposite.
+        if (what === 'mute') {
+            const on = !/^unmute/i.test(media[1]);
+            return { reply: on ? 'Sound off.' : 'Sound on.', actions: [{ type: 'volume', mute: on }] };
+        }
         return { reply: { play: 'Playing.', pause: 'Paused.', next: 'Next one.', prev: 'Back one.', mute: 'Done.' }[what], actions: [{ type: 'media', do: what }] };
+    }
+    const to = VOLUME_TO.exec(line);
+    if (to) {
+        const level = Math.min(100, Number(to[1]));
+        return { reply: `Volume ${level}%.`, actions: [{ type: 'volume', level }] };
+    }
+    const step = VOLUME_STEP.exec(line);
+    if (step) {
+        const up = /^(up|louder)$/i.test(step[1] || step[2] || step[3]);
+        return { reply: up ? 'Louder.' : 'Quieter.', actions: [{ type: 'volume', step: up ? 10 : -10 }] };
     }
     return undefined;
 }

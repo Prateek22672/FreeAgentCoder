@@ -205,6 +205,88 @@ let dySel = '';
 let dyIds = '';
 let dyTimerDone = false;
 let dyPausedSeen = 0;
+/** The card's ×: it closes the card (not Fyx) until the pointer leaves the island (0.8.56, the owner's ask). */
+let dyShut = false;
+/** The battery, when there is one: { level, charging }. Charging shows a few seconds; low stays until plugged in. */
+let power = null;
+let powerFlash = 0;
+let powerLowSeen = 0;
+const POWER_FLASH_MS = 6000;
+/** A hint shown in the open card, counted once each time the card opens; and the hint under the pill, with when it began. */
+let dyHint = '';
+let dyRestHintAt = 0;
+let dyStackSize = 0;
+const HINTS_KEY = 'fyx.islandHints';
+const HINT_TIMES = { switch: 3, basics: 2, rest: 3 };
+function hintsSeen() {
+    try {
+        return JSON.parse(localStorage.getItem(HINTS_KEY) || '{}') || {};
+    } catch {
+        return {};
+    }
+}
+function hintSeen(name) {
+    try {
+        const h = hintsSeen();
+        h[name] = (h[name] || 0) + 1;
+        localStorage.setItem(HINTS_KEY, JSON.stringify(h));
+    } catch {
+        // No storage: the hint shows again, which does no harm.
+    }
+}
+const hintDue = (name) => (hintsSeen()[name] || 0) < HINT_TIMES[name];
+/** A battery drawn to its level, with a bolt while charging. */
+const dyBattery = (level, charging) =>
+    `<svg class="dybatt" viewBox="0 0 30 16" aria-hidden="true"><rect class="o" x="1" y="1" width="24" height="14" rx="4"/><rect class="n" x="26.5" y="5.5" width="2.5" height="5" rx="1"/><rect class="l" x="3" y="3" width="${Math.max(1, Math.round((20 * level) / 100))}" height="10" rx="2.2"/>${charging ? '<path class="bolt" d="M14.5 2.6 9.6 8.7h3.7l-1.7 4.7 5.2-6.4h-3.8z"/>' : ''}</svg>`;
+/**
+ * The computer's own strip (0.8.56): the volume (mute, a bar to press or drag, the level) and the battery beside it, as a
+ * phone's control centre shows them; the top row keeps its words whole.
+ */
+function dyVolume(p) {
+    const snd = p.sound;
+    const battery = power ? `<span class="dypower${power.charging ? ' green' : power.level <= 20 ? ' red' : ''}" title="Battery">${dyBattery(power.level, power.charging)}${power.level}%</span>` : '';
+    if (!snd) {
+        return battery ? `<span class="dyvol only">${battery}</span>` : '';
+    }
+    const level = snd.muted ? 0 : snd.volume;
+    return `<span class="dyvol"><button class="dyvolb" data-do="vol:mute" title="${snd.muted ? 'Sound on' : 'Mute'}" aria-label="${snd.muted ? 'Sound on' : 'Mute'}">${snd.muted ? MEDIA_ICONS.muted : MEDIA_ICONS.sound}</button><span class="dyvolhit" data-vol role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${level}"><svg class="dyvolbar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="6" rx="3"/><rect class="f" data-volfill width="${level}" height="6" rx="3"/></svg></span><span class="dyvoln" data-voln>${level}%</span>${battery}</span>`;
+}
+if (navigator.getBattery) {
+    navigator
+        .getBattery()
+        .then((b) => {
+            const read = (fresh) => {
+                const was = power;
+                power = { level: Math.round(b.level * 100), charging: !!b.charging };
+                // Plugged in: "Charging" comes forward for a few seconds, as on a phone.
+                if (!fresh && power.charging && !was?.charging) {
+                    powerFlash = Date.now();
+                    dySel = 'power';
+                    setTimeout(() => shown && redrawIsland(), POWER_FLASH_MS + 60);
+                }
+                // Low: comes forward once at 20% and once at 10%, and stays in the stack until plugged in.
+                const low = !power.charging && power.level <= 10 ? 10 : !power.charging && power.level <= 20 ? 20 : 0;
+                if (low && low !== powerLowSeen) {
+                    powerLowSeen = low;
+                    dySel = 'power';
+                }
+                if (power.charging) {
+                    powerLowSeen = 0;
+                }
+                if (shown) {
+                    redrawIsland();
+                }
+            };
+            read(true);
+            b.addEventListener('chargingchange', () => read(false));
+            b.addEventListener('levelchange', () => read(false));
+        })
+        .catch(() => undefined);
+}
+function redrawIsland() {
+    lastButton = '';
+    drawButton(shown);
+}
 
 function dyActivities(p) {
     const st = p.now.status;
@@ -219,6 +301,19 @@ function dyActivities(p) {
             body: `<span class="dyrow"><span class="dyico amber">${DY.shield}</span><span class="dyt"><b>${esc(st.approval?.label || 'FreeAgentCoder needs your OK')}</b><span>${esc(st.task || '')}</span></span><button class="dyround no" data-do="deny" title="Deny" aria-label="Deny">${DY.x}</button><button class="dyround yes" data-do="allow" title="Allow" aria-label="Allow">${DY.check}</button></span>`,
         });
     }
+    const charging = !!power && power.charging && Date.now() - powerFlash < POWER_FLASH_MS;
+    const lowPower = !!power && !power.charging && power.level <= 20;
+    if (charging || lowPower) {
+        const tone = charging ? 'green' : 'red';
+        out.push({
+            id: 'power',
+            tone,
+            ring: power.level,
+            lead: `<span class="dyi ${tone}">${dyBattery(power.level, charging)}</span>`,
+            trail: `<span class="dyw ${tone}">${power.level}%</span>`,
+            body: `<span class="dyrow"><span class="dyico ${tone}">${dyBattery(power.level, charging)}</span><span class="dyt"><b>${charging ? 'Charging' : 'Battery low'}</b><span>${charging ? 'Plugged in' : 'Plug in soon'}</span></span><span class="dybig ${tone}">${power.level}%</span></span>`,
+        });
+    }
     if (p.flash) {
         out.push({
             id: 'mail',
@@ -228,7 +323,7 @@ function dyActivities(p) {
             // At rest the sender, as a phone shows who joined (0.8.52).
             wide: true,
             mid: `<span class="dymid"><b>${esc(p.flash.title)}</b></span>`,
-            body: `<span class="dyrow"><span class="dyico blue">${DY.mail}</span><span class="dyt"><b>${esc(p.flash.title)}</b><span>${esc(p.flash.text || '')}</span></span><button class="fix" data-do="hide2h" title="Not now" aria-label="Not now">×</button></span><span class="dyctl">${b('flash', 'Open it', true)}</span>`,
+            body: `<span class="dyrow"><span class="dyico blue">${DY.mail}</span><span class="dyt"><b>${esc(p.flash.title)}</b><span>${esc(p.flash.text || '')}</span></span><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('flash', 'Open it', true)}</span>`,
         });
     }
     if (p.moment) {
@@ -286,7 +381,7 @@ function dyActivities(p) {
                 lead: `<span class="dypair-sm"><button class="dyround sm orange" ${pause}>${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="dyround sm grey" data-do="${go}:stop" title="Stop" aria-label="Stop">${DY.x}</button></span>`,
                 bubbleLead: `<span class="dyi orange">${DY.timer}</span>`,
                 trail: `<span class="dyw orange"><small>Timer </small><span ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span></span>`,
-                body: `<span class="dyrow"><span class="dyico orange">${DY.timer}</span><span class="dyt"><b>${esc(f.task)}</b><span>${f.paused ? 'Paused' : f.own ? 'Timer' : 'Focus'}</span></span><span class="dybig orange" ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span></span><span class="dyctl dypair"><button class="dyround orange" ${pause}>${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="dyround grey" data-do="${go}:stop" title="Stop" aria-label="Stop">${DY.stop}</button></span>`,
+                body: `${dyRuler(f, pct)}<span class="dyrow dytimer"><span class="dyt"><b class="orange">${esc(f.task)}</b><span>${f.paused ? 'Paused' : f.own ? 'Timer' : 'Focus'}</span></span><span class="dypair-sm"><button class="dyround orange" ${pause}>${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="dyround grey" data-do="${go}:stop" title="Stop" aria-label="Stop">${DY.stop}</button></span><span class="dybig orange" ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span></span>`,
             });
         }
     }
@@ -311,7 +406,7 @@ function dyActivities(p) {
             bubbleLead: `<span class="dyart sm" data-app="${app}">${DY.note}</span>`,
             mid: `<span class="dymid"><b>${esc([m.title, m.artist].filter(Boolean).join(' · '))}</b></span>`,
             trail: m.playing ? dyWave(true) : `<span class="dyi">${MEDIA_ICONS.pause}</span>`,
-            body: `<span class="dyrow"><span class="dyart" data-app="${app}">${DY.note}</span><span class="dyt"><b>${esc(m.title)}</b><span>${esc([m.artist, m.app].filter(Boolean).join(' · '))}</span></span>${dyWave(m.playing)}</span>${known ? `<span class="dyprog"><span class="dytime" data-mpos>${dyClock(pos)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f white" data-mbar width="${Math.round((pos / m.end) * 100)}" height="4" rx="2"/></svg><span class="dytime" data-mleft>-${dyClock(m.end - pos)}</span></span>` : ''}<span class="dyctl media"><button class="fimb" data-do="media:prev" title="Previous" aria-label="Previous">${MEDIA_ICONS.prev}</button><button class="fimb big" data-do="media:playpause" title="${m.playing ? 'Pause' : 'Play'}" aria-label="${m.playing ? 'Pause' : 'Play'}">${m.playing ? MEDIA_ICONS.pause : MEDIA_ICONS.play}</button><button class="fimb" data-do="media:next" title="Next" aria-label="Next">${MEDIA_ICONS.next}</button><button class="fimb" data-do="media:mute" title="${m.muted ? 'Sound on' : 'Mute'}" aria-label="${m.muted ? 'Sound on' : 'Mute'}">${m.muted ? MEDIA_ICONS.muted : MEDIA_ICONS.sound}</button></span>`,
+            body: `<span class="dyrow"><span class="dyart" data-app="${app}">${DY.note}</span><span class="dyt"><b>${esc(m.title)}</b><span>${esc([m.artist, m.app].filter(Boolean).join(' · '))}</span></span>${dyWave(m.playing)}</span>${known ? `<span class="dyprog"><span class="dytime" data-mpos>${dyClock(pos)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f white" data-mbar width="${Math.round((pos / m.end) * 100)}" height="4" rx="2"/></svg><span class="dytime" data-mleft>-${dyClock(m.end - pos)}</span></span>` : ''}<span class="dyctl media"><button class="fimb" data-do="media:prev" title="Previous" aria-label="Previous">${MEDIA_ICONS.prev}</button><button class="fimb big" data-do="media:playpause" title="${m.playing ? 'Pause' : 'Play'}" aria-label="${m.playing ? 'Pause' : 'Play'}">${m.playing ? MEDIA_ICONS.pause : MEDIA_ICONS.play}</button><button class="fimb" data-do="media:next" title="Next" aria-label="Next">${MEDIA_ICONS.next}</button></span>${dyVolume(p)}`,
         });
     }
     // Fyx's card comes after what is live, so the live thing shows first; music paused a while goes after it.
@@ -324,7 +419,7 @@ function dyActivities(p) {
 /** How long music may sit paused before Fyx's own card comes forward in its place. */
 const PAUSED_BACK_MS = 8000;
 /** The names the stack's dots and arrows read out. */
-const DY_NAMES = { ok: 'Your OK', mail: 'Mail', moment: 'Moment', agent: 'FreeAgentCoder', timer: 'Timer', media: 'Music', home: 'Fyx' };
+const DY_NAMES = { ok: 'Your OK', power: 'Battery', mail: 'Mail', moment: 'Moment', agent: 'FreeAgentCoder', timer: 'Timer', media: 'Music', home: 'Fyx' };
 
 /**
  * Fyx's own card, always one of the stack (0.8.55): a note, today's list and a timer, whatever else is live, so the island
@@ -340,8 +435,15 @@ function dyHome(p) {
         // Beside the agent's sphere a second sphere read as two Fyxes (the owner: one sphere on screen): Fyx's things instead.
         bubbleLead: `<span class="dyi white">${DY.grid}</span>`,
         trail: `<span class="dyw">${esc(word)}</span>`,
-        body: `<span class="dyrow"><span class="dyico">${dySphere}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="fix" data-do="hide2h" title="Hide for 2 hours" aria-label="Hide for 2 hours">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>`,
+        body: `<span class="dyrow"><span class="dyico">${dySphere}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="dyhide" data-do="hide2h" title="Hide Fyx for 2 hours" aria-label="Hide Fyx for 2 hours"><i></i><span>Hide 2h</span></button><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>${dyVolume(p)}`,
     };
+}
+
+/** The timer's ruler: ticks that fill orange as the time goes, longer every fifth and tenth (0.8.56). */
+const RULER_TICKS = 41;
+function dyRuler(f, pct) {
+    const on = Math.round(((RULER_TICKS - 1) * pct) / 100);
+    return `<span class="dyruler" data-ruler data-ends="${f.endsAt}" data-total="${f.total}"${f.paused ? ` data-left="${f.left}"` : ''}>${Array.from({ length: RULER_TICKS }, (_, i) => `<i class="${i % 10 === 0 ? 'big' : i % 5 === 0 ? 'mid' : ''}${i <= on ? ' on' : ''}"></i>`).join('')}</span>`;
 }
 
 function dynIslandHtml(p) {
@@ -385,8 +487,19 @@ function dynIslandHtml(p) {
     const prev = acts[(at - 1 + acts.length) % acts.length];
     const next = acts[(at + 1) % acts.length];
     const dots = acts.length > 1 ? `<span class="dydots"><button class="dynav" data-sel="${prev.id}" title="Previous" aria-label="Previous">‹</button>${acts.map((a) => `<button class="dydot${a === sel ? ' on' : ''}" data-sel="${a.id}" title="${DY_NAMES[a.id] || a.id}" aria-label="Show ${DY_NAMES[a.id] || a.id}"></button>`).join('')}<button class="dynav" data-sel="${next.id}" title="Next" aria-label="Next">›</button></span>` : '';
+    // First times (the owner: "tell them at first, like swipe to see the others"): a line in the open card, and a line under
+    // the pill when a second thing first joins it. Each shows a few times, then never again.
+    if (acts.length >= 2 && dyStackSize < 2 && hintDue('rest')) {
+        dyRestHintAt = Date.now();
+        hintSeen('rest');
+        setTimeout(() => shown && redrawIsland(), 6100);
+    }
+    dyStackSize = acts.length;
+    dyHint = acts.length >= 2 && hintDue('switch') ? 'switch' : hintDue('basics') ? 'basics' : '';
+    const cardHint = dyHint === 'switch' ? 'Scroll on the island, or use ‹ ›, to see the others' : dyHint === 'basics' ? 'Move away to close it. Drag it along the top to move it.' : '';
+    const restHint = acts.length >= 2 && Date.now() - dyRestHintAt < 6000 ? '<span class="dyhint rest">Scroll here, or tap the bubble, to switch</span>' : '';
     const bubble = other ? `<span class="dyb" data-sel="${other.id}" data-tone="${other.tone}" title="${DY_NAMES[other.id] || 'Switch'}" role="button" aria-label="Show ${DY_NAMES[other.id] || 'the other one'}">${other.bubbleLead || other.lead}</span>` : '';
-    return `<span class="dystack"><span class="fisle dyn${sel.wide ? ' wide' : ''}${opens ? ' open' : ' rest'}" data-tone="${sel.tone}" data-kind="${sel.id}">${ring}<span class="dyc"><span class="dyl">${sel.lead}</span>${sel.mid || ''}<span class="dyr">${sel.trail}</span></span><span class="dye">${sel.body}${dots}</span></span>${bubble}</span>`;
+    return `<span class="dystack"><span class="fisle dyn${sel.wide ? ' wide' : ''}${opens ? ' open' : ' rest'}" data-tone="${sel.tone}" data-kind="${sel.id}">${ring}<span class="dyc"><span class="dyl">${sel.lead}</span>${sel.mid || ''}<span class="dyr">${sel.trail}</span></span><span class="dye">${sel.body}${dots}${cardHint ? `<span class="dyhint">${cardHint}</span>` : ''}</span></span>${bubble}${restHint}</span>`;
 }
 
 /** Scrolling over the island switches between its live things, as swiping does on a phone (0.8.52). */
@@ -419,6 +532,12 @@ fab.addEventListener(
 setInterval(() => {
     for (const el of document.querySelectorAll('[data-until]')) {
         el.textContent = dyClock((Number(el.dataset.until) - Date.now()) / 1000);
+    }
+    for (const el of document.querySelectorAll('[data-ruler]')) {
+        const total = Number(el.dataset.total) || 1;
+        const left = el.dataset.left !== undefined ? Number(el.dataset.left) : Number(el.dataset.ends) - Date.now();
+        const on = Math.round((RULER_TICKS - 1) * Math.max(0, Math.min(1, 1 - left / total)));
+        el.querySelectorAll('i').forEach((t, i) => t.classList.toggle('on', i <= on));
     }
     for (const el of document.querySelectorAll('[data-since]')) {
         el.textContent = dyClock((Date.now() - Number(el.dataset.since)) / 1000);
@@ -626,7 +745,13 @@ window.fyx.onFloat(apply);
 
 // Only the button itself takes the mouse while closed: round it, clicks reach the app underneath (main.js watches).
 window.fyx.onFloatOver((over) => {
-    document.body.classList.toggle('over', !!over);
+    if (!over) {
+        dyShut = false;
+    }
+    document.body.classList.toggle('over', !!over && !dyShut);
+    if (over && dyHint && shown?.style === 'island') {
+        hintSeen(dyHint);
+    }
     if (!over) {
         tiltTo(0, 0);
     }
@@ -711,7 +836,25 @@ fab.addEventListener('pointerdown', (e) => {
             drawButton(shown);
             return;
         }
+        const vol = e.target.closest('[data-vol]');
+        if (vol) {
+            volPress = { rect: vol.getBoundingClientRect(), id: e.pointerId };
+            fab.setPointerCapture(e.pointerId);
+            setVolume(volumeAt(e.clientX), true);
+            return;
+        }
         const button = e.target.closest('[data-do]');
+        if (button?.dataset.do === 'dy:close') {
+            dyShut = true;
+            document.body.classList.remove('over');
+            redrawIsland();
+            return;
+        }
+        if (!button && fab.querySelector('.dyn')) {
+            islandPress = { x: e.screenX, moved: false };
+            fab.setPointerCapture(e.pointerId);
+            return;
+        }
         // A press on the island opens (or folds) its card, beside VS Code and on the desktop alike (0.8.49); the card's
         // Note button opens the bar, ready to type.
         // On the desktop a press does nothing more than pointing does (0.8.54, the owner, 29 Nov: "clicking keeps it big, we
@@ -732,6 +875,45 @@ fab.addEventListener('pointerdown', (e) => {
     press = { x: e.screenX, y: e.screenY, moved: false };
     document.body.classList.add('pressed');
 });
+/** The volume bar under the pointer, and the island being slid along the top (0.8.56). */
+let volPress = null;
+let volSentAt = 0;
+let islandPress = null;
+const volumeAt = (x) => (volPress ? Math.round(Math.max(0, Math.min(1, (x - volPress.rect.left) / volPress.rect.width)) * 100) : 0);
+function setVolume(level, now = false) {
+    document.querySelectorAll('[data-volfill]').forEach((r) => r.setAttribute('width', String(level)));
+    document.querySelectorAll('[data-voln]').forEach((n) => (n.textContent = `${level}%`));
+    if (now || Date.now() - volSentAt > 90) {
+        volSentAt = Date.now();
+        void window.fyx.floatAct(`vol:set:${level}`);
+    }
+}
+fab.addEventListener('pointermove', (e) => {
+    if (volPress) {
+        setVolume(volumeAt(e.clientX));
+        return;
+    }
+    if (islandPress && !islandPress.moved && Math.abs(e.screenX - islandPress.x) > 6) {
+        islandPress.moved = true;
+        document.body.classList.add('dragging');
+        window.fyx.floatDrag('island-start');
+    }
+});
+const islandLetGo = (e) => {
+    if (volPress) {
+        setVolume(volumeAt(e.clientX), true);
+        volPress = null;
+    }
+    if (islandPress) {
+        if (islandPress.moved) {
+            document.body.classList.remove('dragging');
+            window.fyx.floatDrag('island-end');
+        }
+        islandPress = null;
+    }
+};
+fab.addEventListener('pointerup', islandLetGo);
+fab.addEventListener('pointercancel', islandLetGo);
 fab.addEventListener('pointermove', (e) => {
     if (!press || press.moved || shown?.open || Math.hypot(e.screenX - press.x, e.screenY - press.y) < 5) {
         return;

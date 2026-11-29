@@ -1445,6 +1445,9 @@ async function execute(plan, target = 'desktop', said = '') {
                 case 'media':
                     results.push(mediaDo(a.do));
                     break;
+                case 'volume':
+                    results.push(soundDo(a));
+                    break;
                 case 'complete_todo': {
                     const todo = bestTodo(a.text);
                     if (todo) {
@@ -3859,7 +3862,8 @@ function floatDisplay() {
 }
 
 /** The floating island (0.8.33): in the middle of the top of the screen, over any app, room below it to open up. */
-const FLOAT_ISLAND = { width: 480, height: 204 };
+// Tall enough for the island's fullest card (Fyx's own: note, today, timer, volume, the stack's dots and a first-time hint).
+const FLOAT_ISLAND = { width: 480, height: 256 };
 const ISLAND_DWELL = 450;
 /** In the island's lower half, this short rest opens it (the upper half is left to the tabs). */
 const ISLAND_LOWER_REST = 150;
@@ -3938,6 +3942,41 @@ function timerDo(what, seconds = 0) {
     return out;
 }
 
+/**
+ * The computer's volume: a level from 0 to 100, a step up or down, or mute on or off. Written for the media reader, which
+ * sets it through Windows' own sound settings (the volume keys would pop up Windows' volume box over everything).
+ */
+function soundDo({ level, step, mute } = {}) {
+    if (!stopMedia) {
+        return { ok: false, text: 'The volume is not reachable here' };
+    }
+    const now = mediaNow?.volume;
+    let line;
+    let text;
+    if (mute !== undefined) {
+        line = `mute ${mute ? 'on' : 'off'}`;
+        text = mute ? 'Sound off' : 'Sound on';
+    } else {
+        const to = Math.round(Math.max(0, Math.min(100, Number.isFinite(level) ? level : (now ?? 50) + (step || 0))));
+        line = `volume ${to}`;
+        text = `Volume ${to}%`;
+        // Seen on the island at once; the reader's next line confirms it.
+        if (mediaNow) {
+            mediaNow = { ...mediaNow, volume: to, muted: false };
+        }
+    }
+    try {
+        fs.writeFileSync(path.join(app.getPath('userData'), 'fyx-sound-cmd.txt'), line);
+    } catch (error) {
+        return { ok: false, text: `I couldn't change the volume: ${error.message}` };
+    }
+    if (mute !== undefined && mediaNow) {
+        mediaNow = { ...mediaNow, muted: mute };
+    }
+    sendFloat();
+    return { ok: true, text };
+}
+
 /** The music or video playing: play and pause press the key only when it would do what was asked. */
 function mediaDo(what) {
     const m = mediaShown();
@@ -3951,8 +3990,11 @@ function mediaDo(what) {
         desk.mediaKey('playpause');
         return { ok: true, text: what === 'play' ? `Playing ${m.title}` : `Paused ${m.title}` };
     }
+    if (what === 'mute') {
+        return soundDo({ mute: !mediaNow?.muted });
+    }
     desk.mediaKey(what);
-    return { ok: true, text: { next: 'Next track', prev: 'Previous track', mute: 'Sound toggled' }[what] || 'Done' };
+    return { ok: true, text: { next: 'Next track', prev: 'Previous track' }[what] || 'Done' };
 }
 
 let stopMedia = null;
@@ -3993,7 +4035,9 @@ function floatHome() {
     const s = settings();
     if (floatIsland(s)) {
         const area = floatDisplay().workArea;
-        return { x: Math.round(area.x + (area.width - FLOAT_ISLAND.width) / 2), y: area.y + 2, ...FLOAT_ISLAND };
+        // Top middle, or where along the top the person slid it (0.8.56): islandAt is 0 at the left, 1 at the right.
+        const at = Number.isFinite(s.islandAt) ? Math.max(0, Math.min(1, s.islandAt)) : 0.5;
+        return { x: Math.round(area.x + (area.width - FLOAT_ISLAND.width) * at), y: area.y + 2, ...FLOAT_ISLAND };
     }
     // While it shows an important mail it is a pill, wide enough for who sent it and what it is about.
     return buttonBounds(s.floatPos, buttonBox(floatSize(s), floatFlash ? 'bar' : s.floatStyle), floatDisplay().workArea);
@@ -4076,8 +4120,8 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
-        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : floatIsland(s) ? Math.min(s.floatOpacity ?? 70, 60) : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
-        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, focus: floatIsland(s) ? islandTimer || focusNow : null,
+        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION || floatIsland(s) ? 100 : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
+        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
     });
 }
 
@@ -4332,6 +4376,30 @@ function floatDrag(phase) {
     if (!floatUp()) {
         return;
     }
+    // The island slides along the top edge only, and stays where it is let go (0.8.56, like a Mac's Spotlight remembering
+    // its place): if it sits over something used often, it moves aside. Near the middle it snaps back to the middle.
+    if (phase === 'island-start' || phase === 'island-end') {
+        const b = floater.getBounds();
+        const area = floatDisplay().workArea;
+        clearInterval(floatDragTimer);
+        if (phase === 'island-start') {
+            const grab = screen.getCursorScreenPoint().x - b.x;
+            floatDragging = true;
+            floatDragTimer = setInterval(() => {
+                const x = Math.max(area.x, Math.min(area.x + area.width - b.width, screen.getCursorScreenPoint().x - grab));
+                floater.setBounds({ x, y: b.y, width: b.width, height: b.height });
+            }, 10);
+        } else {
+            const raw = (b.x - area.x) / Math.max(1, area.width - b.width);
+            const at = Math.abs(raw - 0.5) < 0.04 ? 0.5 : Math.max(0, Math.min(1, raw));
+            saveSettings({ islandAt: at });
+            floater.setBounds(floatHome());
+            floatDragging = false;
+            floatUsedAt = Date.now();
+            sendFloat();
+        }
+        return;
+    }
     if (phase === 'start') {
         const b = floater.getBounds();
         const cursor = screen.getCursorScreenPoint();
@@ -4529,6 +4597,16 @@ async function floatAct(action) {
         saveSettings({ islandAsked: true, islandQuiet: action === 'isle:no' });
         islandMoment = action === 'isle:no' ? null : islandMoment;
         sendFloat();
+        return undefined;
+    }
+    // The island's volume (0.8.56): set straight through Windows' sound settings by the media reader, no volume keys.
+    if (action.startsWith('vol:')) {
+        const [, what, level] = action.split(':');
+        if (what === 'set') {
+            soundDo({ level: Number(level) });
+        } else if (what === 'mute') {
+            soundDo({ mute: !mediaNow?.muted });
+        }
         return undefined;
     }
     // The island's mini controls: the keyboard's own media keys.
