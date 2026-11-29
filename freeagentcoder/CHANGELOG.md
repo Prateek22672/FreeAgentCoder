@@ -2,8 +2,11 @@
 
 ## 0.7.0 — not yet released
 
-Apps whose buttons and forms work, checks that tell the truth, and less time spent going round in circles.
+Apps that look like real products, a 1-minute tour, a guard that keeps things running quietly, and apps whose buttons and forms work.
 
+- **Apps in designs worth using.** A new dashboard app wears one of 26 hand-picked designs as its whole theme: colours, fonts, sizes, corners and spacing, chosen by what you are building (a clinic, a crypto wallet, a sales desk…). Every screen of the app keeps the same look. A request that names its own colour keeps it.
+- **A silent guard.** A task with no progress for 8 minutes asks once whether to stop or keep waiting. Dev servers a task started are stopped if VS Code closed without cleaning up. Three failed starts in a row start it in a safe mode that says so. Nothing plays a sound: notifications are silent.
+- **Fyx, the desktop sidekick (Windows, beta).** A Dynamic Island at the top of your screen shows your task's progress and asks for your OK, and keeps a timer, your music and the volume one move away. Its face can be a soft little bot.
 - **Screens that are connected to the app.** When a screen and the page that shows it disagree (the screen calls `onCompleteSale`, the page passes `setOrders`), the agent is told the moment it writes either file, by name and line: "never given onCompleteSale, which BillingDesk.jsx calls: that action throws". Diagnose and the problems check list every such mismatch, above design notes. A tester's upgraded jewellery desk built cleanly while every sale, stock change and return failed for this reason; nothing caught it, because JavaScript never checks props.
 - **What each screen takes stays in view.** After a component is written, one line naming its props stays in the agent's history after the file's text has been trimmed, so a page written later gives each screen what it really uses.
 - **A browser test says why.** When an expected text never appears because pressing a button crashed the app, the test now says so: "Pressing Generate & Download PDF made the app throw: onCompleteSale is not a function (BillingDesk.jsx, near line 169)", instead of only "2000 never appeared". The same error is not listed twice, and a Vite dev server's first load (while it prepares its packages) is checked again instead of being reported as a fault.
