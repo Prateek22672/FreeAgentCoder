@@ -80,6 +80,21 @@ describe('the browser', () => {
         expect(drivesABrowser(text)).toBe(false);
     });
 
+    // Where the data is kept is not a browser to drive (29 Nov: the tuition app lost its page check and clicked through its
+    // pages for 64 steps because the prompt said "save in the browser").
+    it.each([
+        "Make a small app for a home tuition teacher: students, monthly fees and a simple dashboard. Front end only, save in the browser.",
+        "Make a booking app for a small pet grooming salon with a simple landing page. Front end only, save in the browser.",
+        'a todo list whose items are stored in the browser',
+        'keep the cart in my browser between visits',
+    ])('knows "%s" only keeps data in the browser', (text) => {
+        expect(drivesABrowser(text)).toBe(false);
+    });
+
+    it('still knows a request to use the browser in the same prompt', () => {
+        expect(drivesABrowser('Save the notes in the browser, then open it in the browser and go through the sign up')).toBe(true);
+    });
+
     it('is left out of work with no page in it', () => {
         expect(wantsBrowser('npm test fails, fix it')).toBe(false);
         expect(wantsBrowser('rename this function everywhere')).toBe(false);

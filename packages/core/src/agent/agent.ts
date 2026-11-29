@@ -345,6 +345,8 @@ export class Agent {
   private planNudgesThisTurn = 0;
   /** This step asked a read-only task to write or run something: the turn ends after it (see READ_ONLY_STOP). */
   private misreadAsReadOnly = false;
+  /** The person was told once, this session, which .env keys to add (keysToAdd). */
+  private keysTold = false;
   /** The tools and reasoning effort of the turn being run. */
   private turnSchemas: ToolSchema[];
   private turnEffort?: RunOptions['effort'];
@@ -480,6 +482,29 @@ export class Agent {
       content: `${notes.length === 1 ? 'A note' : 'Notes'} from me while you work, to take into account from now on:\n${notes.map((n) => `- ${n}`).join('\n')}`,
     });
     yield { type: 'notice', message: `Your note${notes.length === 1 ? '' : 's'} reached the agent: it reads ${notes.length === 1 ? 'it' : 'them'} before its next step.` };
+  }
+
+  /**
+   * The keys in a .env.example this session wrote or changed, when no reply since has named .env: what the person still
+   * has to be told to add. Empty when nothing was written there, or a reply already said so.
+   */
+  private async keysToAdd(): Promise<string[]> {
+    let file: string | undefined;
+    let toldSince = false;
+    for (const m of this.messages) {
+      if (m.role !== 'assistant') continue;
+      for (const call of m.toolCalls ?? []) {
+        const path = typeof call.args.path === 'string' ? call.args.path : '';
+        if ((call.name === 'write_file' || call.name === 'edit_file') && /(^|[\\/])\.env\.example$/.test(path)) {
+          file = path;
+          toldSince = false;
+        }
+      }
+      if (file && m.content && /\.env\b/i.test(m.content) && !m.toolCalls?.length) toldSince = true;
+    }
+    if (!file || toldSince) return [];
+    const text = await this.workspace.readFile(this.workspace.resolve(file)).catch(() => '');
+    return [...text.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=/gm)].map((match) => match[1]!).slice(0, 8);
   }
 
   /** The latest failed tool result among the last few: a build or type error a read can go straight to. */
@@ -724,6 +749,20 @@ export class Agent {
           this.messages.push({ role: 'user', content: NUDGE_FAKE_OUTPUT(fake[0]!), synthetic: true });
           yield { type: 'notice', message: 'The reply described results no tool returned. Sending it back to run the checks for real.' };
           continue;
+        }
+        // Keys the person has to add, written to .env.example, and a finish that never says so (29 Nov: the desk upgrade
+        // wrote its email keys there and ended without a word about them). Once a session.
+        if (!this.keysTold && message.content && !/\.env\b/i.test(message.content)) {
+          const keys = await this.keysToAdd();
+          if (keys.length) {
+            this.keysTold = true;
+            this.messages.push({
+              role: 'user',
+              synthetic: true,
+              content: `Before you finish: this work added ${keys.join(', ')} to .env.example, and your reply does not say so. Give the reply again with a short "What you need to do" part: copy .env.example to .env, then each key in plain words, where the person gets it, and what works once it is there.`,
+            });
+            continue;
+          }
         }
         if (nudges < MAX_NUDGES) {
           const planOnly = !planNudged && lastProgress === 0 && this.turnSchemas.length > 0 && announcesPlan(message.content);

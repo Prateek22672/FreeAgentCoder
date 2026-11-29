@@ -82,13 +82,20 @@ const DRIVES_A_BROWSER =
 /** A task about something on a web page. */
 const ABOUT_A_PAGE = /\b(?:web ?sites?|web ?pages?|web ?apps?|landing pages?|sites?|pages?|localhost|front ?-?end|portfolio|dashboard|sign ?up|log ?in|check ?out)\b|https?:\/\//i;
 
+/**
+ * Where data is kept, not a browser to drive: "save in the browser", "stored in the browser", "keep it in my browser". Read
+ * as "use a browser", these took the build's page check away and gave it the browser: the tuition app (29 Nov) spent 64
+ * steps clicking through its own pages and paused five times.
+ */
+const KEPT_IN_A_BROWSER = /\b(?:save[sd]?|saving|store[sd]?|storing|kept|keep|keeps|keeping|persist(?:s|ed|ing)?|cache[sd]?|caching|remember(?:s|ed)?|local ?storage)\b[^.\n]{0,30}?\bin (?:the |a |my |your )?(?:browser|local ?storage)\b/gi;
+
 export function drivesABrowser(text: string): boolean {
-    return DRIVES_A_BROWSER.test(text);
+    return DRIVES_A_BROWSER.test(text.replace(KEPT_IN_A_BROWSER, ' '));
 }
 
 /** Its definition goes out on every step, so only a task that may need it has it. */
 export function wantsBrowser(text: string): boolean {
-    return DRIVES_A_BROWSER.test(text) || ABOUT_A_PAGE.test(text);
+    return drivesABrowser(text) || ABOUT_A_PAGE.test(text);
 }
 
 export interface TaskShape {
