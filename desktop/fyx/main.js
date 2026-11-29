@@ -281,7 +281,7 @@ function settings() {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
         agentCard: 'always', face: 'auto', widgetOpacity: 85, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
         widget: true, widgetSize: 'm', widgetLook: 'classic', accent: 'auto', widgetMin: false, widgetHiddenUntil: 0,
-        float: true, floatStyle: 'icon', floatSize: 'm', floatColor: 'material', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 }, floatTuck: true,
+        float: true, floatStyle: 'island', floatSize: 'm', floatColor: 'material', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 }, floatTuck: true,
         // Kept out of screenshots, recordings and screen sharing (0.8.42): on unless the person turns it off.
         captureHide: true,
         lastShownAt: 0, ...readJson(FILES.settings, {}),
@@ -4009,7 +4009,9 @@ function floatWanted() {
     if (COMPANION && !islandPinned && !companionTaskShown()) {
         return false;
     }
-    if ((win && !win.isDestroyed() && win.isVisible()) || (captureWin && !captureWin.isDestroyed())) {
+    // Fyx's card open: the floating button goes (it sat where the card opens), the island stays at the top (the owner,
+    // 29 Nov: after installing, the card opened and the island never showed). A screen grab puts either away.
+    if ((win && !win.isDestroyed() && win.isVisible() && !floatIsland(s)) || (captureWin && !captureWin.isDestroyed())) {
         return false;
     }
     // It stays on the desktop too: hiding whenever the desktop came forward read as Fyx vanishing at random (the owner, 23
@@ -5551,6 +5553,11 @@ if (args.includes('--icon')) {
         }
         log.start(path.join(DIR, 'fyx-log.txt'));
         log.note(`started ${VERSION}`);
+        // A new install or update shows the island at once: a "hide for 2 hours" from before is not carried over (the
+        // owner, 29 Nov: reinstalled, and the island stayed hidden by a press from the earlier install).
+        if (settings().seenVersion !== VERSION) {
+            saveSettings({ seenVersion: VERSION, floatHiddenUntil: 0 });
+        }
         log.watchForStalls();
         // A real packaged trial points at a little server instead; what it gets must still be signed.
         startUpdater(TEST_HOME && process.env.FYX_TEST_FEED ? { feed: process.env.FYX_TEST_FEED, firstCheck: 1500 } : {});
