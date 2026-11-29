@@ -208,7 +208,23 @@ const dyBot = (mood = 'idle') =>
  * Fyx's mark on the island: its dot, the bot with a face screen, or the soft bot (0.8.61, the owner's pick): a plain white
  * body with black dot eyes, still Fyx's own by its orb on an antenna.
  */
-const dyMark = (mood) => (shown?.islandFace === 'robot' ? dyBot(mood) : shown?.islandFace === 'soft' ? dyBot(mood).replace('class="dybot"', 'class="dybot soft"') : dySphere);
+const dyMark = (mood) => {
+    switch (shown?.islandFace) {
+        case 'robot':
+            return dyBot(mood);
+        case 'soft':
+            return dyBot(mood).replace('class="dybot"', 'class="dybot soft"');
+        // More faces (0.8.63, the owner): a solid square, a blue and white orb whose shine turns now and then, or a name.
+        case 'square':
+            return '<span class="dysq" aria-hidden="true"></span>';
+        case 'orb':
+            return '<span class="dyorb" aria-hidden="true"><i></i></span>';
+        case 'name':
+            return `<span class="dyname">${esc(shown?.islandName || 'Fyx')}</span>`;
+        default:
+            return dySphere;
+    }
+};
 /**
  * The bot's mood from the agent (0.8.58): thinking at the start, typing with its glasses on through the middle, finishing
  * near the end; a raised hand for an OK, a laugh when done, sad when it failed.
@@ -503,9 +519,22 @@ function dyClockCard(p) {
         tone: 'blue',
         lead: `<span class="dyi blue">${DY.clock}</span>`,
         bubbleLead: `<span class="dyi blue">${DY.clock}</span>`,
-        trail: `<span class="dyw" data-clock>${esc(time)}</span>`,
-        body: `<span class="dyrow"><span class="dyico blue">${DY.clock}</span><span class="dyt"><b>${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</b><span>${next ? `Next: ${esc(next.text)}, ${esc(new Date(next.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}` : 'Nothing timed for the rest of today'}</span></span><span class="dybig blue" data-clock>${esc(time)}</span></span>`,
+        trail: `<span class="dyw"><span data-dyclock>${esc(time)}</span>${p.weather && !p.weather.missing ? ` · ${esc(p.weather.temp)}°` : ''}</span>`,
+        body: `<span class="dyrow"><span class="dyico blue">${DY.clock}</span><span class="dyt"><b>${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</b><span>${next ? `Next: ${esc(next.text)}, ${esc(new Date(next.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}` : 'Nothing timed for the rest of today'}</span></span><span class="dybig blue" data-dyclock>${esc(time)}</span></span>${dyWeather(p.weather)}`,
     };
+}
+
+/** The weather line on the clock card: what it is like now, in a word, and where; or how to turn it on. */
+function dyWeather(w) {
+    if (!w) {
+        return '<span class="dywx dim">Weather: add your city in Fyx Settings, Floating button</span>';
+    }
+    if (w.missing) {
+        return `<span class="dywx dim">No weather found for “${esc(w.place)}”: check the city in Settings</span>`;
+    }
+    const c = w.code;
+    const sky = c === 0 ? (w.day ? 'Clear' : 'Clear night') : c <= 2 ? 'Partly cloudy' : c === 3 ? 'Cloudy' : c <= 48 ? 'Fog' : c <= 57 ? 'Drizzle' : c <= 67 ? 'Rain' : c <= 77 ? 'Snow' : c <= 82 ? 'Showers' : c <= 86 ? 'Snow showers' : 'Thunderstorm';
+    return `<span class="dywx"><b>${esc(w.temp)}°</b> ${esc(sky)} · ${esc(w.place)}</span>`;
 }
 
 /** The timer's ruler: ticks that fill orange as the time goes, longer every fifth and tenth (0.8.56). */
@@ -610,6 +639,10 @@ function botMove(move) {
 const botMay = () => ['robot', 'soft'].includes(shown?.islandFace) && document.visibilityState === 'visible' && !document.body.classList.contains('ghost') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function botLife() {
     clearTimeout(botTimer);
+    if (shown?.islandFace === 'orb' && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.querySelectorAll('.dyorb').forEach((o) => o.classList.add('m-swirl'));
+        setTimeout(() => document.querySelectorAll('.dyorb').forEach((o) => o.classList.remove('m-swirl')), 1800);
+    }
     const mood = document.querySelector('.fisle.dyn .dybot')?.dataset.mood || 'idle';
     if (botMay() && document.querySelector('.dybot')) {
         const plan = BOT_PLAN[mood] || BOT_PLAN.idle;
@@ -651,7 +684,7 @@ setInterval(() => {
         el.textContent = dyClock((Number(el.dataset.until) - Date.now()) / 1000);
     }
     const clock = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    for (const el of document.querySelectorAll('[data-clock]')) {
+    for (const el of document.querySelectorAll('[data-dyclock]')) {
         if (el.textContent !== clock) {
             el.textContent = clock;
         }

@@ -4030,6 +4030,48 @@ function startGuardWatch() {
 }
 
 /**
+ * The weather on the island's clock (0.8.63, the owner: "greet, weather, time, date"), from Open-Meteo (free, no key),
+ * for the city the person typed in Settings: looked up once, then the weather every 30 minutes while Fyx runs. With no
+ * city set nothing is asked of anyone.
+ */
+let weatherNow = null;
+let weatherAt = 0;
+async function refreshWeather(force = false) {
+    const s = settings();
+    const city = String(s.weatherCity || '').trim();
+    if (!city) {
+        weatherNow = null;
+        return;
+    }
+    if (!force && Date.now() - weatherAt < 30 * 60_000) {
+        return;
+    }
+    weatherAt = Date.now();
+    try {
+        let place = s.weatherPlace;
+        if (!place || place.city !== city) {
+            const found = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`, { signal: AbortSignal.timeout(8000) })).json();
+            const hit = found?.results?.[0];
+            if (!hit) {
+                weatherNow = { missing: true, place: city };
+                sendFloat();
+                return;
+            }
+            place = { city, lat: hit.latitude, lon: hit.longitude, name: hit.name };
+            saveSettings({ weatherPlace: place });
+        }
+        const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&current=temperature_2m,weather_code,is_day&timezone=auto`, { signal: AbortSignal.timeout(8000) })).json();
+        const c = w?.current;
+        weatherNow = c && Number.isFinite(c.temperature_2m) ? { temp: Math.round(c.temperature_2m), code: Number(c.weather_code) || 0, day: c.is_day !== 0, place: place.name } : null;
+        sendFloat();
+    } catch {
+        // Offline: the clock shows no weather until the next try.
+    }
+}
+setInterval(() => void refreshWeather(), 5 * 60_000).unref?.();
+setTimeout(() => void refreshWeather(), 20_000);
+
+/**
  * The resting island's words when nothing is live (0.8.62, the owner: "instead of 0/17, a better greeting"): a hello for
  * the time of day, with the person's first name when it is short enough to sit whole on the pill.
  */
@@ -4278,7 +4320,7 @@ function sendFloatNow(now = currentTask(readLive(FILES.live))) {
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
         open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION || floatIsland(s) ? 100 : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
-        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, hi: islandHello(), todos: list.filter((t) => !t.done).slice(0, 4).map((t) => ({ id: t.id, text: String(t.text || '').slice(0, 70), due: t.dueAt || 0 })), islandFace: (islandFaceNow = ['robot', 'soft'].includes(settings().islandFace) ? settings().islandFace : 'dot'), sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
+        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, hi: islandHello(), islandName: settings().islandName || 'Fyx', weather: floatIsland(s) ? weatherNow : null, todos: list.filter((t) => !t.done).slice(0, 4).map((t) => ({ id: t.id, text: String(t.text || '').slice(0, 70), due: t.dueAt || 0 })), islandFace: (islandFaceNow = ['dot', 'square', 'orb', 'name', 'soft', 'robot'].includes(settings().islandFace) ? settings().islandFace : 'dot'), sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
     });
 }
 
@@ -4326,7 +4368,7 @@ let botLookSent = '';
  */
 function botLook(b, p) {
     let look = 'none';
-    if (islandFaceNow !== 'dot' && floatIsland() && floater.isVisible()) {
+    if ((islandFaceNow === 'soft' || islandFaceNow === 'robot') && floatIsland() && floater.isVisible()) {
         const dx = p.x - (b.x + b.width / 2);
         const dy = p.y - (b.y + 20);
         if (Math.hypot(dx, dy) < 520) {
@@ -4719,8 +4761,18 @@ function floatSet(patch = {}) {
     if (['on', 'off'].includes(patch.floatTuck)) {
         next.floatTuck = patch.floatTuck === 'on';
     }
-    if (['dot', 'robot', 'soft'].includes(patch.islandFace)) {
+    if (['dot', 'square', 'orb', 'name', 'soft', 'robot'].includes(patch.islandFace)) {
         next.islandFace = patch.islandFace;
+    }
+    // The name the island shows as its face, when its face is a name (0.8.63): a few letters, never empty.
+    if (typeof patch.islandName === 'string') {
+        next.islandName = patch.islandName.replace(/[<>]/g, '').trim().slice(0, 12) || 'Fyx';
+    }
+    // The city for the weather on the island's clock (0.8.63): nothing is asked of the weather service until one is set.
+    if (typeof patch.weatherCity === 'string') {
+        next.weatherCity = patch.weatherCity.replace(/[<>]/g, '').trim().slice(0, 60);
+        next.weatherPlace = null;
+        setTimeout(() => void refreshWeather(true), 50);
     }
     const s = saveSettings(next);
     // The island chosen or left while the widget is minimised: the widget's own minimised form changes with it.
@@ -5668,7 +5720,7 @@ function wireIpc() {
         return toVsCode(String(text), folder ? String(folder) : undefined) ? { ok: true } : { ok: false, text: RECONNECT };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, barReady: settings().barReady !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, islandFace: ['robot', 'soft'].includes(settings().islandFace) ? settings().islandFace : 'dot', mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'auto', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt(), captureHide: settings().captureHide !== false, capture: captureNow() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, barReady: settings().barReady !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, islandFace: ['dot', 'square', 'orb', 'name', 'soft', 'robot'].includes(settings().islandFace) ? settings().islandFace : 'dot', mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'auto', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt(), captureHide: settings().captureHide !== false, capture: captureNow() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {

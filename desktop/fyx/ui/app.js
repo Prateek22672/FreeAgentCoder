@@ -1576,7 +1576,7 @@ function floatBlock(s) {
     return `<label class="toggle"><span>Floating button over my apps${s.floatAway ? '<small class="state">Hidden for the hour: it comes back by itself</small>' : '<small class="state">Tap it for everything. Drag it to either side</small>'}</span><input type="checkbox" id="t-float" ${s.float ? 'checked' : ''}></label>
         ${s.float
             ? `<div class="toggle"><span>Its shape</span>${floatSeg('floatStyle', s.floatStyle, [['icon', 'Round'], ['bar', 'Pill'], ['island', 'Island']])}</div>
-               ${s.floatStyle === 'island' ? `<div class="toggle"><span>Island face<small class="state">Fyx's dot, or a little bot that blinks, waves and looks where you point</small></span>${floatSeg('islandFace', ['robot', 'soft'].includes(s.islandFace) ? s.islandFace : 'dot', [['dot', 'Dot'], ['soft', 'Soft bot'], ['robot', 'Bot']])}</div>` : ''}
+               ${s.floatStyle === 'island' ? `<div class="toggle"><span>Island face<small class="state">Fyx's dot, or a little bot that blinks, waves and looks where you point</small></span>${floatSeg('islandFace', ['square', 'orb', 'name', 'robot', 'soft'].includes(s.islandFace) ? s.islandFace : 'dot', [['dot', 'Dot'], ['square', 'Square'], ['orb', 'Orb'], ['name', 'Name'], ['soft', 'Fyxie'], ['robot', 'Fyx Bot']])}</div>${s.islandFace === 'name' ? `<div class="field"><span>Its name<small class="state">A few letters, shown on the island</small></span><input id="t-islandname" class="namefield" type="text" maxlength="12" value="${esc(s.islandName || 'Fyx')}" autocomplete="off" spellcheck="false"></div>` : ''}<div class="field"><span>Weather for<small class="state">Your city, for the weather on the island's clock. Nothing is looked up until you add one</small></span><input id="t-wcity" class="namefield" type="text" maxlength="60" value="${esc(s.weatherCity || '')}" placeholder="e.g. Hyderabad" autocomplete="off" spellcheck="false"></div>` : ''}
                <div class="toggle"><span>Tuck into the edge when idle<small class="state">Out of the way of your work. Rest the pointer on the edge to bring it back</small></span>${floatSeg('floatTuck', s.floatTuck === false ? 'off' : 'on', [['on', 'On'], ['off', 'Off']])}</div>`
             : ''}`;
 }
@@ -1855,6 +1855,7 @@ function setupView(d) {
         // and skippable, not big paragraphs").
         () => `<h1>Your island, at the top</h1><p class="slead">It shows what is on right now: your task, a timer, your music.</p>
             <ul class="sdoes"><li>${ICONS.arrow}<span>Point at it to open it; move away to close</span></li><li>${ICONS.move}<span>Scroll on it to switch between what is on</span></li><li>${ICONS.clock}<span>Say “5 min timer”, “pause the music” or “how far is my task?”</span></li></ul>
+            <div class="toggle sopt"><span>Its face<small class="state">Change it any time in Settings</small></span>${floatSeg('islandFace', ['square', 'orb', 'name', 'robot', 'soft'].includes(d.islandFace) ? d.islandFace : 'dot', [['dot', 'Dot'], ['orb', 'Orb'], ['soft', 'Fyxie'], ['name', 'Name']])}</div>
             <div class="srow">${setupBtn('next', 'Got it', 'primary')}</div>`,
         () => `<h1>That’s it</h1><p class="slead">Three things worth remembering:</p>
             <ul class="skeys"><li><kbd class="keycap">${esc(state.shortcut || 'Ctrl+Alt+Space')}</kbd><span>Ask me anything, from any app</span></li><li><kbd class="keycap">${esc(d.showKeys || 'Ctrl+Alt+S')}</kbd><span>Show me part of the screen</span></li><li>${sphere('small')}<span>Tap me to talk, in the widget or the bar</span></li></ul>
@@ -3408,6 +3409,12 @@ content.addEventListener('change', async (e) => {
     if (e.target.id === 't-float') {
         await window.fyx.floatSet({ float: e.target.checked });
         return render();
+    }
+    if (e.target.id === 't-islandname') {
+        await window.fyx.floatSet({ islandName: e.target.value });
+    }
+    if (e.target.id === 't-wcity') {
+        await window.fyx.floatSet({ weatherCity: e.target.value });
     }
     if (e.target.id === 't-myname') {
         await window.fyx.saveLook({ myName: e.target.value });
