@@ -1808,7 +1808,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 /* At rest: a live dot while a task works, amber when it needs you. */
 .isle-orb { position: relative; }
 /* One size at rest whatever it says, like a phone's island: 132 by 30, the ring drawn to fit it. */
-.fyx-island:not(.open) .isle-capsule { width: 132px; height: 30px; }
+.fyx-island:not(.open) .isle-capsule { width: 148px; height: 30px; padding: 5px 16px 5px 6px; }
 @keyframes isle-live { 50% { opacity: 0.4; } }
 /* Open: the capsule grows wide and tall, says who and what, and offers one or two things. */
 .fyx-island.open .isle-capsule { width: min(380px, calc(100vw - 28px)); padding: 12px 12px 12px 12px; border-radius: 22px; }

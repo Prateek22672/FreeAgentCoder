@@ -72,14 +72,14 @@ export class FyxIsland {
         });
         // The progress round the pill's border: a rounded rectangle drawn as far as the plan has got.
         this.ring.setAttribute('class', 'isle-ring');
-        this.ring.setAttribute('viewBox', '0 0 132 30');
+        this.ring.setAttribute('viewBox', '0 0 148 30');
         this.ring.setAttribute('aria-hidden', 'true');
         this.ring.setAttribute('preserveAspectRatio', 'none');
         const track = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
         for (const rect of [track, this.arc]) {
             rect.setAttribute('x', '1');
             rect.setAttribute('y', '1');
-            rect.setAttribute('width', '130');
+            rect.setAttribute('width', '146');
             rect.setAttribute('height', '28');
             rect.setAttribute('rx', '14');
             rect.setAttribute('pathLength', '100');
