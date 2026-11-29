@@ -76,8 +76,10 @@ describe('a notification when the person is in another window', () => {
         const win = notifyCommand('win32', 'Waiting for you', 'Run "npm install"? $(rm -rf /)')!;
         expect(win.file).toBe('powershell.exe');
         expect(win.args.join(' ')).not.toContain('npm install');
-        expect(win.env).toEqual({ FAC_TITLE: 'Waiting for you', FAC_BODY: 'Run "npm install"? $(rm -rf /)' });
-        expect(notifyCommand('darwin', 'Done', 'Say "hi"')!.args[1]).toBe('display notification "Say \\"hi\\"" with title "Done" sound name "Glass"');
+        // Silent unless a sound is asked for (the owner, 29 Nov: "no more annoying sounds").
+        expect(win.env).toEqual({ FAC_TITLE: 'Waiting for you', FAC_BODY: 'Run "npm install"? $(rm -rf /)', FAC_SOUND: 'silent' });
+        expect(notifyCommand('darwin', 'Done', 'Say "hi"')!.args[1]).toBe('display notification "Say \\"hi\\"" with title "Done"');
+        expect(notifyCommand('darwin', 'Done', 'Say "hi"', 'soft')!.args[1]).toBe('display notification "Say \\"hi\\"" with title "Done" sound name "Glass"');
         expect(notifyCommand('linux', 'Done', 'ok')!.args).toEqual(['--app-name=FreeAgentCoder', 'Done', 'ok']);
         expect(notifyCommand('aix', 'Done', 'ok')).toBeUndefined();
     });
