@@ -486,20 +486,52 @@ function dyHome(p) {
         lead: dyMark(p.media?.playing ? 'music' : 'idle'),
         // Beside the agent's sphere a second sphere read as two Fyxes (the owner: one sphere on screen): Fyx's things instead.
         bubbleLead: `<span class="dyi white">${DY.grid}</span>`,
-        trail: `<span class="dyw dyrot" data-rotate>${esc(homeLines(p)[homeAt % homeLines(p).length])}</span>`,
+        trail: `<span class="dyw dyrot" data-rotate>${esc(homeLine(p))}</span>`,
         body: `<span class="dyrow"><span class="dyico">${dyMark(p.media?.playing ? 'music' : 'idle')}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="dyhide" data-do="hide2h" title="Hide Fyx for 2 hours" aria-label="Hide Fyx for 2 hours"><i></i><span>Hide 2h</span></button><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>${dyVolume(p)}`,
     };
 }
 
-/** What the resting pill says in turn: the hello, the time, the date and, when a city is set, the weather. */
+/**
+ * What the resting pill says in turn (0.8.65, the owner: "time is important, show it longest; then a greeting, a
+ * different one each time; the date last and shortest"): the time 10 s, a greeting 6 s, the time 10 s, the weather 5 s
+ * when a city is set, the date 4 s.
+ */
 let homeAt = 0;
 let homeTick = 0;
-function homeLines(p) {
+let greetTurn = 0;
+const GREETS = {
+    morning: ['Good morning', 'Morning', 'Hola', 'Hey'],
+    afternoon: ['Good afternoon', 'Hello', 'Hola', 'Hey'],
+    evening: ['Good evening', 'Evening', 'Hola', 'Hey'],
+    night: ['Hi', 'Hola', 'Hey', 'Still up?'],
+};
+function homeSteps(p) {
+    const steps = [{ kind: 'time', secs: 10 }, { kind: 'greet', secs: 6 }, { kind: 'time', secs: 10 }];
+    if (p.weather && !p.weather.missing) {
+        steps.push({ kind: 'weather', secs: 5 });
+    }
+    steps.push({ kind: 'date', secs: 4 });
+    return steps;
+}
+/** The words for the step it is on; `fresh` moves the greeting on to the next one. */
+function homeLine(p, fresh = false) {
     const now = new Date();
-    const w = p.weather && !p.weather.missing ? `${p.weather.temp}° ${p.weather.place || ''}`.trim() : '';
-    return [p.hi || 'Fyx', now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }), w]
-        .filter(Boolean)
-        .filter((line) => line.length <= 18);
+    const kind = homeSteps(p)[homeAt % homeSteps(p).length].kind;
+    if (kind === 'greet') {
+        const h = now.getHours();
+        const list = GREETS[h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 22 ? 'evening' : 'night'];
+        const g = list[(fresh ? greetTurn++ : greetTurn) % list.length];
+        const named = p.you && !g.endsWith('?') ? `${g}, ${p.you}` : g;
+        return named.length <= 18 ? named : g;
+    }
+    if (kind === 'weather') {
+        const w = `${p.weather.temp}° ${p.weather.place || ''}`.trim();
+        return w.length <= 18 ? w : `${p.weather.temp}°`;
+    }
+    if (kind === 'date') {
+        return now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    }
+    return now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 /** The day's open to-dos, up to four, each ticked off with one press; the count at rest. */
@@ -697,15 +729,23 @@ setInterval(() => {
     // The resting pill's words turn every six seconds (0.8.64, the owner: "weather, date or time switching, not a static
     // hi"): a soft fade, words swapped while hidden, never cut.
     const rot = document.querySelector('[data-rotate]');
-    if (rot && shown && ++homeTick % 6 === 0) {
-        const lines = homeLines(shown);
-        if (lines.length > 1) {
-            homeAt = (homeAt + 1) % lines.length;
+    if (rot && shown) {
+        const step = homeSteps(shown)[homeAt % homeSteps(shown).length];
+        if (++homeTick >= step.secs) {
+            homeTick = 0;
+            homeAt = (homeAt + 1) % homeSteps(shown).length;
+            const text = homeLine(shown, true);
             rot.classList.add('swap');
             setTimeout(() => {
-                rot.textContent = lines[homeAt % lines.length];
+                rot.textContent = text;
                 rot.classList.remove('swap');
             }, 220);
+        } else if (step.kind === 'time') {
+            // The time stays right while it shows.
+            const t = homeLine(shown);
+            if (rot.textContent !== t && !rot.classList.contains('swap')) {
+                rot.textContent = t;
+            }
         }
     }
     const clock = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
