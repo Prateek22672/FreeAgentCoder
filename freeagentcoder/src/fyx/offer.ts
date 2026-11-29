@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -239,12 +239,48 @@ function state(context: vscode.ExtensionContext, pill?: PillOffer): OfferState {
 }
 
 /** The installer, started without VS Code's ELECTRON_RUN_AS_NODE: Fyx started with it set runs as plain Node and quits. */
-function runInstaller(file: string): void {
+/**
+ * Fyx beside VS Code (the portable copy, run from Temp) closed first: it is also Fyx.exe, and the installer, told to close
+ * a running Fyx, stuck on it and left a Start menu entry pointing into Temp (the owner, 29 Nov: "the app shows in Start
+ * but not in Installed apps").
+ */
+function stopCompanion(): Promise<void> {
+    if (process.platform !== 'win32') {
+        return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+        const script = "Get-Process -Name Fyx -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*\\Temp\\*' } | ForEach-Object { taskkill /PID $_.Id /T /F 2>$null | Out-Null }";
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 20_000 }, () => resolve());
+    });
+}
+
+/**
+ * Starts the installer, again a few times while Windows still holds the fresh download (its virus scan keeps a large new
+ * file busy for a moment, and the start then failed with nothing said).
+ */
+async function runInstaller(file: string): Promise<boolean> {
     // The installer starts Fyx when it is done ("installed, but it never opened", 22 Nov, when the variable came along).
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
-    spawn(file, [], { detached: true, stdio: 'ignore', env }).unref();
-    void vscode.window.showInformationMessage('Installing Fyx. It starts by itself when it is ready.');
+    await stopCompanion();
+    for (let attempt = 0; attempt < 12; attempt++) {
+        const started = await new Promise<boolean>((resolve) => {
+            try {
+                const child = spawn(file, [], { detached: true, stdio: 'ignore', env });
+                child.once('error', () => resolve(false));
+                child.once('spawn', () => resolve(true));
+                child.unref();
+            } catch {
+                resolve(false);
+            }
+        });
+        if (started) {
+            void vscode.window.showInformationMessage('Installing Fyx. It starts by itself when it is ready.');
+            return true;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
+    }
+    return false;
 }
 
 /** How Get Fyx is going, for the island to show: the download's progress, then the installer at work, or a failure. */
@@ -263,12 +299,17 @@ export async function getFyx(context: vscode.ExtensionContext, onStep?: (step: F
     }
     await context.globalState.update(CLICKED, true);
     if (/^[a-z]:\\.*\.exe$/i.test(FYX_STORE_URL)) {
-        runInstaller(FYX_STORE_URL);
-        onStep?.({ stage: 'installing' });
+        onStep?.({ stage: (await runInstaller(FYX_STORE_URL)) ? 'installing' : 'failed' });
         return;
     }
     if (process.platform === 'win32' && /^https:\/\/.+\.exe(?:\?.*)?$/i.test(FYX_STORE_URL)) {
-        const setup = path.join(context.globalStorageUri.fsPath, 'fyx-setup', 'Fyx-Setup.exe');
+        // A file of its own each time: an earlier copy can still be held by Windows (its scan, or an installer left open),
+        // and writing over it failed the download. Earlier copies go when they can.
+        const folder = path.join(context.globalStorageUri.fsPath, 'fyx-setup');
+        for (const old of await fs.promises.readdir(folder).catch(() => [] as string[])) {
+            await fs.promises.rm(path.join(folder, old), { force: true }).catch(() => undefined);
+        }
+        const setup = path.join(folder, `Fyx-Setup-${Date.now()}.exe`);
         let last = 0;
         onStep?.({ stage: 'downloading', got: 0, total: 0 });
         const got = await downloadTo(FYX_STORE_URL, setup, 'Getting Fyx for your desktop', (done, total) => {
@@ -278,8 +319,7 @@ export async function getFyx(context: vscode.ExtensionContext, onStep?: (step: F
                 onStep?.({ stage: 'downloading', got: done, total });
             }
         });
-        if (got) {
-            runInstaller(setup);
+        if (got && (await runInstaller(setup))) {
             onStep?.({ stage: 'installing' });
             return;
         }
