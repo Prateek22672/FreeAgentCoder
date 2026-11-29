@@ -1705,6 +1705,11 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 /* The Fyx button: a small orb that glows softly, brighter while Fyx runs. */
 .fyx-btn .icon { color: var(--accent); filter: drop-shadow(0 0 2px color-mix(in srgb, var(--accent) 55%, transparent)); }
 .fyx-btn.on .icon { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 80%, transparent)); }
+/* The header's Fyx: the blue sphere of its island, brighter while Fyx runs; its name in the same blue. */
+.fyx-btn .fyx-orb { width: 17px; height: 17px; flex: none; }
+.fyx-btn.on .fyx-orb { box-shadow: 0 0 10px rgba(111, 141, 255, 0.85), inset 0 -2px 4px rgba(10, 12, 50, 0.6); }
+.fyx-btn .fyx-beta { color: #8ea4ff; }
+.fyx-badge .fyx-orb { width: 22px; height: 22px; }
 .fyx-badge .icon { width: 20px; height: 20px; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent)); }
 @keyframes fyx-glow { 50% { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 85%, transparent)); } }
 @media (prefers-reduced-motion: reduce) { .fyx-btn .icon { animation: none; } }

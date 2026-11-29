@@ -114,7 +114,8 @@ let closeOpen: (() => void) | undefined;
 const headerButton = h(
     'button',
     { class: 'icon-btn fyx-btn', hidden: true, attrs: { type: 'button', title: 'Fyx: FreeAgentCoder on your desktop', 'aria-label': 'Fyx: FreeAgentCoder on your desktop' } },
-    icon('fyx'),
+    // Fyx's blue sphere, the same as its island's (the owner, 28 Nov: one blue, not the orange mark).
+    h('span', { class: 'fyx-orb isle-sphere', attrs: { 'aria-hidden': 'true' } }),
     // Its name under the orb (the owner, 14 Nov: "Fyx", not "Beta"); the Beta badge is inside the card it opens.
     h('span', { class: 'fyx-beta', text: 'Fyx', attrs: { 'aria-hidden': 'true' } }),
     h('span', { class: 'fyx-new', text: 'New' }),
@@ -313,7 +314,7 @@ export function openFyx(): void {
     const dialog = h(
         'div',
         { class: 'crocs-dialog fyx-dialog', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'fyx-title' } },
-        h('div', { class: 'crocs-head' }, h('span', { class: 'crocs-badge fyx-badge' }, icon('fyx')), h('div', {}, h('h2', { attrs: { id: 'fyx-title' } }, 'Fyx ', h('span', { class: 'fyx-beta-chip', text: 'Beta' })), h('div', { class: 'crocs-sub', text: 'Desktop beta, for developers first' })), closeButton),
+        h('div', { class: 'crocs-head' }, h('span', { class: 'crocs-badge fyx-badge' }, h('span', { class: 'fyx-orb isle-sphere', attrs: { 'aria-hidden': 'true' } })), h('div', {}, h('h2', { attrs: { id: 'fyx-title' } }, 'Fyx ', h('span', { class: 'fyx-beta-chip', text: 'Beta' })), h('div', { class: 'crocs-sub', text: 'Desktop beta, for developers first' })), closeButton),
         h('p', { class: 'crocs-intro fyx-intro' }, h('b', { text: 'Not an ordinary assistant. ' }), 'The teammate that stays: your agent, out of VS Code and on your whole desktop.'),
         // Why it is worth trying, in three lines a person reads at a glance (the owner, 28 Nov).
         h('ul', { class: 'fyx-why' }, ...WHY.map((line) => h('li', {}, icon(line.icon), h('span', {}, h('b', { text: line.title }), ` ${line.text}`)))),
