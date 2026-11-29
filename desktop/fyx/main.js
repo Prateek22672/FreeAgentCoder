@@ -2726,6 +2726,19 @@ function greetNewWindows(lives, now = Date.now()) {
 
 /** When the island beside VS Code was last drawn again for its clock. */
 let islandTickAt = 0;
+/** The task the island beside VS Code last drew, so its window can stay away when there is none. */
+let companionStatus = null;
+const COMPANION_DONE_SHOWN_MS = 60_000;
+function companionTaskShown(now = Date.now()) {
+    const st = companionStatus;
+    if (!st) {
+        return false;
+    }
+    if (st.state === 'working' || st.state === 'waiting') {
+        return true;
+    }
+    return ['done', 'failed', 'paused', 'stopped'].includes(st.state) && now - (st.endedAt || st.at || 0) < COMPANION_DONE_SHOWN_MS;
+}
 /** Until when the big card beside VS Code may show: only after Details in the island, for 12 seconds. */
 let companionCardUntil = 0;
 const COMPANION_CARD_MS = 12_000;
@@ -3941,6 +3954,7 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     const s = settings();
     // Beside VS Code it never slides out past the edge: a sliver there read as Fyx gone (the owner, 22 Nov).
     floatKeepOut = { tuck: s.floatTuck !== false && !COMPANION && !floatIsland(s), left: s.floatPos?.edge === 'left', pill: s.floatStyle === 'bar' };
+    companionStatus = now.status || null;
     // Something changed with the agent: it comes out to say so.
     const agentState = now.status?.state || '';
     if (agentState !== floatState) {
@@ -3986,6 +4000,11 @@ function floatWanted() {
     }
     if (floatOpen || floatDragging) {
         return true;
+    }
+    // Beside VS Code it runs from the start but shows only around a task: at work, waiting for an OK, and a minute after it
+    // ends (the owner, 28 Nov: "launched when VS Code is on, but only visible when a task started"). Pressed open, it stays.
+    if (COMPANION && !islandPinned && !companionTaskShown()) {
+        return false;
     }
     if ((win && !win.isDestroyed() && win.isVisible()) || (captureWin && !captureWin.isDestroyed())) {
         return false;
