@@ -155,7 +155,12 @@
       },
       {
         "command": "freeagentcoder.getStarted",
-        "title": "Get Started",
+        "title": "Getting started",
+        "category": "FreeAgentCoder"
+      },
+      {
+        "command": "freeagentcoder.permissions",
+        "title": "Permissions",
         "category": "FreeAgentCoder"
       },
       {
@@ -318,36 +323,39 @@
       {
         "id": "getStarted",
         "title": "Get started with FreeAgentCoder",
-        "description": "A free AI coding agent, always one click away on the left bar. Three steps and you are coding.",
+        "description": "One minute, a few short steps. Skip any you like.",
         "steps": [
           {
             "id": "open",
-            "title": "Find FreeAgentCoder: it is always on screen",
-            "description": "FreeAgentCoder has three places that are always there, so you never need the Command Palette:\n1. Its **icon on the left bar**: click it for the chat.\n2. The **FreeAgentCoder button at the top right** of any editor: opens the chat as a tab beside your code. VS Code reopens it when you start again.\n3. **FreeAgentCoder at the bottom right**, in the status bar.\n[Open FreeAgentCoder](command:freeagentcoder.open)",
+            "title": "Open FreeAgentCoder",
+            "description": "It lives on the left bar, at the top right of any editor, and at the bottom right.\n[Open FreeAgentCoder](command:freeagentcoder.open)",
             "media": {
               "svg": "media/walkthrough/where.svg",
               "altText": "The VS Code window with the FreeAgentCoder icon on the left bar, its button at the top right of the editor and its item in the status bar"
             },
             "completionEvents": [
-              "onView:freeagentcoder.chat"
+              "onCommand:freeagentcoder.open",
+              "onView:freeagentcoder.chat",
+              "onView:freeagentcoder.sidebar"
             ]
           },
           {
             "id": "keys",
-            "title": "Add a free API key",
-            "description": "Get one free key from each of Gemini, Groq and OpenRouter. None of them asks for a card, and each is checked with a real request when you add it. The settings page has a direct link for each.\n**One key per account:** a second key from the same account shares its limits and adds nothing.\nKeys stay on this device, encrypted in VS Code Secret Storage.\n[Add a free key](command:freeagentcoder.manageKeys)",
+            "title": "Free AI models, no card",
+            "description": "You start with free trial tokens every day. Add your own free key any time for more.\n[Add a free key](command:freeagentcoder.manageKeys)",
             "media": {
               "image": "media/walkthrough/keys.png",
               "altText": "The API Keys page, with a direct link to get a free key from each provider"
             },
             "completionEvents": [
+              "onCommand:freeagentcoder.manageKeys",
               "onContext:freeagentcoder.hasKeys"
             ]
           },
           {
             "id": "ask",
-            "title": "Ask for your first task",
-            "description": "Describe what you want in plain words: build a feature, fix a bug, or explain the code. Paste screenshots or PDFs if they help. FreeAgentCoder plans, edits, runs and checks the work, and shows every step.\n[Open the chat](command:freeagentcoder.open)",
+            "title": "Ask for something real",
+            "description": "Type what you want in plain words, like “Build a booking page for my salon”. It plans, builds and checks it for you.\n[Open the chat](command:freeagentcoder.open)",
             "media": {
               "image": "media/walkthrough/chat.png",
               "altText": "FreeAgentCoder working on a task: a plan, a file edit and live status"
@@ -357,26 +365,26 @@
             ]
           },
           {
-            "id": "fyx",
-            "title": "Fyx on your desktop",
-            "description": "Fyx is FreeAgentCoder's helper. On your desktop it shows how a task is going while you are in another app, takes your OK from there, and fixes whatever you show it: press Ctrl+Alt+S, drag a box round an error in the browser, and it is sent.\n[Add Fyx to my desktop](command:freeagentcoder.getFyx)",
+            "id": "control",
+            "title": "You stay in control",
+            "description": "It asks for your OK before risky steps, like running a command. Press Stop to end a task at any time.\n[Choose what it may do alone](command:freeagentcoder.permissions)",
             "media": {
-              "markdown": "media/walkthrough/fyx.md"
+              "markdown": "media/walkthrough/control.md"
             },
-            "when": "freeagentcoder.fyxOut",
             "completionEvents": [
-              "onCommand:freeagentcoder.getFyx"
+              "onCommand:freeagentcoder.permissions"
             ]
           },
           {
-            "id": "test",
-            "title": "Test your project",
-            "description": "One click runs your project's own build, type check, lint and tests, then explains every failure in plain words with a fix.\n[Test my project](command:freeagentcoder.testProject)",
+            "id": "fyx",
+            "title": "Optional: Fyx on your desktop",
+            "description": "Fyx is the desktop sidekick: it shows your task on screen while you work in other apps.\n[Add Fyx to my desktop](command:freeagentcoder.getFyx)",
             "media": {
-              "markdown": "media/walkthrough/test.md"
+              "markdown": "media/walkthrough/fyx.md"
             },
+            "when": "freeagentcoder.fyxOut && isWindows",
             "completionEvents": [
-              "onCommand:freeagentcoder.testProject"
+              "onCommand:freeagentcoder.getFyx"
             ]
           }
         ]

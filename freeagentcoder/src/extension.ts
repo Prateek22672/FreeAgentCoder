@@ -9,6 +9,7 @@ import { keysConsent, linkKey, PENDING_ASK, pendingFor, readAsk, readShareKeys, 
 import { readHandoff } from './handoff/task';
 import { noteInstall } from './updates';
 import { ChatViewProvider } from './webview/chatView';
+import { openTour, openTourOnce, TOUR_COMMAND } from './welcome/tour';
 
 /** The person let Fyx on the desktop use their keys: kept up to date each time VS Code starts. */
 const FYX_KEYS = 'freeagentcoder.fyxKeys';
@@ -126,6 +127,8 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.commands.registerCommand('freeagentcoder.manageKeys', () => view.show({ type: 'showSettings', section: 'keys' })),
         vscode.commands.registerCommand('freeagentcoder.showUsage', () => view.show({ type: 'showSettings', section: 'usage' })),
         vscode.commands.registerCommand('freeagentcoder.plans', () => view.show({ type: 'showSettings', section: 'plans' })),
+        // The tour's "you stay in control" step: what it may do without asking first.
+        vscode.commands.registerCommand('freeagentcoder.permissions', () => view.show({ type: 'showSettings', section: 'permissions' })),
         vscode.commands.registerCommand('freeagentcoder.stop', () => controller.handle({ type: 'stop' })),
         vscode.commands.registerCommand('freeagentcoder.restoreCheckpoint', () => controller.restoreCheckpoint()),
         vscode.commands.registerCommand('freeagentcoder.telemetry', () => controller.chooseTelemetry()),
@@ -205,9 +208,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }, controller.recentPrompts()),
         ),
         vscode.commands.registerCommand(GET_FYX_COMMAND, () => getFyx(context)),
-        vscode.commands.registerCommand('freeagentcoder.getStarted', () =>
-            vscode.commands.executeCommand('workbench.action.openWalkthrough', `${context.extension.id}#getStarted`, false),
-        ),
+        vscode.commands.registerCommand(TOUR_COMMAND, () => openTour(context.extension.id)),
     );
 
     controller
@@ -240,13 +241,13 @@ export function activate(context: vscode.ExtensionContext): void {
     context.subscriptions.push(status);
 
     // A new install (or a reinstall) opens the chat on the left, where its icon is, and says where to find it from now on,
-    // so nobody is left wondering whether it installed.
+    // so nobody is left wondering whether it installed. The 1-minute tour opens beside it the first time only.
     void install.then(async (kind) => {
         if (kind !== 'new') {
             return;
         }
         await vscode.commands.executeCommand(`${ChatViewProvider.leftViewType}.focus`).then(undefined, () => undefined);
-        await vscode.commands.executeCommand('workbench.action.openWalkthrough', `${context.extension.id}#getStarted`, false).then(undefined, () => undefined);
+        await openTourOnce(context.globalState, kind, context.extensionMode === vscode.ExtensionMode.Production, () => openTour(context.extension.id));
         const choice = await vscode.window.showInformationMessage(
             'FreeAgentCoder is installed. Find it any time on the left bar, with the button at the top right of any editor, or at the bottom right.',
             'Open the chat',

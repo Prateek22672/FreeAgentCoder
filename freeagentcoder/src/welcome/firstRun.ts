@@ -29,10 +29,18 @@ export function emptyFirstRun(): FirstRunState {
     return { done: [], hidden: false, tasks: 0 };
 }
 
+/**
+ * Someone still new here: fewer finished tasks than NOT_NEW_AFTER, and the checklist not waved away. The checklist and the
+ * home screen's "New here?" line to the tour both go by it, with or without a folder open.
+ */
+export function isNewHere(state: FirstRunState | undefined): boolean {
+    return !state?.hidden && (state?.tasks ?? 0) < NOT_NEW_AFTER;
+}
+
 /** The list for the home screen, or undefined when it should not show. */
 export function firstRunView(state: FirstRunState | undefined, context: { emptyFolder: boolean; canTest: boolean }): FirstStepView[] | undefined {
     const s = state ?? emptyFirstRun();
-    if (s.hidden || s.tasks >= NOT_NEW_AFTER) {
+    if (!isNewHere(s)) {
         return undefined;
     }
     const done = new Set(s.done);

@@ -150,6 +150,8 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .welcome-sub { max-width: 440px; margin: 0 0 2px; color: var(--muted); font-size: 12.5px; }
 .welcome-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; margin: 0 0 8px; }
 .welcome-meta .project-line, .welcome-meta .crocs-line { margin: 0; }
+/* "New here? Take the 1-minute tour": as quiet as the meta line above it. */
+.welcome-tour { margin: -2px 0 10px; font-size: 11.5px; line-height: 1.5; color: var(--muted); text-align: center; }
 .welcome .card.setup { width: 100%; margin-bottom: 4px; text-align: left; }
 .welcome .card.setup p { margin: 0; }
 .suggestions { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 6px; }

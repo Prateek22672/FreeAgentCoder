@@ -259,7 +259,8 @@ Free-tier limits change often, so check each provider's site. Keys you already h
 - **FreeAgentCoder: Show Usage**
 - **FreeAgentCoder: Stop Current Task**
 - **FreeAgentCoder: Test My Project**
-- **FreeAgentCoder: Get Started**: reopens the setup guide
+- **FreeAgentCoder: Getting started**: reopens the 1-minute tour
+- **FreeAgentCoder: Permissions**: what it may do without asking first
 - **FreeAgentCoder: CROCS Security: How Your Data Is Protected**: what stays on your computer, what reaches a provider, and your sharing choice
 
 In the chat box, **Enter** sends, **Shift+Enter** adds a new line, **Esc** stops the current task, and **↑** brings back your last prompt.

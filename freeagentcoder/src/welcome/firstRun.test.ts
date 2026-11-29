@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterTask, firstRunView, NOT_NEW_AFTER } from './firstRun';
+import { afterTask, firstRunView, isNewHere, NOT_NEW_AFTER } from './firstRun';
 
 describe('the first-run checklist', () => {
     const here = { emptyFolder: false, canTest: true };
@@ -27,5 +27,12 @@ describe('the first-run checklist', () => {
     it('stays hidden once hidden, and never shows to someone who is not new', () => {
         expect(firstRunView({ done: [], hidden: true, tasks: 0 }, here)).toBeUndefined();
         expect(firstRunView({ done: [], hidden: false, tasks: NOT_NEW_AFTER }, here)).toBeUndefined();
+    });
+
+    it("says who is still new, for the home screen's line to the tour", () => {
+        expect(isNewHere(undefined)).toBe(true);
+        expect(isNewHere({ done: ['ask', 'build', 'test'], hidden: false, tasks: NOT_NEW_AFTER - 1 })).toBe(true);
+        expect(isNewHere({ done: [], hidden: true, tasks: 0 })).toBe(false);
+        expect(isNewHere({ done: [], hidden: false, tasks: NOT_NEW_AFTER })).toBe(false);
     });
 });

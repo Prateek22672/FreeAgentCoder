@@ -20,6 +20,8 @@ describe('the / commands in the message box', () => {
         expect(filterCommands('online')[0]!.id).toBe('online');
         expect(filterCommands('upload')[0]!.id).toBe('attach');
         expect(filterCommands('git')[0]!.id).toBe('mcp');
+        expect(filterCommands('help')[0]!.id).toBe('tour');
+        expect(filterCommands('tutorial')[0]!.id).toBe('tour');
         expect(filterCommands('zzz')).toEqual([]);
     });
 

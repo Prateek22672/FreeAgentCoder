@@ -24,6 +24,7 @@ Apps whose buttons and forms work, checks that tell the truth, and less time spe
 - **Fyx beside VS Code (beta), with no click.** In builds with the Fyx beta, the Fyx pill comes up beside VS Code with your first task, says hello so you know it is there, and follows the task over any app within seconds of you leaving VS Code. Keep it, or turn it off from its first message or the Fyx card; turned off, it closes at once and stays off. Nothing is installed. (Needs Fyx 0.8.24 and its public download.)
 - **Fyx has a Material look**, and with a colour of your own its main colour and its window's tint are made from it.
 - **Easier to find on the Marketplace.** The listing names NVIDIA NIM (whose free models it runs) and drops tags nobody searched.
+- **A 1-minute tour, not a manual.** Getting started is a few short steps in VS Code's own walkthrough (open it, free models, a first request, your OK and Stop, and Fyx on Windows), one button each, ticked off as you go and skippable. It opens once after install; reopen it with **FreeAgentCoder: Getting started**, "Getting started" in the / menu, or "New here?" on the home screen.
 
 ## 0.6.9 — 22 November 2026
 

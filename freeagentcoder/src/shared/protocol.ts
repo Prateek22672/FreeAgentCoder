@@ -188,6 +188,8 @@ export interface SettingsView {
     fyxTeaser?: boolean;
     /** The first-run checklist: three things to try, ticked off as done; absent once done, hidden, or not new. */
     firstRun?: { id: 'ask' | 'build' | 'test'; title: string; why: string; done: boolean; prompt?: string }[];
+    /** Still new here (welcome/firstRun.ts), folder or not: the home screen offers the 1-minute tour. */
+    newHere?: boolean;
     providers: ProviderView[];
     keys: KeyView[];
     usage: UsageView;
@@ -694,6 +696,8 @@ export type FromWebview =
     | { type: 'openChangelog' }
     | { type: 'dismissFyxTeaser' }
     | { type: 'dismissFirstRun' }
+    /** "Take the 1-minute tour": VS Code's Getting started walkthrough (welcome/tour.ts). */
+    | { type: 'openTour' }
     /** Fyx beside VS Code, with nothing installed: turned on (fetched and started), or off. */
     | { type: 'tryCompanion' }
     | { type: 'companionOff' }

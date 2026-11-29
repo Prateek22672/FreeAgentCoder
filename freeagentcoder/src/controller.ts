@@ -42,7 +42,8 @@ import { afterTaskDone, fyxCardOpened, fyxIsNew, fyxNewDismissed, fyxState, getF
 import { LiveFeed } from './fyx/live';
 import { Habits, projectFacts, projectLine } from './welcome/facts';
 import { welcomeHeading, welcomeSuggestions } from './welcome/suggest';
-import { afterTask, FIRST_RUN_KEY, firstRunView, type FirstRunState } from './welcome/firstRun';
+import { afterTask, FIRST_RUN_KEY, firstRunView, isNewHere, type FirstRunState } from './welcome/firstRun';
+import { TOUR_COMMAND } from './welcome/tour';
 import { LearnedCommands, sharedChore } from './fyx/learned';
 import { classifyTask, FYX_CHOICE, isFollowUp, isValidModelChoice, KEY_PROVIDERS, parseModelChoice, planRoute, providerLabel, providerViews } from './agent/catalog';
 import { ChainBuilder, isAuthFailure, verifyKey, type CallResult, type RoutableKey, startTrialTask } from './agent/chain';
@@ -791,6 +792,9 @@ export class Controller implements vscode.Disposable {
                 this.scheduleSettings(true);
                 return;
             }
+            case 'openTour':
+                await vscode.commands.executeCommand(TOUR_COMMAND);
+                return;
             case 'fyxTeaserShown':
                 // Today noted once, not re-sent: the panel keeps it for this visit, and the next visit reads the days.
                 await this.context.globalState.update(FYX_TEASER_DAYS_SEEN, teaserSeenOn(this.context.globalState.get<string[]>(FYX_TEASER_DAYS_SEEN) ?? [], localDay()));
@@ -3508,6 +3512,7 @@ export class Controller implements vscode.Disposable {
             model: this.model,
             fyx: this.fyxEnabled(),
             firstRun: root ? firstRunView(this.context.globalState.get<FirstRunState>(FIRST_RUN_KEY), { emptyFolder: !project || project.empty, canTest }) : undefined,
+            newHere: isNewHere(this.context.globalState.get<FirstRunState>(FIRST_RUN_KEY)),
             fyxTeaser: showFyxTeaser({
                 dismissed: this.context.globalState.get<boolean>(FYX_TEASER_DISMISSED) === true,
                 days: this.context.globalState.get<string[]>(FYX_TEASER_DAYS_SEEN) ?? [],

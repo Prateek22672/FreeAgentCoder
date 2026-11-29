@@ -460,6 +460,7 @@ function renderWelcome(): void {
             // Exact: the chats stay here, and the link says what does reach an AI provider (the CROCS page).
             crocsLine('Chats stay on this computer.', 'center', 'What is sent'),
         ),
+        tourLine(),
         hasWorkspace ? runningCard() : null,
         !hasWorkspace
             ? h(
@@ -492,6 +493,19 @@ function renderWelcome(): void {
         teaserOnThisVisit() && !fyxOut() ? fyxTeaser() : null,
         // The keys and the model are said once, in the footer and on the model button, not again here.
     );
+}
+
+/**
+ * For someone new, one quiet line to VS Code's own Getting started walkthrough, high up so the key cards below cannot bury
+ * it (the owner, 30 Nov: a clear tutorial, simple and skippable, no paragraphs). It goes once they are not new.
+ */
+function tourLine(): HTMLElement | null {
+    if (!settings?.newHere) {
+        return null;
+    }
+    const link = h('button', { class: 'link-button', attrs: { type: 'button' }, text: 'Take the 1-minute tour' });
+    link.addEventListener('click', () => send({ type: 'openTour' }));
+    return h('p', { class: 'welcome-tour' }, h('span', { text: 'New here? ' }), link);
 }
 
 /**
@@ -1222,6 +1236,9 @@ function runSlash(id: SlashId): void {
         case 'usage':
         case 'health':
             openSettings(id);
+            break;
+        case 'tour':
+            send({ type: 'openTour' });
             break;
     }
 }

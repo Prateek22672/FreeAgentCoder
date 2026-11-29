@@ -24,12 +24,13 @@ export type SlashId =
     | 'keys'
     | 'mcp'
     | 'usage'
-    | 'health';
+    | 'health'
+    | 'tour';
 
 export interface SlashCommand {
     id: SlashId;
     /** Its section, in Claude's order (the owner, 28 Nov): what goes with the message first, then the model. */
-    group: 'Context' | 'Model' | 'Conversation' | 'Ask for' | 'Settings';
+    group: 'Context' | 'Model' | 'Conversation' | 'Ask for' | 'Settings' | 'Help';
     label: string;
     description: string;
     icon: IconName;
@@ -59,6 +60,8 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     { id: 'mcp', group: 'Settings', label: 'Connect a tool…', description: 'GitHub, Supabase, a browser and more (MCP)', icon: 'grid', also: 'mcp server integration github' },
     { id: 'usage', group: 'Settings', label: 'Usage', description: 'Tokens used and prompts left today', icon: 'gauge', also: 'tokens limit' },
     { id: 'health', group: 'Settings', label: 'Key health', description: 'Which keys work right now and when the rest return', icon: 'health', also: 'status limit' },
+    // VS Code's own Getting started walkthrough (welcome/tour.ts), for anyone who closed it and wants it back.
+    { id: 'tour', group: 'Help', label: 'Getting started', description: 'A 1-minute tour, in short steps', icon: 'info', also: 'help tutorial walkthrough guide intro' },
 ];
 
 /** The command being typed: "/" as the message's first character, and what follows it up to the caret, on one line. */
