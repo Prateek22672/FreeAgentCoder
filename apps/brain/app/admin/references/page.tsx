@@ -3,7 +3,8 @@ import { isSignedIn } from '@/lib/admin';
 import { MAX_REFERENCES, readReferences, type ReferenceKind } from '@/lib/references';
 import { settingsNeedStore, NO_STORE_MESSAGE } from '@/lib/kv';
 import { AddReference } from './add-form';
-import { deleteReferenceAction, saveReferenceAction, toggleReferenceAction } from './actions';
+import { deleteReferenceAction, saveReferenceAction, toggleReferenceAction, toggleThemeAction } from './actions';
+import { DESIGN_THEMES, themesOff } from '@/lib/designThemes';
 
 export const metadata: Metadata = { title: 'Reference library', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,7 @@ export default async function ReferencesPage() {
             </main>
         );
     }
-    const list = await readReferences();
+    const [list, off] = await Promise.all([readReferences(), themesOff().catch(() => [] as string[])]);
     const counts = (kind: ReferenceKind) => list.filter((r) => r.kind === kind && r.enabled).length;
 
     return (
@@ -40,6 +41,42 @@ export default async function ReferencesPage() {
 
             <section className="mt-6">
                 <AddReference />
+            </section>
+
+            <section className="mt-8">
+                <h2 className="text-lg font-semibold tracking-tight">Design themes</h2>
+                <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-muted">
+                    The dashboards you chose on 30 Nov, extracted as full themes (colours measured from the pictures, fonts, sizes, corners, layout). A new app
+                    whose request fits one wears it; a dashboard app otherwise wears one of its family&rsquo;s. Turn one off and extensions stop using it within a
+                    day. {DESIGN_THEMES.length - off.length} of {DESIGN_THEMES.length} on.
+                </p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {DESIGN_THEMES.map((t) => {
+                        const isOff = off.includes(t.id);
+                        return (
+                            <div key={t.id} className={`flex min-w-0 items-center gap-3 rounded-lg border border-line bg-panel p-3 ${isOff ? 'opacity-60' : ''}`}>
+                                <span className="flex shrink-0 overflow-hidden rounded-md border border-line" aria-hidden="true">
+                                    {[t.palette.page, t.palette.surface, t.palette.accent, ...t.palette.chart.slice(0, 2)].map((c, i) => (
+                                        <span key={i} className="block h-8 w-4" style={{ background: c }} />
+                                    ))}
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-[13px] font-semibold">{t.name}</span>
+                                    <span className="block truncate text-[12px] text-faint">
+                                        {t.family} · {t.mode} · {t.fonts.heading} · fits {t.fits}
+                                    </span>
+                                </span>
+                                <form action={toggleThemeAction}>
+                                    <input type="hidden" name="id" value={t.id} />
+                                    <input type="hidden" name="off" value={isOff ? '0' : '1'} />
+                                    <button type="submit" className="rounded-md border border-line px-2.5 py-1 text-[12px] hover:border-accent">
+                                        {isOff ? 'Turn on' : 'Turn off'}
+                                    </button>
+                                </form>
+                            </div>
+                        );
+                    })}
+                </div>
             </section>
 
             <section className="mt-8 grid gap-3">

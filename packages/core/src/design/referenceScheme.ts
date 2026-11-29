@@ -11,6 +11,15 @@ import { REFERENCE_THEMES, type ThemeReference } from './referenceThemes';
  * look stays the reference's.
  */
 
+/**
+ * Themes the owner turned off in the admin (Reference library, Design themes), as the extension last downloaded them:
+ * never worn by a new app.
+ */
+let themesOff = new Set<string>();
+export function setThemesOff(ids: readonly string[]): void {
+  themesOff = new Set(ids.filter((id) => typeof id === 'string'));
+}
+
 /** Families whose apps are dashboards first: every app in them wears a reference, by fit or else by its name. */
 const DASHBOARD_FAMILIES = new Set<AppFamilyId>(['soft-saas', 'night', 'corporate']);
 
@@ -35,7 +44,7 @@ export function themeScore(ref: ThemeReference, brief: string): number {
  */
 export function themeFor(family: AppFamilyId, brief: string, seed: string): ThemeReference | undefined {
   if (family === 'desk') return undefined;
-  const dashboards = REFERENCE_THEMES.filter((r) => r.kind === 'dashboard');
+  const dashboards = REFERENCE_THEMES.filter((r) => r.kind === 'dashboard' && !themesOff.has(r.id));
   const scored = dashboards.map((r) => ({ r, score: themeScore(r, brief) + (r.family === family ? 0.5 : 0) }));
   const top = Math.max(0, ...scored.map((s) => s.score));
   if (top >= 1.5) {

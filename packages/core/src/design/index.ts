@@ -217,5 +217,5 @@ export function staticKitApi(): string {
 }
 export { DESIGN_REFERENCES, referenceFor, referenceNotes, type DesignReference } from './references';
 export { REFERENCE_THEMES, type ThemeReference } from './referenceThemes';
-export { referenceScheme, themeById, themeFor, themeNotes, themeScore } from './referenceScheme';
+export { referenceScheme, setThemesOff, themeById, themeFor, themeNotes, themeScore } from './referenceScheme';
 export { customerFacing, matchProduct, productColors, productFonts, productNotes, withProduct, type ProductMatch } from './productDesign';

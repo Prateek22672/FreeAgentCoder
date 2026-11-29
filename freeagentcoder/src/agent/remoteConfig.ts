@@ -26,6 +26,8 @@ export type SpecialistConfig = Partial<Record<SpecialistId, SpecialistOverride>>
 
 const STATE = 'freeagentcoder.specialistConfig';
 const REFERENCES = 'freeagentcoder.references';
+/** Design themes the owner turned off in the admin (the daily config's designs.off). */
+const DESIGNS_OFF = 'freeagentcoder.designsOff';
 const LEARNED = 'freeagentcoder.fleetLearned';
 const FETCHED = 'freeagentcoder.specialistConfigFetched';
 /** The free trial's address from the site's settings, when it names one. */
@@ -136,6 +138,12 @@ export class RemoteConfig {
         return this.learned;
     }
 
+    /** The design themes turned off in the admin, from the last download. */
+    get designsOff(): string[] {
+        const list = this.context.globalState.get<unknown>(DESIGNS_OFF);
+        return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string').slice(0, 200) : [];
+    }
+
     /** The reference library from the last download; matched to tasks on this machine. */
     get references(): RemoteReference[] {
         return this.library;
@@ -154,7 +162,7 @@ export class RemoteConfig {
         return this.context.globalState.get<string>(TRIAL_AT);
     }
 
-    refresh(onLatest?: (latest: string | undefined) => void): void {
+    refresh(onLatest?: (latest: string | undefined) => void, onDesigns?: (off: string[]) => void): void {
         const specialists = vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('specialistUpdates', true);
         const last = this.context.globalState.get<number>(FETCHED) ?? 0;
         if (Date.now() - last < EVERY_MS) {
@@ -169,6 +177,10 @@ export class RemoteConfig {
                 const body = (await response.json()) as { latest?: unknown; trialUrl?: unknown };
                 this.latest = typeof body.latest === 'string' ? body.latest : undefined;
                 onLatest?.(this.latest);
+                // The design themes turned off in the admin: an older site sends none, which leaves every theme on.
+                const designs = (body as { designs?: { off?: unknown } }).designs;
+                await this.context.globalState.update(DESIGNS_OFF, Array.isArray(designs?.off) ? designs.off.filter((id): id is string => typeof id === 'string').slice(0, 200) : []);
+                onDesigns?.(this.designsOff);
                 // Not tied to the specialist updates: it is where the trial lives, kept as given (an older site sends none).
                 await this.context.globalState.update(TRIAL_AT, typeof body.trialUrl === 'string' && body.trialUrl.trim() ? body.trialUrl.trim() : undefined);
                 if (specialists) {

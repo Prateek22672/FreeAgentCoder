@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { contrast } from '../src/design/color';
 import { appFamily, composeScheme, schemeNotes } from '../src/design/appFamilies';
 import { REFERENCE_THEMES } from '../src/design/referenceThemes';
-import { referenceScheme, themeFor, themeNotes } from '../src/design/referenceScheme';
+import { referenceScheme, setThemesOff, themeFor, themeNotes } from '../src/design/referenceScheme';
 import { appDesign } from '../src/node/scaffold';
 
 const dashboards = REFERENCE_THEMES.filter((r) => r.kind === 'dashboard');
@@ -21,6 +21,21 @@ describe('the owner’s reference designs as themes (30 Nov)', () => {
     expect(clinic?.fits).toMatch(/hospital|clinic|patient/i);
     const crypto = themeFor('night', 'A crypto wallet with my coins, prices and portfolio', 'Coins|wallet');
     expect(crypto?.fits).toMatch(/crypto/i);
+  });
+
+  it('never wears a theme the owner turned off in the admin, and wears it again once turned back on', () => {
+    const brief = 'Hospital dashboard: appointments, doctors, patients and billing';
+    const first = themeFor('corporate', brief, 'Care|hospital')!;
+    setThemesOff([first.id]);
+    try {
+      expect(themeFor('corporate', brief, 'Care|hospital')?.id).not.toBe(first.id);
+      // Every dashboard turned off: no theme, and the app keeps its family's own look.
+      setThemesOff(dashboards.map((r) => r.id));
+      expect(themeFor('corporate', brief, 'Care|hospital')).toBeUndefined();
+    } finally {
+      setThemesOff([]);
+    }
+    expect(themeFor('corporate', brief, 'Care|hospital')?.id).toBe(first.id);
   });
 
   it('leaves a shop desk, and a consumer app the references do not fit, as they were', () => {

@@ -16,7 +16,7 @@ import { LabRecorder } from './lab/recorder';
 import { CONTINUE_PROMPT, PAUSED, takeJob, WRAP_UP_PROMPT, type ReleaseResult } from './lab/release/job';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { bestMatches, hideSecrets, ModelRouter, PRESETS, readAsk, tokenize, type SearchHit } from '@agentic/core';
+import { bestMatches, hideSecrets, ModelRouter, PRESETS, readAsk, setThemesOff, tokenize, type SearchHit } from '@agentic/core';
 import { configPath, detectShell, expectedPort, isGitRepo, keyFiles, loadConfig, loadProjectInstructions, readPage, repoMap, useImageSearch, type AgenticConfig } from '@agentic/core/node';
 import { pagesBlock, WEB_SYSTEM, webRequest } from './agent/webRequest';
 import { readInBrowser } from './preview/checkPage';
@@ -375,10 +375,15 @@ export class Controller implements vscode.Disposable {
         this.features = loadFeatures(context.globalState);
         this.remoteConfig = new RemoteConfig(context);
         showWhatsNew(context);
-        this.remoteConfig.refresh((latest) => {
-            tellIfOutdated(context, latest);
-            this.postUpdate();
-        });
+        // The design themes the owner turned off in the admin: never worn by an app built here.
+        setThemesOff(this.remoteConfig.designsOff);
+        this.remoteConfig.refresh(
+            (latest) => {
+                tellIfOutdated(context, latest);
+                this.postUpdate();
+            },
+            (off) => setThemesOff(off),
+        );
         this.telemetry = new Telemetry(context, () => {
             const keys = this.keys.list();
             return { count: keys.length, providers: keys.map((key) => key.provider) };
