@@ -48,6 +48,7 @@ const { readLive, pickAgent, currentTask, lastWindow, taskKey, COMPANION_AWAY_MS
 const { awayFor, BAR, PAD, buttonBox, buttonBounds, snapPlace, openBounds } = require('./lib/float');
 const place_ = require('./lib/place');
 const log = require('./lib/log');
+const { createGuard } = require('./lib/guard');
 const { sendCommand, sweepOld, takeAsks } = require('./lib/inbox');
 const { version: VERSION } = require('./package.json');
 
@@ -524,7 +525,7 @@ function watchExtension() {
             watchTimer = setTimeout(() => {
                 for (const t of syncAgentTodos()) {
                     if (Notification.isSupported()) {
-                        const note = new Notification({ title: t.done ? 'FreeAgentCoder finished it' : 'FreeAgentCoder stopped', body: t.text });
+                        const note = new Notification({ silent: true, title: t.done ? 'FreeAgentCoder finished it' : 'FreeAgentCoder stopped', body: t.text });
                         note.on('click', () => void show('today'));
                         note.show();
                     }
@@ -984,7 +985,7 @@ function morningNote(fresh) {
         return;
     }
     saveSettings({ jobsNoteDay: day });
-    const note = new Notification({ title: 'Fyx got your morning ready', body: line });
+    const note = new Notification({ silent: true, title: 'Fyx got your morning ready', body: line });
     note.on('click', () => void show('today'));
     note.show();
 }
@@ -1103,7 +1104,7 @@ function remindOfMail() {
         refreshSoon();
         if (Notification.isSupported() && !TEST_HOME) {
             const first = due[0];
-            const note = new Notification({ title: `In ${Math.max(1, Math.round((first.at - Date.now()) / 60000))} minutes`, body: first.subject });
+            const note = new Notification({ silent: true, title: `In ${Math.max(1, Math.round((first.at - Date.now()) / 60000))} minutes`, body: first.subject });
             note.on('click', () => void show('mail', false, false, { mail: { view: 'opening', uid: first.uid } }));
             note.show();
         }
@@ -1230,7 +1231,7 @@ function tellAboutMail(quiet = false) {
     }
     flashOnFloat(first);
     if (!quiet && Notification.isSupported() && !TEST_HOME) {
-        const note = new Notification({ title: first.headline, body: `${first.subject}${fresh.length > 1 ? ` · and ${fresh.length - 1} more` : ''}` });
+        const note = new Notification({ silent: true, title: first.headline, body: `${first.subject}${fresh.length > 1 ? ` · and ${fresh.length - 1} more` : ''}` });
         note.on('click', () => void show('mail', false, false, { mail: { view: 'list' } }));
         note.show();
     }
@@ -1625,7 +1626,7 @@ function checkReminders() {
     saveTodos(todos().map((t) => (due.some((d) => d.id === t.id) ? { ...t, reminded: true } : t)));
     for (const t of due) {
         if (Notification.isSupported()) {
-            const note = new Notification({ title: 'Fyx reminder', body: t.text });
+            const note = new Notification({ silent: true, title: 'Fyx reminder', body: t.text });
             note.on('click', () => void show('today'));
             note.show();
         }
@@ -2643,7 +2644,7 @@ function startUpdater(over = {}) {
             // The whole installer is large, so it asks; said once for each version.
             if (state.stage === 'available' && state.kind === 'full' && settings().updateTold !== state.to && Notification.isSupported() && !TEST_HOME) {
                 saveSettings({ updateTold: state.to });
-                new Notification({ title: `Fyx ${state.to} is here`, body: 'Open Settings, then More, to update. Everything you have stays as it is.' }).show();
+                new Notification({ silent: true, title: `Fyx ${state.to} is here`, body: 'Open Settings, then More, to update. Everything you have stays as it is.' }).show();
             }
         },
         ...over,
@@ -3092,7 +3093,7 @@ async function agentAct(action, key, value) {
             if (closes >= 3 && (settings().agentCard || 'always') === 'always') {
                 saveSettings({ agentCard: 'needs', agentCloses: 0 });
                 if (Notification.isSupported()) {
-                    new Notification({ title: 'Fyx', body: "Got it. I'll only show up when FreeAgentCoder needs you or has finished. You can change that in Settings." }).show();
+                    new Notification({ silent: true, title: 'Fyx', body: "Got it. I'll only show up when FreeAgentCoder needs you or has finished. You can change that in Settings." }).show();
                 }
             } else {
                 saveSettings({ agentCloses: closes });
@@ -3469,11 +3470,12 @@ function createWidget() {
     // A page that stops answering or dies comes back by itself, with its data: never a dead widget on the desktop.
     widget.on('unresponsive', () => {
         log.note('widget page stopped answering: reloading');
+        guard?.note('stuck', 'widget-unresponsive');
         reopenWidgetPage();
     });
     widget.webContents.on('render-process-gone', (_e, d) => {
         log.note(`widget page crashed (${d.reason}): reloading`);
-        reopenWidgetPage();
+        pageGone('widget', d.reason, reopenWidgetPage);
     });
     widget.webContents.on('console-message', (e, level, message) => {
         const kind = typeof e?.level === 'string' ? e.level : level;
@@ -3504,7 +3506,7 @@ function tellOff(title, body, onPress) {
     if (TEST_HOME || DEMO || SNAPSHOT || !Notification.isSupported()) {
         return;
     }
-    offNote = new Notification({ title, body });
+    offNote = new Notification({ silent: true, title, body });
     offNote.on('click', onPress);
     offNote.show();
 }
@@ -3891,20 +3893,140 @@ let islandTimer = null;
 const TIMER_DONE_MS = 15_000;
 setInterval(() => {
     if (islandTimer && !islandTimer.paused && !islandTimer.done && Date.now() >= islandTimer.endsAt) {
-        islandTimer = { ...islandTimer, done: true, at: Date.now() };
+        islandTimer = { ...islandTimer, done: true, at: Date.now(), seenAt: 0 };
+        keepTimer();
+        // Nobody can see the island (a full-screen app, or hidden for a while): a quiet note says it, with no sound.
+        if (!(floatUp() && floater.isVisible())) {
+            try {
+                new Notification({ silent: true, title: 'Timer done', body: islandTimer.task }).show();
+            } catch {
+                // No notifications here: the island says it when it is back.
+            }
+        }
         sendFloat();
-    } else if (islandTimer?.done && Date.now() - islandTimer.at > TIMER_DONE_MS) {
-        islandTimer = null;
-        sendFloat();
+    } else if (islandTimer?.done) {
+        // "Timer done" stays until it has been in sight 15 seconds (0.8.60: it used to go while nobody could see it),
+        // and goes after half an hour whatever happens.
+        const seen = floatUp() && floater.isVisible() && floatIsland();
+        if (seen && !islandTimer.seenAt) {
+            islandTimer = { ...islandTimer, seenAt: Date.now() };
+        }
+        if ((islandTimer.seenAt && Date.now() - islandTimer.seenAt > TIMER_DONE_MS) || Date.now() - islandTimer.at > 30 * 60_000) {
+            islandTimer = null;
+            keepTimer();
+            sendFloat();
+        }
     }
 }, 1000);
+
+/** The island's timer is kept in the settings, so a restart of Fyx does not lose it (0.8.60). */
+function keepTimer() {
+    saveSettings({ islandTimer: islandTimer && !islandTimer.done ? islandTimer : null });
+}
+
+/** At start: a timer still running goes on; one that ended while Fyx was closed says so, once; an old one is dropped. */
+function restoreTimer() {
+    const saved = settings().islandTimer;
+    if (!saved || !saved.own) {
+        return;
+    }
+    if (saved.paused || saved.endsAt > Date.now()) {
+        islandTimer = saved;
+        guard?.note('timer', 'restored');
+    } else if (Date.now() - saved.endsAt < 10 * 60_000) {
+        islandTimer = { ...saved, task: `${saved.task}, ended while Fyx was closed`, done: true, at: Date.now(), seenAt: 0 };
+        guard?.note('timer', 'ended-while-closed');
+    }
+    saveSettings({ islandTimer: null });
+}
 /** Where in Fyx's own code an error came from, for the log (29 Nov: "reading 'isDestroyed'" with nothing to find it by). */
 function errorAt(error) {
+    const at = errorWhere(error);
+    return at ? ` (at ${at})` : '';
+}
+
+/** The place in Fyx's own code an error came from, "main.js:4123", or nothing. */
+function errorWhere(error) {
     const line = String(error?.stack || '')
         .split('\n')
         .find((l) => /(?:main|preload|lib[/\\][\w-]+)\.js:\d+/.test(l) && !/node_modules/.test(l));
     const at = line && /((?:main|preload|lib[/\\][\w-]+)\.js:\d+)/.exec(line);
-    return at ? ` (at ${at[1].replace(/\\/g, '/')})` : '';
+    return at ? at[1].replace(/\\/g, '/') : '';
+}
+
+/** Fyx's silent guard (lib/guard.js): its rules are in startGuardWatch and where each trouble is met. */
+let guard = null;
+let pointerSlowUntil = 0;
+let pointerTick = 0;
+let floatDragStartedAt = 0;
+
+/** A page that stopped is reloaded, but not over and over: the third time in ten minutes it rests five minutes first. */
+function pageGone(name, reason, reload) {
+    guard?.note('crash', `${name}:${reason}`);
+    if (guard?.burst(`crash:${name}`, 2, 10 * 60_000)) {
+        guard.note('loop', `${name}-crash`);
+        log.note(`${name} page keeps stopping: resting five minutes before the next try`);
+        setTimeout(reload, 5 * 60_000);
+        return;
+    }
+    reload();
+}
+
+/**
+ * The guard's watch (0.8.60), once a second and every half minute: Fyx's own loop falling behind, a drag that never
+ * ended, the island off every screen, a page grown too large. Each is put right by itself and noted.
+ */
+function startGuardWatch() {
+    let last = Date.now();
+    setInterval(() => {
+        const t = Date.now();
+        const lag = t - last - 1000;
+        last = t;
+        // Behind by more than a second and a half, three times in two minutes: the pointer is followed less often a while.
+        if (lag > 1500 && guard?.burst('lag', 2, 120_000)) {
+            guard.note('lag', 'main');
+            pointerSlowUntil = t + 120_000;
+        }
+        // A drag whose end never came (the button let go where no window heard it): it ends, and the island goes home.
+        if (floatDragging && floatDragStartedAt && t - floatDragStartedAt > 20_000 && !desk.mouseDown()) {
+            clearInterval(floatDragTimer);
+            floatDragging = false;
+            floatDragStartedAt = 0;
+            if (floatUp()) {
+                floater.setBounds(floatHome());
+            }
+            guard?.note('stuck', 'island-drag');
+        }
+    }, 1000).unref?.();
+    setInterval(() => {
+        // A monitor unplugged can leave the island where no screen is: back to the top middle.
+        if (floatUp() && floater.isVisible() && !floatDragging) {
+            const b = floater.getBounds();
+            const seen = screen.getAllDisplays().some(({ workArea: a }) => b.x < a.x + a.width && b.x + b.width > a.x && b.y < a.y + a.height && b.y + b.height > a.y);
+            if (!seen) {
+                floater.setBounds(floatHome());
+                guard?.note('offscreen', 'island');
+            }
+        }
+        // A page grown past 600 MB is reloaded while nobody is using it.
+        const metrics = app.getAppMetrics();
+        const big = (w) => {
+            const pid = w.webContents.getOSProcessId();
+            return ((metrics.find((x) => x.pid === pid)?.memory?.workingSetSize || 0) / 1024) > 600;
+        };
+        if (floatUp() && !floatOver && !floatOpen && big(floater)) {
+            guard?.note('memory', 'island');
+            floater.webContents.once('did-finish-load', () => {
+                contrastSent = '';
+                sendFloat();
+            });
+            floater.webContents.reload();
+        }
+        if (widget && !widget.isDestroyed() && !widget.isFocused() && big(widget)) {
+            guard?.note('memory', 'widget');
+            reopenWidgetPage();
+        }
+    }, 30_000).unref?.();
 }
 
 /** "2 min", "30 sec", "1 hr 30 min". */
@@ -3938,6 +4060,7 @@ function timerDo(what, seconds = 0) {
     } else {
         out = { ok: false, text: 'No timer is running' };
     }
+    keepTimer();
     sendFloat();
     return out;
 }
@@ -4028,7 +4151,7 @@ function startMedia() {
         if (floatIsland()) {
             sendFloat();
         }
-    });
+    }, () => guard?.note('restart', 'media-reader'));
 }
 
 function floatHome() {
@@ -4085,7 +4208,26 @@ function floatLine(list) {
     return said ? [said.plain, said.bold].filter(Boolean).join(' ') : list.find((t) => !t.done)?.text || '';
 }
 
-function sendFloat(now = currentTask(readLive(FILES.live))) {
+let floatBunchUntil = 0;
+let floatBunched = null;
+function sendFloat(now) {
+    if (Date.now() < floatBunchUntil) {
+        if (!floatBunched) {
+            floatBunched = setTimeout(() => {
+                floatBunched = null;
+                sendFloatNow();
+            }, 50);
+        }
+        return;
+    }
+    if (guard?.burst('sendFloat', 80, 1000)) {
+        floatBunchUntil = Date.now() + 10_000;
+        guard.note('loop', 'island-redraw');
+    }
+    sendFloatNow(now);
+}
+
+function sendFloatNow(now = currentTask(readLive(FILES.live))) {
     if (!floatUp()) {
         return;
     }
@@ -4185,6 +4327,9 @@ function botLook(b, p) {
 
 function followPointer() {
     if (!floatUp() || floatOpen || floatDragging) {
+        return;
+    }
+    if (Date.now() < pointerSlowUntil && pointerTick++ % 3) {
         return;
     }
     const b = floater.getBounds();
@@ -4411,6 +4556,7 @@ function floatDrag(phase) {
         if (phase === 'island-start') {
             const grab = screen.getCursorScreenPoint().x - b.x;
             floatDragging = true;
+            floatDragStartedAt = Date.now();
             floatDragTimer = setInterval(() => {
                 const x = Math.max(area.x, Math.min(area.x + area.width - b.width, screen.getCursorScreenPoint().x - grab));
                 floater.setBounds({ x, y: b.y, width: b.width, height: b.height });
@@ -4431,6 +4577,7 @@ function floatDrag(phase) {
         const cursor = screen.getCursorScreenPoint();
         const grab = { x: cursor.x - b.x, y: cursor.y - b.y };
         floatDragging = true;
+        floatDragStartedAt = Date.now();
         floatUsedAt = Date.now();
         clearInterval(floatAnim);
         clearInterval(floatDragTimer);
@@ -4487,7 +4634,7 @@ function createFloat() {
         // means something (0.8.43, the owner: "how will they know or interact every time as it switches to that line").
         if (floatIsland() && !COMPANION && !islandPeeked) {
             islandPeeked = true;
-            islandReply = { title: 'Fyx is here', line: 'Rest your pointer on the line up here to open me', until: Date.now() + 5500 };
+            islandReply = { title: 'Fyx is here', line: 'Point at me up here to open me', until: Date.now() + 5500 };
             setTimeout(() => sendFloat(), 5600);
         }
         sendFloat();
@@ -4496,6 +4643,19 @@ function createFloat() {
     // Only this window's own closing clears it: a button turned off and on at once (or made again after a crash) closes the
     // old window after the new one exists, and the old one's "closed" used to clear the new one, which then went untracked.
     const made = floater;
+    floater.webContents.on('render-process-gone', (_e, d) => {
+        log.note(`island page crashed (${d.reason}): reloading`);
+        pageGone('island', d.reason, () => {
+            if (made.isDestroyed()) {
+                return;
+            }
+            made.webContents.once('did-finish-load', () => {
+                contrastSent = '';
+                sendFloat();
+            });
+            made.loadFile(path.join(__dirname, 'ui', 'float.html'));
+        });
+    });
     floater.on('closed', () => {
         if (floater === made) {
             floater = undefined;
@@ -4694,7 +4854,7 @@ async function floatAct(action) {
     if (action === 'off') {
         floatSet({ float: false });
         if (Notification.isSupported()) {
-            new Notification({ title: 'Fyx', body: 'The floating button is off. Turn it back on from the tray icon or in Settings.' }).show();
+            new Notification({ silent: true, title: 'Fyx', body: 'The floating button is off. Turn it back on from the tray icon or in Settings.' }).show();
         }
         return undefined;
     }
@@ -5206,7 +5366,7 @@ function wireIpc() {
     });
     ipcMain.on('fyx:notify', (_e, { title, body }) => {
         if (Notification.isSupported()) {
-            const note = new Notification({ title: String(title).slice(0, 80), body: String(body).slice(0, 200) });
+            const note = new Notification({ silent: true, title: String(title).slice(0, 80), body: String(body).slice(0, 200) });
             note.on('click', () => void show('today'));
             note.show();
         }
@@ -5778,6 +5938,9 @@ if (args.includes('--icon')) {
         }
         log.start(path.join(DIR, 'fyx-log.txt'));
         log.note(`started ${VERSION}`);
+        guard = createGuard({ file: path.join(DIR, 'fyx-guard.json'), version: VERSION });
+        app.on('before-quit', () => guard?.flush());
+        restoreTimer();
         // A new install or update shows the island at once: a "hide for 2 hours" from before is not carried over (the
         // owner, 29 Nov: reinstalled, and the island stayed hidden by a press from the earlier install).
         if (settings().seenVersion !== VERSION) {
@@ -5804,8 +5967,14 @@ if (args.includes('--icon')) {
         setInterval(keepWindowsPressable, 250);
         // A crash leaves a report on this computer; nothing is ever sent.
         crashReporter.start({ uploadToServer: false });
-        process.on('uncaughtException', (error) => log.note(`error: ${error.message}${errorAt(error)}`));
-        process.on('unhandledRejection', (error) => log.note(`error: ${error?.message ?? error}${errorAt(error)}`));
+        process.on('uncaughtException', (error) => {
+            log.note(`error: ${error.message}${errorAt(error)}`);
+            guard?.note('error', errorWhere(error) || 'main');
+        });
+        process.on('unhandledRejection', (error) => {
+            log.note(`error: ${error?.message ?? error}${errorAt(error)}`);
+            guard?.note('error', errorWhere(error) || 'main');
+        });
         if (process.platform === 'win32') {
             // Windows shows notifications only for a known app: the installed one's id, or Electron itself while unpackaged.
             app.setAppUserModelId(app.isPackaged ? 'com.codeloft.fyx' : process.execPath);
@@ -6013,6 +6182,7 @@ if (args.includes('--icon')) {
         for (const change of ['display-metrics-changed', 'display-added', 'display-removed']) {
             screen.on(change, () => floatUp() && !floatOpen && !floatDragging && floater.setBounds(floatHome()));
         }
+        startGuardWatch();
         setInterval(checkReminders, 20000);
         checkReminders();
         watchAsks();

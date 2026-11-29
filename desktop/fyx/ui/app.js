@@ -1818,7 +1818,7 @@ function settingsView(s) {
 
 // ---- The short setup: a few plain questions, one at a time, and the widget arrives when it gets to it ----
 function setupDots(step) {
-    return `<div class="sdots" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}</div>`;
+    return `<div class="sdots" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map((i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}</div>`;
 }
 
 const setupBtn = (a, label, kind = 'ghost', v = '') => `<button class="btn ${kind} sbtn" data-act="setup" data-a="${a}" ${v ? `data-v="${esc(v)}"` : ''}>${label}</button>`;
@@ -1851,6 +1851,11 @@ function setupView(d) {
                 <div class="toggle sopt"><span>Floating button<small class="state">Over any app. Tap it for everything; drag it anywhere.</small></span><span class="target">${[['on', 'On'], ['off', 'Off']].map(([v, label]) => `<button class="${(d.float ? 'on' : 'off') === v ? 'on' : ''}" data-act="setup" data-a="float" data-v="${v}">${label}</button>`).join('')}</span></div>
                 <div class="srow">${setupBtn('next', 'Looks good', 'primary')}</div>`;
         },
+        // The island, in three lines anyone can use at once (0.8.60, the owner, 30 Nov: "a clear, practical tutorial, simple
+        // and skippable, not big paragraphs").
+        () => `<h1>Your island, at the top</h1><p class="slead">It shows what is on right now: your task, a timer, your music.</p>
+            <ul class="sdoes"><li>${ICONS.arrow}<span>Point at it to open it; move away to close</span></li><li>${ICONS.move}<span>Scroll on it to switch between what is on</span></li><li>${ICONS.clock}<span>Say “5 min timer”, “pause the music” or “how far is my task?”</span></li></ul>
+            <div class="srow">${setupBtn('next', 'Got it', 'primary')}</div>`,
         () => `<h1>That’s it</h1><p class="slead">Three things worth remembering:</p>
             <ul class="skeys"><li><kbd class="keycap">${esc(state.shortcut || 'Ctrl+Alt+Space')}</kbd><span>Ask me anything, from any app</span></li><li><kbd class="keycap">${esc(d.showKeys || 'Ctrl+Alt+S')}</kbd><span>Show me part of the screen</span></li><li>${sphere('small')}<span>Tap me to talk, in the widget or the bar</span></li></ul>
             <div class="srow">${setupBtn('done', 'Done', 'primary')}</div>`,

@@ -29,7 +29,7 @@ function parseMedia(line) {
 }
 
 /** Starts the reader; onChange gets each new state. Restarted if it ends, at most five times. Returns a stop function. */
-function watchMedia(script, onChange) {
+function watchMedia(script, onChange, onRestart = () => undefined) {
     let child;
     let stopped = false;
     let restarts = 0;
@@ -50,6 +50,7 @@ function watchMedia(script, onChange) {
         });
         child.on('exit', () => {
             if (!stopped && restarts++ < 5) {
+                onRestart();
                 setTimeout(start, 30_000);
             }
         });
