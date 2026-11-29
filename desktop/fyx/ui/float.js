@@ -195,6 +195,14 @@ const DY = {
     stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
 };
 const dySphere = '<span class="dysph" aria-hidden="true"></span>';
+/**
+ * The little robot (0.8.57, Island face: Robot): a white body with dot eyes, a hand, a ball that floats beside it, and a
+ * soft glow in the colour of what it is doing. Drawn in CSS, any size, its mood following the agent.
+ */
+const dyBot = (mood = 'idle') => `<span class="dybot" data-mood="${mood}" aria-hidden="true"><i class="bglow"></i><i class="bball"></i><span class="bbody"><span class="beyes"><i class="beye"></i><i class="beye"></i></span></span><i class="bhand"></i></span>`;
+/** Fyx's mark on the island: its dot, or the robot when that is the face chosen. */
+const dyMark = (mood) => (shown?.islandFace === 'robot' ? dyBot(mood) : dySphere);
+const BOT_MOOD = { working: 'work', waiting: 'wait', done: 'done', failed: 'sad', stopped: 'sad', paused: 'idle' };
 const dyWave = (on) => `<span class="dywave${on ? ' on' : ''}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`;
 const dyClock = (s) => {
     const t = Math.max(0, Math.round(s));
@@ -348,9 +356,9 @@ function dyActivities(p) {
             tone,
             ring: pct,
             spin: st.state === 'working' && !pct,
-            lead: dySphere,
+            lead: dyMark(BOT_MOOD[st.state] || 'idle'),
             trail: `<span class="dyw ${tone}">${esc(st.state === 'working' ? [step || 'Working', left === undefined ? '' : left >= 1 ? `${left}m` : 'soon'].filter(Boolean).join(' · ') : AGENT_STATE[st.state] || '')}</span>`,
-            body: `<span class="dyrow"><span class="dyico">${dySphere}</span><span class="dyt"><b>${esc(st.task)}</b><span>${esc(st.state === 'working' ? [plan ? `Step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}` : 'Working', plan?.now || st.doing].filter(Boolean).join(' · ') : AGENT_STATE[st.state] || '')}</span></span></span><span class="dyprog"><span class="dytime" ${st.state === 'working' && st.startedAt ? `data-since="${st.startedAt}"` : ''}>${dyClock(took)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f ${tone}" width="${pct || 6}" height="4" rx="2"/></svg><span class="dytime">${esc(st.state === 'working' ? (left === undefined ? step : left >= 1 ? `${left} min left` : 'finishing') : AGENT_STATE[st.state] || '')}</span></span><span class="dyctl">${st.state === 'working' ? `${b('open', 'Open', true)}${b('stop', 'Stop')}` : st.preview ? `${b('preview', 'See it', true)}${b('open', 'Review')}` : b('open', 'Open', true)}</span>`,
+            body: `<span class="dyrow"><span class="dyico">${dyMark(BOT_MOOD[st.state] || 'idle')}</span><span class="dyt"><b>${esc(st.task)}</b><span>${esc(st.state === 'working' ? [plan ? `Step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}` : 'Working', plan?.now || st.doing].filter(Boolean).join(' · ') : AGENT_STATE[st.state] || '')}</span></span></span><span class="dyprog"><span class="dytime" ${st.state === 'working' && st.startedAt ? `data-since="${st.startedAt}"` : ''}>${dyClock(took)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f ${tone}" width="${pct || 6}" height="4" rx="2"/></svg><span class="dytime">${esc(st.state === 'working' ? (left === undefined ? step : left >= 1 ? `${left} min left` : 'finishing') : AGENT_STATE[st.state] || '')}</span></span><span class="dyctl">${st.state === 'working' ? `${b('open', 'Open', true)}${b('stop', 'Stop')}` : st.preview ? `${b('preview', 'See it', true)}${b('open', 'Review')}` : b('open', 'Open', true)}</span>`,
         });
     }
     if (p.focus) {
@@ -431,11 +439,11 @@ function dyHome(p) {
     return {
         id: 'home',
         tone: 'idle',
-        lead: dySphere,
+        lead: dyMark('idle'),
         // Beside the agent's sphere a second sphere read as two Fyxes (the owner: one sphere on screen): Fyx's things instead.
         bubbleLead: `<span class="dyi white">${DY.grid}</span>`,
         trail: `<span class="dyw">${esc(word)}</span>`,
-        body: `<span class="dyrow"><span class="dyico">${dySphere}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="dyhide" data-do="hide2h" title="Hide Fyx for 2 hours" aria-label="Hide Fyx for 2 hours"><i></i><span>Hide 2h</span></button><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>${dyVolume(p)}`,
+        body: `<span class="dyrow"><span class="dyico">${dyMark('idle')}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="dyhide" data-do="hide2h" title="Hide Fyx for 2 hours" aria-label="Hide Fyx for 2 hours"><i></i><span>Hide 2h</span></button><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>${dyVolume(p)}`,
     };
 }
 
@@ -496,11 +504,35 @@ function dynIslandHtml(p) {
     }
     dyStackSize = acts.length;
     dyHint = acts.length >= 2 && hintDue('switch') ? 'switch' : hintDue('basics') ? 'basics' : '';
-    const cardHint = dyHint === 'switch' ? 'Scroll on the island, or use ‹ ›, to see the others' : dyHint === 'basics' ? 'Move away to close it. Drag it along the top to move it.' : '';
+    const cardHint = dyHint === 'switch' ? 'Scroll on the island, or use ‹ ›, to see the others' : dyHint === 'basics' ? 'Move away to close it. Drag it aside if it is in the way, double‑click to centre it.' : '';
     const restHint = acts.length >= 2 && Date.now() - dyRestHintAt < 6000 ? '<span class="dyhint rest">Scroll here, or tap the bubble, to switch</span>' : '';
     const bubble = other ? `<span class="dyb" data-sel="${other.id}" data-tone="${other.tone}" title="${DY_NAMES[other.id] || 'Switch'}" role="button" aria-label="Show ${DY_NAMES[other.id] || 'the other one'}">${other.bubbleLead || other.lead}</span>` : '';
     return `<span class="dystack"><span class="fisle dyn${sel.wide ? ' wide' : ''}${opens ? ' open' : ' rest'}" data-tone="${sel.tone}" data-kind="${sel.id}">${ring}<span class="dyc"><span class="dyl">${sel.lead}</span>${sel.mid || ''}<span class="dyr">${sel.trail}</span></span><span class="dye">${sel.body}${dots}${cardHint ? `<span class="dyhint">${cardHint}</span>` : ''}</span></span>${bubble}${restHint}</span>`;
 }
+
+/**
+ * The robot's life (0.8.57): still most of the time, glowing; every few seconds one short move (a blink, a look round, a
+ * wave, a hop) of about a second, then still again. Nothing is drawn in between, so it costs next to no battery; none at all
+ * while the island is hidden, see-through under the pointer, or the person has asked for less motion.
+ */
+const BOT_MOVES = { blink: 420, look: 1400, wave: 1300, hop: 720 };
+let botTimer = 0;
+function botMove(move) {
+    const bots = document.querySelectorAll('.dybot');
+    bots.forEach((b) => b.classList.add(`m-${move}`));
+    setTimeout(() => document.querySelectorAll('.dybot').forEach((b) => b.classList.remove(`m-${move}`)), BOT_MOVES[move]);
+}
+const botMay = () => shown?.islandFace === 'robot' && document.visibilityState === 'visible' && !document.body.classList.contains('ghost') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+function botLife() {
+    clearTimeout(botTimer);
+    const working = !!document.querySelector('.dybot[data-mood="work"]');
+    if (botMay() && document.querySelector('.dybot')) {
+        const roll = Math.random();
+        botMove(working ? (roll < 0.65 ? 'look' : 'blink') : roll < 0.42 ? 'blink' : roll < 0.68 ? 'look' : roll < 0.87 ? 'wave' : 'hop');
+    }
+    botTimer = setTimeout(botLife, working ? 2600 + Math.random() * 1400 : 4500 + Math.random() * 4500);
+}
+botTimer = setTimeout(botLife, 3000);
 
 /** Scrolling over the island switches between its live things, as swiping does on a phone (0.8.52). */
 let dyWheelAt = 0;
@@ -749,6 +781,10 @@ window.fyx.onFloatOver((over) => {
         dyShut = false;
     }
     document.body.classList.toggle('over', !!over && !dyShut);
+    // Opened up, the robot says hello.
+    if (over && !dyShut && botMay()) {
+        botMove('wave');
+    }
     if (over && dyHint && shown?.style === 'island') {
         hintSeen(dyHint);
     }
@@ -913,6 +949,12 @@ const islandLetGo = (e) => {
     }
 };
 fab.addEventListener('pointerup', islandLetGo);
+// Slid aside and wanted back: a double-click on the island puts it in the middle again (0.8.57).
+fab.addEventListener('dblclick', (e) => {
+    if (shown?.style === 'island' && fab.querySelector('.dyn') && !e.target.closest('[data-do], [data-sel], [data-vol]')) {
+        void window.fyx.floatAct('island:center');
+    }
+});
 fab.addEventListener('pointercancel', islandLetGo);
 fab.addEventListener('pointermove', (e) => {
     if (!press || press.moved || shown?.open || Math.hypot(e.screenX - press.x, e.screenY - press.y) < 5) {

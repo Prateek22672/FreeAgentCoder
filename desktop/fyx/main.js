@@ -4121,7 +4121,7 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
         open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION || floatIsland(s) ? 100 : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
-        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
+        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, islandFace: settings().islandFace === 'robot' ? 'robot' : 'dot', sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
     });
 }
 
@@ -4185,7 +4185,8 @@ function followPointer() {
     // As a thin line at rest (0.8.40) there are no halves: resting on it a quarter second opens it, a quick click goes
     // through. As a capsule, its upper half is the tabs' and its lower half Fyx's.
     const line = capsule < 20;
-    const upper = !line && inIsland && p.y < b.y + 4 + capsule / 2;
+    // The top 43% is the tabs' (0.8.57, the owner: "the top 40-45%"): there it goes half see-through and lets clicks by.
+    const upper = !line && inIsland && p.y < b.y + 4 + capsule * 0.43;
     if (upper && !floatOver) {
         islandRest = 0;
     }
@@ -4391,7 +4392,7 @@ function floatDrag(phase) {
             }, 10);
         } else {
             const raw = (b.x - area.x) / Math.max(1, area.width - b.width);
-            const at = Math.abs(raw - 0.5) < 0.04 ? 0.5 : Math.max(0, Math.min(1, raw));
+            const at = Math.abs(raw - 0.5) < 0.08 ? 0.5 : Math.max(0, Math.min(1, raw));
             saveSettings({ islandAt: at });
             floater.setBounds(floatHome());
             floatDragging = false;
@@ -4518,6 +4519,9 @@ function floatSet(patch = {}) {
     if (['on', 'off'].includes(patch.floatTuck)) {
         next.floatTuck = patch.floatTuck === 'on';
     }
+    if (['dot', 'robot'].includes(patch.islandFace)) {
+        next.islandFace = patch.islandFace;
+    }
     const s = saveSettings(next);
     // The island chosen or left while the widget is minimised: the widget's own minimised form changes with it.
     if (next.floatStyle && s.widgetMin) {
@@ -4596,6 +4600,15 @@ async function floatAct(action) {
     if (action === 'isle:keep' || action === 'isle:no') {
         saveSettings({ islandAsked: true, islandQuiet: action === 'isle:no' });
         islandMoment = action === 'isle:no' ? null : islandMoment;
+        sendFloat();
+        return undefined;
+    }
+    // A double-click on the island takes it home, to the middle of the top (0.8.57).
+    if (action === 'island:center') {
+        saveSettings({ islandAt: 0.5 });
+        if (floatUp() && floatIsland()) {
+            floater.setBounds(floatHome());
+        }
         sendFloat();
         return undefined;
     }
@@ -5447,7 +5460,7 @@ function wireIpc() {
         return toVsCode(String(text), folder ? String(folder) : undefined) ? { ok: true } : { ok: false, text: RECONNECT };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, barReady: settings().barReady !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'auto', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt(), captureHide: settings().captureHide !== false, capture: captureNow() }));
+    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, barReady: settings().barReady !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, islandFace: settings().islandFace === 'robot' ? 'robot' : 'dot', mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'auto', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt(), captureHide: settings().captureHide !== false, capture: captureNow() }));
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {

@@ -602,10 +602,10 @@ body.over[data-style="island"] #fab .fisle.dyn, body[data-style="island"] #fab .
 
 /* ---- 0.8.56 (the owner, 29 Nov) ---- */
 /* Solid at all times ("better don't fade it"): a quick click on its top half still reaches the tab under it, unfaded. */
-body.ghost[data-style="island"] { opacity: 1 !important; }
+body.ghost[data-style="island"] { opacity: .5 !important; transition: opacity .15s ease; }
 /* Hide for 2 hours: a small dot beside the ×, which says what it does when pointed at. */
 #fab .dyhide { display: flex; align-items: center; flex: none; gap: 0; height: 22px; padding: 0 8px; border: 0; border-radius: 11px; color: #8e8e93; background: transparent; font: 600 11px/1 system-ui, sans-serif; cursor: pointer; transition: background-color .15s ease, gap .15s ease; }
-#fab .dyhide i { display: block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #636366; }
+#fab .dyhide i { display: block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #ff453a; }
 #fab .dyhide span { max-width: 0; overflow: hidden; white-space: nowrap; transition: max-width .2s ease; }
 #fab .dyhide:hover { gap: 6px; background: #1c1c1e; }
 #fab .dyhide:hover span { max-width: 64px; }
@@ -648,3 +648,40 @@ body.dragging #fab .fisle.dyn { cursor: grabbing; }
 #fab .dyvol .dypower { margin-left: 4px; padding-left: 10px; border-left: 1px solid #2c2c2e; }
 #fab .dyvol.only { justify-content: flex-end; }
 #fab .dyvol.only .dypower { margin: 0; padding: 0; border: 0; }
+
+/* ---- 0.8.57: half see-through over its top 43% (the owner: "<=50%"), the hide dot red so it is seen, and the robot ---- */
+/* The little robot (Island face: Robot). Everything in em, so one drawing serves the pill and the card. */
+#fab .dybot { position: relative; display: block; flex: none; width: 1em; height: 1em; font-size: 24px; }
+#fab .dyico .dybot { font-size: 32px; }
+#fab .dybot i, #fab .dybot span { position: absolute; display: block; }
+#fab .dybot .bglow { left: 50%; top: 54%; width: .8em; height: .7em; margin: -.35em 0 0 -.4em; border-radius: 50%; background: #5a78ff; opacity: .55; filter: blur(.17em); }
+#fab .dybot .bbody { left: .13em; top: .18em; width: .74em; height: .62em; border-radius: .31em .31em .25em .25em; background: #f5f5f7; box-shadow: inset 0 -.05em 0 #d4d8e2; }
+#fab .dybot .beyes { left: .22em; top: .21em; width: .3em; height: .16em; }
+#fab .dybot .beye { top: 0; width: .085em; height: .15em; border-radius: .045em; background: #0c0c0e; transform-origin: 50% 60%; }
+#fab .dybot .beye:first-child { left: 0; }
+#fab .dybot .beye:last-child { right: 0; }
+#fab .dybot .bhand { right: -.03em; top: .1em; width: .13em; height: .22em; border-radius: .07em; background: #f5f5f7; transform: rotate(28deg); transform-origin: 50% 100%; }
+#fab .dybot .bball { left: 0; top: .6em; width: .14em; height: .14em; border-radius: 50%; background: #f5f5f7; }
+/* Moods: the glow takes the colour of what is happening; a raised hand for an OK, happy eyes when done. */
+#fab .dybot[data-mood="work"] .bglow { opacity: .75; }
+#fab .dybot[data-mood="work"] .beyes { transform: translateX(.03em); }
+#fab .dybot[data-mood="wait"] .bglow { background: #ffb340; opacity: .7; }
+#fab .dybot[data-mood="wait"] .bhand { transform: rotate(-6deg) translateY(-.05em); }
+#fab .dybot[data-mood="done"] .bglow { background: #30d158; opacity: .65; }
+#fab .dybot[data-mood="done"] .beye { top: .04em; width: .11em; height: .07em; border: .035em solid #0c0c0e; border-bottom: 0; border-radius: .08em .08em 0 0; background: transparent; }
+#fab .dybot[data-mood="sad"] .bglow { background: #ff453a; opacity: .5; }
+#fab .dybot[data-mood="sad"] .beye { top: .05em; height: .09em; }
+/* Its moves, one at a time, each about a second; transform and opacity only, so they run off the main thread. */
+#fab .dybot.m-blink .beye { animation: bot-blink .42s ease-in-out; }
+@keyframes bot-blink { 0%, 100% { transform: scaleY(1); } 45%, 55% { transform: scaleY(.12); } }
+#fab .dybot.m-look .beyes { animation: bot-look 1.4s ease-in-out; }
+@keyframes bot-look { 0%, 100% { transform: translateX(0); } 22%, 42% { transform: translateX(.05em); } 62%, 84% { transform: translateX(-.045em); } }
+#fab .dybot.m-wave .bhand { animation: bot-wave 1.3s ease-in-out; }
+@keyframes bot-wave { 0%, 100% { transform: rotate(28deg); } 20% { transform: rotate(-14deg); } 40% { transform: rotate(30deg); } 60% { transform: rotate(-10deg); } 80% { transform: rotate(24deg); } }
+#fab .dybot.m-hop .bbody, #fab .dybot.m-hop .bhand { animation: bot-hop .72s cubic-bezier(.3, .7, .4, 1); }
+#fab .dybot.m-hop .bball { animation: bot-ball .72s ease-in-out .08s; }
+@keyframes bot-hop { 0%, 100% { translate: 0 0; } 40% { translate: 0 -.1em; } 72% { translate: 0 .015em; } }
+@keyframes bot-ball { 0%, 100% { translate: 0 0; } 50% { translate: 0 -.07em; } }
+@media (prefers-reduced-motion: reduce) {
+    #fab .dybot * { animation: none !important; }
+}
