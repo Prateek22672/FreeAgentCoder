@@ -97,6 +97,9 @@ contextBridge.exposeInMainWorld('fyx', {
     doTodo: (id) => ipcRenderer.invoke('fyx:doTodo', id),
     pinTodo: (id) => ipcRenderer.invoke('fyx:pinTodo', id),
     notify: (title, body) => ipcRenderer.send('fyx:notify', { title, body }),
+    // The focus timer, for the island (0.8.49), and the island's pause, resume and stop for it.
+    focusState: (focus) => ipcRenderer.send('fyx:focusState', focus),
+    onFocusCmd: (fn) => ipcRenderer.on('fyx:focusCmd', (_e, cmd) => fn(cmd)),
     today: () => ipcRenderer.invoke('fyx:today'),
     hide: () => ipcRenderer.send('fyx:hide'),
     holdOpen: (on) => ipcRenderer.send('fyx:holdOpen', !!on),

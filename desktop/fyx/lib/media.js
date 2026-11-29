@@ -22,7 +22,7 @@ function parseMedia(line) {
     try {
         const s = JSON.parse(line);
         const status = String(s.status || 'none').toLowerCase();
-        return { playing: status === 'playing', paused: status === 'paused', title: String(s.title || '').slice(0, 140), artist: String(s.artist || '').slice(0, 80), app: appName(s.app), muted: s.muted === true ? true : s.muted === false ? false : undefined };
+        return { playing: status === 'playing', paused: status === 'paused', title: String(s.title || '').slice(0, 140), artist: String(s.artist || '').slice(0, 80), app: appName(s.app), muted: s.muted === true ? true : s.muted === false ? false : undefined, ...(Number(s.end) > 0 ? { position: Math.max(0, Number(s.position) || 0), end: Number(s.end) } : {}) };
     } catch {
         return null;
     }

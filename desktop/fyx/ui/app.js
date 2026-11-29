@@ -1942,7 +1942,21 @@ function wakeView() {
         <div class="right"><button class="btn ghost" data-act="wakeskip">Cancel</button></div></div>`;
 }
 
+/** The focus timer as the island shows it, told to main only when it changed (0.8.49). */
+let focusTold = '';
+function tellFocus() {
+    const f = state.focus;
+    const todo = f ? state.data?.todos?.find((t) => t.id === f.id) : null;
+    const now = f ? { endsAt: f.endsAt, total: f.total, paused: !!f.paused, left: f.left ?? 0, task: todo?.text || 'Focus' } : null;
+    const said = JSON.stringify(now && { ...now, left: now.paused ? now.left : 0 });
+    if (said !== focusTold) {
+        focusTold = said;
+        window.fyx.focusState?.(now);
+    }
+}
+
 async function render() {
+    tellFocus();
     const d = state.data;
     if (!d) {
         return;
@@ -2461,6 +2475,24 @@ setInterval(() => {
         }
     }
 }, 1000);
+
+// The island's pause, resume and stop for the focus timer: the same as the card's own buttons (0.8.49).
+window.fyx.onFocusCmd?.((cmd) => {
+    const f = state.focus;
+    if (!f) {
+        return;
+    }
+    if (cmd === 'pause' && !f.paused) {
+        f.left = Math.max(0, f.endsAt - Date.now());
+        f.paused = true;
+    } else if (cmd === 'resume' && f.paused) {
+        f.endsAt = Date.now() + f.left;
+        f.paused = false;
+    } else if (cmd === 'stop') {
+        state.focus = null;
+    }
+    void render();
+});
 
 content.addEventListener('click', async (e) => {
     const el = e.target.closest('[data-act]');

@@ -340,25 +340,25 @@ body.over[data-style="island"] .fix, .fisle.open .fix { display: grid; }
 /* ---- The island at rest is a thin line at the top middle (0.8.40), like a notch: it covers nothing you would click.
    Pointed at (a quarter second) or when something arrives, it grows down into the island; it shrinks back after. Its
    colour says what waits: new (purple), your OK (amber), at work or playing (green, breathing). ---- */
-body:not(.over)[data-style="island"] .fisle.rest:not(.comp) { width: 64px; min-width: 64px; max-width: 64px; height: 6px; padding: 0; gap: 0; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
-body:not(.over)[data-style="island"] .fisle.rest:not(.comp) > * { display: none; }
-body:not(.over)[data-style="island"] .fisle.rest:not(.comp) + .fiacts { display: none; }
-body[data-style="island"]:has(.fisle.rest:not(.comp)) { opacity: 1; }
+body:not(.over)[data-style="island"] .fisle.rest:not(.comp):not(.dyn) { width: 64px; min-width: 64px; max-width: 64px; height: 6px; padding: 0; gap: 0; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+body:not(.over)[data-style="island"] .fisle.rest:not(.comp):not(.dyn) > * { display: none; }
+body:not(.over)[data-style="island"] .fisle.rest:not(.comp):not(.dyn) + .fiacts { display: none; }
+body[data-style="island"]:has(.fisle.rest:not(.comp):not(.dyn)) { opacity: 1; }
 .fisle { transition: width .45s var(--spring), height .45s var(--spring), padding .45s var(--spring), border-radius .4s ease, background-color .3s ease; }
-body:not(.over) .fisle.rest:not(.comp)[data-signal="new"] { background: #d0bcff; }
-body:not(.over) .fisle.rest:not(.comp)[data-signal="ok"] { background: #ffb86b; animation: fline-pulse 1.6s ease-in-out infinite; }
-body:not(.over) .fisle.rest:not(.comp):is([data-signal="work"], [data-signal="play"]) { background: #8fd6a2; animation: fline-pulse 2.4s ease-in-out infinite; }
+body:not(.over) .fisle.rest:not(.comp):not(.dyn)[data-signal="new"] { background: #d0bcff; }
+body:not(.over) .fisle.rest:not(.comp):not(.dyn)[data-signal="ok"] { background: #ffb86b; animation: fline-pulse 1.6s ease-in-out infinite; }
+body:not(.over) .fisle.rest:not(.comp):not(.dyn):is([data-signal="work"], [data-signal="play"]) { background: #8fd6a2; animation: fline-pulse 2.4s ease-in-out infinite; }
 @keyframes fline-pulse { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { body:not(.over) .fisle.rest:not(.comp) { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { body:not(.over) .fisle.rest:not(.comp):not(.dyn) { animation: none !important; } }
 
 /* ---- Seen whatever is behind it (0.8.43, the owner, 28 Nov: on a black title bar the dark line could not be seen, and
    the line was too small to find). main.js reads the screen round it and sends a colour that stands out from it
    (lib/contrast.js): --fc-line for the resting line and the button's ring, --fc-edge for a hairline round the capsule.
    The line is longer and a little thicker, and the room that takes the pointer is wider than it (main.js). ---- */
-body:not(.over)[data-style="island"] .fisle.rest:not(.comp) { width: 88px; min-width: 88px; max-width: 88px; height: 8px; border-radius: 4px; }
-body[data-bg]:not(.over) .fisle.rest:not(.comp)[data-signal=""] { background: var(--fc-line); }
+body:not(.over)[data-style="island"] .fisle.rest:not(.comp):not(.dyn) { width: 88px; min-width: 88px; max-width: 88px; height: 8px; border-radius: 4px; }
+body[data-bg]:not(.over) .fisle.rest:not(.comp):not(.dyn)[data-signal=""] { background: var(--fc-line); }
 /* A colour that says what waits keeps its colour, with a hairline in the contrast colour so it never sinks into the bar. */
-body[data-bg]:not(.over) .fisle.rest:not(.comp):not([data-signal=""]) { box-shadow: 0 0 0 1.5px var(--fc-edge), 0 1px 4px rgba(0, 0, 0, .35); }
+body[data-bg]:not(.over) .fisle.rest:not(.comp):not(.dyn):not([data-signal=""]) { box-shadow: 0 0 0 1.5px var(--fc-edge), 0 1px 4px rgba(0, 0, 0, .35); }
 /* Open over a dark background, the dark capsule gets a light hairline: its shape always shows. */
 body[data-bg="dark"][data-style="island"] .fisle:not(.rest), body[data-bg="dark"].over[data-style="island"] .fisle { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fc-edge) 45%, transparent), 0 6px 18px rgba(0, 0, 0, .32); }
 /* The floating button: a thin ring in the contrast colour, following its shape (round, rounded square). */
@@ -426,3 +426,98 @@ body.over[data-style="island"] #fab .fisle.comp .fiexpand, body[data-style="isla
 .fimin { display: none; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .08); color: inherit; font: 600 15px/1 system-ui, sans-serif; cursor: pointer; }
 .fimin:hover { background: rgba(255, 255, 255, .16); }
 @media (prefers-reduced-motion: reduce) { #fab .fiborder .arc.spin, #fab .fisle.comp[data-state="waiting"] .fiborder .trk { animation: none; } #fab .fiborder .arc { transition: none; } }
+
+/* ---- Fyx's Dynamic Island on the desktop (0.8.49, the owner, 29 Nov, with pictures of a phone's). A black pill at rest:
+   an icon left, a live sign right in the activity's colour, the progress round its border; a second live thing as a bubble
+   beside it. Pointed at or pressed, the card with that activity's own layout. Colours as on a phone: green for live, amber
+   for an OK, orange for a timer, blue for mail, red to stop or say no. Smooth, no bounce. ---- */
+#fab .dystack { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+body[data-style="island"] #fab .fisle.dyn { position: relative; display: block; width: 156px; min-width: 0; max-width: none; height: 32px; padding: 0; gap: 0; border-radius: 16px; background: #000; color: #f5f5f7; box-shadow: 0 6px 20px rgba(0, 0, 0, .38); overflow: hidden; opacity: 1; transition: width .42s cubic-bezier(.32, .72, 0, 1), height .42s cubic-bezier(.32, .72, 0, 1), border-radius .42s cubic-bezier(.32, .72, 0, 1), padding .42s cubic-bezier(.32, .72, 0, 1); }
+body[data-bg] #fab .fisle.dyn { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fc-edge) 24%, transparent), 0 6px 20px rgba(0, 0, 0, .38); }
+#fab .fisle.dyn .dyc { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; padding: 0 12px 0 6px; }
+#fab .fisle.dyn .dye { display: none; }
+body.over[data-style="island"] #fab .fisle.dyn, body[data-style="island"] #fab .fisle.dyn.open { width: 372px; height: auto; padding: 14px 16px 14px; border-radius: 30px; }
+body.over[data-style="island"] #fab .fisle.dyn .dyc, body[data-style="island"] #fab .fisle.dyn.open .dyc { display: none; }
+body.over[data-style="island"] #fab .fisle.dyn .dye, body[data-style="island"] #fab .fisle.dyn.open .dye { display: flex; flex-direction: column; gap: 10px; animation: dy-in .32s ease both; }
+@keyframes dy-in { from { opacity: 0; transform: scale(.97); } }
+#fab .dyl, #fab .dyr { display: flex; align-items: center; min-width: 0; }
+/* The tones. */
+#fab .green { color: #30d158; }
+#fab .amber { color: #ffb340; }
+#fab .orange { color: #ff9f0a; }
+#fab .blue { color: #3d9bff; }
+#fab .red { color: #ff453a; }
+#fab .white { color: #f5f5f7; }
+#fab .dyw { font: 600 12px/1 system-ui, sans-serif; letter-spacing: .01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#fab .dyi { display: grid; place-items: center; width: 20px; height: 20px; }
+#fab .dyi svg, #fab .dyico svg, #fab .dyart svg, #fab .dyround svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Fyx's sphere, drawn in CSS: one per island can be any size, with no ids to clash. */
+#fab .dysph { display: block; width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #f2f6ff 0, #b9cdff 14%, #6f8dff 36%, #3d4fd6 62%, #1b1f6b 88%, #0f1240 100%); box-shadow: 0 0 8px rgba(111, 141, 255, .55), inset 0 -2px 4px rgba(10, 12, 50, .6); }
+#fab .dyico { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(255, 255, 255, .08); }
+#fab .dyico.green { background: rgba(48, 209, 88, .16); }
+#fab .dyico.amber { background: rgba(255, 179, 64, .16); }
+#fab .dyico.orange { background: rgba(255, 159, 10, .16); }
+#fab .dyico.blue { background: rgba(61, 155, 255, .16); }
+#fab .dyico .dysph { width: 42px; height: 42px; }
+#fab .dyico svg { width: 22px; height: 22px; }
+/* What plays: a tile in the app's colour (green Spotify, red YouTube, violet for the rest). */
+#fab .dyart { display: grid; flex: none; place-items: center; width: 46px; height: 46px; border-radius: 11px; color: #fff; background: linear-gradient(135deg, #7c5cff, #3d4fd6); }
+#fab .dyart[data-app*="spotify"] { background: linear-gradient(135deg, #1ed760, #0f8a3e); }
+#fab .dyart[data-app*="youtube"] { background: linear-gradient(135deg, #ff4e45, #b3120a); }
+#fab .dyart.sm { width: 20px; height: 20px; border-radius: 6px; }
+#fab .dyart.sm svg { width: 12px; height: 12px; }
+#fab .dyrow { display: flex; align-items: center; gap: 12px; min-width: 0; }
+#fab .dyt { display: grid; flex: 1; gap: 2px; min-width: 0; text-align: left; }
+#fab .dyt b { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+#fab .dyt span { display: block; max-height: none; opacity: .62; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+#fab .dyrow .fix { display: grid; flex: none; }
+/* An OK, like an incoming call: red no, green yes. */
+#fab .dyround { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: #fff; cursor: pointer; transition: transform .15s ease, filter .15s ease; }
+#fab .dyround:hover { filter: brightness(1.12); }
+#fab .dyround:active { transform: scale(.93); }
+#fab .dyround svg { width: 20px; height: 20px; stroke-width: 2.4; }
+#fab .dyround.no { background: #ff453a; }
+#fab .dyround.yes { background: #30d158; }
+#fab .dyround.orange { color: #ff9f0a; background: rgba(255, 159, 10, .2); }
+#fab .dyround.grey { color: #f5f5f7; background: rgba(255, 255, 255, .14); }
+#fab .dybig { flex: none; font: 600 30px/1 system-ui, sans-serif; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+#fab .dyprog { display: flex; align-items: center; gap: 10px; }
+#fab .dytime { flex: none; min-width: 34px; font-size: 11px; opacity: .7; font-variant-numeric: tabular-nums; }
+#fab .dytime:last-child { text-align: right; }
+#fab .dybar { flex: 1; min-width: 0; height: 4px; }
+#fab .dybar .t { fill: rgba(255, 255, 255, .18); }
+#fab .dybar .f { fill: currentColor; transition: width .6s ease; }
+#fab .dyctl { display: flex; justify-content: center; gap: 8px; }
+#fab .dyctl .fibtn { min-width: 96px; }
+#fab .dyctl.dypair { gap: 16px; }
+#fab .dyround.orange svg { fill: currentColor; stroke: none; }
+#fab .dyctl.media { gap: 22px; align-items: center; }
+#fab .dyctl.media .fimb { width: 34px; height: 34px; color: #f5f5f7; background: transparent; box-shadow: none; }
+#fab .dyctl.media .fimb.big { width: 44px; height: 44px; background: rgba(255, 255, 255, .12); }
+/* A waveform that moves while something plays. */
+#fab .dywave { display: flex; align-items: center; gap: 2px; height: 16px; flex: none; }
+#fab .dywave i { display: block; width: 3px; height: 30%; border-radius: 2px; background: linear-gradient(#ffd60a, #ff6b9a); }
+#fab .dywave.on i { animation: dy-wave 1s ease-in-out infinite; }
+#fab .dywave i:nth-child(2) { animation-delay: -.2s; }
+#fab .dywave i:nth-child(3) { animation-delay: -.45s; }
+#fab .dywave i:nth-child(4) { animation-delay: -.65s; }
+#fab .dywave i:nth-child(5) { animation-delay: -.85s; }
+@keyframes dy-wave { 0%, 100% { height: 30%; } 50% { height: 100%; } }
+/* The progress round the pill's border at rest. */
+#fab .dyring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+body.over #fab .dyring, #fab .fisle.dyn.open .dyring { display: none; }
+#fab .dyring rect { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+#fab .dyring .trk { stroke: rgba(255, 255, 255, .12); }
+#fab .dyring .arc { stroke: currentColor; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+#fab .dyring.spin .arc { animation: fborder-run 1.6s linear infinite; }
+/* Several live at once: dots in the card, a bubble beside the pill. */
+#fab .dydots { display: flex; justify-content: center; gap: 6px; }
+#fab .dydot { width: 6px; height: 6px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .3); cursor: pointer; transition: background .2s ease, transform .2s ease; }
+#fab .dydot.on { background: #f5f5f7; transform: scale(1.15); }
+#fab .dyb { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #000; box-shadow: 0 6px 20px rgba(0, 0, 0, .38); cursor: pointer; transition: transform .3s cubic-bezier(.32, .72, 0, 1), opacity .3s ease; }
+#fab .dyb:hover { transform: scale(1.08); }
+body.over #fab .dyb { opacity: 0; transform: scale(.6); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+    #fab .fisle.dyn, #fab .dyb { transition: none; }
+    #fab .dye, #fab .dywave.on i, #fab .dyring.spin .arc { animation: none !important; }
+}

@@ -3848,7 +3848,7 @@ function floatDisplay() {
 }
 
 /** The floating island (0.8.33): in the middle of the top of the screen, over any app, room below it to open up. */
-const FLOAT_ISLAND = { width: 480, height: 172 };
+const FLOAT_ISLAND = { width: 480, height: 204 };
 const ISLAND_DWELL = 450;
 /** In the island's lower half, this short rest opens it (the upper half is left to the tabs). */
 const ISLAND_LOWER_REST = 150;
@@ -3868,6 +3868,8 @@ let islandPeeked = false;
 let islandPinned = false;
 /** What is playing (lib/media.js), the island's own size (from its page), and "just the basics" (no mail or moments). */
 let mediaNow = null;
+/** The focus timer running in Fyx's card, for the island (0.8.49): { endsAt, total, paused, left, task } or null. */
+let focusNow = null;
 let stopMedia = null;
 let islandBox = null;
 const islandQuiet = (s = settings()) => s.islandQuiet === true;
@@ -3888,7 +3890,8 @@ function startMedia() {
         return;
     }
     stopMedia = watchMedia(script, (m) => {
-        mediaNow = m;
+        // When this came, so the island can move the track's time on between reports.
+        mediaNow = m ? { ...m, at: Date.now() } : m;
         if (floatIsland()) {
             sendFloat();
         }
@@ -3982,7 +3985,7 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
         open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : floatIsland(s) ? Math.min(s.floatOpacity ?? 70, 60) : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
-        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned,
+        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, focus: floatIsland(s) ? focusNow : null,
     });
 }
 
@@ -4388,6 +4391,13 @@ async function floatAct(action) {
             return openBox();
         }
         return show('mail', false, false, { mail: Number(uid) ? { view: 'opening', uid: Number(uid) } : { view: 'list' } });
+    }
+    // The island's timer buttons: done in the card, where the timer runs (0.8.49).
+    if (action === 'focus:pause' || action === 'focus:resume' || action === 'focus:stop') {
+        if (win && !win.isDestroyed()) {
+            win.webContents.send('fyx:focusCmd', action.slice(6));
+        }
+        return undefined;
     }
     // Details in the island beside VS Code: the big card, for 12 seconds.
     if (action === 'card') {
@@ -4971,6 +4981,11 @@ function wireIpc() {
         return { ok: true };
     });
     ipcMain.handle('fyx:pinTodo', (_e, id) => (saveTodos(todos().map((t) => ({ ...t, pinned: t.id === id && !t.pinned }))), true));
+    // The card's focus timer, for the island (0.8.49).
+    ipcMain.on('fyx:focusState', (_e, focus) => {
+        focusNow = focus && typeof focus.endsAt === 'number' ? { endsAt: focus.endsAt, total: Number(focus.total) || 0, paused: !!focus.paused, left: Number(focus.left) || 0, task: String(focus.task || 'Focus').slice(0, 80) } : null;
+        sendFloat();
+    });
     ipcMain.on('fyx:notify', (_e, { title, body }) => {
         if (Notification.isSupported()) {
             const note = new Notification({ title: String(title).slice(0, 80), body: String(body).slice(0, 200) });

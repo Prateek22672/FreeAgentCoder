@@ -172,13 +172,165 @@ function companionIslandHtml(p) {
     // The ring is the compact pill's; open, the bar shows the progress.
     const corner = state === 'waiting' ? chip : `${state === 'working' ? '' : chip}${p.pinned ? '<button class="fimin" data-do="pin" title="Make it small again" aria-label="Make it small again">–</button>' : ''}<button class="fix" data-do="quit" title="Close Fyx beside VS Code" aria-label="Close Fyx beside VS Code">×</button>`;
     const expanded = `<span class="fiexpand"><span class="fitop"><span class="fitext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${corner}</span>${progress}${acts ? `<span class="fictl">${acts}</span>` : ''}</span>`;
-    return `<span class="fisle comp${opens ? ' open' : ' rest'}" data-signal="${signal}" data-state="${state}" title="${opens ? '' : esc(`${title} · ${line}`)}"><span class="fiface">${sphere('small')}</span>${compact}${expanded}</span>`;
     // One orb for both shapes: two copies would share the sphere's gradient ids, and the hidden one's draw nothing.
+    return `<span class="fisle comp${opens ? ' open' : ' rest'}" data-signal="${signal}" data-state="${state}" title="${opens ? '' : esc(`${title} · ${line}`)}"><span class="fiface">${sphere('small')}</span>${compact}${expanded}</span>`;
 }
+
+/*
+ * Fyx's Dynamic Island on the desktop (0.8.49, the owner, 29 Nov, with pictures of a phone's): every live thing is an
+ * activity with its own pill and its own card. At rest a black pill, an icon on the left and a live sign on the right in
+ * the activity's colour; a second live thing waits as a small bubble beside it, pressed to bring it forward. Pointed at or
+ * pressed, the card: the agent's task with its step, bar and time left; an OK like an incoming call (red no, green yes);
+ * what is playing with its time and controls; the focus timer large; a mail; a moment of the day. Dots switch between them.
+ */
+const DY = {
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+    x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    timer: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 3h6"/></svg>',
+    mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l8.5 6 8.5-6"/></svg>',
+    cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+    note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
+};
+const dySphere = '<span class="dysph" aria-hidden="true"></span>';
+const dyWave = (on) => `<span class="dywave${on ? ' on' : ''}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`;
+const dyClock = (s) => {
+    const t = Math.max(0, Math.round(s));
+    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+/** The selected activity, kept between draws; a new OK takes it over once. */
+let dySel = '';
+let dyIds = '';
+
+function dyActivities(p) {
+    const st = p.now.status;
+    const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
+    const out = [];
+    if (st?.state === 'waiting') {
+        out.push({
+            id: 'ok',
+            tone: 'amber',
+            lead: `<span class="dyi amber">${DY.shield}</span>`,
+            trail: '<span class="dyw amber">Your OK</span>',
+            body: `<span class="dyrow"><span class="dyico amber">${DY.shield}</span><span class="dyt"><b>${esc(st.approval?.label || 'FreeAgentCoder needs your OK')}</b><span>${esc(st.task || '')}</span></span><button class="dyround no" data-do="deny" title="Deny" aria-label="Deny">${DY.x}</button><button class="dyround yes" data-do="allow" title="Allow" aria-label="Allow">${DY.check}</button></span>`,
+        });
+    }
+    if (p.flash) {
+        out.push({
+            id: 'mail',
+            tone: 'blue',
+            lead: `<span class="dyi blue">${DY.mail}</span>`,
+            trail: '<span class="dyw blue">New</span>',
+            body: `<span class="dyrow"><span class="dyico blue">${DY.mail}</span><span class="dyt"><b>${esc(p.flash.title)}</b><span>${esc(p.flash.text || '')}</span></span><button class="fix" data-do="hide2h" title="Not now" aria-label="Not now">×</button></span><span class="dyctl">${b('flash', 'Open it', true)}</span>`,
+        });
+    }
+    if (p.moment) {
+        out.push({
+            id: 'moment',
+            tone: 'green',
+            lead: `<span class="dyi green">${DY.cal}</span>`,
+            trail: `<span class="dyw green">${esc(String(p.moment.badge || p.moment.when || 'Now').slice(0, 10))}</span>`,
+            body: `<span class="dyrow"><span class="dyico green">${DY.cal}</span><span class="dyt"><b>${esc(p.moment.title)}</b><span>${esc(p.moment.line || '')}</span></span><button class="fix" data-do="m:close" title="Not now" aria-label="Not now">×</button></span>${(p.moment.actions || []).length ? `<span class="dyctl">${p.moment.actions.slice(0, 2).map((x) => b(`m:${x.a}`, esc(x.label), x.solid)).join('')}</span>` : ''}`,
+        });
+    }
+    const ended = st && ['done', 'failed', 'paused', 'stopped'].includes(st.state);
+    if (st && (st.state === 'working' || (ended && Date.now() - (st.endedAt || st.at || 0) < 120_000))) {
+        const plan = st.state === 'working' && st.plan && st.plan.total ? st.plan : null;
+        const took = st.startedAt ? (Date.now() - st.startedAt) / 1000 : 0;
+        const pct = st.state === 'working' ? (plan ? Math.max(6, Math.round((plan.done / plan.total) * 100)) : st.estimate ? Math.max(4, Math.round(estimatePct(st))) : 0) : st.state === 'done' ? 100 : 0;
+        const left = st.state === 'working' && st.estimate?.high ? Math.round((st.estimate.high * 60 - took) / 60) : undefined;
+        const step = plan ? `${Math.min(plan.done + 1, plan.total)}/${plan.total}` : '';
+        const tone = st.state === 'failed' || st.state === 'stopped' ? 'red' : 'green';
+        out.push({
+            id: 'agent',
+            tone,
+            ring: pct,
+            spin: st.state === 'working' && !pct,
+            lead: dySphere,
+            trail: `<span class="dyw ${tone}">${esc(st.state === 'working' ? [step || 'Working', left === undefined ? '' : left >= 1 ? `${left}m` : 'soon'].filter(Boolean).join(' · ') : AGENT_STATE[st.state] || '')}</span>`,
+            body: `<span class="dyrow"><span class="dyico">${dySphere}</span><span class="dyt"><b>${esc(st.task)}</b><span>${esc(st.state === 'working' ? [plan ? `Step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}` : 'Working', plan?.now || st.doing].filter(Boolean).join(' · ') : AGENT_STATE[st.state] || '')}</span></span></span><span class="dyprog"><span class="dytime" ${st.state === 'working' && st.startedAt ? `data-since="${st.startedAt}"` : ''}>${dyClock(took)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f ${tone}" width="${pct || 6}" height="4" rx="2"/></svg><span class="dytime">${esc(st.state === 'working' ? (left === undefined ? step : left >= 1 ? `${left} min left` : 'finishing') : AGENT_STATE[st.state] || '')}</span></span><span class="dyctl">${st.state === 'working' ? `${b('open', 'Open', true)}${b('stop', 'Stop')}` : st.preview ? `${b('preview', 'See it', true)}${b('open', 'Review')}` : b('open', 'Open', true)}</span>`,
+        });
+    }
+    if (p.focus) {
+        const f = p.focus;
+        const left = f.paused ? f.left / 1000 : (f.endsAt - Date.now()) / 1000;
+        const pct = f.total ? Math.max(2, Math.round((1 - (left * 1000) / f.total) * 100)) : 0;
+        out.push({
+            id: 'timer',
+            tone: 'orange',
+            ring: pct,
+            lead: `<span class="dyi orange">${DY.timer}</span>`,
+            trail: `<span class="dyw orange" ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span>`,
+            body: `<span class="dyrow"><span class="dyico orange">${DY.timer}</span><span class="dyt"><b>${esc(f.task)}</b><span>${f.paused ? 'Focus · paused' : 'Focus'}</span></span><span class="dybig orange" ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span></span><span class="dyctl dypair"><button class="dyround orange" data-do="${f.paused ? 'focus:resume' : 'focus:pause'}" title="${f.paused ? 'Go on' : 'Pause'}" aria-label="${f.paused ? 'Go on' : 'Pause'}">${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="dyround grey" data-do="focus:stop" title="Stop" aria-label="Stop">${DY.stop}</button></span>`,
+        });
+    }
+    const m = p.media;
+    if (m && (m.playing || m.paused) && m.title) {
+        const known = m.end > 0;
+        const pos = known ? Math.min(m.end, m.position + (m.playing && m.at ? (Date.now() - m.at) / 1000 : 0)) : 0;
+        const app = esc((m.app || '').toLowerCase());
+        out.push({
+            id: 'media',
+            tone: 'white',
+            lead: `<span class="dyart sm" data-app="${app}">${DY.note}</span>`,
+            trail: m.playing ? dyWave(true) : `<span class="dyi">${MEDIA_ICONS.pause}</span>`,
+            body: `<span class="dyrow"><span class="dyart" data-app="${app}">${DY.note}</span><span class="dyt"><b>${esc(m.title)}</b><span>${esc([m.artist, m.app].filter(Boolean).join(' · '))}</span></span>${dyWave(m.playing)}</span>${known ? `<span class="dyprog"><span class="dytime" data-mpos>${dyClock(pos)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f white" data-mbar width="${Math.round((pos / m.end) * 100)}" height="4" rx="2"/></svg><span class="dytime" data-mleft>-${dyClock(m.end - pos)}</span></span>` : ''}<span class="dyctl media"><button class="fimb" data-do="media:prev" title="Previous" aria-label="Previous">${MEDIA_ICONS.prev}</button><button class="fimb big" data-do="media:playpause" title="${m.playing ? 'Pause' : 'Play'}" aria-label="${m.playing ? 'Pause' : 'Play'}">${m.playing ? MEDIA_ICONS.pause : MEDIA_ICONS.play}</button><button class="fimb" data-do="media:next" title="Next" aria-label="Next">${MEDIA_ICONS.next}</button><button class="fimb" data-do="media:mute" title="${m.muted ? 'Sound on' : 'Mute'}" aria-label="${m.muted ? 'Sound on' : 'Mute'}">${m.muted ? MEDIA_ICONS.muted : MEDIA_ICONS.sound}</button></span>`,
+        });
+    }
+    return out;
+}
+
+function dynIslandHtml(p) {
+    const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
+    const acts = dyActivities(p);
+    const ids = acts.map((a) => a.id).join(',');
+    // A new OK comes forward once; otherwise the one picked stays picked while it is there.
+    if (ids !== dyIds) {
+        if (acts.some((a) => a.id === 'ok') && !dyIds.split(',').includes('ok')) {
+            dySel = 'ok';
+        }
+        dyIds = ids;
+    }
+    const sel = acts.find((a) => a.id === dySel) || acts[0];
+    const other = acts.find((a) => a !== sel);
+    // Open by itself for what needs the person (an OK, a mail, a moment) until main folds it; pressed open, it stays.
+    const opens = !!p.pinned || (!p.folded && !!sel && ['ok', 'mail', 'moment'].includes(sel.id));
+    if (!sel) {
+        // Nothing live: the pill with Fyx and the day; open, a word and the two things to do.
+        const word = p.total ? `${p.done}/${p.total} today` : 'Fyx';
+        return `<span class="dystack"><span class="fisle dyn${opens ? ' open' : ' rest'}" data-tone="idle"><span class="dyc"><span class="dyl">${dySphere}</span><span class="dyr"><span class="dyw">${esc(word)}</span></span></span><span class="dye"><span class="dyrow"><span class="dyico">${dySphere}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="fix" data-do="hide2h" title="Hide for 2 hours" aria-label="Hide for 2 hours">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span></span></span></span>`;
+    }
+    const ring = typeof sel.ring === 'number' || sel.spin ? `<svg class="dyring${sel.spin ? ' spin' : ''}" viewBox="0 0 156 32" preserveAspectRatio="none" aria-hidden="true"><rect class="trk" x="1" y="1" width="154" height="30" rx="15" pathLength="100"/><rect class="arc ${sel.tone}" x="1" y="1" width="154" height="30" rx="15" pathLength="100" stroke-dasharray="${sel.spin ? '18 82' : `${sel.ring || 0} 100`}"/></svg>` : '';
+    const dots = acts.length > 1 ? `<span class="dydots">${acts.map((a) => `<button class="dydot${a === sel ? ' on' : ''}" data-sel="${a.id}" title="${a.id}" aria-label="Show ${a.id}"></button>`).join('')}</span>` : '';
+    const bubble = other && !opens ? `<span class="dyb" data-sel="${other.id}" data-tone="${other.tone}" title="Switch" role="button" aria-label="Show the other one">${other.lead}</span>` : '';
+    return `<span class="dystack"><span class="fisle dyn${opens ? ' open' : ' rest'}" data-tone="${sel.tone}" data-kind="${sel.id}">${ring}<span class="dyc"><span class="dyl">${sel.lead}</span><span class="dyr">${sel.trail}</span></span><span class="dye">${sel.body}${dots}</span></span>${bubble}</span>`;
+}
+
+/** The live times in the island (a countdown, the time since a task began, a track's place) move each second in place. */
+setInterval(() => {
+    for (const el of document.querySelectorAll('[data-until]')) {
+        el.textContent = dyClock((Number(el.dataset.until) - Date.now()) / 1000);
+    }
+    for (const el of document.querySelectorAll('[data-since]')) {
+        el.textContent = dyClock((Date.now() - Number(el.dataset.since)) / 1000);
+    }
+    const m = shown?.media;
+    if (m && m.playing && m.end > 0 && m.at) {
+        const pos = Math.min(m.end, m.position + (Date.now() - m.at) / 1000);
+        document.querySelectorAll('[data-mpos]').forEach((el) => (el.textContent = dyClock(pos)));
+        document.querySelectorAll('[data-mleft]').forEach((el) => (el.textContent = `-${dyClock(m.end - pos)}`));
+        document.querySelectorAll('[data-mbar]').forEach((el) => el.setAttribute('width', String(Math.round((pos / m.end) * 100))));
+    }
+}, 1000);
 
 function islandHtml(p) {
     if (p.companion) {
         return companionIslandHtml(p);
+    }
+    // The desktop's Dynamic Island (0.8.49); the first question and Fyx's own answers keep their card.
+    if (!p.ask && !p.reply) {
+        return dynIslandHtml(p);
     }
     const st = p.now.status;
     const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
@@ -438,9 +590,18 @@ fab.addEventListener('pointerdown', (e) => {
     // The island: its buttons do their one thing; a press on the rest of it opens the bar, ready to type. It is not dragged.
     if (shown?.style === 'island') {
         e.stopPropagation();
+        // The stack: a press on the bubble or a dot brings that activity forward, here, without a trip to main (0.8.49).
+        const pick = e.target.closest('[data-sel]');
+        if (pick) {
+            dySel = pick.dataset.sel;
+            lastButton = '';
+            drawButton(shown);
+            return;
+        }
         const button = e.target.closest('[data-do]');
-        // Beside VS Code a press on the island opens (or folds) its controls; elsewhere it opens the bar, ready to type.
-        void window.fyx.floatAct(button ? button.dataset.do : shown?.companion ? 'pin' : shown?.flash ? 'flash' : 'ask');
+        // A press on the island opens (or folds) its card, beside VS Code and on the desktop alike (0.8.49); the card's
+        // Note button opens the bar, ready to type.
+        void window.fyx.floatAct(button ? button.dataset.do : shown?.companion || fab.querySelector('.dyn') ? 'pin' : shown?.flash ? 'flash' : 'ask');
         return;
     }
     if (e.target.closest('.fhide')) {

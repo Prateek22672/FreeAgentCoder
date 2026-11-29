@@ -67,6 +67,15 @@ while ($true) {
             $info = $session.GetPlaybackInfo()
             $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
             $state = [ordered]@{ status = [string]$info.PlaybackStatus; app = [string]$session.SourceAppUserModelId; title = [string]$props.Title; artist = [string]$props.Artist }
+            # Where the track is and how long it is, for the island's progress (0.8.49). The position to five seconds, so a
+            # line goes out at most every five seconds while it plays; the island moves the time on between them.
+            try {
+                $tl = $session.GetTimelineProperties()
+                if ($tl.EndTime.TotalSeconds -gt 0) {
+                    $state.position = [math]::Round($tl.Position.TotalSeconds / 5) * 5
+                    $state.end = [math]::Round($tl.EndTime.TotalSeconds)
+                }
+            } catch { }
         }
     } catch { }
     try { $state.muted = [FyxSound]::Muted() } catch { }
