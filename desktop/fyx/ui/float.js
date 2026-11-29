@@ -187,6 +187,8 @@ const DY = {
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     timer: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 3h6"/></svg>',
+    list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg>',
     mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l8.5 6 8.5-6"/></svg>',
     cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
@@ -443,13 +445,16 @@ function dyActivities(p) {
     if (!pausedLong) {
         out.push(home);
     }
+    // Two more to swipe to, always there (0.8.62, the owner: "3-4 different stacks they can swipe"): the day's to-dos,
+    // ticked off right here, and the clock with what is next.
+    out.push(dyTodos(p), dyClockCard(p));
     return out;
 }
 
 /** How long music may sit paused before Fyx's own card comes forward in its place. */
 const PAUSED_BACK_MS = 8000;
 /** The names the stack's dots and arrows read out. */
-const DY_NAMES = { ok: 'Your OK', power: 'Battery', mail: 'Mail', moment: 'Moment', agent: 'FreeAgentCoder', timer: 'Timer', media: 'Music', home: 'Fyx' };
+const DY_NAMES = { todos: 'To-dos', clock: 'Clock', ok: 'Your OK', power: 'Battery', mail: 'Mail', moment: 'Moment', agent: 'FreeAgentCoder', timer: 'Timer', media: 'Music', home: 'Fyx' };
 
 /**
  * Fyx's own card, always one of the stack (0.8.55): a note, today's list and a timer, whatever else is live, so the island
@@ -457,7 +462,8 @@ const DY_NAMES = { ok: 'Your OK', power: 'Battery', mail: 'Mail', moment: 'Momen
  */
 function dyHome(p) {
     const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
-    const word = p.total ? `${p.done}/${p.total} today` : 'Fyx';
+    // A hello at rest (0.8.62, the owner: "instead of 0/17, a better greeting"); the day's count is the To-dos card's.
+    const word = p.hi || 'Fyx';
     return {
         id: 'home',
         tone: 'idle',
@@ -466,6 +472,39 @@ function dyHome(p) {
         bubbleLead: `<span class="dyi white">${DY.grid}</span>`,
         trail: `<span class="dyw">${esc(word)}</span>`,
         body: `<span class="dyrow"><span class="dyico">${dyMark(p.media?.playing ? 'music' : 'idle')}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="dyhide" data-do="hide2h" title="Hide Fyx for 2 hours" aria-label="Hide Fyx for 2 hours"><i></i><span>Hide 2h</span></button><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>${dyVolume(p)}`,
+    };
+}
+
+/** The day's open to-dos, up to four, each ticked off with one press; the count at rest. */
+function dyTodos(p) {
+    const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
+    const left = Math.max(0, (p.total || 0) - (p.done || 0));
+    const rows = (p.todos || [])
+        .map((t) => `<span class="dytodo"><button class="dytick" data-do="todo:done:${esc(t.id)}" title="Done" aria-label="Mark done: ${esc(t.text)}"></button><span class="dytodot">${esc(t.text)}</span>${t.due ? `<span class="dytodow">${esc(new Date(t.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</span>` : ''}</span>`)
+        .join('');
+    return {
+        id: 'todos',
+        tone: 'green',
+        ring: p.total ? Math.round(((p.done || 0) / p.total) * 100) : undefined,
+        lead: `<span class="dyi green">${DY.list}</span>`,
+        bubbleLead: `<span class="dyi green">${DY.list}</span>`,
+        trail: `<span class="dyw">${left ? `${left} to do` : 'All done'}</span>`,
+        body: `<span class="dyrow"><span class="dyico green">${DY.list}</span><span class="dyt"><b>${left ? `${left} to do today` : 'Nothing left today'}</b><span>${p.total ? `${p.done} of ${p.total} done` : 'Add one with Note'}</span></span></span>${rows ? `<span class="dytodos">${rows}</span>` : ''}<span class="dyctl">${b('today', 'Open today', true)}${b('ask', 'Add one')}</span>`,
+    };
+}
+
+/** The time and the date, and the next to-do with a time; the time at rest, kept current each second. */
+function dyClockCard(p) {
+    const now = new Date();
+    const time = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const next = (p.todos || []).filter((t) => t.due && t.due > Date.now()).sort((a, b) => a.due - b.due)[0];
+    return {
+        id: 'clock',
+        tone: 'blue',
+        lead: `<span class="dyi blue">${DY.clock}</span>`,
+        bubbleLead: `<span class="dyi blue">${DY.clock}</span>`,
+        trail: `<span class="dyw" data-clock>${esc(time)}</span>`,
+        body: `<span class="dyrow"><span class="dyico blue">${DY.clock}</span><span class="dyt"><b>${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</b><span>${next ? `Next: ${esc(next.text)}, ${esc(new Date(next.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}` : 'Nothing timed for the rest of today'}</span></span><span class="dybig blue" data-clock>${esc(time)}</span></span>`,
     };
 }
 
@@ -610,6 +649,12 @@ fab.addEventListener(
 setInterval(() => {
     for (const el of document.querySelectorAll('[data-until]')) {
         el.textContent = dyClock((Number(el.dataset.until) - Date.now()) / 1000);
+    }
+    const clock = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    for (const el of document.querySelectorAll('[data-clock]')) {
+        if (el.textContent !== clock) {
+            el.textContent = clock;
+        }
     }
     for (const el of document.querySelectorAll('[data-ruler]')) {
         const total = Number(el.dataset.total) || 1;

@@ -3865,7 +3865,7 @@ function floatDisplay() {
 
 /** The floating island (0.8.33): in the middle of the top of the screen, over any app, room below it to open up. */
 // Tall enough for the island's fullest card (Fyx's own: note, today, timer, volume, the stack's dots and a first-time hint).
-const FLOAT_ISLAND = { width: 480, height: 256 };
+const FLOAT_ISLAND = { width: 480, height: 320 };
 const ISLAND_DWELL = 450;
 /** In the island's lower half, this short rest opens it (the upper half is left to the tabs). */
 const ISLAND_LOWER_REST = 150;
@@ -4027,6 +4027,21 @@ function startGuardWatch() {
             reopenWidgetPage();
         }
     }, 30_000).unref?.();
+}
+
+/**
+ * The resting island's words when nothing is live (0.8.62, the owner: "instead of 0/17, a better greeting"): a hello for
+ * the time of day, with the person's first name when it is short enough to sit whole on the pill.
+ */
+function islandHello(now = new Date()) {
+    const h = now.getHours();
+    const part = h < 5 ? '' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 22 ? 'evening' : '';
+    const name = String(settings().myName || knownName || '').trim().split(/\s+/)[0] || '';
+    const fits = name && name.length <= 9;
+    if (!part) {
+        return fits ? `Hi ${name}` : 'Hi there';
+    }
+    return fits ? `${part[0].toUpperCase()}${part.slice(1)}, ${name}` : `Good ${part}`;
 }
 
 /** "2 min", "30 sec", "1 hr 30 min". */
@@ -4263,7 +4278,7 @@ function sendFloatNow(now = currentTask(readLive(FILES.live))) {
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
         open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION || floatIsland(s) ? 100 : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
-        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, islandFace: (islandFaceNow = ['robot', 'soft'].includes(settings().islandFace) ? settings().islandFace : 'dot'), sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
+        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, hi: islandHello(), todos: list.filter((t) => !t.done).slice(0, 4).map((t) => ({ id: t.id, text: String(t.text || '').slice(0, 70), due: t.dueAt || 0 })), islandFace: (islandFaceNow = ['robot', 'soft'].includes(settings().islandFace) ? settings().islandFace : 'dot'), sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
     });
 }
 
@@ -4798,6 +4813,14 @@ async function floatAct(action) {
         return undefined;
     }
     // The island's volume (0.8.56): set straight through Windows' sound settings by the media reader, no volume keys.
+    // A to-do ticked off on the island's To-dos card (0.8.62).
+    if (action.startsWith('todo:done:')) {
+        const id = action.slice('todo:done:'.length);
+        saveTodos(todos().map((t) => (t.id === id ? { ...t, done: true, doneAt: Date.now() } : t)));
+        refreshSoon();
+        sendFloat();
+        return undefined;
+    }
     if (action.startsWith('vol:')) {
         const [, what, level] = action.split(':');
         if (what === 'set') {
