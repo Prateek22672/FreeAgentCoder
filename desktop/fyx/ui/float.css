@@ -738,6 +738,15 @@ body.dragging #fab .fisle.dyn { cursor: grabbing; }
 @keyframes bot-cheer { 0%, 100% { translate: 0 0; } 25%, 75% { translate: 0 -.07em; } 50% { translate: 0 0; } }
 #fab .dybot.m-nod .bhead { animation: bot-nod 1.6s ease-in-out; }
 @keyframes bot-nod { 0%, 100% { rotate: 0deg; } 25% { rotate: 6deg; } 75% { rotate: -6deg; } }
+/* Poked (0.8.59): it squints and shakes its head. Poked three times quickly: dizzy, eyes going round. */
+#fab .dybot.m-poke .beye { animation: bot-squint .65s ease-in-out; }
+#fab .dybot.m-poke .bhead { animation: bot-shake .65s ease-in-out; }
+@keyframes bot-squint { 0%, 100% { scale: 1 1; } 20%, 70% { scale: 1.15 .3; } }
+@keyframes bot-shake { 0%, 100% { rotate: 0deg; } 20% { rotate: -7deg; } 40% { rotate: 6deg; } 60% { rotate: -4deg; } 80% { rotate: 2deg; } }
+#fab .dybot.m-dizzy .beye { animation: bot-spin .5s linear 3; }
+#fab .dybot.m-dizzy .bhead { animation: bot-wobble 1.5s ease-in-out; }
+@keyframes bot-spin { to { rotate: 360deg; } }
+@keyframes bot-wobble { 0%, 100% { rotate: 0deg; translate: 0 0; } 25% { rotate: 8deg; translate: .02em 0; } 50% { rotate: -8deg; translate: -.02em 0; } 75% { rotate: 5deg; translate: .01em 0; } }
 @media (prefers-reduced-motion: reduce) {
     #fab .dybot * { animation: none !important; }
 }

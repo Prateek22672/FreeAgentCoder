@@ -4121,7 +4121,7 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
         open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION || floatIsland(s) ? 100 : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
-        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, islandFace: settings().islandFace === 'robot' ? 'robot' : 'dot', sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
+        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, islandFace: (islandFaceNow = settings().islandFace === 'robot' ? 'robot' : 'dot'), sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
     });
 }
 
@@ -4159,12 +4159,37 @@ function floatWanted() {
  * Round the button clicks reach the app underneath; on it, they reach the button. Watched from here, because the mouse
  * moves Windows was to forward to a click-through window did not wake it, and every click on it went straight through.
  */
+/** The island's face as last sent, so the pointer loop never reads the settings file (0.8.59). */
+let islandFaceNow = 'dot';
+let botLookSent = '';
+
+/**
+ * The bot's eyes follow the pointer while it is near the island (0.8.59): where it is, as -1..1 across and down, sent only
+ * when it changes by a tenth, and "none" once when the pointer goes away, so the eyes settle back.
+ */
+function botLook(b, p) {
+    let look = 'none';
+    if (islandFaceNow === 'robot' && floatIsland() && floater.isVisible()) {
+        const dx = p.x - (b.x + b.width / 2);
+        const dy = p.y - (b.y + 20);
+        if (Math.hypot(dx, dy) < 520) {
+            const round = (v) => Math.round(Math.max(-1, Math.min(1, v)) * 10) / 10;
+            look = `${round(dx / 260)},${round(dy / 180)}`;
+        }
+    }
+    if (look !== botLookSent) {
+        botLookSent = look;
+        floater.webContents.send('fyx:floatLook', look === 'none' ? null : look.split(',').map(Number));
+    }
+}
+
 function followPointer() {
     if (!floatUp() || floatOpen || floatDragging) {
         return;
     }
     const b = floater.getBounds();
     const p = screen.getCursorScreenPoint();
+    botLook(b, p);
     const seen = floater.isVisible();
     // The island takes the mouse only on itself: the capsule at rest, the whole of it once opened up.
     const isle = floatIsland();

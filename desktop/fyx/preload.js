@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('fyx', {
     onFloatIn: (fn) => ipcRenderer.on('fyx:floatIn', () => fn()),
     onFloatOut: (fn) => ipcRenderer.on('fyx:floatOut', () => fn()),
     onFloatGhost: (fn) => ipcRenderer.on('fyx:floatGhost', (_e, on) => fn(!!on)),
+    onFloatLook: (fn) => ipcRenderer.on('fyx:floatLook', (_e, look) => fn(Array.isArray(look) ? look : null)),
     onFloatContrast: (fn) => ipcRenderer.on('fyx:floatContrast', (_e, pick) => fn(pick)),
     islandBox: (w, h, capH) => ipcRenderer.send('fyx:islandBox', { w, h, capH }),
     // Passive typing (0.8.41): whether the bar takes typing now, each edit for its box, and copy from it (text only).

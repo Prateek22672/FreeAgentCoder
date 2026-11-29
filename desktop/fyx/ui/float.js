@@ -533,7 +533,28 @@ function dynIslandHtml(p) {
  * wave, a hop) of about a second, then still again. Nothing is drawn in between, so it costs next to no battery; none at all
  * while the island is hidden, see-through under the pointer, or the person has asked for less motion.
  */
-const BOT_MOVES = { blink: 420, look: 1400, wave: 1300, hop: 720, lookup: 1500, type: 1300, laugh: 1200, cheer: 1000, nod: 1600 };
+const BOT_MOVES = { blink: 420, look: 1400, wave: 1300, hop: 720, lookup: 1500, type: 1300, laugh: 1200, cheer: 1000, nod: 1600, poke: 650, dizzy: 1500 };
+/** Where the pointer is, from main.js: the bot's eyes look that way while it is near (0.8.59). */
+let botEyesAt = null;
+function botEyes() {
+    for (const eyes of document.querySelectorAll('.dybot .beyes')) {
+        eyes.style.translate = botEyesAt && botMay() ? `${(botEyesAt[0] * 0.05).toFixed(3)}em ${(botEyesAt[1] * 0.035).toFixed(3)}em` : '';
+    }
+}
+window.fyx.onFloatLook?.((look) => {
+    botEyesAt = look;
+    botEyes();
+});
+/** A poke on the bot: it squints and shakes; three quick pokes and it is dizzy (0.8.59). */
+let botPokes = [];
+function botPoke() {
+    const now = Date.now();
+    botPokes = [...botPokes.filter((t) => now - t < 2500), now];
+    botMove(botPokes.length >= 3 ? 'dizzy' : 'poke');
+    if (botPokes.length >= 3) {
+        botPokes = [];
+    }
+}
 /** What each mood does now and then: a thinker looks up, a worker types, a happy one laughs, a listener nods. */
 const BOT_PLAN = { idle: ['blink', 'blink', 'look', 'wave', 'hop'], think: ['lookup', 'lookup', 'blink'], work: ['type', 'type', 'blink'], finish: ['type', 'hop', 'type'], wait: ['wave', 'blink'], done: ['laugh', 'cheer', 'laugh'], sad: ['blink', 'look'], music: ['nod', 'nod', 'blink'] };
 const BOT_BUSY = new Set(['think', 'work', 'finish', 'music', 'done']);
@@ -705,6 +726,7 @@ function drawButton(p) {
         if (inner !== lastButton) {
             lastButton = inner;
             fab.innerHTML = inner;
+            botEyes();
         }
         fab.setAttribute('aria-label', st ? `Fyx: ${AGENT_STATE[st.state] || ''}` : 'Fyx');
         // No tooltip on the island: it covered the tabs under it (23 Nov).
@@ -909,7 +931,7 @@ fab.addEventListener('pointerdown', (e) => {
             return;
         }
         if (!button && fab.querySelector('.dyn')) {
-            islandPress = { x: e.screenX, moved: false };
+            islandPress = { x: e.screenX, moved: false, onBot: !!e.target.closest('.dybot') };
             fab.setPointerCapture(e.pointerId);
             return;
         }
@@ -966,6 +988,8 @@ const islandLetGo = (e) => {
         if (islandPress.moved) {
             document.body.classList.remove('dragging');
             window.fyx.floatDrag('island-end');
+        } else if (islandPress.onBot && botMay()) {
+            botPoke();
         }
         islandPress = null;
     }
