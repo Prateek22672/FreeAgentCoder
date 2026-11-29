@@ -25,12 +25,6 @@ const MODES: Record<PermissionMode, { label: string; icon: IconName; description
     auto: { label: 'Full auto', icon: 'bolt', description: 'Edit and run commands; ask only for risky ones' },
 };
 
-const SUGGESTIONS = [
-    'Explain how this project is structured',
-    'Find and fix bugs in the current code',
-    'Add tests for the main module and run them',
-    'Build a responsive landing page with React and Tailwind',
-];
 
 type MenuItem =
     | { kind: 'header'; label: string }
@@ -457,7 +451,7 @@ function renderWelcome(): void {
         fyxEdge(),
         // The mark beside the name, one line: the way the brand is written, not a logo above a heading.
         h('h1', { class: 'welcome-brand' }, welcomeMark(), h('span', { text: 'FreeAgentCoder' })),
-        h('p', { class: 'welcome-sub', text: 'Plans, writes, runs and checks your code, on free AI models.' }),
+        h('p', { class: 'welcome-sub', text: 'Builds, fixes, runs and tests your app, on free AI models.' }),
         // The project and the promise about its chats, on one quiet line under the name.
         h(
             'div',
@@ -492,22 +486,7 @@ function renderWelcome(): void {
             ? null
             : hasWorkspace && settings?.welcome && ideas.length
             ? personalSuggestions(settings.welcome.heading, ideas, needsKey)
-            : h(
-                  'div',
-                  { class: 'suggestions' },
-                  hasWorkspace && !needsKey ? testSuggestion() : null,
-                  hasWorkspace && settings?.fyx !== false ? fyxSuggestion() : null,
-                  ...SUGGESTIONS.slice(0, 2).map((text) => {
-                      const suggestion = h('button', { class: 'suggestion', attrs: { type: 'button' } }, icon('spark'), h('span', { text }));
-                      suggestion.addEventListener('click', () => {
-                          input.value = text;
-                          autosize();
-                          renderComposer();
-                          input.focus();
-                      });
-                      return suggestion;
-                  }),
-              ),
+            : startCards(hasWorkspace && !needsKey),
         // Fyx, coming soon: one quiet line, after everything there is to do now. Once it can be downloaded, the
         // header's icon and the new-chat edge tab offer it.
         teaserOnThisVisit() && !fyxOut() ? fyxTeaser() : null,
@@ -679,24 +658,6 @@ function fyxTeaser(): HTMLElement {
 /** The tag on a chore done on this computer with no model ("Fyx" is now the name of the coming companion). */
 const INSTANT = 'Instant · no AI tokens';
 
-/** A chore done straight away: no model, no tokens. */
-function fyxSuggestion(): HTMLElement {
-    const text = 'Run the website locally';
-    const el = h(
-        'button',
-        { class: 'suggestion fyx', attrs: { type: 'button' }, title: 'Chores like this run on your computer straight away, with no AI model: zip, git, install, run the project. 0 tokens.' },
-        icon('bolt'),
-        h('span', { class: 'suggestion-label', text }),
-        h('span', { class: 'suggestion-note', text: INSTANT }),
-    );
-    el.addEventListener('click', () => {
-        input.value = text;
-        autosize();
-        renderComposer();
-        input.focus();
-    });
-    return el;
-}
 
 /** Runs the project's own checks and explains any failure, without the user having to know the commands. */
 /**
@@ -747,16 +708,45 @@ function firstRunCard(steps: NonNullable<SettingsView['firstRun']>): HTMLElement
     return card;
 }
 
-function testSuggestion(): HTMLElement {
-    const el = h(
-        'button',
-        { class: 'suggestion test', attrs: { type: 'button' }, title: 'Detects your build, type check, lint and tests, runs them, and explains every failure with a fix' },
-        icon('shield'),
-        h('span', { text: 'Test my project and explain any failures' }),
+/**
+ * Where to start, as four cards that say what the agent can do (a review of the panel, 29 Nov, the owner agreeing): build,
+ * fix, run and test, each with its icon and one line. A start that needs words (what to build, what is wrong) is left in the
+ * box to finish; Test runs the project's own checks at once.
+ */
+const START_CARDS: { icon: Parameters<typeof icon>[0]; title: string; line: string; prompt?: string; test?: boolean }[] = [
+    { icon: 'spark', title: 'Build a feature', line: 'Make something new', prompt: 'Build ' },
+    { icon: 'alert', title: 'Fix a bug', line: 'Find it and repair it', prompt: 'Fix this: ' },
+    { icon: 'terminal', title: 'Run my project', line: 'Start it, open a preview', prompt: 'Run the project and open it in a preview' },
+    { icon: 'shield', title: 'Test my app', line: 'Run checks, explain fails', test: true },
+];
+
+function startCards(canTest: boolean): HTMLElement {
+    return h(
+        'div',
+        { class: 'start-cards' },
+        h('div', { class: 'suggestions-head', text: 'Start with a task' }),
+        h(
+            'div',
+            { class: 'start-grid' },
+            ...START_CARDS.filter((card) => !card.test || canTest).map((card) => {
+                const el = h('button', { class: 'start-card', attrs: { type: 'button' } }, icon(card.icon), h('span', { class: 'start-title', text: card.title }), h('span', { class: 'start-line', text: card.line }));
+                el.addEventListener('click', () => {
+                    if (card.test) {
+                        send({ type: 'testProject' });
+                        return;
+                    }
+                    input.value = card.prompt ?? card.title;
+                    autosize();
+                    renderComposer();
+                    input.focus();
+                    input.setSelectionRange(input.value.length, input.value.length);
+                });
+                return el;
+            }),
+        ),
     );
-    el.addEventListener('click', () => send({ type: 'testProject' }));
-    return el;
 }
+
 
 /** The open chat's name as the person gave it (Rename); otherwise its first request names it. */
 let givenTitle: string | undefined;
@@ -821,14 +811,14 @@ function renderFoot(): void {
         const keysTitle = count
             ? `${count} API key${count === 1 ? ' is' : 's are'} working now. When one reaches its limit, FreeAgentCoder moves on to the next. Click to see and manage them.`
             : 'No API key is working now. Click to add a free one in a minute.';
-        const keys = h('button', { class: 'foot-link', title: keysTitle, attrs: { type: 'button' } }, h('span', { class: `status-dot ${count ? 'active' : 'invalid'}` }), footWords(`${count} key${count === 1 ? '' : 's'} active`, `${count} key${count === 1 ? '' : 's'}`));
+        const keys = h('button', { class: 'foot-link', title: keysTitle, attrs: { type: 'button' } }, h('span', { class: `status-dot ${count ? 'active' : 'invalid'}` }), footWords(`${count} API key${count === 1 ? '' : 's'}`, `${count} key${count === 1 ? '' : 's'}`));
         keys.addEventListener('click', () => openSettings('keys'));
         const today = settings.usage.today.inputTokens + settings.usage.today.outputTokens;
         const usageLink = h(
             'button',
             { class: 'foot-link', title: 'Tokens FreeAgentCoder used today on this computer, across your keys and the free trial. Click for usage and limits.', attrs: { type: 'button' } },
             icon('gauge'),
-            footWords(`${compactNumber(today)} tokens today`, compactNumber(today)),
+            footWords(`${compactNumber(today)} used today`, compactNumber(today)),
         );
         usageLink.addEventListener('click', () => openSettings('usage'));
         parts.push(keys);
@@ -871,7 +861,7 @@ function renderFoot(): void {
             ),
         );
     }
-    const shield = h('button', { class: 'foot-link foot-crocs', title: 'CROCS Security: chats stay on this computer, secrets are hidden from the model. Learn more.', attrs: { type: 'button', 'aria-label': 'CROCS Security' } }, icon('shield'), footWords('CROCS', ''));
+    const shield = h('button', { class: 'foot-link foot-crocs', title: 'Private: chats stay on this computer and secrets are hidden from the model (CROCS Security). Learn more.', attrs: { type: 'button', 'aria-label': 'Private: CROCS Security' } }, icon('shield'), footWords('Private', ''));
     shield.addEventListener('click', () => openCrocs());
     quiet.push(shield);
     const bonus = bonusLink();
