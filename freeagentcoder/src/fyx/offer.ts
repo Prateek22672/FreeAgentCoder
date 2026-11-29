@@ -4,7 +4,6 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { COMPANION_DIR } from './desktop';
-import { downloadTo } from './download';
 
 /**
  * "Add Fyx to your desktop": offered in Fyx's own words at a moment it would have helped, never as an advert.
@@ -247,11 +246,7 @@ function runInstaller(file: string): void {
     void vscode.window.showInformationMessage('Installing Fyx. It starts by itself when it is ready.');
 }
 
-/**
- * One click installs it: on Windows the installer is fetched inside VS Code, with its progress, and started (the owner,
- * 29 Nov: "why is it not directly installing?" when Get Fyx went to the browser's downloads). The page opens elsewhere,
- * or when the download fails.
- */
+/** One click: the installer downloads in the browser, straight away. */
 export async function getFyx(context: vscode.ExtensionContext): Promise<void> {
     if (!FYX_STORE_URL) {
         await vscode.window.showInformationMessage('Fyx for the desktop is not out yet.');
@@ -262,14 +257,8 @@ export async function getFyx(context: vscode.ExtensionContext): Promise<void> {
         runInstaller(FYX_STORE_URL);
         return;
     }
-    if (process.platform === 'win32' && /^https:\/\/.+\.exe(?:\?.*)?$/i.test(FYX_STORE_URL)) {
-        const setup = path.join(context.globalStorageUri.fsPath, 'fyx-setup', 'Fyx-Setup.exe');
-        if (await downloadTo(FYX_STORE_URL, setup, 'Getting Fyx for your desktop')) {
-            runInstaller(setup);
-            return;
-        }
-        void vscode.window.showWarningMessage('Fyx could not be downloaded just now, so its download opens in your browser instead.');
-    }
+    // The download starts in the browser at once, where it shows and is easy to open (the owner, 29 Nov: fetched inside
+    // VS Code it ran unseen in the status bar; "a direct click starts the download to your device" is what they want).
     await vscode.env.openExternal(vscode.Uri.parse(FYX_STORE_URL));
 }
 
