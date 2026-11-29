@@ -70,3 +70,23 @@ test('nothing answering ends at the limit, and no models at all ends at once', a
     assert.ok(Date.now() - t < 300);
     assert.equal(await firstGood([]), undefined);
 });
+
+test('a timer and the music, said outright, are done with no model (29 Nov: "2 min timer" got a made-up answer)', () => {
+    const start = (line) => plan(line)?.actions[0];
+    assert.deepEqual(start('2 min timer'), { type: 'timer', do: 'start', seconds: 120 });
+    assert.deepEqual(start('set a timer for 2 minutes'), { type: 'timer', do: 'start', seconds: 120 });
+    assert.deepEqual(start('Set a 10-minute timer.'), { type: 'timer', do: 'start', seconds: 600 });
+    assert.deepEqual(start('timer 30 sec'), { type: 'timer', do: 'start', seconds: 30 });
+    assert.deepEqual(start('twenty five minute timer'), { type: 'timer', do: 'start', seconds: 1500 });
+    assert.deepEqual(start('set a timer for an hour'), { type: 'timer', do: 'start', seconds: 3600 });
+    assert.match(plan('2 min timer').reply, /^2 min timer, started/);
+    assert.deepEqual(kinds('4 hour timer'), []);
+    assert.deepEqual(start('stop the timer'), { type: 'timer', do: 'stop' });
+    assert.deepEqual(start('pause timer'), { type: 'timer', do: 'pause' });
+    assert.deepEqual(start('pause the music'), { type: 'media', do: 'pause' });
+    assert.deepEqual(start('next song'), { type: 'media', do: 'next' });
+    // A song by name, or a timer with no length, is for the model.
+    assert.equal(plan('play despacito'), undefined);
+    assert.equal(plan('timer'), undefined);
+    assert.equal(plan('2 min timer and open spotify'), undefined);
+});

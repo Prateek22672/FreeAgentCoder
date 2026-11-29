@@ -187,6 +187,7 @@ const DY = {
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     timer: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 3h6"/></svg>',
+    grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg>',
     mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l8.5 6 8.5-6"/></svg>',
     cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
     note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
@@ -203,6 +204,7 @@ const dyClock = (s) => {
 let dySel = '';
 let dyIds = '';
 let dyTimerDone = false;
+let dyPausedSeen = 0;
 
 function dyActivities(p) {
     const st = p.now.status;
@@ -289,6 +291,13 @@ function dyActivities(p) {
         }
     }
     const m = p.media;
+    const home = dyHome(p);
+    // Paused a while: the music steps back behind Fyx's own card, still in the stack to switch to (0.8.55, the owner:
+    // "I paused the video and was doing other work, and it still showed only the video").
+    const pausedLong = !!m && !m.playing && !!m.paused && (!m.pausedSince || Date.now() - m.pausedSince > PAUSED_BACK_MS);
+    if (pausedLong) {
+        out.push(home);
+    }
     if (m && (m.playing || m.paused) && m.title) {
         const known = m.end > 0;
         const pos = known ? Math.min(m.end, m.position + (m.playing && m.at ? (Date.now() - m.at) / 1000 : 0)) : 0;
@@ -305,7 +314,34 @@ function dyActivities(p) {
             body: `<span class="dyrow"><span class="dyart" data-app="${app}">${DY.note}</span><span class="dyt"><b>${esc(m.title)}</b><span>${esc([m.artist, m.app].filter(Boolean).join(' · '))}</span></span>${dyWave(m.playing)}</span>${known ? `<span class="dyprog"><span class="dytime" data-mpos>${dyClock(pos)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f white" data-mbar width="${Math.round((pos / m.end) * 100)}" height="4" rx="2"/></svg><span class="dytime" data-mleft>-${dyClock(m.end - pos)}</span></span>` : ''}<span class="dyctl media"><button class="fimb" data-do="media:prev" title="Previous" aria-label="Previous">${MEDIA_ICONS.prev}</button><button class="fimb big" data-do="media:playpause" title="${m.playing ? 'Pause' : 'Play'}" aria-label="${m.playing ? 'Pause' : 'Play'}">${m.playing ? MEDIA_ICONS.pause : MEDIA_ICONS.play}</button><button class="fimb" data-do="media:next" title="Next" aria-label="Next">${MEDIA_ICONS.next}</button><button class="fimb" data-do="media:mute" title="${m.muted ? 'Sound on' : 'Mute'}" aria-label="${m.muted ? 'Sound on' : 'Mute'}">${m.muted ? MEDIA_ICONS.muted : MEDIA_ICONS.sound}</button></span>`,
         });
     }
+    // Fyx's card comes after what is live, so the live thing shows first; music paused a while goes after it.
+    if (!pausedLong) {
+        out.push(home);
+    }
     return out;
+}
+
+/** How long music may sit paused before Fyx's own card comes forward in its place. */
+const PAUSED_BACK_MS = 8000;
+/** The names the stack's dots and arrows read out. */
+const DY_NAMES = { ok: 'Your OK', mail: 'Mail', moment: 'Moment', agent: 'FreeAgentCoder', timer: 'Timer', media: 'Music', home: 'Fyx' };
+
+/**
+ * Fyx's own card, always one of the stack (0.8.55): a note, today's list and a timer, whatever else is live, so the island
+ * is never only the one thing playing.
+ */
+function dyHome(p) {
+    const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
+    const word = p.total ? `${p.done}/${p.total} today` : 'Fyx';
+    return {
+        id: 'home',
+        tone: 'idle',
+        lead: dySphere,
+        // Beside the agent's sphere a second sphere read as two Fyxes (the owner: one sphere on screen): Fyx's things instead.
+        bubbleLead: `<span class="dyi white">${DY.grid}</span>`,
+        trail: `<span class="dyw">${esc(word)}</span>`,
+        body: `<span class="dyrow"><span class="dyico">${dySphere}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="fix" data-do="hide2h" title="Hide for 2 hours" aria-label="Hide for 2 hours">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>`,
+    };
 }
 
 function dynIslandHtml(p) {
@@ -325,15 +361,19 @@ function dynIslandHtml(p) {
         dySel = 'timer';
     }
     dyTimerDone = timerDone;
+    // Music picked and then paused a while: once, Fyx's card takes its place (not while the pointer is on the island, so a
+    // pause pressed there does not jump away). Picked again after that, it stays.
+    const m = p.media;
+    if (m?.paused && !m.playing && m.pausedSince && Date.now() - m.pausedSince > PAUSED_BACK_MS && dyPausedSeen !== m.pausedSince && !document.body.classList.contains('over')) {
+        dyPausedSeen = m.pausedSince;
+        if (dySel === 'media') {
+            dySel = '';
+        }
+    }
     const sel = acts.find((a) => a.id === dySel) || acts[0];
     const other = acts.find((a) => a !== sel);
     // Open by itself for what needs the person (an OK, a mail, a moment) until main folds it; pressed open, it stays.
     const opens = !!p.pinned || (!!sel && ((!p.folded && ['ok', 'mail', 'moment'].includes(sel.id)) || (sel.id === 'timer' && sel.done)));
-    if (!sel) {
-        // Nothing live: the pill with Fyx and the day; open, a word and the two things to do.
-        const word = p.total ? `${p.done}/${p.total} today` : 'Fyx';
-        return `<span class="dystack"><span class="fisle dyn${opens ? ' open' : ' rest'}" data-tone="idle"><span class="dyc"><span class="dyl">${dySphere}</span><span class="dyr"><span class="dyw">${esc(word)}</span></span></span><span class="dye"><span class="dyrow"><span class="dyico">${dySphere}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="fix" data-do="hide2h" title="Hide for 2 hours" aria-label="Hide for 2 hours">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span></span></span></span>`;
-    }
     // The progress round the border, drawn to the pill's own size; while there is nothing to count it breathes (0.8.52: a
     // running dash drew streaks across the pill on Windows, "a windmill").
     // The pill keeps the island's small size (the owner, 29 Nov: "bring it to the older size"); a wide one only wider.
@@ -344,8 +384,8 @@ function dynIslandHtml(p) {
     const at = acts.indexOf(sel);
     const prev = acts[(at - 1 + acts.length) % acts.length];
     const next = acts[(at + 1) % acts.length];
-    const dots = acts.length > 1 ? `<span class="dydots"><button class="dynav" data-sel="${prev.id}" title="Previous" aria-label="Previous">‹</button>${acts.map((a) => `<button class="dydot${a === sel ? ' on' : ''}" data-sel="${a.id}" title="${a.id}" aria-label="Show ${a.id}"></button>`).join('')}<button class="dynav" data-sel="${next.id}" title="Next" aria-label="Next">›</button></span>` : '';
-    const bubble = other ? `<span class="dyb" data-sel="${other.id}" data-tone="${other.tone}" title="Switch" role="button" aria-label="Show the other one">${other.bubbleLead || other.lead}</span>` : '';
+    const dots = acts.length > 1 ? `<span class="dydots"><button class="dynav" data-sel="${prev.id}" title="Previous" aria-label="Previous">‹</button>${acts.map((a) => `<button class="dydot${a === sel ? ' on' : ''}" data-sel="${a.id}" title="${DY_NAMES[a.id] || a.id}" aria-label="Show ${DY_NAMES[a.id] || a.id}"></button>`).join('')}<button class="dynav" data-sel="${next.id}" title="Next" aria-label="Next">›</button></span>` : '';
+    const bubble = other ? `<span class="dyb" data-sel="${other.id}" data-tone="${other.tone}" title="${DY_NAMES[other.id] || 'Switch'}" role="button" aria-label="Show ${DY_NAMES[other.id] || 'the other one'}">${other.bubbleLead || other.lead}</span>` : '';
     return `<span class="dystack"><span class="fisle dyn${sel.wide ? ' wide' : ''}${opens ? ' open' : ' rest'}" data-tone="${sel.tone}" data-kind="${sel.id}">${ring}<span class="dyc"><span class="dyl">${sel.lead}</span>${sel.mid || ''}<span class="dyr">${sel.trail}</span></span><span class="dye">${sel.body}${dots}</span></span>${bubble}</span>`;
 }
 
@@ -384,6 +424,11 @@ setInterval(() => {
         el.textContent = dyClock((Date.now() - Number(el.dataset.since)) / 1000);
     }
     const m = shown?.media;
+    // Music paused a while steps back now, not at the next report from main.
+    if (shown?.style === 'island' && !shown.companion && m?.paused && !m.playing && m.pausedSince && Date.now() - m.pausedSince > PAUSED_BACK_MS && dyPausedSeen !== m.pausedSince && !document.body.classList.contains('over')) {
+        lastButton = '';
+        drawButton(shown);
+    }
     if (m && m.playing && m.end > 0 && m.at) {
         const pos = Math.min(m.end, m.position + (Date.now() - m.at) / 1000);
         document.querySelectorAll('[data-mpos]').forEach((el) => (el.textContent = dyClock(pos)));

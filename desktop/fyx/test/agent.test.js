@@ -53,3 +53,19 @@ test('it listens again only after asking something, and never in a loop', () => 
     assert.equal(shouldListenAgain({ spoken: false, reply: 'Which project?' }), false);
     assert.equal(shouldListenAgain({ spoken: true, reply: 'Which project?', times: 2 }), false);
 });
+
+test('how far the coding task is, answered from its live status (28 Nov: "how far is the task came?" got "which task?")', () => {
+    const { asksAboutTask, taskAnswer } = require('../lib/agent');
+    for (const line of ['how far is the task came?', 'is the build done?', "what's the agent doing", 'status?', 'how long left for the task', 'any update on the job']) {
+        assert.equal(asksAboutTask(line), true, line);
+    }
+    for (const line of ['build me a todo app', 'add a task to call Maya', 'open vs code', '2 min timer', 'what is the time']) {
+        assert.equal(asksAboutTask(line), false, line);
+    }
+    const now = Date.UTC(2026, 10, 29, 12);
+    const working = { task: 'Pet salon app', state: 'working', startedAt: now - 5 * 60000, plan: { done: 3, total: 9, now: 'Booking page' }, estimate: { low: 8, high: 14 } };
+    assert.equal(taskAnswer(working, now), 'Working on “Pet salon app”: step 4 of 9 (Booking page), 5 min in, about 9 min left.');
+    assert.match(taskAnswer({ task: 'Pet salon app', state: 'waiting', startedAt: now - 60000, approval: { label: 'Run npm install' } }, now), /waiting for your OK: Run npm install/);
+    assert.match(taskAnswer({ task: 'Pet salon app', state: 'done', startedAt: now - 12 * 60000, endedAt: now }, now), /is done, in 12 min/);
+    assert.match(taskAnswer(undefined, now), /^No FreeAgentCoder task is running/);
+});

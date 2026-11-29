@@ -145,3 +145,14 @@ test('what a mail says is never part of what goes to the model', () => {
     const sent = JSON.stringify(messages('read my mail', { now: Date.now(), projects: [], todos: [], target: 'desktop', mails: [{ subject: 'SECRET-SUBJECT' }] }));
     assert.ok(!sent.includes('SECRET-SUBJECT'));
 });
+
+test('the model may start the island timer and press the media keys, within bounds', () => {
+    const { parsePlan } = require('../lib/brain');
+    const plan = parsePlan('{"reply":"ok","actions":[{"type":"timer","do":"start","minutes":2},{"type":"timer","minutes":0.5},{"type":"timer","do":"stop"},{"type":"media","do":"next"},{"type":"media","do":"volume"},{"type":"timer","do":"start","minutes":999}]}');
+    assert.deepEqual(plan.actions, [
+        { type: 'timer', do: 'start', seconds: 120 },
+        { type: 'timer', do: 'start', seconds: 30 },
+        { type: 'timer', do: 'stop' },
+        { type: 'media', do: 'next' },
+    ]);
+});

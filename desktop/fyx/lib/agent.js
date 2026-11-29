@@ -122,4 +122,49 @@ function shouldListenAgain({ spoken, reply, results = [], confirm, times = 0 }) 
     return !!spoken && !confirm && !results.length && /\?\s*$/.test(reply || '') && times < 2;
 }
 
-module.exports = { heardNothing, needsYes, askLine, doneLine, shouldListenAgain };
+/** Words that name the coding task, and the question about how far it is (28 Nov: "how far is the task came?" got "which task?"). */
+const TASK_WORD = /\b(?:task|agent|build|freeagentcoder|coder|coding|job|vs ?code)\b/i;
+const ASKING = /^(?:how|what|whats|what's|where|is|are|did|has|have|when|any|status|progress|update|eta)\b|\?\s*$/i;
+const HOW_FAR = /\b(?:far|long|status|progress|done|finished|finish|ready|doing|working|left|complete|completed|came|come|going|update|eta|happening|stage|step|stuck)\b/i;
+
+/** "how far is the task?", "is the build done?", "what's the agent doing", "status?". */
+function asksAboutTask(line) {
+    const text = String(line || '').trim();
+    if (/^(?:status|progress|any update|update|eta)\s*\??$/i.test(text)) {
+        return true;
+    }
+    return text.length <= 90 && TASK_WORD.test(text) && ASKING.test(text) && HOW_FAR.test(text);
+}
+
+/** How far FreeAgentCoder's task is, in one or two plain sentences, from its live status. */
+function taskAnswer(st, now = Date.now()) {
+    if (!st || !st.task) {
+        return 'No FreeAgentCoder task is running right now. Tell me one and I’ll send it to VS Code.';
+    }
+    const task = `“${String(st.task).slice(0, 80)}”`;
+    const mins = (ms) => Math.max(1, Math.round(ms / 60000));
+    const took = st.startedAt ? mins((st.state === 'working' || st.state === 'waiting' ? now : st.endedAt || st.at || now) - st.startedAt) : 0;
+    switch (st.state) {
+        case 'working': {
+            const plan = st.plan && st.plan.total ? st.plan : null;
+            const step = plan ? `step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}${plan.now ? ` (${String(plan.now).slice(0, 60)})` : ''}` : st.doing ? String(st.doing).slice(0, 60) : 'working';
+            const left = st.estimate?.high && st.startedAt ? Math.round(st.estimate.high - (now - st.startedAt) / 60000) : undefined;
+            const tail = left === undefined ? '' : left >= 1 ? `, about ${left} min left` : ', finishing up';
+            return `Working on ${task}: ${step}, ${took} min in${tail}.`;
+        }
+        case 'waiting':
+            return `${task} is waiting for your OK${st.approval?.label ? `: ${String(st.approval.label).slice(0, 80)}` : ''}.`;
+        case 'done':
+            return `${task} is done${took ? `, in ${took} min` : ''}.${st.preview ? ' You can see it from the island.' : ''}`;
+        case 'failed':
+            return `${task} hit a problem${took ? ` after ${took} min` : ''}. Open it in VS Code to see what went wrong.`;
+        case 'paused':
+            return `${task} is paused${took ? ` after ${took} min` : ''}. Press Continue in VS Code to go on.`;
+        case 'stopped':
+            return `${task} was stopped.`;
+        default:
+            return `${task}: ${st.state || 'no news yet'}.`;
+    }
+}
+
+module.exports = { heardNothing, needsYes, askLine, doneLine, shouldListenAgain, asksAboutTask, taskAnswer };

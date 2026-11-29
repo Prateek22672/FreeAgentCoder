@@ -37,7 +37,7 @@ process.on('exit', () => {
     desk.unhookMouse();
     desk.unwatchForeground();
 });
-const { askLine, doneLine, heardNothing, needsYes } = require('./lib/agent');
+const { askLine, doneLine, heardNothing, needsYes, asksAboutTask, taskAnswer } = require('./lib/agent');
 const { todoWhen } = require('./lib/todoWhen');
 const { kindWords, mailMeant } = require('./lib/notForMe');
 const { findApp } = require('./lib/apps');
@@ -1439,6 +1439,12 @@ async function execute(plan, target = 'desktop', said = '') {
                     refresh = true;
                     break;
                 }
+                case 'timer':
+                    results.push(timerDo(a.do, a.seconds));
+                    break;
+                case 'media':
+                    results.push(mediaDo(a.do));
+                    break;
                 case 'complete_todo': {
                     const todo = bestTodo(a.text);
                     if (todo) {
@@ -1602,7 +1608,7 @@ function context(opts = {}) {
     const target = opts.target === 'vscode' ? 'vscode' : 'desktop';
     // Six hours of quiet starts a new conversation.
     const recent = recentTurns().slice(-CHAT_TOLD);
-    return { now: Date.now(), projects: projectsList(), todos: todos().filter((t) => !t.done), spoken: !!opts.spoken, fallback: opts.fallback === 'todo' ? 'todo' : 'vscode', target, history: recent };
+    return { now: Date.now(), task: taskAnswer(currentTask(readLive(FILES.live)).status), projects: projectsList(), todos: todos().filter((t) => !t.done), spoken: !!opts.spoken, fallback: opts.fallback === 'todo' ? 'todo' : 'vscode', target, history: recent };
 }
 
 /** Reminders that are due: a notification, and the card with the reminder on it. */
@@ -3888,6 +3894,67 @@ setInterval(() => {
         sendFloat();
     }
 }, 1000);
+/** Where in Fyx's own code an error came from, for the log (29 Nov: "reading 'isDestroyed'" with nothing to find it by). */
+function errorAt(error) {
+    const line = String(error?.stack || '')
+        .split('\n')
+        .find((l) => /(?:main|preload|lib[/\\][\w-]+)\.js:\d+/.test(l) && !/node_modules/.test(l));
+    const at = line && /((?:main|preload|lib[/\\][\w-]+)\.js:\d+)/.exec(line);
+    return at ? ` (at ${at[1].replace(/\\/g, '/')})` : '';
+}
+
+/** "2 min", "30 sec", "1 hr 30 min". */
+function timerWords(total) {
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return [h ? `${h} hr` : '', m ? `${m} min` : '', s ? `${s} sec` : ''].filter(Boolean).join(' ') || '0 sec';
+}
+
+/**
+ * The island's timer, from its buttons or from words ("2 min timer", "pause the timer"). Says how it went, so the bar
+ * never claims a timer that is not there (29 Nov: the model told the owner to look for it in the system tray).
+ */
+function timerDo(what, seconds = 0) {
+    let out;
+    if (what === 'start' && seconds >= 5) {
+        const total = Math.min(3 * 60 * 60, Math.round(seconds));
+        const ms = total * 1000;
+        islandTimer = { endsAt: Date.now() + ms, total: ms, paused: false, left: 0, task: `${timerWords(total)} timer`, own: true };
+        out = { ok: true, text: `${timerWords(total)} timer started${floatIsland() ? ' on the island' : ''}` };
+    } else if (what === 'pause' && islandTimer && !islandTimer.paused && !islandTimer.done) {
+        islandTimer = { ...islandTimer, left: Math.max(0, islandTimer.endsAt - Date.now()), paused: true };
+        out = { ok: true, text: 'Timer paused' };
+    } else if (what === 'resume' && islandTimer?.paused) {
+        islandTimer = { ...islandTimer, endsAt: Date.now() + islandTimer.left, paused: false };
+        out = { ok: true, text: 'Timer going again' };
+    } else if (what === 'stop' && islandTimer) {
+        islandTimer = null;
+        out = { ok: true, text: 'Timer stopped' };
+    } else {
+        out = { ok: false, text: 'No timer is running' };
+    }
+    sendFloat();
+    return out;
+}
+
+/** The music or video playing: play and pause press the key only when it would do what was asked. */
+function mediaDo(what) {
+    const m = mediaShown();
+    if (what === 'play' || what === 'pause') {
+        if (!m) {
+            return { ok: false, text: 'Nothing is playing on this computer' };
+        }
+        if ((what === 'play' && m.playing) || (what === 'pause' && !m.playing)) {
+            return { ok: true, text: what === 'play' ? 'Already playing' : 'Already paused' };
+        }
+        desk.mediaKey('playpause');
+        return { ok: true, text: what === 'play' ? `Playing ${m.title}` : `Paused ${m.title}` };
+    }
+    desk.mediaKey(what);
+    return { ok: true, text: { next: 'Next track', prev: 'Previous track', mute: 'Sound toggled' }[what] || 'Done' };
+}
+
 let stopMedia = null;
 let islandBox = null;
 const islandQuiet = (s = settings()) => s.islandQuiet === true;
@@ -3909,7 +3976,13 @@ function startMedia() {
     }
     stopMedia = watchMedia(script, (m) => {
         // When this came, so the island can move the track's time on between reports.
-        mediaNow = m ? { ...m, at: Date.now() } : m;
+        const before = mediaNow;
+        const same = !!m && !!before && before.title === m.title;
+        // Paused since when: after a little while the island lets other things come forward (0.8.55).
+        const pausedSince = m?.paused ? (same && before.paused ? before.pausedSince : Date.now()) : undefined;
+        // A paused browser tab reports its place as 0:00; keep where it was (the owner's picture, 29 Nov).
+        const position = same && m.paused && !m.position && before.position ? Math.min(m.end || Infinity, before.position + (before.playing && before.at ? (Date.now() - before.at) / 1000 : 0)) : m?.position;
+        mediaNow = m ? { ...m, ...(position !== undefined ? { position } : {}), ...(pausedSince ? { pausedSince } : {}), at: Date.now() } : m;
         if (floatIsland()) {
             sendFloat();
         }
@@ -4418,17 +4491,7 @@ async function floatAct(action) {
     // island for a while, with no sound.
     if (action.startsWith('timer:')) {
         const [, what, minutes] = action.split(':');
-        if (what === 'start' && Number(minutes) > 0) {
-            const ms = Math.min(180, Number(minutes)) * 60_000;
-            islandTimer = { endsAt: Date.now() + ms, total: ms, paused: false, left: 0, task: `${Number(minutes)} min timer`, own: true };
-        } else if (what === 'pause' && islandTimer && !islandTimer.paused && !islandTimer.done) {
-            islandTimer = { ...islandTimer, left: Math.max(0, islandTimer.endsAt - Date.now()), paused: true };
-        } else if (what === 'resume' && islandTimer?.paused) {
-            islandTimer = { ...islandTimer, endsAt: Date.now() + islandTimer.left, paused: false };
-        } else if (what === 'stop') {
-            islandTimer = null;
-        }
-        sendFloat();
+        timerDo(what, Number(minutes) * 60);
         return undefined;
     }
     // The island's timer buttons: done in the card, where the timer runs (0.8.49).
@@ -5192,6 +5255,12 @@ function wireIpc() {
             return { reply: '', results: [], smart: true };
         }
         const ctx = context(opts);
+        // How far the coding task is: answered from its live status, here, with no model (28 Nov: "which task?").
+        if (asksAboutTask(line)) {
+            const reply = taskAnswer(currentTask(readLive(FILES.live)).status);
+            noteTurn(line, reply);
+            return { reply, results: [], smart: true };
+        }
         if (FORGET_CHAT.test(line)) {
             clearChat();
             return { reply: 'Fresh start. What’s next?', results: [], smart: true };
@@ -5243,8 +5312,11 @@ function wireIpc() {
         }
         const done = await execute(plan, ctx.target, line);
         // Never done.mail: this is what the model is told next time.
-        noteTurn(line, plan.reply || done.results.map((r) => r.text).join('; '));
-        return { reply: done.mail?.say ?? plan.reply, mail: done.mail, results: done.results, refresh: done.refresh, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external), smart: !!smart || !!done.mail };
+        // Nothing it tried worked: say what happened, never the model's cheerful line about it (29 Nov: "I'll set a timer").
+        const failed = done.results.filter((r) => !r.ok);
+        const said = failed.length && failed.length === done.results.length ? `${failed.map((r) => r.text.replace(/[.!]$/, '')).join('. ')}.` : plan.reply;
+        noteTurn(line, said || done.results.map((r) => r.text).join('; '));
+        return { reply: done.mail?.say ?? said, mail: done.mail, results: done.results, refresh: done.refresh, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external), smart: !!smart || !!done.mail };
     });
     ipcMain.handle('fyx:wakeTest', (_e, on) => {
         wakeTesting = !!on;
@@ -5567,8 +5639,8 @@ if (args.includes('--icon')) {
             }
             log.start(path.join(DIR, 'fyx-companion-log.txt'));
             log.note(`companion started ${VERSION}`);
-            process.on('uncaughtException', (error) => log.note(`error: ${error.message}`));
-            process.on('unhandledRejection', (error) => log.note(`error: ${error?.message ?? error}`));
+            process.on('uncaughtException', (error) => log.note(`error: ${error.message}${errorAt(error)}`));
+            process.on('unhandledRejection', (error) => log.note(`error: ${error?.message ?? error}${errorAt(error)}`));
             if (process.platform === 'win32') {
                 app.setAppUserModelId(process.execPath);
             }
@@ -5616,8 +5688,8 @@ if (args.includes('--icon')) {
         setInterval(keepWindowsPressable, 250);
         // A crash leaves a report on this computer; nothing is ever sent.
         crashReporter.start({ uploadToServer: false });
-        process.on('uncaughtException', (error) => log.note(`error: ${error.message}`));
-        process.on('unhandledRejection', (error) => log.note(`error: ${error?.message ?? error}`));
+        process.on('uncaughtException', (error) => log.note(`error: ${error.message}${errorAt(error)}`));
+        process.on('unhandledRejection', (error) => log.note(`error: ${error?.message ?? error}${errorAt(error)}`));
         if (process.platform === 'win32') {
             // Windows shows notifications only for a known app: the installed one's id, or Electron itself while unpackaged.
             app.setAppUserModelId(app.isPackaged ? 'com.codeloft.fyx' : process.execPath);

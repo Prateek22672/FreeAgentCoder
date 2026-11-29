@@ -10,7 +10,7 @@
 const { interpret } = require('./commands');
 const { validAddress } = require('./mail');
 
-const ACTIONS = new Set(['whats_on', 'open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project', 'suggest_vscode', 'read_mail', 'find_mail', 'compose_mail', 'compose_message']);
+const ACTIONS = new Set(['timer', 'media', 'whats_on', 'open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project', 'suggest_vscode', 'read_mail', 'find_mail', 'compose_mail', 'compose_message']);
 /** Work that goes to FreeAgentCoder in VS Code: offered, not done, while the person has chosen Desktop. */
 const VSCODE_WORK = new Set(['vscode_task', 'run_project']);
 const PLACES = new Set(['downloads', 'documents', 'desktop', 'pictures', 'music', 'videos', 'home']);
@@ -29,6 +29,8 @@ Actions you may use (one for each thing asked, at most 6, in order):
 - {"type":"add_todo","text":"..."}: only when the person wants to remember or plan something to do.
 - {"type":"remind","text":"...","minutes":30} or {"type":"remind","text":"...","time":"17:00"}: a reminder at a time (24-hour time).
 - {"type":"complete_todo","text":"..."}: the person says they finished one of their to-dos.
+- {"type":"timer","do":"start","minutes":2} (or "seconds":30): a countdown on Fyx's island at the top of the screen, like a phone's timer. {"type":"timer","do":"pause|resume|stop"} for the one running. A timer, a countdown or "N minutes" of something is this, not a reminder.
+- {"type":"media","do":"play|pause|next|previous|mute"}: the music or video playing on this computer (Spotify, YouTube, any player).
 - {"type":"vscode_task","text":"...","project":"<project or empty>"}: coding work for FreeAgentCoder in VS Code (build, fix, add a feature, explain or test code, git, zip). Write the request clearly for the coding agent.
 - {"type":"run_project","project":"<project>"}: start a project's app.
 - {"type":"open_project","project":"<project>"}: open a project in VS Code.
@@ -41,6 +43,8 @@ Actions you may use (one for each thing asked, at most 6, in order):
 
 Rules:
 - Take only the actions the request asks for. Never add one it did not ask for.
+- A question about the coding task, the agent or the build (how far, is it done, what is it doing): answer from "FreeAgentCoder now" above, with no action.
+- Never say you did, or will do, anything no action here does. You have no alarm, no system tray, no volume level, no settings and no other app's controls: say in a few words what you can do instead. Never send the person to look for something somewhere else.
 - You cannot read WhatsApp messages or any other chat, as those apps do not allow it: say so if asked. Nothing is ever sent by you: the person presses Send.
 - One request often holds several jobs: split it. "Learn unit 3 of software testing and disaster" is two to-dos; "open spotify and remind me at 6 to stretch" is two actions.
 - Write each to-do as a clear, complete task in the person's words, spelled right: expand shorthand ("u3" is Unit 3) and complete a name from their other to-dos or projects ("disaster" next to a "Disaster Management" to-do is Disaster Management). Keep "tomorrow" or a day when they said one.
@@ -69,6 +73,7 @@ function messages(text, ctx) {
         `Projects: ${ctx.projects.length ? ctx.projects.map((p) => p.name).join(', ') : 'none yet'}`,
         `Open to-dos: ${ctx.todos.length ? ctx.todos.slice(0, 12).map((t) => `"${t.text}"`).join(', ') : 'none'}`,
         `Send coding work to: ${ctx.target === 'vscode' ? 'VS Code' : 'Desktop'}`,
+        ...(ctx.task ? [`FreeAgentCoder now: ${ctx.task}`] : []),
         ...(ctx.history?.length ? ['Just before (the person, then you):', ...ctx.history.map((t) => `- ${JSON.stringify(t.said)} -> ${JSON.stringify(t.reply)}`)] : []),
         `The person ${ctx.spoken ? 'said' : 'typed'}: ${JSON.stringify(text)}`,
     ];
@@ -148,6 +153,23 @@ function parsePlan(raw, projects = [], target = 'desktop') {
                     actions.push({ type: 'web_search', query: str(a.query) });
                 }
                 break;
+            case 'timer': {
+                const what = ['start', 'pause', 'resume', 'stop'].includes(a.do) ? a.do : Number(a.minutes) > 0 || Number(a.seconds) > 0 ? 'start' : '';
+                const seconds = Math.round((Number(a.minutes) || 0) * 60 + (Number(a.seconds) || 0));
+                if (what === 'start' && seconds >= TIMER_MIN_S && seconds <= TIMER_MAX_S) {
+                    actions.push({ type: 'timer', do: 'start', seconds });
+                } else if (what && what !== 'start') {
+                    actions.push({ type: 'timer', do: what });
+                }
+                break;
+            }
+            case 'media': {
+                const what = MEDIA_DO[String(a.do || '').toLowerCase()];
+                if (what) {
+                    actions.push({ type: 'media', do: what });
+                }
+                break;
+            }
             case 'add_todo':
             case 'complete_todo':
                 if (str(a.text)) {
@@ -200,6 +222,57 @@ function parsePlan(raw, projects = [], target = 'desktop') {
         }
     }
     return { reply: str(plan.reply, 400), actions };
+}
+
+/** The island's timer: from five seconds to three hours. */
+const TIMER_MIN_S = 5;
+const TIMER_MAX_S = 3 * 60 * 60;
+const MEDIA_DO = { play: 'play', resume: 'play', pause: 'pause', stop: 'pause', next: 'next', skip: 'next', previous: 'prev', prev: 'prev', back: 'prev', mute: 'mute', unmute: 'mute' };
+const NUMBER_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, 'twenty five': 25, thirty: 30, forty: 40, 'forty five': 45, fifty: 50, sixty: 60, ninety: 90 };
+const AMOUNT = String.raw`(\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty(?:[ -]five)?|thirty|forty(?:[ -]five)?|fifty|sixty|ninety)`;
+const UNIT = '(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)';
+// "2 min timer", "start a 5 minute timer", "set a timer for 30 seconds", "timer 10 min", "countdown 2 minutes".
+const TIMER_BEFORE = new RegExp(String.raw`^(?:(?:set|start|put|create|make|give me|run)\s+)?(?:me\s+)?(?:a\s+|an\s+)?${AMOUNT}[\s-]*${UNIT}\s+(?:timer|countdown)(?:\s+please)?$`, 'i');
+const TIMER_AFTER = new RegExp(String.raw`^(?:(?:set|start|put|create|make|run)\s+)?(?:me\s+)?(?:a\s+|the\s+)?(?:timer|countdown)\s+(?:for\s+|of\s+)?${AMOUNT}[\s-]*${UNIT}(?:\s+please)?$`, 'i');
+const TIMER_DO = /^(stop|cancel|end|clear|pause|hold|resume|continue|unpause)\s+(?:the\s+|my\s+)?(?:timer|countdown)$/i;
+const MEDIA_LINE = /^(play|resume|pause|stop|next|skip|previous|prev|go back|mute|unmute)(?:\s+(?:the\s+|this\s+|my\s+|a\s+)?(?:music|song|track|video|audio|sound|playback|media|it))?(?:\s+(?:song|track|video))?$/i;
+
+/** Seconds in "2 min", "thirty seconds", "an hour". */
+function seconds(amount, unit) {
+    const n = Number(amount) || NUMBER_WORDS[String(amount).toLowerCase().replace('-', ' ')] || 0;
+    const per = /^h/i.test(unit) ? 3600 : /^m/i.test(unit) ? 60 : 1;
+    return Math.round(n * per);
+}
+
+/** "2 min", "30 sec", "1 hr 30 min": a timer's length in words. */
+function timerWords(total) {
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return [h ? `${h} hr` : '', m ? `${m} min` : '', s ? `${s} sec` : ''].filter(Boolean).join(' ') || '0 sec';
+}
+
+/** A timer or the music, said outright: done at once, with no model (29 Nov: "2 min timer" got a made-up answer). */
+function timerOrMedia(line) {
+    const set = TIMER_BEFORE.exec(line) || TIMER_AFTER.exec(line);
+    if (set) {
+        const total = seconds(set[1], set[2]);
+        if (total < TIMER_MIN_S || total > TIMER_MAX_S) {
+            return { reply: 'A timer can run from 5 seconds to 3 hours.', actions: [] };
+        }
+        return { reply: `${timerWords(total)} timer, started. It's on the island.`, actions: [{ type: 'timer', do: 'start', seconds: total }] };
+    }
+    const act = TIMER_DO.exec(line);
+    if (act) {
+        const what = /^(stop|cancel|end|clear)$/i.test(act[1]) ? 'stop' : /^(pause|hold)$/i.test(act[1]) ? 'pause' : 'resume';
+        return { reply: { stop: 'Timer stopped.', pause: 'Timer paused.', resume: 'Timer going again.' }[what], actions: [{ type: 'timer', do: what }] };
+    }
+    const media = MEDIA_LINE.exec(line);
+    if (media) {
+        const what = MEDIA_DO[media[1].toLowerCase().replace('go back', 'back')];
+        return { reply: { play: 'Playing.', pause: 'Paused.', next: 'Next one.', prev: 'Back one.', mute: 'Done.' }[what], actions: [{ type: 'media', do: what }] };
+    }
+    return undefined;
 }
 
 const GREETING = /^(?:hi+|hey+|hello+|hiya|yo|good (?:morning|afternoon|evening)|namaste|thanks?|thank you|ok(?:ay)?|cool)\b[\s!.,]*(?:fyx|there)?[\s!.]*$/i;
@@ -260,6 +333,10 @@ function quickPlan(text, ctx, canOpen = () => false) {
     }
     if (WHAT_DATE.test(line)) {
         return { reply: `It's ${now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}.`, actions: [] };
+    }
+    const clock = timerOrMedia(line);
+    if (clock) {
+        return clock;
     }
     if (MANY_JOBS.test(line)) {
         return undefined;
