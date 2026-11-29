@@ -3875,6 +3875,19 @@ let islandPinned = false;
 let mediaNow = null;
 /** The focus timer running in Fyx's card, for the island (0.8.49): { endsAt, total, paused, left, task } or null. */
 let focusNow = null;
+/** The island's own timer (0.8.54): { endsAt, total, paused, left, task, own } while it runs, { done, at } once it ends. */
+let islandTimer = null;
+/** How long "Timer done" stays on the island. */
+const TIMER_DONE_MS = 15_000;
+setInterval(() => {
+    if (islandTimer && !islandTimer.paused && !islandTimer.done && Date.now() >= islandTimer.endsAt) {
+        islandTimer = { ...islandTimer, done: true, at: Date.now() };
+        sendFloat();
+    } else if (islandTimer?.done && Date.now() - islandTimer.at > TIMER_DONE_MS) {
+        islandTimer = null;
+        sendFloat();
+    }
+}, 1000);
 let stopMedia = null;
 let islandBox = null;
 const islandQuiet = (s = settings()) => s.islandQuiet === true;
@@ -3983,14 +3996,15 @@ function sendFloat(now = currentTask(readLive(FILES.live))) {
     const folded = !!announceKey && announceKey !== 'ask' && Date.now() - islandAnnounce.at > ISLAND_ANNOUNCE;
     const replying = isle && islandReply && islandReply.until > Date.now();
     // Pressed open (beside VS Code): it stays open as the task's controls until pressed again (0.8.44).
-    islandOpenNow = isle && ((!!announceKey && !folded) || !!replying || islandPinned);
+    // A finished timer opens the card with its OK (0.8.54), so the OK is where the pointer can reach it.
+    islandOpenNow = isle && ((!!announceKey && !folded) || !!replying || islandPinned || !!islandTimer?.done);
     const list = todos();
     const midnight = new Date().setHours(0, 0, 0, 0);
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
         open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION ? 100 : floatIsland(s) ? Math.min(s.floatOpacity ?? 70, 60) : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
-        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, focus: floatIsland(s) ? focusNow : null,
+        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, focus: floatIsland(s) ? islandTimer || focusNow : null,
     });
 }
 
@@ -4398,6 +4412,24 @@ async function floatAct(action) {
             return openBox();
         }
         return show('mail', false, false, { mail: Number(uid) ? { view: 'opening', uid: Number(uid) } : { view: 'list' } });
+    }
+    // The island's own timer, as on a phone (0.8.54, the owner, 29 Nov: "add a timer like the iPhone's"): started from the
+    // island's card (1, 5, 10 or 25 minutes), paused, gone on with or stopped there. It ends quietly: "Timer done" opens the
+    // island for a while, with no sound.
+    if (action.startsWith('timer:')) {
+        const [, what, minutes] = action.split(':');
+        if (what === 'start' && Number(minutes) > 0) {
+            const ms = Math.min(180, Number(minutes)) * 60_000;
+            islandTimer = { endsAt: Date.now() + ms, total: ms, paused: false, left: 0, task: `${Number(minutes)} min timer`, own: true };
+        } else if (what === 'pause' && islandTimer && !islandTimer.paused && !islandTimer.done) {
+            islandTimer = { ...islandTimer, left: Math.max(0, islandTimer.endsAt - Date.now()), paused: true };
+        } else if (what === 'resume' && islandTimer?.paused) {
+            islandTimer = { ...islandTimer, endsAt: Date.now() + islandTimer.left, paused: false };
+        } else if (what === 'stop') {
+            islandTimer = null;
+        }
+        sendFloat();
+        return undefined;
     }
     // The island's timer buttons: done in the card, where the timer runs (0.8.49).
     if (action === 'focus:pause' || action === 'focus:resume' || action === 'focus:stop') {

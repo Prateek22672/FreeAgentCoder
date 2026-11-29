@@ -202,6 +202,7 @@ const dyClock = (s) => {
 /** The selected activity, kept between draws; a new OK takes it over once. */
 let dySel = '';
 let dyIds = '';
+let dyTimerDone = false;
 
 function dyActivities(p) {
     const st = p.now.status;
@@ -257,19 +258,35 @@ function dyActivities(p) {
     }
     if (p.focus) {
         const f = p.focus;
-        const left = f.paused ? f.left / 1000 : (f.endsAt - Date.now()) / 1000;
-        const pct = f.total ? Math.max(2, Math.round((1 - (left * 1000) / f.total) * 100)) : 0;
-        out.push({
-            id: 'timer',
-            tone: 'orange',
-            ring: pct,
-            // At rest its pause and stop at hand, and "Timer 18:24" in orange, as on a phone (0.8.52).
-            wide: true,
-            lead: `<span class="dypair-sm"><button class="dyround sm orange" data-do="${f.paused ? 'focus:resume' : 'focus:pause'}" title="${f.paused ? 'Go on' : 'Pause'}" aria-label="${f.paused ? 'Go on' : 'Pause'}">${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="dyround sm grey" data-do="focus:stop" title="Stop" aria-label="Stop">${DY.x}</button></span>`,
-            bubbleLead: `<span class="dyi orange">${DY.timer}</span>`,
-            trail: `<span class="dyw orange"><small>Timer </small><span ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span></span>`,
-            body: `<span class="dyrow"><span class="dyico orange">${DY.timer}</span><span class="dyt"><b>${esc(f.task)}</b><span>${f.paused ? 'Focus · paused' : 'Focus'}</span></span><span class="dybig orange" ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span></span><span class="dyctl dypair"><button class="dyround orange" data-do="${f.paused ? 'focus:resume' : 'focus:pause'}" title="${f.paused ? 'Go on' : 'Pause'}" aria-label="${f.paused ? 'Go on' : 'Pause'}">${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="dyround grey" data-do="focus:stop" title="Stop" aria-label="Stop">${DY.stop}</button></span>`,
-        });
+        // The island's own timer (0.8.54) is paused and stopped here; the card's focus timer in the card.
+        const go = f.own ? 'timer' : 'focus';
+        if (f.done) {
+            // Ended: "Timer done", quietly, with OK (0.8.54).
+            out.push({
+                id: 'timer',
+                tone: 'orange',
+                ring: 100,
+                done: true,
+                lead: `<span class="dyi orange">${DY.timer}</span>`,
+                trail: '<span class="dyw orange">Done</span>',
+                body: `<span class="dyrow"><span class="dyico orange">${DY.timer}</span><span class="dyt"><b>Timer done</b><span>${esc(f.task)}</span></span><button class="dyround orange dyok" data-do="${go}:stop" title="OK" aria-label="OK">${DY.check}</button></span>`,
+            });
+        } else {
+            const left = f.paused ? f.left / 1000 : (f.endsAt - Date.now()) / 1000;
+            const pct = f.total ? Math.max(2, Math.round((1 - (left * 1000) / f.total) * 100)) : 0;
+            const pause = `data-do="${go}:${f.paused ? 'resume' : 'pause'}" title="${f.paused ? 'Go on' : 'Pause'}" aria-label="${f.paused ? 'Go on' : 'Pause'}"`;
+            out.push({
+                id: 'timer',
+                tone: 'orange',
+                ring: pct,
+                // At rest its pause and stop at hand, and "Timer 18:24" in orange, as on a phone (0.8.52).
+                wide: true,
+                lead: `<span class="dypair-sm"><button class="dyround sm orange" ${pause}>${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="dyround sm grey" data-do="${go}:stop" title="Stop" aria-label="Stop">${DY.x}</button></span>`,
+                bubbleLead: `<span class="dyi orange">${DY.timer}</span>`,
+                trail: `<span class="dyw orange"><small>Timer </small><span ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span></span>`,
+                body: `<span class="dyrow"><span class="dyico orange">${DY.timer}</span><span class="dyt"><b>${esc(f.task)}</b><span>${f.paused ? 'Paused' : f.own ? 'Timer' : 'Focus'}</span></span><span class="dybig orange" ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span></span><span class="dyctl dypair"><button class="dyround orange" ${pause}>${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="dyround grey" data-do="${go}:stop" title="Stop" aria-label="Stop">${DY.stop}</button></span>`,
+            });
+        }
     }
     const m = p.media;
     if (m && (m.playing || m.paused) && m.title) {
@@ -302,14 +319,20 @@ function dynIslandHtml(p) {
         }
         dyIds = ids;
     }
+    // A timer that ends comes forward once, as a new OK does (its id stays 'timer', so the set above does not change).
+    const timerDone = acts.some((a) => a.id === 'timer' && a.done);
+    if (timerDone && !dyTimerDone) {
+        dySel = 'timer';
+    }
+    dyTimerDone = timerDone;
     const sel = acts.find((a) => a.id === dySel) || acts[0];
     const other = acts.find((a) => a !== sel);
     // Open by itself for what needs the person (an OK, a mail, a moment) until main folds it; pressed open, it stays.
-    const opens = !!p.pinned || (!p.folded && !!sel && ['ok', 'mail', 'moment'].includes(sel.id));
+    const opens = !!p.pinned || (!!sel && ((!p.folded && ['ok', 'mail', 'moment'].includes(sel.id)) || (sel.id === 'timer' && sel.done)));
     if (!sel) {
         // Nothing live: the pill with Fyx and the day; open, a word and the two things to do.
         const word = p.total ? `${p.done}/${p.total} today` : 'Fyx';
-        return `<span class="dystack"><span class="fisle dyn${opens ? ' open' : ' rest'}" data-tone="idle"><span class="dyc"><span class="dyl">${dySphere}</span><span class="dyr"><span class="dyw">${esc(word)}</span></span></span><span class="dye"><span class="dyrow"><span class="dyico">${dySphere}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="fix" data-do="hide2h" title="Hide for 2 hours" aria-label="Hide for 2 hours">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span></span></span></span>`;
+        return `<span class="dystack"><span class="fisle dyn${opens ? ' open' : ' rest'}" data-tone="idle"><span class="dyc"><span class="dyl">${dySphere}</span><span class="dyr"><span class="dyw">${esc(word)}</span></span></span><span class="dye"><span class="dyrow"><span class="dyico">${dySphere}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="fix" data-do="hide2h" title="Hide for 2 hours" aria-label="Hide for 2 hours">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span></span></span></span>`;
     }
     // The progress round the border, drawn to the pill's own size; while there is nothing to count it breathes (0.8.52: a
     // running dash drew streaks across the pill on Windows, "a windmill").
@@ -646,7 +669,12 @@ fab.addEventListener('pointerdown', (e) => {
         const button = e.target.closest('[data-do]');
         // A press on the island opens (or folds) its card, beside VS Code and on the desktop alike (0.8.49); the card's
         // Note button opens the bar, ready to type.
-        void window.fyx.floatAct(button ? button.dataset.do : shown?.companion || fab.querySelector('.dyn') ? 'pin' : shown?.flash ? 'flash' : 'ask');
+        // On the desktop a press does nothing more than pointing does (0.8.54, the owner, 29 Nov: "clicking keeps it big, we
+        // do not need that"): the card is there while pointed at, and its buttons do their thing.
+        if (!button && fab.querySelector('.dyn')) {
+            return;
+        }
+        void window.fyx.floatAct(button ? button.dataset.do : shown?.companion ? 'pin' : shown?.flash ? 'flash' : 'ask');
         return;
     }
     if (e.target.closest('.fhide')) {

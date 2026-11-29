@@ -571,3 +571,31 @@ body.over[data-style="island"] #fab .fisle.dyn, body[data-style="island"] #fab .
 #fab .dyart[data-app*="spotify"] { background: #1db954; }
 #fab .dyart[data-app*="youtube"] { background: #e62117; }
 #fab .dywave i { background: #ffcc00; }
+
+/* ---- 0.8.54: solid dark colours, vibrant marks (the owner, 29 Nov: "solid dark colors, vibrant, not gradient, rounded
+   perfectly"). Every tint behind a mark is a solid dark shade of its own colour, not a see-through one; the sphere is one
+   flat blue; every round thing is a true circle. And a timer, as on a phone. ---- */
+#fab .dysph { background: #4a5cf0; box-shadow: none; }
+#fab .dyico { background: #1c1c1e; }
+#fab .dyico.green { background: #0d3318; }
+#fab .dyico.amber { background: #3a2806; }
+#fab .dyico.orange { background: #3d2500; }
+#fab .dyico.blue { background: #0b2747; }
+#fab .dyround.orange { background: #3d2500; }
+#fab .dyround.grey { background: #2c2c2e; }
+#fab .dyctl.media .fimb.big { background: #2c2c2e; }
+#fab .dybar .t { fill: #333336; }
+#fab .dyring .trk { stroke: #262628; }
+#fab .dydot { background: #48484a; }
+#fab .dynav { color: #8e8e93; }
+#fab .dynav:hover { background: #1c1c1e; }
+#fab .dysph, #fab .dyico, #fab .dyround, #fab .dyi, #fab .dyb, #fab .dydot, #fab .dynav, #fab .dyctl.media .fimb { aspect-ratio: 1; flex: none; border-radius: 50%; }
+/* Timer presets on the resting card: one tap starts it, like a phone's timer. */
+#fab .dypresets { display: flex; align-items: center; justify-content: center; gap: 6px; }
+#fab .dyplabel { display: flex; align-items: center; gap: 4px; margin-right: 2px; font: 600 11.5px/1 system-ui, sans-serif; color: #8e8e93; }
+#fab .dyplabel svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#fab .dypreset { height: 28px; padding: 0 11px; border: 0; border-radius: 14px; font: 600 11.5px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #ff9f0a; background: #3d2500; cursor: pointer; transition: transform .15s ease, background-color .15s ease; }
+#fab .dypreset:hover { background: #4d2f00; }
+#fab .dypreset:active { transform: scale(.94); }
+/* The OK on a finished timer is a drawn tick, not a filled shape. */
+#fab .dyround.orange.dyok svg { fill: none; stroke: currentColor; stroke-width: 2.6; }
