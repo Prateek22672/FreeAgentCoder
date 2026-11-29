@@ -199,10 +199,28 @@ const dySphere = '<span class="dysph" aria-hidden="true"></span>';
  * The little robot (0.8.57, Island face: Robot): a white body with dot eyes, a hand, a ball that floats beside it, and a
  * soft glow in the colour of what it is doing. Drawn in CSS, any size, its mood following the agent.
  */
-const dyBot = (mood = 'idle') => `<span class="dybot" data-mood="${mood}" aria-hidden="true"><i class="bglow"></i><i class="bball"></i><span class="bbody"><span class="beyes"><i class="beye"></i><i class="beye"></i></span></span><i class="bhand"></i></span>`;
+const dyBot = (mood = 'idle') =>
+    `<span class="dybot" data-mood="${mood}" aria-hidden="true"><i class="bglow"></i><span class="bhead"><i class="bant"></i><i class="borb"></i><i class="barc"></i><i class="bphone l"></i><i class="bphone r"></i><span class="bbody"><span class="bvisor"><span class="beyes"><i class="beye"></i><i class="beye"></i></span><span class="bglass"><i></i><i></i><i></i></span><i class="bmouth"></i></span></span></span><i class="bhand l"></i><i class="bhand r"></i></span>`;
 /** Fyx's mark on the island: its dot, or the robot when that is the face chosen. */
 const dyMark = (mood) => (shown?.islandFace === 'robot' ? dyBot(mood) : dySphere);
-const BOT_MOOD = { working: 'work', waiting: 'wait', done: 'done', failed: 'sad', stopped: 'sad', paused: 'idle' };
+/**
+ * The bot's mood from the agent (0.8.58): thinking at the start, typing with its glasses on through the middle, finishing
+ * near the end; a raised hand for an OK, a laugh when done, sad when it failed.
+ */
+function agentMood(st) {
+    if (!st) {
+        return 'idle';
+    }
+    if (st.state === 'working') {
+        const mins = st.startedAt ? (Date.now() - st.startedAt) / 60000 : 0;
+        const frac = st.plan && st.plan.total ? st.plan.done / st.plan.total : st.estimate?.high ? mins / st.estimate.high : null;
+        if (frac === null) {
+            return mins < 1.5 ? 'think' : 'work';
+        }
+        return frac < 0.2 ? 'think' : frac < 0.8 ? 'work' : 'finish';
+    }
+    return { waiting: 'wait', done: 'done', failed: 'sad', stopped: 'sad' }[st.state] || 'idle';
+}
 const dyWave = (on) => `<span class="dywave${on ? ' on' : ''}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`;
 const dyClock = (s) => {
     const t = Math.max(0, Math.round(s));
@@ -356,9 +374,9 @@ function dyActivities(p) {
             tone,
             ring: pct,
             spin: st.state === 'working' && !pct,
-            lead: dyMark(BOT_MOOD[st.state] || 'idle'),
+            lead: dyMark(agentMood(st)),
             trail: `<span class="dyw ${tone}">${esc(st.state === 'working' ? [step || 'Working', left === undefined ? '' : left >= 1 ? `${left}m` : 'soon'].filter(Boolean).join(' · ') : AGENT_STATE[st.state] || '')}</span>`,
-            body: `<span class="dyrow"><span class="dyico">${dyMark(BOT_MOOD[st.state] || 'idle')}</span><span class="dyt"><b>${esc(st.task)}</b><span>${esc(st.state === 'working' ? [plan ? `Step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}` : 'Working', plan?.now || st.doing].filter(Boolean).join(' · ') : AGENT_STATE[st.state] || '')}</span></span></span><span class="dyprog"><span class="dytime" ${st.state === 'working' && st.startedAt ? `data-since="${st.startedAt}"` : ''}>${dyClock(took)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f ${tone}" width="${pct || 6}" height="4" rx="2"/></svg><span class="dytime">${esc(st.state === 'working' ? (left === undefined ? step : left >= 1 ? `${left} min left` : 'finishing') : AGENT_STATE[st.state] || '')}</span></span><span class="dyctl">${st.state === 'working' ? `${b('open', 'Open', true)}${b('stop', 'Stop')}` : st.preview ? `${b('preview', 'See it', true)}${b('open', 'Review')}` : b('open', 'Open', true)}</span>`,
+            body: `<span class="dyrow"><span class="dyico">${dyMark(agentMood(st))}</span><span class="dyt"><b>${esc(st.task)}</b><span>${esc(st.state === 'working' ? [plan ? `Step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}` : 'Working', plan?.now || st.doing].filter(Boolean).join(' · ') : AGENT_STATE[st.state] || '')}</span></span></span><span class="dyprog"><span class="dytime" ${st.state === 'working' && st.startedAt ? `data-since="${st.startedAt}"` : ''}>${dyClock(took)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f ${tone}" width="${pct || 6}" height="4" rx="2"/></svg><span class="dytime">${esc(st.state === 'working' ? (left === undefined ? step : left >= 1 ? `${left} min left` : 'finishing') : AGENT_STATE[st.state] || '')}</span></span><span class="dyctl">${st.state === 'working' ? `${b('open', 'Open', true)}${b('stop', 'Stop')}` : st.preview ? `${b('preview', 'See it', true)}${b('open', 'Review')}` : b('open', 'Open', true)}</span>`,
         });
     }
     if (p.focus) {
@@ -439,11 +457,11 @@ function dyHome(p) {
     return {
         id: 'home',
         tone: 'idle',
-        lead: dyMark('idle'),
+        lead: dyMark(p.media?.playing ? 'music' : 'idle'),
         // Beside the agent's sphere a second sphere read as two Fyxes (the owner: one sphere on screen): Fyx's things instead.
         bubbleLead: `<span class="dyi white">${DY.grid}</span>`,
         trail: `<span class="dyw">${esc(word)}</span>`,
-        body: `<span class="dyrow"><span class="dyico">${dyMark('idle')}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="dyhide" data-do="hide2h" title="Hide Fyx for 2 hours" aria-label="Hide Fyx for 2 hours"><i></i><span>Hide 2h</span></button><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>${dyVolume(p)}`,
+        body: `<span class="dyrow"><span class="dyico">${dyMark(p.media?.playing ? 'music' : 'idle')}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="dyhide" data-do="hide2h" title="Hide Fyx for 2 hours" aria-label="Hide Fyx for 2 hours"><i></i><span>Hide 2h</span></button><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>${dyVolume(p)}`,
     };
 }
 
@@ -515,7 +533,10 @@ function dynIslandHtml(p) {
  * wave, a hop) of about a second, then still again. Nothing is drawn in between, so it costs next to no battery; none at all
  * while the island is hidden, see-through under the pointer, or the person has asked for less motion.
  */
-const BOT_MOVES = { blink: 420, look: 1400, wave: 1300, hop: 720 };
+const BOT_MOVES = { blink: 420, look: 1400, wave: 1300, hop: 720, lookup: 1500, type: 1300, laugh: 1200, cheer: 1000, nod: 1600 };
+/** What each mood does now and then: a thinker looks up, a worker types, a happy one laughs, a listener nods. */
+const BOT_PLAN = { idle: ['blink', 'blink', 'look', 'wave', 'hop'], think: ['lookup', 'lookup', 'blink'], work: ['type', 'type', 'blink'], finish: ['type', 'hop', 'type'], wait: ['wave', 'blink'], done: ['laugh', 'cheer', 'laugh'], sad: ['blink', 'look'], music: ['nod', 'nod', 'blink'] };
+const BOT_BUSY = new Set(['think', 'work', 'finish', 'music', 'done']);
 let botTimer = 0;
 function botMove(move) {
     const bots = document.querySelectorAll('.dybot');
@@ -525,12 +546,12 @@ function botMove(move) {
 const botMay = () => shown?.islandFace === 'robot' && document.visibilityState === 'visible' && !document.body.classList.contains('ghost') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function botLife() {
     clearTimeout(botTimer);
-    const working = !!document.querySelector('.dybot[data-mood="work"]');
+    const mood = document.querySelector('.fisle.dyn .dybot')?.dataset.mood || 'idle';
     if (botMay() && document.querySelector('.dybot')) {
-        const roll = Math.random();
-        botMove(working ? (roll < 0.65 ? 'look' : 'blink') : roll < 0.42 ? 'blink' : roll < 0.68 ? 'look' : roll < 0.87 ? 'wave' : 'hop');
+        const plan = BOT_PLAN[mood] || BOT_PLAN.idle;
+        botMove(plan[Math.floor(Math.random() * plan.length)]);
     }
-    botTimer = setTimeout(botLife, working ? 2600 + Math.random() * 1400 : 4500 + Math.random() * 4500);
+    botTimer = setTimeout(botLife, BOT_BUSY.has(mood) ? 2400 + Math.random() * 1600 : 4500 + Math.random() * 4500);
 }
 botTimer = setTimeout(botLife, 3000);
 
@@ -783,7 +804,8 @@ window.fyx.onFloatOver((over) => {
     document.body.classList.toggle('over', !!over && !dyShut);
     // Opened up, the robot says hello.
     if (over && !dyShut && botMay()) {
-        botMove('wave');
+        const mood = document.querySelector('.fisle.dyn .dybot')?.dataset.mood;
+        botMove(mood === 'done' ? 'laugh' : mood === 'work' || mood === 'finish' ? 'type' : mood === 'music' ? 'nod' : 'wave');
     }
     if (over && dyHint && shown?.style === 'island') {
         hintSeen(dyHint);
