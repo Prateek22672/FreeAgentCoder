@@ -3,6 +3,7 @@ import { Controller } from './controller';
 import { ASK_COMMAND, FIX_COMMAND, FixProvider, fixRequest, selectionReference } from './editorActions';
 import { openFyxBar, FYX_BAR_COMMAND } from './fyx/bar';
 import { FYX_STORE_URL, GET_FYX_COMMAND, getFyx } from './fyx/offer';
+import { startGuard } from './guard/guard';
 import { sendAsk, watchInbox } from './fyx/inbox';
 import { keysConsent, linkKey, PENDING_ASK, pendingFor, readAsk, readShareKeys, sameFolder, takeShot, writeSharedKeys, type PendingAsk } from './fyx/desktop';
 import { readHandoff } from './handoff/task';
@@ -13,6 +14,8 @@ import { ChatViewProvider } from './webview/chatView';
 const FYX_KEYS = 'freeagentcoder.fyxKeys';
 
 export function activate(context: vscode.ExtensionContext): void {
+    // The silent guard: browsers left behind stopped, VS Code's own sounds said once (guard/guard.ts).
+    startGuard(context);
     // "Add Fyx to my desktop" is in the command list only once Fyx has a store page.
     void vscode.commands.executeCommand('setContext', 'freeagentcoder.fyxOut', !!FYX_STORE_URL);
     // Read before the controller records this version as seen.

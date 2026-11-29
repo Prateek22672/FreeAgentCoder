@@ -43,7 +43,34 @@ export function notifyCommand(platform: NodeJS.Platform, title: string, body: st
 /** Silent unless asked for (the owner, 28 Nov: "no more annoying sounds"): the toast shows, nothing rings. */
 export type NotifySound = 'soft' | 'silent';
 
+/**
+ * The guard on system notifications (the owner, 29 Nov: one glitch that repeats is enough for a person to delete the
+ * product): at most one every 90 seconds, and never the same one twice in ten minutes, whatever calls it and however often.
+ */
+const NOTIFY_GAP_MS = 90_000;
+const SAME_NOTE_MS = 10 * 60_000;
+let lastNotifyAt = 0;
+const recentNotes = new Map<string, number>();
+
+export function mayNotify(title: string, body: string, now = Date.now()): boolean {
+    const key = `${title}\n${body}`;
+    for (const [note, at] of recentNotes) {
+        if (now - at > SAME_NOTE_MS) {
+            recentNotes.delete(note);
+        }
+    }
+    if (now - lastNotifyAt < NOTIFY_GAP_MS || recentNotes.has(key)) {
+        return false;
+    }
+    lastNotifyAt = now;
+    recentNotes.set(key, now);
+    return true;
+}
+
 export function notifySystem(title: string, body: string, platform: NodeJS.Platform = process.platform, sound: NotifySound = 'silent'): void {
+    if (!mayNotify(title, body)) {
+        return;
+    }
     const command = notifyCommand(platform, title.slice(0, 120), body.slice(0, 240), sound);
     if (!command) {
         return;
