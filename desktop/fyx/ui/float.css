@@ -541,3 +541,33 @@ body:not(.over)[data-style="island"] #fab .fisle.dyn.wide.rest { width: 264px; h
 #fab .dydots { align-items: center; gap: 7px; }
 #fab .dynav { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: rgba(255, 255, 255, .55); font: 500 17px/1 system-ui, sans-serif; cursor: pointer; transition: color .15s ease, background .15s ease; }
 #fab .dynav:hover { color: #fff; background: rgba(255, 255, 255, .1); }
+
+/* ---- 0.8.53: back to the small island (the owner, 29 Nov: "it is so big now, bring it to the older size") and solid colours
+   only, no gradients (the design bar: solid, subtle colours). At rest every pill is 32 high; a wide one 208 across, one line.
+   Open, the card is 340 across with smaller parts. ---- */
+body:not(.over)[data-style="island"] #fab .fisle.dyn.wide.rest { width: 208px; height: 32px; border-radius: 16px; }
+#fab .fisle.dyn.wide .dyc { height: 32px; padding: 0 12px 0 6px; gap: 8px; }
+#fab .dymid b { font-size: 12px; }
+#fab .dyround.sm { width: 22px; height: 22px; }
+#fab .dyround.sm svg { width: 11px; height: 11px; }
+#fab .dypair-sm { gap: 5px; }
+body.over[data-style="island"] #fab .fisle.dyn, body[data-style="island"] #fab .fisle.dyn.open { width: 340px; padding: 12px 14px; border-radius: 26px; }
+#fab .fisle.dyn .dye { gap: 9px; }
+#fab .dyico, #fab .dyico .dysph { width: 36px; height: 36px; }
+#fab .dyico svg { width: 19px; height: 19px; }
+#fab .dyart { width: 38px; height: 38px; border-radius: 9px; }
+#fab .dyart svg { width: 17px; height: 17px; }
+#fab .dyround { width: 38px; height: 38px; }
+#fab .dyround svg { width: 17px; height: 17px; }
+#fab .dybig { font-size: 26px; }
+#fab .dyt b { font-size: 13px; }
+#fab .dyt span { font-size: 11.5px; }
+#fab .dyctl .fibtn { min-width: 86px; }
+#fab .dyctl.media { gap: 18px; }
+#fab .dyctl.media .fimb { width: 30px; height: 30px; }
+#fab .dyctl.media .fimb.big { width: 38px; height: 38px; }
+/* Solid colours: the app's own colour for the track's tile, one colour for the waveform. */
+#fab .dyart { background: #5468ef; }
+#fab .dyart[data-app*="spotify"] { background: #1db954; }
+#fab .dyart[data-app*="youtube"] { background: #e62117; }
+#fab .dywave i { background: #ffcc00; }

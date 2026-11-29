@@ -224,7 +224,7 @@ function dyActivities(p) {
             trail: '<span class="dyw blue">New</span>',
             // At rest the sender, as a phone shows who joined (0.8.52).
             wide: true,
-            mid: `<span class="dymid"><b>${esc(p.flash.title)}</b><span>New mail</span></span>`,
+            mid: `<span class="dymid"><b>${esc(p.flash.title)}</b></span>`,
             body: `<span class="dyrow"><span class="dyico blue">${DY.mail}</span><span class="dyt"><b>${esc(p.flash.title)}</b><span>${esc(p.flash.text || '')}</span></span><button class="fix" data-do="hide2h" title="Not now" aria-label="Not now">×</button></span><span class="dyctl">${b('flash', 'Open it', true)}</span>`,
         });
     }
@@ -281,9 +281,9 @@ function dyActivities(p) {
             tone: 'white',
             // At rest the track itself: its tile, title and artist, and the waveform, as a phone shows it (0.8.52).
             wide: true,
-            lead: `<span class="dyart md" data-app="${app}">${DY.note}</span>`,
+            lead: `<span class="dyart sm" data-app="${app}">${DY.note}</span>`,
             bubbleLead: `<span class="dyart sm" data-app="${app}">${DY.note}</span>`,
-            mid: `<span class="dymid"><b>${esc(m.title)}</b><span>${esc(m.artist || m.app || '')}</span></span>`,
+            mid: `<span class="dymid"><b>${esc([m.title, m.artist].filter(Boolean).join(' · '))}</b></span>`,
             trail: m.playing ? dyWave(true) : `<span class="dyi">${MEDIA_ICONS.pause}</span>`,
             body: `<span class="dyrow"><span class="dyart" data-app="${app}">${DY.note}</span><span class="dyt"><b>${esc(m.title)}</b><span>${esc([m.artist, m.app].filter(Boolean).join(' · '))}</span></span>${dyWave(m.playing)}</span>${known ? `<span class="dyprog"><span class="dytime" data-mpos>${dyClock(pos)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f white" data-mbar width="${Math.round((pos / m.end) * 100)}" height="4" rx="2"/></svg><span class="dytime" data-mleft>-${dyClock(m.end - pos)}</span></span>` : ''}<span class="dyctl media"><button class="fimb" data-do="media:prev" title="Previous" aria-label="Previous">${MEDIA_ICONS.prev}</button><button class="fimb big" data-do="media:playpause" title="${m.playing ? 'Pause' : 'Play'}" aria-label="${m.playing ? 'Pause' : 'Play'}">${m.playing ? MEDIA_ICONS.pause : MEDIA_ICONS.play}</button><button class="fimb" data-do="media:next" title="Next" aria-label="Next">${MEDIA_ICONS.next}</button><button class="fimb" data-do="media:mute" title="${m.muted ? 'Sound on' : 'Mute'}" aria-label="${m.muted ? 'Sound on' : 'Mute'}">${m.muted ? MEDIA_ICONS.muted : MEDIA_ICONS.sound}</button></span>`,
         });
@@ -313,7 +313,8 @@ function dynIslandHtml(p) {
     }
     // The progress round the border, drawn to the pill's own size; while there is nothing to count it breathes (0.8.52: a
     // running dash drew streaks across the pill on Windows, "a windmill").
-    const [w, hgt] = sel.wide ? [264, 44] : [156, 32];
+    // The pill keeps the island's small size (the owner, 29 Nov: "bring it to the older size"); a wide one only wider.
+    const [w, hgt] = sel.wide ? [208, 32] : [156, 32];
     const ring = typeof sel.ring === 'number' || sel.spin ? `<svg class="dyring${sel.spin ? ' dybreathe' : ''}" viewBox="0 0 ${w} ${hgt}" aria-hidden="true"><rect class="trk" x="1" y="1" width="${w - 2}" height="${hgt - 2}" rx="${hgt / 2 - 1}" pathLength="100"/><rect class="arc ${sel.tone}" x="1" y="1" width="${w - 2}" height="${hgt - 2}" rx="${hgt / 2 - 1}" pathLength="100" stroke-dasharray="${sel.spin ? '100 0' : `${sel.ring || 0} 100`}"/></svg>` : '';
     // Several live: the card's dots with arrows either side; the bubble beside the pill, open or not (0.8.52: it hid
     // as the pointer reached it, so nothing could be switched).
