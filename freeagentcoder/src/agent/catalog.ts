@@ -35,7 +35,9 @@ export const TIER_MODELS: Record<string, Record<Tier, string[]>> = {
     gemini: {
         fast: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'],
         // 3.6 before 3.7: over 14 days to 2026-10-29, 3.6 finished 44% of 85 big tasks and 3.7 24% of 50.
-        deep: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.5-flash'],
+        // 30 Nov: Gemini 4 Hydrogen (GA 12 Nov, on the free tier, made for coding and agent work) leads. Free limits are per
+        // model (about 20 requests a day each), so it also adds 20 requests a day a key can give a build.
+        deep: ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.5-flash'],
     },
     // Big open models on NVIDIA's free developer tier: strong at long, tool-heavy builds.
     nvidia: {
