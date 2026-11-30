@@ -382,7 +382,7 @@
             "media": {
               "markdown": "media/walkthrough/fyx.md"
             },
-            "when": "freeagentcoder.fyxOut && isWindows",
+            "when": "freeagentcoder.fyxOut",
             "completionEvents": [
               "onCommand:freeagentcoder.getFyx"
             ]

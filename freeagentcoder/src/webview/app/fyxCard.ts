@@ -287,11 +287,11 @@ export function openFyx(): void {
           ? h(
                 'div',
                 { class: 'fyx-getbox' },
-                button('Get Fyx for Windows', 'primary fyx-get', () => {
+                button(s.os === 'mac' ? 'Get Fyx for Mac' : s.os === 'linux' ? 'Get Fyx for Linux' : 'Get Fyx for Windows', 'primary fyx-get', () => {
                     send({ type: 'getFyx' });
                     close();
                 }),
-                h('div', { class: 'fyx-free', text: 'Free. One click to install, no account.' }),
+                h('div', { class: 'fyx-free', text: s.os === 'mac' || s.os === 'linux' ? 'Free, a beta: opens its download, no account.' : 'Free. One click to install, no account.' }),
             )
           : h(
                 'div',

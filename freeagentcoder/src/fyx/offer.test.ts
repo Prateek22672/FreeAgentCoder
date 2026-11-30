@@ -121,3 +121,15 @@ describe('"Add Fyx to your desktop", offered at a moment it would have helped', 
         expect(offerText('tasks', 0, true)).not.toMatch(/beta/i);
     });
 });
+
+describe('Fyx for every desktop (30 Nov 2026: Macs were sent the Windows installer)', () => {
+    it('gives a Mac the .dmg for its chip, Linux the AppImage, and Windows its installer', async () => {
+        const { fyxDownloadFor, fyxOs } = await import('./offer');
+        const url = 'https://github.com/x/y/releases/download/fyx-updates/Fyx-Setup.exe';
+        expect(fyxDownloadFor('darwin', 'arm64', url)).toBe('https://github.com/x/y/releases/download/fyx-updates/Fyx-mac-arm64.dmg');
+        expect(fyxDownloadFor('darwin', 'x64', url)).toBe('https://github.com/x/y/releases/download/fyx-updates/Fyx-mac-x64.dmg');
+        expect(fyxDownloadFor('linux', 'x64', url)).toBe('https://github.com/x/y/releases/download/fyx-updates/Fyx-linux-x64.AppImage');
+        expect(fyxDownloadFor('win32', 'x64', url)).toBe(url);
+        expect([fyxOs('darwin'), fyxOs('linux'), fyxOs('win32')]).toEqual(['mac', 'linux', 'win']);
+    });
+});

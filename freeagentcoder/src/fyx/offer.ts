@@ -173,12 +173,29 @@ function fyxProgram(dir = COMPANION_DIR, appData = process.env.LOCALAPPDATA): st
 }
 
 /** Fyx for the panel's button and card: out (has a store page), on this computer, running now, and its shortcuts. */
-export function fyxState(dir = COMPANION_DIR, now = Date.now(), appData = process.env.LOCALAPPDATA): { out: boolean; installed: boolean; running: boolean; keys: { bar: string; show: string } } {
+/** Which desktop this is, for the Get Fyx button's words and download (30 Nov 2026: Macs were sent the Windows installer). */
+export const fyxOs = (platform = process.platform): 'win' | 'mac' | 'linux' => (platform === 'darwin' ? 'mac' : platform === 'win32' ? 'win' : 'linux');
+
+/**
+ * Fyx's download for this computer: Windows the installer Get Fyx runs; a Mac the .dmg for its chip; Linux the AppImage.
+ * The Mac and Linux files are kept beside the Windows one under names that never change (publish-update.js).
+ */
+export function fyxDownloadFor(platform = process.platform, arch = process.arch, url = FYX_STORE_URL): string {
+    const os = fyxOs(platform);
+    if (os === 'win' || !/^https:\/\//i.test(url)) {
+        return url;
+    }
+    const folder = url.replace(/\/[^/]*$/, '');
+    return os === 'mac' ? `${folder}/Fyx-mac-${arch === 'arm64' ? 'arm64' : 'x64'}.dmg` : `${folder}/Fyx-linux-x64.AppImage`;
+}
+
+export function fyxState(dir = COMPANION_DIR, now = Date.now(), appData = process.env.LOCALAPPDATA): { out: boolean; installed: boolean; running: boolean; os: 'win' | 'mac' | 'linux'; keys: { bar: string; show: string } } {
     const usage = fyxUsage(dir);
     const running = fyxRunning(dir, now);
     const key = (value: unknown, fallback: string) => (typeof value === 'string' && /^[\w+ ]{3,40}$/.test(value) ? value : fallback);
     return {
         out: !!FYX_STORE_URL,
+        os: fyxOs(),
         installed: fyxInstalled(dir, now, appData),
         running,
         keys: { bar: key(usage?.keys?.bar, 'Ctrl+Alt+Space'), show: key(usage?.keys?.show, 'Ctrl+Alt+S') },
@@ -298,6 +315,11 @@ export async function getFyx(context: vscode.ExtensionContext, onStep?: (step: F
         return;
     }
     await context.globalState.update(CLICKED, true);
+    // A Mac or Linux opens its own download (a .dmg for its chip, or the AppImage), never the Windows installer.
+    if (process.platform !== 'win32') {
+        await vscode.env.openExternal(vscode.Uri.parse(fyxDownloadFor()));
+        return;
+    }
     if (/^[a-z]:\\.*\.exe$/i.test(FYX_STORE_URL)) {
         onStep?.({ stage: (await runInstaller(FYX_STORE_URL)) ? 'installing' : 'failed' });
         return;

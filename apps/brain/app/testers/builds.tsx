@@ -9,7 +9,7 @@ const Badge = ({ latest }: { latest: boolean }) => (
 );
 
 function HowToInstall({ line, open }: { line: ProductLine; open: boolean }) {
-    const { product, mac } = line;
+    const { product, mac, linux } = line;
     return (
         <details open={open} className="mt-2.5 text-[13px] text-muted">
             <summary className="cursor-pointer font-medium text-fg">How to install</summary>
@@ -24,6 +24,15 @@ function HowToInstall({ line, open }: { line: ProductLine; open: boolean }) {
                     </li>
                     <li>Fyx sits in the menu bar at the top of your screen. New versions come from this page: on a Mac it does not update itself yet.</li>
                     <li>Please tell us what looks wrong or does not work: the Mac version is new, and it does not yet stay on the desktop behind your apps as it does on Windows.</li>
+                </ol>
+            ) : linux ? (
+                <ol className="mt-1.5 list-decimal space-y-1 pl-5 leading-relaxed">
+                    <li>Download the file. It is the whole app: there is nothing to install.</li>
+                    <li>
+                        Let it run, once: right-click it, Properties, Permissions, tick <span className="font-medium text-fg">Allow executing file as program</span>. Or in a terminal: <code className="select-all text-fg">chmod +x Fyx-*.AppImage</code>
+                    </li>
+                    <li>Double-click it to open Fyx. New versions come from this page: on Linux it does not update itself yet.</li>
+                    <li>Please tell us what looks wrong or does not work: the Linux version is new, and it does not yet stay on the desktop behind your apps as it does on Windows.</li>
                 </ol>
             ) : product === 'extension' ? (
                 <ol className="mt-1.5 list-decimal space-y-1 pl-5 leading-relaxed">
@@ -110,7 +119,7 @@ export function Builds({ lines, got = {}, empty }: { lines: ProductLine[]; got?:
             <p className="mt-1 text-[12.5px] text-muted">Fyx needs testing on both Windows and Mac, so please use the one for the computer you have.</p>
             <ul className="mt-3 grid gap-3">
                 {lines.map((line) => (
-                    <OfferCard key={line.key} line={line} got={got[line.mac ? 'fyx-mac' : line.product]} />
+                    <OfferCard key={line.key} line={line} got={got[line.mac ? 'fyx-mac' : line.linux ? 'fyx-linux' : line.product]} />
                 ))}
                 {lines.some((line) => line.mac) ? null : (
                     <li className="rounded-lg border border-dashed border-line p-3.5 text-[13px] text-muted">
