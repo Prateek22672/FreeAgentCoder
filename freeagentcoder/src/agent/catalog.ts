@@ -51,7 +51,9 @@ export const TIER_MODELS: Record<string, Record<Tier, string[]>> = {
     cohere: { fast: ['command-a-plus-05-2026'], deep: ['command-a-plus-05-2026'] },
     // The free trial picks the real model on the server; it only needs to know the tier.
     trial: { fast: ['fast'], deep: ['deep'] },
-    openrouter: { fast: ['openrouter/free'], deep: ['openrouter/free'] },
+    // Deep work pins OpenRouter's strong free Nemotron Ultra (its auto-router "openrouter/free" can land on a 1.7B model
+    // that stalls a build); the auto-router stays as the last fallback. Quick tasks keep the auto-router: light is fine (30 Nov).
+    openrouter: { fast: ['openrouter/free'], deep: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'] },
     openai: { fast: ['gpt-5-mini'], deep: ['gpt-5'] },
     anthropic: { fast: ['claude-haiku-4-5'], deep: ['claude-sonnet-5'] },
 };

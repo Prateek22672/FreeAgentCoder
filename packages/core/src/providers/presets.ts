@@ -153,7 +153,7 @@ export const PRESETS: Record<string, ProviderPreset> = {
     needsKey: true,
     free: true,
     defaultModel: 'openrouter/free',
-    models: ['openrouter/free', 'nex-agi/nex-n2.5-pro:free', 'poolside/laguna-xs-2.1:free', 'cohere/north-mini-code:free'],
+    models: ['openrouter/free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'nex-agi/nex-n2.5-pro:free', 'poolside/laguna-xs-2.1:free', 'cohere/north-mini-code:free'],
     prefer: [/^openrouter\/free$/, /:free$/],
     contextWindow: 131_072,
     signupUrl: 'https://openrouter.ai/keys',

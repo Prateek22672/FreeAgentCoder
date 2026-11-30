@@ -61,6 +61,20 @@ describe('gates for the project as it is', () => {
         expect(await completionReview(web, passed, false, root, app, reply)).toBeUndefined();
     });
 
+    it('sends a build back once when its reply names keys but wrote no .env.example', async () => {
+        const dir = await mkdtemp(path.join(tmpdir(), 'fac-env-'));
+        await writeFile(path.join(dir, 'index.html'), '<!doctype html>');
+        const namesKeys = 'The app is ready. Email is not set up yet: add your EmailJS service ID and public key to .env (VITE_EMAILJS_SERVICE_ID, VITE_EMAILJS_PUBLIC_KEY).';
+        // Plain HTML, so no build gate holds it; only the missing .env.example does.
+        expect(await completionReview(general, [], false, dir, ['index.html'], namesKeys)).toContain('.env.example');
+        // A reply that mentions no outside service is let through.
+        expect(await completionReview(general, [], false, dir, ['index.html'], 'The app is ready.')).toBeUndefined();
+        // Once the file is there, it finishes.
+        await writeFile(path.join(dir, '.env.example'), 'VITE_EMAILJS_SERVICE_ID=');
+        expect(await completionReview(general, [], false, dir, ['index.html'], namesKeys)).toBeUndefined();
+        await rm(dir, { recursive: true, force: true });
+    });
+
     it('tells the agent to keep a small build small', () => {
         const brief = buildBrief(general, false, 'make a snake and ladder game');
         expect(brief).toContain('plain HTML, CSS and JavaScript');

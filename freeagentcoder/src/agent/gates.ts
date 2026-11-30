@@ -67,6 +67,26 @@ export async function gateResults(
     return evaluateGates(playbooks, runs, release, await filesNear(root, touched), lastEditSeq);
 }
 
+/** The reply tells the person to put a key in a .env, which only means something with a .env.example to copy. */
+const SAYS_ADD_KEYS = /\.env\b/i;
+const NAMES_A_SERVICE = /\b(emailjs|service[\s_]?id|public key|template[\s_]?id|api[\s_]?keys?|smtp|sendgrid|mailgun|resend|razorpay|stripe|twilio|client[\s_]?secret|client[\s_]?id|supabase|firebase|mongodb|access[\s_]?key|VITE_[A-Z]|process\.env)\b/i;
+
+/**
+ * The person is told to add a key, but there is no .env.example to show them which (30 Nov 2026: the shop upgrade's reply
+ * named the EmailJS keys yet wrote no .env.example, so the person had nothing to copy). Looked for at the root and one
+ * folder down (a server/.env.example), since that is where it belongs.
+ */
+async function missingEnvExample(root: string, finalReply: string): Promise<string | undefined> {
+    if (!SAYS_ADD_KEYS.test(finalReply) || !NAMES_A_SERVICE.test(finalReply)) {
+        return undefined;
+    }
+    const names = await projectNames(root).catch(() => new Set<string>());
+    if ([...names].some((name) => name === '.env.example' || name.endsWith('/.env.example'))) {
+        return undefined;
+    }
+    return 'Your reply tells the person to add a key to a .env, but there is no .env.example for them to copy. Write a .env.example that lists each variable with a comment saying where to get it (VITE_ names in a Vite app, in .gitignore), then finish.';
+}
+
 /** A message sending the agent back to work, or undefined when it may finish. */
 export async function completionReview(
     playbooks: Playbook[],
@@ -77,5 +97,5 @@ export async function completionReview(
     finalReply: string,
     lastEditSeq = 0,
 ): Promise<string | undefined> {
-    return reviewMessage(await gateResults(playbooks, runs, release, root, touched, lastEditSeq), finalReply);
+    return reviewMessage(await gateResults(playbooks, runs, release, root, touched, lastEditSeq), finalReply) ?? (await missingEnvExample(root, finalReply));
 }
