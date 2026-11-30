@@ -60,6 +60,11 @@ if (TEST_HOME) {
 const DIR = TEST_HOME || path.join(os.homedir(), '.freeagentcoder');
 const FILES = { chat: path.join(DIR, 'fyx-chat.json'), live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots'), asks: path.join(DIR, 'asks'), jobs: path.join(DIR, 'fyx-jobs.json') };
 const IS_MAC = process.platform === 'darwin';
+// Fyx for Linux is an AppImage, and Ubuntu 24.04 and later stop an AppImage's Chromium sandbox from starting, so Fyx
+// would never open there. Fyx shows only its own pages (nothing from the web), so it runs without that sandbox (30 Nov 2026).
+if (process.platform === 'linux' && process.env.APPIMAGE) {
+    app.commandLine.appendSwitch('no-sandbox');
+}
 const SHORTCUT = 'Control+Alt+Space';
 /** Show it: grab part of the screen for FreeAgentCoder. */
 const SHOW_SHORTCUT = 'Control+Alt+S';

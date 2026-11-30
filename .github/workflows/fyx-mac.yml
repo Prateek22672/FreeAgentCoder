@@ -82,13 +82,34 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # On Linux the speech library also fetches an NVIDIA graphics-card add-on, and that download is gone (404), which
+      # stopped the first build. Fyx never uses it; the library runs without it.
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
       - name: The tests, on Linux (reported, but they do not stop the build)
         run: npm test
         continue-on-error: true
       - name: Get ready to pack for Linux
         run: node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json'));delete p.build.electronDist;fs.writeFileSync('package.json',JSON.stringify(p,null,2))"
       - run: npx electron-builder --linux AppImage --publish never
+      # Does it open on Linux: a screen of its own (no display on GitHub's machines), a picture of each look.
+      - name: Does it start, and what does it look like
+        continue-on-error: true
+        run: |
+          mkdir -p shots
+          export FYX_TEST_HOME="$PWD/snap-home"
+          for mode in widget bar setup-3; do
+            timeout 45 xvfb-run -a out/linux-unpacked/fyx --no-sandbox --snapshot "$PWD/shots/$mode.png" --mode "$mode" || echo "$mode did not finish"
+          done
+          ls -la shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fyx-linux-shots
+          path: desktop/fyx/shots
+          if-no-files-found: warn
+          retention-days: 14
       - name: Attach the AppImage to a release for a fast download
         uses: softprops/action-gh-release@v2
         with:
