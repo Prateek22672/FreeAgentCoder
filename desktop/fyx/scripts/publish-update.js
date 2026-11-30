@@ -84,6 +84,10 @@ async function upload(rel, name, data, type = 'application/octet-stream') {
     const url = rel.upload_url.replace(/\{.*$/, `?name=${encodeURIComponent(name)}`);
     // The new copy goes up under a passing name, and only once it is all there does it take the old one's place (30 Nov
     // 2026: deleting first and then losing the connection lost the testers' whole build list).
+    // Big files take minutes: say what is going up, so a quiet terminal is not taken for a stuck one (30 Nov).
+    if (data.length > 5 * 1048576) {
+        console.log(`sending ${name} (${(data.length / 1048576).toFixed(1)} MB), this can take a few minutes...`);
+    }
     const next = `${name}.next`;
     const nextUrl = rel.upload_url.replace(/\{.*$/, `?name=${encodeURIComponent(next)}`);
     for (let attempt = 1; ; attempt++) {
