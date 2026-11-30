@@ -602,7 +602,7 @@ body.over[data-style="island"] #fab .fisle.dyn, body[data-style="island"] #fab .
 
 /* ---- 0.8.56 (the owner, 29 Nov) ---- */
 /* Solid at all times ("better don't fade it"): a quick click on its top half still reaches the tab under it, unfaded. */
-body.ghost[data-style="island"] { opacity: .5 !important; transition: opacity .15s ease; }
+body.ghost[data-style="island"] { opacity: .12 !important; transition: opacity .15s ease; }
 /* Hide for 2 hours: a small dot beside the ×, which says what it does when pointed at. */
 #fab .dyhide { display: flex; align-items: center; flex: none; gap: 0; height: 22px; padding: 0 8px; border: 0; border-radius: 11px; color: #8e8e93; background: transparent; font: 600 11px/1 system-ui, sans-serif; cursor: pointer; transition: background-color .15s ease, gap .15s ease; }
 #fab .dyhide i { display: block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #ff453a; }
