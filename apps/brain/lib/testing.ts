@@ -606,8 +606,9 @@ export function versionRecord(builds: Build[], published: { version: string; at:
     return [...lines.values()].sort((a, b) => compareVersions(b.version, a.version));
 }
 
-type GotKind = 'extension' | 'fyx' | 'fyx-mac';
-const gotKey = (testerId: string, product: GotKind) => (product === 'extension' ? K.gotBuild(testerId) : `${K.gotBuild(testerId)}:${product === 'fyx' ? 'fyx' : 'fyx-mac'}`);
+/** Each Fyx download is remembered apart, so a Linux or Mac download never says "you have this one" on the Windows card. */
+export type GotKind = 'extension' | 'fyx' | 'fyx-mac' | 'fyx-linux';
+const gotKey = (testerId: string, product: GotKind) => (product === 'extension' ? K.gotBuild(testerId) : `${K.gotBuild(testerId)}:${product}`);
 
 /** The version this tester last downloaded: after that they know how to install, and can be told when a newer one comes. */
 export async function lastDownloaded(testerId: string, product: GotKind = 'extension'): Promise<string | undefined> {
