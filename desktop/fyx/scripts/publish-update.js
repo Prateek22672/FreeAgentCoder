@@ -40,12 +40,33 @@ function token() {
     return found.trim();
 }
 
-async function github(url, options = {}) {
-    const res = await fetch(url, { ...options, headers: { Authorization: `Bearer ${token()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...options.headers } });
-    if (!res.ok && res.status !== 404) {
-        throw new Error(`GitHub said ${res.status} for ${url.replace(/\?.*/, '')}`);
+const pause = (attempt) => new Promise((resolve) => setTimeout(resolve, [2000, 5000, 10000][attempt - 1] || 10000));
+
+/**
+ * One call to GitHub, tried again when the connection drops or GitHub has a moment (30 Nov 2026: a Mac publish stopped
+ * at "fetch failed" after its first 135 MB file). A 4xx answer is a real "no" and is not retried.
+ */
+async function github(url, options = {}, tries = 4) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            const res = await fetch(url, { ...options, headers: { Authorization: `Bearer ${token()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...options.headers } });
+            if (res.status >= 500 && attempt < tries) {
+                console.log(`  (GitHub answered ${res.status}; trying again, ${attempt + 1} of ${tries})`);
+                await pause(attempt);
+                continue;
+            }
+            if (!res.ok && res.status !== 404) {
+                throw new Error(`GitHub said ${res.status} for ${url.replace(/\?.*/, '')}`);
+            }
+            return res;
+        } catch (error) {
+            if (attempt >= tries || /^GitHub said 4/.test(error.message)) {
+                throw error;
+            }
+            console.log(`  (the connection dropped; trying again, ${attempt + 1} of ${tries})`);
+            await pause(attempt);
+        }
     }
-    return res;
 }
 
 /** A release, made if it is not there. */
@@ -60,12 +81,25 @@ async function release(tag, name, body) {
 
 /** A file on a release, replacing one of the same name. */
 async function upload(rel, name, data, type = 'application/octet-stream') {
-    const old = (rel.assets || []).find((a) => a.name === name);
-    if (old) {
-        await github(`${API}/releases/assets/${old.id}`, { method: 'DELETE' });
-    }
     const url = rel.upload_url.replace(/\{.*$/, `?name=${encodeURIComponent(name)}`);
-    await github(url, { method: 'POST', headers: { 'Content-Type': type, 'Content-Length': String(data.length) }, body: data, duplex: 'half' });
+    for (let attempt = 1; ; attempt++) {
+        // After a dropped try GitHub may hold a half-made copy under the same name: the release is read again and it goes.
+        const now = attempt === 1 ? rel : await (await github(`${API}/releases/${rel.id}`)).json();
+        const old = (now.assets || []).find((a) => a.name === name);
+        if (old) {
+            await github(`${API}/releases/assets/${old.id}`, { method: 'DELETE' });
+        }
+        try {
+            await github(url, { method: 'POST', headers: { 'Content-Type': type, 'Content-Length': String(data.length) }, body: data, duplex: 'half' }, 1);
+            break;
+        } catch (error) {
+            if (attempt >= 3 || /^GitHub said 4/.test(error.message)) {
+                throw error;
+            }
+            console.log(`  (${name} did not finish uploading; trying again, ${attempt + 1} of 3)`);
+            await pause(attempt);
+        }
+    }
     console.log(`up: ${name} (${(data.length / 1048576).toFixed(1)} MB)`);
 }
 
