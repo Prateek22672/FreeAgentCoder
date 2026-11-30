@@ -9,6 +9,10 @@ const params = new URLSearchParams(location.search);
 if (params.get('snapshot')) {
     document.body.classList.add('snap');
 }
+// A snapshot of the island's open card (0.8.67): --over holds it open without a real pointer.
+if (params.get('over')) {
+    document.body.classList.add('over');
+}
 
 /**
  * Tucked away, it is a slim handle at the screen's edge instead of a 14 px slice of the button, which read as a glitch
@@ -195,7 +199,31 @@ const DY = {
     note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
     shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>',
     stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M4.2 7.5l1.9 1.1M17.9 15.4l1.9 1.1M4.2 16.5l1.9-1.1M17.9 8.6l1.9-1.1"/></svg>',
 };
+
+/** The faces the island can wear, and what shows in its stack: both chosen from the edit panel inside the island (0.8.67). */
+const ISLE_FACES = [['dot', 'Dot'], ['square', 'Square'], ['orb', 'Orb'], ['name', 'Name'], ['soft', 'Fyxie'], ['robot', 'Fyx Bot']];
+const ISLE_SHOW = [['media', 'Now playing'], ['todos', 'To‑dos'], ['clock', 'Clock & date'], ['weather', 'Weather'], ['mail', 'Mail'], ['moments', 'Day moments']];
+/** A card is shown unless the person has turned it off; the essentials (Fyx, the agent, an OK, a timer) are never toggled. */
+const showsCard = (p, key) => !p.show || p.show[key] !== false;
+
+/**
+ * The edit panel inside the island (0.8.67): the face it wears and what rides in its stack, all changed with a tap, right
+ * here. Name and weather city need typing, which the island does not take, so those stay a tap away in Settings.
+ */
+function dyEditBody(p) {
+    const face = ISLE_FACES.some(([v]) => v === p.islandFace) ? p.islandFace : 'dot';
+    const faces = ISLE_FACES.map(([v, label]) => `<button class="dychip${v === face ? ' on' : ''}" data-do="isle:face:${v}" aria-pressed="${v === face}">${label}</button>`).join('');
+    const shows = ISLE_SHOW.map(([k, label]) => {
+        const on = showsCard(p, k);
+        return `<button class="dyswrow${on ? ' on' : ''}" data-do="isle:show:${k}:${on ? 'off' : 'on'}" role="switch" aria-checked="${on}"><span>${label}</span><span class="dysw"><i></i></span></button>`;
+    }).join('');
+    return `<div class="dyedit"><div class="dyehead"><b>Island</b><button class="dyedone" data-edit="0">Done</button></div>`
+        + `<div class="dyesec"><span class="dyelabel">Face</span><div class="dychips">${faces}</div></div>`
+        + `<div class="dyesec"><span class="dyelabel">Show in the stack</span><div class="dyswitches">${shows}</div></div>`
+        + `<button class="dyeall" data-do="settings">${DY.gear}<span>Name, weather & more in Settings</span></button></div>`;
+}
 const dySphere = '<span class="dysph" aria-hidden="true"></span>';
 /**
  * The little robot (0.8.57, Island face: Robot): a white body with dot eyes, a hand, a ball that floats beside it, and a
@@ -253,6 +281,10 @@ let dySel = '';
 let dyIds = '';
 let dyTimerDone = false;
 let dyPausedSeen = 0;
+/** The edit panel is open inside the island (0.8.67, the owner: "change the face, icons, stacks and what shows from the island
+ * itself, not from the desktop settings"). While it is open the island stays open; leaving the island closes it. A snapshot
+ * may open it from the first draw with --edit. */
+let dyEdit = params.get('edit') === '1';
 /** The card's ×: it closes the card (not Fyx) until the pointer leaves the island (0.8.56, the owner's ask). */
 let dyShut = false;
 /** The battery, when there is one: { level, charging }. Charging shows a few seconds; low stays until plugged in. */
@@ -362,7 +394,7 @@ function dyActivities(p) {
             body: `<span class="dyrow"><span class="dyico ${tone}">${dyBattery(power.level, charging)}</span><span class="dyt"><b>${charging ? 'Charging' : 'Battery low'}</b><span>${charging ? 'Plugged in' : 'Plug in soon'}</span></span><span class="dybig ${tone}">${power.level}%</span></span>`,
         });
     }
-    if (p.flash) {
+    if (p.flash && showsCard(p, 'mail')) {
         out.push({
             id: 'mail',
             tone: 'blue',
@@ -374,7 +406,7 @@ function dyActivities(p) {
             body: `<span class="dyrow"><span class="dyico blue">${DY.mail}</span><span class="dyt"><b>${esc(p.flash.title)}</b><span>${esc(p.flash.text || '')}</span></span><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('flash', 'Open it', true)}</span>`,
         });
     }
-    if (p.moment) {
+    if (p.moment && showsCard(p, 'moments')) {
         out.push({
             id: 'moment',
             tone: 'green',
@@ -435,13 +467,14 @@ function dyActivities(p) {
     }
     const m = p.media;
     const home = dyHome(p);
+    const showMedia = showsCard(p, 'media');
     // Paused a while: the music steps back behind Fyx's own card, still in the stack to switch to (0.8.55, the owner:
     // "I paused the video and was doing other work, and it still showed only the video").
-    const pausedLong = !!m && !m.playing && !!m.paused && (!m.pausedSince || Date.now() - m.pausedSince > PAUSED_BACK_MS);
+    const pausedLong = showMedia && !!m && !m.playing && !!m.paused && (!m.pausedSince || Date.now() - m.pausedSince > PAUSED_BACK_MS);
     if (pausedLong) {
         out.push(home);
     }
-    if (m && (m.playing || m.paused) && m.title) {
+    if (showMedia && m && (m.playing || m.paused) && m.title) {
         const known = m.end > 0;
         const pos = known ? Math.min(m.end, m.position + (m.playing && m.at ? (Date.now() - m.at) / 1000 : 0)) : 0;
         const app = esc((m.app || '').toLowerCase());
@@ -461,9 +494,14 @@ function dyActivities(p) {
     if (!pausedLong) {
         out.push(home);
     }
-    // Two more to swipe to, always there (0.8.62, the owner: "3-4 different stacks they can swipe"): the day's to-dos,
-    // ticked off right here, and the clock with what is next.
-    out.push(dyTodos(p), dyClockCard(p));
+    // Two more to swipe to (0.8.62, the owner: "3-4 different stacks they can swipe"): the day's to-dos, ticked off right
+    // here, and the clock with what is next. Either can be turned off in the island's edit panel (0.8.67).
+    if (showsCard(p, 'todos')) {
+        out.push(dyTodos(p));
+    }
+    if (showsCard(p, 'clock')) {
+        out.push(dyClockCard(p));
+    }
     return out;
 }
 
@@ -487,7 +525,7 @@ function dyHome(p) {
         // Beside the agent's sphere a second sphere read as two Fyxes (the owner: one sphere on screen): Fyx's things instead.
         bubbleLead: `<span class="dyi white">${DY.grid}</span>`,
         trail: `<span class="dyw dyrot" data-rotate>${esc(homeLine(p))}</span>`,
-        body: `<span class="dyrow"><span class="dyico">${dyMark(p.media?.playing ? 'music' : 'idle')}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="dyhide" data-do="hide2h" title="Hide Fyx for 2 hours" aria-label="Hide Fyx for 2 hours"><i></i><span>Hide 2h</span></button><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>${dyVolume(p)}`,
+        body: `<span class="dyrow"><span class="dyico">${dyMark(p.media?.playing ? 'music' : 'idle')}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="dyicobtn" data-edit="1" title="Edit the island" aria-label="Edit the island">${DY.gear}</button><button class="dyhide" data-do="hide2h" title="Hide Fyx for 2 hours" aria-label="Hide Fyx for 2 hours"><i></i><span>Hide 2h</span></button><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>${dyVolume(p)}`,
     };
 }
 
@@ -562,8 +600,8 @@ function dyClockCard(p) {
         tone: 'blue',
         lead: `<span class="dyi blue">${DY.clock}</span>`,
         bubbleLead: `<span class="dyi blue">${DY.clock}</span>`,
-        trail: `<span class="dyw"><span data-dyclock>${esc(time)}</span>${p.weather && !p.weather.missing ? ` · ${esc(p.weather.temp)}°` : ''}</span>`,
-        body: `<span class="dyrow"><span class="dyico blue">${DY.clock}</span><span class="dyt"><b>${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</b><span>${next ? `Next: ${esc(next.text)}, ${esc(new Date(next.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}` : 'Nothing timed for the rest of today'}</span></span><span class="dybig blue" data-dyclock>${esc(time)}</span></span>${dyWeather(p.weather)}`,
+        trail: `<span class="dyw"><span data-dyclock>${esc(time)}</span>${showsCard(p, 'weather') && p.weather && !p.weather.missing ? ` · ${esc(p.weather.temp)}°` : ''}</span>`,
+        body: `<span class="dyrow"><span class="dyico blue">${DY.clock}</span><span class="dyt"><b>${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</b><span>${next ? `Next: ${esc(next.text)}, ${esc(new Date(next.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}` : 'Nothing timed for the rest of today'}</span></span><span class="dybig blue" data-dyclock>${esc(time)}</span></span>${showsCard(p, 'weather') ? dyWeather(p.weather) : ''}`,
     };
 }
 
@@ -589,6 +627,10 @@ function dyRuler(f, pct) {
 
 function dynIslandHtml(p) {
     const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
+    // The edit panel takes the whole card and holds the island open (0.8.67): a resting pill behind it, the panel in front.
+    if (dyEdit) {
+        return `<span class="dystack"><span class="fisle dyn open edit" data-tone="white" data-kind="edit"><span class="dyc"><span class="dyl"><span class="dyi">${DY.gear}</span></span><span class="dyr"><span class="dyw">Island</span></span></span><span class="dye">${dyEditBody(p)}</span></span></span>`;
+    }
     const acts = dyActivities(p);
     const ids = acts.map((a) => a.id).join(',');
     // A new OK comes forward once; otherwise the one picked stays picked while it is there.
@@ -1036,6 +1078,11 @@ fab.addEventListener('pointerdown', (e) => {
 window.fyx.onFloatOut?.(() => {
     document.body.classList.remove('in');
     document.body.classList.add('out');
+    // Left the island with the edit panel open: it closes, so the island never stays stuck open (0.8.67).
+    if (dyEdit) {
+        dyEdit = false;
+        redrawIsland();
+    }
 });
 
 // Not in use, it slides out past the edge of its own window, which is the edge of the screen: no window moves.
@@ -1059,6 +1106,14 @@ fab.addEventListener('pointerdown', (e) => {
         const pick = e.target.closest('[data-sel]');
         if (pick) {
             dySel = pick.dataset.sel;
+            lastButton = '';
+            drawButton(shown);
+            return;
+        }
+        // The edit panel: the gear opens it, Done closes it, both here without a trip to main (0.8.67).
+        const ed = e.target.closest('[data-edit]');
+        if (ed) {
+            dyEdit = ed.dataset.edit === '1';
             lastButton = '';
             drawButton(shown);
             return;

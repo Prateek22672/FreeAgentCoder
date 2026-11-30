@@ -446,7 +446,7 @@ body.over[data-style="island"] #fab .fisle.dyn .dye, body[data-style="island"] #
 #fab .green { color: #30d158; }
 #fab .amber { color: #ffb340; }
 #fab .orange { color: #ff9f0a; }
-#fab .blue { color: #3d9bff; }
+#fab .blue { color: #0a84ff; }
 #fab .red { color: #ff453a; }
 #fab .white { color: #f5f5f7; }
 #fab .dyw { font: 600 12px/1 system-ui, sans-serif; letter-spacing: .01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -567,10 +567,12 @@ body.over[data-style="island"] #fab .fisle.dyn, body[data-style="island"] #fab .
 #fab .dyctl.media .fimb { width: 30px; height: 30px; }
 #fab .dyctl.media .fimb.big { width: 38px; height: 38px; }
 /* Solid colours: the app's own colour for the track's tile, one colour for the waveform. */
-#fab .dyart { background: #5468ef; }
+#fab .dyart { background: #5e5ce6; }
 #fab .dyart[data-app*="spotify"] { background: #1db954; }
 #fab .dyart[data-app*="youtube"] { background: #e62117; }
-#fab .dywave i { background: #ffcc00; }
+/* The now-playing bars read as clean white on the black island, as a phone shows them (30 Nov 2026, the owner: the flat
+   yellow waveform looked cheap; a premium island keeps to Apple's dark palette). */
+#fab .dywave i { background: #f5f5f7; }
 
 /* ---- 0.8.54: solid dark colours, vibrant marks (the owner, 29 Nov: "solid dark colors, vibrant, not gradient, rounded
    perfectly"). Every tint behind a mark is a solid dark shade of its own colour, not a see-through one; the sphere is one
@@ -589,6 +591,35 @@ body.over[data-style="island"] #fab .fisle.dyn, body[data-style="island"] #fab .
 #fab .dydot { background: #48484a; }
 #fab .dynav { color: #8e8e93; }
 #fab .dynav:hover { background: #1c1c1e; }
+
+/* ---- 0.8.67: the edit panel inside the island (the owner: "change the face, icons, stacks and what shows from the island
+   itself"). Apple's dark palette: true-black card, #1c1c1e tiles, a segmented face picker and iOS switches. ---- */
+#fab .dyicobtn { display: grid; flex: none; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; color: #8e8e93; background: #1c1c1e; cursor: pointer; transition: color .15s ease, background .15s ease; }
+#fab .dyicobtn:hover { color: #f5f5f7; background: #2c2c2e; }
+#fab .dyicobtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#fab .dyedit { display: flex; flex-direction: column; gap: 12px; }
+#fab .dyehead { display: flex; align-items: center; justify-content: space-between; }
+#fab .dyehead b { font-size: 15px; font-weight: 650; }
+#fab .dyedone { padding: 4px 12px; border: 0; border-radius: 999px; color: #0a84ff; background: #1c1c1e; font: 600 12.5px/1 system-ui, sans-serif; cursor: pointer; transition: background .15s ease; }
+#fab .dyedone:hover { background: #2c2c2e; }
+#fab .dyesec { display: flex; flex-direction: column; gap: 7px; }
+#fab .dyelabel { color: #8e8e93; font: 600 10.5px/1 system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; }
+#fab .dychips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#fab .dychip { padding: 8px 4px; border: 0; border-radius: 11px; color: #c7c7cc; background: #1c1c1e; font: 600 12px/1 system-ui, sans-serif; cursor: pointer; transition: color .15s ease, background .15s ease, transform .12s ease; }
+#fab .dychip:hover { background: #2c2c2e; }
+#fab .dychip:active { transform: scale(.96); }
+#fab .dychip.on { color: #fff; background: #0a84ff; }
+#fab .dyswitches { display: flex; flex-direction: column; gap: 4px; }
+#fab .dyswrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 0; border-radius: 11px; color: #f5f5f7; background: #1c1c1e; font: 500 13px/1 system-ui, sans-serif; cursor: pointer; text-align: left; transition: background .15s ease; }
+#fab .dyswrow:hover { background: #2c2c2e; }
+#fab .dysw { position: relative; flex: none; width: 38px; height: 23px; border-radius: 999px; background: #39393d; transition: background .2s ease; }
+#fab .dyswrow.on .dysw { background: #30d158; }
+#fab .dysw i { position: absolute; top: 2px; left: 2px; width: 19px; height: 19px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .2s cubic-bezier(.32, .72, 0, 1); }
+#fab .dyswrow.on .dysw i { transform: translateX(15px); }
+#fab .dyeall { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 9px; border: 0; border-radius: 11px; color: #8e8e93; background: transparent; font: 500 12px/1 system-ui, sans-serif; cursor: pointer; transition: color .15s ease, background .15s ease; }
+#fab .dyeall:hover { color: #f5f5f7; background: #1c1c1e; }
+#fab .dyeall svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { #fab .dysw i, #fab .dychip { transition: none; } }
 #fab .dysph, #fab .dyico, #fab .dyround, #fab .dyi, #fab .dyb, #fab .dydot, #fab .dynav, #fab .dyctl.media .fimb { aspect-ratio: 1; flex: none; border-radius: 50%; }
 /* Timer presets on the resting card: one tap starts it, like a phone's timer. */
 #fab .dypresets { display: flex; align-items: center; justify-content: center; gap: 6px; }
@@ -666,11 +697,13 @@ body.dragging #fab .fisle.dyn { cursor: grabbing; }
 #fab .dybot .beye { top: 0; width: .085em; height: .15em; border-radius: .045em; background: var(--eye); box-shadow: 0 0 .05em #6f8dff; transform-origin: 50% 60%; }
 #fab .dybot .beye:first-child { left: 0; }
 #fab .dybot .beye:last-child { right: 0; }
-#fab .dybot .bglass { display: none; left: .05em; top: .045em; width: .47em; height: .22em; }
+/* The glasses sit squarely on the eyes (30 Nov 2026, the owner: the lenses were set wider and higher than the eyes): each
+   lens is centred on an eye, the bridge between them, for the robot face here and the soft face below. */
+#fab .dybot .bglass { display: none; left: .0725em; top: .06em; width: .425em; height: .21em; }
 #fab .dybot .bglass i:nth-child(1), #fab .dybot .bglass i:nth-child(2) { top: 0; width: .21em; height: .21em; border: .026em solid #f5f5f7; border-radius: 50%; }
 #fab .dybot .bglass i:nth-child(1) { left: 0; }
 #fab .dybot .bglass i:nth-child(2) { right: 0; }
-#fab .dybot .bglass i:nth-child(3) { left: .205em; top: .085em; width: .06em; height: .026em; background: #f5f5f7; }
+#fab .dybot .bglass i:nth-child(3) { left: .1825em; top: .092em; width: .06em; height: .024em; background: #f5f5f7; }
 #fab .dybot .bmouth { display: none; left: .215em; top: .235em; width: .14em; height: .065em; border-radius: 0 0 .07em .07em; background: var(--eye); transform-origin: 50% 0; }
 #fab .dybot .barc { display: none; left: .07em; top: .1em; width: .86em; height: .56em; border: .05em solid #3a3f52; border-bottom: 0; border-radius: .43em .43em 0 0; }
 #fab .dybot .bphone { display: none; top: .4em; width: .11em; height: .22em; border-radius: .05em; background: var(--bot); }
@@ -760,6 +793,8 @@ body.dragging #fab .fisle.dyn { cursor: grabbing; }
 #fab .dybot.soft .beye { width: .08em; height: .12em; border-radius: .05em; box-shadow: none; }
 #fab .dybot.soft .bglass i:nth-child(1), #fab .dybot.soft .bglass i:nth-child(2) { border-color: #17171c; }
 #fab .dybot.soft .bglass i:nth-child(3) { background: #17171c; }
+/* The soft face's eyes sit lower, so its glasses drop to meet them (30 Nov 2026). */
+#fab .dybot.soft .bglass { top: .177em; }
 #fab .dybot.soft .bglow { opacity: .4; }
 #fab .dybot.soft[data-mood="idle"] .bhand.r, #fab .dybot.soft[data-mood="think"] .bhand.l { right: .02em; top: .6em; }
 #fab .dybot.soft[data-mood="idle"] .bhand.l { left: .02em; top: .6em; }

@@ -2020,7 +2020,7 @@ function createWindow() {
     });
     win.setAlwaysOnTop(true, 'floating');
     protectWindow(win);
-    win.loadFile(path.join(__dirname, 'ui', SNAPSHOT && SNAP_MODE.startsWith('float') ? 'float.html' : 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '', ...(SNAPSHOT && SNAP_MODE.startsWith('widget') ? { widget: '1' } : {}), ...(SNAPSHOT && args.includes('--open') ? { open: '1' } : {}) } });
+    win.loadFile(path.join(__dirname, 'ui', SNAPSHOT && SNAP_MODE.startsWith('float') ? 'float.html' : 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '', ...(SNAPSHOT && SNAP_MODE.startsWith('widget') ? { widget: '1' } : {}), ...(SNAPSHOT && args.includes('--open') ? { open: '1' } : {}), ...(SNAPSHOT && args.includes('--edit') ? { edit: '1' } : {}), ...(SNAPSHOT && args.includes('--over') ? { over: '1' } : {}) } });
     // Not for the bar while it takes typing: it never had the focus, and a window that cannot be activated is told "blur" as
     // it appears (the bar then closed itself the moment it opened). Going back to an app is seen by the mouse hook and the
     // foreground event instead (startPassive).
@@ -4325,7 +4325,7 @@ function sendFloatNow(now = currentTask(readLive(FILES.live))) {
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
         open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION || floatIsland(s) ? 100 : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
-        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, hi: islandHello(), you: (() => { const n = String(settings().myName || knownName || '').trim().split(/\s+/)[0] || ''; return n.length <= 9 ? n : ''; })(), islandName: settings().islandName || 'Fyx', weather: floatIsland(s) ? weatherNow : null, todos: list.filter((t) => !t.done).slice(0, 4).map((t) => ({ id: t.id, text: String(t.text || '').slice(0, 70), due: t.dueAt || 0 })), islandFace: (islandFaceNow = ['dot', 'square', 'orb', 'name', 'soft', 'robot'].includes(settings().islandFace) ? settings().islandFace : 'dot'), sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
+        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, hi: islandHello(), you: (() => { const n = String(settings().myName || knownName || '').trim().split(/\s+/)[0] || ''; return n.length <= 9 ? n : ''; })(), islandName: settings().islandName || 'Fyx', weather: floatIsland(s) ? weatherNow : null, show: islandShowView(), todos: list.filter((t) => !t.done).slice(0, 4).map((t) => ({ id: t.id, text: String(t.text || '').slice(0, 70), due: t.dueAt || 0 })), islandFace: (islandFaceNow = ['dot', 'square', 'orb', 'name', 'soft', 'robot'].includes(settings().islandFace) ? settings().islandFace : 'dot'), sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
     });
 }
 
@@ -4366,6 +4366,17 @@ function floatWanted() {
 /** The island's face as last sent, so the pointer loop never reads the settings file (0.8.59). */
 let islandFaceNow = 'dot';
 let botLookSent = '';
+
+/** Which cards the person lets ride in the island's stack (0.8.67): all on until one is turned off in the edit panel. */
+const ISLAND_SHOW_KEYS = ['media', 'todos', 'clock', 'weather', 'mail', 'moments'];
+function islandShowView() {
+    const s = settings().islandShow || {};
+    const out = {};
+    for (const key of ISLAND_SHOW_KEYS) {
+        out[key] = s[key] !== false;
+    }
+    return out;
+}
 
 /**
  * The bot's eyes follow the pointer while it is near the island (0.8.59): where it is, as -1..1 across and down, sent only
@@ -4858,6 +4869,19 @@ async function floatAct(action) {
         saveSettings({ islandAsked: true, islandQuiet: action === 'isle:no' });
         islandMoment = action === 'isle:no' ? null : islandMoment;
         sendFloat();
+        return undefined;
+    }
+    // The island's own edit panel (0.8.67): the face it wears, and which cards ride in its stack. floatSet re-sends for the face.
+    if (action.startsWith('isle:face:')) {
+        floatSet({ islandFace: action.slice('isle:face:'.length) });
+        return undefined;
+    }
+    if (action.startsWith('isle:show:')) {
+        const [, , key, onoff] = action.split(':');
+        if (ISLAND_SHOW_KEYS.includes(key)) {
+            saveSettings({ islandShow: { ...(settings().islandShow || {}), [key]: onoff === 'on' } });
+            sendFloat();
+        }
         return undefined;
     }
     // A double-click on the island takes it home, to the middle of the top (0.8.57).
@@ -6071,6 +6095,23 @@ if (args.includes('--icon')) {
                 }
             });
             win.webContents.once('did-finish-load', async () => {
+                if (SNAP_MODE.startsWith('float-island')) {
+                    // The desktop island, open, for checking its cards and the edit panel (0.8.67). --face picks the face,
+                    // --edit opens the edit panel, --bot shows the agent working so the robot wears its glasses.
+                    const face = args.includes('--face') ? args[args.indexOf('--face') + 1] : 'robot';
+                    const working = SNAP_MODE.includes('bot') || args.includes('--bot');
+                    win.setBounds({ x: 0, y: 0, width: 760, height: 420 });
+                    const media = { playing: true, title: 'Midnight City', artist: 'M83', app: 'Spotify', end: 244, position: 97, at: Date.now() };
+                    const todos = [{ id: 't1', text: 'Send the invoice', due: Date.now() + 3600_000 }, { id: 't2', text: 'Call the supplier', due: 0 }];
+                    const now = working ? { status: { state: 'working', task: 'Build the booking page', startedAt: Date.now() - 95_000, plan: { done: 3, total: 8 }, estimate: { high: 0.2 } } } : { status: null };
+                    win.webContents.send('fyx:float', {
+                        open: false, h: 'left', v: 'top', now, theme: SNAP_THEME || 'classic', accent: SNAP_ACCENT, color: 'fyx', style: 'island', size: 52, barWidth: BAR, opacity: 100,
+                        done: 1, total: 3, barKeys: 'Ctrl+Alt+Space', islandFace: face, islandName: 'Fyx', hi: 'Hola, Prateek', line: 'Fyx', you: 'Prateek',
+                        media: working ? null : media, todos, weather: { temp: 27, word: 'Clear', place: 'Hyderabad' }, show: islandShowView(), sound: { volume: 55, muted: false }, pinned: false,
+                    });
+                    setTimeout(() => win.webContents.send('fyx:floatOver', true), 60);
+                    return;
+                }
                 if (SNAP_MODE.startsWith('float')) {
                     const open = SNAP_MODE.includes('menu');
                     const style = SNAP_MODE.includes('bar') ? 'bar' : 'icon';
