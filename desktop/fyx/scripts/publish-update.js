@@ -82,15 +82,25 @@ async function release(tag, name, body) {
 /** A file on a release, replacing one of the same name. */
 async function upload(rel, name, data, type = 'application/octet-stream') {
     const url = rel.upload_url.replace(/\{.*$/, `?name=${encodeURIComponent(name)}`);
+    // The new copy goes up under a passing name, and only once it is all there does it take the old one's place (30 Nov
+    // 2026: deleting first and then losing the connection lost the testers' whole build list).
+    const next = `${name}.next`;
+    const nextUrl = rel.upload_url.replace(/\{.*$/, `?name=${encodeURIComponent(next)}`);
     for (let attempt = 1; ; attempt++) {
-        // After a dropped try GitHub may hold a half-made copy under the same name: the release is read again and it goes.
-        const now = attempt === 1 ? rel : await (await github(`${API}/releases/${rel.id}`)).json();
-        const old = (now.assets || []).find((a) => a.name === name);
-        if (old) {
-            await github(`${API}/releases/assets/${old.id}`, { method: 'DELETE' });
+        const now = await (await github(`${API}/releases/${rel.id}`)).json();
+        const stale = (now.assets || []).find((a) => a.name === next);
+        if (stale) {
+            await github(`${API}/releases/assets/${stale.id}`, { method: 'DELETE' });
         }
+        const old = (now.assets || []).find((a) => a.name === name);
         try {
-            await github(url, { method: 'POST', headers: { 'Content-Type': type, 'Content-Length': String(data.length) }, body: data, duplex: 'half' }, 1);
+            if (!old) {
+                await github(url, { method: 'POST', headers: { 'Content-Type': type, 'Content-Length': String(data.length) }, body: data, duplex: 'half' }, 1);
+                break;
+            }
+            const made = await (await github(nextUrl, { method: 'POST', headers: { 'Content-Type': type, 'Content-Length': String(data.length) }, body: data, duplex: 'half' }, 1)).json();
+            await github(`${API}/releases/assets/${old.id}`, { method: 'DELETE' });
+            await github(`${API}/releases/assets/${made.id}`, { method: 'PATCH', body: JSON.stringify({ name }) });
             break;
         } catch (error) {
             if (attempt >= 3 || /^GitHub said 4/.test(error.message)) {
@@ -133,6 +143,9 @@ function fyxFiles(built, notes) {
     return { tag, version: pkg.version, setupName, setup, patchName, packed, feed: sign(JSON.stringify(manifest)), manifest };
 }
 
+/** One download line's key: a Mac or Linux build of a version is its own line, apart from Windows's (30 Nov 2026). */
+const lineKey = (b) => [b.product, b.platform || '', b.arch || '', b.version].join(' ');
+
 async function addToList(known, entry, dry) {
     let rel = known;
     let list = [];
@@ -142,18 +155,60 @@ async function addToList(known, entry, dry) {
         const asset = (rel.assets || []).find((a) => a.name === 'builds.json');
         if (asset) {
             const res = await github(`${API}/releases/assets/${asset.id}`, { headers: { Accept: 'application/octet-stream' } });
-            if (res.ok) {
-                list = await res.json();
+            // A list that is there but cannot be read is never written over with this one line (30 Nov: the whole list
+            // was lost that way). Run --rebuild-list if it is truly broken.
+            if (!res.ok) {
+                throw new Error(`The build list could not be read (${res.status}); nothing was changed. Try again, or run --rebuild-list.`);
             }
+            list = await res.json();
         }
     }
-    const next = [entry, ...list.filter((b) => !(b.product === entry.product && b.version === entry.version))];
+    // Only the same product, platform, kind of chip and version is replaced: a Mac build no longer takes Windows's line.
+    const next = [entry, ...list.filter((b) => lineKey(b) !== lineKey(entry))];
     const body = Buffer.from(JSON.stringify(next, null, 2));
     if (dry) {
         fs.writeFileSync(path.join(dry, 'builds.json'), body);
         return;
     }
     await upload(rel, 'builds.json', body, 'application/json');
+}
+
+/**
+ * The testers' build list made again from the releases themselves (30 Nov 2026, after an upload that failed half-way left
+ * it with one line): each Windows, Mac and Linux Fyx and each extension, the newest of each version, newest first.
+ */
+async function rebuildList(feedRel, dry) {
+    const releases = await (await github(`${API}/releases?per_page=100`)).json();
+    const rows = [];
+    for (const r of releases) {
+        const tag = r.tag_name;
+        const stamp = (t) => Number(t) || Date.parse(r.published_at || r.created_at) || 0;
+        const asset = (test) => (r.assets || []).find((a) => test.test(a.name));
+        let m;
+        if ((m = /^fyx-(\d+\.\d+\.\d+)$/.exec(tag))) {
+            const a = asset(/^Fyx-Setup-[\d.]+\.exe$/);
+            if (a) rows.push({ product: 'fyx', version: m[1], channel: 'beta', note: r.body || '', at: stamp(), bytes: a.size, url: download(tag, a.name), id: tag });
+        } else if ((m = /^fyx-(mac|linux)-(\d+\.\d+\.\d+)-(arm64|x64)-(\d+)$/.exec(tag))) {
+            const a = asset(m[1] === 'mac' ? /\.dmg$/ : /\.AppImage$/);
+            if (a) rows.push({ product: 'fyx', platform: m[1], arch: m[3], version: m[2], channel: 'beta', note: r.body || '', at: stamp(m[4]), bytes: a.size, url: download(tag, a.name), id: tag });
+        } else if ((m = /^extension-(\d+\.\d+\.\d+)-(\d+)$/.exec(tag))) {
+            const a = asset(/\.vsix$/);
+            if (a) rows.push({ product: 'extension', version: m[1], channel: 'beta', note: r.body || '', at: stamp(m[2]), bytes: a.size, url: download(tag, a.name), id: tag });
+        }
+    }
+    rows.sort((x, y) => y.at - x.at);
+    const seen = new Set();
+    const list = rows.filter((b) => !seen.has(lineKey(b)) && seen.add(lineKey(b)));
+    const body = Buffer.from(JSON.stringify(list, null, 2));
+    for (const b of list) {
+        console.log(`  ${b.product}${b.platform ? ` ${b.platform} ${b.arch}` : ''} ${b.version}`);
+    }
+    if (dry) {
+        fs.writeFileSync(path.join(dry, 'builds.json'), body);
+    } else {
+        await upload(feedRel, 'builds.json', body, 'application/json');
+    }
+    console.log(`the list has ${list.length} builds`);
 }
 
 async function main() {
@@ -165,6 +220,10 @@ async function main() {
         fs.mkdirSync(dry, { recursive: true });
     }
     const feedRel = dry ? null : await release(FEED_TAG, 'Fyx updates and test builds', 'The list installed copies and testers read. The files themselves are on each version\'s own release.');
+    if (process.argv.includes('--rebuild-list')) {
+        await rebuildList(feedRel, dry);
+        return;
+    }
     if (arg('mac')) {
         const folder = arg('mac');
         const version = arg('version');
