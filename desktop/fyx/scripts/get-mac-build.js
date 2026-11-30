@@ -70,9 +70,24 @@ async function fromRelease(headers, folder) {
     if (!res.ok) {
         throw new Error(`GitHub said ${res.status} asking for the ${WHAT} release.`);
     }
-    const dmgs = ((await res.json()).assets || []).filter((a) => a.name.endsWith(EXT));
+    const all = ((await res.json()).assets || []).filter((a) => a.name.endsWith(EXT));
+    // The release keeps every build's files: only the newest version's are fetched (30 Nov 2026: 0.8.65 came down too).
+    const versionOf = (name) => (/(\d+)\.(\d+)\.(\d+)/.exec(name) || []).slice(1).map(Number);
+    const newer = (a, b) => {
+        for (let i = 0; i < 3; i++) {
+            if (a[i] !== b[i]) {
+                return a[i] > b[i];
+            }
+        }
+        return false;
+    };
+    const top = all.map((a) => versionOf(a.name)).reduce((best, v) => (v.length && (!best.length || newer(v, best)) ? v : best), []);
+    const dmgs = top.length ? all.filter((a) => versionOf(a.name).join('.') === top.join('.')) : all;
     if (!dmgs.length) {
         return false;
+    }
+    if (top.length) {
+        console.log(`Newest version in the release: ${top.join('.')}.`);
     }
     console.log(`Found the ${WHAT} build (${dmgs.length} file${dmgs.length === 1 ? '' : 's'}, from the release). Downloading…`);
     for (const asset of dmgs) {
