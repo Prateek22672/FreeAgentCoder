@@ -20,8 +20,12 @@ const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 
 const REPO = 'Prateek22672/FreeAgentCoder';
-const RELEASE_TAG = 'fyx-mac-dmg';
-const ARTIFACT = 'fyx-mac';
+// --linux fetches the Linux AppImage the same way (30 Nov 2026).
+const LINUX = process.argv.includes('--linux');
+const RELEASE_TAG = LINUX ? 'fyx-linux-appimage' : 'fyx-mac-dmg';
+const ARTIFACT = LINUX ? 'fyx-linux' : 'fyx-mac';
+const EXT = LINUX ? '.AppImage' : '.dmg';
+const WHAT = LINUX ? 'Linux' : 'Mac';
 const API = `https://api.github.com/repos/${REPO}`;
 
 function token() {
@@ -64,13 +68,13 @@ async function fromRelease(headers, folder) {
         return false;
     }
     if (!res.ok) {
-        throw new Error(`GitHub said ${res.status} asking for the Mac release.`);
+        throw new Error(`GitHub said ${res.status} asking for the ${WHAT} release.`);
     }
-    const dmgs = ((await res.json()).assets || []).filter((a) => a.name.endsWith('.dmg'));
+    const dmgs = ((await res.json()).assets || []).filter((a) => a.name.endsWith(EXT));
     if (!dmgs.length) {
         return false;
     }
-    console.log(`Found the Mac build (${dmgs.length} file${dmgs.length === 1 ? '' : 's'}, from the release). Downloading…`);
+    console.log(`Found the ${WHAT} build (${dmgs.length} file${dmgs.length === 1 ? '' : 's'}, from the release). Downloading…`);
     for (const asset of dmgs) {
         await download(asset.url, { ...headers, Accept: 'application/octet-stream' }, path.join(folder, asset.name), asset.name);
     }
@@ -80,19 +84,19 @@ async function fromRelease(headers, folder) {
 async function fromArtifact(headers, folder) {
     const res = await fetch(`${API}/actions/artifacts?name=${ARTIFACT}&per_page=5`, { headers });
     if (!res.ok) {
-        throw new Error(`GitHub said ${res.status} asking for the Mac build.`);
+        throw new Error(`GitHub said ${res.status} asking for the ${WHAT} build.`);
     }
     const newest = (await res.json()).artifacts?.find((a) => !a.expired);
     if (!newest) {
         return false;
     }
-    console.log(`Found the Mac build from ${String(newest.created_at).slice(0, 10)} (${mb(newest.size_in_bytes)} MB, as one zip — this is the slow way and can take many minutes).`);
-    const zip = path.join(folder, 'fyx-mac.zip');
-    await download(newest.archive_download_url, headers, zip, 'fyx-mac.zip');
+    console.log(`Found the ${WHAT} build from ${String(newest.created_at).slice(0, 10)} (${mb(newest.size_in_bytes)} MB, as one zip — this is the slow way and can take many minutes).`);
+    const zip = path.join(folder, `${ARTIFACT}.zip`);
+    await download(newest.archive_download_url, headers, zip, `${ARTIFACT}.zip`);
     // Unzip the .dmg files out with Node, so nothing else is needed.
     const AdmZip = tryAdmZip();
     if (AdmZip) {
-        new AdmZip(zip).getEntries().filter((e) => e.entryName.endsWith('.dmg')).forEach((e) => fs.writeFileSync(path.join(folder, path.basename(e.entryName)), e.getData()));
+        new AdmZip(zip).getEntries().filter((e) => e.entryName.endsWith(EXT)).forEach((e) => fs.writeFileSync(path.join(folder, path.basename(e.entryName)), e.getData()));
         fs.rmSync(zip, { force: true });
     } else {
         // No unzip here: leave the zip for PowerShell's Expand-Archive (publish-mac.ps1 handles it).
@@ -110,21 +114,21 @@ function tryAdmZip() {
 }
 
 async function main() {
-    const folder = process.argv[2];
+    const folder = process.argv.slice(2).find((a) => !a.startsWith('--'));
     if (!folder) {
-        throw new Error('Say which folder to put the .dmg files in.');
+        throw new Error(`Say which folder to put the ${EXT} files in.`);
     }
     fs.mkdirSync(folder, { recursive: true });
     const headers = { Authorization: `Bearer ${token()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
     if (await fromRelease(headers, folder)) {
-        console.log('Got the Mac build.');
+        console.log(`Got the ${WHAT} build.`);
         return;
     }
     if (await fromArtifact(headers, folder)) {
-        console.log('Got the Mac build.');
+        console.log(`Got the ${WHAT} build.`);
         return;
     }
-    console.log('There is no Mac build to publish yet. It is made on GitHub after the work is pushed, and takes about 10 minutes.');
+    console.log(`There is no ${WHAT} build to publish yet. It is made on GitHub after a fyx-build-* tag is pushed, and takes about 10 minutes.`);
     process.exit(2);
 }
 

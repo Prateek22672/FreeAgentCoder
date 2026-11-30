@@ -152,6 +152,34 @@ async function main() {
                 await upload(rel, name, data);
             }
             await addToList(feedRel, { product: 'fyx', platform: 'mac', arch, version, channel, note: notes, at, bytes: data.length, sha256: sha(data), url: download(tag, name), id: tag }, dry);
+            // Under a name that never changes, for FreeAgentCoder's Get Fyx on a Mac (30 Nov).
+            if (!dry) {
+                await upload(feedRel, `Fyx-mac-${arch}.dmg`, data);
+            }
+        }
+    } else if (arg('linux')) {
+        // Fyx for Linux (30 Nov 2026): the AppImage from GitHub's Linux build (get-mac-build.js --linux).
+        const folder = arg('linux');
+        const version = arg('version') || /Fyx-([\d.]+)-linux/.exec(fs.readdirSync(folder).join(' '))?.[1];
+        if (!version) {
+            throw new Error('Say which version with --version.');
+        }
+        const images = fs.readdirSync(folder).filter((name) => name.endsWith('.AppImage'));
+        if (!images.length) {
+            throw new Error(`There is no .AppImage in ${folder}.`);
+        }
+        for (const name of images) {
+            const data = fs.readFileSync(path.join(folder, name));
+            const arch = /arm64|aarch64/.test(name) ? 'arm64' : 'x64';
+            const tag = `fyx-linux-${version}-${arch}-${at}`;
+            if (dry) {
+                fs.writeFileSync(path.join(dry, name), data);
+            } else {
+                const rel = await release(tag, `Fyx ${version} for Linux (${arch}), for testers`, notes);
+                await upload(rel, name, data);
+                await upload(feedRel, `Fyx-linux-${arch}.AppImage`, data);
+            }
+            await addToList(feedRel, { product: 'fyx', platform: 'linux', arch, version, channel, note: notes, at, bytes: data.length, sha256: sha(data), url: download(tag, name), id: tag }, dry);
         }
     } else if (arg('extension')) {
         const file = arg('extension');

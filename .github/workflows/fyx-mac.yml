@@ -5,7 +5,8 @@ name: Fyx for Mac
 on:
   workflow_dispatch:
   push:
-    tags: ['fyx-mac-*']
+    # fyx-mac-* builds the Mac and Linux apps; fyx-build-* is the same, named for both (30 Nov).
+    tags: ['fyx-mac-*', 'fyx-build-*']
 
 jobs:
   build:
@@ -64,4 +65,40 @@ jobs:
           name: fyx-mac-shots
           path: desktop/fyx/shots
           if-no-files-found: warn
+          retention-days: 14
+
+  # Fyx for Linux (30 Nov 2026, the owner: testers on Linux could not get Fyx): an AppImage, which runs on most Linux
+  # desktops with no install. Built on GitHub's Linux machines from the same tag, attached to its own release the same way.
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: desktop/fyx
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: The tests, on Linux (reported, but they do not stop the build)
+        run: npm test
+        continue-on-error: true
+      - name: Get ready to pack for Linux
+        run: node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json'));delete p.build.electronDist;fs.writeFileSync('package.json',JSON.stringify(p,null,2))"
+      - run: npx electron-builder --linux AppImage --publish never
+      - name: Attach the AppImage to a release for a fast download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: fyx-linux-appimage
+          name: Fyx for Linux (latest build)
+          body: The newest Fyx for Linux, for testers. scripts/get-mac-build.js --linux pulls it; publish-update.js --linux publishes it.
+          prerelease: true
+          files: desktop/fyx/out/*.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fyx-linux
+          path: desktop/fyx/out/*.AppImage
           retention-days: 14
