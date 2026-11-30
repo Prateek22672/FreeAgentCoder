@@ -190,12 +190,16 @@ export interface SettingsView {
     firstRun?: { id: 'ask' | 'build' | 'test'; title: string; why: string; done: boolean; prompt?: string }[];
     /** Still new here (welcome/firstRun.ts), folder or not: the home screen offers the 1-minute tour. */
     newHere?: boolean;
+    /** Has finished at least one task: the gentle "add a free key for no daily cap" offer waits until after that (0.7.0). */
+    builtOnce?: boolean;
     providers: ProviderView[];
     keys: KeyView[];
     usage: UsageView;
     routes: RouteView[];
     warnings: string[];
     usableKeys: number;
+    /** The free trial is on and not spent, so a brand-new person can build before adding any key of their own (0.7.0). */
+    trialReady: boolean;
     capacity: ProviderCapacity[];
     suggestions: Suggestion[];
     overview: OverviewView;

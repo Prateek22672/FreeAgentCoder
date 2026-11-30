@@ -3530,6 +3530,7 @@ export class Controller implements vscode.Disposable {
             fyx: this.fyxEnabled(),
             firstRun: root ? firstRunView(this.context.globalState.get<FirstRunState>(FIRST_RUN_KEY), { emptyFolder: !project || project.empty, canTest }) : undefined,
             newHere: isNewHere(this.context.globalState.get<FirstRunState>(FIRST_RUN_KEY)),
+            builtOnce: (this.context.globalState.get<FirstRunState>(FIRST_RUN_KEY)?.tasks ?? 0) >= 1,
             fyxTeaser: showFyxTeaser({
                 dismissed: this.context.globalState.get<boolean>(FYX_TEASER_DISMISSED) === true,
                 days: this.context.globalState.get<string[]>(FYX_TEASER_DAYS_SEEN) ?? [],
@@ -3544,6 +3545,7 @@ export class Controller implements vscode.Disposable {
             routes: this.routes(usable),
             warnings: this.warnings(views, now),
             usableKeys: usable.length,
+            trialReady: vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('freeTrial', true) && !this.usage.invalidReason(TRIAL_PROVIDER),
             capacity,
             suggestions: adviseKeys({ keys: views, capacity, weakFallbacksToday: this.usage.weakFallbacksToday(), recent, promptsLeft, now }),
             overview: await this.overview(promptsLeft, views),

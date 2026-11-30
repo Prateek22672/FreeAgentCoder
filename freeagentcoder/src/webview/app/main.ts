@@ -439,8 +439,17 @@ function welcomeMark(): HTMLElement {
     return mark;
 }
 
+/** The key setup was opened from the gentle trial offer; hidden again by Not now. Kept for this view only, not saved. */
+let keyOfferOpen = false;
+let offerDismissed = false;
+
 function renderWelcome(): void {
-    const needsKey = settings !== undefined && settings.usableKeys === 0;
+    // A new person builds on the free trial right away: the wall of key cards only comes up when the trial is off or spent
+    // (the owner, 30 Nov: "the first screen dumped keys on them; it looked like it only works by adding keys"). On the trial,
+    // one calm line until their first build, then a gentle "add a free key for no daily cap" offer they can open or wave away.
+    const hasKeys = (settings?.usableKeys ?? 0) > 0;
+    const onTrial = !hasKeys && !!settings?.trialReady;
+    const needsKey = !hasKeys && !onTrial;
     // A task left paused is a chat to go back to: it leads the recent chats, above what to start next.
     const items = settings?.welcome?.items ?? [];
     const paused = items.filter((item) => item.action === 'openChat' && item.chatId);
@@ -470,6 +479,7 @@ function renderWelcome(): void {
                   h('div', { class: 'card-body' }, h('p', { class: 'muted', text: 'FreeAgentCoder works inside a folder so it can read, create and run files.' }), button('Open Folder', 'primary small', () => send({ type: 'openFolder' }), 'folder')),
               )
             : null,
+        // The true wall (no key and no trial): the key setup, as before.
         needsKey && settings
             ? setupGuide(settings, (provider) => {
                   openSettings('keys');
@@ -478,6 +488,8 @@ function renderWelcome(): void {
             : null,
         needsKey ? h('p', { class: 'welcome-note' }, icon('lock'), 'Keys stay on this device, encrypted in VS Code Secret Storage. ', crocsLink()) : null,
         needsKey ? freeKeysCard() : null,
+        // On the trial: a calm line, or (after the first build) the gentle offer, or the key setup once they open it.
+        ...(onTrial && settings ? trialKeyArea(settings) : []),
         // One order, nothing twice (the owner, 21 Nov: "prioritizing and managing them, not clumsy and stacked"): what a
         // new person must do first (a folder, a key, above), then their next step (the checklist), then the chats to go
         // back to, then suggestions (only once the checklist is done: it already holds them), and Fyx last.
@@ -493,6 +505,64 @@ function renderWelcome(): void {
         teaserOnThisVisit() && !fyxOut() ? fyxTeaser() : null,
         // The keys and the model are said once, in the footer and on the model button, not again here.
     );
+}
+
+/**
+ * On the free trial, nothing about keys is pushed before the first build: one calm line that it is enough to start. After
+ * their first build, a gentle card that the daily cap can be lifted with a free key — opened only if they want it, or waved
+ * away (the owner, 30 Nov: "after the first build, a clean 'want more?' — only bring the key setup if they show interest").
+ */
+function trialKeyArea(s: SettingsView): (Node | null)[] {
+    if (keyOfferOpen) {
+        return [
+            h('p', { class: 'welcome-note' }, icon('lock'), 'Keys stay on this device, encrypted in VS Code Secret Storage. ', crocsLink()),
+            setupGuide(s, (provider) => {
+                openSettings('keys');
+                settingsPanel.addKey(provider);
+            }) ?? null,
+            freeKeysCard(),
+            linkButton('Not now', 'welcome-later', () => {
+                keyOfferOpen = false;
+                renderWelcome();
+            }),
+        ];
+    }
+    if (!s.builtOnce || offerDismissed) {
+        return [h('p', { class: 'welcome-trial' }, icon('spark'), h('span', { text: 'On the free trial — enough to start building now, no key needed.' }))];
+    }
+    return [moreCapacityCard()];
+}
+
+/** After the first build: a quiet card that the daily trial can be lifted with a free key, shown only when they want it. */
+function moreCapacityCard(): HTMLElement {
+    return h(
+        'div',
+        { class: 'card trial-offer' },
+        h('div', { class: 'card-head' }, icon('spark'), h('span', { class: 'card-title', text: 'Want more than the daily trial?' })),
+        h(
+            'div',
+            { class: 'card-body' },
+            h('p', { class: 'muted', text: 'The free trial has a daily limit. Add your own free key — a minute, no card — and the cap is gone. Or carry on with the trial.' }),
+            h(
+                'div',
+                { class: 'trial-offer-acts' },
+                button('Add a free key', 'primary small', () => {
+                    keyOfferOpen = true;
+                    renderWelcome();
+                }, 'key'),
+                linkButton('Maybe later', '', () => {
+                    offerDismissed = true;
+                    renderWelcome();
+                }),
+            ),
+        ),
+    );
+}
+
+function linkButton(text: string, cls: string, onClick: () => void): HTMLElement {
+    const el = h('button', { class: `link-button ${cls}`.trim(), attrs: { type: 'button' }, text });
+    el.addEventListener('click', onClick);
+    return el;
 }
 
 /**
@@ -822,10 +892,17 @@ function renderFoot(): void {
     const quiet: Node[] = [];
     if (settings) {
         const count = settings.usableKeys;
+        // No key yet but the trial is live: "Free trial" in a calm dot, not a red "0 keys" that reads as broken (the owner,
+        // 30 Nov: "it looked like it only works by adding keys"). With keys, the count as before.
+        const onTrialOnly = count === 0 && !!settings.trialReady;
         const keysTitle = count
             ? `${count} API key${count === 1 ? ' is' : 's are'} working now. When one reaches its limit, FreeAgentCoder moves on to the next. Click to see and manage them.`
+            : onTrialOnly
+            ? 'Running on the free trial, a daily allowance on our keys. Click to add your own free key for no daily cap.'
             : 'No API key is working now. Click to add a free one in a minute.';
-        const keys = h('button', { class: 'foot-link', title: keysTitle, attrs: { type: 'button' } }, h('span', { class: `status-dot ${count ? 'active' : 'invalid'}` }), footWords(`${count} API key${count === 1 ? '' : 's'}`, `${count} key${count === 1 ? '' : 's'}`));
+        const keyWords = count ? `${count} API key${count === 1 ? '' : 's'}` : onTrialOnly ? 'Free trial' : '0 keys';
+        const keyShort = count ? `${count} key${count === 1 ? '' : 's'}` : onTrialOnly ? 'Trial' : '0 keys';
+        const keys = h('button', { class: 'foot-link', title: keysTitle, attrs: { type: 'button' } }, h('span', { class: `status-dot ${count || onTrialOnly ? 'active' : 'invalid'}` }), footWords(keyWords, keyShort));
         keys.addEventListener('click', () => openSettings('keys'));
         const today = settings.usage.today.inputTokens + settings.usage.today.outputTokens;
         const usageLink = h(
