@@ -264,7 +264,9 @@ export class FyxIsland {
                     ? `Finished ${minutes(now - this.endedAt) || '<1'} min ago. Start the next one any time.`
                     : this.fyx.installed
                       ? 'Your teammate on this desktop: ask anything, or start a task.'
-                      : 'Start a task: I show its steps and the time left here.';
+                      : this.fyx.out
+                        ? 'Get Fyx for your desktop with ease: your task, timers and music in one island. Free.'
+                        : 'Start a task: I show its steps and the time left here.';
         // The bar and the time, at work and when done.
         const showBar = !hello && (live.kind === 'working' || live.kind === 'done');
         this.progress.hidden = !showBar;
@@ -296,10 +298,10 @@ export class FyxIsland {
         // Things to do only when nothing is going on: at work, the island is the task's, not an advert.
         const items: HTMLElement[] = [];
         if (hello || live.kind === 'idle') {
-            if (!this.fyx.installed && !this.fyx.beside && this.fyx.out) {
-                items.push(button('Try it beside VS Code', 'primary small', () => this.tryBeside()));
-            } else if (!this.fyx.installed && this.fyx.out) {
-                items.push(button('Get Fyx for desktop', 'primary small', () => this.getFyx()));
+            // One action without Fyx (30 Nov 2026, the owner: "a Get Fyx button, white with black text, and words that
+            // make you want it"): getting it. Trying it beside VS Code is in the Fyx card, one press away.
+            if (!this.fyx.installed && this.fyx.out) {
+                items.push(button('Get Fyx for your desktop', 'primary small isle-cta', () => this.getFyx()));
             }
             items.push(button(this.fyx.installed ? 'Open Fyx card' : 'What is Fyx?', 'secondary small', () => this.openCard()));
         }

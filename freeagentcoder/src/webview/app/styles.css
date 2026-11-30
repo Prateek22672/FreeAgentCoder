@@ -1873,3 +1873,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .start-title { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .start-line { overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 300px) { .start-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Get Fyx on the island: white with black text, the one thing to press (30 Nov 2026). */
+.fyx-island .isle-cta { color: #111111; background: #ffffff; border-color: #ffffff; font-weight: 600; }
+.fyx-island .isle-cta:hover { background: #ececec; border-color: #ececec; }
