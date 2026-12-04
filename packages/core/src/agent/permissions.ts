@@ -39,6 +39,36 @@ export interface PermissionInput {
   outsideProject: boolean;
   /** The project folder, so a command that deletes the folder itself is never run. */
   projectRoot?: string;
+  /** The task's request in the person's own words: a push they asked for is not asked about again in auto mode. */
+  request?: string;
+}
+
+/**
+ * A plain push the person asked for in this task. 4 Dec: "create a repo and push" in Full auto stopped for approval on
+ * every push attempt; asking about what was just asked for only slows the task. Force pushes and deletes still ask.
+ */
+export function askedPush(command: string, request?: string): boolean {
+  if (!request || !/\bpush(?:ed|ing)?\b/i.test(request) || /\bforce\b/i.test(request)) return false;
+  const pushes = command.match(/\bgit\s+(?:-c\s+\S+\s+)*push\b[^;&|\n]*/g) ?? [];
+  return pushes.length > 0 && pushes.every((p) => !/\s(?:-f|--force(?:-with-lease)?|--mirror|--delete|-d|--prune)\b|\s\+\S/.test(p));
+}
+
+const GIT_LOCK_FILE = /^["']?(?:[\w .:/\\-]*[/\\])?\.git[/\\](?:[\w.-]+[/\\])*[\w.-]+\.lock["']?$/i;
+
+/** Removing only lock files git left behind when it was stopped (.git/index.lock): needed to carry on, harmless. */
+export function removesGitLock(command: string): boolean {
+  const parts = command.split('&&').map((part) => part.trim()).filter(Boolean);
+  if (!parts.length || parts.some((part) => /[;|&\n`$]/.test(part))) return false;
+  let removes = 0;
+  for (const part of parts) {
+    if (/^cd\s+\S/i.test(part)) continue;
+    const m = /^(?:rm|Remove-Item|del)\s+(.+)$/i.exec(part);
+    if (!m) return false;
+    const files = (m[1]!.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).filter((arg) => !/^[-/]/.test(arg));
+    if (!files.length || !files.every((file) => GIT_LOCK_FILE.test(file))) return false;
+    removes++;
+  }
+  return removes > 0;
 }
 
 /** The folders a delete command names (rm -r, rmdir /s, rd /s, Remove-Item -Recurse), as written. */
@@ -199,7 +229,9 @@ export class PermissionPolicy {
         };
       }
       const risky = dangerousReason(command);
-      if (risky) return { action: 'ask', reason: risky, canRemember: false };
+      // In Full auto: a plain push the person asked for, or clearing git's stale lock file, goes ahead without a question.
+      const expected = this.mode === 'auto' && (askedPush(command, input.request) || removesGitLock(command));
+      if (risky && !expected) return { action: 'ask', reason: risky, canRemember: false };
     }
     if (input.outsideProject && kind !== 'meta') {
       if (kind === 'read' && this.mode === 'auto') return { action: 'allow' };

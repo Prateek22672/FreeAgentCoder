@@ -9,6 +9,8 @@ import { extractsBigArchive, sdkGuard, withSdksOnPath } from './sdks';
 import { commandFolder, expectedPort, forgetServer, knownServers, portOf, portOwner, rememberServer, stopPid, withoutFolderFlag } from './servers';
 import { killAllMistake, loginMistake, prismaSqliteMistake, scaffoldMistake, toolchainMistake, nestedProjectMistake, typecheckThatChecks } from './toolchain-mistakes';
 import { moveToTrash, plainDelete } from './trash';
+import { zipCommandMistake } from './zip';
+import { gitMistake } from './git-guard';
 import { collapseCarriageReturns, stripAnsi, truncateMiddle } from '../util/text';
 
 export interface ShellInfo {
@@ -181,6 +183,10 @@ interface BackgroundProcess {
   startedAt: number;
   /** The port it serves on, once it has said. */
   port?: number;
+  /** When it last printed anything. */
+  lastOutputAt: number;
+  /** How many times the agent has read it while it was still running. */
+  checks: number;
 }
 
 /** Starts of the same app allowed in one task; after that the agent reports instead of guessing again. */
@@ -267,8 +273,11 @@ export class ProcessRegistry {
       exitCode: null,
       exited: false,
       startedAt: Date.now(),
+      lastOutputAt: Date.now(),
+      checks: 0,
     };
     const onData = (buf: Buffer) => {
+      proc.lastOutputAt = Date.now();
       proc.output += buf.toString('utf8');
       if (proc.output.length > 400_000) {
         const drop = proc.output.length - 200_000;
@@ -830,6 +839,8 @@ export function runCommandTool(shell: ShellInfo, registry: ProcessRegistry): Too
         sdkGuard(args.command) ??
         nestedProjectMistake(args.command, cwd) ??
         scaffoldMistake(args.command, ctx.offered) ??
+        zipCommandMistake(args.command, ctx.offered) ??
+        gitMistake(args.command, cwd, ctx.request) ??
         killAllMistake(args.command) ??
         loginMistake(args.command) ??
         toolchainMistake(args.command, cwd) ??
@@ -885,21 +896,33 @@ async function deleteUndoably(command: string, targets: string[], ctx: ToolConte
 interface ProcessArgs {
   action: 'list' | 'output' | 'stop';
   id?: string;
+  wait_seconds?: number;
 }
 
-/** How long reading a quiet process that is not a server waits for its next output or its exit. */
-const OUTPUT_WAIT_MS = 20_000;
+/**
+ * How long reading a job that is not a server waits for it to finish. It used to answer after 20 s of quiet (4 Dec: a
+ * 50 GB zip was "checked" about 90 times in 30 minutes, each check resending the whole conversation, 1M+ tokens, and
+ * the model ended by stopping the job and calling the half-written file done). Waiting for the exit here costs nothing.
+ */
+const JOB_WAIT_S = 120;
+const JOB_WAIT_MAX_S = 600;
+
+function minutes(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  return m < 1 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${m} min`;
+}
 
 export function processTool(registry: ProcessRegistry): Tool<ProcessArgs> {
   return {
     name: 'process',
     description:
-      'Manage background processes started with run_command background=true: "list" them, read new "output" from one, or "stop" one.',
+      'Manage background processes started with run_command background=true: "list" them, read new "output" from one, or "stop" one. Reading a job that is not a server waits until it finishes (up to wait_seconds), so check a long job once and wait; never stop a job just because it is slow.',
     parameters: {
       type: 'object',
       properties: {
         action: { type: 'string', enum: ['list', 'output', 'stop'] },
         id: { type: 'string', description: 'Process id such as "p1" (for output and stop)' },
+        wait_seconds: { type: 'number', description: `For "output" on a job that is not a server: how long to wait for it to finish before answering (default ${JOB_WAIT_S}, up to ${JOB_WAIT_MAX_S}).` },
       },
       required: ['action'],
     },
@@ -929,10 +952,12 @@ export function processTool(registry: ProcessRegistry): Tool<ProcessArgs> {
             registry.stop(proc.id);
             return { content: `Stopped ${proc.id} (${proc.command}).`, summary: 'stopped' };
           }
-          // An install or a build with nothing new yet: wait for it here. Answering "no new output" at once cost a
-          // whole step (the conversation resent) each time; a real task polled an npm install five times in a row.
-          if (proc.output.length === proc.readUpTo && !proc.exited && !serverAddress(proc.output)) {
-            for (let waited = 0; waited < OUTPUT_WAIT_MS && !proc.exited && proc.output.length === proc.readUpTo && !ctx.signal.aborted; waited += 250) {
+          // An install, a build or a zip: wait for it to finish here. Every early answer cost a whole step (the
+          // conversation resent), and a model that sees "still running" again and again starts guessing.
+          if (!proc.exited && !serverAddress(proc.output)) {
+            const waitMs = Math.min(JOB_WAIT_MAX_S, Math.max(5, args.wait_seconds ?? JOB_WAIT_S)) * 1000;
+            const until = Date.now() + waitMs;
+            while (Date.now() < until && !proc.exited && !serverAddress(proc.output) && !ctx.signal.aborted) {
               await new Promise((r) => setTimeout(r, 250));
             }
           }
@@ -944,8 +969,18 @@ export function processTool(registry: ProcessRegistry): Tool<ProcessArgs> {
             registry.startWorked(proc.command, proc.cwd);
             proc.port ??= portOf(address);
           }
+          let note = '';
+          if (!proc.exited && !address) {
+            proc.checks++;
+            const quiet = Date.now() - proc.lastOutputAt;
+            note = `\nIt has run ${minutes(Date.now() - proc.startedAt)}${quiet > 60_000 ? `, quiet for the last ${minutes(quiet)}` : ''}.`;
+            // Big jobs are slow, not stuck: say so before the model stops one and calls a half-written file done.
+            if (proc.checks >= 2) {
+              note += ` A long job that is still running is working, not stuck: wait again with wait_seconds ${JOB_WAIT_MAX_S}, or carry on with other work and read it later. Do not stop it, and never treat its output file as finished until it has exited with code 0.`;
+            }
+          }
           return {
-            content: `${proc.id} is ${state}.${address ? ` It is serving at ${address}.` : ''}\n${fresh ? `New output:\n${truncateMiddle(cleanOutput(fresh), 8000, 0.2)}` : 'No new output since the last check.'}`,
+            content: `${proc.id} is ${state}.${address ? ` It is serving at ${address}.` : ''}\n${fresh ? `New output:\n${truncateMiddle(cleanOutput(fresh), 8000, 0.2)}` : 'No new output since the last check.'}${note}`,
             summary: state,
           };
         },

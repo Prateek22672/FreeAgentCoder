@@ -98,8 +98,25 @@ export function wantsBrowser(text: string): boolean {
     return drivesABrowser(text) || ABOUT_A_PAGE.test(text);
 }
 
+/**
+ * Asks to make a zip or archive. make_zip joins the tools only then (every definition rides in every request); without
+ * it the 4 Dec run zipped a 59 GB folder with shell commands, which broke on 2 GB files and the time limit.
+ */
+export function wantsZip(text: string): boolean {
+    return /\bzip(?:s|ped|ping)?\b|\.zip\b|\b(?:compress|archive)\b/i.test(text) && !/^\s*(?:unzip|extract)\b/i.test(text);
+}
+
+/** About GitHub, a repository or a push: the github tool (create, push, public or private) is offered. */
+export function wantsGitHub(text: string): boolean {
+    return /\bgithub\b|\brepo(?:s|sitory|sitories)?\b|\bpush(?:ed|ing)?\b/i.test(text);
+}
+
 export interface TaskShape {
     tier: Tier;
+    /** Asks to make a zip: make_zip is offered (see wantsZip). */
+    archives?: boolean;
+    /** About GitHub or a push: the github tool is offered (see wantsGitHub). */
+    github?: boolean;
     /** A question about the world, not about this project: answered from knowledge, in one step. */
     general?: boolean;
     /** A question about this computer (ports, what runs, what is installed): looked up, nothing changed. */
@@ -143,6 +160,15 @@ const NOT_FOR_FRONT_END = new Set(['check_api', 'inspect_environment', 'library_
 
 /** The tool names for a task; undefined means all of them. */
 export function toolsFor(task: TaskShape): string[] | undefined {
+    const tools = shapedTools(task);
+    if (!tools?.includes('run_command')) {
+        return tools;
+    }
+    const extra = [...(task.archives ? ['make_zip'] : []), ...(task.github ? ['github'] : [])].filter((name) => !tools.includes(name));
+    return extra.length ? [...tools, ...extra] : tools;
+}
+
+function shapedTools(task: TaskShape): string[] | undefined {
     if (task.test) {
         return undefined;
     }

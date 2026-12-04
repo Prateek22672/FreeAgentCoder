@@ -2,7 +2,7 @@
   "name": "freeagentcoder",
   "displayName": "Free Agent Coder: Free AI Coding Agent, NVIDIA NIM, Copilot & Cursor Alternative",
   "description": "Free AI coding agent for VS Code: builds, runs and fixes whole apps. Starts on a free daily trial with no API key, then runs on free AI models from Gemini 4, NVIDIA NIM, Groq and OpenRouter with your own free keys. A free Copilot, Cursor and Claude Code alternative. Also makes slides, Word and PDF docs. Private, no subscription.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "publisher": "PrateekKoratala",
   "license": "MIT",
   "icon": "media/icon.png",

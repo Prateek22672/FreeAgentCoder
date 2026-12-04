@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { asksWhatIsRunning, planFyx, wantsChatExport, type FyxContext } from './plan';
 import { FyxProvider } from './provider';
-import { detectShell } from '@agentic/core/node';
+import { LocalWorkspace, makeZipTool } from '@agentic/core/node';
 
 const win: FyxContext = {
     platform: 'win32',
@@ -58,41 +58,45 @@ describe('planFyx: deleting', () => {
 });
 
 describe('planFyx: zipping', () => {
-    const PRIVATE = '--exclude=".freeagentcoder" --exclude=".env" --exclude=".env.local" --exclude=".env.*.local" --exclude=".env.production" --exclude="*.zip" --exclude="cookies*.txt"';
-    const HEAVY_OUT = '--exclude="node_modules" --exclude=".git" --exclude=".venv" --exclude="venv" --exclude="__pycache__" --exclude=".next" --exclude=".turbo"';
+    const step = (prompt: string, ctx = win) => planFyx(prompt, ctx)?.steps[0];
 
-    it('zips the folder the request names, under the name it asks for, leaving out rebuildable folders and secrets', () => {
+    it('zips the folder the request names with make_zip, under the name it asks for (it leaves out heavy folders and secrets itself)', () => {
         const plan = planFyx('hey make the whole homes folder into zip file named home-zip in this current folder', win);
         expect(plan?.kind).toBe('zip');
-        expect(plan?.steps[0]!.command).toBe(`C:/Windows/System32/tar.exe -a -c -f "home-zip.zip" ${HEAVY_OUT} ${PRIVATE} --exclude="home-zip.zip" "homes"`);
+        expect(plan?.steps[0]).toMatchObject({ tool: 'make_zip', args: { folder: 'homes', output: 'home-zip.zip' } });
+        expect(plan?.steps[0]!.args).not.toHaveProperty('keep_all');
         expect(plan?.done).toMatch(/Left out node_modules/);
-        expect(plan?.done).toContain('Left out .env files (they hold secrets) and earlier .zip files.');
+        expect(plan?.done).toContain('Left out .env files (they hold secrets).');
     });
 
-    it('keeps the rebuildable folders when asked to, and the secrets only when named', () => {
-        expect(commands('zip homes including node_modules')?.[0]).toBe(`C:/Windows/System32/tar.exe -a -c -f "homes.zip" ${PRIVATE} --exclude="homes.zip" "homes"`);
-        expect(commands('zip homes including node_modules and .env')?.[0]).not.toContain('--exclude=".env"');
+    it('keeps the rebuildable folders when asked to, and the secrets only when named; zips already there stay in (4 Dec)', () => {
+        const all = step('zip homes including node_modules')!.args!;
+        expect(all.keep_all).toBe(true);
+        expect(all.exclude).toContain('.env');
+        expect(all.exclude).not.toContain('node_modules');
+        expect(all.exclude).not.toContain('*.zip');
+        expect(step('zip homes including node_modules and .env')!.args!.exclude).not.toContain('.env');
     });
 
-    it('uses zip on Linux', () => {
-        expect(commands('compress the homes folder', linux)?.[0]).toMatch(/^zip -r -q "homes.zip" "homes" -x "\*\/node_modules\/\*"/);
-        expect(commands('zip this project', { ...linux, name: 'new2' })?.[0]).toMatch(/^cd \.\. && zip -r -q "new2\/new2.zip" "new2" -x .*"\*\/\.env" .*"\*\.zip"/);
+    it('is the same on every system, with no time limit', () => {
+        expect(step('compress the homes folder', linux)).toMatchObject({ tool: 'make_zip', args: { folder: 'homes', output: 'homes.zip' } });
+        expect(step('compress the homes folder', linux)!.timeout).toBeUndefined();
     });
 
     it('zips the whole project into one folder named after it, by its name too ("new2 zip")', () => {
         const ctx = { ...win, name: 'new2' };
         for (const prompt of ['zip this project', 'creat a zip for this project', 'new2 zip', 'make a zip']) {
             const plan = planFyx(prompt, ctx);
-            expect(plan?.steps[0]!.command, prompt).toBe(`C:/Windows/System32/tar.exe -a -c -f "new2.zip" ${HEAVY_OUT} ${PRIVATE} --exclude="new2.zip" -C ".." "new2"`);
-            expect(plan?.done, prompt).toContain('Zipped the project into new2.zip, in this folder; it opens to the folder new2.');
+            expect(plan?.steps[0], prompt).toMatchObject({ tool: 'make_zip', args: { folder: '.', output: 'new2.zip' } });
+            expect(plan?.done, prompt).toContain('Zipped the project into new2.zip, in this folder, and checked that it opens; it opens to the folder new2.');
         }
-        expect(commands('zip this project')?.[0]).toMatch(/-f "project.zip" .* "\."$/);
+        expect(step('zip this project')!.args).toMatchObject({ folder: '.', output: 'project.zip' });
     });
 
     it('knows the project by its name however it is spaced (15 Nov: "the new test-2" went to a model for minutes)', () => {
         const ctx = { ...win, name: 'new-test-2' };
         for (const prompt of ['make a zip file for the new test-2', 'make a zip file for the new-test-2', 'zip new_test_2']) {
-            expect(planFyx(prompt, ctx)?.steps[0]!.command, prompt).toBe(`C:/Windows/System32/tar.exe -a -c -f "new-test-2.zip" ${HEAVY_OUT} ${PRIVATE} --exclude="new-test-2.zip" -C ".." "new-test-2"`);
+            expect(step(prompt, ctx), prompt).toMatchObject({ tool: 'make_zip', args: { folder: '.', output: 'new-test-2.zip' } });
         }
         // Another name is still not this project.
         expect(planFyx('make a zip file for the new test-3', ctx)).toBeUndefined();
@@ -107,7 +111,7 @@ describe('planFyx: zipping', () => {
         expect(commands('unzip site.zip')).toEqual([`node -e "require('fs').mkdirSync('site',{recursive:true})"`, 'C:/Windows/System32/tar.exe -x -f "site.zip" -C "site"']);
     });
 
-    it.skipIf(process.platform !== 'win32')('makes a zip Windows opens to the project folder, without secrets or older zips', async () => {
+    it.skipIf(process.platform !== 'win32')('makes a zip Windows opens to the project folder, without secrets, keeping zips that were there', async () => {
         const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
         const { spawnSync } = await import('node:child_process');
         const { tmpdir } = await import('node:os');
@@ -121,21 +125,19 @@ describe('planFyx: zipping', () => {
         writeFileSync(path.join(project, 'server', 'src', 'app.ts'), 'export {};');
         writeFileSync(path.join(project, 'server', '.env'), 'JWT_SECRET=s3cret');
         writeFileSync(path.join(project, 'server', '.env.example'), 'JWT_SECRET=');
-        writeFileSync(path.join(project, 'project.zip'), 'old');
+        writeFileSync(path.join(project, 'data.zip'), 'data');
         writeFileSync(path.join(project, 'node_modules', 'x', 'index.js'), '');
         writeFileSync(path.join(project, '.freeagentcoder', 'attachments', 'shot.png'), '');
-        const command = planFyx('new2 zip', { ...win, name: 'new2' })!.steps[0]!.command;
-        // The shell FreeAgentCoder itself runs commands in (Git Bash on Windows), never whichever bash is first on
-        // the PATH: Windows' WSL launcher is also called bash.exe, and the test failed on it.
-        const shell = detectShell();
-        if (shell.kind !== 'bash') {
-            return;
-        }
-        expect(spawnSync(shell.path, ['-c', command], { cwd: project, encoding: 'utf8' }).status).toBe(0);
+        const planned = planFyx('new2 zip', { ...win, name: 'new2' })!.steps[0]!;
+        const tool = makeZipTool();
+        const ctx = { workspace: new LocalWorkspace(project), signal: new AbortController().signal } as never;
+        const prepared = await tool.prepare(planned.args as never, ctx);
+        const result = 'run' in prepared ? await prepared.run() : prepared;
+        expect(result.isError, result.content).toBeFalsy();
         const listed = spawnSync('C:/Windows/System32/tar.exe', ['-tf', 'new2.zip'], { cwd: project, encoding: 'utf8' }).stdout.split(/\r?\n/).filter(Boolean);
         expect(listed.every((entry) => entry.startsWith('new2/'))).toBe(true);
-        expect(listed).toEqual(expect.arrayContaining(['new2/package.json', 'new2/server/src/app.ts', 'new2/server/.env.example']));
-        expect(listed.join(' ')).not.toMatch(/node_modules|\.freeagentcoder|server\/\.env(?!\.)|\.zip/);
+        expect(listed).toEqual(expect.arrayContaining(['new2/package.json', 'new2/server/src/app.ts', 'new2/server/.env.example', 'new2/data.zip']));
+        expect(listed.join(' ')).not.toMatch(/node_modules|\.freeagentcoder|server\/\.env(?!\.)|new2\.zip/);
     }, 60_000);
 });
 
@@ -150,6 +152,14 @@ describe('planFyx: git', () => {
 
     it('never force-pushes', () => {
         expect(planFyx('force push to main', win)).toBeUndefined();
+    });
+
+    it('leaves a new repository, a named folder or public/private to the agent (4 Dec: it pushed the wrong repository)', () => {
+        const here: FyxContext = { ...win, dirs: [...win.dirs, 'aws-ml'] };
+        for (const prompt of ['create a new repo named aws and push the aws-ml folder', 'push aws-ml to github', 'push this folder to a new repository', 'make the repo private and push', 'push to https://github.com/me/aws']) {
+            expect(planFyx(prompt, here), prompt).toBeUndefined();
+        }
+        expect(commands('push', here)).toEqual(['git push']);
     });
 
     it('pulls, shows status, makes and switches branches', () => {

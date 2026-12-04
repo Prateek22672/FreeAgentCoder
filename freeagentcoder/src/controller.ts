@@ -2,7 +2,7 @@ import { asksAboutThisComputer, asksForSomethingNew, CHAT_SYSTEM, isAQuestion, i
 import { quickReply, unclearReply, type QuickContext } from './agent/quickReply';
 import { exchangesFrom, madeUp, parseUnderstanding, settleUnderstanding, shouldAsk, specialistFor, tierFor, understandingBlock, understandPrompt, UNDERSTAND_SYSTEM, wantsFileSearch, wantsReferences, type Understanding, asksForLogin } from './agent/understand';
 import { answers, apiTargets } from './agent/apiTargets';
-import { drivesABrowser, onlyADeck, toolsFor, wantsAnalysis, wantsBrowser } from './agent/toolsets';
+import { drivesABrowser, onlyADeck, toolsFor, wantsAnalysis, wantsBrowser, wantsGitHub, wantsZip } from './agent/toolsets';
 import { isAboutFreeAgentCoder, productNotes, selfReport, selfSystem } from './agent/selfHelp';
 import { chorePattern, isShareableRule, type Outcome } from './learning/fleet';
 import { FleetSender } from './learning/fleetSender';
@@ -1687,6 +1687,8 @@ export class Controller implements vscode.Disposable {
                 drives,
                 fullstack: playbooks.some((p) => p.id === 'fullstack'),
                 frontEnd: newBuild && playbooks.some((p) => p.id === 'web') && !playbooks.some((p) => p.id === 'fullstack' || p.id === 'node-api' || p.id === 'chat'),
+                archives: wantsZip(`${prompt}\n${understood?.request ?? ''}`),
+                github: wantsGitHub(`${prompt}\n${understood?.request ?? ''}`),
             }))),
             // A greeting or a general question: a tiny prompt and only the last couple of exchanges, not the coding agent's whole setup.
             chat: webPages.length

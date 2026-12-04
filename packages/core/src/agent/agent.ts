@@ -1138,7 +1138,10 @@ export class Agent {
     const outsideProject = paths.some((p) => !this.workspace.isInside(p));
     const command = tool.command?.(args);
     const url = tool.url?.(args);
-    const verdict = this.permissions.evaluate({ kind, command, url, outsideProject, projectRoot: this.workspace.root });
+    const evaluated = this.permissions.evaluate({ kind, command, url, outsideProject, projectRoot: this.workspace.root, request: this.opts.request?.() });
+    // A call the tool itself says needs a yes every time (making a repository public), in every mode.
+    const confirm = evaluated.action === 'deny' ? undefined : tool.confirm?.(args);
+    const verdict = confirm ? { action: 'ask' as const, reason: confirm, canRemember: false } : evaluated;
 
     if (verdict.action === 'deny') {
       return yield* finish(

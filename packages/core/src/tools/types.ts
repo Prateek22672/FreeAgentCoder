@@ -110,6 +110,8 @@ export interface Tool<A = any> {
   command?(args: A): string | undefined;
   /** The URL (network tools), for permission rules. */
   url?(args: A): string | undefined;
+  /** Why this call needs the person's yes every time, whatever the mode (making a repository public), or undefined. */
+  confirm?(args: A): string | undefined;
   /**
    * Validate and plan the call. Returning a ToolResult ends the call right
    * away (usually an error, so the user is never asked to approve a broken

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.1 — not yet released
+
+Big folders zip in minutes, and GitHub works from the chat.
+
+- **Zip any folder, any size.** A new built-in zipper handles files over 2 GB and archives over 4 GB, compresses on every core at once, copies files that are already compressed (parquet, zip, video) as they are, shows progress and time left, and has no time limit. It checks the drive has room before it starts (and always leaves 2 GB free), writes to a temporary file, and checks the finished archive opens before calling it done. A stopped or failed zip leaves nothing broken behind. Before, a 59 GB data folder ran for 30 minutes, used over a million tokens and ended with no zip.
+- **GitHub from the chat.** The agent can create a repository on your account (private unless you say otherwise), push a folder to it, and make it public or private, using VS Code's own GitHub sign-in: no GitHub CLI, no token to paste. It always asks before changing who can see a repository.
+- **Pushes that can work.** Files GitHub refuses (over 100 MB, or over 2 GB in one push) are found before anything uploads, and you choose what to do with them. A lock file left by a stopped git run is cleared.
+- **Fewer questions in Full auto.** A push you asked for is no longer asked about again; force pushes and deletes still are.
+- **Long jobs are waited for, not polled.** Checking a long job now waits for it to finish instead of asking again every 20 seconds.
+- **Fyx zips with the new zipper** and keeps zip files that were already in the folder. "Push" requests that name a folder or a new repository go to the agent instead of pushing the wrong repository.
+
 ## 0.7.0 — not yet released
 
 Apps that look like real products, a 1-minute tour, a guard that keeps things running quietly, and apps whose buttons and forms work.

@@ -1,6 +1,7 @@
 import { existsSync, promises as fs, readFileSync } from 'node:fs';
 import { documentCheckTool, pageTexts, type VisualReview } from '../attachments/docCheck';
 import { checkApi, checkApiTool } from './apiContract';
+import { githubTool } from './githubTool';
 import { PLAN_FILE } from './planMode';
 import { makeDeckTool } from '../attachments/deck';
 import * as path from 'node:path';
@@ -2069,6 +2070,7 @@ export class AgentSession implements vscode.Disposable {
                     browserTool(this.browser, () => this.options.browserVisible?.() ?? true, this.options.previews, () => this.filesEdited),
                     getProblemsTool(detectShell(config.shell)),
                     checkApiTool,
+                    githubTool(),
                     documentCheckTool(this.options.reviewDocument, () => !!this.turn?.playbooks.some((p) => p.id === DOCUMENT_EDIT_ID)),
                     editDocumentTool,
                     // A PDF on the web (an official rate table, a report) is read like a page.

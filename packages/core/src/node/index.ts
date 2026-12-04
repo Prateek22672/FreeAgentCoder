@@ -19,10 +19,13 @@ import { LocalWorkspace } from './local-workspace';
 import { isGitRepo, loadProjectInstructions } from './project';
 import { createProjectTool } from './scaffold';
 import { detectShell, processTool, ProcessRegistry, runCommandTool, type ShellInfo } from './shell';
+import { makeZipTool } from './zip';
 
 export { LocalWorkspace } from './local-workspace';
 export { detectShell, execShell, killTree, portBusy, ProcessRegistry, runCommandTool, processTool, type ExecResult, type ShellInfo } from './shell';
 export { createProjectTool, type ProjectKind } from './scaffold';
+export { checkZip, gb, makeZipTool, planZip, zipCommandMistake, zipFolder, ZIP_LEAVE_OUT, type ZipPlan, type ZipResult } from './zip';
+export { gitMistake, GITHUB_FILE_LIMIT, GITHUB_PUSH_LIMIT } from './git-guard';
 export { devServers, expectedPort, knownServers, listeners, stopPid, type Listener, type ServerRecord } from './servers';
 export { diagnose, diagnoseTool, parseBuild, parseTsc, typeCheck, type DiagnoseOptions, type Problem } from './diagnose';
 export { bootCheck, bootCommand, crashOf, isServerPart, mountedLists, startHint, type ApiContract, type ApiContractResult } from './bootCheck';
@@ -130,6 +133,7 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
         addResourceTool,
         addRecordsTool,
         processTool(processes),
+        makeZipTool(),
         fetchUrlTool,
         libraryDocsTool,
         findImageTool,

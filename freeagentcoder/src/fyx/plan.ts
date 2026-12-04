@@ -41,10 +41,14 @@ export interface FyxContext {
 }
 
 export interface FyxStep {
+    /** The command run_command runs; for a tool step, what it does in words (for tests and the log). */
     command: string;
     /** Long-running: dev servers and watchers. */
     background?: boolean;
     timeout?: number;
+    /** A tool other than run_command (make_zip), called with `args`. */
+    tool?: string;
+    args?: Record<string, unknown>;
 }
 
 export interface FyxPlan {
@@ -107,8 +111,12 @@ function namedOutput(text: string): string | undefined {
 
 const HEAVY = ['node_modules', '.git', '.venv', 'venv', '__pycache__', '.next', '.turbo'];
 
-/** Never in an archive meant to be shared: the editor's own files, secrets, archives made before, and curl's saved sign-ins. */
-const PRIVATE = ['.freeagentcoder', '.env', '.env.local', '.env.*.local', '.env.production', '*.zip', 'cookies*.txt'];
+/**
+ * Never in an archive meant to be shared: the editor's own files, secrets and curl's saved sign-ins. Zips already in
+ * the folder stay in (4 Dec: aws-ml's data came as 2.8 GB of .zip files); make_zip leaves out only the one it writes.
+ */
+const PRIVATE = ['.freeagentcoder', '.env', '.env.local', '.env.*.local', '.env.production', '.env.development', 'cookies*.txt'];
+const SECRETS = PRIVATE.filter((name) => name.startsWith('.env'));
 
 /** "make a zip", "zip it", "create a zip file": the project itself. */
 const BARE_ZIP = /^(?:please\s+|pls\s+)?(?:(?:can|could)\s+you\s+)?(?:make|create|creat|craete|give\s+me|do|build)?\s*(?:a\s+|the\s+)?zip(?:\s+(?:file|it|this|archive|of\s+it|of\s+everything))?\s*[.!?]*$/i;
@@ -153,31 +161,26 @@ function zipPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
     const out = `${base}.zip`;
     const keepAll = /\binclud(e|ing)\b.*\b(node_modules|everything|all files|\.git)\b|\bwith node_modules\b/i.test(text);
     const keepSecrets = /\binclud(e|ing)\b.*\.env\b|\bwith\s+(?:the\s+)?\.env\b/i.test(text);
-    const skip = [...(keepAll ? [] : HEAVY), ...PRIVATE.filter((name) => !keepSecrets || !name.startsWith('.env'))];
     const skipped = [
         keepAll ? '' : ' Left out node_modules, .git and other rebuildable folders; say "include node_modules" to keep them.',
-        keepSecrets ? '' : ' Left out .env files (they hold secrets) and earlier .zip files.',
+        keepSecrets ? '' : ' Left out .env files (they hold secrets).',
     ].join('');
     const what = dir === '.' ? 'the project' : dir;
     // Inside, one folder named after the project. Zipping "." stored every entry as "./client/…", and Windows opened
-    // that zip as empty ("there is no files inside the new2.zip?").
+    // that zip as empty ("there is no files inside the new2.zip?"). make_zip names the top folder after the folder.
     const top = dir === '.' && rootName ? rootName : dir;
-    let command: string;
-    if (ctx.platform === 'win32' || ctx.platform === 'darwin') {
-        // bsdtar writes real zip files: built into Windows 10+ and macOS. On Windows, name it in full so Git Bash's GNU tar is not used.
-        const tar = ctx.platform === 'win32' ? 'C:/Windows/System32/tar.exe' : 'tar';
-        const excludes = [...skip, out].filter((name, i, all) => all.indexOf(name) === i).map((name) => `--exclude=${q(name)}`).join(' ');
-        command = dir === '.' && rootName ? `${tar} -a -c -f ${q(out)} ${excludes} -C ".." ${q(rootName)}` : `${tar} -a -c -f ${q(out)} ${excludes} ${q(dir)}`;
-    } else {
-        const patterns = skip.map((name) => (name.startsWith('*') ? q(name) : q(`*/${name}${name.startsWith('.env') ? '' : '/*'}`)));
-        const excludes = patterns.length ? ` -x ${patterns.join(' ')}` : '';
-        command = dir === '.' && rootName ? `cd .. && zip -r -q ${q(`${rootName}/${out}`)} ${q(rootName)}${excludes} -x ${q(`*/${out}`)}` : `zip -r -q ${q(out)} ${q(dir)}${excludes} -x ${q(out)}`;
+    // make_zip, not a shell zip (4 Dec): tar was cut off at its 10-minute limit on a 59 GB folder and gave no progress.
+    // It leaves out the heavy folders and secrets by itself; keep_all with a list leaves out only what is still wanted out.
+    const args: Record<string, unknown> = { folder: dir, output: out };
+    if (keepAll || keepSecrets) {
+        args.keep_all = true;
+        args.exclude = [...(keepAll ? [] : HEAVY), ...PRIVATE.filter((name) => !keepSecrets || !SECRETS.includes(name))];
     }
     return {
         kind: 'zip',
         intro: `Zipping ${what} into ${out}.`,
-        steps: [{ command, timeout: 600 }],
-        done: `Zipped ${what} into ${out}, in this folder; it opens to the folder ${top}.${skipped}`,
+        steps: [{ command: `make_zip ${q(dir)} into ${q(out)}`, tool: 'make_zip', args }],
+        done: `Zipped ${what} into ${out}, in this folder, and checked that it opens; it opens to the folder ${top}.${skipped}`,
     };
 }
 
@@ -224,6 +227,13 @@ function gitPlan(text: string, ctx: FyxContext): FyxPlan | undefined {
         return { kind: 'git-clone', intro: `Cloning ${url}.`, steps: [{ command: `git clone ${q(url)}`, timeout: 600 }], done: `Cloned ${url}.` };
     }
     if (!/\bgit\b|\bcommit\b|\bpush\b|\bpull\b|\bbranch(es)?\b|\bstash\b|\bcheckout\b|\bwhat('s| has)? changed\b|\bstatus\b/.test(t)) {return undefined;}
+    // A new repository, a named folder, a URL or public/private is the agent's job (it has the github tool). 4 Dec:
+    // "create a new repo named aws and push the aws-ml folder" became a plain `git push` of the workspace's own repo.
+    const aboutRepo = /https?:\/\/|git@|\b(?:new|create|creat|make|making)\b[^.?!]*\brepo(?:sitory)?\b|\brepo(?:sitory)?\b[^.?!]*\b(?:named|called)\b|\b(?:public|private|visibility)\b/i.test(text);
+    const pushesAFolder = /\bpush/i.test(text) && (/\bfolder\b|\bdirectory\b/i.test(text) || !!findDir(text, ctx));
+    if (aboutRepo || pushesAFolder) {
+        return undefined;
+    }
     if (!ctx.git && !/\bgit init\b|\binit(ialise|ialize)? (a )?(git|repo)/.test(t)) {
         return undefined;
     }

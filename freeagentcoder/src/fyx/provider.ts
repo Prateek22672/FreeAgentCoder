@@ -29,7 +29,8 @@ export class FyxProvider implements Provider {
         const since = lastRequestIndex(req.messages);
         const done = req.messages.slice(since + 1).filter((m) => m.role === 'tool');
         const last = done.at(-1);
-        if (last && !succeeded(last.content)) {
+        // A tool step other than run_command (make_zip) says how it went by its error flag.
+        if (last && (last.name !== 'run_command' ? !!last.isError : !succeeded(last.content))) {
             yield* say(failure(this.plan, done.length, last.content));
             return;
         }
@@ -39,12 +40,15 @@ export class FyxProvider implements Provider {
             yield* say(`${this.plan.done}${address ? ` It is at ${address}` : ''}\n\n${this.savedNote}`);
             return;
         }
+        const name = next.tool ?? 'run_command';
         const call: ToolCall = {
             id: `fyx${done.length}${Math.random().toString(36).slice(2, 8)}`,
-            name: 'run_command',
-            args: { command: next.command, ...(next.background ? { background: true } : {}), ...(next.timeout ? { timeout: next.timeout } : {}) },
+            name,
+            args: next.tool
+                ? (next.args ?? {})
+                : { command: next.command, ...(next.background ? { background: true } : {}), ...(next.timeout ? { timeout: next.timeout } : {}) },
         };
-        yield { type: 'tool_call', name: 'run_command' };
+        yield { type: 'tool_call', name };
         yield {
             type: 'done',
             stopReason: 'tool_use',
