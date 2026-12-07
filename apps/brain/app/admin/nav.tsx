@@ -5,6 +5,7 @@ import { signOutAction } from './actions';
 
 const ITEMS = [
     { href: '/admin', label: 'Overview', hint: 'What to do next, and the numbers behind it' },
+    { href: '/admin/people', label: 'People', hint: 'Each person once: today, this week (Monday 00:00 IST on), week on week, installs, and what each number means' },
     { href: '/admin/ask', label: 'Ask', hint: 'An agent that answers from all the admin data and the project docs' },
     { href: '/admin/keys', label: 'Keys & trial', hint: 'The key pool, photo keys and the free trial' },
     { href: '/admin/hosting', label: 'Hosting', hint: 'Vercel and Cloudflare: who answers the trial, failures, fallbacks, and what to do' },

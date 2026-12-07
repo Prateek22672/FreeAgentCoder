@@ -1,6 +1,7 @@
 import 'server-only';
 import { cleanTrialUrl } from './trialAddress';
 import { createHash } from 'node:crypto';
+import { adminDay } from './adminClock';
 import { settingsNeedStore, store } from './kv';
 
 /**
@@ -309,9 +310,41 @@ export async function noteWorkerError(kind: WorkerErrorKind): Promise<void> {
 /** Where this trial code runs: the Cloudflare Worker says so in its settings (worker/wrangler.toml); otherwise this site. */
 export const trialRuntime = (): 'cloudflare' | 'vercel' => (process.env.TRIAL_RUNTIME === 'cloudflare' ? 'cloudflare' : 'vercel');
 
+/**
+ * The install id of the extension's anonymous counts, which it sends with trial requests (x-fac-install) only while
+ * the person shares counts, from the version after 0.7.1. It lets the admin count someone who uses both the trial and
+ * their own keys once (lib/people.ts). A random id, never an account.
+ */
+export function sharedInstallFrom(request: Request): string | undefined {
+    const raw = request.headers.get('x-fac-install')?.trim().toLowerCase();
+    return raw && /^[a-f0-9-]{8,64}$/.test(raw) ? raw : undefined;
+}
+
+/**
+ * The daily lists of people for the admin's one count of people (lib/people.ts), on India-time days (lib/adminClock.ts):
+ * who used the trial, who was new, and which trial id goes with which counts install. 90 days, like the counts.
+ * TRIAL_USERS_UTC is the trial's own list on its UTC day, which its daily figures and cap use; it is also where the
+ * people counts read the days before the IST lists began.
+ */
+const PEOPLE_TTL = 90 * 24 * 60 * 60;
+export const TRIAL_USERS_UTC = (day: string) => `pb:exttrial:users:${day}`;
+export const TRIAL_USERS = (istDay: string) => `pb:people:trial:${istDay}`;
+export const TRIAL_NEW = (istDay: string) => `pb:people:trialnew:${istDay}`;
+export const TRIAL_PAIRS = (istDay: string) => `pb:people:pairs:${istDay}`;
+export const trialSeenKey = (who: string) => `pb:exttrial:seen:${who}`;
+
 /** Counts one answered request against the install, the address and the day. */
-export async function charge(install: string, address: string, tokens: number, provider: string, from: 'allowance' | 'bonus' | 'finish' = 'allowance', tier: 'fast' | 'deep' | 'strong' = 'deep'): Promise<void> {
+export async function charge(
+    install: string,
+    address: string,
+    tokens: number,
+    provider: string,
+    from: 'allowance' | 'bonus' | 'finish' = 'allowance',
+    tier: 'fast' | 'deep' | 'strong' = 'deep',
+    shared?: string,
+): Promise<void> {
     const day = today();
+    const istDay = adminDay();
     const who = hashOf(install);
     await Promise.all([
         from === 'bonus'
@@ -321,11 +354,18 @@ export async function charge(install: string, address: string, tokens: number, p
               : store.addCounts(`pb:exttrial:i:${day}:${who}`, { r: 1, t: tokens }, ONE_DAY),
         store.addCounts(`pb:exttrial:a:${day}:${address}`, { r: 1 }, ONE_DAY),
         // Where it was answered (the Worker sets TRIAL_RUNTIME), so the admin shows how much of the trial each one carries.
-        store.addCounts(`pb:exttrial:day:${day}`, { requests: 1, tokens, [`p:${provider}`]: 1, [`t:${tier}`]: 1, [`via:${trialRuntime()}`]: 1 }, DAY_TTL),
+        // `people`: answers whose person went on the IST lists below. Equal to `requests` once the site and the Worker both
+        // run this version, which is how lib/people.ts knows an IST day's lists are whole.
+        store.addCounts(`pb:exttrial:day:${day}`, { requests: 1, people: 1, tokens, [`p:${provider}`]: 1, [`t:${tier}`]: 1, [`via:${trialRuntime()}`]: 1 }, DAY_TTL),
         // The same by the hour, for the self-healing (lib/trialRoute.ts): how much of the last hour fell back.
         store.addCounts(`pb:exttrial:hour:${hourOf()}`, { requests: 1, [`via:${trialRuntime()}`]: 1 }, HOUR_TTL),
-        store.addMember(`pb:exttrial:users:${day}`, who, DAY_TTL),
-        store.firstIn(`pb:exttrial:seen:${who}`, TEN_YEARS).then((first) => (first ? store.addCounts(`pb:exttrial:day:${day}`, { newInstalls: 1 }, DAY_TTL) : undefined)),
+        store.addMember(TRIAL_USERS_UTC(day), who, PEOPLE_TTL),
+        store.addMember(TRIAL_USERS(istDay), who, PEOPLE_TTL),
+        store
+            .firstIn(trialSeenKey(who), TEN_YEARS)
+            .then((first) => (first ? Promise.all([store.addCounts(`pb:exttrial:day:${day}`, { newInstalls: 1 }, DAY_TTL), store.addMember(TRIAL_NEW(istDay), who, PEOPLE_TTL)]) : undefined)),
+        // Only the hashed trial id and the counts' random install id: enough to count one person once, nothing more.
+        shared ? store.addMember(TRIAL_PAIRS(istDay), `${who}|${shared}`, PEOPLE_TTL) : Promise.resolve(),
     ]);
 }
 
@@ -370,7 +410,7 @@ export interface ExtTrialDay {
 
 /** Everyone who used the free trial over these days, each once. It needs no sharing of counts, so it is a check on the active figures. */
 export async function extTrialPeople(days: number, from = 0): Promise<number> {
-    const lists = await Promise.all(Array.from({ length: days }, (_, i) => store.members(`pb:exttrial:users:${today(from + i)}`, 5_000)));
+    const lists = await Promise.all(Array.from({ length: days }, (_, i) => store.members(TRIAL_USERS_UTC(today(from + i)), 5_000)));
     return new Set(lists.flat()).size;
 }
 
@@ -381,7 +421,7 @@ export async function extTrialStats(days = 7): Promise<ExtTrialDay[]> {
         const day = today(i);
         const [counts, installs, capped] = await Promise.all([
             store.counts(`pb:exttrial:day:${day}`),
-            store.memberCount(`pb:exttrial:users:${day}`),
+            store.memberCount(TRIAL_USERS_UTC(day)),
             store.memberCount(`pb:exttrial:capped:${day}`),
         ]);
         const providers: Record<string, number> = {};

@@ -14,7 +14,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const reports = path.join(homedir(), '.freeagentcoder', 'release-check', 'reports');
+// Every test lives in My Projects/fac-tests, beside the repository (5 Dec 2026); the old home folder is still read.
+const tests = process.env.FAC_TESTS ?? path.join(here, '..', '..', '..', '..', 'fac-tests');
+const reports = [path.join(tests, 'release-check', 'reports'), path.join(homedir(), '.freeagentcoder', 'release-check', 'reports')].find((p) => existsSync(p)) ?? path.join(tests, 'release-check', 'reports');
 const target = path.join(here, '..', 'lib', 'releaseHistory.json');
 
 const PATHLIKE = /[a-z]:[\\/]|\\\\|\/(?:users|home)\//i;

@@ -5,6 +5,7 @@ import { VersionRecord } from '@/app/testers/version-record';
 import { CopyButton } from '@/app/testers/copy-button';
 import { buildOfOffer, offerOfBuild, productLines, publicBuilds } from '@/lib/publicBuilds';
 import { isSignedIn } from '@/lib/admin';
+import { KEEP_REPORTS, listFyxReports, type FyxReport, type ReportReason } from '@/lib/fyxReports';
 import { labToken } from '@/lib/lab';
 import { listDeviceHealth, type DeviceHealthRow } from '@/lib/learning';
 import { publishedVersions } from '@/lib/marketplace';
@@ -231,6 +232,63 @@ function DeviceProblems({ rows }: { rows: DeviceHealthRow[] | undefined }) {
     );
 }
 
+const REASONS: Record<ReportReason, { label: string; tone: string }> = {
+    wrong: { label: 'Wrong', tone: 'text-warn' },
+    harmful: { label: 'Harmful', tone: 'text-bad' },
+    offensive: { label: 'Offensive', tone: 'text-bad' },
+    other: { label: 'Other', tone: 'text-muted' },
+};
+const minute = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
+
+/**
+ * Answers people reported with "Report this answer" in Fyx (the Microsoft Store asks AI apps for one, policy 11.16).
+ * Read only. Undefined: the store could not be read. Questions, answers and notes come from people and models, so they
+ * are shown as plain text.
+ */
+function FyxReports({ reports }: { reports: FyxReport[] | undefined }) {
+    return (
+        <Card title="Fyx answers reported" subtitle={`What people reported with "Report this answer" in Fyx, newest first. The newest ${KEEP_REPORTS} are kept, a year at most. "From" is the start of a hashed address, never the address.`}>
+            {reports === undefined ? (
+                <p className="text-[13px] text-bad">Could not read them just now.</p>
+            ) : reports.length ? (
+                <ul className="grid gap-1.5">
+                    {reports.map((r) => (
+                        <li key={r.id} className="rounded-lg border border-line bg-bg/40">
+                            <details>
+                                <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[13px]">
+                                    <span className={`font-medium ${REASONS[r.reason]?.tone ?? 'text-muted'}`}>{REASONS[r.reason]?.label ?? r.reason}</span>
+                                    <span className="min-w-0 flex-1 basis-56 truncate text-fg">{r.question}</span>
+                                    <span className="tabular-nums text-muted">{r.version || 'no version'}</span>
+                                    <span className="tabular-nums text-faint">{minute(r.at)}</span>
+                                </summary>
+                                <div className="grid gap-3 border-t border-line p-3 text-[13px] text-muted">
+                                    <div>
+                                        <div className="text-[12px] font-medium text-faint">Question</div>
+                                        <p className="mt-0.5 whitespace-pre-wrap break-words text-fg">{r.question}</p>
+                                    </div>
+                                    <div>
+                                        <div className="text-[12px] font-medium text-faint">Fyx&rsquo;s answer</div>
+                                        <p className="mt-0.5 whitespace-pre-wrap break-words text-fg">{r.answer}</p>
+                                    </div>
+                                    <div>
+                                        <div className="text-[12px] font-medium text-faint">Their note</div>
+                                        {r.note ? <p className="mt-0.5 whitespace-pre-wrap break-words text-fg">{r.note}</p> : <p className="mt-0.5 text-faint">No note.</p>}
+                                    </div>
+                                    <p className="text-[12px] text-faint">
+                                        From <code className="font-mono">{r.who}</code>
+                                    </p>
+                                </div>
+                            </details>
+                        </li>
+                    ))}
+                </ul>
+            ) : (
+                <p className="text-[13px] text-faint">Nothing reported yet. Reports appear here when someone uses &ldquo;Report this answer&rdquo; in Fyx.</p>
+            )}
+        </Card>
+    );
+}
+
 /**
  * Testing the agent after a release: who is testing, what has been covered, every
  * run with its zip, and the waiting batch to hand over and evaluate in one go.
@@ -248,13 +306,14 @@ export default async function TestingPage({ searchParams }: { searchParams: Prom
     }
     const filter = await searchParams;
     const now = Date.now();
-    const [testers, submissions, settings, builds, published_, deviceProblems] = await Promise.all([
+    const [testers, submissions, settings, builds, published_, deviceProblems, fyxReports] = await Promise.all([
         listTesters(),
         listSubmissions(),
         readTestingSettings(),
         listBuilds().catch(() => []),
         publicBuilds(),
         listDeviceHealth().catch(() => undefined),
+        listFyxReports().catch(() => undefined),
     ]);
     const released = await publishedVersions();
     const hidden = await hiddenSubmissions(submissions.length);
@@ -447,6 +506,10 @@ export default async function TestingPage({ searchParams }: { searchParams: Prom
 
             <section id="device-problems" className="mt-4">
                 <DeviceProblems rows={deviceProblems} />
+            </section>
+
+            <section id="fyx-reports" className="mt-4">
+                <FyxReports reports={fyxReports} />
             </section>
 
             <section id="submissions" className="mt-4">

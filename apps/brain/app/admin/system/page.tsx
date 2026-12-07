@@ -136,7 +136,7 @@ export default async function SystemPage() {
                         {[
                             ['Quality score', score.score === null ? '—' : String(score.score)],
                             ['Tokens a task', score.tokensPerTask === null ? '—' : n(Math.round(score.tokensPerTask))],
-                            ['Active this week', n(stats.active.week)],
+                            ['Installs with counts on, 7 days', n(stats.active.week)],
                             ['Done by Fyx', n(stats.totals.fyxTasks ?? 0)],
                         ].map(([label, value]) => (
                             <div key={label} className="rounded-lg border border-line bg-bg p-2.5">

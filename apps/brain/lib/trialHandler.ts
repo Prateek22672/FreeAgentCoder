@@ -5,7 +5,7 @@ import { store } from '@/lib/kv';
 import { avoidBusy, BUSY_SECONDS, busyRef, groupOf, MODELS, modelsFor, plan, quickFirst, quickModel, restRef, type TrialTier } from '@/lib/trialPlan';
 import { liveTrialSettings } from '@/lib/trialCapacity';
 import { noteAttemptFailed, noteStay, readStay } from '@/lib/trialTask';
-import { addressFrom, allowance, charge, installFrom, note, noteFallback, noteTaskRunning, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
+import { addressFrom, allowance, charge, installFrom, note, noteFallback, noteTaskRunning, sharedInstallFrom, taskFrom, TOKENS_PER_REQUEST } from '@/lib/extTrial';
 import { chargeFyxAsk, fyxAskAllowance, isFyxAsk, noteFyxAsk } from '@/lib/fyxAsk';
 
 /**
@@ -222,6 +222,7 @@ export async function handleTrial(request: Request, after: (task: Promise<unknow
             from: allowed.fromFinish ? 'finish' : allowed.fromBonus ? 'bonus' : 'allowance',
             tier,
             fyx,
+            shared: sharedInstallFrom(request),
         });
     }
 
@@ -239,7 +240,7 @@ export async function handleTrial(request: Request, after: (task: Promise<unknow
 function relay(
     after: (task: Promise<unknown>) => void,
     stream: ReadableStream<Uint8Array>,
-    ctx: { install: string; address: string; provider: string; id: string; promptTokens: number; left: number; limit: number; from: 'allowance' | 'bonus' | 'finish'; tier: TrialTier; fyx: boolean },
+    ctx: { install: string; address: string; provider: string; id: string; promptTokens: number; left: number; limit: number; from: 'allowance' | 'bonus' | 'finish'; tier: TrialTier; fyx: boolean; shared?: string },
 ): Response {
     const decoder = new TextDecoder();
     let tail = '';
@@ -252,7 +253,7 @@ function relay(
         after(recordPoolCall(ctx.id, ok));
         const tokens = reported || ctx.promptTokens + Math.ceil(chars / 4);
         if (ctx.fyx) after((ok ? chargeFyxAsk(ctx.install, ctx.address, tokens, ctx.provider) : noteFyxAsk('failed')));
-        else if (ok) after(charge(ctx.install, ctx.address, tokens, ctx.provider, ctx.from, ctx.tier));
+        else if (ok) after(charge(ctx.install, ctx.address, tokens, ctx.provider, ctx.from, ctx.tier, ctx.shared));
         else after(note('failed', ctx.install));
     };
     const counted = stream.pipeThrough(

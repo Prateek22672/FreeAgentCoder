@@ -49,14 +49,15 @@ export async function publishedVersions(): Promise<{ version: string; at: string
     }
 }
 
-export async function marketplaceStats(): Promise<MarketplaceStats | undefined> {
+/** `fresh`: ask Microsoft now, for the count kept at midnight (lib/people.ts readInstalls); otherwise an hour old is fine. */
+export async function marketplaceStats({ fresh = false }: { fresh?: boolean } = {}): Promise<MarketplaceStats | undefined> {
     try {
         const response = await fetch(ENDPOINT, {
             method: 'POST',
             headers: { accept: 'application/json;api-version=7.2-preview.1', 'content-type': 'application/json' },
             body: JSON.stringify({ filters: [{ criteria: [{ filterType: 7, value: EXTENSION_ID }], pageSize: 1 }], flags: 914 }),
             // Microsoft's numbers move slowly; an hour old is fine and keeps the page fast.
-            next: { revalidate: 3_600 },
+            ...(fresh ? { cache: 'no-store' as const } : { next: { revalidate: 3_600 } }),
         });
         if (!response.ok) {
             return undefined;

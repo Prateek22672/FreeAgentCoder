@@ -42,7 +42,7 @@ describe('the admin agent', () => {
     });
 
     it('offers only tools that read', () => {
-        expect(TOOL_NAMES).toEqual(['overview', 'free_trial', 'key_pool', 'tasks', 'quality', 'models', 'events', 'learning', 'test_lab', 'growth', 'roles', 'roadmap', 'project_docs']);
+        expect(TOOL_NAMES).toEqual(['overview', 'people', 'free_trial', 'key_pool', 'tasks', 'quality', 'models', 'events', 'learning', 'test_lab', 'growth', 'roles', 'roadmap', 'project_docs']);
         expect(SYSTEM).toContain('You can only read');
     });
 });

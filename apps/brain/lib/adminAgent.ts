@@ -8,6 +8,7 @@ import { listPool, poolEntries } from './keypool';
 import { failingSteps, listResults, readTasks } from './lab';
 import { feedbackSummary, kindStats, learningAvailable, listErrors, listFyx, listLessons, modelScores } from './learning';
 import { marketplaceStats } from './marketplace';
+import { readInstalls, readPeople } from './people';
 import { searchDocs, type DocSection } from './projectDocs';
 import docs from './projectDocs.json';
 import { readRoadmap, roadmapItems } from './roadmap';
@@ -44,6 +45,29 @@ const TOOLS: AgentTool[] = [
                 trialToday: d.trialDays[0],
                 trialSettings: d.trialSettings,
                 whatToDoNext: d.actions,
+            };
+        },
+    },
+    {
+        schema: {
+            name: 'people',
+            description:
+                'People, each counted once whether they used the free trial, their own keys or both (the admin People page): today, this week (Monday 00:00 to Sunday 23:59 India time), last week, the last 30 days with how many different days each person came and the regulars (3+ days), every Monday-to-Sunday week kept with installs gained, and the last 14 days. Use this, not active installs, for "how many users".',
+            parameters: { type: 'object', properties: {} },
+        },
+        run: async () => {
+            const market = await marketplaceStats();
+            const [p, installs] = await Promise.all([readPeople({ weeksBack: 13 }), readInstalls(market?.installs, { weeksBack: 13 })]);
+            return {
+                clock: 'Days are midnight to midnight IST; weeks Monday 00:00 to Sunday 23:59 IST.',
+                today: p.today,
+                thisWeekSoFar: p.thisWeek,
+                lastWeekBySameDay: p.lastWeekSoFar,
+                last30Days: p.month,
+                weeks: p.weeks,
+                days: p.days,
+                installs: { total: installs.total, weeks: installs.weeks.map(({ week, gained, endTotal, exact }) => ({ week, gained, endTotal, exact })) },
+                daysOnUtcListsUntil: p.utcUntil,
             };
         },
     },
@@ -164,7 +188,8 @@ How it fits together, end to end: the VS Code extension plans, edits, runs and t
 
 How you work:
 - Answer from the tools, never from memory or guesses. Call the tools that hold the answer (several at once when useful), then answer. For "how does X work" or "what changed", use project_docs and roles.
-- Give the real numbers, with the period they cover (dates are UTC). Say where a number comes from when it matters: the trial and key pool are counted by the site; tasks, models and learning only come from installs that share counts; Marketplace figures are Microsoft's.
+- Give the real numbers, with the period they cover (people and weeks are on India time, IST, weeks Monday to Sunday; the trial's and tasks' days are UTC). Say where a number comes from when it matters: the trial and key pool are counted by the site; tasks, models and learning only come from installs that share counts; Marketplace figures are Microsoft's.
+- For how many users or people (today, this week, active, regular, trial vs own keys vs both), use the people tool: each person once. The "active" installs in overview and tasks count installs that opened VS Code with counts on, not people who used it; say so if you quote them. Point at /admin/people.
 - When data is missing or too thin to trust (under about 20 tasks), say so plainly instead of drawing a conclusion.
 - End with what to do, when there is something to do: concrete, in order, pointing at the admin page that does it (/admin/keys for keys and the trial, /admin/models, /admin/learning, /admin/testing for tester runs, /admin/versions for charts per version, /admin/system, /admin/settings).
 - You can only read. If asked to change something, say which page and control does it. Never ask for or accept a key in the chat: keys are added on /admin/keys, which tests them before saving.

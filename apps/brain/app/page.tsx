@@ -87,6 +87,7 @@ const FOOTER: { title: string; links: { label: string; href: string; external?: 
             { label: 'GitHub', href: GITHUB, external: true },
             { label: 'Marketplace', href: MARKETPLACE, external: true },
             { label: 'Gemini key', href: '/free-gemini-api-key-vs-code' },
+            { label: 'Privacy', href: '/privacy' },
         ],
     },
 ];

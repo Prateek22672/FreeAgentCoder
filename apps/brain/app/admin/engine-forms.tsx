@@ -413,12 +413,12 @@ export function ExtTrial({
               : { tone: 'text-muted', text: 'On and ready. No one has used it yet today.' };
     const capShare = cap ? Math.min(100, Math.round((served / cap) * 100)) : 0;
     const tiles: [string, string, string][] = [
-        ['People today', day ? n(day.installs) : '0', day ? `${n(day.newInstalls)} new` : ''],
+        ['Trial people today (UTC)', day ? n(day.installs) : '0', day ? `${n(day.newInstalls)} new · trial only; everyone is on the Overview` : 'Trial only; everyone is on the Overview'],
         ['Requests today', n(served), `${capShare}% of the ${n(cap)} daily cap${keysCap ? ' (follows the keys)' : ''}`],
         ['Tokens today', day ? n(day.tokens) : '0', 'Prompts and replies'],
-        ['Hit their limit', day ? n(day.reachedLimit) : '0', 'People today'],
+        ['Hit their limit', day ? n(day.reachedLimit) : '0', 'Trial people today'],
         ['Turned away', n(refused), day ? `${n(day.refusedClosed)} by the daily cap · ${n(day.finish)} finished past a limit` : ''],
-        ['Last 7 days', n(week.requests), `${n(week.newInstalls)} new people`],
+        ['Requests, last 7 days', n(week.requests), `${n(week.newInstalls)} new trial people (the 7 days to today, not Mon–Sun)`],
         [
             'Tasks today',
             day ? n(day.tasks) : '0',
@@ -464,7 +464,7 @@ export function ExtTrial({
                 <table className="w-full text-[13px] tabular-nums">
                     <thead className="bg-panel text-left text-[11px] uppercase tracking-wide text-muted">
                         <tr>
-                            {['Day', 'People', 'New', 'Requests', 'Tokens', 'Tasks', 'Changed model', 'Hit limit', 'Turned away', 'Failed', 'Served by'].map((h) => (
+                            {['Day (UTC)', 'Trial people', 'New to the trial', 'Requests', 'Tokens', 'Tasks', 'Changed model', 'Hit limit', 'Turned away', 'Failed', 'Served by'].map((h) => (
                                 <th key={h} className="px-3 py-2">
                                     {h}
                                 </th>

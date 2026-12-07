@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-import { marketTrend, parseReport, readStats, recordReport } from '../lib/stats';
+import { parseReport, readStats, recordReport } from '../lib/stats';
 import { store } from '../lib/kv';
 
 const report = (install: string) => ({ v: 1, install, extension: '0.6.8', editor: '1.140.0', platform: 'win32', days: 3, keys: { count: 1, providers: ['groq'] }, counters: {} });
@@ -49,9 +49,4 @@ describe('who counts as active', () => {
         expect((await readStats()).used.week).toBe(before + 1);
     });
 
-    it('keeps the Marketplace count, so a drop can be seen', async () => {
-        expect((await marketTrend(900)).week).toBeNull();
-        await store.put(`pb:market:${iso(7)}`, '950', 1000);
-        expect((await marketTrend(900)).week).toBe(-50);
-    });
 });
