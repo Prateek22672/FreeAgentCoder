@@ -22,6 +22,16 @@ export interface Finding {
 export const FINDINGS: Finding[] = [
     {
         date: '2026-11-14',
+        stage: 'Models',
+        title: 'A busy Gemini kept a whole build on a model that makes one call a step',
+        evidence:
+            'Release check fullstack-extend on the 0.6.9 build: every functional check passed, but 3.06M tokens, 138 steps and 3 pauses, against 445K, 25 steps and no pause on 7 Nov. Gemini was busy at the provider in the first minute; the task moved to NVIDIA Nemotron and, by the 0.6.7 rule that a task never flips back, stayed there: 189 tool calls at about 1.4 a step (Gemini batches about 2.4) and about 20K tokens a step.',
+        method:
+            'A task that left its model only because that model was busy goes back to it once, when it can answer again. Never more than once a task, and never after a failure or a rate limit, so the 0.6.7 rule against going back and forth holds otherwise. Measured again the same evening: 2.76M tokens, 121 steps, 5 pauses, every functional check passed; the return fired once and Gemini was busy again within 51 s, so the run still lived on Nemotron. Not settled: the next measurements run when Gemini answers, on other kinds of app (shop desk, chatbot), and the fixed context sent with every step (about 19K tokens) is the next thing to cut, whatever the model.',
+        status: 'in 0.6.9',
+    },
+    {
+        date: '2026-11-14',
         stage: 'Fyx',
         title: 'After two weeks, the owner used Fyx only for important mail',
         evidence:

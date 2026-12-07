@@ -1,11 +1,13 @@
 export * from './types';
 export { bestMatches, matchScore, MATCH_THRESHOLD, words } from './util/match';
 export { Agent, announcesAction, announcesPlan, errorSignature, tooSmallMessage, type AgentEvent, type AgentOptions, type RunOptions } from './agent/agent';
+export { exploreTool, exploreTools, type ExploreArgs } from './agent/explore';
 export {
   PermissionPolicy,
   PERMISSION_MODES,
   isReadOnlyCommand,
   dangerousReason,
+  deletesProject,
   catastrophicReason,
   commandPrefix,
   type PermissionMode,
@@ -33,6 +35,7 @@ export {
   KIT_STATIC,
   KIT_TSX,
   kitApi,
+  landingKind,
   LOOKS,
   lookFor,
   pickDirection,
@@ -61,6 +64,7 @@ export {
   type Look,
   type Recipe,
 } from './design';
+export { REFERENCE_THEMES, setThemesOff, themeFor, type ThemeReference } from './design';
 export { OpenAICompatProvider, type OpenAICompatConfig } from './providers/openai';
 export { AnthropicProvider, type AnthropicConfig, type Effort } from './providers/anthropic';
 export {
@@ -100,3 +104,6 @@ export {
 export { estimateTokens, truncateMiddle, stripAnsi } from './util/text';
 export { hideSecrets, SECRET_MARKER } from './util/secrets';
 export { lineDiff, type DiffLine } from './util/diff';
+export { wiringIssues, wiringNote, type WiringIssue } from './util/wiring';
+export { fieldIssues, type FieldIssue } from './util/fields';
+export { emojiIn, emojiProblem } from './util/emoji';

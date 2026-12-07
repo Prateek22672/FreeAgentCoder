@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { supabaseAvailable, supabaseRest } from './kv';
-import type { OutcomeRow } from './versionCharts';
+import { compareVersions, type OutcomeRow } from './versionCharts';
 
 /**
  * Fleet learning: what installs that chose "OK, start using the agent" share,
@@ -48,6 +48,37 @@ export interface LearningReport {
     lessons: { text: string; stack: string }[];
     errors: { signature: string; tool: string; stack: string; count: number; repeats: number }[];
     fyx: { pattern: string; command: string }[];
+    /** What the guards on the device saw (0.7.0 on): counts per product, version, kind and place. */
+    health: HealthCount[];
+}
+
+/**
+ * A count from the guards on a device (the extension's guard/guardLog.ts and Fyx's): how often one kind of problem came
+ * from one place in one version. A place is a file and line in our code ("session.ts:212", "extension.js:1:48211" in a
+ * bundle) or a rule's name ("tool:run_command"): never a path, never anything a person typed.
+ */
+export interface HealthCount {
+    product: 'fac' | 'fyx';
+    version: string;
+    kind: HealthKind;
+    where: string;
+    count: number;
+}
+export const HEALTH_KINDS = ['crash', 'error', 'loop', 'stuck', 'restart', 'memory', 'lag', 'offscreen', 'orphan', 'safe-mode', 'timer'] as const;
+export type HealthKind = (typeof HEALTH_KINDS)[number];
+const HEALTH_VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+const CODE_PLACE = /^[A-Za-z0-9_.-]{1,60}\.[cm]?[jt]sx?:\d{1,7}(?::\d{1,7})?$/;
+const RULE_NAME = /^[a-z][a-z0-9_.:-]{0,47}$/;
+
+/** One count exactly as the guards write it, or undefined: nothing is trimmed, guessed or capped into shape. */
+function healthCount(h: Record<string, unknown>): HealthCount | undefined {
+    const { product, version, kind, where, count } = h;
+    if (product !== 'fac' && product !== 'fyx') return undefined;
+    if (typeof version !== 'string' || !HEALTH_VERSION.test(version)) return undefined;
+    if (typeof kind !== 'string' || !(HEALTH_KINDS as readonly string[]).includes(kind)) return undefined;
+    if (typeof where !== 'string' || !(CODE_PLACE.test(where) || RULE_NAME.test(where))) return undefined;
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 10_000) return undefined;
+    return { product, version, kind: kind as HealthKind, where, count };
 }
 
 const ID = /^[a-f0-9-]{8,64}$/i;
@@ -147,7 +178,11 @@ export function parseLearning(body: unknown): LearningReport | undefined {
         const command = text(f.command, 160);
         return isShareablePattern(pattern, command) ? [{ pattern, command }] : [];
     });
-    return { install, extension: slug(raw.extension, 20) || 'unknown', outcomes, feedback, lessons, errors, fyx };
+    const health = list(raw.health, 40).flatMap((h) => {
+        const row = h && typeof h === 'object' ? healthCount(h) : undefined;
+        return row ? [row] : [];
+    });
+    return { install, extension: slug(raw.extension, 20) || 'unknown', outcomes, feedback, lessons, errors, fyx, health };
 }
 
 export function ruleHash(rule: string): string {
@@ -209,6 +244,16 @@ export async function recordLearning(report: LearningReport): Promise<void> {
     }
     for (const f of report.fyx) {
         writes.push(ok(supabaseRest('rpc/fac_learn_fyx', { body: { p_pattern: f.pattern, p_command: f.command, p_install: report.install } }), 'fyx'));
+    }
+    for (const h of report.health) {
+        writes.push(
+            ok(
+                supabaseRest('rpc/fac_learn_health', {
+                    body: { p_product: h.product, p_version: h.version, p_kind: h.kind, p_where: h.where, p_count: h.count, p_install: report.install },
+                }),
+                'health',
+            ),
+        );
     }
     await Promise.all(writes);
 }
@@ -340,6 +385,28 @@ export async function latestOutcomes(limit = 20_000): Promise<{ rows: (OutcomeRo
 export const listLessons = () => select<LessonRow>('fac_lessons?select=*&order=installs.desc,occurrences.desc&limit=300');
 export const listErrors = () => select<ErrorRow>('fac_error_patterns?select=*&status=neq.ignored&order=repeats.desc,occurrences.desc&limit=100');
 export const listFyx = () => select<FyxRow>('fac_fyx_patterns?select=*&order=installs.desc,occurrences.desc&limit=200');
+
+export interface DeviceHealthRow {
+    product: 'fac' | 'fyx';
+    version: string;
+    kind: string;
+    where: string;
+    occurrences: number;
+    installs: number;
+    first_seen: string;
+    last_seen: string;
+}
+
+/** FreeAgentCoder's rows before Fyx's, the newest version first, and within a version the most frequent first. */
+export function sortDeviceHealth(rows: DeviceHealthRow[]): DeviceHealthRow[] {
+    return [...rows].sort((a, b) => a.product.localeCompare(b.product) || compareVersions(b.version, a.version) || b.occurrences - a.occurrences || b.last_seen.localeCompare(a.last_seen));
+}
+
+/** What the guards on testers' and users' devices saw, for the Testing page's "Device problems". */
+export async function listDeviceHealth(): Promise<DeviceHealthRow[]> {
+    const rows = await select<DeviceHealthRow>('fac_device_health?select=*&order=last_seen.desc&limit=500');
+    return sortDeviceHealth(rows.map((r) => ({ ...r, occurrences: Number(r.occurrences), installs: Number(r.installs) })));
+}
 
 export async function modelScores(days = 14): Promise<ModelScore[]> {
     if (!learningAvailable) return [];

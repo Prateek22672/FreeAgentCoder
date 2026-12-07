@@ -9,18 +9,33 @@ import type { Message, Todo } from '../types';
 import { buildRouter, type AgenticConfig } from './config';
 import { environmentTool } from './environment';
 import { fetchUrlTool } from './fetch-url';
+import { diagnoseTool } from './diagnose';
+import type { ApiContract } from './bootCheck';
+import { addResourceTool } from './resource';
+import { addRecordsTool } from './records';
 import { libraryDocsTool } from './library-docs';
 import { findImageTool } from './find-image';
 import { LocalWorkspace } from './local-workspace';
 import { isGitRepo, loadProjectInstructions } from './project';
 import { createProjectTool } from './scaffold';
 import { detectShell, processTool, ProcessRegistry, runCommandTool, type ShellInfo } from './shell';
+import { makeZipTool } from './zip';
 
 export { LocalWorkspace } from './local-workspace';
-export { detectShell, execShell, killTree, ProcessRegistry, runCommandTool, processTool, type ExecResult, type ShellInfo } from './shell';
+export { detectShell, execShell, killTree, portBusy, ProcessRegistry, runCommandTool, processTool, type ExecResult, type ShellInfo } from './shell';
 export { createProjectTool, type ProjectKind } from './scaffold';
+export { checkZip, gb, makeZipTool, planZip, zipCommandMistake, zipFolder, ZIP_LEAVE_OUT, type ZipPlan, type ZipResult } from './zip';
+export { gitMistake, GITHUB_FILE_LIMIT, GITHUB_PUSH_LIMIT } from './git-guard';
 export { devServers, expectedPort, knownServers, listeners, stopPid, type Listener, type ServerRecord } from './servers';
-export { fetchUrlTool, htmlToText, pageFacts, readPage, webFetchTool, type PageRead, type PageRenderer } from './fetch-url';
+export { diagnose, diagnoseTool, parseBuild, parseTsc, typeCheck, type DiagnoseOptions, type Problem } from './diagnose';
+export { bootCheck, bootCommand, crashOf, isServerPart, mountedLists, startHint, type ApiContract, type ApiContractResult } from './bootCheck';
+export { securityScan } from './securityScan';
+export { missingIds, pageIdNote } from './pageIds';
+export { addResource, addResourceTool, madeScriptIn, pluralOf, resourceProblems, type FieldSpec, type ResourceArgs } from './resource';
+export { addRecords, addRecordsTool, recordsProblems, RECORDS_TS, type RecordField, type RecordsArgs } from './records';
+export { ShadowCheckpoints, type Checkpoint } from './checkpoints';
+export { fetchUrlTool, focusOn, htmlToText, pageFacts, readPage, webFetchTool, type FetchPolicy, type PageRead, type PageRenderer, type PdfReader } from './fetch-url';
+export { parseSearchResults, searchWeb, webSearchTool, type SearchHit } from './web-search';
 export { libraryDocsTool } from './library-docs';
 export { creditLine, findImageTool, stockPhotos, useImageSearch, type ImageCandidate, type ImageSearch } from './find-image';
 export { formatRepoMap, importedNames, keyFiles, repoMap } from './repo-map';
@@ -58,12 +73,18 @@ export interface LocalAgentOptions {
   extraInstructions?: string;
   /** Checked before the agent ends a turn; see AgentOptions.reviewCompletion. */
   reviewCompletion?: AgentOptions['reviewCompletion'];
+  /** Ticks the plan's last items when the work shows them done; see AgentOptions.settlePlan. */
+  settlePlan?: AgentOptions['settlePlan'];
   /** Tools the host app adds to the built-in ones. */
   extraTools?: Tool[];
+  /** The host's API check, which diagnose runs against the server it starts. */
+  apiContract?: ApiContract;
   /** See AgentOptions.afterEdit. */
   afterEdit?: AgentOptions['afterEdit'];
   /** See AgentOptions.guardWrite. */
   guardWrite?: AgentOptions['guardWrite'];
+  /** See AgentOptions.request. */
+  request?: AgentOptions['request'];
 }
 
 export interface LocalAgent {
@@ -107,8 +128,12 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
         ...fileTools(),
         searchCodeTool(codeIndex),
         runCommandTool(shell, processes),
+        diagnoseTool(shell, { contract: opts.apiContract }),
         createProjectTool(shell),
+        addResourceTool,
+        addRecordsTool,
         processTool(processes),
+        makeZipTool(),
         fetchUrlTool,
         libraryDocsTool,
         findImageTool,
@@ -124,8 +149,10 @@ export async function createLocalAgent(opts: LocalAgentOptions): Promise<LocalAg
     messages: opts.messages,
     todos: opts.todos,
     reviewCompletion: opts.reviewCompletion,
+    settlePlan: opts.settlePlan,
     afterEdit: opts.afterEdit,
     guardWrite: opts.guardWrite,
+    request: opts.request,
   });
   return { agent, workspace, shell, processes, codeIndex, instructionsFile: instructions?.file, warnings };
 }

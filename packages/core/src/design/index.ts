@@ -17,6 +17,14 @@ export { LOOKS, lookFor, portfolioStarter, PORTFOLIO_NEXT, type Look } from './s
 export { componentName } from './jsx';
 export { describeSignature, KIND_NAMES, landingDirection, landingHtml, landingKind, landingPhotoNotes, landingReact, photoQuery, placeholderTexts, planLanding, type Picture, sectionCatalog, signatureAttributes, signatureFor, tokensCss, type Signature } from './sections';
 export { SECTIONS_CSS } from './sectionStyles';
+export { APP_FAMILIES, appFamily, briefColour, composeScheme, pickAppFamily, designMd, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from './appFamilies';
+export { contrast, hexOklch, oklchHex, readable, type Oklch } from './color';
+export { APP_KIT_TSX, KIT_API } from './appKit';
+export { APP_SECTIONS_TSX } from './appSections';
+export { APP_WIDGETS_TSX } from './appWidgets';
+export { DESK_LAYOUT_TSX, deskLayoutTsx, pickNav, type DeskNav, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection } from './deskFrame';
+export { DASHBOARDS, dashboardTsx, pickDashboard, signalsOf, type DashboardId, type DashboardLayout, type DashboardPick } from './dashboards';
+export { APP_MENU_TS, AUTH_SHELL_TSX, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, LOOKS_FOR, lookHomeTsx, lookLayoutTsx, lookSiteTs, landingKey, pickLanding, PART_SETS, FAMILY_PARTS, pickPartSet, partsKey, partsAttrs, type PartSet, type HeroKind, type LandingLayout, type LookStyle } from './appLook';
 export { FONT_LIBRARY, fontFamily, fontHas, fontHrefs, fontLinkTags, fontsFor, fontsLine, type FontFamily, type FontKind, type FontSource, type FontUse } from './fonts';
 
 /** What the pickers read: the playground's brief, or what the editor reads from a request. */
@@ -137,8 +145,12 @@ export function readAsk(text: string): DesignAsk {
       : /\b(?:event|conference|festival|meetup|summit|wedding|launch\s+party)\b/i.test(text)
         ? 'event'
         : undefined;
+  // An app that also asks for "a simple landing page" is still an app: two or more things to do to its records (add,
+  // edit, cancel…). On 21 Nov a pet salon's booking app was read as a website, got the SaaS launch recipe and its
+  // Cinema direction (dark, a terminal mock-up, giant type), and was hand-written without the app's kit.
+  const actions = new Set((text.match(/\b(?:add|edit|update|delete|remove|cancel|mark|reschedule|book|track|manage)\b/gi) ?? []).map((w) => w.toLowerCase()));
   return {
-    goal: app && !site ? 'app' : 'website',
+    goal: app && (!site || actions.size >= 2) ? 'app' : 'website',
     idea: text,
     kind,
     style: STYLE_WORDS.find(([, words]) => words.test(text))?.[0],
@@ -203,3 +215,7 @@ export function staticKitApi(): string {
 - Form: <form class="k-form k-form-line" data-k-enquiry data-success="Thank you.|We reply within two days."><fieldset class="k-choices"><legend>About</legend><label><input type="radio" name="topic" value="A">A</label>…</fieldset><div class="k-field k-field-line"><input id="f-email" name="email" type="email" required placeholder=" "><label for="f-email">Email</label></div>…<button class="k-form-submit" type="submit">Send</button></form> checks required and email fields, keeps a copy, then thanks the person ("k-form-box" and "k-field-box" for boxed fields).
 - Pure CSS: k-cells (1px hairline grid), <a class="k-cta" href="#contact">Book <i>→</i></a> (pill with an arrow circle; set --cta-bg and --cta-fg), k-wipe (hover fill), k-glass, k-grain (inside a position:relative section), k-cue (scroll cue), k-outline (outlined display text), <div class="k-faq"><details><summary>Question</summary><div class="k-faq-a"><div>Answer</div></div></details></div>.`;
 }
+export { DESIGN_REFERENCES, referenceFor, referenceNotes, type DesignReference } from './references';
+export { REFERENCE_THEMES, type ThemeReference } from './referenceThemes';
+export { referenceScheme, setThemesOff, themeById, themeFor, themeNotes, themeScore } from './referenceScheme';
+export { customerFacing, matchProduct, productColors, productFonts, productNotes, withProduct, type ProductMatch } from './productDesign';

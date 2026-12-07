@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FileReadTracker } from '../src/agent/state';
 import { LocalWorkspace } from '../src/node/local-workspace';
-import { checksFor, createProjectTool, folderProblem, landingPlan, nextSteps, offlineReport, packageName, runSteps, STAGING, stepsFor, writeFiles } from '../src/node/scaffold';
+import { checksFor, createProjectTool, folderProblem, meansWorkspace, landingPlan, nextSteps, offlineReport, packageName, runSteps, STAGING, stepsFor, whenUnlocked, writeFiles } from '../src/node/scaffold';
 import { detectShell } from '../src/node/shell';
 import { landingPhotoNotes, lookFor, photoQuery, placeholderTexts, tokensCss } from '../src/design';
 import { useImageSearch } from '../src/node/find-image';
@@ -30,6 +30,29 @@ const refusal = async (args: Record<string, unknown>) => {
 };
 
 describe('create_project', () => {
+  it("sends back a plain page for an app that keeps records, twice (tuition release check, 22 Nov: 3.4M tokens in one app.js; the pet salon ignored a single refusal, 28 Nov)", async () => {
+    const tuition = 'Make a small app for a home tuition teacher: a list of students with their class and phone, monthly fees marked paid or due in rupees, a reminder list of who still owes this month. Front end only, save in the browser.';
+    const withRequest = (request: string) => ({ ...(ctx() as object), request }) as never;
+    const prepare = async (request: string) => {
+      const prepared = await tool.prepare!(tool.normalize!({ kind: 'static', folder: 'fees' }) as never, withRequest(request));
+      return 'content' in prepared ? prepared.content : 'prepared';
+    };
+    expect(await prepare(tuition)).toContain("create_project kind 'react'");
+    expect(await prepare(tuition)).toContain("create_project with kind 'react'");
+    // A third time: the person may truly want plain HTML in words the check does not know.
+    expect(await prepare(tuition)).not.toContain("kind 'react'");
+    // Asked for in so many words, or a site with nothing to keep: never sent back.
+    expect(await prepare(`${tuition} Plain HTML, no framework.`)).not.toContain("kind 'react'");
+    expect(await prepare('A one-page site for my bakery with our menu and opening hours.')).not.toContain("kind 'react'");
+  });
+
+  it('takes a folder named after the empty workspace to mean the workspace', () => {
+    expect(meansWorkspace('portfolio', '/work/portfolio', [])).toBe(true);
+    expect(meansWorkspace('./Portfolio/', '/work/portfolio', ['.vscode'])).toBe(true);
+    expect(meansWorkspace('portfolio', '/work/portfolio', ['notes.txt'])).toBe(false);
+    expect(meansWorkspace('gym-tracker', '/work/portfolio', [])).toBe(false);
+  });
+
   it('names packages the way npm accepts', () => {
     expect(packageName('Gym Tracker')).toBe('gym-tracker');
     expect(packageName('  Café & Bar!! ')).toBe('cafe-bar');
@@ -46,7 +69,7 @@ describe('create_project', () => {
     expect(await refusal({ kind: 'react', folder: 'taken' })).toMatch(/^taken already has files/);
     expect(await refusal({ kind: 'react', folder: 'My Site' })).toBe('Use a folder name in lowercase letters, numbers and hyphens (npm requires it), e.g. "my-site".');
     expect(await refusal({ kind: 'react', folder: '../elsewhere' })).toBe('../elsewhere is outside the project folder.');
-    expect(await refusal({ kind: 'django', folder: 'x' })).toBe('kind must be one of react, fullstack, next, static, chat.');
+    expect(await refusal({ kind: 'django', folder: 'x' })).toBe('kind must be one of react, fullstack, next, static, chat, extension.');
     // Ways models name the kinds.
     expect(await refusal({ kind: 'MERN', folder: 'taken' })).toMatch(/^taken already has files/);
   });
@@ -331,5 +354,97 @@ describe('create_project', () => {
     expect(await readFile(path.join(dir, 'server', 'src', 'lib', 'demo.ts'), 'utf8')).toContain("email: 'demo@example.com', password: 'Demo-pass-123'");
     expect((await readFile(path.join(dir, '.gitignore'), 'utf8')).split('\n')).toContain('.data');
     expect(nextSteps('fullstack', 'packlight')).toContain('demo@example.com / Demo-pass-123');
+  });
+});
+
+describe('a file Windows holds for a moment', () => {
+    const fail = (code: string) => Object.assign(new Error(code), { code });
+    const noWait = async () => undefined;
+
+    it('is tried again until it is let go: the move that stopped a portfolio halfway on EPERM', async () => {
+        let tries = 0;
+        const out = await whenUnlocked(async () => {
+            tries++;
+            if (tries < 3) throw fail('EPERM');
+            return 'moved';
+        }, 20, noWait);
+        expect(out).toBe('moved');
+        expect(tries).toBe(3);
+    });
+
+    it('gives up on a real error at once, with no waiting', async () => {
+        let tries = 0;
+        await expect(
+            whenUnlocked(async () => {
+                tries++;
+                throw fail('ENOENT');
+            }, 20, noWait),
+        ).rejects.toThrow('ENOENT');
+        expect(tries).toBe(1);
+    });
+
+    it('stops after its tries when the file stays held', async () => {
+        let tries = 0;
+        await expect(
+            whenUnlocked(async () => {
+                tries++;
+                throw fail('EBUSY');
+            }, 4, noWait),
+        ).rejects.toThrow('EBUSY');
+        expect(tries).toBe(4);
+    });
+});
+
+describe('the look of an app made with create_project', () => {
+  it('gives an app its landing page, frame, sign-in pages and dashboard in one of the five styles', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'look-app-'));
+    try {
+      await writeFiles('fullstack', root, 'Skyline Trips', 'Plan trips with friends.', undefined, 'airy');
+      const read = (rel: string) => readFile(path.join(root, 'client', rel), 'utf8');
+      // A calm brief gets the family's calm look: Material 3 for the airy family (22 Nov).
+      expect(await read('index.html')).toMatch(/<html lang="en" data-look="material" data-tiles="\w+" data-cards="\w+" data-buttons="\w+" data-tables="\w+" data-badges="\w+" data-fields="\w+">/);
+      expect(await read('src/styles/look.css')).toContain('[data-look="material"] .look-app-nav a[aria-current="page"]');
+      expect(await read('src/styles/look.css')).not.toMatch(/\.look-(?:cta|popular) \{ background: (?:radial|linear)-gradient/);
+      expect(await read('src/main.tsx')).toContain("import './index.css';\nimport './styles/look.css';");
+      expect(await read('src/styles/look.css')).toContain('.look-hero');
+      expect(await read('src/pages/Home.tsx')).toMatch(/from '\.\.\/components\/sections'/);
+      expect(await read('src/components/sections.tsx')).toContain('export function HeroGlassKpi');
+      expect(await read('src/components/widgets.tsx')).toContain('export function DashboardShell');
+      expect(await read('src/pages/Login.tsx')).toContain("import { AuthShell } from '../components/AuthShell';");
+      expect(await read('src/pages/Dashboard.tsx')).toContain('<DashboardShell');
+      expect(await read('src/data/site.ts')).toContain('"hero": {');
+      // The hero draws this app (trips), not one sample every app shared (21 Nov: 1,284 / 312 / 86% on a notes app).
+      expect(await read('src/data/site.ts')).toContain('"label": "Trips"');
+      expect(await read('src/components/sections.tsx')).not.toMatch(/1,284|Asha R\./);
+      expect(await read('src/pages/Home.tsx')).toContain('preview={site.preview}');
+      expect(await read('src/index.css')).toContain('--look-deep-base:');
+      expect(await read('src/index.css')).toContain('prefers-reduced-motion');
+      expect(await read('src/components/ui.tsx')).toContain('export function ConfirmDialog');
+      // Its design written down at the project's root, tokens in the front matter.
+      const design = await readFile(path.join(root, 'DESIGN.md'), 'utf8');
+      expect(design).toMatch(/^---\nversion: alpha\nname: "Skyline Trips"\n/);
+      expect(design).toMatch(/\ncolors:\n  paper: "#[0-9a-f]{6}"/i);
+      expect(design).toContain('client/src/index.css');
+      // The kit's parts with their props, so the agent need not read ui.tsx to learn them (22 Nov: a dozen partial reads).
+      const agents = await readFile(path.join(root, 'AGENTS.md'), 'utf8');
+      expect(agents).toContain("- Button({ variant: 'primary'|'secondary'|'ghost'|'link'|'danger'");
+      expect(agents).toContain('ConfirmDialog({ open, title, text, confirmLabel, onConfirm, onCancel })');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("gives a business site's own pages (dashboard, sign-in) the kit in the site's palette, and keeps its home page", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'look-site-'));
+    try {
+      await writeFiles('fullstack', root, 'Glow Hair Salon', 'Book a haircut at a salon in Pune.');
+      const read = (rel: string) => readFile(path.join(root, 'client', rel), 'utf8');
+      expect(await read('index.html')).toMatch(/<html lang="en" data-look="(?:canvas|glow|editorial)"/);
+      expect(await read('src/index.css')).toContain("--color-surface-2: color-mix(in oklab, var(--ink) 8%, var(--bg));");
+      expect(await read('src/pages/Dashboard.tsx')).toContain('<DashboardShell');
+      expect(await read('src/pages/Home.tsx')).toMatch(/from '\.\.\/sections\//);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

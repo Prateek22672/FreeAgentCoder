@@ -4,6 +4,7 @@
   "installCommand": "cd ../.. && npm ci --workspace=@agentic/brain --include-workspace-root --no-audit --no-fund",
   "buildCommand": "npm run build",
   "regions": ["bom1"],
+  "crons": [{ "path": "/api/cron/weeks", "schedule": "30 18 * * *" }],
   "headers": [
     {
       "source": "/(.*)",

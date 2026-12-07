@@ -1,4 +1,5 @@
 import 'server-only';
+import { adminDay } from './adminClock';
 import { kvConfigured, store } from './kv';
 import { recordQuality } from './score';
 
@@ -23,6 +24,8 @@ const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9a-z.-]+)?$/i;
 
 export interface Report {
     install: string;
+    /** This version sends its install id with free-trial requests while it shares counts, so the two can be joined. */
+    trialLink: boolean;
     extension: string;
     editor: string;
     platform: string;
@@ -71,6 +74,7 @@ export function parseReport(body: unknown): Report | undefined {
 
     return {
         install,
+        trialLink: Number(raw.trialLink) === 1,
         extension: text(raw.extension, VERSION, 20) ?? 'unknown',
         editor: text(raw.editor, VERSION, 20) ?? 'unknown',
         platform: text(raw.platform, /^[a-z0-9]{3,12}$/i, 12) ?? 'unknown',
@@ -136,9 +140,40 @@ function today(offset = 0): string {
     return date.toISOString().slice(0, 10);
 }
 
+/**
+ * For the admin's one count of people (lib/people.ts), on India-time days (lib/adminClock.ts): installs that ran a
+ * task on their own keys that day; of those, the new ones and those that cannot be joined to the trial; and the day's
+ * tasks from every install that shares counts.
+ */
+export const OWN_USERS = (istDay: string) => `pb:people:own:${istDay}`;
+export const OWN_NEW = (istDay: string) => `pb:people:ownnew:${istDay}`;
+export const OWN_OLD = (istDay: string) => `pb:people:ownold:${istDay}`;
+export const PEOPLE_TASKS = (istDay: string) => `pb:people:tasks:${istDay}`;
+
+/**
+ * An own-key person for the admin's people counts (lib/people.ts): ran at least one task and has at least one key of
+ * their own. New when this install never reported before (no snapshot in the last 60 days) and never ran on its own
+ * keys before.
+ */
+async function recordPeopleDay(report: Report, istDay: string): Promise<void> {
+    const { counters } = report;
+    if (!counters.tasks) return;
+    await store.addCounts(PEOPLE_TASKS(istDay), { tasks: counters.tasks, done: counters.tasksDone, failed: counters.tasksFailed }, DAY_TTL);
+    if (!report.keys.count) return;
+    const [snapshot] = await store.getMany([`pb:install:${report.install}`]);
+    const firstOwn = await store.firstIn(`pb:ownseen:${report.install}`, 10 * 365 * 24 * 60 * 60);
+    await Promise.all([
+        store.addMember(OWN_USERS(istDay), report.install, DAY_TTL),
+        report.trialLink ? Promise.resolve() : store.addMember(OWN_OLD(istDay), report.install, DAY_TTL),
+        firstOwn && !snapshot ? store.addMember(OWN_NEW(istDay), report.install, DAY_TTL) : Promise.resolve(),
+    ]);
+}
+
 export async function recordReport(report: Report): Promise<void> {
     const day = today();
     const { counters } = report;
+    // Before the snapshot below is written: whether this install was seen before decides if it is new.
+    await recordPeopleDay(report, adminDay()).catch(() => undefined);
     await Promise.all([
         store.addCounts(
             `pb:day:${day}`,
@@ -241,18 +276,6 @@ async function sumDays(prefix: string, days: number): Promise<Record<string, num
 async function peopleOver(prefix: string, days: number, from = 0): Promise<number> {
     const lists = await Promise.all(Array.from({ length: days }, (_, i) => store.members(`${prefix}:${today(from + i)}`, MAX_INSTALLS_READ)));
     return new Set(lists.flat()).size;
-}
-
-/**
- * The Marketplace's install count day by day, kept the first time the admin is opened each day, as Microsoft only gives
- * today's figure and a drop could not be seen. Null until a week has been kept.
- */
-export async function marketTrend(installs: number): Promise<{ week: number | null }> {
-    const [now, before] = await store.getMany([`pb:market:${today()}`, `pb:market:${today(7)}`]);
-    if (!now) {
-        await store.put(`pb:market:${today()}`, String(installs), DAY_TTL);
-    }
-    return { week: before ? installs - Number(before) : null };
 }
 
 export async function readStats(days = 30): Promise<Stats> {

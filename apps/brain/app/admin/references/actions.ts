@@ -19,6 +19,14 @@ import {
 
 const PATH = '/admin/references';
 
+/** A design theme on or off for the apps FreeAgentCoder builds (lib/designThemes.ts). */
+export async function toggleThemeAction(form: FormData): Promise<void> {
+    if (!(await isSignedIn())) return;
+    const { setThemeOff } = await import('@/lib/designThemes');
+    await setThemeOff(String(form.get('id') ?? ''), form.get('off') === '1');
+    revalidatePath(PATH);
+}
+
 export interface AddState {
     error?: string;
     added?: string;

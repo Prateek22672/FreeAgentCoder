@@ -82,7 +82,22 @@ describe('Windows and Mac', () => {
         const [offer] = cleanList([{ id: 'fyx-mac-1', product: 'fyx', platform: 'mac', arch: 'x64', version: '0.8.12', url: `${RELEASES}a/Fyx.dmg`, at: 1, bytes: 1, channel: 'beta', note: '' }], RELEASES);
         expect(offer!.platform).toBe('mac');
         expect(offer!.arch).toBe('x64');
-        const [plain] = cleanList([{ id: 'fyx-1', product: 'fyx', platform: 'linux', version: '0.8.12', url: `${RELEASES}a/Fyx.exe`, at: 1, bytes: 1, channel: 'beta', note: '' }], RELEASES);
+        const [plain] = cleanList([{ id: 'fyx-1', product: 'fyx', platform: 'amiga', version: '0.8.12', url: `${RELEASES}a/Fyx.exe`, at: 1, bytes: 1, channel: 'beta', note: '' }], RELEASES);
         expect(plain!.platform).toBeUndefined();
+    });
+});
+
+describe('Fyx for Linux (30 Nov 2026)', () => {
+    it('keeps a Linux build apart from Windows, as its own download', async () => {
+        const { cleanList } = await import('../lib/publicBuilds');
+        const base = 'https://github.com/Prateek22672/FreeAgentCoder-Codeloft/releases/download/';
+        const rows = cleanList(
+            [
+                { id: 'fyx-0.8.65', product: 'fyx', version: '0.8.65', url: `${base}fyx-0.8.65/Fyx-Setup-0.8.65.exe` },
+                { id: 'fyx-linux-0.8.65-x64-1', product: 'fyx', platform: 'linux', arch: 'x64', version: '0.8.65', url: `${base}fyx-linux-0.8.65-x64-1/Fyx-0.8.65-linux-x86_64.AppImage` },
+            ],
+            base,
+        );
+        expect(rows.map((r) => r.platform ?? 'windows')).toEqual(['windows', 'linux']);
     });
 });

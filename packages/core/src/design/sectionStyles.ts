@@ -66,7 +66,9 @@ export const SECTIONS_CSS = String.raw`/* The landing sections. Their look comes
 .ph { position: relative; overflow: hidden; border-radius: var(--radius); background: var(--surface-2); }
 .ph img { width: 100%; height: 100%; object-fit: cover; }
 .ph .k-frame-fallback { position: absolute; inset: 0; }
-.ph-note { position: absolute; left: 14px; bottom: 12px; z-index: 2; padding: 5px 10px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--ink); font-family: var(--font-mono), ui-monospace, monospace; font-size: 12px; letter-spacing: 0.06em; }
+/* Which photo goes here is for the agent and the person building the site (data-photo and the frame's label), never a
+   visitor: "Photo: the team or the space, welcoming" read as an unfinished page (22 Nov brief shots). */
+.ph-note { display: none; }
 
 /* The brand on one line, in the bar and in the hanging tab, on any screen. */
 .k-site-brand { white-space: nowrap; }

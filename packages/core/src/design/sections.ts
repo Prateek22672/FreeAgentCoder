@@ -430,6 +430,101 @@ const EVENT: Copy = {
 /** The words for each kind of site; kinds without their own borrow the nearest. */
 const COPY: Record<string, Copy> = { food: FOOD, saas: SAAS, app: SAAS, agency: AGENCY, local: LOCAL, property: LOCAL, shop: SHOP, event: EVENT, course: SAAS, nonprofit: LOCAL };
 
+/**
+ * The words of a kind's own business inside a wider kind: a gym is a local business but not a clinic ("Care you can
+ * count on", "Personal care"), a restaurant serves food but is not a bakery ("Fresh from the oven", "Order ahead"), as
+ * the 22 Nov brief shots showed. Only what is true of any such place: the person's own facts (a free first class, the
+ * prices) are the agent's to fill from the brief.
+ */
+const FITNESS: Copy = {
+  ...LOCAL,
+  nav: ['Classes', 'Plans', 'Coaches', 'Visit'],
+  cta: 'Book a class',
+  cta2: 'See the plans',
+  strip: 'Book a class online in a minute.',
+  eyebrow: 'Train with us',
+  title: 'Stronger,|*every* week.',
+  trust: 'Book online · Coached classes',
+  heroPhoto: 'members training on the gym floor',
+  stats: [['—', 'Classes a week'], ['—', 'Members'], ['—', 'Average rating']],
+  rating: 'What members say after their first month.',
+  featuresEyebrow: 'Why train here',
+  featuresTitle: 'Coaching that meets you where you are.',
+  features: [
+    { icon: 'star', title: 'Qualified coaches', text: 'Who coaches each class, and the training they hold.' },
+    { icon: 'clock', title: 'Class times', text: 'When classes run through the day and the week.' },
+    { icon: 'heart', title: 'Every level', text: 'How each class scales, from a first session to a hard one.' },
+    { icon: 'shield', title: 'Clean and safe', text: 'How the floor and the kit are kept, and who is on hand.' },
+    { icon: 'map', title: 'Close by', text: 'Where the gym is, parking, and how to find it.' },
+    { icon: 'phone', title: 'Book from your phone', text: 'Pick a class and a time in a minute.' },
+  ],
+  rows: [
+    { title: 'Your first session.', text: 'What happens when you arrive, who meets you and what to bring.', photo: 'a coach welcoming a new member' },
+    { title: 'The floor.', text: 'The space and the kit you will train with.', photo: 'the gym floor and its equipment' },
+    { title: 'Progress you can see.', text: 'How coaches track what you lift, run or hold.', photo: 'a coach and a member reviewing progress' },
+  ],
+  stepsTitle: 'How to start',
+  steps: [['Book', 'Pick a class and a time that suit you.'], ['Train', 'Meet your coach and get going.'], ['Choose a plan', 'The plan that fits how often you come.']],
+  offerEyebrow: 'Classes',
+  offerTitle: 'Find your class',
+  offers: [
+    { name: 'Strength', text: 'What the class is and who it is for.', price: 'from —', photo: 'a strength class' },
+    { name: 'Conditioning', text: 'What the class is and who it is for.', price: 'from —', photo: 'a conditioning class' },
+    { name: 'Mobility', text: 'What the class is and who it is for.', price: 'from —', photo: 'a mobility class' },
+  ],
+  services: [['Strength', 'What it includes and how long it takes.', 'from —'], ['Conditioning', 'What it includes and how long it takes.', 'from —'], ['Mobility', 'What it includes and how long it takes.', 'from —'], ['Personal training', 'What it includes and how long it takes.', 'from —']],
+  showcaseTitle: 'Inside the gym',
+  showcaseText: 'The floor, the kit and the people you will train with.',
+  gallery: ['the gym floor', 'a class in progress', 'the free weights', 'the changing rooms', 'the front door'],
+  quotes: [['A short quote from a real member.', 'Member name', 'Member'], ['Another short quote from a real review.', 'Member name', 'Review'], ['A third quote.', 'Member name', 'Member']],
+  pricingTitle: 'Plans',
+  plans: [
+    { name: 'Drop in', price: '—', per: 'a class', text: 'One class, when it suits you.', items: ['One class'] },
+    { name: 'Monthly', price: '—', per: 'a month', text: 'The plan most members choose.', items: ['What it includes'], featured: true },
+    { name: 'Class pack', price: '—', per: '', text: 'A set of classes to use as you like.', items: ['How many classes', 'How long it lasts'] },
+  ],
+  faqs: [['Do I need to be fit to start?', 'How classes scale for a first session.'], ['What should I bring?', 'What to wear and bring.'], ['Can I pause my plan?', 'How pausing or cancelling works.'], ['How do I book?', 'Online, by phone or at the desk.']],
+  ctaTitle: 'Ready to start?',
+  ctaText: 'Book a class online in a minute, or drop in and say hello.',
+  ctaButton: 'Book a class',
+  teamTitle: 'Your coaches',
+  team: [['Name', 'Head coach', 'a portrait of the head coach'], ['Name', 'Coach', 'a portrait of a coach at work'], ['Name', 'Coach', 'a portrait of another coach'], ['Name', 'Front desk', 'a portrait of the person who welcomes members']],
+};
+
+const RESTAURANT: Copy = {
+  ...FOOD,
+  nav: ['Menu', 'About', 'Reservations', 'Visit'],
+  cta: 'Book a table',
+  cta2: 'See the menu',
+  strip: 'Book a table online, or call us.',
+  eyebrow: 'Our kitchen',
+  title: 'A table,|*waiting* for you.',
+  trust: 'Book online · Walk-ins welcome when there is room',
+  heroPhoto: 'a plated signature dish on the table',
+  stats: [['—', 'Years cooking'], ['—', 'Dishes on the menu'], ['—', 'Covers a night']],
+  rating: 'The kind of place you book again before you leave.',
+  features: [
+    { icon: 'leaf', title: 'Real ingredients', text: 'Where the produce comes from, and what is in season.' },
+    { icon: 'clock', title: 'Cooked to order', text: 'Every dish made when you order it.' },
+    { icon: 'cup', title: 'Stay a while', text: 'A table that is yours for the evening, with no rush.' },
+    { icon: 'heart', title: 'For every table', text: 'Something for every diet, marked clearly on the menu.' },
+    { icon: 'bag', title: 'Book ahead', text: 'Reserve a table, or book for a party a few days before.' },
+    { icon: 'star', title: 'Seasonal specials', text: 'A short menu that changes with what is good right now.' },
+  ],
+  ctaText: 'Book a table online in a minute, or call and we will find one.',
+  ctaButton: 'Book a table',
+  team: [['Name', 'Head chef', 'a portrait of the head chef at work'], ['Name', 'Sous chef', 'a portrait of the sous chef'], ['Name', 'Front of house', 'a portrait of the person who greets guests']],
+  columns: [['Visit', ['Address', 'Hours', 'Directions']], ['Book', ['Reservations', 'Private dining', 'Gift cards']], ['Follow', ['Instagram', 'Facebook', 'Newsletter']]],
+};
+
+/** The words for a site: its kind's, or those of the kind of business it is within that kind. */
+function copyFor(kind: string, name: string, description: string): Copy {
+  const text = `${name} ${description}`;
+  if (kind === 'local' && /\b(?:gym|fitness|crossfit|yoga|pilates|boxing|martial arts|personal train\w*|workouts?)\b/i.test(text)) return FITNESS;
+  if (kind === 'food' && /\b(?:restaurant|bistro|dinner|dining|reservations?|book a table|tables?)\b/i.test(text) && !/\b(?:bakery|bakes?|baking|patisserie|p[aâ]tisserie|donuts?|bagels?)\b/i.test(text)) return RESTAURANT;
+  return COPY[kind] ?? LOCAL;
+}
+
 /* ------------------------------------------------------------------ icons */
 
 const ICON_PATHS = {
@@ -987,7 +1082,7 @@ export function landingHtml(kind: string, look: Look, name: string, description:
   shot = 0;
   pictures = photos;
   drawing = 'html';
-  const copy = COPY[kind] ?? LOCAL;
+  const copy = copyFor(kind, name, description);
   const x: SectionContext = { name, description, copy, look };
   const body = sections.map((id) => SECTIONS[id]?.(x) ?? '').filter(Boolean);
   const [nav, ...rest] = body;
@@ -1006,7 +1101,7 @@ export function landingHtml(kind: string, look: Look, name: string, description:
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body ${signatureAttributes(signature)}>
-    <!-- The sections of this page, in order: ${sections.join(', ')}. Each is one block: replace its words, and every element marked data-fill, with the owner's own (or remove it), and keep its tags and classes, which css/sections.css styles. This site's signature, from the attributes on <body>: ${describeSignature(signature)}. -->
+    <!-- The sections of this page, in order: ${sections.join(', ')}. Each is one block: replace its words, and every element marked data-fill, with the owner's own (or remove it), and keep its tags and classes, which css/sections.css styles (leave that file whole: this site's own look goes in css/style.css). This site's signature, from the attributes on <body>: ${describeSignature(signature)}. -->
     ${nav}
     <main>
       ${rest.filter((s) => !s.startsWith('<footer')).join('\n      ')}
@@ -1050,7 +1145,7 @@ export function landingReact(kind: string, look: Look, name: string, description
   pictures = photos;
   drawing = 'react';
   try {
-    const copy = COPY[kind] ?? LOCAL;
+    const copy = copyFor(kind, name, description);
     const x: SectionContext = { name, description, copy, look };
     const drawn = sections.map((id) => ({ id, html: SECTIONS[id]?.(x) ?? '' })).filter((s) => s.html);
     // An app people sign in to: its nav gets Sign in, and its main button opens an account.
@@ -1202,6 +1297,15 @@ const KINDS: [string, RegExp][] = [
 ];
 const PERSONAL = /\b(?:portfolio|resume|résumé|cv|personal (?:site|website|page)|about me|my work)\b/i;
 
+/** Words that say the request is the tool itself: something to track, plan or manage one's own things with. */
+const USE_IT = /\b(?:track(?:s|er|ers|ing)?|planner|keep track|manage (?:my|our|your|their)|log (?:my|our|your)|personal (?:dashboard|tracker|planner|app)|my (?:own )?(?:courses|lessons|posts|money|budget|expenses|tasks|habits|workouts|notes|clients|orders)|(?:web )?(?:app|application) (?:to|that|where|for)\b|an? [\w-]+ (?:web )?app\b(?! (?:store|launch))|\b(?:booking|bookings|appointments?|reservations?|scheduling|ordering|inventory|stock|billing|invoicing|attendance|queue) (?:web )?(?:app|application|system|tool|manager|desk)\b)/i;
+/** Two or more things to do to its records ("add, edit or cancel a booking"): an app, even when it asks for a landing page too. */
+const RECORD_ACTIONS = /\b(?:add|edit|update|delete|remove|cancel|reschedule|mark)\b/gi;
+/** A landing page as one part of the app ("a booking app with a landing page"), not the thing asked for. */
+const LANDING_AS_PART = /\b(?:with|and|plus|including|also)\s+(?:an?\s+)?(?:simple\s+|small\s+|short\s+|nice\s+)?(?:landing|home)\s*page\b/i;
+/** Words that say it is a page about a product or a business, whatever it tracks. */
+const ABOUT_IT = /\b(?:landing page|marketing (?:site|page)|home ?page|website (?:for|about|of)|waitlist|launch page|sign-?up page|promote|showcase)\b/i;
+
 /** Words that say "a business" without saying which: its page is the local business one. */
 const BUSINESS = /\b(?:business|company|services?|landing page|small business|shop front|website for)\b/i;
 
@@ -1210,7 +1314,13 @@ const BUSINESS = /\b(?:business|company|services?|landing page|small business|sh
  * when nothing says what the site is for, where a guess would be wrong more often than right.
  */
 export function landingKind(text: string): string | undefined {
-  if (PERSONAL.test(text)) {
+  // The tool itself (a tracker, a planner, something to manage one's own things) is an app, not a page about one: on
+  // 21 Nov "a study planner to track my courses" got a course seller's landing page and "a personal dashboard to track
+  // social media reach" a SaaS one, which the agent would then have torn down, as it did the jewellery desk's hero.
+  // An app that also wants a landing page keeps the app (21 Nov: a pet salon's booking app with "a simple landing page"
+  // got a business page and was hand-written without the kit).
+  const actions = new Set((text.match(RECORD_ACTIONS) ?? []).map((w) => w.toLowerCase())).size;
+  if (PERSONAL.test(text) || (USE_IT.test(text) && (!ABOUT_IT.test(text) || actions >= 2 || LANDING_AS_PART.test(text)))) {
     return undefined;
   }
   return KINDS.find(([, words]) => words.test(text))?.[0] ?? (BUSINESS.test(text) ? 'local' : undefined);

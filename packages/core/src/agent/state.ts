@@ -5,13 +5,64 @@ import type { Workspace } from '../workspace/types';
 export class FileReadTracker implements FileTracker {
   private reads = new Map<string, number>();
   private moved = new Map<string, number>();
+  /** Files whose content is in the system prompt (a starter's files): always in view. */
+  private trusted = new Set<string>();
+
+  markTrusted(absPath: string): void {
+    this.trusted.add(absPath);
+  }
+
+  /**
+   * Forgets every file the model can no longer see: not read, edited or written in the messages still in context, and
+   * not in the system prompt. Folding earlier turns away kept their read marks, so the edit tool took edits written
+   * from memory of a file that was no longer in front of the model; 14 of them missed in four full-stack runs.
+   * Returns the files forgotten.
+   */
+  keepOnly(inView: ReadonlySet<string>): string[] {
+    const gone = [...this.reads.keys()].filter((p) => !inView.has(p) && !this.trusted.has(p));
+    for (const p of gone) {
+      this.reads.delete(p);
+      this.moved.delete(p);
+      this.shifts.delete(p);
+    }
+    return gone;
+  }
+
+  /**
+   * Each edit since the last read that added or removed lines, in order: old lines `from`-`to` (as numbered after the
+   * edits before it) became `to - from + 1 + delta` lines. undefined in the list: a change whose shift is not known.
+   */
+  private shifts = new Map<string, ({ from: number; to: number; delta: number } | undefined)[]>();
 
   markLinesFresh(absPath: string): void {
     this.moved.set(absPath, Infinity);
+    this.shifts.delete(absPath);
   }
 
   markLinesMoved(absPath: string, fromLine: number): void {
     this.moved.set(absPath, Math.min(this.moved.get(absPath) ?? Infinity, fromLine));
+    this.shifts.set(absPath, [...(this.shifts.get(absPath) ?? []), undefined]);
+  }
+
+  markLinesShifted(absPath: string, from: number, to: number, delta: number): void {
+    if (delta === 0) return;
+    this.moved.set(absPath, Math.min(this.moved.get(absPath) ?? Infinity, from));
+    this.shifts.set(absPath, [...(this.shifts.get(absPath) ?? []), { from, to, delta }]);
+  }
+
+  /**
+   * Where a line numbered at the last read is now, through the edits since: lines below an edit move by what it added
+   * or removed. undefined when a change in between is not known exactly or rewrote that very line. On 21 Nov three
+   * line-numbered edits were refused only because an earlier edit had added lines above them.
+   */
+  mapLine(absPath: string, line: number): number | undefined {
+    let at = line;
+    for (const shift of this.shifts.get(absPath) ?? []) {
+      if (!shift) return undefined;
+      if (at > shift.to) at += shift.delta;
+      else if (at >= shift.from) return undefined;
+    }
+    return at;
   }
 
   linesMovedFrom(absPath: string): number | undefined {
@@ -29,6 +80,8 @@ export class FileReadTracker implements FileTracker {
   clear(): void {
     this.reads.clear();
     this.moved.clear();
+    this.shifts.clear();
+    this.trusted.clear();
   }
 }
 
@@ -61,6 +114,11 @@ export class CheckpointStore implements Checkpointer {
   /** A file or folder a delete moved out of the way: undo calls `restore`, which puts it back as it was. */
   recordRemoval(absPath: string, restore: () => Promise<void>): void {
     this.keep(absPath, { restore });
+  }
+
+  before(absPath: string): string | null | undefined {
+    const was = this.current?.get(absPath);
+    return typeof was === 'object' && was !== null ? undefined : was;
   }
 
   private keep(absPath: string, before: Before): void {

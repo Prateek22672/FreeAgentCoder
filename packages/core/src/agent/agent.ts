@@ -4,6 +4,9 @@ import { ContextTooLargeError, estimateRequestTokens, type ModelRouter } from '.
 import { validateArgs } from '../tools/schema';
 import { cascadeNote } from '../tools/css-layers';
 import { importsNote } from '../tools/imports';
+import { fieldsNote } from '../util/fields';
+import { envNote } from '../util/envKeys';
+import { sendsLinkNote } from '../util/sendsLink';
 import { kitNote } from '../tools/kit-misuse';
 import {
   isPrepared,
@@ -17,7 +20,7 @@ import {
 } from '../tools/types';
 import { describeImages, normalizeImage } from '../providers/images';
 import type { AssistantMessage, ImagePart, Message, Todo, ToolCall, ToolSchema, Usage, UserMessage } from '../types';
-import { cleanModelText, estimateTokens, truncateMiddle } from '../util/text';
+import { cleanModelText, estimateTokens, hasBrokenCalls, truncateMiddle } from '../util/text';
 import { displayPath, type Workspace } from '../workspace/types';
 import {
   compactionMessage,
@@ -35,7 +38,9 @@ import {
 import { PermissionPolicy, type ApprovalDecision, type ApprovalRequest } from './permissions';
 import { CheckpointStore, FileReadTracker, type UndoResult } from './state';
 import { extractTextToolCalls } from './textcalls';
-import { requestView } from './view';
+import { NOT_READ_AGAIN, requestView, timesToldInView, wholeReadInView } from './view';
+import { contractNote } from './contract';
+import { fakeToolOutput, NUDGE_FAKE_OUTPUT, withoutFakeOutput } from './honesty';
 
 export interface AgentOptions {
   router: ModelRouter;
@@ -63,6 +68,13 @@ export interface AgentOptions {
    */
   reviewCompletion?: (message: AssistantMessage) => CompletionReview | Promise<CompletionReview>;
   /**
+   * Asked when a final answer leaves plan items open. True when the work itself shows they are done (files were
+   * changed and a check passed after the last change): the items are then ticked here, with no further model call.
+   * Without it, or when false, the model is asked to finish them or update the plan, which costs a whole request and
+   * was mostly spent on ticking boxes ("My apologies! I have updated the plan…").
+   */
+  settlePlan?: (open: Todo[]) => boolean;
+  /**
    * Asked after a tool changes files, with their absolute paths. What it returns
    * is added to the tool's result: an editor uses it to report the errors the
    * change introduced, so the model fixes them now rather than at the end.
@@ -73,6 +85,11 @@ export interface AgentOptions {
    * the write (the model gets it as the tool's error); undefined lets it through.
    */
   guardWrite?: (absPath: string, content: string) => string | undefined;
+  /**
+   * The task's request in the person's own words (not the prompt with the editor's notes around it), for tools that
+   * plan from it: create_project lays out a back office's parts from what was asked, not from the model's one line.
+   */
+  request?: () => string | undefined;
 }
 
 export type CompletionReview = string | { feedback: string; notice?: string } | undefined;
@@ -95,6 +112,12 @@ export interface RunOptions {
   tools?: string[];
   /** How hard reasoning models think this turn. */
   effort?: 'low' | 'medium' | 'high';
+  /**
+   * Every step of this turn needs a strong model (a hard task): weak fallbacks go last, and a strong model that is
+   * cooling down for a short while is waited for before one of them takes over. Steps after a repeated error get
+   * this anyway.
+   */
+  strong?: boolean;
   /** A system prompt for this turn only, e.g. a short one for small talk. The conversation keeps the turn. */
   system?: string;
   /** Resend only this many earlier exchanges (user requests and what followed) this turn. Default: all. */
@@ -104,7 +127,24 @@ export interface RunOptions {
    * report what is left, instead of starting over. Commands that are running are not cut short.
    */
   timeCheckAt?: number;
+  /** After this many reads and searches with nothing changed, the agent is told once to get on with the change. */
+  focusAfterReads?: number;
 }
+
+/** Said once when a task has read a lot and changed nothing. */
+const FOCUS_CHECK =
+  'You have read a lot and changed nothing yet. Stop exploring now. In one sentence say what you will change and why, then change it. If you truly cannot tell what the person wants without guessing, ask them one short question instead and stop.';
+const LOOKING_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep', 'search_code']);
+const CHANGING_TOOLS = new Set(['edit_file', 'write_file', 'create_project', 'edit_document']);
+
+/**
+ * One plan step this many steps long is going round in circles: a tester's upgrade (22 Nov) sat on "Run build checks and
+ * check_page in real browser to verify all features" for over 200 steps and seven Continues, restyling the page while
+ * the real fault (a function never passed) stayed. Said once per step, over every Continue.
+ */
+export const STEP_CHECK_AT = 30;
+export const stepCheck = (step: string) =>
+  `Plan check: "${step}" has taken ${STEP_CHECK_AT} steps. Close it out now: run the one check that proves its main point works (for testing, use the app once, end to end), fix only what that check shows is broken, then mark the step done and give your report: what works, what does not yet, and why. Do not restyle, re-test what already passed, or start anything new.`;
 
 /** Said once when a task passes its time estimate. */
 export const TIME_CHECK =
@@ -135,10 +175,15 @@ const NUDGE_ACT =
   "You described your next step but didn't call a tool. Do it now by calling the right tool. If the task is actually finished, reply with a brief summary of what you did instead.";
 const NUDGE_PLAN =
   'You wrote a plan but did not start it, and nothing has been done yet. Do the work now: call the tool for the first step (run_command to create or install, write_file for the first file) and keep going until it is built and checked. Do not write the plan again, and do not ask the user to do any of it.';
+const NUDGE_MARKUP =
+  'Your last reply had tool-call text written into it instead of a tool call, so nothing ran. Call the tool through the tool interface (not as text), or if the task is finished, give a short summary.';
 const NUDGE_EMPTY =
   'Your last reply was empty. Continue the task using the tools, or if it is complete, give a brief summary of what you did.';
 const NUDGE_CUT_OFF =
   'Your reply was cut off by the output limit. Be concise: one step at a time and short explanations. Write a large file in parts: the first part with write_file, then the rest with edit_file.';
+/** Said when a task set up to read and answer is asked to write or run something (see execute). */
+export const READ_ONLY_STOP =
+  'I read this as a question, so I only looked and changed no files. Say **build it** and I will create the files, run them and check them, instead of writing the code here.';
 const NUDGE_REPEAT =
   "You've made the same tool call three times in a row and got the same result. Repeating it won't help: try a different approach, or tell the user what's blocking you.";
 
@@ -149,19 +194,29 @@ const MAX_NUDGES = 3;
 const REPEAT_WARN = 3;
 const REPEAT_STOP = 5;
 /** The same error, however many steps apart: diagnosis on a strong model at the first number, a stop at the second. */
+/** For the second opinion on a repeated error: a short, concrete diagnosis from a model that has not been going round in circles. */
+const SECOND_OPINION_SYSTEM =
+  'You are a senior engineer giving a second opinion to a coding agent that keeps hitting the same error. You see only the brief below, not the project. Reply in at most 120 words, in three numbered lines: 1. the most likely root cause, in one sentence; 2. the fix: which file and what to change, concretely; 3. what not to try again. If the brief is not enough to tell, say which one file or command to look at first and why.';
 const SAME_ERROR_DIAGNOSE = 2;
 const SAME_ERROR_STOP = 5;
 /** Steps sent to a strong model after an error repeats. */
 const STRONG_STEPS = 2;
-/** Past the task token limit, a task that changed files or ran something successfully this recently runs on, up to this multiple. */
+/**
+ * Past the task token limit, a task that changed files or ran something successfully this recently runs on, one more
+ * limit at a time, up to this multiple: only a task that has stopped landing changes, or is going round in circles,
+ * pauses (the owner, 27 Oct and again 28 Nov: a tuition app paused at 1M while it was still fixing its build, and was
+ * continued by hand three times).
+ */
 const PROGRESS_WINDOW = 3;
-const BUDGET_STRETCH = 2;
-const PROGRESS_TOOLS = new Set(['write_file', 'edit_file', 'run_command']);
+const BUDGET_STRETCH = 4;
+const PROGRESS_TOOLS = new Set(['write_file', 'edit_file', 'run_command', 'edit_document']);
 /** Steps in a row where every call failed: guidance at the first, a stop at the second. */
 const FAILED_STEPS_GUIDE = 3;
 const FAILED_STEPS_STOP = 6;
 /** How often an open plan is shown again, in steps. */
 const PLAN_REMINDER_EVERY = 8;
+/** How many times a turn the plan reminder may ask for finished steps to be marked. */
+const PLAN_NUDGES = 3;
 /**
  * Old tool output and file bodies are blanked once the conversation passes
  * this size, well before it nears a model's limit: every step resends the
@@ -234,6 +289,14 @@ export function errorSignature(tool: string, content: string): string {
 
 const FILE_TOOLS = new Set(['edit_file', 'write_file', 'read_file', 'list_dir', 'glob', 'grep']);
 
+/** How the answer to a write or edit sent without its text starts. */
+const NO_TEXT_SENT = 'Not done: no text was sent.';
+/**
+ * A call's own arguments wrong (a missing field, the text left out): its answer says how to call it, and a second opinion
+ * on its "cause" from another model only cost a request (22 Nov: given twice for write_file without content).
+ */
+const ARGS_MISTAKE = /^\w+: (?:Invalid arguments for|Not done: no text was sent|Give new_string)/;
+
 function normalSignature(line: string): string {
   return line
     .replace(/(["'`]).*?\1/g, '…')
@@ -255,6 +318,9 @@ export class Agent {
   readonly systemPrompt: string;
   messages: Message[];
   todos: Todo[];
+  /** The plan step in progress and how many steps it has taken, over every Continue (see STEP_CHECK). */
+  private stepOnTodo?: { content: string; steps: number };
+  private readonly stepChecked = new Set<string>();
   usage: Usage = { inputTokens: 0, outputTokens: 0 };
   /** Tokens one user turn may use before it pauses. Settable between turns. */
   maxTurnTokens: number;
@@ -265,15 +331,26 @@ export class Agent {
   private readonly checkpoints = new CheckpointStore();
   private approve?: AgentOptions['approve'];
   private running = false;
+  /** Notes the person sent while it worked, read at the start of its next step. */
+  private steering: string[] = [];
   /** Reported input tokens over estimated ones, so the estimate tracks the real tokenizer. */
   private calibration = 1;
   /** Context size right after the last masking, so masking happens in batches, not on every step. */
   private maskedAt = 0;
   /** The plan as it stood at the last reminder, to tell a plan nobody updates from one that moves. */
   private planAtReminder = '';
+  /** Long texts the model sent in its calls (file contents, edit texts), by tool, field and length, the newest 60. */
+  private readonly sentTexts = new Map<string, string>();
+  /** How many times this turn the plan reminder asked for steps to be marked (at most PLAN_NUDGES). */
+  private planNudgesThisTurn = 0;
+  /** This step asked a read-only task to write or run something: the turn ends after it (see READ_ONLY_STOP). */
+  private misreadAsReadOnly = false;
+  /** The person was told once, this session, which .env keys to add (keysToAdd). */
+  private keysTold = false;
   /** The tools and reasoning effort of the turn being run. */
   private turnSchemas: ToolSchema[];
   private turnEffort?: RunOptions['effort'];
+  private turnStrong = false;
   private turnSystem?: string;
   private turnHistory?: number;
 
@@ -313,6 +390,26 @@ export class Agent {
     return estimateRequestTokens(this.systemPrompt, requestView(this.messages), this.turnSchemas);
   }
 
+  /**
+   * What fills the context, as the panel's meter shows it on hover (master plan §5.2 #2): the instructions, the tool
+   * definitions, the conversation (requests, replies and calls) and the tool results, scaled to contextTokens().
+   */
+  contextParts(): { instructions: number; tools: number; chat: number; results: number } {
+    const view = requestView(this.messages);
+    const size = (text: string) => estimateTokens(text);
+    const instructions = size(this.turnSystem ?? this.systemPrompt);
+    const tools = size(JSON.stringify(this.turnSchemas));
+    let chat = 0;
+    let results = 0;
+    for (const m of view) {
+      if (m.role === 'tool') results += size(m.content);
+      else chat += size(m.content) + (m.role === 'assistant' && m.toolCalls?.length ? size(JSON.stringify(m.toolCalls)) : 0);
+    }
+    const total = instructions + tools + chat + results || 1;
+    const scale = this.contextTokens() / total;
+    return { instructions: Math.round(instructions * scale), tools: Math.round(tools * scale), chat: Math.round(chat * scale), results: Math.round(results * scale) };
+  }
+
   contextLimit(): number {
     const configured = this.opts.maxContextTokens ?? 60_000;
     return Math.max(4_000, Math.min(configured, Math.floor(this.router.largestBudget() * 0.85)));
@@ -325,6 +422,7 @@ export class Agent {
     const only = options.tools ? new Set(options.tools) : undefined;
     this.turnSchemas = only ? this.schemas.filter((t) => only.has(t.name)) : this.schemas;
     this.turnEffort = options.effort;
+    this.turnStrong = !!options.strong;
     this.turnSystem = options.system;
     this.turnHistory = options.history;
     try {
@@ -336,6 +434,7 @@ export class Agent {
         if (folded > 0) {
           dropEchoes(this.messages);
           if (options.fresh) this.files.clear();
+          else this.files.keepOnly(this.filesInView());
           this.maskedAt = this.contextTokens();
           yield { type: 'compacted', kind: 'micro', before, after: this.maskedAt };
         } else if (options.fresh && before > FRESH_START_AT) {
@@ -349,18 +448,101 @@ export class Agent {
         }
       }
       if (options.knownFiles?.length) await this.trustFiles(options.knownFiles);
-      yield* this.loop(input, options.signal ?? new AbortController().signal, options.images, options.timeCheckAt);
+      yield* this.loop(input, options.signal ?? new AbortController().signal, options.images, options.timeCheckAt, options.focusAfterReads);
     } finally {
       this.running = false;
       this.turnSchemas = this.schemas;
       this.turnEffort = undefined;
+      this.turnStrong = false;
       this.turnSystem = undefined;
       this.turnHistory = undefined;
     }
   }
 
-  private async *loop(input: string, signal: AbortSignal, images?: ImagePart[], timeCheckAt?: number): AsyncGenerator<AgentEvent> {
+  /**
+   * A note from the person while the task runs ("use Postgres, not Mongo", "skip the tests for now"): read at the start
+   * of the next step, and before the task may finish, without stopping it. Returns false when no task is running.
+   */
+  steer(text: string): boolean {
+    if (!this.running || !text.trim()) return false;
+    this.steering.push(text.trim());
+    return true;
+  }
+
+  /** Notes not read yet (the task ended first), for the host to send as the next message. */
+  unreadSteering(): string[] {
+    return this.steering.splice(0);
+  }
+
+  /** The waiting notes, as the person's own words in the conversation: kept, not a passing nudge. */
+  private *takeSteering(): Generator<AgentEvent> {
+    const notes = this.steering.splice(0);
+    this.messages.push({
+      role: 'user',
+      content: `${notes.length === 1 ? 'A note' : 'Notes'} from me while you work, to take into account from now on:\n${notes.map((n) => `- ${n}`).join('\n')}`,
+    });
+    yield { type: 'notice', message: `Your note${notes.length === 1 ? '' : 's'} reached the agent: it reads ${notes.length === 1 ? 'it' : 'them'} before its next step.` };
+  }
+
+  /**
+   * The keys in a .env.example this session wrote or changed, when no reply since has named .env: what the person still
+   * has to be told to add. Empty when nothing was written there, or a reply already said so.
+   */
+  private async keysToAdd(): Promise<string[]> {
+    let file: string | undefined;
+    let toldSince = false;
+    for (const m of this.messages) {
+      if (m.role !== 'assistant') continue;
+      for (const call of m.toolCalls ?? []) {
+        const path = typeof call.args.path === 'string' ? call.args.path : '';
+        if ((call.name === 'write_file' || call.name === 'edit_file') && /(^|[\\/])\.env\.example$/.test(path)) {
+          file = path;
+          toldSince = false;
+        }
+      }
+      if (file && m.content && /\.env\b/i.test(m.content) && !m.toolCalls?.length) toldSince = true;
+    }
+    if (!file || toldSince) return [];
+    const text = await this.workspace.readFile(this.workspace.resolve(file)).catch(() => '');
+    return [...text.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=/gm)].map((match) => match[1]!).slice(0, 8);
+  }
+
+  /** The latest failed tool result among the last few: a build or type error a read can go straight to. */
+  private recentFailure(): string | undefined {
+    let seen = 0;
+    for (let i = this.messages.length - 1; i >= 0 && seen < 4; i--) {
+      const m = this.messages[i]!;
+      if (m.role === 'user' && !m.synthetic) return undefined;
+      if (m.role !== 'tool') continue;
+      seen++;
+      if (m.isError) return m.content.slice(0, 20_000);
+    }
+    return undefined;
+  }
+
+  /** Each tool's parameters and their types: for calls a model wrote as XML text (textcalls.ts). */
+  private paramTypes(): Map<string, Record<string, string>> {
+    return new Map(
+      this.turnSchemas.map((t) => [
+        t.name,
+        Object.fromEntries(Object.entries((t.parameters as { properties?: Record<string, { type?: string }> }).properties ?? {}).map(([k, v]) => [k, v.type ?? 'string'])),
+      ]),
+    );
+  }
+
+  /** What the tools really returned since the person's latest request: what a reply may quote. */
+  private turnToolText(): string {
+    let start = this.messages.length;
+    while (start > 0 && !(this.messages[start - 1]!.role === 'user' && !(this.messages[start - 1] as UserMessage).synthetic)) start--;
+    return this.messages
+      .slice(start)
+      .flatMap((m) => (m.role === 'tool' ? [m.content] : []))
+      .join('\n');
+  }
+
+  private async *loop(input: string, signal: AbortSignal, images?: ImagePart[], timeCheckAt?: number, focusAfterReads?: number): AsyncGenerator<AgentEvent> {
     this.checkpoints.beginTurn();
+    this.planNudgesThisTurn = 0;
     const request: UserMessage = { role: 'user', content: input };
     if (images?.length) request.images = images.map(normalizeImage);
     this.messages.push(request);
@@ -373,14 +555,20 @@ export class Agent {
     let failedSteps = 0;
     let planChecked = false;
     let planNudged = false;
+    let fakeNudged = false;
     let forcedCompaction = false;
     let futile = 0;
     const errorsSeen = new Map<string, number>();
+    /** Per error: the calls that hit it and what came back, newest last (for the second opinion's brief). */
+    const errorTries = new Map<string, { call: string; result: string }[]>();
     let strongSteps = 0;
-    let overBudget = false;
+    /** Limits run past so far: each one granted only while the task is still landing changes. */
+    let stretches = 0;
     /** The last step that changed a file or ran a command successfully. */
     let lastProgress = 0;
     let timeChecked = false;
+    /** Reads and searches so far in a task that has changed nothing; undefined once something changed or it was told. */
+    let looked: number | undefined = focusAfterReads === undefined ? undefined : 0;
 
     for (let step = 1; ; step++) {
       if (step > maxSteps) {
@@ -392,24 +580,44 @@ export class Agent {
         return;
       }
       const used = this.usage.inputTokens + this.usage.outputTokens - usedAtStart;
-      if (this.maxTurnTokens > 0 && used >= this.maxTurnTokens * (overBudget ? BUDGET_STRETCH : 1)) {
-        // A task still landing changes is let run on once, up to a hard ceiling; one going round in circles stops here.
-        const looping = [...errorsSeen.values()].some((n) => n >= SAME_ERROR_DIAGNOSE);
-        if (!overBudget && lastProgress > 0 && step - lastProgress <= PROGRESS_WINDOW && !looping) {
-          overBudget = true;
+      if (this.maxTurnTokens > 0 && used >= this.maxTurnTokens * (1 + stretches)) {
+        // A task still landing changes runs on one limit at a time, up to a hard ceiling; one going round in circles stops here.
+        // The same error three times is a circle (twice is a slip it has already had a second opinion on).
+        const looping = [...errorsSeen.values()].some((n) => n > SAME_ERROR_DIAGNOSE);
+        if (stretches < BUDGET_STRETCH - 1 && lastProgress > 0 && step - lastProgress <= PROGRESS_WINDOW && !looping) {
+          stretches++;
           yield {
             type: 'notice',
-            message: `This task has used ${Math.round(used / 1000)}K tokens and is still making progress, so it carries on (up to ${Math.round((this.maxTurnTokens * BUDGET_STRETCH) / 1000)}K).`,
+            message:
+              stretches === 1
+                ? `This task has used ${Math.round(used / 1000)}K tokens and is still making progress, so it carries on by itself (it stops only if it gets stuck, or at ${Math.round((this.maxTurnTokens * BUDGET_STRETCH) / 1000)}K).`
+                : `Still making progress at ${Math.round(used / 1000)}K tokens, so it carries on.`,
           };
         } else {
           yield { type: 'done', reason: 'budget', steps: step - 1 };
           return;
         }
       }
+      if (this.steering.length) yield* this.takeSteering();
       if (timeCheckAt !== undefined && !timeChecked && step > 1 && Date.now() >= timeCheckAt) {
         timeChecked = true;
         this.messages.push({ role: 'user', content: TIME_CHECK, synthetic: true });
         yield { type: 'notice', message: 'This task has run past its time estimate, so the agent was told to finish what works and say what is left.' };
+      }
+      // A plan step that has gone on and on: told once to close it out.
+      const doingNow = this.todos.find((t) => t.status === 'in_progress')?.content;
+      if (doingNow) {
+        this.stepOnTodo = this.stepOnTodo?.content === doingNow ? { content: doingNow, steps: this.stepOnTodo.steps + 1 } : { content: doingNow, steps: 1 };
+        if (this.stepOnTodo.steps >= STEP_CHECK_AT && !this.stepChecked.has(doingNow)) {
+          this.stepChecked.add(doingNow);
+          this.messages.push({ role: 'user', content: stepCheck(doingNow), synthetic: true });
+          yield { type: 'notice', message: `One step of the plan had taken ${STEP_CHECK_AT} steps, so the agent was told to close it out and report what works.` };
+        }
+      }
+      if (looked !== undefined && looked >= focusAfterReads!) {
+        looked = undefined;
+        this.messages.push({ role: 'user', content: FOCUS_CHECK, synthetic: true });
+        yield { type: 'notice', message: 'The agent had read a lot and changed nothing yet, so it was told to stop exploring and make the change.' };
       }
       if (yield* this.manageContext(signal)) {
         // Summarized, and still at the limit: nothing more can be dropped.
@@ -426,14 +634,24 @@ export class Agent {
       let partial = '';
       let reported = false;
       try {
-        const strong = strongSteps > 0;
-        if (strong) strongSteps--;
+        const escalated = strongSteps > 0;
+        const strong = escalated || this.turnStrong;
+        if (strongSteps > 0) strongSteps--;
+        // Hard thinking where it pays: the plan (the first step), the step after something failed, and a repeat handed
+        // to a stronger model. A read or an edit already decided thinks at medium: a hard task thought hard on every one
+        // of 135 steps, slowly (the owner, 22 Nov: "token pauses and overthinking are what cause more time").
+        const lastTool = [...this.messages].reverse().find((m) => m.role === 'tool' || m.role === 'assistant');
+        const justFailed = lastTool?.role === 'tool' && !!(lastTool as { isError?: boolean }).isError;
+        const effort: RunOptions['effort'] = escalated || ((strong || this.turnEffort === 'high') && (step === 1 || justFailed)) ? 'high' : strong || this.turnEffort === 'high' ? 'medium' : this.turnEffort;
+        const view = requestView(this.turnHistory === undefined ? this.messages : recentExchanges(this.messages, this.turnHistory));
+        // The shared code's API as it is on disk now, so files written later use the same names (see contract.ts).
+        const contract = this.turnSchemas.length ? await contractNote(this.workspace, this.messages).catch(() => undefined) : undefined;
         const stream = this.router.stream({
           system: this.turnSystem ?? this.systemPrompt,
-          messages: requestView(this.turnHistory === undefined ? this.messages : recentExchanges(this.messages, this.turnHistory)),
+          messages: contract ? [...view, contract] : view,
           tools: this.turnSchemas,
           signal,
-          effort: strong ? 'high' : this.turnEffort,
+          effort,
           strong,
         });
         let next = await stream.next();
@@ -494,13 +712,19 @@ export class Agent {
       }
 
       if (!message.toolCalls?.length) {
-        const recovered = extractTextToolCalls(message.content, new Set(this.turnSchemas.map((t) => t.name)));
+        const recovered = extractTextToolCalls(message.content, new Set(this.turnSchemas.map((t) => t.name)), this.paramTypes());
         if (recovered) {
           message.content = recovered.text;
           message.toolCalls = recovered.calls;
         }
       }
+      // Call markup the cleaner takes out, with no call made: the model is told once (Roo's explicit error), not left
+      // to wonder why nothing happened.
+      const brokenMarkup = !message.toolCalls?.length && hasBrokenCalls(message.content);
       message.content = cleanModelText(message.content);
+      // Tool output the model wrote itself (run 9): never kept for the next steps to believe, and sent back once below.
+      const fake = this.turnSchemas.length && message.content ? fakeToolOutput(message.content, this.turnToolText()) : [];
+      if (fake.length) message.content = withoutFakeOutput(message.content, fake);
       if (!reported) {
         // Some providers send no usage with a streamed reply; count an estimate so totals and budgets still hold.
         const usage = {
@@ -514,6 +738,32 @@ export class Agent {
       yield { type: 'assistant', message };
 
       if (!message.toolCalls?.length) {
+        // A finish built on made-up results is not a finish: once a turn, back to run the checks for real.
+        if (brokenMarkup && nudges < MAX_NUDGES) {
+          nudges++;
+          this.messages.push({ role: 'user', content: NUDGE_MARKUP, synthetic: true });
+          continue;
+        }
+        if (fake.length && !fakeNudged) {
+          fakeNudged = true;
+          this.messages.push({ role: 'user', content: NUDGE_FAKE_OUTPUT(fake[0]!), synthetic: true });
+          yield { type: 'notice', message: 'The reply described results no tool returned. Sending it back to run the checks for real.' };
+          continue;
+        }
+        // Keys the person has to add, written to .env.example, and a finish that never says so (29 Nov: the desk upgrade
+        // wrote its email keys there and ended without a word about them). Once a session.
+        if (!this.keysTold && message.content && !/\.env\b/i.test(message.content)) {
+          const keys = await this.keysToAdd();
+          if (keys.length) {
+            this.keysTold = true;
+            this.messages.push({
+              role: 'user',
+              synthetic: true,
+              content: `Before you finish: this work added ${keys.join(', ')} to .env.example, and your reply does not say so. Give the reply again with a short "What you need to do" part: copy .env.example to .env, then each key in plain words, where the person gets it, and what works once it is there.`,
+            });
+            continue;
+          }
+        }
         if (nudges < MAX_NUDGES) {
           const planOnly = !planNudged && lastProgress === 0 && this.turnSchemas.length > 0 && announcesPlan(message.content);
           if (planOnly) planNudged = true;
@@ -536,11 +786,21 @@ export class Agent {
         const open = this.todos.filter((t) => t.status !== 'completed');
         if (!planChecked && open.length && message.stop !== 'max_tokens' && !message.content.trim().endsWith('?')) {
           planChecked = true;
-          this.messages.push({
+          if (this.opts.settlePlan?.(open)) {
+            this.todos = this.todos.map((t) => (t.status === 'completed' ? t : { ...t, status: 'completed' as const }));
+            yield { type: 'todos', todos: this.todos };
+          } else {
+            this.messages.push({
             role: 'user',
             synthetic: true,
             content: `Your plan still has ${open.length} open item${open.length === 1 ? '' : 's'}: ${open.map((t) => `"${t.content}"`).join(', ')}. Finish them, or update the plan with todo_write (mark them completed, or remove them) and say why.`,
-          });
+            });
+            continue;
+          }
+        }
+        // A note the person sent while it worked arrived after its last step: it reads it before it may finish.
+        if (this.steering.length) {
+          yield* this.takeSteering();
           continue;
         }
         if (reviews < 2 && this.opts.reviewCompletion && message.stop !== 'max_tokens') {
@@ -577,6 +837,10 @@ export class Agent {
         const call = calls[i]!;
         const result = yield* this.execute(call, signal, message.stop === 'max_tokens');
         if (!result.isError && PROGRESS_TOOLS.has(call.name)) lastProgress = step;
+        if (looked !== undefined) {
+          if (!result.isError && CHANGING_TOOLS.has(call.name)) looked = undefined;
+          else if (LOOKING_TOOLS.has(call.name)) looked++;
+        }
         if (result.isError) {
           failed++;
           lastError = `${call.name}: ${result.content.split('\n')[0]!.slice(0, 200)}`;
@@ -585,6 +849,9 @@ export class Agent {
             seenThisStep.add(signature);
             const count = (errorsSeen.get(signature) ?? 0) + 1;
             errorsSeen.set(signature, count);
+            const tries = errorTries.get(signature) ?? [];
+            tries.push({ call: `${call.name} ${JSON.stringify(call.args).slice(0, 700)}`, result: result.content.slice(0, 1_200) });
+            errorTries.set(signature, tries.slice(-3));
             if (!repeated || count > repeated.count) repeated = { signature, count };
           }
         }
@@ -596,8 +863,20 @@ export class Agent {
           content: hideSecrets(truncateMiddle(result.content, MAX_RESULT_CHARS)),
           ...(result.isError ? { isError: true } : {}),
         });
+        // The project is set up: create_project's definition (about 500 tokens) no longer rides on every later request
+        // of the turn, about 90 of them in a measured build (28 Nov).
+        if (call.name === 'create_project' && !result.isError) this.turnSchemas = this.turnSchemas.filter((t) => t.name !== 'create_project');
       }
 
+      // Read as a question, asked to build: the turn ends here with a plain way on, instead of the model printing every file
+      // into the chat (14 Nov: a pasted app brief was read as "explain this file" and two people got their app as text).
+      if (this.misreadAsReadOnly) {
+        this.misreadAsReadOnly = false;
+        this.messages.push({ role: 'assistant', content: READ_ONLY_STOP });
+        yield { type: 'text', delta: READ_ONLY_STOP };
+        yield { type: 'done', reason: 'completed', steps: step };
+        return;
+      }
       if (repeated && repeated.count >= SAME_ERROR_STOP) {
         yield {
           type: 'error',
@@ -606,15 +885,42 @@ export class Agent {
         yield { type: 'done', reason: 'error', steps: step };
         return;
       }
-      if (repeated && repeated.count === SAME_ERROR_DIAGNOSE) {
-        // The same mistake twice means the fix is aimed at a symptom: one step of diagnosis on the best model available costs less than more guesses.
-        strongSteps = STRONG_STEPS;
+      const editTries = repeated?.signature.startsWith('edit_file:') ? (errorTries.get(repeated.signature) ?? []) : [];
+      const editPath = editTries.map((t) => /"path":"([^"]+)"/.exec(t.call)?.[1]).find(Boolean);
+      if (repeated && repeated.count === SAME_ERROR_DIAGNOSE && editPath) {
+        // Two edits to one file refused the same way: a second opinion from a model that cannot see the file did not help
+        // (21 Nov: 24 of 45 edits failed, 13 of them the same bracket refusal). Change how the file is edited instead:
+        // a small file is written again whole, which costs a few thousand output tokens once; a large one is changed a
+        // whole block at a time by line numbers.
+        const text = await this.workspace.readFile(this.workspace.resolve(editPath)).catch(() => '');
+        const lines = text ? text.split('\n').length : 0;
+        const small = lines > 0 && lines <= 300;
         this.messages.push({
           role: 'user',
           synthetic: true,
-          content: `The same error has now happened twice: ${repeated.signature}\nStop patching it line by line. Before changing anything: (1) read the code that produces it, (2) state its root cause in one sentence (if a library rejected a value or call, check its real API with library_docs), (3) fix every place with that cause in one change, not just the line in the traceback, then (4) run it again. If an edit keeps failing to match, read those lines again and edit by line numbers (start_line, end_line).`,
+          content: small
+            ? `Two edits to ${editPath} failed the same way. Stop editing it in pieces: read it once, then write the whole file again with write_file, with every change in it and nothing left out (it is ${lines} lines).`
+            : `Two edits to ${editPath} failed the same way. Stop patching parts of a block: read the function or block the change belongs to, then replace that whole block in one edit by start_line and end_line, each opening bracket with its closing one.`,
         });
-        yield { type: 'notice', message: 'The same error came back, so the next steps go to the strongest model available to find its cause.' };
+        yield { type: 'notice', message: small ? `Two edits to ${editPath} did not go in, so it writes the file again whole instead.` : `Two edits to ${editPath} did not go in, so it replaces the whole block instead.` };
+      } else if (repeated && repeated.count === SAME_ERROR_DIAGNOSE && !ARGS_MISTAKE.test(repeated.signature)) {
+        // The same mistake twice means the fix is aimed at a symptom. First a second opinion: another model, fresh
+        // context, a short brief. It costs one small request, and it does not queue the work behind the one strongest
+        // model, which under free-tier rate limits switched models 47 times in one full-stack run.
+        const opinion = this.router.otherReady() ? await this.secondOpinion(repeated.signature, errorTries.get(repeated.signature) ?? [], signal).catch(() => undefined) : undefined;
+        if (!opinion) strongSteps = STRONG_STEPS;
+        const diagnose = this.turnSchemas.some((t) => t.name === 'diagnose') ? ' If the project has checks, call diagnose to see every problem at once with the lines they are on.' : '';
+        this.messages.push({
+          role: 'user',
+          synthetic: true,
+          content: `The same error has now happened twice: ${repeated.signature}\n${opinion ? `A second opinion from another model, which saw a short brief of it:\n${opinion}\nWeigh it against what you can see; it has not seen the project.\n` : ''}Stop patching it line by line. Before changing anything: (1) read the code that produces it, (2) state its root cause in one sentence (if a library rejected a value or call, check its real API with library_docs), (3) fix every place with that cause in one change, not just the line in the traceback, then (4) run it again. If an edit keeps failing to match, read those lines again and edit by line numbers (start_line, end_line).${diagnose}`,
+        });
+        yield {
+          type: 'notice',
+          message: opinion
+            ? 'The same error came back, so another model gave a second opinion on its cause.'
+            : 'The same error came back, so the next steps go to the strongest model available to find its cause.',
+        };
       }
 
       // Polling a background process is meant to repeat.
@@ -647,12 +953,17 @@ export class Agent {
         // The same plan as at the last reminder: a full-stack task built five screens under "7/13; in progress:
         // Develop the Dashboard" and never marked one, so the plan the user watched stood still.
         const plan = JSON.stringify(this.todos);
-        const unchanged = plan === this.planAtReminder;
+        // Not for the last open step (the end of the task settles it): the nudge cost a todo_write step each time, five in
+        // one task (14 Nov) while "Test and verify" was the only step left. Once a turn was too few: on 21 Nov a habit
+        // tracker ran 42 steps under "0 of 5 done". Now up to PLAN_NUDGES a turn, and the update rides along with the
+        // next tool call, so it costs no step of its own.
+        const unchanged = plan === this.planAtReminder && open.length > 1 && this.planNudgesThisTurn < PLAN_NUDGES;
+        if (unchanged) this.planNudgesThisTurn++;
         this.planAtReminder = plan;
         this.messages.push({
           role: 'user',
           synthetic: true,
-          content: `[Plan: ${this.todos.length - open.length}/${this.todos.length} done${doing ? `; in progress: "${doing.content}"` : ''}]${unchanged ? ' It has not changed for a while: mark the steps that are done with todo_write now, since the user follows this plan.' : ''}`,
+          content: `[Plan: ${this.todos.length - open.length}/${this.todos.length} done${doing ? `; in progress: "${doing.content}"` : ''}]${unchanged ? ' It has not changed for a while: mark the steps that are done with todo_write now, since the user follows this plan. Call it in the same reply as your next tool call, so it costs no extra step.' : ''}`,
         });
       }
     }
@@ -665,7 +976,9 @@ export class Agent {
       files: this.files,
       checkpoints: this.checkpoints,
       guardWrite: this.opts.guardWrite,
+      request: this.opts.request?.(),
       offered: new Set(this.turnSchemas.map((t) => t.name)),
+      lastFailure: this.recentFailure(),
       todos: {
         get: () => this.todos,
         set: (todos) => {
@@ -683,12 +996,23 @@ export class Agent {
       return result;
     };
 
-    if (!tool || !this.turnSchemas.some((t) => t.name === call.name)) {
+    // A look-up the task was not given is run all the same: models call grep from habit, and a new build (which is not
+    // given it) spent a step on each refusal, three in each of two apps on 28 Nov. Only for a task that has tools at all.
+    const lookUp = !!tool && LOOKING_TOOLS.has(call.name) && this.turnSchemas.length > 0;
+    if (!tool || (!lookUp && !this.turnSchemas.some((t) => t.name === call.name))) {
       yield { type: 'tool_start', call, label: call.name };
       const available = this.turnSchemas.map((t) => t.name).join(', ');
+      // A task set up to read and answer, asked to write or run: it was misread (see READ_ONLY_STOP).
+      const changes = (t: Tool | undefined, args?: unknown) => {
+        const kind = t && (typeof t.kind === 'function' ? (args === undefined ? 'exec' : t.kind(args as never)) : t.kind);
+        return kind === 'write' || kind === 'exec';
+      };
+      if (tool && changes(tool, call.args) && !this.turnSchemas.some((t) => changes(this.toolMap.get(t.name)))) {
+        this.misreadAsReadOnly = true;
+      }
       return yield* finish(
         call.name,
-        toolError(tool ? `${call.name} is not available for this quick task. Use one of: ${available}, or say what you need it for.` : `Unknown tool "${call.name}". Available tools: ${available}.`),
+        toolError(tool ? `${call.name} is not available for this task. Use one of: ${available}, or say what you need it for.` : `Unknown tool "${call.name}". Available tools: ${available}.`),
       );
     }
     if (call.argsError) {
@@ -704,10 +1028,47 @@ export class Agent {
     }
 
     const normalized = tool.normalize ? tool.normalize(call.args) : call.args;
+    // A write sent without its text: the model copied an earlier call, whose text the history leaves out to save space
+    // (22 Nov: six such write_file calls in one release check, each answered only "missing required parameter").
+    if (call.name === 'write_file' && typeof normalized.content !== 'string') {
+      yield { type: 'tool_start', call, label: call.name };
+      return yield* finish(call.name, toolError(`${NO_TEXT_SENT} write_file needs the file's whole text in content. The earlier write_file and edit_file calls above show without their text only because the history leaves it out to save space; that is not how to call it. Send path and content together.`));
+    }
     const { value: args, errors } = validateArgs(tool.parameters, normalized);
     if (errors.length) {
       yield { type: 'tool_start', call, label: call.name };
       return yield* finish(call.name, toolError(`Invalid arguments for ${call.name}: ${errors.join('; ')}.`));
+    }
+
+    // The history's note for a long argument sent back as the argument itself: the model copied its own earlier call,
+    // whose text the request had shortened. The note says how long the text was, and the whole call is kept here, so
+    // that text is used (22 Nov: refused three times in one release check, a step each).
+    for (const key of ['content', 'new_string', 'old_string'] as const) {
+      const sent = (args as Record<string, unknown>)[key];
+      const note = typeof sent === 'string' ? /^\[note from FreeAgentCoder: (\d+) characters left out of the history[^\]]*\]$/.exec(sent.trim()) : null;
+      if (!note) {
+        // Kept for that case: compaction rewrites old calls in place, so the history itself may no longer have them.
+        if (typeof sent === 'string' && sent.length > 160) {
+          this.sentTexts.set(`${call.name}|${key}|${sent.length}`, sent);
+          if (this.sentTexts.size > 60) this.sentTexts.delete(this.sentTexts.keys().next().value!);
+        }
+        continue;
+      }
+      const length = Number(note[1]);
+      const kept = this.sentTexts.get(`${call.name}|${key}|${length}`);
+      if (kept) {
+        (args as Record<string, unknown>)[key] = kept;
+        continue;
+      }
+      for (let i = this.messages.length - 1; i >= 0 && note; i--) {
+        const earlier = this.messages[i]!;
+        if (earlier.role !== 'assistant' || !earlier.toolCalls) continue;
+        const match = earlier.toolCalls.find((c) => c.name === call.name && typeof c.args[key] === 'string' && (c.args[key] as string).length === length);
+        if (match) {
+          (args as Record<string, unknown>)[key] = match.args[key];
+          break;
+        }
+      }
     }
 
     if (writesHiddenSecret(args as Record<string, unknown>)) {
@@ -730,10 +1091,39 @@ export class Agent {
 
     const output: string[] = [];
     let wake: (() => void) | null = null;
-    const ctx = this.context(signal, (chunk) => {
+    // A tool with a longest run gets its own signal, stopped at that time: a page check whose browser never closed held a
+    // task for 45 minutes on 28 Nov, until the release check gave up on it.
+    const own = tool.maxRunMs ? new AbortController() : undefined;
+    const stopOwn = () => own?.abort(signal.reason);
+    signal.addEventListener('abort', stopOwn, { once: true });
+    const ctx = this.context(own?.signal ?? signal, (chunk) => {
       output.push(chunk);
       wake?.();
     });
+
+    // A whole file read again while its last read is still whole above, with no change since: answered from there.
+    if (call.name === 'read_file') {
+      const a = args as { path?: string; offset?: number; limit?: number };
+      // A part of it too: the whole of it is above.
+      const ago = a.path ? wholeReadInView(this.messages, a.path) : undefined;
+      if (ago !== undefined) {
+        const abs = this.workspace.resolve(a.path!);
+        const st = await this.workspace.stat(abs).catch(() => null);
+        if (st && st.mtimeMs === this.files.readMtime(abs)) {
+          // Asked for again after being told: the model is going round. Saying "above" once more kept it going (22 Nov:
+          // src/router.tsx asked for six times running under "Build and verify"), so this says what to do next.
+          const told = timesToldInView(this.messages, a.path!);
+          const doing = this.todos.find((t) => t.status === 'in_progress')?.content;
+          const next = told
+            ? ` This is the ${told + 1}${told === 1 ? 'nd' : told === 2 ? 'rd' : 'th'} time you have asked for it since; reading it again cannot show you more. Move on${doing ? ` with "${doing}"` : ''}: make the change you were checking for, or run the build or check the page to see whether it works.`
+            : ' Use it: the lines you asked for are there.';
+          return yield* finish(label, {
+            content: `${NOT_READ_AGAIN}${a.path} has not changed since you read it ${ago === 0 ? 'in this step' : `${ago} step${ago === 1 ? '' : 's'} ago`}, and that read is still in full above, every line numbered.${next}`,
+            summary: told ? `already in view (asked ${told + 1} times)` : 'already in view',
+          });
+        }
+      }
+    }
 
     let prepared: PreparedCall | ToolResult;
     try {
@@ -748,7 +1138,10 @@ export class Agent {
     const outsideProject = paths.some((p) => !this.workspace.isInside(p));
     const command = tool.command?.(args);
     const url = tool.url?.(args);
-    const verdict = this.permissions.evaluate({ kind, command, url, outsideProject });
+    const evaluated = this.permissions.evaluate({ kind, command, url, outsideProject, projectRoot: this.workspace.root, request: this.opts.request?.() });
+    // A call the tool itself says needs a yes every time (making a repository public), in every mode.
+    const confirm = evaluated.action === 'deny' ? undefined : tool.confirm?.(args);
+    const verdict = confirm ? { action: 'ask' as const, reason: confirm, canRemember: false } : evaluated;
 
     if (verdict.action === 'deny') {
       return yield* finish(
@@ -795,6 +1188,7 @@ export class Agent {
     let done = false;
     let result: ToolResult | undefined;
     let failure: unknown;
+    let overran = false;
     const running = prepared
       .run()
       .then(
@@ -809,6 +1203,14 @@ export class Agent {
         done = true;
         wake?.();
       });
+    const limit = tool.maxRunMs
+      ? setTimeout(() => {
+          overran = true;
+          own?.abort(new Error(`${call.name} ran past ${Math.round(tool.maxRunMs! / 1000)}s`));
+          done = true;
+          wake?.();
+        }, tool.maxRunMs)
+      : undefined;
     while (!done || output.length) {
       if (output.length) {
         yield { type: 'tool_output', callId: call.id, chunk: output.splice(0).join('') };
@@ -820,9 +1222,16 @@ export class Agent {
       });
       wake = null;
     }
-    await running;
+    clearTimeout(limit);
+    signal.removeEventListener('abort', stopOwn);
+    // Past its longest run the tool is left to stop by itself; its result, if it ever comes, is not waited for.
+    if (!overran) await running;
 
-    let final = failure !== undefined ? toolError(`${call.name} failed: ${errorText(failure)}`) : result!;
+    let final = overran
+      ? toolError(`${call.name} did not finish within ${Math.round(tool.maxRunMs! / 60_000) || 1} minute${tool.maxRunMs! >= 120_000 ? 's' : ''}, so it was stopped. Nothing it was doing is needed to carry on: build with the project's own command, and if the page must be seen, check it once more later.`)
+      : failure !== undefined
+        ? toolError(`${call.name} failed: ${errorText(failure)}`)
+        : result!;
     if (kind === 'write' && !final.isError && paths.length && this.opts.afterEdit) {
       const note = await this.opts.afterEdit(paths, signal).catch(() => undefined);
       if (note) final = { ...final, content: `${final.content}\n\n${note}` };
@@ -834,6 +1243,9 @@ export class Agent {
         cascadeNote(this.workspace, paths).catch(() => undefined),
         kitNote(this.workspace, paths).catch(() => undefined),
         importsNote(this.workspace, paths).catch(() => undefined),
+        fieldsNote(this.workspace, paths).catch(() => undefined),
+        envNote(this.workspace, paths).catch(() => undefined),
+        sendsLinkNote(this.workspace, paths, this.opts.request?.()).catch(() => undefined),
       ]);
       const found = notes.filter(Boolean).join('\n\n');
       if (found) final = { ...final, content: `${final.content}\n\n${found}` };
@@ -912,6 +1324,24 @@ export class Agent {
     return text;
   }
 
+  /**
+   * A short diagnosis of a repeated error from another model: the goal, the error, the last tries. Its own request
+   * with no tools and no history, so it costs a few hundred tokens and brings fresh eyes.
+   */
+  private async secondOpinion(signature: string, tries: { call: string; result: string }[], signal?: AbortSignal): Promise<string | undefined> {
+    const goal = [...this.messages].reverse().find((m) => m.role === 'user' && !m.synthetic)?.content ?? '';
+    const brief = [
+      `The task: ${goal.slice(0, 1_200)}`,
+      `The error that came back: ${signature}`,
+      ...tries.map((t, i) => `Try ${i + 1}: ${t.call}\nWhat came back:\n${t.result}`),
+    ].join('\n\n');
+    const stream = this.router.stream({ system: SECOND_OPINION_SYSTEM, messages: [{ role: 'user', content: brief }], tools: [], signal, otherModel: true });
+    let next = await stream.next();
+    while (!next.done) next = await stream.next();
+    const text = cleanModelText(next.value.content).trim();
+    return text ? text.slice(0, 1_200) : undefined;
+  }
+
   /** Revert the file changes from the agent's most recent turn that changed files. */
   async undo(): Promise<UndoResult | null> {
     const result = await this.checkpoints.undo(this.workspace);
@@ -939,16 +1369,38 @@ export class Agent {
       const st = await this.workspace.stat(abs);
       if (st?.type === 'file') {
         this.files.markRead(abs, st.mtimeMs);
+        this.files.markTrusted(abs);
         // Included with numbered lines, so the numbers are as good as a read.
         this.files.markLinesFresh(abs);
       }
     }
   }
 
+  /** The files whose content the model can still see: read, edited or written in the messages kept in context. */
+  private filesInView(): Set<string> {
+    const seen = new Set<string>();
+    for (const m of this.messages) {
+      if (m.role !== 'assistant' || !m.toolCalls) continue;
+      for (const call of m.toolCalls) {
+        const where = call.args?.path;
+        if (typeof where === 'string' && ['read_file', 'edit_file', 'write_file'].includes(call.name)) {
+          try {
+            seen.add(this.workspace.resolve(where));
+          } catch {
+            // a path outside the workspace was refused when it was used
+          }
+        }
+      }
+    }
+    return seen;
+  }
+
   /** Forget the conversation (files on disk are untouched). */
   clear(): void {
     this.messages = [];
     this.todos = [];
+    this.stepOnTodo = undefined;
+    this.stepChecked.clear();
     this.files.clear();
   }
 }

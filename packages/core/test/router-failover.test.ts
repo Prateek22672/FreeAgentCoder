@@ -46,13 +46,31 @@ describe('ModelRouter failover speed', () => {
     expect(slept).toEqual([1_500]);
   });
 
-  it('does not wait out a short rate limit when another model can answer', async () => {
+  it('waits a short per-minute limit out once on the same model, and switches on the second', async () => {
+    // Cline, Roo and Kilo all wait on the model; every switch started a model cold (run 5: 32 switches, 12 models).
     const slept: number[] = [];
-    const a = entry('a', [fail('rate_limit', 5_000)]);
+    const once = entry('once', [fail('rate_limit', 5_000), say('once ok')]);
+    const other = entry('other', [say('from other')]);
+    expect((await drive(new ModelRouter([once, other], { sleep: async (ms) => void slept.push(ms) }))).message.content).toBe('once ok');
+    expect(slept).toEqual([5_250]);
+    const twice = entry('a', [fail('rate_limit', 5_000), fail('rate_limit', 5_000)]);
     const b = entry('b', [say('from b')]);
-    const router = new ModelRouter([a, b], { sleep: async (ms) => void slept.push(ms) });
-    expect((await drive(router)).message.content).toBe('from b');
+    expect((await drive(new ModelRouter([twice, b], { sleep: async () => {} }))).message.content).toBe('from b');
+  });
+
+  it('never waits on a daily limit: the model is parked for hours and the next one answers', async () => {
+    let now = 0;
+    const slept: number[] = [];
+    const daily: Step = () => new ProviderError('gemini: Quota exceeded for metric generate_content_free_tier_requests, limit: 20 PerDay', 'rate_limit', { scope: 'day' });
+    const a = entry('a', [daily, say('a again')]);
+    const b = entry('b', [say('b1'), say('b2')]);
+    const router = new ModelRouter([a, b], { now: () => now, sleep: async (ms) => void slept.push(ms) });
+    expect((await drive(router)).message.content).toBe('b1');
     expect(slept).toEqual([]);
+    now += 60 * 60_000;
+    router.newTask();
+    expect((await drive(router)).message.content).toBe('b2');
+    expect(a.provider.requests).toHaveLength(1);
   });
 
   it('backs off for longer after repeated failures and resets after a success', async () => {
@@ -85,7 +103,8 @@ describe('ModelRouter failover speed', () => {
 
   it('parks a model that keeps hitting rate limits for longer each time', async () => {
     let now = 0;
-    const a = entry('a', [fail('rate_limit', 1_000), fail('rate_limit', 1_000), say('a ok')]);
+    // Each time: one wait in place, a second limit, then parked (15 s, then 30 s).
+    const a = entry('a', [fail('rate_limit', 1_000), fail('rate_limit', 1_000), fail('rate_limit', 1_000), fail('rate_limit', 1_000), say('a ok')]);
     const b = entry('b', [say('b1'), say('b2'), say('b3'), say('b4')]);
     const router = new ModelRouter([a, b], { now: () => now, sleep: async () => {} });
 
@@ -96,10 +115,32 @@ describe('ModelRouter failover speed', () => {
     now += 16_000;
     router.newTask();
     expect((await drive(router)).message.content).toBe('b3'); // a still parked
-    expect(a.provider.requests).toHaveLength(2);
+    expect(a.provider.requests).toHaveLength(4);
     now += 15_000;
     router.newTask();
     expect((await drive(router)).message.content).toBe('a ok');
+  });
+
+  it('waits a short cooldown out for a strong model when the step needs one, instead of going to a fallback', async () => {
+    let now = 0;
+    const slept: number[] = [];
+    const strong = entry('strong', [fail('rate_limit', 4_000), say('strong ok')]);
+    const weak = { ...entry('weak', [say('weak')]), fallback: true };
+    const router = new ModelRouter([strong, weak], { now: () => now, sleep: async (ms) => { slept.push(ms); now += ms; } });
+    const gen = router.stream({ system: 's', messages: [{ role: 'user', content: 'hi' }], tools: [], strong: true });
+    let next = await gen.next();
+    const notices: string[] = [];
+    while (!next.done) {
+      if (next.value.type === 'notice') notices.push(next.value.message);
+      next = await gen.next();
+    }
+    expect(next.value.content).toBe('strong ok');
+    expect(weak.provider.requests).toHaveLength(0);
+    expect(slept.some((ms) => ms > 0 && ms <= 90_000)).toBe(true);
+    expect(notices.some((m) => /needs a strong model, so it waits|waiting \d+s on it rather than switching/.test(m))).toBe(true);
+    // An ordinary step waits a short limit out once too, and takes the fallback only when it comes again.
+    const plain = new ModelRouter([entry('s2', [fail('rate_limit', 4_000), fail('rate_limit', 4_000)]), { ...entry('w2', [say('weak answered')]), fallback: true }], { now: () => 0, sleep: async () => {} });
+    expect((await drive(plain)).message.content).toBe('weak answered');
   });
 
   it('keeps a task on the model that answered its last step, and starts the next task on the best one', async () => {

@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import * as path from 'node:path';
 import type { DirEntry, FileStat, Workspace } from '../workspace/types';
@@ -22,7 +22,22 @@ export class LocalWorkspace implements Workspace {
       // "/src/app.ts" has no drive: models mean "relative to the project".
       else if (/^[/\\](?![/\\])/.test(p)) p = p.slice(1);
     }
-    return path.resolve(this.root, p);
+    const resolved = path.resolve(this.root, p);
+    // "fullstack-extend/client/src" from inside fullstack-extend: the project's own name taken for a folder in it. A
+    // task began with seven failed reads and listings this way (14 Nov). Only when that folder is not there and the
+    // path without the name is.
+    // Writes too (21 Nov: in a folder named fullstack, "fullstack/client/src/pages/HabitTracker.tsx" made a second
+    // fullstack/ inside it, and about 40 steps went on finding and moving the page): a new file counts when the folder
+    // the name stands for is not there and the path's next folder is (client/).
+    const own = path.basename(this.root);
+    const parts = p.split(/[/\\]+/);
+    if (parts.length > 1 && parts[0] === own && !existsSync(resolved)) {
+      const inside = path.resolve(this.root, ...parts.slice(1));
+      if (existsSync(inside)) return inside;
+      if (!existsSync(path.join(this.root, own)) && (parts.length === 2 || existsSync(path.join(this.root, parts[1]!)))) return inside;
+    }
+    if (p === own && !existsSync(resolved)) return this.root;
+    return resolved;
   }
 
   relative(absPath: string): string {

@@ -251,13 +251,17 @@ export class OpenAICompatProvider implements Provider {
       let text = '';
       let reasoning = '';
       let finish = '';
+      let ended = false;
       let usage: Usage | undefined;
 
       try {
         for await (const data of sseData(res.body)) {
           replied = true;
           idle.touch();
-          if (data === '[DONE]') break;
+          if (data === '[DONE]') {
+            ended = true;
+            break;
+          }
           let chunk: Record<string, unknown>;
           try {
             chunk = JSON.parse(data) as Record<string, unknown>;
@@ -299,6 +303,10 @@ export class OpenAICompatProvider implements Provider {
         throw toProviderError(idle.signal.reason ?? err, this.id, req.signal);
       }
 
+      // A stream that stopped with neither a finish reason nor [DONE] was cut off on the way: an explanation ended at "Here
+      // is" and was taken as the whole answer, three runs in a row. Thrown as a dropped connection, so the router clears
+      // the part shown and tries again.
+      if (!finish && !ended) throw new ProviderError(`${this.id}: the answer stopped before it finished`, 'network', { provider: this.id });
       if (usage) yield { type: 'usage', usage };
       const message = this.assemble(text, reasoning, calls.calls, req.model);
       malformedCall(this.id, finish, message);

@@ -99,6 +99,28 @@ describe('a repeated error', () => {
   });
 });
 
+describe('a hard task', () => {
+  it('runs every step on a strong model, the fallback only when nothing else can answer', async () => {
+    const strong = new ScriptedProvider([call('read_file', { path: 'src/app.ts' }), say('Done.')], 'strong');
+    const weak = new ScriptedProvider([say('weak model answered')], 'weak');
+    const entries: RouterEntry[] = [
+      // Listed first, as an ordinary step would try it first when it is the one free.
+      { provider: weak, model: 'cohere', contextWindow: 200_000, fallback: true },
+      { provider: strong, model: 'good', contextWindow: 200_000 },
+    ];
+    const agent = new Agent({
+      router: new ModelRouter(entries),
+      workspace: new MemoryWorkspace({ '/src/app.ts': 'const a = 1;\n' }),
+      tools: fileTools(),
+      systemPrompt: 'test',
+      permissions: new PermissionPolicy('auto'),
+    });
+    await collect(agent.run('add sign-in', { strong: true }));
+    expect(weak.requests).toHaveLength(0);
+    expect(strong.requests.map((r) => r.strong)).toEqual([true, true]);
+  });
+});
+
 describe('the task token limit', () => {
   function agentWith(script: ReturnType<typeof call>[]) {
     const agent = new Agent({
@@ -112,15 +134,27 @@ describe('the task token limit', () => {
     return agent;
   }
 
-  it('lets a task that is still changing files run on once', async () => {
+  it('lets a task that is still changing files run on by itself, one limit at a time, up to four limits (the owner, 28 Nov)', async () => {
+    const agent = agentWith(
+      Array.from({ length: 8 }, (_, i) => call('write_file', { path: `src/f${i}.ts`, content: `export const f${i} = ${i};\n` })).concat([say('Done.')]),
+    );
+    const events = await collect(agent.run('change a'));
+    const notices = events.filter((e) => e.type === 'notice' && /making progress/.test(e.message));
+    // Three more limits after the first, then a pause at the ceiling.
+    expect(notices).toHaveLength(3);
+    expect(notices[0]!.type === 'notice' && notices[0]!.message).toMatch(/carries on by itself/);
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'budget' });
+  });
+
+  it('finishes without pausing when the task ends inside the stretch', async () => {
     const agent = agentWith([
       call('write_file', { path: 'src/one.ts', content: 'export const one = 1;\n' }),
       call('write_file', { path: 'src/two.ts', content: 'export const two = 2;\n' }),
       say('Done.'),
     ]);
     const events = await collect(agent.run('change a'));
-    expect(events.some((e) => e.type === 'notice' && /still making progress/.test(e.message))).toBe(true);
-    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'budget' });
+    expect(events.some((e) => e.type === 'notice' && /making progress/.test(e.message))).toBe(true);
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'completed' });
   });
 
   it('pauses a task that is only reading', async () => {
@@ -177,5 +211,65 @@ describe('the time check', () => {
     const { agent, events } = run(Date.now() + 60_000);
     await events;
     expect(agent.messages.some((m) => m.role === 'user' && m.synthetic && m.content.startsWith('Time check:'))).toBe(false);
+  });
+});
+
+describe('a second opinion on a repeated error', () => {
+  it('comes from another provider with fresh context, and the working model carries on', async () => {
+    const steps = [
+      call('read_file', { path: 'src/missing.ts' }),
+      call('read_file', { path: 'src/app.ts' }),
+      call('read_file', { path: 'src/missing.ts' }),
+      say('Found it.'),
+    ];
+    const working = new ScriptedProvider(steps, 'working');
+    const other = new ScriptedProvider([say('1. The file is src/app.ts, not src/missing.ts.\n2. Read src/app.ts.\n3. Do not read src/missing.ts again.')], 'other');
+    const agent = new Agent({
+      router: new ModelRouter([
+        { provider: working, model: 'a', contextWindow: 200_000 },
+        { provider: other, model: 'b', contextWindow: 200_000 },
+      ]),
+      workspace: new MemoryWorkspace({ '/src/app.ts': 'const a = 1;\n' }),
+      tools: fileTools(),
+      systemPrompt: 'test',
+      permissions: new PermissionPolicy('auto'),
+    });
+    const events = await collect(agent.run('fix it'));
+    // One small request to the other model: no tools, no history, just the brief.
+    expect(other.requests).toHaveLength(1);
+    expect(other.requests[0]!.tools).toEqual([]);
+    expect(other.requests[0]!.messages[0]!.content).toContain('src/missing.ts');
+    // The working model did every step, and was never pushed onto the strongest-model path.
+    expect(working.requests.every((r) => !r.strong)).toBe(true);
+    expect(events.some((e) => e.type === 'notice' && /second opinion/.test(e.message))).toBe(true);
+    expect(agent.messages.some((m) => m.role === 'user' && m.synthetic && m.content.includes('Do not read src/missing.ts again.'))).toBe(true);
+    expect(events.at(-1)).toMatchObject({ reason: 'completed' });
+  });
+
+  it('is not asked for two failed edits to one file: the way of editing changes instead (21 Nov: 24 of 45 edits failed)', async () => {
+    const working = new ScriptedProvider(
+      [
+        call('read_file', { path: 'src/app.ts' }),
+        call('edit_file', { path: 'src/app.ts', old_string: 'const nope = 1;', new_string: 'const a = 2;' }),
+        call('edit_file', { path: 'src/app.ts', old_string: 'const nope = 1;', new_string: 'const a = 3;' }),
+        say('Done.'),
+      ],
+      'working',
+    );
+    const other = new ScriptedProvider([say('should not be asked')], 'other');
+    const agent = new Agent({
+      router: new ModelRouter([
+        { provider: working, model: 'a', contextWindow: 200_000 },
+        { provider: other, model: 'b', contextWindow: 200_000 },
+      ]),
+      workspace: new MemoryWorkspace({ '/src/app.ts': 'const a = 1;\n' }),
+      tools: fileTools(),
+      systemPrompt: 'test',
+      permissions: new PermissionPolicy('auto'),
+    });
+    const events = await collect(agent.run('change it'));
+    expect(other.requests).toHaveLength(0);
+    expect(events.some((e) => e.type === 'notice' && e.message === 'Two edits to src/app.ts did not go in, so it writes the file again whole instead.')).toBe(true);
+    expect(agent.messages.some((m) => m.role === 'user' && m.synthetic && m.content.startsWith('Two edits to src/app.ts failed the same way. Stop editing it in pieces'))).toBe(true);
   });
 });

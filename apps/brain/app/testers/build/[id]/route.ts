@@ -12,7 +12,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const { id } = await params;
     const offer = (await publicBuilds()).find((o) => o.id === id);
     if (offer) {
-        if (tester) await rememberDownload(tester.id, offer.version, offer.platform === 'mac' ? 'fyx-mac' : offer.product).catch(() => undefined);
+        if (tester) await rememberDownload(tester.id, offer.version, offer.platform === 'mac' ? 'fyx-mac' : offer.platform === 'linux' ? 'fyx-linux' : offer.product).catch(() => undefined);
         return new Response(null, { status: 302, headers: { location: offer.url, 'cache-control': 'no-store' } });
     }
     const build = (await listBuilds()).find((b) => b.id === id);

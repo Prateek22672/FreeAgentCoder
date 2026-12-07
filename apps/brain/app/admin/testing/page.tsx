@@ -5,7 +5,9 @@ import { VersionRecord } from '@/app/testers/version-record';
 import { CopyButton } from '@/app/testers/copy-button';
 import { buildOfOffer, offerOfBuild, productLines, publicBuilds } from '@/lib/publicBuilds';
 import { isSignedIn } from '@/lib/admin';
+import { KEEP_REPORTS, listFyxReports, type FyxReport, type ReportReason } from '@/lib/fyxReports';
 import { labToken } from '@/lib/lab';
+import { listDeviceHealth, type DeviceHealthRow } from '@/lib/learning';
 import { publishedVersions } from '@/lib/marketplace';
 import { SITE_URL } from '@/lib/site';
 import {
@@ -168,6 +170,125 @@ function SubmissionRow({ s }: { s: Submission }) {
     );
 }
 
+const PRODUCT_NAMES: Record<DeviceHealthRow['product'], string> = { fac: 'FreeAgentCoder', fyx: 'Fyx' };
+const KIND_NAMES: Record<string, string> = {
+    crash: 'Crash',
+    error: 'Error',
+    loop: 'Loop',
+    stuck: 'Stuck task',
+    restart: 'Restart',
+    memory: 'Memory',
+    lag: 'Lag',
+    offscreen: 'Off screen',
+    orphan: 'Left running',
+    'safe-mode': 'Safe start',
+    timer: 'Timer',
+};
+
+/**
+ * What the guards on testers' and users' computers caught (the owner, 30 Nov: "make abnormal behaviour from testers'
+ * devices visible in the admin pages so we see what we missed"). Undefined rows: the table could not be read.
+ */
+function DeviceProblems({ rows }: { rows: DeviceHealthRow[] | undefined }) {
+    return (
+        <Card title="Device problems" subtitle="What the guards in FreeAgentCoder and Fyx caught on the computers of testers and users who share: one row per kind of problem and place in the code, newest version first.">
+            {rows === undefined ? (
+                <p className="text-[13px] text-bad">Could not read them. If the table does not exist yet, run the &ldquo;Device health&rdquo; part of apps/brain/supabase/learning.sql once in the Supabase SQL editor.</p>
+            ) : rows.length ? (
+                <div className="overflow-x-auto rounded-lg border border-line">
+                    <table className="w-full min-w-160 text-[12.5px]">
+                        <thead className="bg-panel-2 text-left text-[11px] uppercase tracking-wide text-muted">
+                            <tr>
+                                <th scope="col" className="px-3 py-2 font-medium">Product</th>
+                                <th scope="col" className="px-3 py-2 font-medium">Version</th>
+                                <th scope="col" className="px-3 py-2 font-medium">Kind</th>
+                                <th scope="col" className="px-3 py-2 font-medium">Where</th>
+                                <th scope="col" className="px-3 py-2 text-right font-medium">Times</th>
+                                <th scope="col" className="px-3 py-2 text-right font-medium">Installs</th>
+                                <th scope="col" className="px-3 py-2 font-medium">Last seen</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {rows.map((row) => (
+                                <tr key={`${row.product}|${row.version}|${row.kind}|${row.where}`} className="border-t border-line">
+                                    <td className="px-3 py-1.5 text-fg">{PRODUCT_NAMES[row.product] ?? row.product}</td>
+                                    <td className="px-3 py-1.5 tabular-nums text-muted">{row.version}</td>
+                                    <td className="px-3 py-1.5 text-fg">{KIND_NAMES[row.kind] ?? row.kind}</td>
+                                    <td className="px-3 py-1.5">
+                                        <code className="break-all font-mono text-[12px] text-fg">{row.where}</code>
+                                    </td>
+                                    <td className="px-3 py-1.5 text-right tabular-nums text-fg">{row.occurrences.toLocaleString('en-US')}</td>
+                                    <td className="px-3 py-1.5 text-right tabular-nums text-muted">{row.installs.toLocaleString('en-US')}</td>
+                                    <td className="px-3 py-1.5 tabular-nums text-faint">{day(Date.parse(row.last_seen))}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            ) : (
+                <p className="text-[13px] text-faint">Nothing yet. Rows appear here as installs that share send what their guards saw (FreeAgentCoder 0.7.0 on).</p>
+            )}
+        </Card>
+    );
+}
+
+const REASONS: Record<ReportReason, { label: string; tone: string }> = {
+    wrong: { label: 'Wrong', tone: 'text-warn' },
+    harmful: { label: 'Harmful', tone: 'text-bad' },
+    offensive: { label: 'Offensive', tone: 'text-bad' },
+    other: { label: 'Other', tone: 'text-muted' },
+};
+const minute = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
+
+/**
+ * Answers people reported with "Report this answer" in Fyx (the Microsoft Store asks AI apps for one, policy 11.16).
+ * Read only. Undefined: the store could not be read. Questions, answers and notes come from people and models, so they
+ * are shown as plain text.
+ */
+function FyxReports({ reports }: { reports: FyxReport[] | undefined }) {
+    return (
+        <Card title="Fyx answers reported" subtitle={`What people reported with "Report this answer" in Fyx, newest first. The newest ${KEEP_REPORTS} are kept, a year at most. "From" is the start of a hashed address, never the address.`}>
+            {reports === undefined ? (
+                <p className="text-[13px] text-bad">Could not read them just now.</p>
+            ) : reports.length ? (
+                <ul className="grid gap-1.5">
+                    {reports.map((r) => (
+                        <li key={r.id} className="rounded-lg border border-line bg-bg/40">
+                            <details>
+                                <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[13px]">
+                                    <span className={`font-medium ${REASONS[r.reason]?.tone ?? 'text-muted'}`}>{REASONS[r.reason]?.label ?? r.reason}</span>
+                                    <span className="min-w-0 flex-1 basis-56 truncate text-fg">{r.question}</span>
+                                    <span className="tabular-nums text-muted">{r.version || 'no version'}</span>
+                                    <span className="tabular-nums text-faint">{minute(r.at)}</span>
+                                </summary>
+                                <div className="grid gap-3 border-t border-line p-3 text-[13px] text-muted">
+                                    <div>
+                                        <div className="text-[12px] font-medium text-faint">Question</div>
+                                        <p className="mt-0.5 whitespace-pre-wrap break-words text-fg">{r.question}</p>
+                                    </div>
+                                    <div>
+                                        <div className="text-[12px] font-medium text-faint">Fyx&rsquo;s answer</div>
+                                        <p className="mt-0.5 whitespace-pre-wrap break-words text-fg">{r.answer}</p>
+                                    </div>
+                                    <div>
+                                        <div className="text-[12px] font-medium text-faint">Their note</div>
+                                        {r.note ? <p className="mt-0.5 whitespace-pre-wrap break-words text-fg">{r.note}</p> : <p className="mt-0.5 text-faint">No note.</p>}
+                                    </div>
+                                    <p className="text-[12px] text-faint">
+                                        From <code className="font-mono">{r.who}</code>
+                                    </p>
+                                </div>
+                            </details>
+                        </li>
+                    ))}
+                </ul>
+            ) : (
+                <p className="text-[13px] text-faint">Nothing reported yet. Reports appear here when someone uses &ldquo;Report this answer&rdquo; in Fyx.</p>
+            )}
+        </Card>
+    );
+}
+
 /**
  * Testing the agent after a release: who is testing, what has been covered, every
  * run with its zip, and the waiting batch to hand over and evaluate in one go.
@@ -185,7 +306,15 @@ export default async function TestingPage({ searchParams }: { searchParams: Prom
     }
     const filter = await searchParams;
     const now = Date.now();
-    const [testers, submissions, settings, builds, published_] = await Promise.all([listTesters(), listSubmissions(), readTestingSettings(), listBuilds().catch(() => []), publicBuilds()]);
+    const [testers, submissions, settings, builds, published_, deviceProblems, fyxReports] = await Promise.all([
+        listTesters(),
+        listSubmissions(),
+        readTestingSettings(),
+        listBuilds().catch(() => []),
+        publicBuilds(),
+        listDeviceHealth().catch(() => undefined),
+        listFyxReports().catch(() => undefined),
+    ]);
     const released = await publishedVersions();
     const hidden = await hiddenSubmissions(submissions.length);
     const versions = versionsInUse(submissions);
@@ -373,6 +502,14 @@ export default async function TestingPage({ searchParams }: { searchParams: Prom
                         </div>
                     ))}
                 </Card>
+            </section>
+
+            <section id="device-problems" className="mt-4">
+                <DeviceProblems rows={deviceProblems} />
+            </section>
+
+            <section id="fyx-reports" className="mt-4">
+                <FyxReports reports={fyxReports} />
             </section>
 
             <section id="submissions" className="mt-4">

@@ -4,6 +4,7 @@ import { PermissionPolicy } from '../src/agent/permissions';
 import { ModelRouter } from '../src/providers/router';
 import { MemoryWorkspace } from '../src/workspace/memory';
 import { collect, say, ScriptedProvider, type Step } from './helpers';
+import { SYSTEM_NOTE } from '../src/agent/view';
 
 function setup(script: Step[], reviewCompletion: () => string | undefined) {
   const provider = new ScriptedProvider(script);
@@ -28,7 +29,7 @@ describe('Agent completion review', () => {
     const events = await collect(agent.run('build the app'));
 
     expect(provider.requests).toHaveLength(2);
-    expect(provider.requests[1]!.messages.some((m) => m.role === 'user' && m.content === 'Run flutter analyze before finishing.')).toBe(true);
+    expect(provider.requests[1]!.messages.some((m) => m.role === 'user' && m.content === `${SYSTEM_NOTE}Run flutter analyze before finishing.`)).toBe(true);
     expect(events.some((e) => e.type === 'notice' && e.message.includes('not finished yet'))).toBe(true);
     expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'completed' });
   });

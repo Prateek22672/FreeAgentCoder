@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { adminPassword, isSignedIn } from '@/lib/admin';
-import { extTrialPeople } from '@/lib/extTrial';
-import { marketTrend } from '@/lib/stats';
+import { NO_PEOPLE, readInstalls, readPeople, type Installs } from '@/lib/people';
 import { providerLabel } from '@/lib/ai';
 import { forecast, PROVIDER_NAMES, usable } from '@/lib/insights';
 import { readKeyLinks } from '@/lib/keylinks';
@@ -13,6 +12,7 @@ import { listBuilds, listSubmissions, waitingSummary } from '@/lib/testing';
 import { BarList, Card, colorFor, Donut, Funnel, Kpi, Lines, Meter, StackedBars } from './charts';
 import { adminData } from './data';
 import { InsightList } from './insight-list';
+import { PeopleSummary } from './people';
 import { Login } from './login';
 
 export const metadata: Metadata = { title: 'Admin', robots: { index: false, follow: false } };
@@ -40,9 +40,10 @@ export default async function AdminPage() {
     }
 
     const [{ market, stats, score, trialDays, trialSettings, pool, models, actions, fyxDays }, keyLinks] = await Promise.all([adminData(), readKeyLinks()]);
-    const [marketChange, trialWeek, testing, uploaded, published] = await Promise.all([
-        market ? marketTrend(market.installs) : null,
-        extTrialPeople(7),
+    const [installs, people, testing, uploaded, published] = await Promise.all([
+        // Installs since Monday 00:00 IST and the one count of people (lib/people.ts); a problem in them must never take the Overview down.
+        readInstalls(market?.installs).catch((): Installs => ({ thisWeek: undefined, lastWeek: undefined, weeks: [], total: market?.installs })),
+        readPeople().catch(() => NO_PEOPLE),
         // A testing problem must never take the Overview down.
         listSubmissions().then(waitingSummary).catch(() => null),
         listBuilds().catch(() => []),
@@ -75,7 +76,7 @@ export default async function AdminPage() {
                     <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
                     <p className="mt-1 text-[13.5px] text-muted">
                         {acts ? <span className="font-medium text-bad">{acts} to act on</span> : <span className="font-medium text-ok">Nothing urgent</span>}
-                        {watches ? <span> · {watches} to watch</span> : null} · free-trial numbers are this site&rsquo;s own; task and model numbers come from installs that share counts
+                        {watches ? <span> · {watches} to watch</span> : null} · people and weeks on India time (IST); the trial and task charts on UTC days · free-trial numbers are complete; task and model numbers come only from installs that share counts
                     </p>
                 </div>
                 <div className="flex gap-2">
@@ -88,18 +89,14 @@ export default async function AdminPage() {
                 </div>
             </div>
 
-            <section className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-                <Kpi label="Installs" value={market ? n(market.installs) : '—'} hint={market ? `${marketChange?.week == null ? '' : `${marketChange.week >= 0 ? '+' : ''}${n(marketChange.week)} this week · `}${n(market.downloads)} downloads${market.ratings ? ` · ${market.rating.toFixed(1)}★` : ''}` : 'Marketplace not reachable'} />
-                <Kpi
-                    label="Active this week, at least"
-                    value={n(stats.active.week)}
-                    delta={stats.active.lastWeek ? change(stats.active.week, stats.active.lastWeek) : null}
-                    hint={`Only installs that share counts (the rest are never counted, by design), each once · ${n(stats.used.week)} ran a task · ${n(stats.active.today)} today · ${n(stats.active.month)} in 30 days · ${n(trialWeek)} on the trial (complete: every trial user counts)`}
-                    trend={tasks.map((d) => d.people)}
-                />
+            <div className="mt-5">
+                <PeopleSummary people={people} installs={installs} />
+            </div>
+
+            <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Kpi label="Installs" value={market ? n(market.installs) : '—'} hint={market ? `${installs.thisWeek?.gained == null ? '' : `${installs.thisWeek.gained >= 0 ? '+' : ''}${n(installs.thisWeek.gained)} since Mon 00:00 IST · `}${n(market.downloads)} downloads${market.ratings ? ` · ${market.rating.toFixed(1)}★` : ''}` : 'Marketplace not reachable'} />
                 <Kpi label="Tasks, 7 days" value={n(tasks7)} delta={change(tasks7, tasksPrev7)} hint={success === null ? 'No finished tasks yet' : `${success}% finished (14 days)`} trend={tasks.map((d) => d.tasks)} tone={success !== null && success < 70 ? 'bad' : undefined} />
-                <Kpi label="Quality score" value={score.score === null ? '—' : String(score.score)} hint={score.early ? 'Early: under 50 tasks' : `${n(score.tasks)} tasks · ${n(score.regularUsers)} regular users`} trend={score.trend.map((d) => d.score)} />
-                <Kpi label="Trial users today" value={n(today?.installs ?? 0)} delta={f.newInstallsLastWeek ? change(f.newInstallsThisWeek, f.newInstallsLastWeek) : null} hint={`${n(f.newInstallsThisWeek)} new this week`} trend={oldestFirst.map((d) => d.installs)} />
+                <Kpi label="Quality score" value={score.score === null ? '—' : String(score.score)} hint={score.early ? 'Early: under 50 tasks' : `${n(score.tasks)} tasks from ${n(score.regularUsers)} regular installs (counts on, tasks on ${REGULAR_DAYS}+ days)`} trend={score.trend.map((d) => d.score)} />
                 <Kpi
                     label="Trial requests today"
                     value={n(today?.requests ?? 0)}
@@ -141,16 +138,21 @@ export default async function AdminPage() {
                             </p>
                         </div>
                     </Card>
-                    <Card title="From install to regular user" subtitle={`Where people drop off. Active means it shared counts in the last 30 days; regular means seen on ${REGULAR_DAYS}+ days.`}>
+                    <Card title="From install to regular person" subtitle="Each person once, trial or own keys. Regular: active on 3 or more different days in the last 30.">
                         <Funnel
                             steps={[
                                 { label: 'Installed', value: market?.installs ?? 0, hint: 'Marketplace, all time' },
-                                { label: 'Active, 30 days, at least', value: stats.active.month, hint: 'Installs that shared counts in the last 30 days; those that said no are never counted' },
-                                { label: 'Regular users', value: score.regularUsers, hint: `Seen on ${REGULAR_DAYS} or more days` },
+                                { label: 'Active in the last 30 days', value: people.month?.people ?? 0, hint: 'Got a trial answer or ran a task on their own keys at least once in 30 days' },
+                                { label: 'Regular', value: people.month?.regular ?? 0, hint: 'Active on 3 or more different days of the 30' },
+                                { label: 'Active this week', value: people.thisWeek?.people ?? 0, hint: 'Since Monday 00:00 IST' },
                             ]}
                         />
                         <p className="mt-3 text-[12px] text-muted">
-                            Active this week, at least <span className="tabular-nums text-fg">{n(stats.active.week)}</span> · today <span className="tabular-nums text-fg">{n(stats.active.today)}</span> (only installs that share counts; from 0.6.9 each reports once a day, so today is closer)
+                            Every definition, week and day is on the{' '}
+                            <a href="/admin/people" className="text-accent hover:underline">
+                                People page
+                            </a>
+                            .
                         </p>
                     </Card>
                 </div>

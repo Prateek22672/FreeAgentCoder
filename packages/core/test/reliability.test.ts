@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { appKey, defaultTimeout, isLongRunning, MAX_STARTS, portBusy, portIn, ProcessRegistry, startProblem } from '../src/node/shell';
-import { bracketProblem, bracketsBroken } from '../src/util/brackets';
+import { blockAround, bracketProblem, bracketsBroken } from '../src/util/brackets';
 
 /** Regression cases from a real chat where the agent could not run a Flutter app. */
 
@@ -35,6 +35,30 @@ describe('edits that break a file', () => {
   it('refuses an edit that drops the end of a widget', () => {
     const after = SETTINGS.replace('    );\n  }\n}', '    );\n');
     expect(bracketsBroken('settings_screen.dart', SETTINGS, after)).toMatch(/never closed/);
+  });
+
+  it('names and shows the whole block to replace, by line numbers (21 Nov: 13 refusals in one task without it)', () => {
+    const app = [
+      "const elements = { list: document.getElementById('list') };",
+      '',
+      'function renderAppointments() {',
+      '  if (!elements.list) return;',
+      '  for (const b of bookings) {',
+      '    elements.list.append(row(b));',
+      '  }',
+      '}',
+      '',
+      'renderAppointments();',
+      '',
+    ].join('\n');
+    // Half the function replaced: its opening kept, its end dropped.
+    const after = app.replace('  for (const b of bookings) {\n    elements.list.append(row(b));\n  }\n}', '  for (const b of bookings) {\n    elements.list.append(row(b, true));\n');
+    const message = bracketsBroken('app.js', app, after)!;
+    // The edit also dropped the function's own closing brace: the whole function is the block.
+    expect(message).toContain('lines 3-8');
+    expect(message).toContain('start_line 3, end_line 8');
+    expect(message).toContain('    3  function renderAppointments() {');
+    expect(blockAround(app, app.indexOf('if (!elements'))).toEqual({ first: 3, last: 8 });
   });
 
   it('lets through a sound edit, a file that was already broken, and files that are not code', () => {

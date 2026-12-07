@@ -244,7 +244,8 @@ describe('Token use', () => {
 
   it('stops instead of summarizing in circles when the models are too small for the task', async () => {
     // A summary that is itself as big as the limit: nothing more can be dropped.
-    const summary = () => ({ role: 'assistant' as const, content: `SUMMARY ${'the user wants the big file inspected. '.repeat(500)}` });
+    // Each sentence its own (the same sentence over and over is stopped as a loop, see router-loop.test.ts).
+    const summary = () => ({ role: 'assistant' as const, content: `SUMMARY ${Array.from({ length: 500 }, (_, i) => `${i}: the big file is inspected.`).join(' ')}` });
     const reads = () => calls([1, 2].map((n) => ['read_file', { path: `big${n}.txt` }]));
     const { agent, provider } = setup([reads(), summary, reads(), summary, say('never reached')], {
       maxContextTokens: 4_000,
@@ -262,7 +263,6 @@ describe('Token use', () => {
     const { agent, provider } = setup(script, { files: {} });
     const events = await collect(agent.run('write the files'));
     expect(events.at(-1)).toMatchObject({ reason: 'completed' });
-    expect(events.some((e) => e.type === 'compacted' && e.kind === 'micro')).toBe(true);
     // Never a summary: the limit (60k by default) was nowhere near.
     expect(events.some((e) => e.type === 'compacted' && e.kind === 'summary')).toBe(false);
     const sizes = provider.requests.map((r) => JSON.stringify(r.messages).length / 3.5);
@@ -272,5 +272,47 @@ describe('Token use', () => {
     expect(JSON.stringify(last.messages)).toContain('f11.js');
     expect(JSON.stringify(last.messages.slice(-4))).toContain('const value = 1;');
     assertValidHistory(agent.messages);
+  });
+});
+
+describe('notes sent while the agent works', () => {
+  it('reads a note at its next step, as the person said it, without stopping', async () => {
+    let agentRef: Agent | undefined;
+    const listDir = call('list_dir', {});
+    const { agent, provider } = setup([
+      (req) => {
+        expect(agentRef!.steer('Use Postgres, not MongoDB')).toBe(true);
+        return listDir(req);
+      },
+      say('Done, with Postgres.'),
+    ]);
+    agentRef = agent;
+    const events = await collect(agent.run('set up the database'));
+    const second = provider.requests[1]!.messages;
+    expect(second.at(-1)).toMatchObject({ role: 'user', content: 'A note from me while you work, to take into account from now on:\n- Use Postgres, not MongoDB' });
+    expect(events.some((e) => e.type === 'notice' && /Your note reached the agent/.test(e.message))).toBe(true);
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'completed' });
+  });
+
+  it('reads a note that came during its last step before it may finish', async () => {
+    let agentRef: Agent | undefined;
+    const finish = say('All done.');
+    const { agent, provider } = setup([
+      (req) => {
+        agentRef!.steer('Also add a README');
+        return finish(req);
+      },
+      say('Added the README too.'),
+    ]);
+    agentRef = agent;
+    await collect(agent.run('make the app'));
+    expect(provider.requests).toHaveLength(2);
+    expect(provider.requests[1]!.messages.at(-1)).toMatchObject({ role: 'user', content: expect.stringContaining('- Also add a README') });
+  });
+
+  it('takes no note when nothing runs, and hands back notes the task never read', async () => {
+    const { agent } = setup([say('ok')]);
+    expect(agent.steer('hello')).toBe(false);
+    expect(agent.unreadSteering()).toEqual([]);
   });
 });

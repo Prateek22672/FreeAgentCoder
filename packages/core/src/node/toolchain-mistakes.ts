@@ -10,7 +10,24 @@ import * as path from 'node:path';
  */
 
 const TAILWIND_INIT = /(?:^|[\s;&|(])(?:npx|bunx|pnpm\s+(?:dlx|exec)|yarn(?:\s+dlx)?)\s+(?:-[-\w=]+\s+)*tailwindcss(@[\w.^~*-]+)?\s+init\b|(?:^|[\s;&|(])(?:\.\/)?(?:node_modules\/\.bin\/)?tailwindcss(?:\.cmd)?\s+init\b/i;
-const CD_FIRST = /^\s*cd\s+("([^"]+)"|'([^']+)'|(\S+))\s*(?:&&|;)/;
+/** A leading `cd <dir> &&`: quoted, or bare with Git Bash's escaped spaces (`cd /c/Users/me/My\ App && …`). */
+const CD_FIRST = /^\s*cd\s+("([^"]+)"|'([^']+)'|((?:\\[ ()'"&]|\S)+))\s*(?:&&|;)/;
+
+/**
+ * The folder a command's leading `cd` goes to, from `cwd`. A bare path keeps Git Bash's escapes (`My\ App`) and its
+ * drive form (`/c/Users/…`, `/mnt/c/…`) on Windows: on 21 Nov `cd /c/Users/…/FreeAgentCoder\ release\ check && npx tsc`
+ * was read as the folder "FreeAgentCoder\", so TypeScript looked not installed and the check was refused.
+ */
+export function cdTarget(command: string, cwd: string, platform: NodeJS.Platform = process.platform): string {
+  const cd = CD_FIRST.exec(command);
+  if (!cd) return cwd;
+  let dir = cd[2] ?? cd[3] ?? cd[4]!.replace(/\\([ ()'"&])/g, '$1');
+  if (platform === 'win32') {
+    const drive = /^(?:\/mnt)?\/([a-zA-Z])(?=\/|$)/.exec(dir);
+    if (drive) dir = `${drive[1]!.toUpperCase()}:${dir.slice(drive[0].length) || '/'}`;
+  }
+  return path.resolve(cwd, dir);
+}
 
 const TAILWIND_4 =
   'Not run: `tailwindcss init` exists only in Tailwind CSS 3. Tailwind CSS 4, which npm installs now, has no init command and needs no tailwind.config.js or postcss.config.js. ' +
@@ -99,8 +116,7 @@ const SQLITE_FILE = /^\s*url\s*=\s*(?:"file:([^"]+)"|env\(\s*"(\w+)"\s*\))/m;
 export function prismaSqliteMistake(command: string, cwd: string): string | undefined {
   const cli = SQLITE_CLI.exec(command);
   if (!cli) return undefined;
-  const cd = CD_FIRST.exec(command);
-  const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+  const dir = cdTarget(command, cwd);
   const given = path.resolve(dir, cli[2] ?? cli[3] ?? cli[4]!);
   for (const schemaFile of [path.join(dir, 'prisma', 'schema.prisma'), path.join(dir, 'schema.prisma')]) {
     let schema: string;
@@ -141,6 +157,22 @@ export function loginMistake(command: string): string | undefined {
     : undefined;
 }
 
+/** A scaffold command's new folder: `npm create vite@latest shop -- …`, `npx create-react-app shop`. */
+const SCAFFOLD_TARGET = /\b(?:npm|pnpm|yarn|bun)\s+(?:create|init)\s+(?!-)\S+\s+(?:--\s+)?["']?([\w.@-]+)["']?|\bnpx\s+(?:(?:--yes|-y)\s+)?create-[\w-]+(?:@\S+)?\s+["']?([\w.-]+)["']?/i;
+
+/**
+ * A new project made inside the open folder under the open folder's own name: `npm create vite@latest test_fyx` run in
+ * test_fyx made test_fyx/test_fyx, and the task then lost track of which one held the app (14 Nov). The open folder is
+ * the project: it is made here.
+ */
+export function nestedProjectMistake(command: string, cwd: string): string | undefined {
+  const match = SCAFFOLD_TARGET.exec(command);
+  const target = match?.[1] ?? match?.[2];
+  const here = path.basename(cwd);
+  if (!target || target === '.' || target.toLowerCase() !== here.toLowerCase()) return undefined;
+  return `Not run: you are already in ${here}, so this would make ${here}/${here}. The open folder is the project: make it here (create_project, or "." as the folder name), or give the new project a different name if it really belongs in a sub-folder.`;
+}
+
 export function scaffoldMistake(command: string, offered?: ReadonlySet<string>): string | undefined {
   if (MADE_UP_STARTER.test(command)) return offered?.has('create_project') ? STARTER_IS_A_TOOL : STARTER_NOT_HERE;
   return offered?.has('create_project') && HAND_SCAFFOLD.test(command) ? USE_CREATE_PROJECT : undefined;
@@ -171,10 +203,56 @@ function typescriptFolders(root: string): string[] {
   return found;
 }
 
+/** A tsc run that checks the folder's tsconfig.json as it is: no -p, --project, -b or --build. */
+const TSC_PLAIN = /((?:^|&&|;|\|\|)\s*(?:npx\s+(?:(?:--yes|-y)\s+)?)?)tsc((?:\s+(?!-p\b|--project\b|-b\b|--build\b|\d?>)[^\s&;|>]+)*)(?=\s*(?:[&;|]|\d?>|$))/;
+
+/** A tsconfig.json that checks no files itself and only points to others ("files": [], "references": […]), as Vite's does. */
+export function referencesOnly(dir: string): boolean {
+  try {
+    const text = readFileSync(path.join(dir, 'tsconfig.json'), 'utf8');
+    return /"files"\s*:\s*\[\s*\]/.test(text) && /"references"\s*:\s*\[\s*\{/.test(text) && !/"include"\s*:/.test(text);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `tsc --noEmit` in a Vite project checks nothing: its tsconfig.json lists no files and only points to tsconfig.app.json
+ * and tsconfig.node.json, so tsc finds nothing to check and exits 0 every time. On 15 Nov it passed six times in one
+ * task while `npm run build` (tsc -b, which follows the references) failed each time, and the model rewrote whole files
+ * blind for 1.5M tokens. Run as `tsc -b` instead, the check the build itself starts with, and say so.
+ */
+export function typecheckThatChecks(command: string, cwd: string): { command: string; note: string } | undefined {
+  const plain = TSC_PLAIN.exec(command);
+  if (!plain || !/--noEmit\b/.test(plain[2] ?? '')) return undefined;
+  const dir = cdTarget(command, cwd);
+  if (!referencesOnly(dir)) return undefined;
+  const pretty = /--pretty(?:[=\s]+false)?\b/.exec(plain[2] ?? '')?.[0];
+  const fixed = command.slice(0, plain.index) + `${plain[1]}tsc -b${pretty ? ` ${pretty}` : ''}` + command.slice(plain.index + plain[0].length);
+  return {
+    command: fixed,
+    note: 'Ran `tsc -b` instead of `tsc --noEmit`: this tsconfig.json lists no files and only points to tsconfig.app.json and tsconfig.node.json, so `tsc --noEmit` here checks nothing and always passes. `tsc -b` is the check `npm run build` starts with; use it for types in this project.',
+  };
+}
+
+/**
+ * `npx serve -c <folder>`: -c names serve's configuration file, so serve looked for a file called like the folder and
+ * stopped ("Could not read configuration from file …"). On 21 Nov it was started that way four times, then the agent
+ * tried python's server, all to look at a plain index.html that check_page opens straight from disk.
+ */
+const SERVE_CONFIG = /\b(?:npx\s+(?:--yes\s+|-y\s+)?)?serve\s+(?:[^|;&]*?\s)?(?:-c|--config)\s+(?!\S*\.json\b)(\S+)/i;
+
+export function serveMistake(command: string): string | undefined {
+  const m = SERVE_CONFIG.exec(command);
+  if (!m || !/\bserve\b/.test(command.slice(0, m.index + 12))) return undefined;
+  return `Not run: serve's -c is its configuration file (a serve.json), not the folder to serve, so this stops with "Could not read configuration". To serve a folder: \`npx serve ${m[1]} -l 8080\` (background=true). For a plain page with no build, no server is needed at all: check_page opens the .html file from disk (give its path).`;
+}
+
 export function toolchainMistake(command: string, cwd: string): string | undefined {
+  const serve = serveMistake(command);
+  if (serve) return serve;
   if (NPX_TSC.test(command) && !NAMES_TYPESCRIPT.test(command)) {
-    const cd = CD_FIRST.exec(command);
-    const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+    const dir = cdTarget(command, cwd);
     if (installedMajor(dir, 'typescript') === undefined) {
       const folders = typescriptFolders(dir);
       return (
@@ -189,8 +267,7 @@ export function toolchainMistake(command: string, cwd: string): string | undefin
   if (init) {
     const pinned = init[1] ? Number(init[1].replace(/^@[\^~]?/, '').split('.')[0]) : undefined;
     if (pinned !== undefined && Number.isFinite(pinned) && pinned < 4) return undefined;
-    const cd = CD_FIRST.exec(command);
-    const dir = cd ? path.resolve(cwd, cd[2] ?? cd[3] ?? cd[4] ?? '.') : cwd;
+    const dir = cdTarget(command, cwd);
     const major = installedMajor(dir, 'tailwindcss');
     if (major !== undefined && major < 4) return undefined;
     return TAILWIND_4;

@@ -26,6 +26,38 @@ import type { ChatRequest, Provider, StreamEvent } from './types';
  *   newTask() starts the next task on the best model again.
  */
 
+/**
+ * A reply going round in circles: the same sentence, at least 20 characters, a sixth time. On 14 Nov a model wrote "We
+ * need to ensure we are not adding anything that would break the final client acceptance." about 60 times over nearly
+ * four minutes. The attempt is stopped and counts as failed, so the step goes to another model.
+ */
+export class LoopWatch {
+  private pending = '';
+  private readonly counts = new Map<string, number>();
+  repeated = '';
+
+  static readonly TIMES = 6;
+  static readonly SHORTEST = 20;
+
+  /** True once a sentence has come back too often. */
+  feed(delta: string): boolean {
+    this.pending += delta;
+    const parts = this.pending.split(/\n+|(?<=[.!?])\s+/);
+    this.pending = parts.pop() ?? '';
+    for (const part of parts) {
+      const sentence = part.trim().toLowerCase().replace(/\s+/g, ' ');
+      if (sentence.length < LoopWatch.SHORTEST || /^[`|\-=*#>\s]+$/.test(sentence)) continue;
+      const count = (this.counts.get(sentence) ?? 0) + 1;
+      this.counts.set(sentence, count);
+      if (count >= LoopWatch.TIMES) {
+        this.repeated = part.trim();
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
 export interface RouterEntry {
   provider: Provider;
   model: string;
@@ -111,6 +143,9 @@ const TRANSIENT_COOLDOWN_MS: Partial<Record<ProviderErrorKind, number>> = { serv
 /** Different providers unreachable in a row that mean the connection here is down, and the waits for it to come back. */
 const OFFLINE_PROVIDERS = 3;
 const OFFLINE_WAITS_MS = [3_000, 8_000, 15_000, 30_000];
+/** How long, and how often per request, a step that needs a strong model waits for one rather than taking a fallback. */
+const STRONG_WAIT_MS = 90_000;
+const STRONG_WAITS = 2;
 
 /** The request never reached the provider: no connection, no DNS, a reset socket. Not a slow or busy model. */
 export function isUnreachable(error: ProviderError): boolean {
@@ -121,8 +156,16 @@ export function isUnreachable(error: ProviderError): boolean {
   );
 }
 const MAX_TRANSIENT_COOLDOWN_MS = 5 * 60_000;
+/** A day's rate limit parks the model this long when the provider names no reset: it will not come back sooner. */
+const DAY_PARK_MS = 3 * 3_600_000;
+/** A minute's rate limit shorter than this is waited out on the same model once, rather than switching. */
+const SHORT_WAIT_MS = 20_000;
+/** Thinking this long without starting its answer, while another model could take over: the next model carries on. */
+const THINK_LIMIT_MS = 100_000;
 /** How long a busy model is set aside; doubles while it stays busy. */
 const OVERLOAD_PARK_MS = 10 * 60_000;
+/** How long an overloaded provider's other models rest after two of them were busy in a row. */
+const PROVIDER_OVERLOAD_PARK_MS = 5 * 60_000;
 const MAX_OVERLOAD_PARK_MS = 30 * 60_000;
 
 /**
@@ -194,6 +237,8 @@ export class ModelRouter {
   private busyUntil = new Map<string, number>();
   /** When a model at each provider was last found busy. */
   private providerBusyAt = new Map<string, number>();
+  /** A provider two of whose models were busy in a row: all its models rest until then. */
+  private providerOverloadedUntil = new Map<string, number>();
   private busyStreak = new Map<string, number>();
   private now: () => number;
   private sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -201,6 +246,9 @@ export class ModelRouter {
   private onCall?: (record: CallRecord) => void;
   /** The model that answered this task's last step. */
   private lastGood?: RouterEntry;
+  /** The model this task left only because it was busy; it goes back to it once (see stream). */
+  private leftBusy?: RouterEntry;
+  private wentBack = false;
 
   constructor(entries: RouterEntry[], opts: RouterOptions = {}) {
     this.entries = [...entries];
@@ -272,6 +320,8 @@ export class ModelRouter {
   /** A new task: it starts on the best model again, not on the one the last task ended on. */
   newTask(): void {
     this.lastGood = undefined;
+    this.leftBusy = undefined;
+    this.wentBack = false;
   }
 
   /** Move a model to the front (the /model command). */
@@ -296,6 +346,12 @@ export class ModelRouter {
     return usable.length ? Math.max(...usable.map((e) => this.budgetOf(e))) : 0;
   }
 
+  /** Whether a second opinion can come from another provider than the one answering now: a ready model that is not a weak fallback. */
+  otherReady(): boolean {
+    const last = this.lastGood?.provider.id;
+    return this.entries.some((e) => !this.disabled.has(e) && !e.fallback && !this.resting(e) && e.provider.id !== last);
+  }
+
   async *stream(req: Omit<ChatRequest, 'model'>): AsyncGenerator<RouterEvent, AssistantMessage> {
     const estimate = estimateRequestTokens(req.system, req.messages, req.tools);
     const usable = this.entries.filter((e) => !this.disabled.has(e));
@@ -310,10 +366,17 @@ export class ModelRouter {
     const failures: { ref: string; error: ProviderError }[] = [];
     // Ready models first, weak fallbacks after strong ones; cooling models last, waiting for the soonest.
     // A step fixing a repeated error instead waits for a strong model that is cooling before any fallback.
+    // Back to the model the task left only because it was busy, once, when it can answer again: on 14 Nov Gemini was
+    // busy for a minute and a whole build stayed on a model that made one call a step (138 steps, 3.06M tokens, where
+    // the same scenario on Gemini took 25 steps and 445K). Only once a task, and never after a failure or a limit, so a
+    // task does not go back and forth (0.6.7: each model reads the whole task afresh).
+    const back = !req.otherModel && !this.wentBack && this.leftBusy && this.leftBusy !== this.lastGood && fitting.includes(this.leftBusy) && !this.resting(this.leftBusy) ? this.leftBusy : undefined;
     // The model that answered the last step goes first while it can answer (a step needing a strong model leaves a fallback).
-    const stays = (e: RouterEntry) => e === this.lastGood && !this.resting(e) && !(req.strong && e.fallback);
+    const stays = (e: RouterEntry) => (back ? e === back : !req.otherModel && e === this.lastGood && !this.resting(e) && !(req.strong && e.fallback));
+    // A second opinion comes from another provider when one can answer: the same model would repeat its own mistake.
+    const same = (e: RouterEntry) => (req.otherModel && this.lastGood && e.provider.id === this.lastGood.provider.id ? 4 : 0);
     const rank = (e: RouterEntry) =>
-      stays(e) ? -1 : req.strong ? (e.fallback ? 2 : 0) + (this.resting(e) ? 1 : 0) : (this.resting(e) ? 2 : 0) + (e.fallback ? 1 : 0);
+      stays(e) ? -1 : same(e) + (req.strong ? (e.fallback ? 2 : 0) + (this.resting(e) ? 1 : 0) : (this.resting(e) ? 2 : 0) + (e.fallback ? 1 : 0));
     const order = [...fitting].sort((a, b) => rank(a) - rank(b));
 
     const deferred = new Set<RouterEntry>();
@@ -322,8 +385,28 @@ export class ModelRouter {
     // walked twelve models in seconds and built a portfolio on the free router). Wait for it, then start again.
     let unreachable: RouterEntry[] = [];
     let offlineWaits = 0;
+    let strongWaits = 0;
     for (let i = 0; i < order.length; i++) {
       const entry = order[i]!;
+      // A step that needs a strong model (a hard task, or a repeated error) waits for the soonest strong one that is
+      // only cooling down for a short while, rather than going on with a fallback: in the 0.6.8 release check a page
+      // went to a fallback that ignored the page check twice, while the strong models were seconds from answering.
+      if (req.strong && entry.fallback && strongWaits < STRONG_WAITS) {
+        const soon = order
+          .slice(0, i)
+          .filter((e) => !e.fallback && !this.disabled.has(e) && this.cooling(e) && !this.busy(e))
+          .map((e) => ({ e, wait: (this.cooldownUntil.get(e) ?? 0) - this.now() }))
+          .filter((x) => x.wait > 0 && x.wait <= STRONG_WAIT_MS)
+          .sort((a, b) => a.wait - b.wait)[0];
+        if (soon) {
+          strongWaits++;
+          yield { type: 'notice', message: `This step needs a strong model, so it waits ${Math.ceil(soon.wait / 1000)}s for ${nameOf(soon.e)} instead of going to a fallback…` };
+          await this.sleep(soon.wait, req.signal);
+          order.splice(i, 0, soon.e);
+          i--;
+          continue;
+        }
+      }
       // A model found busy during this request (through another key) goes after the ready ones.
       if (this.busy(entry) && !deferred.has(entry) && order.slice(i + 1).some((e) => !this.resting(e))) {
         deferred.add(entry);
@@ -341,9 +424,14 @@ export class ModelRouter {
       }
 
       const hasAlternative = order.slice(i + 1).some((e) => !this.resting(e));
+      if (entry === back) {
+        this.wentBack = true;
+        this.leftBusy = undefined;
+        yield { type: 'notice', message: `${nameOf(entry)} can answer again, so the task goes back to it.` };
+      }
       const outcome = yield* this.attempt(entry, req, estimate, hasAlternative);
       if (outcome.ok) {
-        this.lastGood = entry;
+        if (!req.otherModel) this.lastGood = entry;
         return outcome.message;
       }
       failures.push({ ref: nameOf(entry), error: outcome.error });
@@ -376,7 +464,7 @@ export class ModelRouter {
   }
 
   private busy(entry: RouterEntry): boolean {
-    return (this.busyUntil.get(refOf(entry)) ?? 0) > this.now();
+    return (this.busyUntil.get(refOf(entry)) ?? 0) > this.now() || (this.providerOverloadedUntil.get(entry.provider.id) ?? 0) > this.now();
   }
 
   /** Cooling down, or a busy model: tried after every ready one. A busy model is not waited for. */
@@ -385,10 +473,16 @@ export class ModelRouter {
   }
 
   private parkBusy(entry: RouterEntry): void {
+    // The task's own model, left only because its provider was busy: the task goes back to it once it is ready.
+    if (entry === this.lastGood || (!this.lastGood && !this.leftBusy)) this.leftBusy ??= entry;
     const ref = refOf(entry);
     const streak = (this.busyStreak.get(ref) ?? 0) + 1;
     this.busyStreak.set(ref, streak);
     this.busyUntil.set(ref, this.now() + Math.min(MAX_OVERLOAD_PARK_MS, OVERLOAD_PARK_MS * 2 ** (streak - 1)));
+    // A second model busy at the same provider soon after the first: the provider is overloaded, not the model. Its
+    // other models are set aside too (14 Nov: four Gemini models waited on in turn, 39 s + 25 s × 3, before NVIDIA).
+    const before = this.providerBusyAt.get(entry.provider.id);
+    if (before !== undefined && this.now() - before < PROVIDER_BUSY_MEMORY_MS) this.providerOverloadedUntil.set(entry.provider.id, this.now() + PROVIDER_OVERLOAD_PARK_MS);
     this.providerBusyAt.set(entry.provider.id, this.now());
   }
 
@@ -408,7 +502,9 @@ export class ModelRouter {
   }
 
   /** A model that keeps hitting rate limits while others can answer is parked longer each time. */
-  private rateLimitCooldown(entry: RouterEntry, retryAfter: number | undefined, hasAlternative: boolean): number {
+  private rateLimitCooldown(entry: RouterEntry, retryAfter: number | undefined, hasAlternative: boolean, scope?: 'minute' | 'day'): number {
+    // A day's limit parks the model until the provider says, or for hours: waiting on it is never worth it.
+    if (scope === 'day') return Math.max(retryAfter ?? 0, DAY_PARK_MS);
     const base = retryAfter ?? 60_000;
     if (!hasAlternative) return base;
     const streak = (this.failStreak.get(entry) ?? 0) + 1;
@@ -443,7 +539,24 @@ export class ModelRouter {
       try {
         const temperature = lastError?.kind === 'bad_tool_call' ? 0.2 : entry.temperature;
         const firstReplyMs = hasAlternative ? this.firstReplyWindow(entry, estimate) : undefined;
+        const loop = new LoopWatch();
+        // Thinking with nothing said or called yet, timed from its first thought: every thought resets the idle timer,
+        // so a model could think for minutes (Nemotron Ultra, 2m 38s on one step of a small app, 28 Nov).
+        let thinkingSince = 0;
+        let answering = false;
         for await (const event of entry.provider.stream({ ...req, model: entry.model, temperature, firstReplyMs })) {
+          if ((event.type === 'text' || event.type === 'reasoning') && loop.feed(event.delta)) {
+            throw new ProviderError(`${entry.provider.id}: the model wrote the same sentence over and over ("${loop.repeated.slice(0, 60)}")`, 'server');
+          }
+          if (event.type === 'text' || event.type === 'tool_call') {
+            answering = true;
+          } else if (event.type === 'reasoning' && !answering) {
+            thinkingSince ||= this.now();
+            // Another model could take over, and the task is not one held to strong models: set this one aside a while.
+            if (hasAlternative && !req.strong && this.now() - thinkingSince > THINK_LIMIT_MS) {
+              throw new ProviderError(`${entry.provider.id}: the model thought for over ${THINK_LIMIT_MS / 1000}s without starting its answer`, 'network', { provider: entry.provider.id });
+            }
+          }
           if (event.type === 'done') {
             this.cooldownUntil.delete(entry);
             this.failStreak.delete(entry);
@@ -469,12 +582,22 @@ export class ModelRouter {
             throw error;
           case 'rate_limit': {
             const retryAfter = error.retryAfterMs;
-            if (!hasAlternative && retryAfter !== undefined && retryAfter <= this.maxInlineWaitMs && attempt < 2) {
+            // A minute's limit that ends soon: wait once on the same model, even when another could answer, and
+            // switch on the second. Every switch started a model cold on the whole history (run 5: 32 switches
+            // across 12 models; the 0.6.8 full-stack run 53). All three of Cline, Roo and Kilo wait on the model.
+            const short = error.scope !== 'day' && (retryAfter ?? SHORT_WAIT_MS) <= Math.min(this.maxInlineWaitMs, SHORT_WAIT_MS);
+            if (short && attempt === 0 && hasAlternative) {
+              const wait = retryAfter ?? SHORT_WAIT_MS / 2;
+              yield { type: 'notice', message: `${nameOf(entry)} hit its per-minute limit; waiting ${Math.max(1, Math.ceil(wait / 1000))}s on it rather than switching models…` };
+              await this.sleep(wait + 250, req.signal);
+              continue;
+            }
+            if (!hasAlternative && error.scope !== 'day' && retryAfter !== undefined && retryAfter <= this.maxInlineWaitMs && attempt < 2) {
               yield { type: 'notice', message: `${nameOf(entry)} rate-limited; retrying in ${Math.max(1, Math.ceil(retryAfter / 1000))}s…` };
               await this.sleep(retryAfter + 250, req.signal);
               continue;
             }
-            this.cooldownUntil.set(entry, this.now() + this.rateLimitCooldown(entry, retryAfter, hasAlternative));
+            this.cooldownUntil.set(entry, this.now() + this.rateLimitCooldown(entry, retryAfter, hasAlternative, error.scope));
             return { ok: false, error };
           }
           case 'too_large':
@@ -534,6 +657,8 @@ export class ModelRouter {
 function describe(error: ProviderError): string {
   if (error.overloaded) return `${/in (\d+)s/.exec(error.message)?.[1] ?? 'no'}s with no reply: busy at the provider`;
   if (isOverloaded(error)) return 'busy at the provider';
+  if (error.message.includes('the same sentence over and over')) return 'it wrote the same sentence over and over';
+  if (error.message.includes('without starting its answer')) return `it thought for over ${THINK_LIMIT_MS / 1000}s without answering`;
   switch (error.kind) {
     case 'rate_limit':
       return 'rate limit';

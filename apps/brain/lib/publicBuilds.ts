@@ -21,8 +21,8 @@ export interface Offer {
     bytes: number;
     /** Where the file is. Empty for one uploaded in the admin, which gets a fresh signed link when it is pressed. */
     url: string;
-    /** Only a Mac build says: anything else from before runs on Windows, or everywhere for the extension. */
-    platform?: 'mac';
+    /** A Mac or a Linux build says so: anything else runs on Windows, or everywhere for the extension. */
+    platform?: 'mac' | 'linux';
     arch?: 'arm64' | 'x64';
 }
 
@@ -33,6 +33,8 @@ export interface ProductLine {
     name: string;
     worksOn: string;
     mac: boolean;
+    /** A Linux download (30 Nov 2026): its own install steps. */
+    linux?: boolean;
     latest: Offer;
     older: Offer[];
 }
@@ -42,11 +44,12 @@ const LIST_URL = process.env.PUBLIC_BUILDS_URL || `${RELEASES}fyx-updates/builds
 const FRESH_SECONDS = 120;
 
 /** The downloads, in order. An extension is one file for every computer; Fyx has its own for Windows and for each kind of Mac. */
-const LINES: (Pick<ProductLine, 'product' | 'key' | 'name' | 'worksOn' | 'mac'> & { holds: (offer: Offer) => boolean })[] = [
+const LINES: (Pick<ProductLine, 'product' | 'key' | 'name' | 'worksOn' | 'mac' | 'linux'> & { holds: (offer: Offer) => boolean })[] = [
     { key: 'extension', product: 'extension', name: 'FreeAgentCoder for VS Code', worksOn: 'Windows, Mac and Linux: the same file', mac: false, holds: (o) => o.product === 'extension' },
-    { key: 'fyx', product: 'fyx', name: 'Fyx for Windows', worksOn: 'Windows 10 and 11', mac: false, holds: (o) => o.product === 'fyx' && o.platform !== 'mac' },
+    { key: 'fyx', product: 'fyx', name: 'Fyx for Windows', worksOn: 'Windows 10 and 11', mac: false, holds: (o) => o.product === 'fyx' && !o.platform },
     { key: 'fyx-mac-arm64', product: 'fyx', name: 'Fyx for Mac, Apple chip', worksOn: 'Macs with an M1 chip or newer', mac: true, holds: (o) => o.product === 'fyx' && o.platform === 'mac' && o.arch !== 'x64' },
     { key: 'fyx-mac-x64', product: 'fyx', name: 'Fyx for Mac, Intel', worksOn: 'Older Macs with an Intel chip', mac: true, holds: (o) => o.product === 'fyx' && o.platform === 'mac' && o.arch === 'x64' },
+    { key: 'fyx-linux', product: 'fyx', name: 'Fyx for Linux', worksOn: 'Ubuntu, Fedora and most Linux desktops (AppImage)', mac: false, linux: true, holds: (o) => o.product === 'fyx' && o.platform === 'linux' },
 ];
 
 const isProduct = (value: unknown): value is Product => value === 'extension' || value === 'fyx';
@@ -58,7 +61,7 @@ export function cleanList(raw: unknown, allowed = process.env.PUBLIC_BUILDS_URL 
         const r = row as Partial<Offer> | null;
         if (!r || !isProduct(r.product) || typeof r.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(r.version)) return [];
         if (typeof r.url !== 'string' || !r.url.startsWith(allowed) || typeof r.id !== 'string' || !/^[\w.-]{1,80}$/.test(r.id)) return [];
-        return [{ id: r.id, product: r.product, version: r.version, channel: isBuildChannel(r.channel) ? r.channel : 'beta', note: typeof r.note === 'string' ? r.note.slice(0, 500) : '', at: Number(r.at) || 0, bytes: Number(r.bytes) || 0, url: r.url, ...(r.platform === 'mac' ? { platform: 'mac' as const, arch: r.arch === 'x64' ? ('x64' as const) : ('arm64' as const) } : {}) }];
+        return [{ id: r.id, product: r.product, version: r.version, channel: isBuildChannel(r.channel) ? r.channel : 'beta', note: typeof r.note === 'string' ? r.note.slice(0, 500) : '', at: Number(r.at) || 0, bytes: Number(r.bytes) || 0, url: r.url, ...(r.platform === 'mac' ? { platform: 'mac' as const, arch: r.arch === 'x64' ? ('x64' as const) : ('arm64' as const) } : r.platform === 'linux' ? { platform: 'linux' as const, arch: r.arch === 'arm64' ? ('arm64' as const) : ('x64' as const) } : {}) }];
     });
 }
 

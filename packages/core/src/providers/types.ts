@@ -11,6 +11,11 @@ export interface ChatRequest {
   effort?: 'low' | 'medium' | 'high';
   /** Router only: this step fixes a repeated error, so wait for a strong model rather than use a fallback. */
   strong?: boolean;
+  /**
+   * Router only: a second opinion. Another provider than the one that answered last is asked first (fresh eyes, and a
+   * different rate limit), and the model doing the work stays first for the next step.
+   */
+  otherModel?: boolean;
   /** Give up if the model has sent nothing after this long, because another model is ready to take over. */
   firstReplyMs?: number;
 }

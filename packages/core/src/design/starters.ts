@@ -352,6 +352,8 @@ const INDEX_CSS = (look: Look) => `@import "tailwindcss";
   --color-ink: ${look.ink};
   --color-paper: ${look.bg};
   --color-accent: ${look.accent};
+  /* The accent for words (the 404 page's link, text-accent-text): a darker twin when the accent is pale. */
+  --color-accent-text: ${look.accentText};
 }
 
 /* The tokens the kit (src/kit) and the page read. */
@@ -820,6 +822,9 @@ import { profile } from '../data/site';
 /** The Frame tones that suit this look, one per project in turn. */
 const TONES = ${JSON.stringify(look.tones)} as const;
 
+/** Only a real address becomes a link: "#" or a placeholder like "[https://…]" would be a dead link the page check flags. */
+const isRealLink = (href?: string) => ['https://', 'http://', 'mailto:', '/'].some((start) => (href ?? '').startsWith(start));
+
 export function Home() {
   const [first, ...rest] = profile.name.trim().split(/\\s+/);
   const second = rest.join(' ');
@@ -880,7 +885,7 @@ export function Home() {
                   <h3 className="pf-project-title">{project.title}</h3>
                   <p className="pf-project-text">{project.summary}</p>
                   {project.tags.length > 0 && <p className="pf-tags">{project.tags.join('  ·  ')}</p>}
-                  {project.link && (
+                  {isRealLink(project.link) && (
                     <a className="pf-link" href={project.link} target="_blank" rel="noreferrer">
                       View the project ↗
                     </a>
@@ -949,7 +954,7 @@ export function Home() {
               success={{ title: 'Thank you.', text: 'Your message is in. I will reply soon.' }}
             />
             <ul className="pf-socials">
-              {profile.socials.map((social) => (
+              {profile.socials.filter((social) => isRealLink(social.href)).map((social) => (
                 <li key={social.label}>
                   <a className="pf-link" href={social.href} target="_blank" rel="noreferrer">
                     {social.label} ↗

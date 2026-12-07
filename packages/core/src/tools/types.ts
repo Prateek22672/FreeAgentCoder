@@ -27,6 +27,18 @@ export interface ToolResult {
   display?: ToolDisplay;
   /** Files or folders this call deleted undoably, relative to the project root. */
   deleted?: string[];
+  /**
+   * Files a tool wrote without a diff display (add_resource, create_project), as the project shows them: listed with
+   * the task's changes, so the end card and its summary count them (the 9 Nov audit found them missing).
+   */
+  written?: WrittenFile[];
+}
+
+export interface WrittenFile {
+  path: string;
+  /** null: the file is new. */
+  before: string | null;
+  after: string;
 }
 
 export interface FileTracker {
@@ -39,6 +51,10 @@ export interface FileTracker {
   markLinesMoved(absPath: string, fromLine: number): void;
   /** The first line whose number may have moved since the last read (Infinity: none), or undefined if never read. */
   linesMovedFrom(absPath: string): number | undefined;
+  /** An edit replaced lines `from`-`to` and added `delta` lines (negative: removed), so later lines moved by it. */
+  markLinesShifted?(absPath: string, from: number, to: number, delta: number): void;
+  /** Where a line numbered at the last read is now, or undefined when that is not known for sure. */
+  mapLine?(absPath: string, line: number): number | undefined;
 }
 
 export interface Checkpointer {
@@ -46,6 +62,8 @@ export interface Checkpointer {
   record(absPath: string, before: string | null): void;
   /** A file or folder a delete moved aside: undo calls `restore`. */
   recordRemoval?(absPath: string, restore: () => Promise<void>): void;
+  /** What a file was before this turn's first change to it (null: it did not exist), or undefined when it is unchanged. */
+  before?(absPath: string): string | null | undefined;
 }
 
 export interface ToolContext {
@@ -58,8 +76,12 @@ export interface ToolContext {
   onOutput?: (chunk: string) => void;
   /** Refuses a write by returning why (see AgentOptions.guardWrite). */
   guardWrite?: (absPath: string, content: string) => string | undefined;
+  /** The task's request in the person's own words (see AgentOptions.request). */
+  request?: string;
   /** The tools this turn offers, so one tool can point to another that does the job better. */
   offered?: ReadonlySet<string>;
+  /** What the latest failed check printed (a build or type error), so a read can go to the lines it names. */
+  lastFailure?: string;
 }
 
 export interface PreparedCall {
@@ -79,10 +101,17 @@ export interface Tool<A = any> {
   label(args: A, ws: Workspace): string;
   /** Absolute paths the call touches, for outside-the-project checks. */
   paths?(args: A, ws: Workspace): string[];
+  /**
+   * The longest a call may run: past it the agent stops waiting, aborts the call's signal and tells the model. For tools
+   * with no time limit of their own that can hang on something outside (a browser whose helper never exits).
+   */
+  maxRunMs?: number;
   /** The shell command (exec tools), for permission rules. */
   command?(args: A): string | undefined;
   /** The URL (network tools), for permission rules. */
   url?(args: A): string | undefined;
+  /** Why this call needs the person's yes every time, whatever the mode (making a repository public), or undefined. */
+  confirm?(args: A): string | undefined;
   /**
    * Validate and plan the call. Returning a ToolResult ends the call right
    * away (usually an error, so the user is never asked to approve a broken

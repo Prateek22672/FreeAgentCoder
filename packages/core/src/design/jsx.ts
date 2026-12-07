@@ -32,6 +32,8 @@ const RENAME: Record<string, string> = {
   viewbox: 'viewBox',
 };
 const BOOLEAN = new Set(['required', 'open', 'hidden', 'disabled', 'checked', 'selected', 'multiple', 'autofocus', 'novalidate', 'readonly', 'playsinline', 'muted', 'loop', 'controls']);
+/** Attributes whose React props are numbers, after renaming. */
+const NUMERIC = new Set(['rows', 'cols', 'tabIndex', 'maxLength', 'minLength', 'colSpan', 'rowSpan', 'size', 'span', 'start']);
 
 type Token = { kind: 'open' | 'close' | 'void' | 'text'; text: string };
 
@@ -74,6 +76,11 @@ function convertTag(tag: string): { token: Token; custom: boolean } {
     const key = lower.startsWith('data-') || lower.startsWith('aria-') ? lower : (RENAME[lower] ?? raw);
     if (value === undefined) {
       attrs.push(BOOLEAN.has(lower) ? key : `${key}=""`);
+      continue;
+    }
+    // React's types want numbers here: rows="4" on a textarea stopped a salon site's build (TS2322).
+    if (NUMERIC.has(key) && /^\d+$/.test(value)) {
+      attrs.push(`${key}={${value}}`);
       continue;
     }
     attrs.push(`${key}="${value}"`);

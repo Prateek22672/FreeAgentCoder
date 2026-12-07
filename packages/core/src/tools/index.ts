@@ -8,7 +8,7 @@ import type { Tool } from './types';
 import { writeFileTool } from './write';
 
 export * from './types';
-export { validateArgs } from './schema';
+export { parseLoose, validateArgs } from './schema';
 export { brokenImports, missingImports } from './imports';
 export { readFileTool, writeFileTool, editFileTool, listDirTool, globTool, grepTool, todoWriteTool };
 export { CodeIndex, searchCodeTool, tokenize, type CodeIndexOptions, type SearchHit } from './search';

@@ -37,6 +37,72 @@ export interface PermissionInput {
   command?: string;
   url?: string;
   outsideProject: boolean;
+  /** The project folder, so a command that deletes the folder itself is never run. */
+  projectRoot?: string;
+  /** The task's request in the person's own words: a push they asked for is not asked about again in auto mode. */
+  request?: string;
+}
+
+/**
+ * A plain push the person asked for in this task. 4 Dec: "create a repo and push" in Full auto stopped for approval on
+ * every push attempt; asking about what was just asked for only slows the task. Force pushes and deletes still ask.
+ */
+export function askedPush(command: string, request?: string): boolean {
+  if (!request || !/\bpush(?:ed|ing)?\b/i.test(request) || /\bforce\b/i.test(request)) return false;
+  const pushes = command.match(/\bgit\s+(?:-c\s+\S+\s+)*push\b[^;&|\n]*/g) ?? [];
+  return pushes.length > 0 && pushes.every((p) => !/\s(?:-f|--force(?:-with-lease)?|--mirror|--delete|-d|--prune)\b|\s\+\S/.test(p));
+}
+
+const GIT_LOCK_FILE = /^["']?(?:[\w .:/\\-]*[/\\])?\.git[/\\](?:[\w.-]+[/\\])*[\w.-]+\.lock["']?$/i;
+
+/** Removing only lock files git left behind when it was stopped (.git/index.lock): needed to carry on, harmless. */
+export function removesGitLock(command: string): boolean {
+  const parts = command.split('&&').map((part) => part.trim()).filter(Boolean);
+  if (!parts.length || parts.some((part) => /[;|&\n`$]/.test(part))) return false;
+  let removes = 0;
+  for (const part of parts) {
+    if (/^cd\s+\S/i.test(part)) continue;
+    const m = /^(?:rm|Remove-Item|del)\s+(.+)$/i.exec(part);
+    if (!m) return false;
+    const files = (m[1]!.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).filter((arg) => !/^[-/]/.test(arg));
+    if (!files.length || !files.every((file) => GIT_LOCK_FILE.test(file))) return false;
+    removes++;
+  }
+  return removes > 0;
+}
+
+/** The folders a delete command names (rm -r, rmdir /s, rd /s, Remove-Item -Recurse), as written. */
+function deletedFolders(command: string): string[] {
+  const out: string[] = [];
+  for (const part of command.split(/&&|\|\||;|\|/)) {
+    const words = part.trim().match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+    const verb = (words[0] ?? '').toLowerCase();
+    const flags = words.filter((w) => /^-/.test(w) || /^\/[a-z]$/i.test(w)).join(' ');
+    const recursive = verb === 'rm' ? /-\w*[rR]/.test(flags) : verb === 'rmdir' || verb === 'rd' ? /\/s/i.test(flags) || verb === 'rmdir' : verb === 'remove-item' ? /-recurse/i.test(flags) : false;
+    if (!recursive) continue;
+    for (const word of words.slice(1)) {
+      if (/^-/.test(word) || /^\/[a-z]$/i.test(word)) continue;
+      out.push(word.replace(/^["']|["']$/g, ''));
+    }
+  }
+  return out;
+}
+
+/** Same folder, or one of its parents: separators, case (Windows) and a trailing slash do not count. */
+function coversFolder(target: string, root: string): boolean {
+  const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const t = norm(target);
+  const r = norm(root);
+  return !!t && (r === t || r.startsWith(`${t}/`));
+}
+
+/**
+ * Deleting the project folder itself, or a folder above it, by its path ("rm -rf /Users/me/test_fyx && npm create
+ * vite …"): never run. On 14 Nov a task in Full auto deleted its own project folder five times to start the starter
+ * over, and every file it had written went with it.
+ */
+export function deletesProject(command: string, projectRoot: string): boolean {
+  return deletedFolders(command).some((target) => /^(?:[a-zA-Z]:)?[\\/]/.test(target) && coversFolder(target, projectRoot)) || deletedFolders(command).some((target) => /^\.\.(?:[\\/]|$)/.test(target));
 }
 
 /** Never run, whatever the mode. */
@@ -156,8 +222,16 @@ export class PermissionPolicy {
     if (kind === 'exec' && command) {
       const blocked = catastrophicReason(command);
       if (blocked) return { action: 'deny', reason: blocked };
+      if (input.projectRoot && deletesProject(command, input.projectRoot)) {
+        return {
+          action: 'deny',
+          reason: 'would delete the project folder itself, and everything written in it. Delete only what is inside it, by name, or make the new project in a folder inside it',
+        };
+      }
       const risky = dangerousReason(command);
-      if (risky) return { action: 'ask', reason: risky, canRemember: false };
+      // In Full auto: a plain push the person asked for, or clearing git's stale lock file, goes ahead without a question.
+      const expected = this.mode === 'auto' && (askedPush(command, input.request) || removesGitLock(command));
+      if (risky && !expected) return { action: 'ask', reason: risky, canRemember: false };
     }
     if (input.outsideProject && kind !== 'meta') {
       if (kind === 'read' && this.mode === 'auto') return { action: 'allow' };

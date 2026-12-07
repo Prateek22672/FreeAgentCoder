@@ -4,11 +4,12 @@ import { truncateMiddle } from '../util/text';
 interface Args {
   url: string;
   max_chars?: number;
+  look_for?: string;
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
 
-function decodeEntities(text: string): string {
+export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+|#39);/gi, (whole, code: string) => {
     if (code[0] === '#') {
       const n = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
@@ -102,7 +103,7 @@ const THIN_TEXT = 400;
 export type PageRead = { ok: true; url: string; text: string; rendered: boolean } | { ok: false; error: string };
 
 /** A web page as text a model can read: what it says about itself, then its words and links. */
-export async function readPage(address: string, opts: { signal: AbortSignal; render?: PageRenderer; maxChars?: number }): Promise<PageRead> {
+export async function readPage(address: string, opts: { signal: AbortSignal; render?: PageRenderer; maxChars?: number; pdf?: PdfReader }): Promise<PageRead> {
   let url: URL;
   try {
     url = new URL(address);
@@ -136,6 +137,13 @@ export async function readPage(address: string, opts: { signal: AbortSignal; ren
         ? ` fetch_url only sends GET, and a route that takes POST (sign-in, sign-up, create) answers ${res.status} to a GET, so this does not show the route is missing. Send the real request with run_command: curl -s -X POST ${url.href} -H "Content-Type: application/json" -d '{...}'.`
         : '';
     return { ok: false, error: `${url.href} returned HTTP ${res.status} ${res.statusText}${said ? ` ("${said}")` : ''}.${getOnly}` };
+  }
+  // Official rate tables and reports are often PDFs: two a research task needed (a state's stamp duty and fees) were refused.
+  if (opts.pdf && (/pdf/.test(type) || (/octet-stream/.test(type) && /\.pdf(?:$|\?)/i.test(url.pathname)))) {
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const text = await opts.pdf(bytes, opts.signal).catch(() => undefined);
+    if (!text?.trim()) return { ok: false, error: `${url.href} is a PDF with no text to read (a scan, or protected).` };
+    return { ok: true, url: res.url, text: truncateMiddle(text, Math.max(1000, Math.min(60_000, opts.maxChars ?? 15_000)), 0.7), rendered: false };
   }
   if (/image|video|audio|octet-stream|pdf|zip/.test(type)) {
     return { ok: false, error: `${url.href} is not a text page (${type}).` };
@@ -171,8 +179,47 @@ export async function readPage(address: string, opts: { signal: AbortSignal; ren
   return { ok: true, url: res.url, text: truncateMiddle(text, max, 0.7), rendered };
 }
 
-/** fetch_url; with `render`, a page its scripts draw is read in a browser. */
-export function webFetchTool(render?: PageRenderer): Tool<Args> {
+/** The text of a PDF, from the host's reader (the core has none of its own). */
+export type PdfReader = (bytes: Uint8Array, signal: AbortSignal) => Promise<string | undefined>;
+
+/**
+ * Only the passages of a page about `lookFor`, each with a line on either side. A research task read thirteen pages
+ * whole, about 4K tokens each, and every later step sent them all again: what it needed from each was a few lines.
+ */
+export function focusOn(text: string, lookFor: string, max = 4_000): string {
+  const terms = lookFor
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}%.]+/u)
+    .filter((t) => t.length >= 3 || /\d/.test(t));
+  if (!terms.length) return text;
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const score = (line: string) => terms.filter((t) => line.toLowerCase().includes(t)).length + (/\d/.test(line) ? 0.5 : 0);
+  const hits = lines.map((line, i) => ({ i, s: score(line) })).filter((h) => h.s >= Math.min(2, terms.length));
+  if (!hits.length) return `Nothing on this page mentions ${lookFor}. Its start:\n${text.slice(0, 1_500)}`;
+  const keep = new Set<number>();
+  for (const h of hits.sort((a, b) => b.s - a.s)) {
+    for (const i of [h.i - 1, h.i, h.i + 1]) if (i >= 0 && i < lines.length) keep.add(i);
+    if ([...keep].reduce((n, i) => n + lines[i]!.length + 1, 0) > max) break;
+  }
+  const out: string[] = [];
+  let last = -2;
+  for (const i of [...keep].sort((a, b) => a - b)) {
+    if (i > last + 1 && out.length) out.push('…');
+    out.push(lines[i]!);
+    last = i;
+  }
+  return `Passages about ${lookFor} (${hits.length} of ${lines.length} lines matched):\n${out.join('\n').slice(0, max)}`;
+}
+
+/** What the session tells fetch_url: what to look for when the model says nothing (the last search), and when to stop. */
+export interface FetchPolicy {
+  focus?: () => string | undefined;
+  /** A reason not to fetch another page, or undefined to go ahead. */
+  stop?: () => string | undefined;
+}
+
+/** fetch_url; with `render`, a page its scripts draw is read in a browser; with `pdf`, PDFs are read too. */
+export function webFetchTool(render?: PageRenderer, pdf?: PdfReader, policy: FetchPolicy = {}): Tool<Args> {
   return {
     name: 'fetch_url',
     description:
@@ -182,6 +229,10 @@ export function webFetchTool(render?: PageRenderer): Tool<Args> {
       properties: {
         url: { type: 'string', description: 'The full URL' },
         max_chars: { type: 'integer', description: 'Maximum characters to return. Default 15000' },
+        look_for: {
+          type: 'string',
+          description: 'What you need from the page, e.g. "stamp duty registration fee transfer duty %": only the passages about it come back, a fraction of the whole page. Use it for research.',
+        },
       },
       required: ['url'],
     },
@@ -197,11 +248,16 @@ export function webFetchTool(render?: PageRenderer): Tool<Args> {
       }
       return {
         run: async () => {
-          const page = await readPage(args.url, { signal: ctx.signal, render, maxChars: args.max_chars });
+          const stop = policy.stop?.();
+          if (stop) return toolError(stop);
+          // A model that leaves look_for out still gets the passages about what it searched for, not the whole page.
+          const lookFor = args.look_for || policy.focus?.();
+          const page = await readPage(args.url, { signal: ctx.signal, render, maxChars: lookFor ? 60_000 : args.max_chars, pdf });
           if (!page.ok) return toolError(page.error);
+          const text = lookFor ? focusOn(page.text, lookFor) : page.text;
           return {
-            content: `${page.url}${page.rendered ? ' (read in a browser: its scripts draw the page)' : ''}\n\n${page.text}`,
-            summary: `${Math.round(page.text.length / 1000)}k chars`,
+            content: `${page.url}${page.rendered ? ' (read in a browser: its scripts draw the page)' : ''}\n\n${text}`,
+            summary: `${Math.round(text.length / 1000)}k chars${lookFor ? ` about ${lookFor.slice(0, 40)}` : ''}`,
           };
         },
       };

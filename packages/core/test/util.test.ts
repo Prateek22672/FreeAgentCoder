@@ -65,6 +65,22 @@ describe('text helpers', () => {
   it('removes leaked chat-template tokens and think blocks', () => {
     expect(cleanModelText('<think>hmm</think>Hello<|end|>')).toBe('Hello');
   });
+  it('removes call markers a free model printed instead of calling, and leaves a diff alone', () => {
+    // Seen in release check 11 (7 Nov): "@@CALL tracker now."
+    // The whole line goes: what follows the marker is a fragment of the call, not words for the person.
+    expect(cleanModelText('Scaffolding now.\n\n@@CALL tracker now.')).toBe('Scaffolding now.');
+    expect(cleanModelText('[TOOL_CALLS] Reading the file.')).toBe('Reading the file.');
+    expect(cleanModelText('```diff\n@@ -1,3 +1,4 @@\n-a\n+b\n```')).toBe('```diff\n@@ -1,3 +1,4 @@\n-a\n+b\n```');
+  });
+  it('drops lines of broken call markup (9 Nov audit), but never the person\'s code or a name in backticks', () => {
+    expect(cleanModelText('Adding the route.\n@@ apply theCALL_TOOL name=edit_file path=server.js\n_ARG\nDone with the route.')).toBe('Adding the route.\nDone with the route.');
+    expect(cleanModelText('Next:\n<tool_call>\n{"name": "read_file", "arguments": {"path": "a.ts"}}\n</tool_call>')).toBe('Next:');
+    expect(cleanModelText('<function=run_command>npm test</function>\nRunning the tests.')).toBe('Running the tests.');
+    expect(cleanModelText('I renamed `TOOL_CALL` to `CALL`.')).toBe('I renamed `TOOL_CALL` to `CALL`.');
+    const code = '```ts\nconst TOOL_CALL = "<tool_call>";\nfunction f(_ARG: string) {}\n```';
+    expect(cleanModelText(code)).toBe(code);
+    expect(cleanModelText('Call the API with the args shown.')).toBe('Call the API with the args shown.');
+  });
 });
 
 describe('error classification', () => {

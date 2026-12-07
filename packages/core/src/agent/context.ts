@@ -55,9 +55,12 @@ export function microCompact(messages: Message[], keepRecentTools = 6): number {
       toolSeen++;
       if (toolSeen > keepRecentTools && m.content.length > OLD_OUTPUT_OVER && !m.content.startsWith('[Earlier ')) {
         // An error is kept as one line: it stops the same mistake being made again.
+        // What a component takes stays: a parent written later is wired by it (22 Nov, App.jsx written last gave its
+        // screens props they never read, their text long gone from the history).
+        const props = m.isError ? undefined : /^Props of [^\n]{1,220}$/m.exec(m.content)?.[0];
         const note = m.isError
           ? `[Earlier ${m.name} error: ${m.content.split('\n')[0]!.slice(0, 160)}]`
-          : `[Earlier ${m.name} output removed to save context. Run the tool again if you need it.]`;
+          : `[Earlier ${m.name} output removed to save context. Run the tool again if you need it.]${props ? ` ${props}` : ''}`;
         saved += estimateTokens(m.content) - estimateTokens(note);
         m.content = note;
       }
@@ -80,9 +83,10 @@ export function microCompact(messages: Message[], keepRecentTools = 6): number {
         for (const key of BULKY_ARGS) {
           const value = call.args[key];
           if (typeof value === 'string' && value.length > OLD_BODY_OVER) {
-            const note = `[${value.length} characters omitted]`;
-            saved += estimateTokens(value) - estimateTokens(note);
-            call.args[key] = note;
+            // Taken out of the call, not replaced by a note a model could copy; the result says so (leftOutLine).
+            saved += estimateTokens(value) - 25;
+            call.leftOut = { ...call.leftOut, [key]: value.length };
+            delete call.args[key];
             delete m.echo;
           }
         }
