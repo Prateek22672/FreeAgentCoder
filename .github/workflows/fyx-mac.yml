@@ -31,8 +31,9 @@ jobs:
         run: |
           # Windows packs the Electron it has; here each kind of Mac gets its own.
           node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json'));delete p.build.electronDist;fs.writeFileSync('package.json',JSON.stringify(p,null,2))"
-          # A Mac icon has to be at least 512 pixels.
-          sips -z 1024 1024 build/icon.png --out build/icon-mac.png
+          # A Mac icon has to be at least 512 pixels. build/icon-mac.png (1024, drawn by scripts/make-icon.js with a Mac icon's room
+          # and shadow) is kept in the repo; only if it is missing is the plain 512 icon stretched to 1024 as a fallback.
+          [ -f build/icon-mac.png ] || sips -z 1024 1024 build/icon.png --out build/icon-mac.png
       - run: npx electron-builder --mac --publish never
       - name: Does it start, and what does it look like
         continue-on-error: true
@@ -40,8 +41,11 @@ jobs:
           mkdir -p shots
           APP="out/mac-arm64/Fyx.app/Contents/MacOS/Fyx"
           export FYX_TEST_HOME="$PWD/snap-home"
-          for mode in widget bar setup-3; do
-            perl -e 'alarm 45; exec @ARGV' "$APP" --snapshot "$PWD/shots/$mode.png" --mode "$mode" || echo "$mode did not finish"
+          # The widget and the Dynamic Island come first (12 Dec 2026, the Mac tester): the widget as the Glance page, the island open,
+          # at rest as the pill and at rest as the notch; then the bar and the first screen.
+          for spec in "widget-idle --mail --layout glance" "widget" "float-island" "float-island --still" "float-island --still --notch" "bar" "setup-3"; do
+            name=$(echo "$spec" | tr ' ' '_' | tr -d '-')
+            perl -e 'alarm 45; exec @ARGV' "$APP" --snapshot "$PWD/shots/$name.png" --mode $spec || echo "$name did not finish"
           done
           ls -la shots
       # The fast way to get it: a release on this private repo, served from a CDN. get-mac-build.js prefers this.

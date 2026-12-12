@@ -6,121 +6,81 @@
  * counted from the day the mail was sent, not from today.
  */
 
+const { mailTimes } = require('./when');
+
 const DAY = 24 * 60 * 60 * 1000;
 const IMPORTANT_FROM = 40;
 
 const KINDS = [
-    { kind: 'exam', label: 'Exam', base: 70, re: /\b(?:exams?|examination|assessments?|aptitude test|online test|mock test|proctored|graded quiz|quiz (?:on|is|will)|viva|mid-?terms?|sessional (?:exam|test)s?|hall ticket|admit card)\b/i },
+    { kind: 'exam', label: 'Exam', base: 70, re: /\b(?:exams?|examinations?|assessments?|aptitude test|online test|mock test|proctored|graded quiz|quiz (?:on|is|will)|viva|mid-?terms?|sessional (?:exam|test)s?|hall ticket|admit card)\b/i },
     { kind: 'interview', label: 'Interview', base: 70, re: /\b(?:interviews?|hiring round|coding round)\b/i },
     { kind: 'placement', label: 'Placement', base: 65, re: /\b(?:placements?\s+(?:drive|cell|test|registration|process|office|updates?|opportunit(?:y|ies))\b|placements?\s*[:\-–]|campus\s+(?:drive|hiring|recruitment|placements?)\b|recruitment drive\b|hiring drive\b|off-?campus\b|walk-?in (?:drive|interview)\b|job fair\b|shortlisted\b|offer letter\b|career guidance\b|career services\b|training (?:and|&) placement\b|20\d\d\s*(?:batch|passing)\b|internship (?:drive|opportunit|registration)|capture the flag\b)/i },
     { kind: 'deadline', label: 'Deadline', base: 55, re: /\b(?:deadlines?|due (?:date|on|by|today|tomorrow)|last da(?:te|y)|submit by|expires? (?:on|today|tomorrow)|renew by|(?:apply|register) (?:by|before)|registrations? (?:closes?|ends?)|closes? on|(?:open|available|active|live|valid) (?:till|until|upto|up to))\b/i },
-    { kind: 'bill', label: 'Bill', base: 50, re: /\b(?:invoice|bill (?:is )?due|payment (?:is )?due|overdue|emi|outstanding balance)\b/i },
+    // Audit 5 (12 Dec): a card statement with "Total Amount Due" was Regular, cut as bulk for its "unsubscribe".
+    { kind: 'bill', label: 'Bill', base: 50, re: /\b(?:invoice|bill (?:is )?due|payment (?:is )?due|overdue|emi|outstanding balance|card statement|e-?statement|statement (?:is )?(?:ready|generated)|(?:total |minimum )?amount due|(?:electricity|water|gas|phone|mobile|broadband|internet|postpaid) bill)\b/i },
     { kind: 'security', label: 'Security', base: 50, re: /\b(?:security alert|new sign-?in|suspicious|password (?:was )?changed|verification code|one[- ]time password|otp)\b/i },
+    // A train or flight they are booked on (audit 5: an IRCTC ticket for tomorrow and an IndiGo itinerary were Regular).
+    { kind: 'travel', label: 'Travel', base: 60, re: /\b(?:pnr|itinerary|e-?ticket|boarding pass|date of journey|web check-?in|train:? ?(?:no\.?|number)?:? ?\d{5}|flight (?:no|number|details|booking)|(?:flight|train|bus) ticket)\b/i },
     { kind: 'meeting', label: 'Meeting', base: 45, re: /\b(?:meeting|webinar|lecture|seminar|workshop|orientation|induction|appointment|calendar invite|invitation:)\b/i },
     { kind: 'holiday', label: 'Holiday', base: 40, re: /\b(?:holidays?|no classes|(?:office|college|school|campus)(?: is| will be)? closed|vacation)\b/i },
     { kind: 'delivery', label: 'Delivery', base: 15, re: /\b(?:out for delivery|delivered|shipped|arriving)\b/i },
 ];
-
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 
 const startOfDay = (ms) => {
     const d = new Date(ms);
     d.setHours(0, 0, 0, 0);
     return d.getTime();
 };
-const addDays = (ms, n) => {
-    const d = new Date(ms);
-    d.setDate(d.getDate() + n);
-    return d.getTime();
-};
-const monthIndex = (name) => MONTHS.indexOf(name.slice(0, 3).toLowerCase());
 
-/** Every date the text mentions, each with where it is and the day it means. */
+// Times are read on their own, with no day to go by.
+const TIME_REF = new Date(2026, 0, 1, 12, 0).getTime();
+
+/**
+ * Every date the text mentions, each with where it is and the day it means: "14-Dec-2026", "15/12" (day first, always),
+ * "Dec 14", "18th-20th December" (until is its last day), "tomorrow", "kal" (lib/when.js). A "tomorrow" is counted from
+ * sentAt.
+ */
 function datesIn(text, sentAt) {
-    const sent = startOfDay(sentAt);
-    const out = [];
-    const add = (index, length, day) => {
-        if (Number.isFinite(day)) {
-            out.push({ index, end: index + length, day });
-        }
-    };
-    const each = (re, fn) => {
-        for (const m of text.matchAll(re)) {
-            fn(m);
-        }
-    };
-    each(/\bday after tomorrow\b/gi, (m) => add(m.index, m[0].length, addDays(sent, 2)));
-    each(/\b(?:today|tonight)\b/gi, (m) => add(m.index, m[0].length, sent));
-    each(/(?<!after )\btomorrow\b/gi, (m) => add(m.index, m[0].length, addDays(sent, 1)));
-    each(new RegExp(`\\b(?:(?:this|next|on|coming)\\s+)?(${WEEKDAYS.join('|')})\\b`, 'gi'), (m) => {
-        const wanted = WEEKDAYS.indexOf(m[1].toLowerCase());
-        const from = new Date(sent).getDay();
-        const ahead = (wanted - from + 7) % 7 || 7;
-        add(m.index, m[0].length, addDays(sent, /^next\b/i.test(m[0]) && ahead < 7 ? ahead + 7 : ahead));
-    });
-    const year = (written) => {
-        if (!written) {
-            return undefined;
-        }
-        const n = Number(written);
-        return n < 100 ? 2000 + n : n;
-    };
-    const dated = (day, month, written) => {
-        if (day < 1 || day > 31 || month < 0 || month > 11) {
-            return NaN;
-        }
-        let y = year(written) ?? new Date(sent).getFullYear();
-        let at = new Date(y, month, day).getTime();
-        // No year given and it is long past: it means next year.
-        if (!written && at < sent - 60 * DAY) {
-            y += 1;
-            at = new Date(y, month, day).getTime();
-        }
-        return at;
-    };
-    each(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b(?:[,\\s]+(\\d{4}))?`, 'gi'), (m) => add(m.index, m[0].length, dated(Number(m[1]), monthIndex(m[2]), m[3])));
-    each(new RegExp(`\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4}))?`, 'gi'), (m) => add(m.index, m[0].length, dated(Number(m[2]), monthIndex(m[1]), m[3])));
-    each(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m) => add(m.index, m[0].length, dated(Number(m[3]), Number(m[2]) - 1, m[1])));
-    each(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/g, (m) => add(m.index, m[0].length, dated(Number(m[1]), Number(m[2]) - 1, m[3])));
-    return out;
+    return mailTimes(String(text || ''), sentAt)
+        .filter((s) => s.day !== undefined)
+        .map(({ index, end, day, until }) => ({ index, end, day, ...(until ? { until } : {}) }));
 }
 
-/** Times of day the text mentions. */
+/** Times of day the text mentions: "11:00 AM", "1100 hrs", "17:40", "kal subah 10 baje"; a bare "4:30" is 4:30 PM. */
 function timesIn(text) {
-    const out = [];
-    for (const m of text.matchAll(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])/gi)) {
-        const hour = Number(m[1]);
-        const pm = /^p/i.test(m[3]);
-        if (hour >= 1 && hour <= 12) {
-            out.push({ index: m.index, h: (hour % 12) + (pm ? 12 : 0), min: Number(m[2] || 0) });
-        }
-    }
-    for (const m of text.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*[ap]\.?m)/gi)) {
-        out.push({ index: m.index, h: Number(m[1]), min: Number(m[2]) });
-    }
-    return out;
+    return mailTimes(String(text || ''), TIME_REF)
+        .filter((s) => s.h !== undefined)
+        .map(({ index, h, min }) => ({ index, h, min }));
 }
 
-/** When the thing is: the date nearest what the mail is about, not yet well past if one can be had, with its time. */
+/**
+ * When the thing is: the date nearest what the mail is about, not yet well past if one can be had, with its time. A range
+ * ("from 18th-20th December") starts on its first day and keeps its last as until; once begun, it is on today.
+ */
 function findWhen(text, focus, sentAt, now) {
-    const dates = datesIn(text, sentAt);
+    const found = mailTimes(text, sentAt);
+    const dates = found.filter((s) => s.day !== undefined);
     if (!dates.length) {
         return undefined;
     }
     const today = startOfDay(now);
     const distance = (d) => Math.abs(d.index - focus);
-    const coming = dates.filter((d) => d.day >= today);
+    const coming = dates.filter((d) => (d.until ?? d.day) >= today);
     const best = (coming.length ? coming : dates).sort((a, b) => distance(a) - distance(b))[0];
-    const times = timesIn(text).map((t) => ({ ...t, far: Math.min(Math.abs(t.index - best.index), Math.abs(t.index - best.end)) })).filter((t) => t.far <= 90).sort((a, b) => a.far - b.far);
+    const times = found
+        .filter((t) => t.h !== undefined)
+        .map((t) => ({ ...t, far: Math.min(Math.abs(t.index - best.index), Math.abs(t.index - best.end)) }))
+        .filter((t) => t.far <= 90)
+        .sort((a, b) => a.far - b.far);
+    const day = best.until && best.day < today && best.until >= today ? today : best.day;
+    const until = best.until ? { until: best.until } : {};
     const time = times[0];
     if (time) {
-        const d = new Date(best.day);
+        const d = new Date(day);
         d.setHours(time.h, time.min, 0, 0);
-        return { at: d.getTime(), hasTime: true };
+        return { at: d.getTime(), hasTime: true, ...until };
     }
-    return { at: best.day, hasTime: false };
+    return { at: day, hasTime: false, ...until };
 }
 
 /** "today at 3 PM", "tomorrow", "Friday", "5 Nov". */
@@ -151,12 +111,22 @@ const GROUP_FOOTER = /You received this message because[\s\S]*$|To unsubscribe f
 // A college's fest or a club's night is news, not something the person has to do.
 const JUST_NEWS = /\b(?:fest|cultural|carnival|club|movie|film|screening|celebrat\w+|contest|lights,? camera|fun|happy (?:birthday|diwali|new year|holi|independence)|wishes|greetings on|tickets? (?:are|now) (?:on sale|available)|come join us|talent show)\b/i;
 // Words that write to this person, rather than to everyone.
-const TO_YOU = /\b(?:your (?:application|exam|test|interview|account|payment|fee|registration|login|result|offer|slot)|you have been|you are (?:required|shortlisted|selected|invited)|you must|you need to|please (?:register|submit|complete|confirm|attend|fill|pay|respond|reply)|kindly (?:register|submit|complete|confirm|attend|fill|pay|respond|reply)|eligible students?|all students?|students? (?:are|must|should))\b/i;
+const TO_YOU = /\b(?:your (?:application|exam|test|interview|account|payment|fee|registration|login|result|offer|slot)|you have been|you are (?:required|shortlisted|selected|invited)|you must|you need to|please (?:register|submit|complete|confirm|attend|fill|pay|respond|reply|send|share)|kindly (?:register|submit|complete|confirm|attend|fill|pay|respond|reply|send|share)|eligible students?|all students?|students? (?:are|must|should)|(?:can|could|would) you (?:please )?(?:send|share|check|review|update|call|confirm|look|finish|complete|get)|need you to|send me|by eod|by (?:the )?end of (?:the )?day|asap)\b/i;
+// Money gone that they may not have sent: a large debit that says "if not done by you" (audit 5: SBI "Rs 49,999 debited
+// ... If not done by you, call" was Regular). A small one they made themselves (a Swiggy UPI payment) stays Regular.
+const NOT_YOU = /\bif (?:this (?:was|is) )?not (?:done|made|initiated|authori[sz]ed) by you\b|\bif you (?:did not|didn['’]t) (?:do|make|authori[sz]e|initiate)\b|\bnot you\?/i;
+const DEBIT = /(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d{1,2})?)\s*(?:has been |is |was )?debited|debited (?:for|by|with)\s*(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d{1,2})?)/i;
+const BIG_DEBIT = 10_000;
+const debitOf = (text) => {
+    const m = DEBIT.exec(text);
+    return m ? Number(String(m[1] || m[2]).replace(/,/g, '')) || 0 : 0;
+};
 // Already done: a paid invoice, a receipt, an order placed. Nothing left for the person to do (14 Nov: a "your invoice"
 // receipt was said as a bill to pay).
 const SETTLED = /\b(?:paid|payment (?:received|successful|confirmed|complete)|receipt|thank you for your (?:payment|order|purchase)|order (?:confirmed|placed)|auto-?debit(?:ed)? successful(?:ly)?|has been (?:paid|debited|credited))\b/i;
 // Something to read about a kind, not the thing itself: "Interview tips", "10 exam questions", "How to crack placements".
-const ABOUT_IT = /\b(?:tips|tricks|guide|how to|top \d+|\d+\s+(?:\w+\s+){0,2}(?:ways|questions|things|mistakes)|(?:interview|exam|placement|aptitude) (?:questions|prep)|questions? (?:and|&) answers|prep(?:aration)? (?:kit|course|plan|series)|course|blog|article|podcast|episode|digest|roundup|weekly|newsletter|crack(?:ing)?|masterclass|free webinar)\b/i;
+// A job site's digest ("25 new jobs for you: ..., interview in 2 days") is a list of jobs, not an interview (audit 5).
+const ABOUT_IT = /\b(?:\d+\s+new jobs?|jobs? for you|job alerts?|jobs matching|recommended jobs|tips|tricks|guide|how to|top \d+|\d+\s+(?:\w+\s+){0,2}(?:ways|questions|things|mistakes)|(?:interview|exam|placement|aptitude) (?:questions|prep)|questions? (?:and|&) answers|prep(?:aration)? (?:kit|course|plan|series)|course|blog|article|podcast|episode|digest|roundup|weekly|newsletter|crack(?:ing)?|masterclass|free webinar)\b/i;
 /** Below this a mail is Regular; between this and important, Fyx is not sure and asks once. */
 const UNSURE_FROM = 22;
 const AUTOMATED = /(?:no-?reply|newsletter|marketing|mailer|notifications?|updates?|promo|offers?)@/i;
@@ -210,11 +180,12 @@ function senseMail(mail, now = Date.now(), taught = 0) {
     const focus = named ? Math.max(0, all.search(named.re)) : 0;
     const dated = findWhen(all, focus, sentAt, now);
     const daysTo = (w) => (w ? Math.round((startOfDay(w.at) - startOfDay(now)) / DAY) : undefined);
-    const passed = (w) => !!w && (w.hasTime ? w.at < now - 3 * 60 * 60 * 1000 : daysTo(w) < 0);
+    const passed = (w) => !!w && (w.until ? daysTo({ at: w.until }) < 0 : w.hasTime ? w.at < now - 3 * 60 * 60 * 1000 : daysTo(w) < 0);
     // Someone asks them to do something by a date, in words no kind knows: that still needs them.
     const asked = !named && !marked && person && !promo && !JUST_NEWS.test(all) && toYou && !!dated && !passed(dated);
     const flagged = !named && !marked && !promo && person && mail.important && mail.unread;
-    const found = named || (marked && { kind: 'important', label: 'Important', base: 45 }) || (asked && { kind: 'important', label: 'Needs you', base: 35 }) || (flagged && { kind: 'important', label: 'Important', base: 10 }) || undefined;
+    const moneyOut = !promo && !selling && NOT_YOU.test(all) && debitOf(all) >= BIG_DEBIT;
+    const found = (moneyOut && { kind: 'money', label: 'Money out', base: 70 }) || named || (marked && { kind: 'important', label: 'Important', base: 45 }) || (asked && { kind: 'important', label: 'Needs you', base: 35 }) || (flagged && { kind: 'important', label: 'Important', base: 10 }) || undefined;
     const when = found ? dated : undefined;
     const days = daysTo(when);
     const over = passed(when);
@@ -281,7 +252,7 @@ function senseMail(mail, now = Date.now(), taught = 0) {
         score -= 70;
     }
     // Sent to a list: a code or a bill is still theirs, a talk or a day off is for everybody.
-    if (mail.bulk && (!inSubject || !['exam', 'interview', 'deadline', 'bill', 'security'].includes(found?.kind))) {
+    if (mail.bulk && !moneyOut && (!inSubject || !['exam', 'interview', 'deadline', 'bill', 'security', 'travel'].includes(found?.kind))) {
         score -= 40;
     }
     // A parcel matters on the day it comes, and hardly before.
@@ -306,7 +277,8 @@ function senseMail(mail, now = Date.now(), taught = 0) {
     const details = found && ['exam', 'interview', 'placement', 'meeting', 'important'].includes(found.kind) ? findDetails(text) : { links: [] };
     const hasLogin = !!(details.id || details.password);
     const headline = label ? (spoken && !over ? `${label} ${spoken}` : label) : '';
-    return { kind: important ? found?.kind || 'important' : 'other', label, score, urgent: score >= 60, important, unsure, taught, timed: !!when?.hasTime && !over, headline, when: over ? 'over' : important ? spoken : '', at: when?.at || 0, hasLogin, why };
+    // until: the last day of a range ("18th-20th December"), so a question about the 19th finds it.
+    return { kind: important ? found?.kind || 'important' : 'other', label, score, urgent: score >= 60, important, unsure, taught, timed: !!when?.hasTime && !over, headline, when: over ? 'over' : important ? spoken : '', at: when?.at || 0, ...(when?.until && !over ? { until: when.until } : {}), hasLogin, why };
 }
 
 /** The mails worth showing, most pressing first. */
@@ -341,7 +313,7 @@ function mainPoint(mail, now = Date.now()) {
     let best = '';
     let top = -Infinity;
     lines.forEach((line, i) => {
-        const score = (kind?.re.test(line) ? 3 : 0) + (datesIn(line, mail.at || now).length || timesIn(line).length ? 2 : 0) + (ASKS_FOR.test(line) ? 2 : 0) - Math.min(i, 6) * 0.25;
+        const score = (kind?.re.test(line) ? 3 : 0) + (mailTimes(line, mail.at || now).length ? 2 : 0) + (ASKS_FOR.test(line) ? 2 : 0) - Math.min(i, 6) * 0.25;
         if (score > top) {
             best = line;
             top = score;

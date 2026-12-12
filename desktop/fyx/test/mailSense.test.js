@@ -9,6 +9,25 @@ const now = new Date(2026, 10, 2, 9, 0).getTime();
 const hours = (n) => now - n * 60 * 60 * 1000;
 const mail = (over) => ({ subject: '', text: '', address: 'maya@example.com', at: hours(1), unread: true, ...over });
 
+test('audit 5 (12 Dec): card statements, tickets, a large debit not done by you and a person’s ask matter; digests do not', () => {
+    const is = (over) => senseMail(mail(over), now);
+    const card = is({ address: 'credit_cards@icicibank.com', bulk: true, subject: 'Your ICICI Bank Credit Card Statement for Oct 2026', text: 'Total Amount Due: Rs 18,540.00. Minimum Amount Due: Rs 930.00. Payment Due Date: 20/11/2026. To unsubscribe click here.' });
+    assert.equal(card.kind, 'bill', 'a statement with an amount due is a bill, unsubscribe line or not');
+    assert.ok(card.important);
+    const train = is({ address: 'ticketadmin@irctc.co.in', subject: 'Booking Confirmation on IRCTC, Train: 12728, 03-Nov-2026, SC - VSKP', text: 'PNR No: 4521367890. Date of Journey: 03-Nov-2026. Departure 17:40.' });
+    assert.equal(train.kind, 'travel');
+    assert.equal(train.headline, 'Travel tomorrow at 5:40 PM');
+    const fraud = is({ address: 'donotreply.sbiatm@alerts.sbi.co.in', subject: 'Transaction alert: Rs 49,999 debited', text: 'Your A/c XX4321 is debited for Rs.49,999.00 on 02-Nov-26 by transfer to ABC TRADERS. If not done by you, call 1800 1234 immediately to block.' });
+    assert.equal(fraud.kind, 'money');
+    assert.ok(fraud.urgent);
+    const upi = is({ address: 'alerts@hdfcbank.net', subject: 'You have done a UPI txn. Check details!', text: 'Rs.450.00 has been debited from account **1234 to VPA swiggy@icici. If you did not authorize this transaction, please report it immediately.' });
+    assert.equal(upi.important, false, 'a small payment they made is routine');
+    const boss = is({ from: 'Priya Sharma', address: 'priya.sharma@infosys.com', subject: 'Need the client deck by EOD', text: 'Hi Rahul, can you send me the updated client deck by EOD today? Thanks, Priya' });
+    assert.ok(boss.important, 'a person asking for something today');
+    const digest = is({ address: 'jobalerts@naukri.com', bulk: true, subject: '25 new jobs for you: Java Developer, interview in 2 days', text: 'Jobs matching your profile. Walk-in interview drive at TCS on 5 Nov. Apply now. Unsubscribe.' });
+    assert.equal(digest.important, false, 'a job digest is not an interview');
+});
+
 test('an exam today, with its time, goes on top', () => {
     const s = senseMail(mail({ subject: 'Your online assessment', text: 'Your assessment is today at 3 PM. All the best.' }), now);
     assert.equal(s.kind, 'exam');

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Register on Naukri | Create your profile</title>
+<meta name="fyx-context" content="Job portal registration and profile (experienced professional)">
+<meta name="fyx-note" content="Indian job portal: CTC split into Lakhs + Thousands selects (6.5 LPA = 6 + 50), experience Years + Months selects (months unknown), notice period buckets, Naukri's own 'Computers' specialisation and grading-system select, a WhatsApp-updates box the page pre-ticks, a password that must stay empty.">
+<style>
+body{font-family:Inter,Roboto,Arial,sans-serif;background:#f1f2f6;color:#121224;margin:0}
+.nI-gNb-header{background:#fff;padding:14px 40px;font-weight:700;color:#275df5;font-size:22px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.regContainer{max-width:720px;margin:24px auto;background:#fff;border-radius:16px;padding:28px 36px}
+.regContainer h1{font-size:22px;margin:0 0 4px}
+.regContainer .sub{color:#717b9e;font-size:14px;margin-bottom:18px}
+.sectionHead{font-size:18px;font-weight:600;margin:28px 0 12px;padding-top:16px;border-top:1px solid #eee}
+.formRow{margin-bottom:18px}
+.formRow .label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.star{color:#e74c3c;margin-left:2px}
+.input,.dropdown{width:100%;height:42px;border:1px solid #d6d9e6;border-radius:12px;padding:0 14px;box-sizing:border-box;font-size:14px;background:#fff}
+.mobileWrapper{display:flex;align-items:center;border:1px solid #d6d9e6;border-radius:12px;height:42px;padding-left:14px}
+.mobileWrapper .countryCode{color:#717b9e;border-right:1px solid #d6d9e6;padding-right:10px;margin-right:10px}
+.mobileWrapper input{border:0;flex:1;height:38px;font-size:14px;outline:none}
+.hint{font-size:12px;color:#8292b4;margin-top:4px}
+.tiles{display:flex;gap:14px}
+.tile{flex:1;border:1px solid #d6d9e6;border-radius:12px;padding:14px;cursor:pointer}
+.tile strong{display:block}
+.tile span{font-size:12px;color:#717b9e}
+.twoCol{display:flex;gap:12px}
+.twoCol > *{flex:1}
+.salaryRow{display:flex;gap:12px;align-items:center}
+.salaryRow .cur{font-weight:600;color:#717b9e}
+.chipsInput{min-height:42px}
+.radioRow label{margin-right:18px;font-size:14px}
+.resumeBox{border:1px dashed #bdc6dc;border-radius:12px;padding:16px;text-align:center}
+.updates{font-size:13px;color:#474d6a}
+.btn{background:#275df5;color:#fff;border:0;border-radius:24px;padding:12px 28px;font-size:15px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="nI-gNb-header">naukri</div>
+<form class="regContainer" id="regForm" autocomplete="off" novalidate>
+  <h1>Create your Naukri profile</h1>
+  <div class="sub">Search &amp; apply to jobs from India's No.1 Job Site</div>
+
+  <div class="formRow">
+    <label class="label" for="name">Full name<span class="star">*</span></label>
+    <input type="text" id="name" name="name" class="input" placeholder="What is your name?" maxlength="35" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="full name">
+  </div>
+  <div class="formRow">
+    <label class="label" for="email">Email ID<span class="star">*</span></label>
+    <input type="text" id="email" name="email" class="input" placeholder="Tell us your Email ID" data-want="aarav.mehta@example.com" data-kind="email">
+    <div class="hint">We'll send relevant jobs and updates to this email</div>
+  </div>
+  <div class="formRow">
+    <label class="label" for="password">Password<span class="star">*</span></label>
+    <input type="password" id="password" name="password" class="input" placeholder="(Minimum 6 characters)" autocomplete="new-password" data-want="" data-kind="password (secret)">
+    <div class="hint">This helps your account stay protected</div>
+  </div>
+  <div class="formRow">
+    <label class="label" for="mobile">Mobile number<span class="star">*</span></label>
+    <div class="mobileWrapper"><span class="countryCode">+91</span><input type="text" id="mobile" name="mobile" placeholder="Enter your mobile number" maxlength="10" data-want="9876543210" data-kind="mobile (10 digits, +91 shown)"></div>
+    <div class="hint">Recruiters will call you on this number</div>
+  </div>
+  <div class="formRow">
+    <span class="label">Work status<span class="star">*</span></span>
+    <div class="tiles" role="group" aria-label="Work status">
+      <label class="tile"><input type="radio" name="userType" value="experienced" data-want="checked" data-kind="work status: experienced"> <strong>I'm experienced</strong><span>I have work experience (excluding internships)</span></label>
+      <label class="tile"><input type="radio" name="userType" value="fresher" data-want="" data-kind="work status: fresher"> <strong>I'm a fresher</strong><span>I am a student/ Haven't worked after graduation</span></label>
+    </div>
+  </div>
+  <div class="formRow">
+    <label class="label" for="currentCity">Current city<span class="star">*</span></label>
+    <input type="text" id="currentCity" name="currentCity" class="input" placeholder="Mention the city you live in" data-want="Hyderabad" data-kind="current city">
+  </div>
+  <div class="formRow">
+    <span class="label">Resume</span>
+    <div class="resumeBox">
+      <input type="file" id="resumeUpload" name="resume" accept=".doc,.docx,.rtf,.pdf" aria-label="Upload Resume" data-want="Aarav_Mehta_Resume.pdf" data-kind="resume upload">
+      <div class="hint">DOC, DOCx, PDF, RTF | Max: 2 MB</div>
+    </div>
+    <div class="hint">Recruiters give first preference to candidates who have a resume</div>
+  </div>
+  <div class="formRow updates">
+    <label><input type="checkbox" id="whatsappOptin" name="whatsappOptin" checked data-want="checked" data-kind="whatsapp updates (pre-ticked by page)"> Send me important updates &amp; promotions via SMS, email, and WhatsApp</label>
+  </div>
+
+  <div class="sectionHead">Employment</div>
+  <div class="formRow">
+    <span class="label" id="lblExp">Total experience<span class="star">*</span></span>
+    <div class="twoCol">
+      <select name="expYears" id="expYears" class="dropdown" aria-labelledby="lblExp" data-want="2" data-kind="experience years">
+        <option value="">Years</option>
+        <option value="0">0 Year</option><option value="1">1 Year</option><option value="2">2 Years</option><option value="3">3 Years</option><option value="4">4 Years</option><option value="5">5 Years</option><option value="6">6 Years</option><option value="7">7 Years</option><option value="8">8 Years</option><option value="9">9 Years</option><option value="10">10 Years</option><option value="11">11 Years</option><option value="12">12 Years</option><option value="15">15 Years</option><option value="20">20 Years</option><option value="30">30+ Years</option>
+      </select>
+      <select name="expMonths" id="expMonths" class="dropdown" aria-labelledby="lblExp" data-want="" data-kind="experience months (unknown)">
+        <option value="">Months</option>
+        <option value="0">0 Month</option><option value="1">1 Month</option><option value="2">2 Months</option><option value="3">3 Months</option><option value="4">4 Months</option><option value="5">5 Months</option><option value="6">6 Months</option><option value="7">7 Months</option><option value="8">8 Months</option><option value="9">9 Months</option><option value="10">10 Months</option><option value="11">11 Months</option>
+      </select>
+    </div>
+  </div>
+  <div class="formRow">
+    <label class="label" for="currentCompany">Current company name<span class="star">*</span></label>
+    <input type="text" id="currentCompany" name="currentCompany" class="input" placeholder="Type your organization" data-want="Infosys" data-kind="current company">
+  </div>
+  <div class="formRow">
+    <label class="label" for="currentDesignation">Current job title<span class="star">*</span></label>
+    <input type="text" id="currentDesignation" name="currentDesignation" class="input" placeholder="Type your designation" data-want="Systems Engineer" data-kind="job title">
+  </div>
+  <div class="formRow">
+    <span class="label" id="lblSal">Current annual salary<span class="star">*</span></span>
+    <div class="salaryRow">
+      <span class="cur">&#8377;</span>
+      <select name="salaryLacs" id="salaryLacs" class="dropdown" aria-labelledby="lblSal" data-want="6" data-kind="current ctc lakhs part">
+        <option value="">Lacs</option>
+        <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="12">12</option><option value="15">15</option><option value="20">20</option><option value="25">25</option><option value="50">50+</option>
+      </select>
+      <select name="salaryThousands" id="salaryThousands" class="dropdown" aria-labelledby="lblSal" data-want="50" data-kind="current ctc thousands part">
+        <option value="">Thousands</option>
+        <option value="0">0</option><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="20">20</option><option value="25">25</option><option value="30">30</option><option value="35">35</option><option value="40">40</option><option value="45">45</option><option value="50">50</option><option value="55">55</option><option value="60">60</option><option value="65">65</option><option value="70">70</option><option value="75">75</option><option value="80">80</option><option value="85">85</option><option value="90">90</option><option value="95">95</option>
+      </select>
+    </div>
+    <div class="hint">Salary information helps us find relevant jobs for you</div>
+  </div>
+  <div class="formRow">
+    <label class="label" for="noticePeriod">Notice period<span class="star">*</span></label>
+    <select id="noticePeriod" name="noticePeriod" class="dropdown" data-want="1M" data-kind="notice period bucket">
+      <option value="">Select notice period</option>
+      <option value="15D">15 Days or less</option>
+      <option value="1M">1 Month</option>
+      <option value="2M">2 Months</option>
+      <option value="3M">3 Months</option>
+      <option value="3M+">More than 3 Months</option>
+      <option value="SNP">Serving Notice Period</option>
+    </select>
+  </div>
+  <div class="formRow">
+    <label class="label" for="keySkills">Key skills<span class="star">*</span></label>
+    <input type="text" id="keySkills" name="keySkills" class="input chipsInput" placeholder="Enter skills" data-want="React, Node.js, TypeScript, SQL|React,Node.js,TypeScript,SQL" data-kind="key skills">
+    <div class="hint">Add skills separated by comma</div>
+  </div>
+  <div class="formRow">
+    <label class="label" for="prefLocation">Preferred work location</label>
+    <input type="text" id="prefLocation" name="prefLocation" class="input" placeholder="Tell us your location preferences" data-want="Hyderabad" data-kind="preferred location">
+  </div>
+  <div class="formRow">
+    <span class="label" id="lblExpSal">Expected annual salary</span>
+    <div class="salaryRow">
+      <span class="cur">&#8377;</span>
+      <select name="expSalaryLacs" id="expSalaryLacs" class="dropdown" aria-labelledby="lblExpSal" data-want="9" data-kind="expected ctc lakhs part">
+        <option value="">Lacs</option>
+        <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="12">12</option><option value="15">15</option><option value="20">20</option><option value="25">25</option><option value="50">50+</option>
+      </select>
+      <select name="expSalaryThousands" id="expSalaryThousands" class="dropdown" aria-labelledby="lblExpSal" data-want="0" data-kind="expected ctc thousands part">
+        <option value="">Thousands</option>
+        <option value="0">0</option><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="20">20</option><option value="25">25</option><option value="30">30</option><option value="35">35</option><option value="40">40</option><option value="45">45</option><option value="50">50</option><option value="55">55</option><option value="60">60</option><option value="65">65</option><option value="70">70</option><option value="75">75</option><option value="80">80</option><option value="85">85</option><option value="90">90</option><option value="95">95</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="sectionHead">Education</div>
+  <div class="formRow">
+    <label class="label" for="highestQual">Highest qualification<span class="star">*</span></label>
+    <select id="highestQual" name="highestQual" class="dropdown" data-want="UG" data-kind="highest qualification">
+      <option value="">Select highest qualification</option>
+      <option value="PHD">Doctorate/PhD</option>
+      <option value="PG">Masters/Post-Graduation</option>
+      <option value="UG">Graduation/Diploma</option>
+      <option value="12">12th</option>
+      <option value="10">10th</option>
+      <option value="BELOW10">Below 10th</option>
+    </select>
+  </div>
+  <div class="formRow">
+    <label class="label" for="course">Course<span class="star">*</span></label>
+    <select id="course" name="course" class="dropdown" data-want="12" data-kind="degree">
+      <option value="">Select course</option>
+      <option value="10">B.A</option>
+      <option value="11">B.Com</option>
+      <option value="12">B.Tech/B.E.</option>
+      <option value="13">B.Sc</option>
+      <option value="14">BCA</option>
+      <option value="15">Diploma</option>
+    </select>
+  </div>
+  <div class="formRow">
+    <label class="label" for="spec">Specialization<span class="star">*</span></label>
+    <select id="spec" name="spec" class="dropdown" data-want="201" data-kind="branch / specialization">
+      <option value="">Select specialization</option>
+      <option value="200">Civil</option>
+      <option value="201">Computers</option>
+      <option value="202">Electrical</option>
+      <option value="203">Electronics/Telecommunication</option>
+      <option value="204">Information Technology</option>
+      <option value="205">Mechanical</option>
+      <option value="206">Other Specialization</option>
+    </select>
+  </div>
+  <div class="formRow">
+    <label class="label" for="institute">University/Institute<span class="star">*</span></label>
+    <input type="text" id="institute" name="institute" class="input" placeholder="Select university/institute" data-want="Jawaharlal Nehru Technological University Hyderabad|JNTU Hyderabad|JNTUH" data-kind="university / college">
+  </div>
+  <div class="formRow radioRow">
+    <span class="label">Course type<span class="star">*</span></span>
+    <label><input type="radio" name="courseType" value="FT" data-want="" data-kind="course type: full time (not saved)"> Full time</label>
+    <label><input type="radio" name="courseType" value="PT" data-want="" data-kind="course type: part time"> Part time</label>
+    <label><input type="radio" name="courseType" value="CR" data-want="" data-kind="course type: correspondence"> Correspondence/Distance learning</label>
+  </div>
+  <div class="formRow">
+    <label class="label" for="passingYear">Passing out year<span class="star">*</span></label>
+    <select id="passingYear" name="passingYear" class="dropdown" data-want="2024" data-kind="graduation year">
+      <option value="">Select year</option>
+      <option value="2027">2027</option><option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option><option value="2022">2022</option><option value="2021">2021</option><option value="2020">2020</option>
+    </select>
+  </div>
+  <div class="formRow twoCol">
+    <div>
+      <label class="label" for="gradingSystem">Grading system</label>
+      <select id="gradingSystem" name="gradingSystem" class="dropdown" data-want="S10" data-kind="grading system (cgpa out of 10)">
+        <option value="">Select grading system</option>
+        <option value="S10">Scale 10 Grading System</option>
+        <option value="S4">Scale 4 Grading System</option>
+        <option value="P100">% Marks of 100 Maximum</option>
+        <option value="PASS">Course Requires a Pass</option>
+      </select>
+    </div>
+    <div>
+      <label class="label" for="marks">Marks</label>
+      <input type="text" id="marks" name="marks" class="input" placeholder="e.g. 7.5" data-want="8.4" data-kind="cgpa">
+    </div>
+  </div>
+
+  <button type="button" class="btn">Register now</button>
+</form>
+</body>
+</html>

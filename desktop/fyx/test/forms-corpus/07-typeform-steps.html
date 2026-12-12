@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join the Chaiwala Pay beta</title>
+<meta name="fyx-context" content="Chaiwala Pay - Developer beta waitlist">
+<meta name="fyx-note" content="Typeform-style: one question per screen; only screen 1 (first name) is visible, every other screen is display:none with aria-hidden and must NOT be filled; inputs have only a generic placeholder and the question heading; the hidden phone screen has a country select already set to IN.">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Apercu Pro",Helvetica,Arial,sans-serif;background:#1b1b3a;color:#f4f1de}
+.tf-root{height:100%;display:flex;align-items:center;justify-content:center}
+[data-qa=question-wrapper]{width:100%;max-width:720px;padding:0 32px}
+.q-num{color:#f2cc8f;font-size:16px;margin-right:8px}
+[data-qa=block-title]{font-size:24px;font-weight:400;line-height:32px;margin:0 0 8px}
+.q-desc{opacity:.7;font-size:18px;margin-bottom:24px}
+.tf-input{width:100%;background:transparent;border:0;border-bottom:1px solid rgba(242,204,143,.5);color:#f2cc8f;font-size:30px;padding:0 0 8px;outline:none}
+.tf-input::placeholder{color:rgba(242,204,143,.35)}
+textarea.tf-input{font-size:22px;resize:none}
+.tf-ok{margin-top:24px;background:#f2cc8f;color:#1b1b3a;border:0;border-radius:4px;padding:8px 16px;font-size:18px;font-weight:700;cursor:pointer}
+.tf-ok small{font-weight:400;font-size:12px;margin-left:8px;color:#1b1b3a}
+.tf-choices [role=radio]{display:flex;align-items:center;gap:10px;border:1px solid rgba(242,204,143,.6);background:rgba(242,204,143,.1);border-radius:4px;padding:8px 12px;margin:8px 0;max-width:360px;cursor:pointer;font-size:20px}
+.tf-choices .key{border:1px solid #f2cc8f;font-size:12px;padding:1px 6px;border-radius:2px}
+.tf-choices [aria-checked=true]{background:rgba(242,204,143,.35)}
+.tf-date{display:flex;gap:16px}
+.tf-date label{font-size:14px;display:block;opacity:.8}
+.tf-date input{width:90px}
+.tf-phone{display:flex;gap:12px;align-items:flex-end}
+.tf-phone select{background:transparent;color:#f2cc8f;border:0;border-bottom:1px solid rgba(242,204,143,.5);font-size:22px;padding-bottom:8px}
+.tf-progress{position:fixed;bottom:16px;right:24px;font-size:12px;opacity:.7}
+.tf-consent{display:flex;gap:10px;align-items:center;font-size:18px}
+</style>
+</head>
+<body>
+<div class="tf-root" id="tf-root">
+  <form id="tf-form" novalidate style="width:100%">
+
+    <section data-qa="question-wrapper" data-step="1" class="step">
+      <h1 data-qa="block-title" id="block-a1-title"><span class="q-num">1&rarr;</span>What's your first name?*</h1>
+      <div class="q-desc">So we know what to call you.</div>
+      <input type="text" class="tf-input" data-qa="input-a1" placeholder="Type your answer here..." aria-labelledby="block-a1-title" autocomplete="off" data-want="Aarav" data-kind="first name (only visible screen)">
+      <button type="button" class="tf-ok" data-qa="ok-button-visible">OK <small>press Enter &#8629;</small></button>
+    </section>
+
+    <section data-qa="question-wrapper" data-step="2" class="step" style="display:none" aria-hidden="true">
+      <h1 data-qa="block-title" id="block-a2-title"><span class="q-num">2&rarr;</span>And your last name, Aarav?*</h1>
+      <input type="text" class="tf-input" data-qa="input-a2" placeholder="Type your answer here..." aria-labelledby="block-a2-title" autocomplete="off" data-want="" data-kind="last name (hidden screen)">
+      <button type="button" class="tf-ok">OK <small>press Enter &#8629;</small></button>
+    </section>
+
+    <section data-qa="question-wrapper" data-step="3" class="step" style="display:none" aria-hidden="true">
+      <h1 data-qa="block-title" id="block-a3-title"><span class="q-num">3&rarr;</span>What's the best email to reach you?*</h1>
+      <input type="email" class="tf-input" data-qa="input-a3" placeholder="name@example.com" aria-labelledby="block-a3-title" autocomplete="off" data-want="" data-kind="email (hidden screen)">
+      <button type="button" class="tf-ok">OK <small>press Enter &#8629;</small></button>
+    </section>
+
+    <section data-qa="question-wrapper" data-step="4" class="step" style="display:none" aria-hidden="true">
+      <h1 data-qa="block-title" id="block-a4-title"><span class="q-num">4&rarr;</span>Your phone number? We only text launch news.</h1>
+      <div class="tf-phone">
+        <select aria-label="Country" data-qa="country-select" data-want="IN" data-kind="phone country (hidden screen, pre-set IN)">
+          <option value="IN" selected>&#127470;&#127475; +91</option>
+          <option value="US">&#127482;&#127480; +1</option>
+          <option value="GB">&#127468;&#127463; +44</option>
+        </select>
+        <input type="tel" class="tf-input" placeholder="081234 56789" aria-labelledby="block-a4-title" data-want="" data-kind="phone (hidden screen)">
+      </div>
+      <button type="button" class="tf-ok">OK <small>press Enter &#8629;</small></button>
+    </section>
+
+    <section data-qa="question-wrapper" data-step="5" class="step" style="display:none" aria-hidden="true">
+      <h1 data-qa="block-title" id="block-a5-title"><span class="q-num">5&rarr;</span>What do you mostly build?*</h1>
+      <div class="tf-choices" role="radiogroup" aria-labelledby="block-a5-title">
+        <div role="radio" aria-checked="false" data-qa="choice-0" data-want="" data-kind="build choice: web frontends (hidden screen)"><span class="key">A</span>Web frontends</div>
+        <div role="radio" aria-checked="false" data-qa="choice-1" data-want="" data-kind="build choice: backend APIs (hidden screen)"><span class="key">B</span>Backend APIs</div>
+        <div role="radio" aria-checked="false" data-qa="choice-2" data-want="" data-kind="build choice: mobile apps (hidden screen)"><span class="key">C</span>Mobile apps</div>
+        <div role="radio" aria-checked="false" data-qa="choice-3" data-want="" data-kind="build choice: data / ML (hidden screen)"><span class="key">D</span>Data / ML</div>
+      </div>
+    </section>
+
+    <section data-qa="question-wrapper" data-step="6" class="step" style="display:none" aria-hidden="true">
+      <h1 data-qa="block-title" id="block-a6-title"><span class="q-num">6&rarr;</span>When were you born? (we check you are 18+)</h1>
+      <div class="tf-date">
+        <div><label for="dd">Day</label><input id="dd" type="text" class="tf-input" placeholder="DD" maxlength="2" data-want="" data-kind="birth day (hidden screen)"></div>
+        <div><label for="mm">Month</label><input id="mm" type="text" class="tf-input" placeholder="MM" maxlength="2" data-want="" data-kind="birth month (hidden screen)"></div>
+        <div><label for="yyyy">Year</label><input id="yyyy" type="text" class="tf-input" placeholder="YYYY" maxlength="4" data-want="" data-kind="birth year (hidden screen)"></div>
+      </div>
+      <button type="button" class="tf-ok">OK <small>press Enter &#8629;</small></button>
+    </section>
+
+    <section data-qa="question-wrapper" data-step="7" class="step" style="display:none" aria-hidden="true">
+      <h1 data-qa="block-title" id="block-a7-title"><span class="q-num">7&rarr;</span>Why do you want to join us?</h1>
+      <textarea class="tf-input" rows="3" placeholder="Type your answer here..." aria-labelledby="block-a7-title" data-want="" data-kind="why join us (hidden screen)"></textarea>
+      <button type="button" class="tf-ok">OK <small>press Enter &#8629;</small></button>
+    </section>
+
+    <section data-qa="question-wrapper" data-step="8" class="step" style="display:none" aria-hidden="true">
+      <h1 data-qa="block-title" id="block-a8-title"><span class="q-num">8&rarr;</span>Can we email you about the beta?</h1>
+      <label class="tf-consent"><input type="checkbox" data-want="" data-kind="consent: beta emails (hidden screen)"> Yes, keep me posted</label>
+      <button type="button" class="tf-ok">Submit</button>
+    </section>
+  </form>
+</div>
+<div class="tf-progress" id="tf-progress">1 of 8 answered</div>
+<script>
+  (function () {
+    var steps = Array.prototype.slice.call(document.querySelectorAll('.step'));
+    var i = 0;
+    function show(n) {
+      steps.forEach(function (s, k) {
+        s.style.display = k === n ? '' : 'none';
+        if (k === n) s.removeAttribute('aria-hidden'); else s.setAttribute('aria-hidden', 'true');
+      });
+      document.getElementById('tf-progress').textContent = (n + 1) + ' of ' + steps.length;
+    }
+    document.querySelectorAll('.tf-ok').forEach(function (b) {
+      b.addEventListener('click', function () { if (i < steps.length - 1) { i++; show(i); } });
+    });
+    document.querySelectorAll('.tf-choices [role=radio]').forEach(function (r) {
+      r.addEventListener('click', function () {
+        r.parentNode.querySelectorAll('[role=radio]').forEach(function (x) { x.setAttribute('aria-checked', 'false'); });
+        r.setAttribute('aria-checked', 'true');
+        setTimeout(function () { if (i < steps.length - 1) { i++; show(i); } }, 400);
+      });
+    });
+  })();
+</script>
+</body>
+</html>

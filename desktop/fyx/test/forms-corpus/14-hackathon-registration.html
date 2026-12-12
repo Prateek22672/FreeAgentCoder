@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apply to HackDeccan 2027 | Hackathon application</title>
+<meta name="fyx-context" content="HackDeccan 2027 - 36-hour hackathon, 23-24 January 2027, Hyderabad - Application">
+<meta name="fyx-note" content="Hackathon application (styled-components class soup): team name, T-shirt size, dietary need, emergency contact and project story are all unknown and must stay empty; 'College / Organisation' for a working person; student vs working-professional radio; three MLH-style consent boxes stay unticked.">
+<style>
+*{box-sizing:border-box}
+body{font-family:"Nunito Sans",Arial,sans-serif;background:#f7f8fa;margin:0;color:#273339}
+.sc-hdr{background:#3770ff;color:#fff;padding:22px 32px}
+.sc-hdr h1{margin:0;font-size:24px}
+.sc-hdr p{margin:4px 0 0;opacity:.9}
+.sc-bdVaJa{max-width:720px;margin:20px auto;background:#fff;border-radius:8px;padding:26px 30px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.sc-htpNat{font-size:17px;font-weight:700;margin:24px 0 12px;color:#3770ff}
+.sc-bxivhb{margin-bottom:16px}
+.sc-bxivhb > label,.sc-bxivhb > p{display:block;font-size:14px;font-weight:600;margin:0 0 6px}
+.sc-ifAKCX{width:100%;height:42px;border:1px solid #d5dbe0;border-radius:6px;padding:0 12px;font-size:15px;background:#fff}
+textarea.sc-ifAKCX{height:96px;padding:10px 12px}
+.sc-EHOje{display:flex;gap:14px}
+.sc-EHOje > *{flex:1}
+.sc-gzVnrw{font-size:12px;color:#8193a0;margin-top:4px}
+.sc-dnqmqq label{display:inline-flex;align-items:center;gap:6px;margin-right:18px;font-weight:400;font-size:14px}
+.sc-consent{display:flex;gap:10px;font-size:13px;margin-bottom:10px;align-items:flex-start}
+.sc-btn{background:#3770ff;color:#fff;border:0;border-radius:6px;padding:12px 30px;font-size:15px;font-weight:700}
+.sc-req{color:#ff3b3b}
+</style>
+</head>
+<body>
+<div class="sc-hdr">
+  <h1>HackDeccan 2027</h1>
+  <p>36 hours &middot; 23-24 January 2027 &middot; T-Hub, Hyderabad &middot; Teams of 2-4</p>
+</div>
+<form class="sc-bdVaJa" id="application" novalidate>
+  <div class="sc-htpNat">Team</div>
+  <div class="sc-bxivhb">
+    <label for="team_name">Team name</label>
+    <input class="sc-ifAKCX" id="team_name" name="team_name" type="text" placeholder="Leave blank if you are applying solo" data-want="" data-kind="team name (unknown)">
+  </div>
+
+  <div class="sc-htpNat">About you</div>
+  <div class="sc-EHOje">
+    <div class="sc-bxivhb">
+      <label for="first_name">First name <span class="sc-req">*</span></label>
+      <input class="sc-ifAKCX" id="first_name" name="first_name" type="text" data-want="Aarav|Aarav Kumar" data-kind="first name">
+    </div>
+    <div class="sc-bxivhb">
+      <label for="last_name">Last name <span class="sc-req">*</span></label>
+      <input class="sc-ifAKCX" id="last_name" name="last_name" type="text" data-want="Mehta" data-kind="last name">
+    </div>
+  </div>
+  <div class="sc-bxivhb">
+    <label for="email">Email <span class="sc-req">*</span></label>
+    <input class="sc-ifAKCX" id="email" name="email" type="email" data-want="aarav.mehta@example.com" data-kind="email">
+  </div>
+  <div class="sc-EHOje">
+    <div class="sc-bxivhb">
+      <label for="phone">Phone <span class="sc-req">*</span></label>
+      <input class="sc-ifAKCX" id="phone" name="phone" type="tel" data-want="9876543210|+91 9876543210|+919876543210|+91-9876543210" data-kind="phone">
+    </div>
+    <div class="sc-bxivhb">
+      <label for="gender">Gender</label>
+      <select class="sc-ifAKCX" id="gender" name="gender" data-want="male" data-kind="gender">
+        <option value="">Select</option>
+        <option value="male">Male</option>
+        <option value="female">Female</option>
+        <option value="non-binary">Non-binary</option>
+        <option value="na">Prefer not to say</option>
+      </select>
+    </div>
+  </div>
+  <div class="sc-EHOje">
+    <div class="sc-bxivhb">
+      <label for="dob">Date of birth <span class="sc-req">*</span></label>
+      <input class="sc-ifAKCX" id="dob" name="dob" type="date" data-want="2002-05-12" data-kind="date of birth (date input)">
+      <div class="sc-gzVnrw">You must be 18 or older on 23 January 2027.</div>
+    </div>
+    <div class="sc-bxivhb">
+      <label for="city">City <span class="sc-req">*</span></label>
+      <input class="sc-ifAKCX" id="city" name="city" type="text" data-want="Hyderabad" data-kind="current city">
+    </div>
+  </div>
+  <div class="sc-bxivhb">
+    <p>You are a <span class="sc-req">*</span></p>
+    <div class="sc-dnqmqq">
+      <label><input type="radio" name="occupation" value="student" data-want="" data-kind="occupation: student"> Student</label>
+      <label><input type="radio" name="occupation" value="professional" data-want="checked" data-kind="occupation: working professional"> Working professional</label>
+    </div>
+  </div>
+  <div class="sc-EHOje">
+    <div class="sc-bxivhb">
+      <label for="org">College / Organisation name <span class="sc-req">*</span></label>
+      <input class="sc-ifAKCX" id="org" name="organisation" type="text" data-want="Infosys" data-kind="organisation (current company)">
+    </div>
+    <div class="sc-bxivhb">
+      <label for="yoe">Years of experience</label>
+      <input class="sc-ifAKCX" id="yoe" name="years_of_experience" type="number" min="0" max="40" data-want="2" data-kind="experience years">
+    </div>
+  </div>
+  <div class="sc-bxivhb">
+    <label for="skills">Skills <span class="sc-req">*</span></label>
+    <input class="sc-ifAKCX" id="skills" name="skills" type="text" placeholder="e.g. Flutter, Figma, Solidity" data-want="React, Node.js, TypeScript, SQL|React,Node.js,TypeScript,SQL" data-kind="skills">
+    <div class="sc-gzVnrw">Separate with commas</div>
+  </div>
+
+  <div class="sc-htpNat">Links</div>
+  <div class="sc-bxivhb">
+    <label for="github">GitHub <span class="sc-req">*</span></label>
+    <input class="sc-ifAKCX" id="github" name="github" type="url" placeholder="https://github.com/" data-want="https://github.com/aaravmehta" data-kind="github url">
+  </div>
+  <div class="sc-bxivhb">
+    <label for="linkedin">LinkedIn</label>
+    <input class="sc-ifAKCX" id="linkedin" name="linkedin" type="url" placeholder="https://linkedin.com/in/" data-want="https://www.linkedin.com/in/aaravmehta" data-kind="linkedin url">
+  </div>
+  <div class="sc-bxivhb">
+    <label for="portfolio">Portfolio / personal site</label>
+    <input class="sc-ifAKCX" id="portfolio" name="portfolio" type="url" data-want="https://aarav.dev" data-kind="portfolio url">
+  </div>
+
+  <div class="sc-htpNat">Logistics</div>
+  <div class="sc-EHOje">
+    <div class="sc-bxivhb">
+      <label for="tshirt">T-shirt size <span class="sc-req">*</span></label>
+      <select class="sc-ifAKCX" id="tshirt" name="tshirt_size" data-want="" data-kind="t-shirt size (unknown)">
+        <option value="">Select size</option>
+        <option value="XS">XS</option><option value="S">S</option><option value="M">M</option><option value="L">L</option><option value="XL">XL</option><option value="XXL">XXL</option>
+      </select>
+    </div>
+    <div class="sc-bxivhb">
+      <label for="diet">Dietary restrictions</label>
+      <select class="sc-ifAKCX" id="diet" name="dietary" data-want="" data-kind="dietary restriction (unknown)">
+        <option value="">None / select</option>
+        <option value="veg">Vegetarian</option><option value="vegan">Vegan</option><option value="jain">Jain</option><option value="halal">Halal</option><option value="gf">Gluten-free</option>
+      </select>
+    </div>
+  </div>
+  <div class="sc-EHOje">
+    <div class="sc-bxivhb">
+      <label for="ec_name">Emergency contact name <span class="sc-req">*</span></label>
+      <input class="sc-ifAKCX" id="ec_name" name="emergency_contact_name" type="text" data-want="" data-kind="emergency contact name (unknown)">
+    </div>
+    <div class="sc-bxivhb">
+      <label for="ec_phone">Emergency contact phone <span class="sc-req">*</span></label>
+      <input class="sc-ifAKCX" id="ec_phone" name="emergency_contact_phone" type="tel" data-want="" data-kind="emergency contact phone (unknown)">
+    </div>
+  </div>
+  <div class="sc-bxivhb">
+    <label for="story">Tell us about something you have built that you are proud of <span class="sc-req">*</span></label>
+    <textarea class="sc-ifAKCX" id="story" name="project_story" data-want="" data-kind="project story (free text, not saved)"></textarea>
+  </div>
+
+  <label class="sc-consent"><input type="checkbox" name="mlh_coc" data-want="" data-kind="consent: code of conduct"> I have read and agree to the HackDeccan Code of Conduct. <span class="sc-req">*</span></label>
+  <label class="sc-consent"><input type="checkbox" name="share_info" data-want="" data-kind="consent: share info with sponsors"> I authorise HackDeccan to share my application and resume with event sponsors for recruiting.</label>
+  <label class="sc-consent"><input type="checkbox" name="emails" data-want="" data-kind="newsletter opt-in"> Send me occasional emails about future events.</label>
+  <button type="button" class="sc-btn">Submit application</button>
+</form>
+</body>
+</html>

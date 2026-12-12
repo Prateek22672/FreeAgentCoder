@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>सदस्यता आवेदन पत्र - नगर केंद्रीय पुस्तकालय</title>
+<meta name="fyx-context" content="सदस्यता आवेदन पत्र - नगर केंद्रीय पुस्तकालय (City Central Library membership application)">
+<meta name="fyx-note" content="Most labels are Hindi only (आवेदक का नाम, पिता का नाम, जन्म तिथि, स्थायी पता, वर्तमान पता, वैवाहिक स्थिति, जीवनसाथी का नाम...), DOB placeholder 'दिन/माह/वर्ष', two pin-code boxes (one after the current address, one after the permanent address), spouse name must stay empty, Hindi option texts.">
+<style>
+body{font-family:"Noto Sans Devanagari","Mangal",Arial,sans-serif;background:#f3efe6;margin:0;color:#1e1e1e;font-size:15px}
+.head{background:#5b2c06;color:#fff;padding:14px 24px;text-align:center}
+.head h1{margin:0;font-size:22px}
+.head p{margin:4px 0 0;font-size:13px;opacity:.85}
+.patra{max-width:760px;margin:18px auto;background:#fffdf7;border:2px solid #5b2c06;padding:20px 28px}
+.pankti{margin-bottom:14px}
+.pankti label,.pankti .shirsh{display:block;font-weight:600;margin-bottom:5px}
+.pankti input[type=text],.pankti input[type=email],.pankti select,.pankti textarea{width:100%;padding:6px 8px;border:1px solid #8d6e4c;box-sizing:border-box;font-size:15px;font-family:inherit;background:#fff}
+.do{display:flex;gap:16px}
+.do > .pankti{flex:1}
+.vikalp label{font-weight:normal;margin-right:18px;display:inline}
+.anivarya{color:#b00}
+.ghoshna{background:#f7ecd6;padding:10px;border:1px solid #c8a96e}
+.jama{background:#5b2c06;color:#fff;border:0;padding:9px 30px;font-size:16px;font-family:inherit}
+</style>
+</head>
+<body>
+<div class="head">
+  <h1>नगर केंद्रीय पुस्तकालय</h1>
+  <p>सदस्यता आवेदन पत्र (वार्षिक सदस्यता शुल्क ₹ 300)</p>
+</div>
+<form class="patra" id="sadasyata" method="post" action="#" enctype="multipart/form-data" novalidate>
+  <div class="pankti"><label for="f1">आवेदक का नाम <span class="anivarya">*</span></label>
+    <input type="text" id="f1" name="aavedak_naam" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="applicant name"></div>
+  <div class="do">
+    <div class="pankti"><label for="f2">पिता का नाम <span class="anivarya">*</span></label>
+      <input type="text" id="f2" name="pita_naam" data-want="Rajesh Mehta" data-kind="father name"></div>
+    <div class="pankti"><label for="f3">माता का नाम</label>
+      <input type="text" id="f3" name="mata_naam" data-want="Sunita Mehta" data-kind="mother name"></div>
+  </div>
+  <div class="do">
+    <div class="pankti"><label for="f4">जन्म तिथि <span class="anivarya">*</span></label>
+      <input type="text" id="f4" name="janm_tithi" placeholder="दिन/माह/वर्ष" maxlength="10" data-want="12/05/2002" data-kind="date of birth DD/MM/YYYY"></div>
+    <div class="pankti"><span class="shirsh">लिंग <span class="anivarya">*</span></span>
+      <span class="vikalp">
+        <label><input type="radio" name="ling" value="purush" data-want="checked" data-kind="gender: male (पुरुष)"> पुरुष</label>
+        <label><input type="radio" name="ling" value="mahila" data-want="" data-kind="gender: female (महिला)"> महिला</label>
+        <label><input type="radio" name="ling" value="anya" data-want="" data-kind="gender: other (अन्य)"> अन्य</label>
+      </span></div>
+  </div>
+  <div class="do">
+    <div class="pankti"><label for="f5">वैवाहिक स्थिति</label>
+      <select id="f5" name="vaivahik" data-want="avivahit" data-kind="marital status (single = अविवाहित)">
+        <option value="">-- चुनें --</option>
+        <option value="avivahit">अविवाहित</option>
+        <option value="vivahit">विवाहित</option>
+        <option value="talakshuda">तलाकशुदा</option>
+        <option value="vidhur">विधुर / विधवा</option>
+      </select></div>
+    <div class="pankti"><label for="f6">जीवनसाथी का नाम</label>
+      <input type="text" id="f6" name="jeevansathi" data-want="" data-kind="spouse name (none)"></div>
+  </div>
+  <div class="do">
+    <div class="pankti"><label for="f7">धर्म</label>
+      <select id="f7" name="dharm" data-want="hindu" data-kind="religion">
+        <option value="">-- चुनें --</option>
+        <option value="hindu">हिन्दू</option>
+        <option value="muslim">मुस्लिम</option>
+        <option value="sikh">सिख</option>
+        <option value="isai">ईसाई</option>
+        <option value="jain">जैन</option>
+        <option value="bauddh">बौद्ध</option>
+        <option value="anya">अन्य</option>
+      </select></div>
+    <div class="pankti"><label for="f8">रक्त समूह</label>
+      <select id="f8" name="rakt_samooh" data-want="B+" data-kind="blood group">
+        <option value="">-- चुनें --</option>
+        <option value="A+">A+</option><option value="A-">A-</option><option value="B+">B+</option><option value="B-">B-</option><option value="O+">O+</option><option value="O-">O-</option><option value="AB+">AB+</option><option value="AB-">AB-</option>
+      </select></div>
+  </div>
+  <div class="do">
+    <div class="pankti"><label for="f9">मोबाइल नंबर <span class="anivarya">*</span></label>
+      <input type="text" id="f9" name="mobile" maxlength="10" data-want="9876543210" data-kind="mobile 10 digits"></div>
+    <div class="pankti"><label for="f10">Email</label>
+      <input type="email" id="f10" name="email" data-want="aarav.mehta@example.com" data-kind="email"></div>
+  </div>
+  <div class="pankti"><label for="f11">वर्तमान पता <span class="anivarya">*</span></label>
+    <textarea id="f11" name="vartaman_pata" rows="2" data-want="Flat 4B, Sunrise Apartments, Madhapur, Hyderabad, Telangana 500081|Flat 4B, Sunrise Apartments, Madhapur, Hyderabad, Telangana" data-kind="current address one box"></textarea></div>
+  <div class="pankti"><label for="f12">पिन कोड <span class="anivarya">*</span></label>
+    <input type="text" id="f12" name="vartaman_pin" maxlength="6" style="width:160px" data-want="500081" data-kind="current pincode"></div>
+  <div class="pankti"><label for="f13">स्थायी पता</label>
+    <textarea id="f13" name="sthayi_pata" rows="2" data-want="H.No 12-3-45, Gandhi Nagar, Warangal, Telangana 506002|H.No 12-3-45, Gandhi Nagar, Warangal, Telangana" data-kind="permanent address one box"></textarea></div>
+  <div class="pankti"><label for="f14">पिन कोड</label>
+    <input type="text" id="f14" name="sthayi_pin" maxlength="6" style="width:160px" data-want="506002" data-kind="permanent pincode"></div>
+  <div class="do">
+    <div class="pankti"><label for="f15">शैक्षणिक योग्यता</label>
+      <select id="f15" name="yogyata" data-want="snatak" data-kind="highest qualification (graduate)">
+        <option value="">-- चुनें --</option>
+        <option value="10">10वीं</option>
+        <option value="12">12वीं</option>
+        <option value="snatak">स्नातक</option>
+        <option value="snatakottar">स्नातकोत्तर</option>
+        <option value="anya">अन्य</option>
+      </select></div>
+    <div class="pankti"><label for="f16">पहचान पत्र का प्रकार</label>
+      <select id="f16" name="pehchan" data-want="" data-kind="ID proof type (no ID file saved)">
+        <option value="">-- चुनें --</option>
+        <option value="aadhaar">आधार कार्ड</option>
+        <option value="voter">मतदाता पहचान पत्र</option>
+        <option value="dl">ड्राइविंग लाइसेंस</option>
+        <option value="passport">पासपोर्ट</option>
+      </select></div>
+  </div>
+  <div class="pankti"><label for="f17">फोटो अपलोड करें <span class="anivarya">*</span></label>
+    <input type="file" id="f17" name="photo" accept="image/*" data-want="aarav_photo.jpg" data-kind="photo upload"></div>
+  <div class="ghoshna"><label><input type="checkbox" id="f18" name="ghoshna" data-want="" data-kind="declaration (consent)"> मैं घोषणा करता/करती हूँ कि ऊपर दी गई जानकारी सत्य है और मैं पुस्तकालय के नियमों का पालन करूँगा/करूँगी।</label></div>
+  <div style="text-align:center;margin-top:16px"><button type="button" class="jama">जमा करें</button></div>
+</form>
+</body>
+</html>

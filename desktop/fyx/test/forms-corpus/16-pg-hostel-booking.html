@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book your bed - NestPG Madhapur (Men)</title>
+<meta name="fyx-context" content="NestPG Madhapur (Men) - Twin sharing - Book a bed">
+<meta name="fyx-note" content="PG booking (Tailwind markup): 'Home / permanent address' wants the permanent address, not the current one; father's name is known but father's phone is not; emergency contact block, move-in date, room type, stay length, food choice and ID proof are all unknown; photo upload is known.">
+<style>
+*{box-sizing:border-box}
+body{font-family:Poppins,"Segoe UI",Arial,sans-serif;background:#f5f7fb;margin:0;color:#1f2937}
+.hero{background:#0f766e;color:#fff;padding:20px 28px}
+.hero h1{margin:0;font-size:22px}
+.hero p{margin:4px 0 0;font-size:13px;opacity:.9}
+.card{max-width:760px;margin:20px auto;background:#fff;border-radius:14px;padding:24px 28px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.text-lg{font-size:17px;font-weight:600;margin:20px 0 10px;color:#0f766e}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.col-span-2{grid-column:span 2}
+.block{display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:4px}
+.input{width:100%;height:42px;border:1px solid #d1d5db;border-radius:8px;padding:0 12px;font-size:14px;background:#fff}
+textarea.input{height:72px;padding:10px 12px}
+.inline-flex{display:inline-flex;align-items:center;gap:6px;margin-right:18px;font-size:14px}
+.note{font-size:12px;color:#6b7280;margin-top:3px}
+.agree{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:16px}
+.btn{margin-top:16px;width:100%;height:46px;border:0;border-radius:10px;background:#0f766e;color:#fff;font-size:15px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="hero">
+  <h1>NestPG Madhapur (Men)</h1>
+  <p>Twin sharing &middot; &#8377; 11,500/month incl. food &amp; Wi-Fi &middot; 5 min walk from Hitech City metro</p>
+</div>
+<form class="card" id="bookingForm" novalidate>
+  <div class="text-lg">Resident details</div>
+  <div class="grid">
+    <div class="col-span-2"><label class="block" for="fullName">Full name *</label>
+      <input class="input" id="fullName" name="fullName" type="text" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="full name"></div>
+    <div><label class="block" for="mobile">Mobile number *</label>
+      <input class="input" id="mobile" name="mobile" type="tel" maxlength="10" placeholder="10-digit mobile" data-want="9876543210" data-kind="mobile 10 digits"></div>
+    <div><label class="block" for="email">Email *</label>
+      <input class="input" id="email" name="email" type="email" data-want="aarav.mehta@example.com" data-kind="email"></div>
+    <div><label class="block" for="gender">Gender *</label>
+      <select class="input" id="gender" name="gender" data-want="male" data-kind="gender">
+        <option value="">Select</option><option value="male">Male</option><option value="female">Female</option>
+      </select></div>
+    <div><span class="block">You are *</span>
+      <label class="inline-flex"><input type="radio" name="occupation" value="student" data-want="" data-kind="occupation: student"> Student</label>
+      <label class="inline-flex"><input type="radio" name="occupation" value="working" data-want="checked" data-kind="occupation: working professional"> Working professional</label></div>
+    <div><label class="block" for="org">Company / College name *</label>
+      <input class="input" id="org" name="organisation" type="text" data-want="Infosys" data-kind="current company"></div>
+    <div><label class="block" for="role">Designation / Course</label>
+      <input class="input" id="role" name="designation" type="text" data-want="Systems Engineer" data-kind="job title"></div>
+  </div>
+
+  <div class="text-lg">Stay details</div>
+  <div class="grid">
+    <div><label class="block" for="roomType">Room type *</label>
+      <select class="input" id="roomType" name="roomType" data-want="" data-kind="room type (unknown)">
+        <option value="">Select</option><option value="single">Single occupancy</option><option value="twin">Twin sharing</option><option value="triple">Triple sharing</option>
+      </select></div>
+    <div><label class="block" for="moveIn">Move-in date *</label>
+      <input class="input" id="moveIn" name="moveIn" type="date" data-want="" data-kind="move-in date (unknown)"></div>
+    <div><label class="block" for="duration">Planned stay *</label>
+      <select class="input" id="duration" name="duration" data-want="" data-kind="stay duration (unknown)">
+        <option value="">Select</option><option value="3">3 months</option><option value="6">6 months</option><option value="12">12 months</option><option value="12+">More than a year</option>
+      </select></div>
+    <div><span class="block">Food preference</span>
+      <label class="inline-flex"><input type="radio" name="food" value="veg" data-want="" data-kind="food: veg (unknown)"> Veg</label>
+      <label class="inline-flex"><input type="radio" name="food" value="nonveg" data-want="" data-kind="food: non-veg (unknown)"> Non-veg</label></div>
+    <div class="col-span-2"><label class="block" for="homeAddress">Home / permanent address *</label>
+      <textarea class="input" id="homeAddress" name="homeAddress" data-want="H.No 12-3-45, Gandhi Nagar, Warangal, Telangana 506002" data-kind="permanent address one box"></textarea>
+      <div class="note">Needed for police verification</div></div>
+  </div>
+
+  <div class="text-lg">Parent / guardian</div>
+  <div class="grid">
+    <div><label class="block" for="guardianName">Father's / Guardian's name *</label>
+      <input class="input" id="guardianName" name="guardianName" type="text" data-want="Rajesh Mehta" data-kind="father name"></div>
+    <div><label class="block" for="guardianPhone">Father's / Guardian's phone *</label>
+      <input class="input" id="guardianPhone" name="guardianPhone" type="tel" maxlength="10" data-want="" data-kind="father phone (unknown)"></div>
+  </div>
+
+  <div class="text-lg">Emergency contact</div>
+  <div class="grid">
+    <div><label class="block" for="ecName">Name *</label>
+      <input class="input" id="ecName" name="emergencyName" type="text" data-want="" data-kind="emergency contact name (unknown)"></div>
+    <div><label class="block" for="ecRel">Relationship *</label>
+      <select class="input" id="ecRel" name="emergencyRelation" data-want="" data-kind="emergency contact relation (unknown)">
+        <option value="">Select</option><option value="parent">Parent</option><option value="sibling">Sibling</option><option value="spouse">Spouse</option><option value="friend">Friend</option><option value="other">Other</option>
+      </select></div>
+    <div><label class="block" for="ecPhone">Phone *</label>
+      <input class="input" id="ecPhone" name="emergencyPhone" type="tel" data-want="" data-kind="emergency contact phone (unknown)"></div>
+  </div>
+
+  <div class="text-lg">KYC</div>
+  <div class="grid">
+    <div><label class="block" for="idType">ID proof type *</label>
+      <select class="input" id="idType" name="idType" data-want="" data-kind="ID proof type (no ID file saved)">
+        <option value="">Select</option><option value="aadhaar">Aadhaar</option><option value="pan">PAN card</option><option value="dl">Driving licence</option><option value="passport">Passport</option>
+      </select></div>
+    <div><label class="block" for="idFile">Upload ID proof *</label>
+      <input id="idFile" name="idFile" type="file" accept="image/*,.pdf" data-want="" data-kind="ID proof upload (no file saved)"></div>
+    <div><label class="block" for="photo">Your photo *</label>
+      <input id="photo" name="photo" type="file" accept="image/*" data-want="aarav_photo.jpg" data-kind="photo upload"></div>
+  </div>
+
+  <label class="agree"><input type="checkbox" name="agree" data-want="" data-kind="consent: house rules and refund policy"> I agree to the house rules, the one-month notice policy and the refund policy.</label>
+  <button type="button" class="btn">Pay &#8377; 2,000 token &amp; book</button>
+</form>
+</body>
+</html>

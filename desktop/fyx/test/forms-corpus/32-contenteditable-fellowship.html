@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apply - Bharat Product Fellowship 2027</title>
+<meta name="fyx-context" content="Bharat Product Fellowship 2027 - 6-month fellowship for early-career engineers - Application">
+<meta name="fyx-note" content="Rich-text editors instead of textareas: 'Why do you want to join us?' is a Draft.js contenteditable (role=textbox with nested data-offset-key spans and a placeholder div), 'About you' is a ProseMirror box and 'Anything else' a Quill box (both unknown), city is a role=combobox input with a listbox, consent is a role=checkbox.">
+<style>
+*{box-sizing:border-box}
+body{font-family:"Source Sans 3",Arial,sans-serif;background:#f6f4ff;margin:0;color:#1e1b4b}
+.top{padding:26px 30px 6px;max-width:740px;margin:0 auto}
+.top h1{margin:0;font-size:28px}
+.top p{color:#6b6894;margin:6px 0 0}
+.app{max-width:740px;margin:16px auto 40px;background:#fff;border-radius:14px;padding:24px 30px;box-shadow:0 4px 16px rgba(30,27,75,.07)}
+.f{margin-bottom:18px}
+.f > label,.f > .lbl{display:block;font-weight:600;font-size:15px;margin-bottom:6px}
+.f input[type=text],.f input[type=email],.f input[type=url],.f textarea{width:100%;height:42px;border:1px solid #d8d4f2;border-radius:8px;padding:0 12px;font-size:15px;font-family:inherit}
+.f textarea{height:100px;padding:10px 12px}
+.hint{font-size:12px;color:#8a87ad;margin-top:4px}
+.DraftEditor-root{position:relative;border:1px solid #d8d4f2;border-radius:8px;min-height:110px;padding:10px 12px}
+.public-DraftEditorPlaceholder-root{position:absolute;color:#a3a0c2;pointer-events:none}
+.public-DraftEditor-content{min-height:90px;outline:none}
+.ProseMirror{border:1px solid #d8d4f2;border-radius:8px;min-height:90px;padding:10px 12px;outline:none}
+.ProseMirror p{margin:0}
+.ql-container{border:1px solid #d8d4f2;border-radius:0 0 8px 8px}
+.ql-toolbar{border:1px solid #d8d4f2;border-bottom:0;border-radius:8px 8px 0 0;padding:6px 10px;font-size:13px;color:#6b6894}
+.ql-editor{min-height:70px;padding:10px 12px;outline:none}
+.ql-editor.ql-blank::before{content:attr(data-placeholder);color:#a3a0c2;position:absolute}
+.combo{position:relative}
+.combo ul{position:absolute;left:0;right:0;top:44px;background:#fff;border:1px solid #d8d4f2;border-radius:8px;list-style:none;margin:0;padding:4px 0;z-index:2}
+.combo li{padding:6px 12px;cursor:pointer}
+.consent{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.tick{width:18px;height:18px;border:2px solid #6d28d9;border-radius:4px;flex:none;cursor:pointer}
+.tick[aria-checked=true]{background:#6d28d9}
+.send{background:#6d28d9;color:#fff;border:0;border-radius:8px;padding:12px 30px;font-size:16px;font-weight:600;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Bharat Product Fellowship 2027</h1>
+  <p>Six months building tools for India's small businesses, with mentors from top product teams. Stipend &#8377;60,000/month. Applications close 15 January 2027.</p>
+</div>
+<form class="app" id="fellowship" novalidate>
+  <div class="f"><label for="fullName">Full name</label>
+    <input type="text" id="fullName" name="fullName" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="full name"></div>
+  <div class="f"><label for="email">Email</label>
+    <input type="email" id="email" name="email" data-want="aarav.mehta@example.com" data-kind="email"></div>
+  <div class="f"><label id="city-label" for="city">City you live in</label>
+    <div class="combo">
+      <input type="text" id="city" name="city" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="city-list" aria-labelledby="city-label" autocomplete="off" data-want="Hyderabad|Hyderabad, Telangana" data-kind="current city (combobox)">
+      <ul id="city-list" role="listbox" hidden>
+        <li role="option">Hyderabad, Telangana</li>
+        <li role="option">Bengaluru, Karnataka</li>
+        <li role="option">Pune, Maharashtra</li>
+      </ul>
+    </div></div>
+  <div class="f"><label for="role">Current role and company</label>
+    <input type="text" id="role" name="currentRole" placeholder="e.g. SDE-1 at Acme" data-want="Systems Engineer at Infosys|Systems Engineer, Infosys" data-kind="job title and company"></div>
+
+  <div class="f"><span class="lbl" id="why-label">Why do you want to join us?</span>
+    <div class="DraftEditor-root">
+      <div class="public-DraftEditorPlaceholder-root"><div class="public-DraftEditorPlaceholder-inner" id="placeholder-why">Tell us in 2-3 sentences</div></div>
+      <div class="DraftEditor-editorContainer">
+        <div aria-describedby="placeholder-why" aria-labelledby="why-label" class="notranslate public-DraftEditor-content" contenteditable="true" role="textbox" spellcheck="true" style="outline:none;user-select:text;white-space:pre-wrap;overflow-wrap:break-word" data-want="I want to build products that millions of small businesses in India use every day, and your team ships fast and cares about quality." data-kind="why join us (Draft.js contenteditable)"><div data-contents="true"><div class="" data-block="true" data-editor="7h2k1" data-offset-key="9fl2a-0-0"><div data-offset-key="9fl2a-0-0" class="public-DraftStyleDefault-block public-DraftStyleDefault-ltr"><span data-offset-key="9fl2a-0-0"><br data-text="true"></span></div></div></div></div>
+      </div>
+    </div>
+    <div class="hint">Max 120 words</div></div>
+
+  <div class="f"><span class="lbl" id="about-label">About you</span>
+    <div contenteditable="true" translate="no" class="ProseMirror" role="textbox" aria-multiline="true" aria-labelledby="about-label" tabindex="0" data-want="" data-kind="about you (ProseMirror, nothing saved)"><p><br class="ProseMirror-trailingBreak"></p></div></div>
+
+  <div class="f"><label for="admire">Describe a product you admire and why</label>
+    <textarea id="admire" name="admire" data-want="" data-kind="product you admire (free text)"></textarea></div>
+  <div class="f"><label for="portfolio">Portfolio link</label>
+    <input type="url" id="portfolio" name="portfolio" data-want="https://aarav.dev" data-kind="portfolio url"></div>
+  <div class="f"><label for="github">GitHub</label>
+    <input type="url" id="github" name="github" data-want="https://github.com/aaravmehta" data-kind="github url"></div>
+
+  <div class="f"><span class="lbl" id="else-label">Anything else you would like us to know?</span>
+    <div class="ql-toolbar"><b>B</b> &nbsp; <i>I</i> &nbsp; <u>U</u> &nbsp; &bull; List</div>
+    <div class="ql-container ql-snow"><div class="ql-editor ql-blank" data-gramm="false" contenteditable="true" role="textbox" aria-labelledby="else-label" data-placeholder="Optional" data-want="" data-kind="anything else (Quill, free text)"><p><br></p></div></div></div>
+
+  <div class="consent"><div class="tick" role="checkbox" aria-checked="false" tabindex="0" aria-labelledby="consent-lbl" data-want="" data-kind="consent: data use"></div>
+    <span id="consent-lbl">I agree that the fellowship team may use my application to assess me and share it with partner mentors.</span></div>
+  <button type="button" class="send">Submit application</button>
+</form>
+<script>
+  (function () {
+    var city = document.getElementById('city'), list = document.getElementById('city-list');
+    city.addEventListener('focus', function () { list.hidden = false; city.setAttribute('aria-expanded', 'true'); });
+    city.addEventListener('blur', function () { setTimeout(function () { list.hidden = true; city.setAttribute('aria-expanded', 'false'); }, 150); });
+    list.querySelectorAll('li').forEach(function (li) {
+      li.addEventListener('mousedown', function () { city.value = li.textContent; });
+    });
+    document.querySelectorAll('[role=checkbox]').forEach(function (c) {
+      c.addEventListener('click', function () { c.setAttribute('aria-checked', c.getAttribute('aria-checked') === 'true' ? 'false' : 'true'); });
+    });
+    var ql = document.querySelector('.ql-editor');
+    ql.addEventListener('input', function () { ql.classList.toggle('ql-blank', ql.textContent.trim() === ''); });
+    var draft = document.querySelector('.public-DraftEditor-content');
+    draft.addEventListener('input', function () {
+      document.querySelector('.public-DraftEditorPlaceholder-root').style.display = draft.textContent.trim() ? 'none' : '';
+    });
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fyx</title>
+<link rel="stylesheet" href="fonts/fyx-font.css">
+<link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+<svg width="0" height="0" class="sprite" aria-hidden="true"><defs>
+  <symbol id="i-no" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.64 5.64l12.72 12.72"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14z"/><path d="M10 21a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-form" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l8.5 6 8.5-6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-todo" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-sys" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-data" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
+  <symbol id="i-life" viewBox="0 0 24 24"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 11c0 5.5-7 10-7 10z"/></symbol>
+</defs></svg>
+
+<div class="window" id="win">
+  <header class="topbar">
+    <div class="logo-word" title="Fyx">Fyx<i>.</i></div>
+    <nav class="pills" id="nav">
+      <button class="pill on" data-p="home">Dashboard</button>
+      <button class="pill" data-p="agents">Agents<span class="navdot" id="agdot" hidden></span></button>
+      <button class="pill" data-p="work">Work</button>
+      <button class="pill" data-p="pc">Computer</button>
+      <button class="pill" data-p="vault">My details</button>
+      <button class="pill" data-p="look">Customize</button>
+      <button class="pill" data-p="help">Help</button>
+    </nav>
+    <button class="pill soft" data-p="ctl" title="Controls &amp; privacy" aria-label="Controls &amp; privacy"><svg class="ic"><use href="#i-gear"/></svg><span class="lbl">Controls<span class="long">&nbsp;&amp; privacy</span></span></button>
+    <button class="round" id="moon" title="Light or dark" aria-label="Light or dark"><span id="moon-i">&#9790;</span></button>
+    <button class="round" id="bell" title="Today's card" aria-label="Today's card"><svg class="ic"><use href="#i-bell"/></svg><span class="ping" id="ping" hidden></span></button>
+    <span class="winspace" id="winspace"></span>
+  </header>
+
+  <main id="main">
+    <!-- DASHBOARD -->
+    <section class="page on" id="p-home">
+      <h1 class="big" id="h-greet">Hello</h1>
+      <div class="metrics">
+        <div class="meter" id="meter"></div>
+        <div class="nums" id="nums"></div>
+      </div>
+      <div class="board">
+        <div class="card hero" id="c-hero"></div>
+        <div class="card" id="c-week"></div>
+        <div class="card" id="c-task"></div>
+        <div class="card dark" id="c-needs"></div>
+        <div class="card" id="c-mine"></div>
+        <div class="card cal" id="c-days"></div>
+      </div>
+      <button class="aichip" id="askchip"><span id="askchip-t">Ask Fyx</span><b class="go">&rarr;</b></button>
+    </section>
+
+    <!-- AGENTS: tasks Fyx does for you, start to end, with you in charge -->
+    <section class="page" id="p-agents">
+      <div class="ag-head"><h1 class="big">Agents</h1><button class="btn" id="ag-new">+ New agent task</button></div>
+      <div id="a-live"></div>
+      <div id="a-new"></div>
+      <div id="a-list"></div>
+    </section>
+
+    <!-- WORK -->
+    <section class="page" id="p-work">
+      <h1 class="big">Work</h1>
+      <div class="filters" id="filters">
+        <button class="pill on" data-f="all">All</button><button class="pill soft" data-f="run">Running</button><button class="pill soft" data-f="need">Needs you</button><button class="pill soft" data-f="done">Done</button>
+        <button class="btn push" id="newtask">+ New task</button>
+      </div>
+      <div class="g3" id="w-cards"></div>
+      <div class="g2 gap-top">
+        <div class="card"><h2 class="sec">Tasks</h2><div id="w-list"></div></div>
+        <div class="card"><h2 class="sec">What Fyx can do</h2><div id="w-can"></div></div>
+      </div>
+      <div class="card gap-top" id="w-routines"></div>
+    </section>
+
+    <!-- COMPUTER -->
+    <section class="page" id="p-pc">
+      <h1 class="big">Computer</h1>
+      <div class="g2">
+        <div class="card" id="pc-now"></div>
+        <div class="card" id="pc-needs"></div>
+      </div>
+      <div class="card gap-top" id="pc-about"></div>
+    </section>
+
+    <!-- MY DETAILS -->
+    <section class="page" id="p-vault">
+      <h1 class="big">My details</h1>
+      <div class="g2">
+        <div class="card"><h2 class="sec">What Fyx remembers</h2><div id="v-fields"></div>
+          <p class="note">Stored only on this computer, encrypted. Fyx shows you the names here and never the values. When a form asks for something it does not have, it asks you once and keeps the answer.</p>
+        </div>
+        <div class="stack">
+          <div class="pastel p-y" id="v-docs"></div>
+          <div class="pastel p-g" id="v-answers"></div>
+          <div class="card" id="v-set"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CUSTOMIZE -->
+    <section class="page" id="p-look">
+      <h1 class="big">Customize</h1>
+      <div class="g2 look">
+        <div class="card"><h2 class="sec">Preview</h2><div class="screen" id="scr"><div class="isl" id="scr-isl"><i></i><span id="scr-t">Fyx</span></div><div class="wid" id="scr-w"><b>Today</b><span id="scr-wt">Your day at a glance</span></div></div></div>
+        <div class="card" id="l-main"></div>
+      </div>
+      <div class="card gap-top" id="l-more"></div>
+    </section>
+
+    <!-- CONTROLS -->
+    <section class="page" id="p-ctl">
+      <h1 class="big">Controls &amp; privacy</h1>
+      <div class="g2 even">
+        <div class="card" id="k-act"></div>
+        <div class="card" id="k-reach"></div>
+        <div class="card" id="k-start"></div>
+        <div class="card" id="k-did"></div>
+      </div>
+    </section>
+
+    <!-- HELP -->
+    <section class="page" id="p-help">
+      <h1 class="big">Help</h1>
+      <div class="card find">
+        <h2 class="sec">What are you looking for?</h2>
+        <input class="callinput" id="find" type="search" placeholder="Try “dark”, “skip ads”, “resume”, “shortcut”, “apply to jobs”" autocomplete="off" spellcheck="false">
+        <div id="find-out"></div>
+      </div>
+      <div class="g3 gap-top" id="h-tips"></div>
+      <div class="foot-row"><button class="btn" id="replay">Replay setup</button><button class="btn ghost" id="h-fac">FreeAgentCoder for VS Code</button><button class="btn ghost" id="h-priv">Privacy</button><span class="sub" id="h-ver"></span></div>
+    </section>
+  </main>
+
+  <div class="ob off" id="ob"><div class="ob-card" id="obcard"></div></div>
+  <div class="toast" id="toast" hidden></div>
+</div>
+<script src="dashboard.js"></script>
+</body>
+</html>

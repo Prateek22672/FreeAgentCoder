@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Information - Careers at Lumen Retail Technologies</title>
+<meta name="fyx-context" content="Software Engineer - Store Systems (R-0048213) at Lumen Retail Technologies, Hyderabad">
+<meta name="fyx-note" content="Workday apply flow: div soup with data-automation-id, labels tied by aria-labelledby ids, dropdowns are role=combobox buttons with listboxes (Country pre-set to India, State/Device/Phone code), split phone with country code, radios inside fieldsets, readonly email from sign-in.">
+<style>
+body{font-family:"Noto Sans",Arial,sans-serif;font-size:14px;background:#f6f7f8;color:#333;margin:0}
+.css-hdr{background:#fff;border-bottom:1px solid #ddd;padding:14px 32px;font-weight:600}
+.css-steps{padding:12px 32px;font-size:12px;color:#5e6b77}
+.css-steps span.css-active{color:#0875e1;font-weight:700}
+.css-page{max-width:760px;margin:16px auto;background:#fff;padding:24px 32px;border-radius:8px}
+h2[data-automation-id=pageHeaderTitle]{font-size:24px;margin:0 0 6px}
+h3{font-size:18px;margin:26px 0 12px;border-bottom:1px solid #e5e5e5;padding-bottom:6px}
+.css-field{margin-bottom:18px}
+.css-lbl{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+abbr[title=required]{color:#de2e21;text-decoration:none;margin-left:2px}
+.css-input{width:100%;max-width:440px;height:38px;border:1px solid #7b858f;border-radius:4px;padding:0 10px;box-sizing:border-box;font-size:14px}
+.css-input[readonly]{background:#f0f1f2;border-color:#ced3d9}
+.css-dd{display:flex;justify-content:space-between;align-items:center;width:100%;max-width:440px;height:38px;border:1px solid #7b858f;border-radius:4px;padding:0 10px;background:#fff;font-size:14px;text-align:left;cursor:pointer}
+.css-dd:after{content:"\25BE";color:#666}
+[role=listbox]{border:1px solid #ccc;max-width:440px;background:#fff;margin:2px 0 0;padding:4px 0;list-style:none;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+[role=option]{padding:6px 12px;cursor:pointer}
+[role=option]:hover{background:#eef5fd}
+.css-row{display:flex;gap:16px}
+.css-row .css-field{flex:1}
+fieldset{border:0;padding:0;margin:0 0 18px}
+legend{font-weight:600;margin-bottom:8px;padding:0}
+.css-radio{margin-right:18px}
+.css-drop{border:1px dashed #7b858f;border-radius:6px;padding:16px;max-width:440px;text-align:center;color:#5e6b77}
+.css-footer{max-width:760px;margin:0 auto 40px;text-align:right}
+.css-footer button{background:#0875e1;color:#fff;border:0;border-radius:20px;padding:10px 24px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="css-hdr" data-automation-id="header">Lumen Retail Technologies Careers</div>
+<div class="css-steps" data-automation-id="progressBar">
+  <span class="css-active" data-automation-id="progressBarActiveStep">My Information</span> &rsaquo; My Experience &rsaquo; Application Questions &rsaquo; Voluntary Disclosures &rsaquo; Review
+</div>
+
+<div class="css-page" data-automation-id="applyFlowPage">
+  <h2 data-automation-id="pageHeaderTitle">My Information</h2>
+  <div style="font-size:12px;color:#5e6b77;margin-bottom:12px">* Indicates a required field</div>
+
+  <div data-automation-id="formField-sourcePrompt" class="css-field">
+    <div id="label-source" class="css-lbl">How Did You Hear About Us?<abbr title="required">*</abbr></div>
+    <div data-automation-id="multiselectInputContainer">
+      <input type="text" id="input-1" class="css-input" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-labelledby="label-source" data-uxi-widget-type="selectinput" data-automation-id="searchBox" placeholder="Search" autocomplete="off" data-want="LinkedIn" data-kind="how heard (search combobox)">
+    </div>
+  </div>
+
+  <div data-automation-id="formField-country" class="css-field">
+    <div id="label-country" class="css-lbl">Country<abbr title="required">*</abbr></div>
+    <button type="button" id="input-2" class="css-dd" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="label-country input-2" data-automation-id="countryDropdown" value="bc33aa3152ec42d4995f4791a106ed09" data-want="India" data-kind="country (pre-set by page)">India</button>
+    <ul role="listbox" hidden aria-labelledby="label-country">
+      <li role="option" data-value="bc33aa3152ec42d4995f4791a106ed09" aria-selected="true">India</li>
+      <li role="option" data-value="d903bb3fedad45039383f6de334ad4db">Singapore</li>
+      <li role="option" data-value="bc33aa3152ec42d4995f4791a106ed10">United States of America</li>
+    </ul>
+  </div>
+
+  <h3>Legal Name</h3>
+  <div data-automation-id="formField-legalNameSection_firstName" class="css-field">
+    <label id="name--legalName--firstName-label" class="css-lbl">Given Name(s)<abbr title="required">*</abbr></label>
+    <input type="text" id="name--legalName--firstName" name="legalName--firstName" class="css-input" aria-required="true" aria-labelledby="name--legalName--firstName-label" data-automation-id="legalNameSection_firstName" autocomplete="off" data-want="Aarav" data-kind="first name">
+  </div>
+  <div data-automation-id="formField-legalNameSection_middleName" class="css-field">
+    <label id="name--legalName--middleName-label" class="css-lbl">Middle Name</label>
+    <input type="text" id="name--legalName--middleName" name="legalName--middleName" class="css-input" aria-labelledby="name--legalName--middleName-label" data-automation-id="legalNameSection_middleName" autocomplete="off" data-want="Kumar" data-kind="middle name">
+  </div>
+  <div data-automation-id="formField-legalNameSection_lastName" class="css-field">
+    <label id="name--legalName--lastName-label" class="css-lbl">Family Name<abbr title="required">*</abbr></label>
+    <input type="text" id="name--legalName--lastName" name="legalName--lastName" class="css-input" aria-required="true" aria-labelledby="name--legalName--lastName-label" data-automation-id="legalNameSection_lastName" autocomplete="off" data-want="Mehta" data-kind="last name">
+  </div>
+  <div data-automation-id="formField-preferredCheck" class="css-field">
+    <input type="checkbox" id="name--preferredCheck" name="preferredCheck" aria-labelledby="name--preferredCheck-label" data-automation-id="preferredNameCheckbox" data-want="" data-kind="has preferred name">
+    <label id="name--preferredCheck-label" for="name--preferredCheck">I have a preferred name</label>
+  </div>
+
+  <h3>Address</h3>
+  <div data-automation-id="formField-addressSection_addressLine1" class="css-field">
+    <label for="address--addressLine1" id="address--addressLine1-label" class="css-lbl">Address Line 1<abbr title="required">*</abbr></label>
+    <input type="text" id="address--addressLine1" name="addressLine1" class="css-input" aria-required="true" data-automation-id="addressSection_addressLine1" autocomplete="off" data-want="Flat 4B, Sunrise Apartments" data-kind="address line 1">
+  </div>
+  <div data-automation-id="formField-addressSection_addressLine2" class="css-field">
+    <label for="address--addressLine2" id="address--addressLine2-label" class="css-lbl">Address Line 2</label>
+    <input type="text" id="address--addressLine2" name="addressLine2" class="css-input" data-automation-id="addressSection_addressLine2" autocomplete="off" data-want="Madhapur" data-kind="address line 2">
+  </div>
+  <div class="css-row">
+    <div data-automation-id="formField-addressSection_city" class="css-field">
+      <label for="address--city" id="address--city-label" class="css-lbl">City<abbr title="required">*</abbr></label>
+      <input type="text" id="address--city" name="city" class="css-input" aria-required="true" data-automation-id="addressSection_city" autocomplete="off" data-want="Hyderabad" data-kind="city">
+    </div>
+    <div data-automation-id="formField-addressSection_countryRegion" class="css-field">
+      <div id="address--countryRegion-label" class="css-lbl">State<abbr title="required">*</abbr></div>
+      <button type="button" id="address--countryRegion" class="css-dd" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="address--countryRegion-label address--countryRegion" data-automation-id="addressSection_countryRegion" data-want="Telangana" data-kind="state (combobox)">Select One</button>
+      <ul role="listbox" hidden aria-labelledby="address--countryRegion-label">
+        <li role="option" data-value="IN-AP">Andhra Pradesh</li>
+        <li role="option" data-value="IN-KA">Karnataka</li>
+        <li role="option" data-value="IN-MH">Maharashtra</li>
+        <li role="option" data-value="IN-TN">Tamil Nadu</li>
+        <li role="option" data-value="IN-TG">Telangana</li>
+      </ul>
+    </div>
+  </div>
+  <div data-automation-id="formField-addressSection_postalCode" class="css-field">
+    <label for="address--postalCode" id="address--postalCode-label" class="css-lbl">Postal Code<abbr title="required">*</abbr></label>
+    <input type="text" id="address--postalCode" name="postalCode" class="css-input" aria-required="true" data-automation-id="addressSection_postalCode" autocomplete="off" data-want="500081" data-kind="pincode">
+  </div>
+
+  <h3>Email Address</h3>
+  <div data-automation-id="formField-email" class="css-field">
+    <label for="emailAddress--emailAddress" class="css-lbl">Email Address<abbr title="required">*</abbr></label>
+    <input type="text" id="emailAddress--emailAddress" name="emailAddress" class="css-input" readonly value="aarav.mehta@example.com" data-automation-id="email" data-want="aarav.mehta@example.com" data-kind="email (readonly from sign-in)">
+  </div>
+
+  <h3>Phone</h3>
+  <div data-automation-id="formField-phoneType" class="css-field">
+    <div id="phoneNumber--phoneType-label" class="css-lbl">Phone Device Type<abbr title="required">*</abbr></div>
+    <button type="button" id="phoneNumber--phoneType" class="css-dd" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="phoneNumber--phoneType-label phoneNumber--phoneType" data-automation-id="phone-device-type" data-want="Mobile" data-kind="phone device type (combobox)">Select One</button>
+    <ul role="listbox" hidden aria-labelledby="phoneNumber--phoneType-label">
+      <li role="option" data-value="Landline">Landline</li>
+      <li role="option" data-value="Mobile">Mobile</li>
+      <li role="option" data-value="Telephone">Telephone</li>
+    </ul>
+  </div>
+  <div class="css-row">
+    <div data-automation-id="formField-countryPhoneCode" class="css-field">
+      <div id="phoneNumber--countryPhoneCode-label" class="css-lbl">Country Phone Code<abbr title="required">*</abbr></div>
+      <button type="button" id="phoneNumber--countryPhoneCode" class="css-dd" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="phoneNumber--countryPhoneCode-label phoneNumber--countryPhoneCode" data-automation-id="countryPhoneCode" data-want="India (+91)" data-kind="phone country code (pre-set by page)">India (+91)</button>
+      <ul role="listbox" hidden aria-labelledby="phoneNumber--countryPhoneCode-label">
+        <li role="option" data-value="IND_91" aria-selected="true">India (+91)</li>
+        <li role="option" data-value="SGP_65">Singapore (+65)</li>
+        <li role="option" data-value="USA_1">United States of America (+1)</li>
+      </ul>
+    </div>
+    <div data-automation-id="formField-phoneNumber" class="css-field">
+      <label for="phoneNumber--phoneNumber" class="css-lbl">Phone Number<abbr title="required">*</abbr></label>
+      <input type="text" id="phoneNumber--phoneNumber" name="phoneNumber" class="css-input" aria-required="true" data-automation-id="phone-number" autocomplete="off" data-want="9876543210" data-kind="phone number (code separate)">
+    </div>
+  </div>
+  <div data-automation-id="formField-extension" class="css-field">
+    <label for="phoneNumber--extension" class="css-lbl">Phone Extension</label>
+    <input type="text" id="phoneNumber--extension" name="extension" class="css-input" data-automation-id="phone-extension" autocomplete="off" data-want="" data-kind="phone extension (none)">
+  </div>
+
+  <h3>Resume/CV</h3>
+  <div data-automation-id="formField-resumeUpload" class="css-field">
+    <div id="resume-label" class="css-lbl">Upload a file (5MB max)<abbr title="required">*</abbr></div>
+    <div class="css-drop" data-automation-id="file-upload-drop-zone">
+      <p>Drop file here</p>
+      <input type="file" data-automation-id="file-upload-input-ref" aria-labelledby="resume-label" accept=".pdf,.doc,.docx" data-want="Aarav_Mehta_Resume.pdf" data-kind="resume upload">
+    </div>
+  </div>
+  <div data-automation-id="formField-linkedinQuestion" class="css-field">
+    <label for="socialNetworkAccounts--linkedInAccount" class="css-lbl">LinkedIn</label>
+    <input type="text" id="socialNetworkAccounts--linkedInAccount" name="linkedInAccount" class="css-input" data-automation-id="linkedinQuestion" autocomplete="off" data-want="https://www.linkedin.com/in/aaravmehta" data-kind="linkedin url">
+  </div>
+
+  <h3>Application Questions</h3>
+  <fieldset data-automation-id="formField-workAuth">
+    <legend><div id="primaryQuestionnaire--q1-label">Are you legally authorized to work in India?<abbr title="required">*</abbr></div></legend>
+    <div data-automation-id="radioBtn">
+      <span class="css-radio"><input type="radio" id="q1-true" name="primaryQuestionnaire--q1" value="true" aria-labelledby="primaryQuestionnaire--q1-label q1-true-label" data-want="checked" data-kind="authorized to work: Yes"><label id="q1-true-label" for="q1-true">Yes</label></span>
+      <span class="css-radio"><input type="radio" id="q1-false" name="primaryQuestionnaire--q1" value="false" aria-labelledby="primaryQuestionnaire--q1-label q1-false-label" data-want="" data-kind="authorized to work: No"><label id="q1-false-label" for="q1-false">No</label></span>
+    </div>
+  </fieldset>
+  <fieldset data-automation-id="formField-sponsorship">
+    <legend><div id="primaryQuestionnaire--q2-label">Will you now or in the future require sponsorship for employment visa status?<abbr title="required">*</abbr></div></legend>
+    <div data-automation-id="radioBtn">
+      <span class="css-radio"><input type="radio" id="q2-true" name="primaryQuestionnaire--q2" value="true" aria-labelledby="primaryQuestionnaire--q2-label q2-true-label" data-want="" data-kind="needs sponsorship: Yes"><label id="q2-true-label" for="q2-true">Yes</label></span>
+      <span class="css-radio"><input type="radio" id="q2-false" name="primaryQuestionnaire--q2" value="false" aria-labelledby="primaryQuestionnaire--q2-label q2-false-label" data-want="checked" data-kind="needs sponsorship: No"><label id="q2-false-label" for="q2-false">No</label></span>
+    </div>
+  </fieldset>
+
+  <div data-automation-id="formField-agreementCheckbox" class="css-field">
+    <input type="checkbox" id="termsAndConditions--acceptTermsAndAgreements" data-automation-id="agreementCheckbox" aria-labelledby="terms-label" data-want="" data-kind="consent: terms">
+    <label id="terms-label" for="termsAndConditions--acceptTermsAndAgreements">I have read and consent to the terms and conditions and the candidate privacy statement.</label>
+  </div>
+</div>
+<div class="css-footer"><button type="button" data-automation-id="bottom-navigation-next-button">Save and Continue</button></div>
+<script>
+  document.querySelectorAll('button[role=combobox]').forEach(function (btn) {
+    var list = btn.nextElementSibling;
+    btn.addEventListener('click', function () {
+      var open = list.hasAttribute('hidden');
+      if (open) list.removeAttribute('hidden'); else list.setAttribute('hidden', '');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    list.querySelectorAll('[role=option]').forEach(function (opt) {
+      opt.addEventListener('click', function () {
+        list.querySelectorAll('[role=option]').forEach(function (o) { o.removeAttribute('aria-selected'); });
+        opt.setAttribute('aria-selected', 'true');
+        btn.textContent = opt.textContent;
+        btn.value = opt.getAttribute('data-value');
+        list.setAttribute('hidden', '');
+        btn.setAttribute('aria-expanded', 'false');
+      });
+    });
+  });
+</script>
+</body>
+</html>

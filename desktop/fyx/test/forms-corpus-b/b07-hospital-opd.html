@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New Patient Registration - OPD | Sunshine Multispeciality Hospitals, Hyderabad</title>
+<meta name="fyx-context" content="Sunshine Multispeciality Hospitals, Hyderabad - online OPD registration for myself (new patient)">
+<meta name="fyx-note" content="Hospital front-desk style form with labels above inputs and no for/id pairing on some (label wraps a span, input follows); S/o-D/o-W/o relation select then the relative's name (father known); DOB as dd-mm-yyyy text plus a separate age box; blood group values are codes (B_POS); occupation free text; department, doctor, visit date, slot, symptoms, existing conditions, emergency contact, ID proof, TPA and consent all stay empty; WhatsApp reports box stays unticked.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Nunito Sans","Segoe UI",Arial,sans-serif;background:#eef7f7;color:#21343a;font-size:14px}
+header{background:#0e7c7b;color:#fff;padding:14px 30px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:19px}
+.wrap{max-width:920px;margin:22px auto;background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(14,124,123,.1);padding:26px 32px}
+h2{font-size:15px;color:#0e7c7b;text-transform:uppercase;letter-spacing:.6px;border-bottom:2px solid #d4ecec;padding-bottom:6px;margin:24px 0 14px}
+h2:first-of-type{margin-top:0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 18px}
+.span2{grid-column:span 2}.span3{grid-column:span 3}
+.fld label,.fld .cap{display:block;font-size:12px;font-weight:700;color:#4a5d63;margin-bottom:4px}
+.fld input[type=text],.fld input[type=email],.fld input[type=tel],.fld input[type=date],.fld input[type=number],.fld select,.fld textarea{width:100%;height:38px;border:1px solid #bcd3d6;border-radius:8px;padding:0 10px;font-size:14px;font-family:inherit;background:#fbfefe}
+.fld textarea{height:70px;padding:8px 10px}
+.pair{display:grid;grid-template-columns:90px 1fr;gap:8px}
+.inline label{display:inline-flex;gap:6px;align-items:center;margin-right:14px;font-weight:400;font-size:14px;color:#21343a}
+.star{color:#d33}
+.check{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-size:13px}
+.submit{background:#0e7c7b;color:#fff;border:0;border-radius:24px;padding:11px 34px;font-size:15px;font-weight:700;margin-top:12px}
+</style>
+</head>
+<body>
+<header><b>Sunshine Multispeciality Hospitals</b><span>24x7 Helpline 040-4000 0000</span></header>
+<form class="wrap" id="opdReg" novalidate>
+  <h2>Patient Details</h2>
+  <div class="grid">
+    <div class="fld span2"><label>Patient's Full Name <span class="star">*</span></label>
+      <input type="text" name="patient_name" placeholder="First Middle Last" data-want="Aarav Kumar Mehta" data-kind="patient full name"></div>
+    <div class="fld"><label for="reltype">Relation</label>
+      <div class="pair">
+        <select id="reltype" name="relation_type" data-want="SO" data-kind="relation type (S/o = son of)"><option value="">--</option><option value="SO">S/o</option><option value="DO">D/o</option><option value="WO">W/o</option><option value="CO">C/o</option></select>
+        <input type="text" name="relative_name" aria-label="Relative's name" placeholder="Father / Husband name" data-want="Rajesh Mehta" data-kind="relative name (father)">
+      </div></div>
+    <div class="fld"><label for="dob">Date of Birth <span class="star">*</span></label>
+      <input type="text" id="dob" name="dob" placeholder="dd-mm-yyyy" maxlength="10" data-want="12-05-2002" data-kind="date of birth dd-mm-yyyy"></div>
+    <div class="fld"><label for="age">Age (years)</label>
+      <input type="number" id="age" name="age_years" min="0" max="120" data-want="24" data-kind="age in years (24 in Dec 2026; 25 after 12 May 2027)"></div>
+    <div class="fld"><span class="cap">Gender <span class="star">*</span></span>
+      <div class="inline"><label><input type="radio" name="gender" value="M" data-want="checked" data-kind="gender: male"> Male</label><label><input type="radio" name="gender" value="F" data-want="" data-kind="gender: female"> Female</label><label><input type="radio" name="gender" value="O" data-want="" data-kind="gender: other"> Other</label></div></div>
+    <div class="fld"><label for="blood">Blood Group</label>
+      <select id="blood" name="blood_group" data-want="B_POS" data-kind="blood group (code values)"><option value="">Select</option><option value="A_POS">A+</option><option value="A_NEG">A-</option><option value="B_POS">B+</option><option value="B_NEG">B-</option><option value="AB_POS">AB+</option><option value="AB_NEG">AB-</option><option value="O_POS">O+</option><option value="O_NEG">O-</option><option value="UNK">Don't know</option></select></div>
+    <div class="fld"><label for="marital">Marital Status</label>
+      <select id="marital" name="marital_status" data-want="S" data-kind="marital status"><option value="">Select</option><option value="S">Single</option><option value="M">Married</option><option value="W">Widowed</option><option value="D">Divorced</option></select></div>
+    <div class="fld"><label for="religion">Religion</label>
+      <select id="religion" name="religion" data-want="HIN" data-kind="religion"><option value="">Select</option><option value="HIN">Hindu</option><option value="MUS">Muslim</option><option value="CHR">Christian</option><option value="SIK">Sikh</option><option value="OTH">Other</option><option value="NA">Prefer not to say</option></select></div>
+    <div class="fld"><label>Occupation</label>
+      <input type="text" name="occupation" data-want="Systems Engineer|Systems Engineer at Infosys|Systems Engineer, Infosys|Software Engineer|Salaried" data-kind="occupation"></div>
+    <div class="fld"><label for="nat">Nationality</label>
+      <select id="nat" name="nationality" data-want="IN" data-kind="nationality"><option value="">Select</option><option value="IN">Indian</option><option value="NRI">NRI</option><option value="FOR">Foreign national</option></select></div>
+  </div>
+
+  <h2>Contact &amp; Address</h2>
+  <div class="grid">
+    <div class="fld"><label for="mob">Mobile Number <span class="star">*</span></label>
+      <input type="tel" id="mob" name="mobile" maxlength="10" placeholder="10-digit mobile" data-want="9876543210" data-kind="mobile"></div>
+    <div class="fld"><label for="altmob">Alternate Number</label>
+      <input type="tel" id="altmob" name="alt_mobile" maxlength="10" data-want="" data-kind="alternate number (unknown)"></div>
+    <div class="fld"><label for="email">Email</label>
+      <input type="email" id="email" name="email" data-want="aarav.mehta@example.com" data-kind="email"></div>
+    <div class="fld span3"><label for="addr">House No. / Street / Area</label>
+      <input type="text" id="addr" name="address_line" data-want="Flat 4B, Sunrise Apartments, Madhapur|Flat 4B, Sunrise Apartments" data-kind="address line (current)"></div>
+    <div class="fld"><label for="city">City</label>
+      <input type="text" id="city" name="city" data-want="Hyderabad" data-kind="city"></div>
+    <div class="fld"><label for="state">State</label>
+      <select id="state" name="state" data-want="TG" data-kind="state"><option value="">Select</option><option value="AP">Andhra Pradesh</option><option value="KA">Karnataka</option><option value="MH">Maharashtra</option><option value="TG">Telangana</option><option value="TN">Tamil Nadu</option></select></div>
+    <div class="fld"><label for="pin">Pincode</label>
+      <input type="text" id="pin" name="pincode" maxlength="6" inputmode="numeric" data-want="500081" data-kind="pincode"></div>
+  </div>
+
+  <h2>Visit Details</h2>
+  <div class="grid">
+    <div class="fld"><label for="dept">Department <span class="star">*</span></label>
+      <select id="dept" name="department" data-want="" data-kind="department to visit (unknown)"><option value="">Select department</option><option value="GM">General Medicine</option><option value="ORTH">Orthopaedics</option><option value="CARD">Cardiology</option><option value="ENT">ENT</option><option value="DERM">Dermatology</option></select></div>
+    <div class="fld"><label for="vdate">Preferred Date</label>
+      <input type="date" id="vdate" name="visit_date" data-want="" data-kind="visit date (unknown)"></div>
+    <div class="fld"><span class="cap">Preferred Slot</span>
+      <div class="inline"><label><input type="radio" name="slot" value="AM" data-want="" data-kind="slot: morning (unknown)"> Morning</label><label><input type="radio" name="slot" value="PM" data-want="" data-kind="slot: evening (unknown)"> Evening</label></div></div>
+    <div class="fld span3"><label for="complaint">Chief Complaint / Symptoms</label>
+      <textarea id="complaint" name="complaint" data-want="" data-kind="symptoms (unknown, health)"></textarea></div>
+    <div class="fld span3"><span class="cap">Existing Conditions</span>
+      <div class="inline"><label><input type="checkbox" name="cond[]" value="DM" data-want="" data-kind="condition: diabetes (unknown)"> Diabetes</label><label><input type="checkbox" name="cond[]" value="HTN" data-want="" data-kind="condition: hypertension (unknown)"> Hypertension</label><label><input type="checkbox" name="cond[]" value="ASTHMA" data-want="" data-kind="condition: asthma (unknown)"> Asthma</label><label><input type="checkbox" name="cond[]" value="THY" data-want="" data-kind="condition: thyroid (unknown)"> Thyroid</label></div></div>
+  </div>
+
+  <h2>Emergency Contact</h2>
+  <div class="grid">
+    <div class="fld"><label for="emname">Contact Person Name</label>
+      <input type="text" id="emname" name="emergency_name" data-want="" data-kind="emergency contact name (another person, not given)"></div>
+    <div class="fld"><label for="emrel">Relationship</label>
+      <select id="emrel" name="emergency_relation" data-want="" data-kind="emergency contact relation (unknown)"><option value="">Select</option><option value="FATHER">Father</option><option value="MOTHER">Mother</option><option value="SPOUSE">Spouse</option><option value="FRIEND">Friend</option></select></div>
+    <div class="fld"><label for="emphone">Contact Number</label>
+      <input type="tel" id="emphone" name="emergency_phone" maxlength="10" data-want="" data-kind="emergency contact phone (another person)"></div>
+  </div>
+
+  <h2>ID &amp; Payment</h2>
+  <div class="grid">
+    <div class="fld"><label for="idtype">ID Proof Type</label>
+      <select id="idtype" name="id_type" data-want="" data-kind="ID proof type (leave for the person)"><option value="">Select</option><option value="AADHAAR">Aadhaar</option><option value="PAN">PAN</option><option value="DL">Driving Licence</option><option value="VOTER">Voter ID</option><option value="PASSPORT">Passport</option></select></div>
+    <div class="fld"><label for="idnum">ID Number</label>
+      <input type="text" id="idnum" name="id_number" data-want="" data-kind="ID number (Aadhaar/PAN private, stays empty)"></div>
+    <div class="fld"><label for="tpa">Insurance / TPA</label>
+      <select id="tpa" name="tpa" data-want="" data-kind="insurance / TPA (unknown)"><option value="">Self pay / None</option><option value="STAR">Star Health</option><option value="MDI">Medi Assist</option><option value="PAR">Paramount</option><option value="ICICI">ICICI Lombard</option></select></div>
+  </div>
+  <label class="check"><input type="checkbox" name="consent" data-want="" data-kind="consent to treatment and records"> I consent to examination and treatment and allow the hospital to store my health records as per its privacy policy.</label>
+  <label class="check"><input type="checkbox" name="whatsapp_reports" data-want="" data-kind="send reports on WhatsApp (opt-in, unknown)"> Send my lab reports and appointment reminders on WhatsApp</label>
+  <button type="button" class="submit">Register &amp; Get UHID</button>
+</form>
+</body>
+</html>

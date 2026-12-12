@@ -189,6 +189,21 @@ test('from the Store or from source it does nothing', async () => {
     }
 });
 
+test('a Store copy never starts a downloaded update, even one left on disk', () => {
+    const dir = tmp();
+    // As if an installed copy had fetched an update before: the Store copy must not run it (Store policy 10.2).
+    fs.writeFileSync(path.join(dir, 'ready.json'), JSON.stringify({ version: '9.0.0', kind: 'full' }));
+    let ran = false;
+    let quit = false;
+    const u = createUpdater({ how: 'store', version: '0.8.0', electron: 'x', resources: dir, exe: 'x', folder: dir, key: pub, run: () => ((ran = true), { unref() {} }), onQuit: () => (quit = true), fetcher: async () => { throw new Error('must not be called'); } });
+    assert.equal(u.applyAtStart(), false);
+    u.restart();
+    u.started();
+    assert.equal(ran, false);
+    assert.equal(quit, false);
+    assert.ok(!fs.existsSync(path.join(dir, 'started-ok')));
+});
+
 test('coming up tells the swap it worked', () => {
     const { updater, folder } = setup();
     updater.started();

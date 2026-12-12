@@ -35,7 +35,10 @@ test('without a model: greetings are answered, apps opened, and nothing said is 
     assert.deepEqual(offlinePlan('open my downloads folder', card).actions, [{ type: 'open_folder', place: 'downloads' }]);
     assert.equal(offlinePlan('run packlight', card).actions[0].type, 'run_project');
     assert.equal(offlinePlan('open packlight', card).actions[0].type, 'open_project');
-    assert.deepEqual(offlinePlan('remind me to call the client', card).actions, [{ type: 'add_todo', text: 'call the client' }]);
+    // A reminder with no time is asked about, never saved as a to-do that says it was done (12 Dec audit, finding 2).
+    const remind = offlinePlan('remind me to call the client', card);
+    assert.deepEqual(remind.actions, []);
+    assert.equal(remind.reply, 'When should I remind you to call the client?');
     assert.equal(offlinePlan('study software testing unit 3', card).actions[0].type, 'add_todo');
     assert.equal(offlinePlan('add dark mode to the dashboard', { projects, fallback: 'vscode', target: 'vscode' }).actions[0].type, 'vscode_task');
     // Chosen Desktop: offered as a button, never sent by itself.

@@ -7,8 +7,12 @@
  * Without a key, or when the model cannot be reached, the plain rules in commands.js do the same for the clear cases.
  */
 
-const { interpret } = require('./commands');
-const { validAddress } = require('./mail');
+const { interpret, findProject } = require('./commands');
+const { validAddress, remindAt } = require('./mail');
+const { siteFor } = require('./sites');
+const { todoWhen, remindFrom, whatOf, ASKED_BACK, OFFERED } = require('./todoWhen');
+const { readWhen, spansIn, cutOut, whenWords, clockWords, dayWords, nextRepeat, startOfDay, addDays, atClock, WEEKDAYS } = require('./when');
+const { factOf } = require('./whatsOn');
 
 const ACTIONS = new Set(['timer', 'media', 'volume', 'whats_on', 'open_app', 'open_folder', 'open_url', 'web_search', 'add_todo', 'remind', 'complete_todo', 'vscode_task', 'run_project', 'open_project', 'suggest_vscode', 'read_mail', 'find_mail', 'compose_mail', 'compose_message']);
 /** Work that goes to FreeAgentCoder in VS Code: offered, not done, while the person has chosen Desktop. */
@@ -27,7 +31,7 @@ Actions you may use (one for each thing asked, at most 6, in order):
 - {"type":"open_url","url":"https://..."}: a website the person named.
 - {"type":"web_search","query":"..."}: look something up on the web.
 - {"type":"add_todo","text":"..."}: only when the person wants to remember or plan something to do.
-- {"type":"remind","text":"...","minutes":30} or {"type":"remind","text":"...","time":"17:00"}: a reminder at a time (24-hour time).
+- {"type":"remind","text":"...","minutes":30} or {"type":"remind","text":"...","time":"17:00","date":"YYYY-MM-DD","repeat":"daily|weekly","day":"monday"}: a reminder (24-hour time; date, repeat and day only when said).
 - {"type":"complete_todo","text":"..."}: the person says they finished one of their to-dos.
 - {"type":"timer","do":"start","minutes":2} (or "seconds":30): a countdown on Fyx's island at the top of the screen, like a phone's timer. {"type":"timer","do":"pause|resume|stop"} for the one running. A timer, a countdown or "N minutes" of something is this, not a reminder.
 - {"type":"media","do":"play|pause|next|previous|mute"}: the music or video playing on this computer (Spotify, YouTube, any player).
@@ -90,19 +94,20 @@ function str(value, max = 300) {
 
 /** A project the plan names, held to the ones that exist. */
 function projectOf(name, projects) {
-    const wanted = str(name).toLowerCase().replace(/[\s_-]+/g, '');
-    if (!wanted) {
-        return undefined;
-    }
-    const key = (p) => p.name.toLowerCase().replace(/[\s_-]+/g, '');
-    return projects.find((p) => key(p) === wanted) || projects.find((p) => key(p).includes(wanted) || wanted.includes(key(p)));
+    // Whole names only, as the quick rules match them (lib/commands.js findProject).
+    return findProject(str(name), projects || []);
 }
+
+/** An action a model writes when it means only to talk: nothing was dropped. */
+const NO_ACTION = /^(?:none|no_?op|nothing|null|reply|answer|chat|respond|response|message|say|talk)$/i;
 
 /**
  * The model's answer, checked: only known actions, each with what it needs, projects that exist, web addresses only.
- * Undefined when the answer is not a plan at all.
+ * Undefined when the answer is not a plan at all. said and now are the request and when it was made: "tomorrow at 9"
+ * said, with only "09:00" from the model, is tomorrow. dropped lists what the model asked for that is not done
+ * ({ type, text, why }), so its "Done!" is not shown for it; a reminder that could not be set is asked about instead.
  */
-function parsePlan(raw, projects = [], target = 'desktop') {
+function parsePlan(raw, projects = [], target = 'desktop', { said = '', now = Date.now() } = {}) {
     const text = String(raw || '');
     const start = text.indexOf('{');
     const end = text.lastIndexOf('}');
@@ -116,15 +121,29 @@ function parsePlan(raw, projects = [], target = 'desktop') {
         return undefined;
     }
     const actions = [];
+    const dropped = [];
+    const drop = (a, why) => dropped.push({ type: str(a.type, 40), text: str(a.text) || str(a.name, 80) || str(a.query) || str(a.project, 80), why });
     for (const a of Array.isArray(plan.actions) ? plan.actions : []) {
-        if (!a || !ACTIONS.has(a.type) || actions.length >= MAX_ACTIONS) {
+        if (!a || typeof a !== 'object' || NO_ACTION.test(str(a.type, 40)) || !str(a.type, 40)) {
             continue;
         }
+        if (!ACTIONS.has(a.type)) {
+            drop(a, 'not something Fyx can do');
+            continue;
+        }
+        if (actions.length >= MAX_ACTIONS) {
+            drop(a, 'too many in one go');
+            continue;
+        }
+        const before = actions.length;
+        let why = 'missing what it needs';
         // Chosen Desktop: coding work is offered as a button, never sent by itself.
         if (target === 'desktop' && VSCODE_WORK.has(a.type)) {
             const text = a.type === 'run_project' ? `Run ${str(a.project) || 'it'}` : str(a.text, 2000);
             if (text) {
                 actions.push({ type: 'suggest_vscode', text, ...(projectOf(a.project, projects) ? { project: projectOf(a.project, projects) } : {}) });
+            } else {
+                drop(a, why);
             }
             continue;
         }
@@ -190,10 +209,11 @@ function parsePlan(raw, projects = [], target = 'desktop') {
                 }
                 break;
             case 'remind': {
-                const minutes = Number(a.minutes);
-                const time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(str(a.time, 5));
-                if (str(a.text) && ((minutes >= 1 && minutes <= 7 * 24 * 60) || time)) {
-                    actions.push({ type: 'remind', text: str(a.text), ...(time ? { time: time[0] } : { minutes: Math.round(minutes) }) });
+                const r = reminderOf(a, now);
+                if (r.action) {
+                    actions.push(r.action);
+                } else {
+                    why = r.why;
                 }
                 break;
             }
@@ -233,8 +253,73 @@ function parsePlan(raw, projects = [], target = 'desktop') {
                 actions.push({ type: 'compose_message', to: /^[+\d][\d\s()-]{5,20}$/.test(str(a.to, 30)) ? str(a.to, 30) : '', body: str(a.body, 6000) });
                 break;
         }
+        if (actions.length === before) {
+            drop(a, why);
+        }
     }
-    return { reply: str(plan.reply, 400), actions };
+    let reply = str(plan.reply, 400);
+    // "Tomorrow at 9" with only "09:00" from the model: the day said is the day (12 Dec audit, finding 4).
+    const reminders = actions.filter((a) => a.type === 'remind');
+    const hint = reminders.length === 1 && reminders[0].time && !reminders[0].date && !reminders[0].repeat ? dayAhead(said, now) || (!said ? dayAhead(reply, now) : 0) : 0;
+    if (hint) {
+        const d = new Date(hint);
+        reminders[0].date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    const lost = dropped.find((d) => d.type === 'remind');
+    if (lost) {
+        const what = whatOf(lost.text).replace(/^(\p{Lu})(?=\p{Ll})/u, (c) => c.toLowerCase()).replace(/\bmy\b/gi, 'your');
+        const asked = `When should I remind you${what ? ` to ${what}` : ''}?`;
+        reply = lost.why === 'that time has already gone' ? `That time has already gone. ${asked}` : asked;
+    } else if (dropped.length && !actions.length) {
+        reply = 'That’s not something I can do yet. I can open apps, note things down, set reminders, check your mail and dates, or look something up.';
+    }
+    return { reply, actions, ...(dropped.length ? { dropped } : {}) };
+}
+
+/** The day after today or later that the words name ("tomorrow at 9", "kal"), or 0. */
+function dayAhead(words, now) {
+    const when = words ? readWhen(String(words), now) : undefined;
+    return when?.at && !when.repeat && startOfDay(when.at) > startOfDay(now) ? startOfDay(when.at) : 0;
+}
+
+/** "monday", "Mon", 1: the day of the week, 0 for Sunday. */
+function weekdayIndex(value) {
+    if (Number.isInteger(value) && value >= 0 && value <= 6) {
+        return value;
+    }
+    const name = str(value, 12).toLowerCase().slice(0, 3);
+    const i = WEEKDAYS.findIndex((d) => d.startsWith(name));
+    return name.length === 3 && i >= 0 ? i : undefined;
+}
+
+/**
+ * A model's reminder, checked: { action } or { why } it cannot be set. In so many minutes (up to a year), or at a time of
+ * day, on a date, every day, or every week on a day. A date with no time is 9 AM; a time already gone is not set.
+ */
+function reminderOf(a, now) {
+    const text = str(a.text);
+    if (!text) {
+        return { why: 'nothing to remind about' };
+    }
+    const minutes = Number(a.minutes);
+    const time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(str(a.time, 5));
+    const repeat = { daily: 'daily', day: 'daily', everyday: 'daily', weekly: 'weekly', week: 'weekly' }[str(a.repeat, 10).toLowerCase()] || '';
+    const written = str(a.date, 10);
+    const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(written);
+    if (written && (!date || new Date(+date[1], +date[2] - 1, +date[3]).getDate() !== +date[3])) {
+        return { why: 'not a real date' };
+    }
+    if (!repeat && !date && !time) {
+        return minutes >= 1 && minutes <= 366 * 24 * 60 ? { action: { type: 'remind', text, minutes: Math.round(minutes) } } : { why: 'no time' };
+    }
+    const action = { type: 'remind', text, time: time ? time[0] : '09:00', ...(date ? { date: date[0] } : {}), ...(repeat ? { repeat } : {}) };
+    if (repeat === 'weekly') {
+        action.day = weekdayIndex(a.day) ?? (date ? new Date(+date[1], +date[2] - 1, +date[3]).getDay() : new Date(now).getDay());
+    }
+    if (!repeat && dueAt(action, now) <= now) {
+        return { why: 'that time has already gone' };
+    }
+    return { action };
 }
 
 /** The island's timer: from five seconds to three hours. */
@@ -251,6 +336,9 @@ const TIMER_DO = /^(stop|cancel|end|clear|pause|hold|resume|continue|unpause)\s+
 const MEDIA_LINE = /^(play|resume|pause|stop|next|skip|previous|prev|go back|mute|unmute)(?:\s+(?:the\s+|this\s+|my\s+|a\s+)?(?:music|song|track|video|audio|sound|playback|media|it))?(?:\s+(?:song|track|video))?$/i;
 // "volume 40", "set the volume to 40%", "volume up", "turn it down", "louder", "a bit quieter".
 const VOLUME_TO = /^(?:set\s+|make\s+|put\s+)?(?:the\s+)?(?:volume|sound)\s+(?:to\s+|at\s+)?(\d{1,3})\s*%?$/i;
+const POMODORO = /^(?:(?:set|start|run|begin|do)\s+)?(?:me\s+)?(?:a\s+|an\s+|the\s+|one\s+)?(?:(\d{1,3})[\s-]*(?:m|mins?|minutes?)\s+)?(?:pomodoro|focus (?:session|timer|block)|study session|deep work session)(?:\s+timer)?(?:\s+(?:for|of)\s+(\d{1,3})\s*(?:m|mins?|minutes?))?(?:\s+please)?$/i;
+// "show me mails from my bank": the mail, looked through for that name, with no model.
+const MAIL_FROM = /^(?:show|find|get|open|check|search|any)\s+(?:me\s+)?(?:my\s+|the\s+|all\s+)?(?:e-?mails?|mails?|messages in my inbox)\s+(?:from|by|about|regarding)\s+(?:my\s+|the\s+)?([\p{L}\p{N}][\p{L}\p{N} .&-]{1,40})$/iu;
 const VOLUME_STEP = /^(?:(?:turn|put)\s+(?:it|the\s+(?:volume|sound|music))\s+(up|down)|(?:volume|sound)\s+(up|down)|(?:a\s+(?:bit|little)\s+)?(louder|quieter|softer))(?:\s+please)?$/i;
 
 /** Seconds in "2 min", "thirty seconds", "an hour". */
@@ -270,6 +358,14 @@ function timerWords(total) {
 
 /** A timer or the music, said outright: done at once, with no model (29 Nov: "2 min timer" got a made-up answer). */
 function timerOrMedia(line) {
+    // "set a 25 minute pomodoro", "start a focus session": a focus timer, 25 minutes unless they say how long.
+    const focus = POMODORO.exec(line);
+    if (focus) {
+        const mins = Number(focus[1] || focus[2] || 25);
+        if (mins >= 1 && mins <= 180) {
+            return { reply: `${mins}-minute focus timer, started. It's on the island.`, actions: [{ type: 'timer', do: 'start', seconds: mins * 60 }] };
+        }
+    }
     const set = TIMER_BEFORE.exec(line) || TIMER_AFTER.exec(line);
     if (set) {
         const total = seconds(set[1], set[2]);
@@ -344,6 +440,170 @@ const NOT_A_NAME = /\b(?:it|that|this|them|those|these|one|ones|file|files|page|
 const WHAT_TIME = /^(?:what(?:'s|\s+is)?\s+the\s+time(?:\s+now)?|what\s+time\s+is\s+it(?:\s+now)?|time\s+now)$/i;
 const WHAT_DATE = /^(?:what(?:'s|\s+is)?\s+(?:the\s+date|today'?s\s+date|the\s+day)(?:\s+today)?|what\s+day\s+is\s+(?:it|today)|today'?s\s+date)$/i;
 
+// ---- Reminders and to-dos with a time, said in words (12 Dec audit, findings 1, 2, 4 and 17) ----
+
+/** Another job in the same line ("and open Spotify"): for the model, which splits it. */
+const OTHER_JOBS = /\b(?:then|also|plus)\b|;|\band\s+(?:also\s+)?(?:open|launch|start|play|pause|search|google|add|remind|set|send|write|check|show|turn|text|mail|e-?mail|message|call)\b/i;
+const YES = /^(?:yes|yeah|yea|yep|yup|ya|yah|haan|haa|han|ha|ji|ji haan|hanji|ok|okay|okk|sure|please|please do|do it|go ahead|sounds good|theek hai|thik hai|thik h|fine|perfect|correct|right|done)(?:[\s,!.]+(?:please|thanks|thank you|fyx|do it|set it|sure|yes|haan))*[\s!.]*$/i;
+const NO = /^(?:no|nope|nah|nahi|nahin|cancel|leave it|never ?mind|forget it|don['’]?t)\b[\s,!.]*/i;
+const AM_PM = /^(?:a\.?m\.?|p\.?m\.?)$/i;
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const capital = (s) => String(s || '').replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+
+/** "Reminder set for 4:30 PM today: call Rahul." The time said back exactly, so a wrong guess is seen at once. */
+function reminderSet(text, at, now, repeat) {
+    return `${repeat ? 'Reminder set,' : 'Reminder set for'} ${whenWords(at, now, repeat)}: ${text}.`;
+}
+
+/** A reminder asked for: set, with its time said back, or one short question and nothing set. */
+function remindPlan(words, now, opts) {
+    const r = remindFrom(words, now, opts);
+    if (r.ask) {
+        return { reply: r.ask, actions: [] };
+    }
+    return { reply: reminderSet(r.text, r.at, now, r.repeat), actions: [{ type: 'remind', text: r.text, at: r.at, ...(r.repeat ? { repeat: r.repeat } : {}) }] };
+}
+
+/** A to-do, with its time said back when it has one, and said plainly when a time was there but not clear. */
+function todoPlan(text, now) {
+    const when = todoWhen(text, now);
+    const reply = when.dueAt
+        ? `Added to your to-dos, ${when.repeat ? '' : 'for '}${whenWords(when.dueAt, now, when.repeat)}.`
+        : when.ask
+          ? 'Added to your to-dos. I didn’t set a reminder, as I wasn’t sure of the time.'
+          : 'Added to your to-dos.';
+    return { reply, actions: [{ type: 'add_todo', text }] };
+}
+
+/** "my exam is on 15 dec": kept in mind with an offer to remind them, never answered as a question (finding 17). */
+function factPlan(fact, now) {
+    const day = `${fact.timed ? `at ${clockWords(fact.at)} ` : ''}${dayWords(fact.at, now)}`;
+    if (!fact.timed && startOfDay(fact.at) === startOfDay(now)) {
+        return { reply: `All the best for your ${fact.what} today! You’ve got this.`, actions: [] };
+    }
+    return { reply: `Your ${fact.what} is ${day}. Shall I remind you at ${whenWords(remindAt(fact, now), now)}?`, actions: [] };
+}
+
+/** The reminder for a fact, when they say yes: "Exam tomorrow", said as it will be when it comes up. */
+function factReminder(fact, at, now) {
+    const text = `${capital(fact.what)} ${fact.timed ? `at ${clockWords(fact.at)} ` : ''}${dayWords(fact.at, at)}`;
+    return { reply: reminderSet(text, at, now), actions: [{ type: 'remind', text, at }] };
+}
+
+/** What an answer says, without "no," or "make it": "no, make it 7 pm" is "7 pm"; a bare "5" is "at 5". */
+function answerOf(said) {
+    const words = String(said || '').trim().replace(/[.!?]+$/, '')
+        .replace(/^(?:no|nope|nah|nahi|actually|ok(?:ay)?|yes|haan|ji)\b[\s,]*/i, '')
+        .replace(/^(?:make it|change it to|set it (?:for|at|to)|let['’]?s say|say|then|instead)\s+/i, '')
+        .replace(/\s+(?:instead|please|pls)$/i, '')
+        .trim();
+    return /^\d{1,2}(?:[:.]\d{2})?$/.test(words) ? `at ${words}` : words;
+}
+
+/** The day or the time of a span, written again so it survives when the other half is replaced. */
+function dayAgain(s) {
+    if (s.weekday) {
+        return `${s.weekday.next ? 'next ' : ''}${WEEKDAYS[s.weekday.day]}`;
+    }
+    return s.date ? `on ${s.date.d} ${SHORT_MONTHS[s.date.m]} ${s.date.y}` : '';
+}
+const timeAgain = (s) => (s.time ? `at ${s.time.sure ? String(s.time.h).padStart(2, '0') : s.time.h}:${String(s.time.min).padStart(2, '0')}` : '');
+
+/**
+ * What was asked for, with the answer to Fyx's question put in: "call Rahul at 9" and "tonight" is "call Rahul at 9 tonight";
+ * "call Rahul today at 5pm" and "7 pm" is "call Rahul on 12 Dec 2026 7 pm". What the answer names replaces what was said
+ * of the same kind (a day, a time); a word with no number ("pm", "tonight") goes right after the time it is about.
+ */
+function joined(words, answer, now) {
+    const said = spansIn(words, now, 'say');
+    const timeAt = [...said].reverse().find((s) => s.time);
+    const after = (extra) => (timeAt ? `${words.slice(0, timeAt.end)} ${extra}${words.slice(timeAt.end)}` : `${words} ${extra}`);
+    if (AM_PM.test(answer)) {
+        return after(answer);
+    }
+    const told = spansIn(answer, now, 'say');
+    const aDay = told.some((s) => s.date || s.weekday);
+    const aTime = told.some((s) => s.time || s.exact) && /\d/.test(answer);
+    const saidDay = said.some((s) => s.date || s.weekday);
+    if (!aTime && !(aDay && saidDay)) {
+        return after(answer);
+    }
+    const cuts = [];
+    const keep = [];
+    for (const s of said) {
+        const day = !!(s.date || s.weekday);
+        const time = !!(s.time || s.part);
+        if ((day && aDay) || (time && aTime)) {
+            cuts.push([s.index, s.end]);
+            keep.push(day && !aDay ? dayAgain(s) : '', time && !aTime ? timeAgain(s) : '');
+        }
+    }
+    return `${cutOut(words, cuts)} ${keep.filter(Boolean).join(' ')} ${answer}`.replace(/\s+/g, ' ').trim();
+}
+
+const clean = (said) => String(said || '').trim().replace(/[.!?]+$/, '').trim();
+
+/**
+ * The answer to a question Fyx just put back about a reminder ("Is that 9 tonight, or 9 tomorrow morning?" "tonight"), read
+ * with what was asked for in the turns just before. Undefined when the line is not such an answer, and it goes on as usual.
+ */
+function followUp(line, ctx, now) {
+    const turns = Array.isArray(ctx.history) ? ctx.history.slice(-4) : [];
+    const last = turns[turns.length - 1];
+    if (!last || !ASKED_BACK.test(String(last.reply || ''))) {
+        return undefined;
+    }
+    const asked = interpret(line, ctx.projects || []);
+    if (asked.type !== 'vscode' || asked.folder || timerOrMedia(line) || PLACE.test(line)) {
+        return undefined;
+    }
+    // Back to the request the questions are about.
+    let first = -1;
+    for (let i = turns.length - 1; i >= 0 && ASKED_BACK.test(String(turns[i].reply || '')); i--) {
+        const said = clean(turns[i].said);
+        if (interpret(said, []).type === 'remind' || factOf(said, now)) {
+            first = i;
+            break;
+        }
+    }
+    if (first < 0) {
+        return undefined;
+    }
+    const request = clean(turns[first].said);
+    const lastReply = String(last.reply);
+    const answer = answerOf(line);
+    if (NO.test(line) && !readWhen(answer, now)) {
+        return { reply: 'Okay, no reminder then.', actions: [] };
+    }
+    const fact = interpret(request, []).type === 'remind' ? undefined : factOf(request, now);
+    if (fact) {
+        if (first !== turns.length - 1) {
+            return undefined;
+        }
+        if (YES.test(line)) {
+            return factReminder(fact, remindAt(fact, now), now);
+        }
+        // "make it 8 pm on monday": that time, for the same thing.
+        const when = readWhen(answer, now);
+        return when?.at && !when.repeat ? factReminder(fact, when.at, now) : undefined;
+    }
+    let words = interpret(request, []).text;
+    for (let i = first + 1; i < turns.length; i++) {
+        words = joined(words, answerOf(turns[i].said), now);
+    }
+    if (YES.test(line)) {
+        // A yes to "Shall I make it 6 PM tomorrow?" sets that; to "Is that 9 tonight, or 9 tomorrow morning?" it says nothing.
+        return OFFERED.test(lastReply) ? remindPlan(words, now, { accept: true }) : { reply: lastReply, actions: [] };
+    }
+    if (/^What should I remind you about\b/.test(lastReply)) {
+        return answer && answer.split(/\s+/).length <= 10 && !OPEN_NAME.test(answer) ? remindPlan(`${answer} ${words}`, now) : undefined;
+    }
+    if (!AM_PM.test(answer) && !readWhen(answer, now)) {
+        return undefined;
+    }
+    return remindPlan(joined(words, answer, now), now);
+}
+
 /**
  * What the words alone make clear, done at once with no model and no tokens: a greeting, the time, opening one thing by
  * name, a to-do or a search said outright. Anything else, or any doubt, is for the model. A free model took 8 to 17 seconds
@@ -354,7 +614,12 @@ function quickPlan(text, ctx, canOpen = () => false) {
     if (!line || line.length > 120) {
         return undefined;
     }
-    const now = new Date(ctx.now);
+    const now = new Date(ctx.now ?? Date.now());
+    // "tonight", "yes", "5 pm": the answer to what Fyx just asked about a reminder.
+    const answered = followUp(line, ctx, now.getTime());
+    if (answered) {
+        return answered;
+    }
     if (GREETING.test(line)) {
         const hellos = ['Hey! What can I do for you?', 'Hi there! Anything I can help with?', 'Hello! What’s on your mind?'];
         return { reply: /thank/i.test(line) ? 'Anytime! I’m right here.' : hellos[now.getMinutes() % hellos.length], actions: [] };
@@ -369,6 +634,29 @@ function quickPlan(text, ctx, canOpen = () => false) {
     if (clock) {
         return clock;
     }
+    // A reminder is read here, commas and all ("remind me tomorrow at 9, to call mom"); one with another job goes to the model.
+    const known = interpret(line, ctx.projects);
+    if (known.type === 'remind' && !OTHER_JOBS.test(line)) {
+        return remindPlan(known.text, now.getTime());
+    }
+    const fact = factOf(line, now.getTime());
+    if (fact) {
+        return factPlan(fact, now.getTime());
+    }
+    const mailFrom = MAIL_FROM.exec(line);
+    if (mailFrom) {
+        const who = mailFrom[1].trim();
+        return { reply: `Looking in your mail for ${who}. It stays on this computer.`, actions: [{ type: 'find_mail', words: [who.toLowerCase()] }] };
+    }
+    // "open calculator and notepad", "open spotify and youtube": each one, when every part is an app or a site Fyx knows.
+    const several = /^(?:please\s+)?(?:open|launch|start)\s+(?:up\s+)?(.+)$/i.exec(line);
+    if (several && /,|\band\b|&/.test(several[1])) {
+        const parts = several[1].split(/\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*/i).map((p) => p.replace(/^(?:the|my)\s+/i, '').replace(/\s+app$/i, '').trim()).filter(Boolean);
+        const acts = parts.map((p) => (!NOT_A_NAME.test(p) && canOpen(p) ? { type: 'open_app', name: p } : siteFor(`open ${p}`) ? { type: 'open_url', url: siteFor(`open ${p}`).url } : undefined));
+        if (parts.length >= 2 && parts.length <= 5 && acts.every(Boolean)) {
+            return { reply: `Opening ${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}.`, actions: acts };
+        }
+    }
     if (MANY_JOBS.test(line)) {
         return undefined;
     }
@@ -376,19 +664,33 @@ function quickPlan(text, ctx, canOpen = () => false) {
     if (place) {
         return { reply: `Opening your ${place[1].toLowerCase()}.`, actions: [{ type: 'open_folder', place: place[1].toLowerCase() }] };
     }
-    const known = interpret(line, ctx.projects);
     if (known.type === 'todo') {
-        return { reply: 'Added to your to-dos.', actions: [{ type: 'add_todo', text: known.text }] };
+        return todoPlan(known.text, now.getTime());
     }
     if (known.type === 'search') {
+        // "search youtube for …" is a search on that site, not the web's.
+        const onSite = siteFor(line);
+        if (onSite && onSite.search) {
+            return { reply: `Searching ${onSite.label} for "${onSite.search}".`, actions: [{ type: 'open_url', url: onSite.url }] };
+        }
         return { reply: 'Searching the web.', actions: [{ type: 'web_search', query: known.query }] };
     }
-    if (known.type === 'open') {
-        return { reply: `Opening ${known.project.name}.`, actions: [{ type: 'open_project', project: known.project }] };
-    }
     const named = OPEN_NAME.exec(line)?.[1];
+    if (known.type === 'open') {
+        // An installed app or a known site of the same name wins, unless they said "project" (audit 7).
+        const saysProject = /\b(?:project|repo|repository|codebase|folder)\b/i.test(line);
+        const other = !saysProject && ((named && !NOT_A_NAME.test(named) && canOpen(named)) || siteFor(line));
+        if (!other) {
+            return { reply: `Opening ${known.project.name}.`, actions: [{ type: 'open_project', project: known.project }] };
+        }
+    }
     if (named && !NOT_A_NAME.test(named) && canOpen(named)) {
         return { reply: `Opening ${named}.`, actions: [{ type: 'open_app', name: named }] };
+    }
+    // A website in one ask (lib/sites.js): after the person's projects and installed apps, which of the same name come first.
+    const site = siteFor(line);
+    if (site) {
+        return { reply: site.search ? `Searching ${site.label} for "${site.search}".` : `Opening ${site.label}.`, actions: [{ type: 'open_url', url: site.url }] };
     }
     return undefined;
 }
@@ -494,9 +796,12 @@ function offlinePlan(text, ctx) {
         return { reply: `Opening your ${place[1].toLowerCase()}.`, actions: [{ type: 'open_folder', place: place[1].toLowerCase() }] };
     }
     const known = interpret(line, ctx.projects);
+    const now = ctx.now ?? Date.now();
     switch (known.type) {
+        case 'remind':
+            return remindPlan(known.text, now);
         case 'todo':
-            return { reply: 'Added to your to-dos.', actions: [{ type: 'add_todo', text: known.text }] };
+            return todoPlan(known.text, now);
         case 'search':
             return { reply: 'Searching the web.', actions: [{ type: 'web_search', query: known.query }] };
         case 'open':
@@ -517,19 +822,35 @@ function offlinePlan(text, ctx) {
             : { reply: TELL_ME_MORE, actions: [] };
     }
     return ctx.fallback === 'todo'
-        ? { reply: 'Added to your to-dos.', actions: [{ type: 'add_todo', text: line }] }
+        ? todoPlan(line, now)
         : { reply: 'Sent to FreeAgentCoder.', actions: [{ type: 'vscode_task', text: line }] };
 }
 
-/** When a reminder is due: in N minutes, or at the next time of day given. */
+/**
+ * When a reminder is due: at the moment already worked out (at), in N minutes, on a date at a time, every week on a day,
+ * or at the next time of day given. A repeating one already past is due at its next time.
+ */
 function dueAt(action, now) {
+    if (action.at > 0) {
+        return action.repeat && action.at <= now ? nextRepeat({ dueAt: action.at, repeat: action.repeat }, now) : action.at;
+    }
     if (action.minutes) {
         return now + action.minutes * 60 * 1000;
     }
-    const [h, m] = action.time.split(':').map(Number);
-    const at = new Date(now);
-    at.setHours(h, m, 0, 0);
-    return at.getTime() <= now ? at.getTime() + 24 * 60 * 60 * 1000 : at.getTime();
+    const [h, m] = String(action.time || '09:00').split(':').map(Number);
+    let at;
+    if (action.date) {
+        const [y, mo, d] = action.date.split('-').map(Number);
+        at = new Date(y, mo - 1, d, h, m).getTime();
+    } else if (action.repeat === 'weekly' && Number.isInteger(action.day)) {
+        at = atClock(addDays(startOfDay(now), (action.day - new Date(now).getDay() + 7) % 7), h, m);
+    } else {
+        at = atClock(startOfDay(now), h, m);
+        if (at <= now) {
+            at = addDays(at, 1);
+        }
+    }
+    return action.repeat && at <= now ? nextRepeat({ dueAt: at, repeat: action.repeat }, now) : at;
 }
 
 module.exports = { SYSTEM, messages, parsePlan, offlinePlan, quickPlan, firstGood, withoutStrayCoding, dueAt, projectOf, plainMailQuestion, wantsTheMailItself };

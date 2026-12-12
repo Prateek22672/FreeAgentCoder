@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout - Paradise Biryani, Madhapur | Zesto</title>
+<meta name="fyx-context" content="Zesto food delivery (Zomato/Swiggy style) - save a delivery address at checkout">
+<meta name="fyx-note" content="Native dialog opened with showModal() on load, so the checkout page behind it (search box, coupon, tip radios) is inert and not part of the task; GPS locality line is read-only and pre-filled; 'Flat / House no / Floor / Building' vs 'Area / Sector / Locality' split; 'Save address as' is a row of role=radio buttons (Home, since the persona lives there); the 'Other' name box is hidden; receiver name and +91 phone; 'ordering for someone else' role=checkbox, delivery-instruction chips and directions stay empty.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Okra,"Segoe UI",Helvetica,Arial,sans-serif;background:#f8f8f8;color:#1c1c1c;font-size:14px}
+.top{background:#fff;padding:12px 28px;display:flex;align-items:center;gap:20px;box-shadow:0 1px 6px rgba(0,0,0,.06)}
+.brand{font-size:26px;font-weight:800;font-style:italic;color:#e23744}
+.search{flex:1;max-width:520px;height:40px;border:1px solid #e8e8e8;border-radius:8px;padding:0 14px;font-size:14px}
+.page{max-width:900px;margin:22px auto;display:grid;grid-template-columns:1fr 320px;gap:20px}
+.box{background:#fff;border-radius:12px;padding:18px 20px}
+.box h3{margin:0 0 10px;font-size:16px}
+.tips{display:flex;gap:10px}
+.tips label{border:1px solid #ddd;border-radius:20px;padding:6px 14px}
+.coupon{display:flex;gap:8px}.coupon input{flex:1;height:36px;border:1px solid #ddd;border-radius:6px;padding:0 10px}
+dialog{border:0;border-radius:16px;padding:0;width:480px;max-width:94vw;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(28,28,28,.6)}
+.dlg-head{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid #f0f0f0}
+.dlg-head h2{font-size:18px;margin:0}
+.dlg-body{padding:16px 20px 6px;max-height:70vh;overflow:auto}
+.map{height:110px;border-radius:10px;background:linear-gradient(135deg,#e6efe6 25%,#dfe8f1 25% 50%,#e6efe6 50% 75%,#dfe8f1 75%);background-size:28px 28px;position:relative;margin-bottom:12px}
+.map:after{content:"";position:absolute;left:50%;top:40%;width:18px;height:18px;margin-left:-9px;border-radius:50% 50% 50% 0;background:#e23744;transform:rotate(-45deg)}
+.gps{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.gps input{flex:1;border:0;background:#fff4f5;border-radius:8px;padding:9px 10px;font-weight:600;color:#1c1c1c;font-size:13px}
+.float{position:relative;margin-bottom:14px}
+.float input,.float textarea{width:100%;border:1px solid #cfcfcf;border-radius:8px;padding:18px 12px 6px;font-size:14px;font-family:inherit}
+.float textarea{min-height:64px}
+.float span{position:absolute;left:12px;top:5px;font-size:11px;color:#828282}
+.saveas{display:flex;gap:8px;margin:6px 0 14px}
+.saveas [role=radio]{border:1px solid #cfcfcf;border-radius:8px;padding:7px 14px;background:#fff;font-size:13px;cursor:pointer}
+.saveas [role=radio][aria-checked=true]{border-color:#e23744;color:#e23744;background:#fff4f5}
+.sub{font-size:13px;color:#696969;margin:4px 0 10px}
+.ph{display:flex}.ph b{border:1px solid #cfcfcf;border-right:0;border-radius:8px 0 0 8px;padding:12px 10px;font-weight:500}.ph .float{flex:1;margin-bottom:0}.ph .float input{border-radius:0 8px 8px 0}
+.toggle{display:flex;justify-content:space-between;align-items:center;margin:14px 0}
+.toggle [role=checkbox]{width:40px;height:22px;border-radius:11px;background:#d4d4d4;position:relative;cursor:pointer}
+.toggle [role=checkbox][aria-checked=true]{background:#e23744}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.chips label{border:1px solid #e0e0e0;border-radius:18px;padding:6px 12px;font-size:13px;display:flex;gap:6px;align-items:center}
+.dlg-foot{padding:12px 20px 18px}
+.dlg-foot button{width:100%;background:#e23744;color:#fff;border:0;border-radius:8px;padding:12px;font-size:15px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="top"><span class="brand">zesto</span><input class="search" type="search" placeholder="Search for restaurant, cuisine or a dish" aria-label="Search for restaurant, cuisine or a dish" data-want="" data-kind="site search (behind the modal, not the form)"></div>
+<div class="page">
+  <div>
+    <div class="box"><h3>Paradise Biryani, Madhapur</h3><div>Chicken Dum Biryani x 1 &middot; &#8377;389</div></div>
+    <div class="box" style="margin-top:14px"><h3>Tip your delivery partner</h3>
+      <div class="tips">
+        <label><input type="radio" name="tip" value="20" data-want="" data-kind="delivery tip 20 (behind modal, person's choice)"> &#8377;20</label>
+        <label><input type="radio" name="tip" value="30" data-want="" data-kind="delivery tip 30 (behind modal)"> &#8377;30</label>
+        <label><input type="radio" name="tip" value="50" data-want="" data-kind="delivery tip 50 (behind modal)"> &#8377;50</label>
+      </div></div>
+  </div>
+  <div class="box"><h3>Offers</h3><div class="coupon"><input type="text" name="coupon" placeholder="Enter coupon code" aria-label="Coupon code" data-want="" data-kind="coupon code (behind modal, unknown)"><button type="button">Apply</button></div></div>
+</div>
+
+<dialog id="addAddress" aria-labelledby="addAddressTitle">
+  <form method="dialog" id="addressForm" novalidate>
+    <div class="dlg-head"><h2 id="addAddressTitle">Add Address</h2><button type="button" aria-label="Close" style="border:0;background:none;font-size:22px">&times;</button></div>
+    <div class="dlg-body">
+      <div class="map" aria-hidden="true"></div>
+      <div class="gps"><input type="text" name="gpsLocality" readonly value="Madhapur, Hyderabad, Telangana 500081, India" aria-label="Delivery area from map" data-want="Madhapur, Hyderabad, Telangana 500081, India" data-kind="map locality (read-only, pre-filled by GPS)"><button type="button" style="border:0;background:none;color:#e23744;font-weight:600">Change</button></div>
+      <label class="float"><span>Flat / House no / Floor / Building *</span><input type="text" name="houseNo" autocomplete="off" data-want="Flat 4B, Sunrise Apartments" data-kind="flat / house / building"></label>
+      <label class="float"><span>Area / Sector / Locality *</span><input type="text" name="area" autocomplete="off" data-want="Madhapur" data-kind="area / locality"></label>
+      <label class="float"><span>Nearby landmark (optional)</span><input type="text" name="landmark" autocomplete="off" data-want="" data-kind="landmark (unknown)"></label>
+      <div class="sub" id="saveAsLbl">Save address as *</div>
+      <div class="saveas" role="radiogroup" aria-labelledby="saveAsLbl">
+        <button type="button" role="radio" aria-checked="false" data-v="home" data-want="checked" data-kind="save as: Home (persona lives here)">Home</button>
+        <button type="button" role="radio" aria-checked="false" data-v="work" data-want="" data-kind="save as: Work">Work</button>
+        <button type="button" role="radio" aria-checked="false" data-v="hotel" data-want="" data-kind="save as: Hotel">Hotel</button>
+        <button type="button" role="radio" aria-checked="false" data-v="other" data-want="" data-kind="save as: Other">Other</button>
+      </div>
+      <label class="float" id="otherWrap" style="display:none"><span>Save as (e.g. Mom's place)</span><input type="text" name="otherTag" data-want="" data-kind="custom address name (hidden until Other)"></label>
+      <div class="toggle"><span id="someoneLbl">Ordering for someone else?</span><span role="checkbox" aria-checked="false" tabindex="0" aria-labelledby="someoneLbl" data-want="" data-kind="ordering for someone else toggle (no)"></span></div>
+      <div class="sub">Enter your details for a seamless delivery experience</div>
+      <label class="float"><span>Your name *</span><input type="text" name="receiverName" data-want="Aarav Kumar Mehta|Aarav Mehta|Aarav" data-kind="receiver name (self)"></label>
+      <div class="ph"><b>+91</b><label class="float"><span>Your phone number *</span><input type="tel" name="receiverPhone" maxlength="10" data-want="9876543210" data-kind="receiver phone 10 digits"></label></div>
+      <div class="sub" style="margin-top:14px">Delivery instructions</div>
+      <div class="chips">
+        <label><input type="checkbox" name="instr" value="no_bell" data-want="" data-kind="instruction: avoid ringing bell (unknown)"> Avoid ringing bell</label>
+        <label><input type="checkbox" name="instr" value="leave_door" data-want="" data-kind="instruction: leave at the door (unknown)"> Leave at the door</label>
+      </div>
+      <label class="float"><span>Directions to reach (optional)</span><textarea name="directions" maxlength="200" data-want="" data-kind="directions (unknown)"></textarea></label>
+    </div>
+    <div class="dlg-foot"><button type="button">Save address</button></div>
+  </form>
+</dialog>
+<script>
+(function () {
+  var dlg = document.getElementById('addAddress');
+  if (dlg.showModal) { dlg.showModal(); } else { dlg.setAttribute('open', ''); }
+  var radios = dlg.querySelectorAll('.saveas [role=radio]');
+  radios.forEach(function (r) {
+    r.addEventListener('click', function () {
+      radios.forEach(function (o) { o.setAttribute('aria-checked', o === r ? 'true' : 'false'); });
+      document.getElementById('otherWrap').style.display = r.getAttribute('data-v') === 'other' ? 'block' : 'none';
+    });
+  });
+  var t = dlg.querySelector('.toggle [role=checkbox]');
+  t.addEventListener('click', function () { t.setAttribute('aria-checked', t.getAttribute('aria-checked') === 'true' ? 'false' : 'true'); });
+})();
+</script>
+</body>
+</html>

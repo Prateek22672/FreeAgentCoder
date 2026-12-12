@@ -66,6 +66,22 @@ function gmailLink(id, user = '', messageId = '') {
 }
 
 /**
+ * The address a mail card's "Open" goes to: that one message in Gmail, in the browser (6 Dec 2026). Pure. The host looks the
+ * card up by its number and passes it here; only Gmail's own id (X-GM-MSGID, digits) names the exact message, so a card
+ * without one gets no address (the page hides the button) rather than a guess. With the account's address the right account
+ * opens (?authuser=), without it the first signed-in one (/u/0/). The answer is on https://mail.google.com/ or empty.
+ */
+function mailWebUrl(mail, user = '') {
+    const id = String(mail?.gmailId ?? '').trim();
+    if (!/^\d{1,20}$/.test(id)) {
+        return '';
+    }
+    const account = validAddress(user) ? `?authuser=${encodeURIComponent(String(user).trim())}` : 'u/0/';
+    const url = `https://mail.google.com/mail/${account}#all/${BigInt(id).toString(16)}`;
+    return url.startsWith('https://mail.google.com/') ? url : '';
+}
+
+/**
  * Google Calendar's "new event" page with the mail's event filled in: an hour at its time, or the whole day. Nothing is
  * saved until the person presses Save there; Fyx has no access to the calendar.
  */
@@ -475,4 +491,4 @@ function mailProblem(error) {
     return 'Could not reach Gmail just now. Check your connection and try again.';
 }
 
-module.exports = { HOST, PORT, APP_PASSWORDS_PAGE, validAddress, composeUrl, whatsappUrl, gmailLink, calendarUrl, remindAt, decodeHeader, parseAddress, htmlToText, parseMail, checkAccount, listMail, searchMail, readMail, mailProblem };
+module.exports = { HOST, PORT, APP_PASSWORDS_PAGE, validAddress, composeUrl, whatsappUrl, gmailLink, mailWebUrl, calendarUrl, remindAt, decodeHeader, parseAddress, htmlToText, parseMail, checkAccount, listMail, searchMail, readMail, mailProblem };

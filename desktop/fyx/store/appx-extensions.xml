@@ -1,0 +1,7 @@
+
+        <!-- Starting with Windows, the Store way: the package's own startup task. It starts off; Fyx turns it on at its first
+             start when "Start with my computer" is on (it is by default), and from then on the person controls it in Fyx's
+             Settings or in Windows' Settings > Apps > Startup (lib/startupTask.js). The task id is the one Fyx asks Windows for. -->
+        <desktop:Extension Category="windows.startupTask" Executable="app\Fyx.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="FyxStartup" Enabled="false" DisplayName="Fyx" />
+        </desktop:Extension>

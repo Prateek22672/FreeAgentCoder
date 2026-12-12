@@ -199,9 +199,11 @@ const HELLO_ACTS = { mail: 'hellomail', day: 'helloday', focus: 'focus', note: '
  * had its turn may they come round again. `seen` is a list of what was said, oldest first, and is added to.
  */
 function helloPick(kind, c, seen, roll = Math.random) {
+    // The weekend lines are shared by both days: "Happy Sunday" is not said on a Saturday, nor the other way round.
+    const notToday = new Date(c.now).getDay() === 6 ? 'Sunday' : 'Saturday';
     const pools = helloPools(kind, c).map(([path, weight]) => {
         const [group, name] = path.split('.');
-        const lines = HELLO_KIT[group][name];
+        const lines = HELLO_KIT[group][name].filter((line) => name !== 'weekend' || !line.includes(notToday));
         const fresh = lines.filter((line) => !seen.includes(line));
         return { name, weight, lines: fresh.length ? fresh : lines };
     });

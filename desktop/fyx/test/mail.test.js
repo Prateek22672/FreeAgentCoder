@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { checkAccount, composeUrl, decodeHeader, gmailLink, htmlToText, listMail, mailProblem, parseAddress, parseMail, readMail, searchMail, validAddress, whatsappUrl } = require('../lib/mail');
+const { checkAccount, composeUrl, decodeHeader, gmailLink, mailWebUrl, htmlToText, listMail, mailProblem, parseAddress, parseMail, readMail, searchMail, validAddress, whatsappUrl } = require('../lib/mail');
 const { fakeImap } = require('./fake-imap');
 
 const account = { user: 'maya@example.com', password: 'abcd efgh ijkl mnop' };
@@ -39,6 +39,25 @@ test('the link to a mail goes to that mail, in that account', () => {
     assert.equal(gmailLink('1790000000000000003', 'maya@example.com'), `https://mail.google.com/mail/?authuser=maya%40example.com#all/${BigInt('1790000000000000003').toString(16)}`);
     assert.equal(gmailLink('', 'maya@example.com', '<CAF=abc@mail.gmail.com>'), 'https://mail.google.com/mail/?authuser=maya%40example.com#search/rfc822msgid%3ACAF%3Dabc%40mail.gmail.com');
     assert.ok(gmailLink('', '').endsWith('#inbox'));
+});
+
+test("a card's Open goes to that exact message on mail.google.com, in the right account, and never anywhere else", () => {
+    const hex = BigInt('1790000000000000003').toString(16);
+    assert.equal(mailWebUrl({ gmailId: '1790000000000000003' }, 'maya@example.com'), `https://mail.google.com/mail/?authuser=maya%40example.com#all/${hex}`);
+    // account not known: the first signed-in one
+    assert.equal(mailWebUrl({ gmailId: '1790000000000000003' }), `https://mail.google.com/mail/u/0/#all/${hex}`);
+    assert.equal(mailWebUrl({ gmailId: 1790000000000000003n.toString() }, 'not an address'), `https://mail.google.com/mail/u/0/#all/${hex}`);
+    // an address that tries to carry something into the link is encoded, so the host stays Google's
+    const sneaky = mailWebUrl({ gmailId: '12' }, 'a@b.co');
+    assert.ok(sneaky.startsWith('https://mail.google.com/'));
+    assert.equal(new URL(mailWebUrl({ gmailId: '12' }, 'a@b.co')).host, 'mail.google.com');
+});
+
+test('a card with no Gmail id, or an odd one, has no Open address (the page hides the button)', () => {
+    for (const odd of [undefined, null, {}, { gmailId: '' }, { gmailId: 'abc' }, { gmailId: '12 34' }, { gmailId: '1'.repeat(21) }, { gmailId: '../../x' }, { gmailId: 'javascript:alert(1)' }, { gmailId: '-5' }]) {
+        assert.equal(mailWebUrl(odd, 'maya@example.com'), '');
+    }
+    assert.equal(mailWebUrl(null), '');
 });
 
 test('headers in other alphabets become words', () => {

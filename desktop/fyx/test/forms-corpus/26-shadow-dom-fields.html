@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloudnine Partner Developer Program - Apply</title>
+<meta name="fyx-context" content="Cloudnine Partner Developer Program - individual developer application">
+<meta name="fyx-note" content="Lightning-style web components: almost every input lives inside an OPEN shadow root of a custom element (sf-input / sf-checkbox / sf-address), labels use for= inside the shadow, the address component nests another custom element (PIN code is two shadow roots deep), country is pre-set to India inside the shadow, consent is a role=checkbox in shadow; two plain light-DOM fields at the end.">
+<style>
+body{font-family:"Salesforce Sans",Arial,sans-serif;background:#f3f3f3;margin:0;color:#181818}
+.slds-page-header{background:#032d60;color:#fff;padding:18px 28px}
+.slds-page-header h1{margin:0;font-size:22px}
+.slds-card{max-width:760px;margin:20px auto;background:#fff;border:1px solid #dddbda;border-radius:6px;padding:22px 26px}
+.slds-text-heading_small{font-weight:700;margin:18px 0 10px;font-size:15px}
+.slds-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+sf-input,sf-select,sf-checkbox,sf-address{display:block;margin-bottom:12px}
+.light label{display:block;font-size:12px;color:#444;margin-bottom:4px}
+.light select,.light textarea{width:100%;padding:8px;border:1px solid #c9c9c9;border-radius:4px;font-size:14px;box-sizing:border-box}
+.slds-button_brand{background:#0176d3;color:#fff;border:0;border-radius:4px;padding:10px 24px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="slds-page-header"><h1>Cloudnine Partner Developer Program</h1></div>
+<form class="slds-card" id="partnerApp" novalidate>
+  <div class="slds-text-heading_small">Contact information</div>
+  <div class="slds-grid">
+    <sf-input data-field="first"></sf-input>
+    <sf-input data-field="last"></sf-input>
+    <sf-input data-field="email"></sf-input>
+    <sf-input data-field="mobile"></sf-input>
+  </div>
+  <div class="slds-text-heading_small">Professional details</div>
+  <div class="slds-grid">
+    <sf-input data-field="company"></sf-input>
+    <sf-input data-field="title"></sf-input>
+    <sf-input data-field="yoe"></sf-input>
+    <sf-input data-field="linkedin"></sf-input>
+  </div>
+  <div class="slds-text-heading_small">Mailing address</div>
+  <sf-address></sf-address>
+  <sf-checkbox data-field="consent"></sf-checkbox>
+
+  <div class="light">
+    <div style="margin-bottom:12px">
+      <label for="heard">How did you hear about the program?</label>
+      <select id="heard" name="heard" data-want="linkedin" data-kind="how heard (light DOM)">
+        <option value="">--None--</option>
+        <option value="event">Cloudnine event</option>
+        <option value="linkedin">LinkedIn</option>
+        <option value="colleague">Colleague</option>
+        <option value="search">Web search</option>
+      </select>
+    </div>
+    <div style="margin-bottom:12px">
+      <label for="comments">Anything else we should know?</label>
+      <textarea id="comments" name="comments" rows="3" data-want="" data-kind="comments (free text, light DOM)"></textarea>
+    </div>
+  </div>
+  <button type="button" class="slds-button_brand">Submit application</button>
+</form>
+<script>
+(function () {
+  var STYLE = '<style>:host{display:block}.slds-form-element__label{display:block;font-size:12px;color:#444;margin-bottom:4px}abbr{color:#ba0517;text-decoration:none}input,select{width:100%;height:36px;border:1px solid #c9c9c9;border-radius:4px;padding:0 10px;font-size:14px;box-sizing:border-box}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}.chk{display:flex;gap:8px;align-items:flex-start;font-size:13px}.box{width:16px;height:16px;border:1px solid #747474;border-radius:2px;flex:none;cursor:pointer}.box[aria-checked=true]{background:#0176d3}</style>';
+
+  var TPL = {
+    first: `<div class="slds-form-element"><label class="slds-form-element__label" for="input-31"><abbr title="required">*</abbr>First Name</label><div class="slds-form-element__control"><input id="input-31" name="FirstName" type="text" required data-want="Aarav|Aarav Kumar" data-kind="first name (shadow)"></div></div>`,
+    last: `<div class="slds-form-element"><label class="slds-form-element__label" for="input-32"><abbr title="required">*</abbr>Last Name</label><div class="slds-form-element__control"><input id="input-32" name="LastName" type="text" required data-want="Mehta" data-kind="last name (shadow)"></div></div>`,
+    email: `<div class="slds-form-element"><label class="slds-form-element__label" for="input-33"><abbr title="required">*</abbr>Email</label><div class="slds-form-element__control"><input id="input-33" name="Email" type="email" required data-want="aarav.mehta@example.com" data-kind="email (shadow)"></div></div>`,
+    mobile: `<div class="slds-form-element"><label class="slds-form-element__label" for="input-34">Mobile</label><div class="slds-form-element__control"><input id="input-34" name="MobilePhone" type="tel" data-want="9876543210|+91 9876543210|+919876543210|+91-9876543210" data-kind="mobile (shadow)"></div></div>`,
+    company: `<div class="slds-form-element"><label class="slds-form-element__label" for="input-35"><abbr title="required">*</abbr>Company</label><div class="slds-form-element__control"><input id="input-35" name="Company" type="text" required data-want="Infosys" data-kind="current company (shadow)"></div></div>`,
+    title: `<div class="slds-form-element"><label class="slds-form-element__label" for="input-36">Title</label><div class="slds-form-element__control"><input id="input-36" name="Title" type="text" data-want="Systems Engineer" data-kind="job title (shadow)"></div></div>`,
+    yoe: `<div class="slds-form-element"><label class="slds-form-element__label" for="input-37">Years of Development Experience</label><div class="slds-form-element__control"><input id="input-37" name="Years_Experience__c" type="number" min="0" max="50" data-want="2" data-kind="experience years (shadow)"></div></div>`,
+    linkedin: `<div class="slds-form-element"><label class="slds-form-element__label" for="input-38">LinkedIn Profile</label><div class="slds-form-element__control"><input id="input-38" name="LinkedIn__c" type="url" data-want="https://www.linkedin.com/in/aaravmehta" data-kind="linkedin url (shadow)"></div></div>`,
+    pin: `<div class="slds-form-element"><label class="slds-form-element__label" for="input-45"><abbr title="required">*</abbr>Zip/Postal Code</label><div class="slds-form-element__control"><input id="input-45" name="PostalCode" type="text" required data-want="500081" data-kind="pincode (nested shadow, 2 levels)"></div></div>`,
+    consent: `<div class="chk"><div class="box" role="checkbox" aria-checked="false" tabindex="0" aria-labelledby="c-lbl" data-want="" data-kind="consent: program agreement (shadow role=checkbox)"></div><span id="c-lbl">I agree to the Cloudnine Partner Program Agreement and to be contacted about the program.</span></div>`
+  };
+
+  var ADDRESS = `<fieldset style="border:0;padding:0;margin:0"><legend class="slds-form-element__label" style="font-weight:700">Address</legend>
+    <div class="slds-form-element" style="margin-bottom:12px"><label class="slds-form-element__label" for="input-41"><abbr title="required">*</abbr>Street</label><input id="input-41" name="Street" type="text" required data-want="Flat 4B, Sunrise Apartments, Madhapur|Flat 4B, Sunrise Apartments" data-kind="street (shadow)"></div>
+    <div class="row">
+      <div class="slds-form-element" style="margin-bottom:12px"><label class="slds-form-element__label" for="input-42"><abbr title="required">*</abbr>City</label><input id="input-42" name="City" type="text" required data-want="Hyderabad" data-kind="city (shadow)"></div>
+      <div class="slds-form-element" style="margin-bottom:12px"><label class="slds-form-element__label" for="input-43">State/Province</label><select id="input-43" name="StateCode" data-want="TG" data-kind="state (shadow select)"><option value="">--None--</option><option value="AP">Andhra Pradesh</option><option value="KA">Karnataka</option><option value="MH">Maharashtra</option><option value="TG">Telangana</option><option value="TN">Tamil Nadu</option></select></div>
+    </div>
+    <div class="row">
+      <sf-input data-field="pin"></sf-input>
+      <div class="slds-form-element"><label class="slds-form-element__label" for="input-44">Country</label><select id="input-44" name="CountryCode" data-want="IN" data-kind="country (shadow select, pre-set)"><option value="">--None--</option><option value="IN" selected>India</option><option value="SG">Singapore</option><option value="US">United States</option></select></div>
+    </div></fieldset>`;
+
+  function define(tag, build) {
+    customElements.define(tag, class extends HTMLElement {
+      connectedCallback() {
+        if (this.shadowRoot) return;
+        var root = this.attachShadow({ mode: 'open' });
+        root.innerHTML = STYLE + build(this);
+        root.querySelectorAll('[role=checkbox]').forEach(function (c) {
+          c.addEventListener('click', function () {
+            c.setAttribute('aria-checked', c.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+          });
+        });
+      }
+    });
+  }
+  define('sf-input', function (el) { return TPL[el.dataset.field]; });
+  define('sf-checkbox', function (el) { return TPL[el.dataset.field]; });
+  define('sf-address', function () { return ADDRESS; });
+})();
+</script>
+</body>
+</html>

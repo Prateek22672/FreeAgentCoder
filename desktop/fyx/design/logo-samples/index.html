@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fyx logo samples</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 15px/1.5 Inter, "Segoe UI", system-ui, sans-serif; background: #111214; color: #ececf0; padding: 40px 48px 80px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  p.lead { color: #9a9aa6; margin: 0 0 32px; max-width: 760px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 22px; }
+  .card { background: #1a1b1f; border: 1px solid #26272d; border-radius: 18px; padding: 22px; }
+  .card h2 { font-size: 17px; margin: 0 0 2px; }
+  .card .why { color: #9a9aa6; font-size: 13.5px; margin: 0 0 18px; min-height: 40px; }
+  .row { display: flex; align-items: flex-end; gap: 20px; }
+  .row svg { display: block; }
+  .tag { color: #6f6f7b; font-size: 11px; text-align: center; margin-top: 6px; }
+  .strip { display: flex; gap: 0; margin-top: 20px; border-radius: 12px; overflow: hidden; }
+  .strip > div { flex: 1; padding: 14px; display: flex; align-items: center; gap: 12px; font-size: 13px; }
+  .on-light { background: #f3f3f6; color: #222; }
+  .on-dark { background: #0b0b0d; color: #ddd; }
+  .on-wall { background: linear-gradient(135deg, #e8602c, #b3260f 60%, #5a1409); color: #fff; }
+  .num { display: inline-block; background: #2b2c33; border-radius: 8px; padding: 1px 9px; font-size: 12px; margin-right: 8px; color: #c9c9d3; }
+</style>
+</head>
+<body>
+<h1>Fyx logo samples</h1>
+<p class="lead">Six directions, each shown big, small (taskbar/tray sizes), on a light and dark Windows surface and on the orange wallpaper from your screenshot. Pick one number, or mix ("3 but in blue", "5 with the dot of 1").</p>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- 1: Island -->
+    <symbol id="l1" viewBox="0 0 120 120">
+      <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f6bff"/><stop offset="1" stop-color="#101a5c"/></linearGradient></defs>
+      <rect width="120" height="120" rx="28" fill="url(#g1)"/>
+      <rect x="22" y="47" width="76" height="26" rx="13" fill="#0a0a0c"/>
+      <circle cx="84" cy="60" r="6" fill="#5eb0ff"/>
+      <circle cx="36" cy="60" r="3.2" fill="#ffffff" opacity=".85"/>
+      <circle cx="47" cy="60" r="3.2" fill="#ffffff" opacity=".45"/>
+    </symbol>
+    <!-- 2: Sphere -->
+    <symbol id="l2" viewBox="0 0 120 120">
+      <defs>
+        <radialGradient id="g2" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#9fd0ff"/><stop offset=".45" stop-color="#2f7bff"/><stop offset="1" stop-color="#0a1f7a"/></radialGradient>
+      </defs>
+      <rect width="120" height="120" rx="28" fill="#0d0e12"/>
+      <circle cx="60" cy="60" r="31" fill="url(#g2)"/>
+      <ellipse cx="50" cy="46" rx="11" ry="7" fill="#fff" opacity=".5" transform="rotate(-28 50 46)"/>
+    </symbol>
+    <!-- 3: F bars -->
+    <symbol id="l3" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="28" fill="#d97757"/>
+      <rect x="34" y="30" width="14" height="60" rx="7" fill="#fff"/>
+      <rect x="34" y="30" width="52" height="14" rx="7" fill="#fff"/>
+      <rect x="34" y="53" width="38" height="14" rx="7" fill="#fff"/>
+      <circle cx="82" cy="80" r="7" fill="#fff"/>
+    </symbol>
+    <!-- 4: Spark -->
+    <symbol id="l4" viewBox="0 0 120 120">
+      <defs><linearGradient id="g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a8bff"/><stop offset="1" stop-color="#1b3fd0"/></linearGradient></defs>
+      <rect width="120" height="120" rx="28" fill="url(#g4)"/>
+      <path d="M58 22 C60 46 66 52 90 56 C66 60 60 66 58 92 C56 66 50 60 26 56 C50 52 56 46 58 22Z" fill="#fff"/>
+      <path d="M90 76 C91 85 93 87 102 88 C93 89 91 91 90 100 C89 91 87 89 78 88 C87 87 89 85 90 76Z" fill="#fff" opacity=".85"/>
+    </symbol>
+    <!-- 5: Soft frame (the current idea, friendlier) -->
+    <symbol id="l5" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="28" fill="#d97757"/>
+      <path d="M36 52 V42 a8 8 0 0 1 8 -8 H54 M84 68 V78 a8 8 0 0 1 -8 8 H66" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+      <path d="M66 34 H76 a8 8 0 0 1 8 8 V52 M54 86 H44 a8 8 0 0 1 -8 -8 V68" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" opacity=".55"/>
+      <circle cx="60" cy="60" r="7" fill="#fff"/>
+    </symbol>
+    <!-- 6: Friendly bubble -->
+    <symbol id="l6" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="28" fill="#f4f5f9"/>
+      <path d="M32 46 a14 14 0 0 1 14 -14 h28 a14 14 0 0 1 14 14 v20 a14 14 0 0 1 -14 14 H62 L46 94 V80 a14 14 0 0 1 -14 -14 Z" fill="#1f4fe0"/>
+      <circle cx="50" cy="56" r="4.6" fill="#fff"/>
+      <circle cx="70" cy="56" r="4.6" fill="#fff"/>
+    </symbol>
+    <!-- 7a: white tile, orange F inside soft frame -->
+    <symbol id="l7a" viewBox="0 0 120 120">
+      <rect x=".75" y=".75" width="118.5" height="118.5" rx="28" fill="#fff" stroke="#e1e1e8" stroke-width="1.5"/>
+      <path d="M24 40 V32 a8 8 0 0 1 8 -8 H40 M80 24 H88 a8 8 0 0 1 8 8 V40 M96 80 V88 a8 8 0 0 1 -8 8 H80 M40 96 H32 a8 8 0 0 1 -8 -8 V80" fill="none" stroke="#d97757" stroke-width="6" stroke-linecap="round" opacity=".6"/>
+      <rect x="42" y="40" width="9" height="40" rx="4.5" fill="#d97757"/>
+      <rect x="42" y="40" width="34" height="9" rx="4.5" fill="#d97757"/>
+      <rect x="42" y="56" width="24" height="9" rx="4.5" fill="#d97757"/>
+      <circle cx="72" cy="75" r="5.5" fill="#d97757"/>
+    </symbol>
+    <!-- 7c: white tile, orange F inside a full joined frame -->
+    <symbol id="l7c" viewBox="0 0 120 120">
+      <rect x=".75" y=".75" width="118.5" height="118.5" rx="28" fill="#fff" stroke="#e1e1e8" stroke-width="1.5"/>
+      <rect x="24" y="24" width="72" height="72" rx="18" fill="none" stroke="#d97757" stroke-width="6" opacity=".6"/>
+      <rect x="42" y="40" width="9" height="40" rx="4.5" fill="#d97757"/>
+      <rect x="42" y="40" width="34" height="9" rx="4.5" fill="#d97757"/>
+      <rect x="42" y="56" width="24" height="9" rx="4.5" fill="#d97757"/>
+      <circle cx="72" cy="75" r="5.5" fill="#d97757"/>
+    </symbol>
+    <!-- 7d: white tile, bigger orange F, no frame -->
+    <symbol id="l7d" viewBox="0 0 120 120">
+      <rect x=".75" y=".75" width="118.5" height="118.5" rx="28" fill="#fff" stroke="#e1e1e8" stroke-width="1.5"/>
+      <g transform="translate(60 60) scale(1.5) translate(-59.5 -60)" fill="#d97757">
+        <rect x="42" y="40" width="9" height="40" rx="4.5"/>
+        <rect x="42" y="40" width="34" height="9" rx="4.5"/>
+        <rect x="42" y="56" width="24" height="9" rx="4.5"/>
+        <circle cx="72" cy="75" r="5.5"/>
+      </g>
+    </symbol>
+    <!-- 7b: orange tile, white F inside soft frame -->
+    <symbol id="l7b" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="28" fill="#d97757"/>
+      <path d="M24 40 V32 a8 8 0 0 1 8 -8 H40 M80 24 H88 a8 8 0 0 1 8 8 V40 M96 80 V88 a8 8 0 0 1 -8 8 H80 M40 96 H32 a8 8 0 0 1 -8 -8 V80" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".7"/>
+      <rect x="42" y="40" width="9" height="40" rx="4.5" fill="#fff"/>
+      <rect x="42" y="40" width="34" height="9" rx="4.5" fill="#fff"/>
+      <rect x="42" y="56" width="24" height="9" rx="4.5" fill="#fff"/>
+      <circle cx="72" cy="75" r="5.5" fill="#fff"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="grid" id="grid"></div>
+
+<script>
+const sets = [
+  ['1', 'Island', 'Blue tile with the Dynamic Island pill and a live dot. Says "this is the thing that sits at the top of your screen". Matches the island look you already use.'],
+  ['2', 'Sphere', 'The Fyx sphere on a near-black tile. Calm, premium, and it is the same sphere users see on screen.'],
+  ['3', 'F bars', 'Orange like today, but a real letter F built from rounded bars with a dot. Readable at 16 px, ties to the FAC orange.'],
+  ['4', 'Spark', 'The four-point spark every assistant now uses, in blue. Instantly reads as "AI", least unique.'],
+  ['5', 'Soft frame', 'Your current brackets and centre square, rounded and softened. Smallest change, keeps what users already know.'],
+  ['6', 'Friendly bubble', 'A speech bubble with two eyes: Fyx as a friend you talk to. Light tile stands out on dark taskbars.'],
+  ['7a', 'White tile, orange F in a soft frame', 'The F with the dot, wrapped in the rounded corner brackets (the agent watching the screen). White tile with a thin grey edge: stands out on orange wallpapers and dark taskbars.'],
+  ['7c', 'White tile, F in a full joined frame', 'The four corners joined into one rounded outline. Tidier than 7a and no scanner look, but it is a box inside a box.'],
+  ['7d', 'White tile, big F, no frame', 'Just the F with its dot, larger. Cleanest and strongest at 16 px, least "agent".'],
+  ['7b', 'Orange tile, white F in a soft frame', 'Same mark on the FAC orange. Strongest brand colour, but it blends into orange or reddish wallpapers.'],
+];
+const grid = document.getElementById('grid');
+for (const [n, name, why] of sets) {
+  const sz = (px) => `<div><svg width="${px}" height="${px}"><use href="#l${n}"/></svg></div>`;
+  grid.insertAdjacentHTML('beforeend', `
+  <div class="card">
+    <h2><span class="num">${n}</span>${name}</h2>
+    <p class="why">${why}</p>
+    <div class="row">
+      <div><svg width="128" height="128"><use href="#l${n}"/></svg><div class="tag">256 / store</div></div>
+      <div><svg width="64" height="64"><use href="#l${n}"/></svg><div class="tag">64</div></div>
+      <div><svg width="32" height="32"><use href="#l${n}"/></svg><div class="tag">32 taskbar</div></div>
+      <div><svg width="16" height="16"><use href="#l${n}"/></svg><div class="tag">16 tray</div></div>
+    </div>
+    <div class="strip">
+      <div class="on-light"><svg width="40" height="40"><use href="#l${n}"/></svg>Fyx</div>
+      <div class="on-dark"><svg width="40" height="40"><use href="#l${n}"/></svg>Fyx</div>
+      <div class="on-wall"><svg width="48" height="48"><use href="#l${n}"/></svg>Fyx</div>
+    </div>
+  </div>`);
+}
+</script>
+</body>
+</html>

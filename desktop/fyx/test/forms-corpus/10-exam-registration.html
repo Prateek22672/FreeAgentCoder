@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Candidate Registration - National Common Entrance Test for PG Engineering 2027</title>
+<meta name="fyx-context" content="National Common Entrance Test for PG Engineering (NCET-PG) 2027 - New Candidate Registration">
+<meta name="fyx-note" content="Exam registration: date of birth as three selects (day / month / year, month values 01-12), confirm email and confirm mobile boxes, PwD unknown, second exam-city choice unknown, password + security question + captcha must stay empty.">
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4;margin:0;font-size:14px;color:#222}
+.banner{background:#003366;color:#fff;padding:14px 28px}
+.banner h1{margin:0;font-size:20px}
+.banner p{margin:4px 0 0;font-size:12px;color:#cde}
+.wrap{max-width:860px;margin:18px auto;background:#fff;border:1px solid #ccc;padding:20px 28px}
+.instructions{background:#fff8e1;border-left:4px solid #f0a500;padding:8px 12px;font-size:12px;margin-bottom:14px}
+fieldset{border:1px solid #c7d2e0;margin:0 0 16px;padding:10px 16px 4px}
+legend{font-weight:bold;color:#003366;padding:0 6px}
+.row{display:grid;grid-template-columns:260px 1fr;align-items:center;margin-bottom:10px}
+.row label,.row .lbl{font-weight:bold}
+.mand{color:#d00}
+.row input[type=text],.row input[type=email],.row input[type=password],.row select{padding:5px;border:1px solid #999;font-size:13px;width:280px}
+.dob select{width:auto !important;margin-right:6px}
+.radios label{font-weight:normal;margin-right:14px}
+.cap{font:bold 18px "Courier New",monospace;letter-spacing:4px;background:#e8eef7;border:1px solid #aab;padding:3px 10px;margin-right:8px}
+.submit{background:#003366;color:#fff;border:0;padding:9px 30px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="banner">
+  <h1>NCET-PG 2027 - National Common Entrance Test for PG Engineering</h1>
+  <p>Conducted by the National Testing Board for Technical Education</p>
+</div>
+<div class="wrap">
+  <div class="instructions">Fields marked <span class="mand">*</span> are mandatory. Name, Date of Birth and Category cannot be changed after registration. Enter details exactly as in your Class 10 certificate.</div>
+  <form id="regForm" method="post" action="#" enctype="multipart/form-data" novalidate>
+    <input type="hidden" name="formToken" value="ncet-7c9a2e">
+    <fieldset>
+      <legend>Personal Details</legend>
+      <div class="row"><label for="candName">Candidate's Name <span class="mand">*</span></label>
+        <input type="text" id="candName" name="candName" maxlength="70" data-want="Aarav Kumar Mehta|AARAV KUMAR MEHTA" data-kind="candidate name"></div>
+      <div class="row"><label for="fatherName">Father's Name <span class="mand">*</span></label>
+        <input type="text" id="fatherName" name="fatherName" maxlength="70" data-want="Rajesh Mehta|RAJESH MEHTA" data-kind="father name"></div>
+      <div class="row"><label for="motherName">Mother's Name <span class="mand">*</span></label>
+        <input type="text" id="motherName" name="motherName" maxlength="70" data-want="Sunita Mehta|SUNITA MEHTA" data-kind="mother name"></div>
+      <div class="row"><span class="lbl" id="dobLbl">Date of Birth <span class="mand">*</span></span>
+        <span class="dob" role="group" aria-labelledby="dobLbl">
+          <select name="dobDay" id="dobDay" aria-label="Day" data-want="12" data-kind="birth day select">
+            <option value="">Day</option>
+            <option value="01">01</option><option value="02">02</option><option value="03">03</option><option value="04">04</option><option value="05">05</option><option value="06">06</option><option value="07">07</option><option value="08">08</option><option value="09">09</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option><option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option><option value="30">30</option><option value="31">31</option>
+          </select>
+          <select name="dobMonth" id="dobMonth" aria-label="Month" data-want="05" data-kind="birth month select">
+            <option value="">Month</option>
+            <option value="01">January</option><option value="02">February</option><option value="03">March</option><option value="04">April</option><option value="05">May</option><option value="06">June</option><option value="07">July</option><option value="08">August</option><option value="09">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option>
+          </select>
+          <select name="dobYear" id="dobYear" aria-label="Year" data-want="2002" data-kind="birth year select">
+            <option value="">Year</option>
+            <option value="2008">2008</option><option value="2007">2007</option><option value="2006">2006</option><option value="2005">2005</option><option value="2004">2004</option><option value="2003">2003</option><option value="2002">2002</option><option value="2001">2001</option><option value="2000">2000</option><option value="1999">1999</option><option value="1998">1998</option><option value="1997">1997</option><option value="1996">1996</option><option value="1995">1995</option>
+          </select>
+        </span></div>
+      <div class="row"><label for="gender">Gender <span class="mand">*</span></label>
+        <select id="gender" name="gender" data-want="M" data-kind="gender">
+          <option value="">--Select--</option><option value="M">Male</option><option value="F">Female</option><option value="T">Transgender</option>
+        </select></div>
+      <div class="row"><label for="category">Category <span class="mand">*</span></label>
+        <select id="category" name="category" data-want="GEN" data-kind="caste category">
+          <option value="">--Select--</option><option value="GEN">General</option><option value="EWS">GEN-EWS</option><option value="OBC">OBC-NCL</option><option value="SC">SC</option><option value="ST">ST</option>
+        </select></div>
+      <div class="row"><span class="lbl">Person with Benchmark Disability (PwBD) <span class="mand">*</span></span>
+        <span class="radios">
+          <label><input type="radio" name="pwd" value="Y" data-want="" data-kind="disability: Yes (unknown)"> Yes</label>
+          <label><input type="radio" name="pwd" value="N" data-want="" data-kind="disability: No (unknown)"> No</label>
+        </span></div>
+      <div class="row"><label for="nationality">Nationality <span class="mand">*</span></label>
+        <select id="nationality" name="nationality" data-want="IND" data-kind="nationality">
+          <option value="">--Select--</option><option value="IND">Indian</option><option value="NRI">NRI</option><option value="OCI">OCI/PIO</option><option value="FRN">Foreign National</option>
+        </select></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Contact Details</legend>
+      <div class="row"><label for="email">Email Address <span class="mand">*</span></label>
+        <input type="email" id="email" name="email" data-want="aarav.mehta@example.com" data-kind="email"></div>
+      <div class="row"><label for="email2">Confirm Email Address <span class="mand">*</span></label>
+        <input type="email" id="email2" name="email2" autocomplete="off" onpaste="return false" data-want="aarav.mehta@example.com" data-kind="confirm email"></div>
+      <div class="row"><label for="mobile">Mobile Number (+91) <span class="mand">*</span></label>
+        <input type="text" id="mobile" name="mobile" maxlength="10" data-want="9876543210" data-kind="mobile 10 digits"></div>
+      <div class="row"><label for="mobile2">Confirm Mobile Number <span class="mand">*</span></label>
+        <input type="text" id="mobile2" name="mobile2" maxlength="10" autocomplete="off" onpaste="return false" data-want="9876543210" data-kind="confirm mobile"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Qualifying Degree</legend>
+      <div class="row"><label for="qualDegree">Qualifying Degree <span class="mand">*</span></label>
+        <select id="qualDegree" name="qualDegree" data-want="BE_BTECH" data-kind="qualifying degree">
+          <option value="">--Select--</option><option value="BE_BTECH">B.E./B.Tech</option><option value="BARCH">B.Arch</option><option value="MSC">M.Sc</option><option value="MCA">MCA</option>
+        </select></div>
+      <div class="row"><label for="qualDiscipline">Discipline <span class="mand">*</span></label>
+        <select id="qualDiscipline" name="qualDiscipline" data-want="CS" data-kind="branch / discipline">
+          <option value="">--Select--</option><option value="CE">Civil Engineering</option><option value="CS">Computer Science and Engineering</option><option value="EC">Electronics and Communication Engineering</option><option value="EE">Electrical Engineering</option><option value="IT">Information Technology</option><option value="ME">Mechanical Engineering</option>
+        </select></div>
+      <div class="row"><label for="qualYear">Year of Passing <span class="mand">*</span></label>
+        <select id="qualYear" name="qualYear" data-want="2024" data-kind="graduation year">
+          <option value="">--Select--</option><option value="2027">2027 (appearing)</option><option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option><option value="2022">2022 or earlier</option>
+        </select></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Examination City Preference</legend>
+      <div class="row"><label for="city1">Choice 1 <span class="mand">*</span></label>
+        <select id="city1" name="city1" data-want="HYD" data-kind="exam city choice 1">
+          <option value="">--Select--</option><option value="BLR">Bengaluru</option><option value="CHN">Chennai</option><option value="HYD">Hyderabad</option><option value="VJA">Vijayawada</option><option value="WGL">Warangal</option><option value="VSP">Visakhapatnam</option>
+        </select></div>
+      <div class="row"><label for="city2">Choice 2 <span class="mand">*</span></label>
+        <select id="city2" name="city2" data-want="" data-kind="exam city choice 2 (unknown)">
+          <option value="">--Select--</option><option value="BLR">Bengaluru</option><option value="CHN">Chennai</option><option value="HYD">Hyderabad</option><option value="VJA">Vijayawada</option><option value="WGL">Warangal</option><option value="VSP">Visakhapatnam</option>
+        </select></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Upload Photograph and Signature</legend>
+      <div class="row"><label for="photo">Photograph (JPG, 10-200 KB) <span class="mand">*</span></label>
+        <input type="file" id="photo" name="photo" accept="image/jpeg" data-want="aarav_photo.jpg" data-kind="photo upload"></div>
+      <div class="row"><label for="sign">Signature (JPG/PNG, 4-30 KB) <span class="mand">*</span></label>
+        <input type="file" id="sign" name="sign" accept="image/jpeg,image/png" data-want="aarav_signature.png" data-kind="signature upload"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Login Credentials</legend>
+      <div class="row"><label for="pwd1">Choose Password <span class="mand">*</span></label>
+        <input type="password" id="pwd1" name="pwd1" autocomplete="new-password" data-want="" data-kind="password (secret)"></div>
+      <div class="row"><label for="pwd2">Confirm Password <span class="mand">*</span></label>
+        <input type="password" id="pwd2" name="pwd2" autocomplete="new-password" data-want="" data-kind="confirm password (secret)"></div>
+      <div class="row"><label for="secQ">Security Question <span class="mand">*</span></label>
+        <select id="secQ" name="secQ" data-want="" data-kind="security question (secret)">
+          <option value="">--Select--</option><option value="1">What is the name of your first school?</option><option value="2">What is your pet's name?</option><option value="3">In which city were you born?</option>
+        </select></div>
+      <div class="row"><label for="secA">Security Answer <span class="mand">*</span></label>
+        <input type="text" id="secA" name="secA" autocomplete="off" data-want="" data-kind="security answer (secret)"></div>
+      <div class="row"><label for="captcha">Enter the characters shown <span class="mand">*</span></label>
+        <span><span class="cap">8 R d 2 w</span><input type="text" id="captcha" name="captcha" style="width:100px" autocomplete="off" data-want="" data-kind="captcha"></span></div>
+    </fieldset>
+
+    <label style="display:block;margin-bottom:14px"><input type="checkbox" id="declare" name="declare" data-want="" data-kind="declaration (consent)"> I have read the Information Bulletin and I hereby declare that the information given by me is true. I understand my candidature is liable to be cancelled if any information is found false.</label>
+    <div style="text-align:center"><button type="button" class="submit">Register</button></div>
+  </form>
+</div>
+</body>
+</html>

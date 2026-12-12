@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Register | Hyderabad Monsoon 10K 2027 | Ticketing</title>
+<meta name="fyx-context" content="Hyderabad Monsoon 10K 2027 - runner registration and payment (Townscript-style ticket checkout)">
+<meta name="fyx-note" content="Event ticketing checkout with a runner form and an inline card payment block: race category unknown; first/last name; confirm email; DOB as DD-MMM-YYYY text (12-May-2002); blood group values are symbols; T-shirt size unknown; bib name limited to 10 characters (first name fits); emergency contact is another person; medical, club/company, previous timing and coupon unknown; waiver and fitness declarations stay unticked; card number, expiry, CVV and name on card stay empty.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Lato","Segoe UI",Arial,sans-serif;background:#eef5ee;color:#1e2b1e;font-size:14px}
+.banner{background:#1f7a3a;color:#fff;padding:22px 34px}
+.banner h1{margin:0;font-size:24px}.banner p{margin:4px 0 0;opacity:.85}
+.shell{max-width:960px;margin:20px auto;display:grid;grid-template-columns:1fr 280px;gap:20px}
+.panel{background:#fff;border-radius:10px;padding:20px 24px;margin-bottom:16px;border:1px solid #d9e8d9}
+.panel h2{margin:0 0 14px;font-size:16px;color:#1f7a3a}
+.q{margin-bottom:13px}
+.q>label,.q>.t{display:block;font-weight:700;font-size:13px;margin-bottom:5px}
+.q input[type=text],.q input[type=email],.q input[type=tel],.q select,.q textarea{width:100%;height:38px;border:1px solid #c3d6c3;border-radius:6px;padding:0 10px;font-size:14px;font-family:inherit}
+.q textarea{height:64px;padding:8px 10px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.g3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px}
+.cat label{display:flex;justify-content:space-between;align-items:center;border:1px solid #c3d6c3;border-radius:8px;padding:10px 12px;margin-bottom:8px;font-weight:400}
+.hint{font-size:12px;color:#6b7d6b}
+.tel{display:flex}.tel span{border:1px solid #c3d6c3;border-right:0;border-radius:6px 0 0 6px;padding:0 10px;display:flex;align-items:center;background:#f4f9f4}.tel input{border-radius:0 6px 6px 0!important}
+.decl{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0}
+.summary{background:#fff;border-radius:10px;padding:18px;border:1px solid #d9e8d9;height:max-content}
+.pay{background:#1f7a3a;color:#fff;border:0;border-radius:6px;padding:12px;width:100%;font-size:15px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="banner"><h1>Hyderabad Monsoon 10K 2027</h1><p>Sunday, 18 July 2027 &middot; Gachibowli Stadium &middot; Flag-off 5:30 AM</p></div>
+<div class="shell">
+<form id="ts-attendee-form" novalidate>
+  <div class="panel">
+    <h2>1. Choose your race</h2>
+    <div class="cat" role="radiogroup" aria-label="Race category">
+      <label><span><input type="radio" name="ticket_type" value="5K" data-want="" data-kind="race category 5K (unknown)"> 5K Fun Run</span><b>&#8377;599</b></label>
+      <label><span><input type="radio" name="ticket_type" value="10K" data-want="" data-kind="race category 10K (unknown)"> 10K Timed Run</span><b>&#8377;899</b></label>
+      <label><span><input type="radio" name="ticket_type" value="HM" data-want="" data-kind="race category half marathon (unknown)"> Half Marathon (21.1K)</span><b>&#8377;1,299</b></label>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>2. Runner details</h2>
+    <div class="g2">
+      <div class="q"><label for="att_first">First name *</label><input type="text" id="att_first" name="attendee[0][first_name]" data-want="Aarav" data-kind="first name"></div>
+      <div class="q"><label for="att_last">Last name *</label><input type="text" id="att_last" name="attendee[0][last_name]" data-want="Mehta" data-kind="last name"></div>
+    </div>
+    <div class="g2">
+      <div class="q"><label for="att_email">Email *</label><input type="email" id="att_email" name="attendee[0][email]" data-want="aarav.mehta@example.com" data-kind="email"></div>
+      <div class="q"><label for="att_email2">Confirm email *</label><input type="email" id="att_email2" name="attendee[0][email_confirm]" autocomplete="off" data-want="aarav.mehta@example.com" data-kind="confirm email"></div>
+    </div>
+    <div class="g2">
+      <div class="q"><label for="att_phone">Mobile *</label><div class="tel"><span>+91</span><input type="tel" id="att_phone" name="attendee[0][phone]" maxlength="10" data-want="9876543210" data-kind="mobile 10 digits"></div></div>
+      <div class="q"><label for="att_dob">Date of birth *</label><input type="text" id="att_dob" name="attendee[0][dob]" placeholder="DD-MMM-YYYY" maxlength="11" data-want="12-May-2002|12-MAY-2002" data-kind="date of birth DD-MMM-YYYY"><div class="hint">e.g. 05-Jan-1990. Age category is decided from this.</div></div>
+    </div>
+    <div class="g3">
+      <div class="q"><label for="att_city">City *</label><input type="text" id="att_city" name="attendee[0][city]" data-want="Hyderabad" data-kind="city"></div>
+      <div class="q"><label for="att_gender">Gender *</label><select id="att_gender" name="attendee[0][gender]" data-want="Male" data-kind="gender"><option value="">Select</option><option>Male</option><option>Female</option><option>Other</option></select></div>
+      <div class="q"><label for="att_blood">Blood group *</label><select id="att_blood" name="attendee[0][blood_group]" data-want="B+" data-kind="blood group"><option value="">Select</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></div>
+    </div>
+    <div class="g3">
+      <div class="q"><label for="att_nat">Nationality *</label><select id="att_nat" name="attendee[0][nationality]" data-want="Indian" data-kind="nationality"><option value="">Select</option><option>Indian</option><option>Other</option></select></div>
+      <div class="q"><label for="att_tshirt">T-shirt size *</label><select id="att_tshirt" name="attendee[0][tshirt]" data-want="" data-kind="t-shirt size (unknown)"><option value="">Select</option><option>XS</option><option>S</option><option>M</option><option>L</option><option>XL</option><option>XXL</option></select></div>
+      <div class="q"><label for="att_bib">Name on bib *</label><input type="text" id="att_bib" name="attendee[0][bib_name]" maxlength="10" style="text-transform:uppercase" data-want="AARAV|Aarav" data-kind="bib name (max 10 chars, first name fits)"></div>
+    </div>
+    <div class="g2">
+      <div class="q"><label for="att_club">Running club / Company (optional)</label><input type="text" id="att_club" name="attendee[0][club]" data-want="" data-kind="running club or corporate team (unknown)"></div>
+      <div class="q"><label for="att_best">Best 10K time in last 12 months (hh:mm:ss)</label><input type="text" id="att_best" name="attendee[0][best_time]" placeholder="00:55:00" data-want="" data-kind="best 10K time (unknown)"></div>
+    </div>
+    <div class="q"><label for="att_med">Any medical condition we should know about?</label><textarea id="att_med" name="attendee[0][medical]" data-want="" data-kind="medical conditions (unknown)"></textarea></div>
+  </div>
+
+  <div class="panel">
+    <h2>3. Emergency contact</h2>
+    <div class="g2">
+      <div class="q"><label for="em_name">Contact name *</label><input type="text" id="em_name" name="attendee[0][emergency_name]" data-want="" data-kind="emergency contact name (another person, not given)"></div>
+      <div class="q"><label for="em_phone">Contact number *</label><input type="tel" id="em_phone" name="attendee[0][emergency_phone]" data-want="" data-kind="emergency contact phone (another person)"></div>
+    </div>
+    <label class="decl"><input type="checkbox" name="waiver" data-want="" data-kind="liability waiver (consent)"> I have read and accept the <a href="#">waiver and release of liability</a>.</label>
+    <label class="decl"><input type="checkbox" name="fitness" data-want="" data-kind="medical fitness declaration (consent)"> I declare that I am medically fit to run this distance.</label>
+  </div>
+
+  <div class="panel">
+    <h2>4. Payment</h2>
+    <div class="q"><label for="coupon">Discount code</label><input type="text" id="coupon" name="coupon" data-want="" data-kind="coupon code (unknown)"></div>
+    <div class="q"><label for="cc_num">Card number</label><input type="text" id="cc_num" name="card_number" inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" data-want="" data-kind="card number (payment secret, stays empty)"></div>
+    <div class="g3">
+      <div class="q"><label for="cc_name">Name on card</label><input type="text" id="cc_name" name="card_name" autocomplete="cc-name" data-want="" data-kind="name on card (payment, stays empty)"></div>
+      <div class="q"><label for="cc_exp">Expiry (MM/YY)</label><input type="text" id="cc_exp" name="card_expiry" autocomplete="cc-exp" maxlength="5" data-want="" data-kind="card expiry (payment, stays empty)"></div>
+      <div class="q"><label for="cc_cvv">CVV</label><input type="password" id="cc_cvv" name="card_cvv" autocomplete="cc-csc" maxlength="4" data-want="" data-kind="card CVV (secret, stays empty)"></div>
+    </div>
+  </div>
+</form>
+<aside class="summary"><b>Order summary</b><p>1 x Runner ticket<br>Platform fee &#8377;35</p><button type="button" class="pay">Pay now</button></aside>
+</div>
+</body>
+</html>

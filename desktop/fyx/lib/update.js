@@ -122,7 +122,8 @@ const old = asar + '.old';
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.ELECTRON_NO_ASAR;
-const start = () => { const child = spawn(exe, [], { detached: true, stdio: 'ignore', env }); child.unref(); return child; };
+// Quietly: an update coming back up does not open the dashboard (main.js, --restarted).
+const start = () => { const child = spawn(exe, ['--restarted'], { detached: true, stdio: 'ignore', env }); child.unref(); return child; };
 const alive = (id) => { try { process.kill(Number(id), 0); return true; } catch { return false; } };
 // Fyx's helper processes can hold the file for a moment after it closes.
 async function attempt(what, work) {
@@ -245,7 +246,8 @@ function createUpdater({ how, version, electron, resources, exe, folder, feed = 
 
     /** Closes Fyx and brings it back as the new version. */
     function restart() {
-        const ready = readReady();
+        // Only the installed copy ever starts downloaded code: a Store copy is updated by the Store alone (policy 10.2).
+        const ready = how === 'installed' ? readReady() : null;
         if (!ready) {
             return now;
         }

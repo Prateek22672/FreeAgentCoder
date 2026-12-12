@@ -17,12 +17,34 @@ function appName(id) {
     return hit ? hit[1] : raw.replace(/\.exe$/i, '').split(/[!\\.]/).filter(Boolean).pop() || '';
 }
 
+/** The track's picture as the reader saved it (fyx-media-art-3.png beside it); any other path is not taken. */
+function isArtFile(file) {
+    return typeof file === 'string' && /[\\/]fyx-media-art-\d+\.(?:png|jpg|img)$/i.test(file);
+}
+
+/**
+ * The picture made fit for the island's square tile: the middle square of it (a video's thumbnail is 16:9), 96 px across,
+ * as a data URL the island can show. `image` is an Electron nativeImage; undefined when it is empty.
+ */
+function squareArt(image, side = 96) {
+    if (!image || image.isEmpty()) {
+        return undefined;
+    }
+    const { width, height } = image.getSize();
+    const edge = Math.min(width, height);
+    if (edge < 8) {
+        return undefined;
+    }
+    const square = image.crop({ x: Math.floor((width - edge) / 2), y: Math.floor((height - edge) / 2), width: edge, height: edge });
+    return square.resize({ width: side, height: side, quality: 'best' }).toDataURL();
+}
+
 /** One line from the reader, made safe: what plays, from where, playing or paused, and muted or not. */
 function parseMedia(line) {
     try {
         const s = JSON.parse(line);
         const status = String(s.status || 'none').toLowerCase();
-        return { playing: status === 'playing', paused: status === 'paused', title: String(s.title || '').slice(0, 140), artist: String(s.artist || '').slice(0, 80), app: appName(s.app), muted: s.muted === true ? true : s.muted === false ? false : undefined, ...(s.volume !== undefined && s.volume !== null && Number.isFinite(Number(s.volume)) ? { volume: Math.max(0, Math.min(100, Math.round(Number(s.volume)))) } : {}), ...(Number(s.end) > 0 ? { position: Math.max(0, Number(s.position) || 0), end: Number(s.end) } : {}) };
+        return { playing: status === 'playing', paused: status === 'paused', title: String(s.title || '').slice(0, 140), artist: String(s.artist || '').slice(0, 80), app: appName(s.app), muted: s.muted === true ? true : s.muted === false ? false : undefined, ...(s.volume !== undefined && s.volume !== null && Number.isFinite(Number(s.volume)) ? { volume: Math.max(0, Math.min(100, Math.round(Number(s.volume)))) } : {}), ...(Number(s.end) > 0 ? { position: Math.max(0, Number(s.position) || 0), end: Number(s.end) } : {}), ...(isArtFile(s.art) ? { art: s.art } : {}) };
     } catch {
         return null;
     }
@@ -63,4 +85,4 @@ function watchMedia(script, onChange, onRestart = () => undefined) {
     };
 }
 
-module.exports = { watchMedia, parseMedia, appName };
+module.exports = { watchMedia, parseMedia, appName, isArtFile, squareArt };

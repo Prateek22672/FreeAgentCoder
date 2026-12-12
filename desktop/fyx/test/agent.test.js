@@ -56,9 +56,11 @@ test('it listens again only after asking something, and never in a loop', () => 
 
 test('how far the coding task is, answered from its live status (28 Nov: "how far is the task came?" got "which task?")', () => {
     const { asksAboutTask, taskAnswer } = require('../lib/agent');
-    for (const line of ['how far is the task came?', 'is the build done?', "what's the agent doing", 'status?', 'how long left for the task', 'any update on the job']) {
+    for (const line of ['how far is the task came?', 'is the build done?', "what's the agent doing", 'status?', 'how long left for the task']) {
         assert.equal(asksAboutTask(line), true, line);
     }
+    // 12 Dec: "the job" can be the job hunt now; main.js gives the coding task's status when no Fyx agent was ever run.
+    assert.equal(require('../lib/agent').asksAboutAgents('any update on the job'), true);
     for (const line of ['build me a todo app', 'add a task to call Maya', 'open vs code', '2 min timer', 'what is the time']) {
         assert.equal(asksAboutTask(line), false, line);
     }

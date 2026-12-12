@@ -15,8 +15,14 @@ contextBridge.exposeInMainWorld('fyx', {
     speak: (text, opts) => ipcRenderer.invoke('fyx:speak', text, opts),
     isMailQuestion: (text) => ipcRenderer.invoke('fyx:isMailQuestion', text),
     answerPlan: (id, yes) => ipcRenderer.invoke('fyx:answerPlan', id, yes),
+    workUndo: (id) => ipcRenderer.invoke('fyx:workUndo', id),
+    workShow: (file) => ipcRenderer.invoke('fyx:workShow', file),
     saveWidgets: (ids) => ipcRenderer.invoke('fyx:saveWidgets', ids),
     skipHint: (id) => ipcRenderer.invoke('fyx:skipHint', id),
+    notice: (kind, id, action) => ipcRenderer.invoke('fyx:notice', kind, id, action),
+    // Routines and shortcuts (lib/routines.js): yes / no / never / run / skip / remove / forget, or the list.
+    routine: (action, id, name) => ipcRenderer.invoke('fyx:routine', String(action || ''), String(id || ''), String(name || '')),
+    note: (action, id) => ipcRenderer.invoke('fyx:note', action, id),
     moveToTomorrow: () => ipcRenderer.invoke('fyx:moveToTomorrow'),
     noteCard: (id) => ipcRenderer.send('fyx:noteCard', id),
     editWidgets: () => ipcRenderer.send('fyx:editWidgets'),
@@ -29,8 +35,15 @@ contextBridge.exposeInMainWorld('fyx', {
     stopSpeech: () => ipcRenderer.send('fyx:stopSpeech'),
     voiceState: () => ipcRenderer.invoke('fyx:voiceState'),
     getVoice: () => ipcRenderer.invoke('fyx:getVoice'),
+    cancelVoice: () => ipcRenderer.invoke('fyx:cancelVoice'),
+    // Microsoft Store pieces: named links only (privacy, freeagentcoder, startup), and "Report this answer".
+    openLink: (name) => ipcRenderer.invoke('fyx:openLink', String(name)),
+    openReport: (question, answer) => ipcRenderer.send('fyx:openReport', { question: String(question || '').slice(0, 2000), answer: String(answer || '').slice(0, 4000) }),
+    sendReport: (reason, note) => ipcRenderer.invoke('fyx:sendReport', { reason: String(reason || ''), note: String(note || '').slice(0, 1000) }),
     saveVoice: (patch) => ipcRenderer.invoke('fyx:saveVoice', patch),
     wallpaper: () => ipcRenderer.invoke('fyx:wallpaper'),
+    // The desktop wallpaper changed (main.js watchWallpaper): a page that drew it as glass reads it again.
+    onWallChanged: (fn) => ipcRenderer.on('fyx:wallChanged', () => fn()),
     openCard: (mode) => ipcRenderer.send('fyx:openCard', mode),
     onWidgetLayout: (fn) => ipcRenderer.on('fyx:widgetLayout', (_e, layout) => fn(layout)),
     widgetAction: (action, value) => ipcRenderer.invoke('fyx:widgetAction', action, value),
@@ -59,7 +72,7 @@ contextBridge.exposeInMainWorld('fyx', {
     onFloatGhost: (fn) => ipcRenderer.on('fyx:floatGhost', (_e, on) => fn(!!on)),
     onFloatLook: (fn) => ipcRenderer.on('fyx:floatLook', (_e, look) => fn(Array.isArray(look) ? look : null)),
     onFloatContrast: (fn) => ipcRenderer.on('fyx:floatContrast', (_e, pick) => fn(pick)),
-    islandBox: (w, h, capH) => ipcRenderer.send('fyx:islandBox', { w, h, capH }),
+    islandBox: (w, h, capH, top) => ipcRenderer.send('fyx:islandBox', { w, h, capH, top }),
     // Passive typing (0.8.41): whether the bar takes typing now, each edit for its box, and copy from it (text only).
     onPassive: (fn) => ipcRenderer.on('fyx:passive', (_e, v) => fn({ on: !!v?.on, why: v?.why === 'ime' || v?.why === 'hook' ? v.why : undefined })),
     onPassiveKey: (fn) => ipcRenderer.on('fyx:passiveKey', (_e, edit) => {
@@ -69,6 +82,7 @@ contextBridge.exposeInMainWorld('fyx', {
     }),
     passiveCopy: (text) => ipcRenderer.send('fyx:passiveCopy', String(text || '').slice(0, 10000)),
     onAway: (fn) => ipcRenderer.on('fyx:away', (_e, how) => fn(how)),
+    onCovered: (fn) => ipcRenderer.on('fyx:covered', (_e, on) => fn(!!on)),
     addTodoNow: (text) => ipcRenderer.invoke('fyx:addTodo', text),
     chatSaved: () => ipcRenderer.invoke('fyx:chatSaved'),
     chatClear: () => ipcRenderer.invoke('fyx:chatClear'),
@@ -102,7 +116,26 @@ contextBridge.exposeInMainWorld('fyx', {
     focusState: (focus) => ipcRenderer.send('fyx:focusState', focus),
     onFocusCmd: (fn) => ipcRenderer.on('fyx:focusCmd', (_e, cmd) => fn(cmd)),
     today: () => ipcRenderer.invoke('fyx:today'),
-    hide: () => ipcRenderer.send('fyx:hide'),
+    // The dashboard window (ui/dashboard.js): its extra data, the cards it opens, and the page main.js asks it to show.
+    dashData: () => ipcRenderer.invoke('fyx:dashData'),
+    dashAct: (what) => ipcRenderer.send('fyx:dashAct', String(what)),
+    // The Computer page: the numbers now and the problems found; "Fix it" asks Fyx, "Not now" leaves one for the day.
+    health: () => ipcRenderer.invoke('fyx:health'),
+    healthFix: (id, what) => ipcRenderer.send('fyx:healthFix', String(id), what === 'no' ? 'no' : 'fix'),
+    dashOnPage: (fn) => ipcRenderer.on('fyx:dashPage', (_e, p) => fn(String(p || ''))),
+    // Agent tasks (lib/missions): the list, starting one from the answers given, a press on one, a resume to attach.
+    missions: () => ipcRenderer.invoke('fyx:missions'),
+    missionStart: (answers) => ipcRenderer.invoke('fyx:missionStart', answers && typeof answers === 'object' ? JSON.parse(JSON.stringify(answers)) : {}),
+    missionAct: (id, what) => ipcRenderer.invoke('fyx:missionAct', String(id || ''), String(what || '')),
+    missionResume: () => ipcRenderer.invoke('fyx:missionResume'),
+    // Any other task (lib/missions/flows.js): its plan from the answers or the person's words, then Start with what they allowed.
+    flowPlan: (req) => ipcRenderer.invoke('fyx:flowPlan', req && typeof req === 'object' ? JSON.parse(JSON.stringify(req)) : {}),
+    flowStart: (req) => ipcRenderer.invoke('fyx:flowStart', req && typeof req === 'object' ? JSON.parse(JSON.stringify(req)) : {}),
+    flowOpen: (id) => ipcRenderer.invoke('fyx:flowOpen', String(id || '')),
+    onMissions: (fn) => ipcRenderer.on('fyx:missions', (_e, list) => fn(list)),
+    // The Fyx app (dashboard), on a page, from the widget, the card or the island.
+    openApp: (page) => ipcRenderer.send('fyx:openApp', String(page || '')),
+    hide:() => ipcRenderer.send('fyx:hide'),
     holdOpen: (on) => ipcRenderer.send('fyx:holdOpen', !!on),
     resize: (height) => ipcRenderer.send('fyx:resize', height),
     painted: () => ipcRenderer.send('fyx:painted'),
@@ -118,7 +151,35 @@ contextBridge.exposeInMainWorld('fyx', {
     wakeTest: (on) => ipcRenderer.invoke('fyx:wakeTest', on),
     wakeCalibrate: (confidences) => ipcRenderer.invoke('fyx:wakeCalibrate', confidences),
     wakeOff: () => ipcRenderer.invoke('fyx:wakeOff'),
+    wakeEmpty: (empty) => ipcRenderer.send('fyx:wakeEmpty', !!empty),
     saveTarget: (target) => ipcRenderer.invoke('fyx:saveTarget', target),
     shareKeys: () => ipcRenderer.invoke('fyx:shareKeys'),
     removeOwnKey: () => ipcRenderer.invoke('fyx:removeOwnKey'),
+    // The optional menu bar (5 Dec 2026): its bar and menu pages, and the settings card's customise screen. Named actions
+    // only; main.js checks who is asking (lib/menubar-host.js).
+    mb: {
+        state: () => ipcRenderer.invoke('mb:state'),
+        view: () => ipcRenderer.invoke('mb:view'),
+        set: (patch) => ipcRenderer.invoke('mb:set', patch),
+        sys: (v) => ipcRenderer.send('mb:sys', v),
+        open: (id, rect) => ipcRenderer.send('mb:open', String(id), rect),
+        agent: () => ipcRenderer.send('mb:agent'),
+        hover: (over) => ipcRenderer.send('mb:hover', !!over),
+        closePanel: () => ipcRenderer.send('mb:closePanel'),
+        panelSize: (w, h) => ipcRenderer.send('mb:panelSize', w, h),
+        run: (cmd, confirmed) => ipcRenderer.invoke('mb:run', String(cmd), confirmed === true),
+        volume: (level) => ipcRenderer.send('mb:volume', Number(level)),
+        painted: () => ipcRenderer.send('mb:painted'),
+        onState: (fn) => ipcRenderer.on('mb:state', (_e, st) => fn(st)),
+        onReveal: (fn) => ipcRenderer.on('mb:reveal', (_e, on) => fn(!!on)),
+        wallNow: () => ipcRenderer.invoke('mb:wallNow'),
+        onWall: (fn) => ipcRenderer.on('mb:wall', (_e, w) => fn(w)),
+        onPanel: (fn) => ipcRenderer.on('mb:panel', (_e, p) => fn(p)),
+        onOpenId: (fn) => ipcRenderer.on('mb:openId', (_e, id) => fn(String(id || ''))),
+        // Chameleon: the colour under the bar changed (a "#RRGGBB" and whether the text is white on it).
+        onMatch: (fn) => ipcRenderer.on('mb:match', (_e, m) => fn({ color: String(m?.color || ''), dark: !!m?.dark })),
+        // Apps on the bar: a click is only its place in the saved list; the Customise page asks for named actions (add, remove, up, down...).
+        app: (index) => ipcRenderer.send('mb:app', Number(index)),
+        apps: (req) => ipcRenderer.invoke('mb:apps', req && typeof req === 'object' ? { op: String(req.op || ''), id: req.id === undefined ? undefined : String(req.id), index: req.index === undefined ? undefined : Number(req.index), ids: Array.isArray(req.ids) ? req.ids.map(String) : undefined, indices: Array.isArray(req.indices) ? req.indices.map(Number) : undefined } : {}),
+    },
 });

@@ -76,16 +76,30 @@ function untilText(ms) {
 function mailCard(m, place, total) {
     const when = m.when && m.when !== 'over' ? ` · ${m.when}` : '';
     const soon = m.timed && m.at > Date.now() && m.at - Date.now() < 24 * 60 * 60 * 1000;
-    return `<div class="bt hero mailhero ${m.urgent ? 'hot' : ''}"><div class="htop"><span class="blabel">${esc(m.label)}${esc(when)}</span>${m.isNew ? '<span class="onew">New</span>' : ''}</div>
+    return `<div class="bt hero mailhero ${m.urgent ? 'hot' : ''}"><div class="htop"><span class="blabel">${esc(m.label)}${esc(when)}${m.isNew ? ' · New' : ''}</span></div>
         <div class="htitle" title="${esc(m.subject)}">${esc(calmCase(m.subject))}</div><div class="hmeta" data-opt="2"><span>From ${esc(m.from)}${total > 1 ? ` · ${place} of ${total}` : ''}</span></div>${soon ? `<div class="ocount" data-until="${m.at}">${esc(untilText(m.at - Date.now()))}</div>` : ''}${m.point ? `<p class="opoint" data-opt="1">${esc(m.point)}</p>` : ''}<span class="spacer"></span>
-        <div class="hrow">${bbtn('mailtop', m.hasLogin ? 'Login details' : 'Open it', 'solid', `data-v="${m.uid}"`)}${bbtn('mailgot', 'Got it', '', `data-v="${m.uid}" title="Take it off the stack. It stays in your mail"`)}</div></div>`;
+        <div class="hrow">${mailActs(m)}</div></div>`;
+}
+
+/** The small flag button that puts a notice first on today's list (the page sends the notice's kind and id; the host does the rest). */
+const prioBtn = (act, id, cls = 'bbtn') => `<button class="${cls} flag" data-act="${act}" data-v="${esc(id)}" title="Add to priority: it goes first on today's list" aria-label="Add to priority">${LT_FLAG}</button>`;
+
+/**
+ * A mail's presses: Open (Gmail, at that very message, when the card comes from Gmail), the reader, Got it (it never shows
+ * again) and Add to priority. Gmail's Open is the main one unless there are login details to read first.
+ */
+function mailActs(m) {
+    const web = m.gmailId ? bbtn('mailweb', 'Open', m.hasLogin ? '' : 'solid', `data-v="${m.uid}" title="Open it in Gmail"`) : '';
+    const read = bbtn('mailtop', m.hasLogin ? 'Login details' : web ? 'Read' : 'Open it', m.hasLogin || !web ? 'solid' : '', `data-v="${m.uid}" title="Read it here"`);
+    const got = bbtn('mailgot', 'Got it', '', `data-v="${m.uid}" title="Take it off the stack. It stays in your mail"`);
+    return `${m.hasLogin ? read + web : web + read}${got}${prioBtn('mailprio', m.uid)}`;
 }
 
 /** The one thing Fyx suggests right now, and the way to say not now. */
 function hintCard(h) {
     const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(String(v))}"`).join(' ');
     const title = { morning: 'Your day', evening: 'Your day so far' }[h.id] || 'A thought';
-    return `<div class="bt owidget ohint"><span class="blabel">${title}</span><b class="otitle">${esc(h.text)}</b><span class="spacer"></span><div class="hrow">${h.act ? bbtn(h.act, h.label, 'solid', data) : ''}${bbtn('hintskip', h.act ? 'Not now' : 'Got it', h.act ? '' : 'solid', `data-v="${esc(h.id)}"`)}</div></div>`;
+    return `<div class="bt owidget ohint"><span class="blabel">${title}</span><b class="otitle">${esc(h.text)}</b><span class="spacer"></span><div class="hrow">${h.act ? bbtn(h.act, h.label, 'solid', data) : ''}${bbtn('briefgot', 'Got it', h.act ? '' : 'solid', `data-v="hint-${esc(h.id)}"`)}${prioBtn('briefprio', `hint-${h.id}`)}</div></div>`;
 }
 
 /**
@@ -105,9 +119,10 @@ function jobsCard(d) {
 /** One job: what it is, what came of it, and its press (Review a reply, Open what was got ready, Undo a to-do added). */
 function jobRow(j, i = 0) {
     const opt = i ? `data-opt="${i + 1}"` : '';
-    const btn = (a, label, solid = false) => `<button class="ojbtn${solid ? ' solid' : ''}" data-act="job" data-a="${a}" data-v="${esc(j.id)}">${label}</button>`;
+    // its own press, then Got it (it never shows again) and Add to priority
+    const btn = (a, label, solid = false) => `<span class="ojacts"><button class="ojbtn${solid ? ' solid' : ''}" data-act="job" data-a="${a}" data-v="${esc(j.id)}">${label}</button><button class="ojbtn" data-act="briefgot" data-v="${esc(j.id)}" title="Take it off. It does not come back">Got it</button>${prioBtn('briefprio', j.id, 'ojbtn')}</span>`;
     if (j.kind === 'reply') {
-        return `<div class="ojob ready" ${opt}><i class="ojic">${ICONS.chat}</i><span><b>${esc(j.title)}</b><small>Written for you to check and send</small></span>${btn('draft', 'Review', true)}</div>`;
+        return `<div class="ojob ready" ${opt}><i class="ojic">${ICONS.chat}</i><span><b>${esc(j.title)}</b><small>A short starting draft: edit it, then send</small></span>${btn('draft', 'Review', true)}</div>`;
     }
     if (j.kind === 'prep') {
         const p = j.pack || {};
@@ -129,8 +144,8 @@ function todayCard(d) {
     const line = d.counts.open ? `${done} of ${total} done` : `All ${total} done`;
     // What is next, to tick off right here, instead of an empty middle.
     const next = (d.todos || []).filter((t) => !t.done).slice(0, 4).map((t, i) => `<button class="otick" ${i ? `data-opt="${i + 1}"` : ''} data-act="toggle" data-id="${esc(t.id)}" title="Mark it done"><i>${ICONS.check}</i><span>${esc(t.text)}</span></button>`).join('');
-    return `<div class="bt btoday otoday"><span class="blabel">Today</span><b>${esc(line)}</b>${d.counts.open ? '' : '<small>Nice work.</small>'}
-        <span class="bsegs" aria-hidden="true">${Array.from({ length: shown }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')}</span>${next ? `<div class="oupnext">${next}</div>` : ''}<span class="spacer"></span><div class="hrow">${bbtn('addtodo', 'Add', '')}${bbtn('expand', 'See all', '')}</div></div>`;
+    return `<div class="bt btoday otoday"><span class="blabel">Today</span><b class="bignum" title="${esc(line)}">${d.counts.open ? `${done}<i>/${total}</i>` : `All ${total}`}</b>${d.counts.open ? '' : '<small>Nice work.</small>'}
+        <span class="bsegs" aria-hidden="true">${Array.from({ length: shown }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('')}</span>${next ? `<div class="oupnext">${next}</div>` : ''}<span class="spacer"></span><div class="hrow">${bbtn('addtodo', '+', 'plus', 'title="Add a to-do" aria-label="Add a to-do"')}${bbtn('expand', 'See all', '')}</div></div>`;
 }
 
 /** One to-do: press the circle and it is done, and the next one comes up. */
@@ -145,7 +160,7 @@ function todoCard(t, place, total) {
 function focusStart(minutes, name, d) {
     const today = focusToday();
     const on = d.focus?.text ? ` on ${d.focus.text}` : '';
-    return `<button class="bt ostart" data-act="focus" data-id="${esc(d.focus?.id || 'free')}" data-min="${minutes}" title="Start ${minutes} minutes${esc(on)}"><span class="oplay">${ICONS.play}</span><span class="ostartword"><b>${minutes} min</b><small>${esc(today ? `${name} · ${today} min today` : name)}</small></span></button>`;
+    return `<button class="bt ostart" data-act="focus" data-id="${esc(d.focus?.id || 'free')}" data-min="${minutes}" title="Start ${minutes} minutes${esc(on)}"><span class="ostartword"><small class="ov">${esc(name)}</small><b>${minutes}<i>min</i></b></span><span class="ostartgo">Start</span></button>`;
 }
 
 const focusDayKey = () => `fyx-focus-day-${new Date().toDateString()}`;
@@ -168,7 +183,7 @@ function addFocusToday(minutes) {
 }
 
 function breatheStart() {
-    return `<button class="bt ostart" data-act="breathe" title="A calm minute"><span class="oplay">${ICONS.play}</span><span class="ostartword"><b>1 min</b><small>Breathe</small></span></button>`;
+    return `<button class="bt ostart" data-act="breathe" title="A calm minute"><span class="ostartword"><small class="ov">Breathe</small><b>1<i>min</i></b></span><span class="ostartgo">Start</span></button>`;
 }
 
 // ---- The stacks ----
@@ -262,7 +277,10 @@ function deckHtml(name, d, draw) {
         const round = was !== undefined && Number(was) !== place && Number(was) !== 0 && place !== 0 && (Number(was) < 0 || place < 0);
         return `<div class="ocard" data-key="card-${esc(id)}" data-card="${esc(id)}" data-d="${place}" ${round ? 'data-jump' : ''} data-leave ${place === 0 ? '' : 'inert'}>${draw(id, d)}</div>`;
     }).join('');
-    const dots = n > 1
+    // Up to five: dots along the bottom. More than that, a quiet "1 of 12" instead (never a column of dots).
+    const dots = n > 5
+        ? `<div class="ocap" aria-hidden="true">${top + 1} of ${n}</div>`
+        : n > 1
         ? `<div class="odots">${ids.map((id, i) => `<button class="odot ${i === top ? 'on' : ''}" data-key="dot-${esc(id)}" data-act="stackto" data-s="${name}" data-v="${esc(id)}" title="${esc(deckName(id, d))}" aria-label="${esc(deckName(id, d))}"></button>`).join('')}</div>`
         : '';
     return `<div class="ostack ${name === 'main' ? '' : `small s-${name}`} ${n > 1 ? 'many' : ''}" id="${name === 'main' ? 'ostack' : `ostack-${name}`}" data-stack="${name}">${cards}${dots}</div>`;
@@ -474,6 +492,9 @@ async function saveWidgetChoice(ids) {
 
     // Time passing, without drawing anything else: the clock, the date and every countdown.
     setInterval(() => {
+        if (document.body.classList.contains('asleep')) {
+            return;
+        }
         const now = new Date();
         const clock = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
         const big = document.getElementById('otime');
@@ -482,7 +503,15 @@ async function saveWidgetChoice(ids) {
         }
         const line = document.getElementById('wnow');
         if (line) {
-            line.textContent = `${now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${clock}`;
+            line.textContent = nowLine(now);
+        }
+        // Glance's greeting card: the time and the date take turns (a fade, once every 15 s).
+        const ck = document.getElementById('hclock');
+        if (ck && ck.offsetParent) {
+            helloClockDate = !helloClockDate;
+            ck.querySelector('.ck-t').textContent = clock;
+            ck.querySelector('.ck-d').textContent = clockDay(now);
+            ck.classList.toggle('show-date', helloClockDate);
         }
         document.querySelectorAll('[data-until]').forEach((el) => {
             el.textContent = untilText(Number(el.dataset.until) - now.getTime());

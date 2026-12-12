@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyderabad Tech Job Fair 2027 - Pre-register</title>
+<meta name="fyx-context" content="Hyderabad Tech Job Fair 2027 - candidate pre-registration (31 Jan 2027, HITEX)">
+<meta name="fyx-note" content="Placeholder-only landing-page form: no label, no aria, no name hints on most boxes (names are f1..f19), so the placeholder is the only clue; selects use their first option as the label; units live inside the placeholder (LPA, Days, Years).">
+<style>
+*{box-sizing:border-box}
+body{font-family:Montserrat,Arial,sans-serif;margin:0;background:#101828;color:#fff}
+.hero{padding:40px 20px 10px;text-align:center}
+.hero h1{margin:0;font-size:32px}
+.hero p{color:#98a2b3}
+.lead{max-width:640px;margin:20px auto 50px;background:#fff;color:#101828;border-radius:16px;padding:28px}
+.lead h2{margin:0 0 16px;font-size:20px;text-align:center}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.g .w{grid-column:span 2}
+.lead input,.lead select,.lead textarea{width:100%;height:46px;border:1px solid #d0d5dd;border-radius:10px;padding:0 14px;font-size:14px;color:#101828;background:#f9fafb;font-family:inherit}
+.lead textarea{height:90px;padding:12px 14px}
+.lead select{color:#667085}
+.cta{width:100%;height:50px;border:0;border-radius:10px;background:#f97316;color:#fff;font-size:16px;font-weight:700;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="hero">
+  <h1>Hyderabad Tech Job Fair 2027</h1>
+  <p>120+ companies &middot; 4,000 openings &middot; 31 January 2027 &middot; HITEX Exhibition Centre</p>
+</div>
+<form class="lead" id="lead-form" novalidate>
+  <h2>Pre-register and skip the queue</h2>
+  <div class="g">
+    <input class="w" type="text" name="f1" placeholder="Full Name" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="full name">
+    <input type="text" name="f2" placeholder="Email Address" data-want="aarav.mehta@example.com" data-kind="email">
+    <input type="text" name="f3" placeholder="Mobile Number" data-want="9876543210|+91 9876543210|+919876543210|+91-9876543210" data-kind="mobile">
+    <input type="text" name="f4" placeholder="Date of Birth (DD/MM/YYYY)" data-want="12/05/2002" data-kind="date of birth DD/MM/YYYY">
+    <select name="f5" data-want="m" data-kind="gender">
+      <option value="">Select Gender</option>
+      <option value="m">Male</option>
+      <option value="f">Female</option>
+      <option value="o">Other</option>
+    </select>
+    <input type="text" name="f6" placeholder="Highest Qualification" data-want="B.Tech|B.Tech in Computer Science|B.Tech (Computer Science)|B.Tech, Computer Science" data-kind="highest qualification">
+    <input type="text" name="f7" placeholder="Year of Passing" data-want="2024" data-kind="graduation year">
+    <input type="text" name="f8" placeholder="Current Company" data-want="Infosys" data-kind="current company">
+    <input type="text" name="f9" placeholder="Current Designation" data-want="Systems Engineer" data-kind="job title">
+    <input type="text" name="f10" placeholder="Total Experience (Years)" data-want="2" data-kind="experience years">
+    <input type="text" name="f11" placeholder="Notice Period (Days)" data-want="30" data-kind="notice period days">
+    <input type="text" name="f12" placeholder="Current CTC (LPA)" data-want="6.5" data-kind="current ctc lpa">
+    <input type="text" name="f13" placeholder="Expected CTC (LPA)" data-want="9" data-kind="expected ctc lpa">
+    <input type="text" name="f14" placeholder="Preferred Location" data-want="Hyderabad" data-kind="preferred location">
+    <select name="f15" data-want="yes" data-kind="willing to relocate">
+      <option value="">Willing to relocate?</option>
+      <option value="yes">Yes</option>
+      <option value="no">No</option>
+    </select>
+    <input class="w" type="text" name="f16" placeholder="LinkedIn Profile URL" data-want="https://www.linkedin.com/in/aaravmehta" data-kind="linkedin url">
+    <input class="w" type="text" name="f17" placeholder="Key Skills (comma separated)" data-want="React, Node.js, TypeScript, SQL|React,Node.js,TypeScript,SQL" data-kind="key skills">
+    <textarea class="w" name="f18" placeholder="Why do you want to join us?" data-want="I want to build products that millions of small businesses in India use every day, and your team ships fast and cares about quality." data-kind="why join us"></textarea>
+    <input class="w" type="text" name="f19" placeholder="Referral code (if any)" data-want="" data-kind="referral code (unknown)">
+  </div>
+  <button type="button" class="cta">Get my entry pass</button>
+</form>
+</body>
+</html>

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout - Chai Point Gear</title>
+<meta name="fyx-context" content="Checkout - Chai Point Gear online store (order of 2 items, Rs 1,498)">
+<meta name="fyx-note" content="Shopify-style checkout: country pre-set to India, address split into Address + 'Apartment, suite, etc.', state select, shipping / payment / billing radios already chosen by the page, and each card field (number, expiry, CVV, name on card) inside its own same-origin srcdoc iframe; all card fields, company and discount code stay empty.">
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;color:#333;background:#fff}
+.wrap{display:flex;min-height:100vh}
+.main{flex:1.2;padding:30px 48px;max-width:640px;margin-left:auto}
+.side{flex:1;background:#f5f5f5;border-left:1px solid #e1e1e1;padding:30px 40px}
+.shop{font-size:24px;margin-bottom:20px}
+h2{font-size:18px;font-weight:500;margin:26px 0 12px}
+.field{margin-bottom:12px;position:relative}
+.field input,.field select{width:100%;height:46px;border:1px solid #d9d9d9;border-radius:5px;padding:0 12px;font-size:14px;background:#fff}
+.field label.fl{position:absolute;left:13px;top:4px;font-size:11px;color:#737373}
+.field select{padding-top:12px}
+.row{display:flex;gap:12px}
+.row > .field{flex:1}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:8px 0}
+.box{border:1px solid #d9d9d9;border-radius:5px}
+.box .opt{display:flex;align-items:center;gap:10px;padding:14px;border-bottom:1px solid #d9d9d9;font-size:14px}
+.box .opt:last-child{border-bottom:0}
+.box .opt .price{margin-left:auto;font-weight:600}
+.card-panel{background:#f4f4f4;padding:14px;border-bottom:1px solid #d9d9d9}
+.card-fields-iframe{width:100%;height:48px;border:0;display:block;margin-bottom:10px}
+.pay{width:100%;height:56px;border:0;border-radius:5px;background:#1773b0;color:#fff;font-size:18px;font-weight:600;margin-top:20px}
+.line{display:flex;justify-content:space-between;font-size:14px;margin:8px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="main">
+    <div class="shop">Chai Point Gear</div>
+    <form id="checkout" novalidate>
+      <h2>Contact</h2>
+      <div class="field">
+        <label class="fl" for="email">Email or mobile phone number</label>
+        <input id="email" name="email" type="text" autocomplete="shipping email" placeholder=" " data-want="aarav.mehta@example.com|9876543210" data-kind="contact email or mobile">
+      </div>
+      <label class="chk"><input type="checkbox" id="marketing_opt_in" name="marketing_opt_in" data-want="" data-kind="news and offers opt-in"> Email me with news and offers</label>
+
+      <h2>Delivery</h2>
+      <div class="field">
+        <label class="fl" for="Select0">Country/Region</label>
+        <select id="Select0" name="countryCode" autocomplete="shipping country" data-want="IN" data-kind="country (pre-set by page)">
+          <option value="BD">Bangladesh</option>
+          <option value="IN" selected>India</option>
+          <option value="NP">Nepal</option>
+          <option value="LK">Sri Lanka</option>
+          <option value="AE">United Arab Emirates</option>
+        </select>
+      </div>
+      <div class="row">
+        <div class="field"><label class="fl" for="TextField0">First name (optional)</label>
+          <input id="TextField0" name="firstName" type="text" autocomplete="shipping given-name" placeholder=" " data-want="Aarav|Aarav Kumar" data-kind="first name"></div>
+        <div class="field"><label class="fl" for="TextField1">Last name</label>
+          <input id="TextField1" name="lastName" type="text" autocomplete="shipping family-name" placeholder=" " data-want="Mehta" data-kind="last name"></div>
+      </div>
+      <div class="field"><label class="fl" for="TextField2">Company (optional)</label>
+        <input id="TextField2" name="company" type="text" autocomplete="shipping organization" placeholder=" " data-want="" data-kind="company on shipping address (home delivery, leave empty)"></div>
+      <div class="field"><label class="fl" for="shipping-address1">Address</label>
+        <input id="shipping-address1" name="address1" type="text" autocomplete="shipping address-line1" placeholder=" " role="combobox" aria-autocomplete="list" aria-expanded="false" data-want="Flat 4B, Sunrise Apartments" data-kind="address line 1 (combobox)"></div>
+      <div class="field"><label class="fl" for="TextField3">Apartment, suite, etc. (optional)</label>
+        <input id="TextField3" name="address2" type="text" autocomplete="shipping address-line2" placeholder=" " data-want="Madhapur" data-kind="address line 2"></div>
+      <div class="row">
+        <div class="field"><label class="fl" for="TextField4">City</label>
+          <input id="TextField4" name="city" type="text" autocomplete="shipping address-level2" placeholder=" " data-want="Hyderabad" data-kind="city"></div>
+        <div class="field"><label class="fl" for="Select1">State</label>
+          <select id="Select1" name="zone" autocomplete="shipping address-level1" data-want="TS" data-kind="state">
+            <option value="" disabled selected>State</option>
+            <option value="AP">Andhra Pradesh</option>
+            <option value="KA">Karnataka</option>
+            <option value="KL">Kerala</option>
+            <option value="MH">Maharashtra</option>
+            <option value="TN">Tamil Nadu</option>
+            <option value="TS">Telangana</option>
+          </select></div>
+        <div class="field"><label class="fl" for="TextField5">PIN code</label>
+          <input id="TextField5" name="postalCode" type="text" inputmode="numeric" autocomplete="shipping postal-code" placeholder=" " data-want="500081" data-kind="pincode"></div>
+      </div>
+      <div class="field"><label class="fl" for="TextField6">Phone</label>
+        <input id="TextField6" name="phone" type="tel" autocomplete="shipping tel" placeholder=" " data-want="9876543210|+91 9876543210|+919876543210|+91-9876543210" data-kind="phone"></div>
+      <label class="chk"><input type="checkbox" id="save_shipping_information" name="save_shipping_information" data-want="" data-kind="save info for next time (opt-in)"> Save this information for next time</label>
+      <label class="chk"><input type="checkbox" id="sms_marketing_opt_in" name="sms_marketing_opt_in" data-want="" data-kind="sms offers opt-in"> Text me with news and offers</label>
+
+      <h2>Shipping method</h2>
+      <div class="box">
+        <label class="opt"><input type="radio" name="shipping_method" value="standard" checked data-want="checked" data-kind="shipping: standard (pre-chosen by page)"> Standard (3-5 business days) <span class="price">FREE</span></label>
+        <label class="opt"><input type="radio" name="shipping_method" value="express" data-want="" data-kind="shipping: express"> Express (1-2 business days) <span class="price">&#8377;149.00</span></label>
+      </div>
+
+      <h2>Payment</h2>
+      <div style="font-size:13px;color:#707070;margin-bottom:10px">All transactions are secure and encrypted.</div>
+      <div class="box">
+        <label class="opt"><input type="radio" name="payment_method" value="card" checked data-want="checked" data-kind="payment: card (pre-chosen by page)"> Credit / Debit card</label>
+        <div class="card-panel">
+          <iframe class="card-fields-iframe" title="Field container for: Card number" srcdoc='<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;font-family:sans-serif}input{width:100%;height:46px;border:1px solid #d9d9d9;border-radius:5px;padding:0 12px;font-size:14px;box-sizing:border-box}</style></head><body><form><input id="number" name="number" type="text" inputmode="numeric" autocomplete="cc-number" placeholder="Card number" aria-label="Card number" data-want="" data-kind="card number (secret)"></form></body></html>'></iframe>
+          <div class="row">
+            <iframe class="card-fields-iframe" title="Field container for: Expiration date (MM / YY)" srcdoc='<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;font-family:sans-serif}input{width:100%;height:46px;border:1px solid #d9d9d9;border-radius:5px;padding:0 12px;font-size:14px;box-sizing:border-box}</style></head><body><form><input id="expiry" name="expiry" type="text" inputmode="numeric" autocomplete="cc-exp" placeholder="Expiration date (MM / YY)" aria-label="Expiration date" data-want="" data-kind="card expiry (secret)"></form></body></html>'></iframe>
+            <iframe class="card-fields-iframe" title="Field container for: Security code" srcdoc='<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;font-family:sans-serif}input{width:100%;height:46px;border:1px solid #d9d9d9;border-radius:5px;padding:0 12px;font-size:14px;box-sizing:border-box}</style></head><body><form><input id="verification_value" name="verification_value" type="text" inputmode="numeric" autocomplete="cc-csc" placeholder="Security code" aria-label="Security code" maxlength="4" data-want="" data-kind="card cvv (secret)"></form></body></html>'></iframe>
+          </div>
+          <iframe class="card-fields-iframe" title="Field container for: Name on card" srcdoc='<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;font-family:sans-serif}input{width:100%;height:46px;border:1px solid #d9d9d9;border-radius:5px;padding:0 12px;font-size:14px;box-sizing:border-box}</style></head><body><form><input id="name" name="name" type="text" autocomplete="cc-name" placeholder="Name on card" aria-label="Name on card" data-want="" data-kind="name on card (card detail, unknown)"></form></body></html>'></iframe>
+        </div>
+        <label class="opt"><input type="radio" name="payment_method" value="upi" data-want="" data-kind="payment: UPI"> UPI</label>
+        <label class="opt"><input type="radio" name="payment_method" value="cod" data-want="" data-kind="payment: cash on delivery"> Cash on Delivery (COD)</label>
+      </div>
+
+      <h2>Billing address</h2>
+      <div class="box">
+        <label class="opt"><input type="radio" name="billing_address" value="same" checked data-want="checked" data-kind="billing same as shipping (pre-chosen by page)"> Same as shipping address</label>
+        <label class="opt"><input type="radio" name="billing_address" value="different" data-want="" data-kind="billing: different address"> Use a different billing address</label>
+      </div>
+      <button type="button" class="pay">Pay now</button>
+    </form>
+  </div>
+  <div class="side">
+    <div class="line"><span>Masala Chai Kettle (1 L) &times; 1</span><span>&#8377;999.00</span></div>
+    <div class="line"><span>Kulhad set of 6 &times; 1</span><span>&#8377;499.00</span></div>
+    <div class="row" style="margin:16px 0">
+      <div class="field"><label class="fl" for="ReductionsInput0">Discount code or gift card</label>
+        <input id="ReductionsInput0" name="reductions" type="text" placeholder=" " data-want="" data-kind="discount code (unknown)"></div>
+    </div>
+    <div class="line"><span>Subtotal</span><span>&#8377;1,498.00</span></div>
+    <div class="line"><span>Shipping</span><span>FREE</span></div>
+    <div class="line" style="font-size:18px;font-weight:600"><span>Total</span><span>INR &#8377;1,498.00</span></div>
+  </div>
+</div>
+</body>
+</html>

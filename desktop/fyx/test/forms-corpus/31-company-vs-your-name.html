@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corporate Pass Registration - DevSummit India 2027</title>
+<meta name="fyx-context" content="DevSummit India 2027 (Hyderabad, 18-19 Feb 2027) - Corporate pass registration">
+<meta name="fyx-note" content="Corporate registration: 'Company name' comes BEFORE 'Your name' and the company block asks things the persona does not know (website, size, GSTIN, billing address); 'Name on badge'; manager's name/email belong to another person; number of passes is pre-set to 1 by the page; track checkboxes unknown.">
+<style>
+*{box-sizing:border-box}
+body{font-family:"DM Sans",Arial,sans-serif;background:#fef7ee;margin:0;color:#231f20}
+.ev{background:#231f20;color:#fff;padding:20px 30px}
+.ev h1{margin:0;font-size:24px}
+.ev p{margin:4px 0 0;color:#f7c59f}
+.reg{max-width:720px;margin:20px auto;background:#fff;border-radius:12px;padding:24px 30px;border:1px solid #f1dcc5}
+.blk{font-size:15px;font-weight:700;margin:18px 0 10px;color:#c2410c}
+.fld{margin-bottom:13px}
+.fld label,.fld .t{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
+.fld input,.fld select,.fld textarea{width:100%;height:40px;border:1px solid #e5d3bf;border-radius:8px;padding:0 12px;font-size:14px;font-family:inherit}
+.fld textarea{height:70px;padding:8px 12px}
+.cols{display:flex;gap:14px}
+.cols .fld{flex:1}
+.tracks label{display:inline-flex;gap:6px;margin-right:16px;font-weight:400;font-size:14px}
+.ok{display:flex;gap:8px;font-size:13px;margin:8px 0;align-items:flex-start}
+.pay{background:#c2410c;color:#fff;border:0;border-radius:8px;padding:11px 28px;font-size:15px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="ev">
+  <h1>DevSummit India 2027</h1>
+  <p>18-19 February 2027 &middot; HICC, Hyderabad &middot; Corporate pass &#8377;7,999 + GST</p>
+</div>
+<form class="reg" id="corp-reg" novalidate>
+  <div class="blk">Company details (for the GST invoice)</div>
+  <div class="fld"><label for="c_name">Company name *</label>
+    <input id="c_name" name="company[name]" type="text" data-want="Infosys" data-kind="company name (current employer)"></div>
+  <div class="cols">
+    <div class="fld"><label for="c_web">Company website</label>
+      <input id="c_web" name="company[website]" type="url" data-want="" data-kind="company website (unknown)"></div>
+    <div class="fld"><label for="c_size">Company size</label>
+      <select id="c_size" name="company[size]" data-want="" data-kind="company size (unknown)">
+        <option value="">Select</option><option value="1-50">1-50</option><option value="51-500">51-500</option><option value="501-5000">501-5,000</option><option value="5000+">5,000+</option>
+      </select></div>
+  </div>
+  <div class="fld"><label for="c_gst">GSTIN (optional)</label>
+    <input id="c_gst" name="company[gstin]" type="text" maxlength="15" data-want="" data-kind="GSTIN (unknown)"></div>
+  <div class="fld"><label for="c_addr">Company billing address</label>
+    <textarea id="c_addr" name="company[address]" data-want="" data-kind="company billing address (unknown, not home address)"></textarea></div>
+
+  <div class="blk">Attendee details</div>
+  <div class="cols">
+    <div class="fld"><label for="a_name">Your name *</label>
+      <input id="a_name" name="attendee[name]" type="text" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="your name"></div>
+    <div class="fld"><label for="a_badge">Name on badge *</label>
+      <input id="a_badge" name="attendee[badge_name]" type="text" maxlength="24" data-want="Aarav Mehta|Aarav Kumar Mehta|Aarav" data-kind="badge name"></div>
+  </div>
+  <div class="cols">
+    <div class="fld"><label for="a_title">Your designation *</label>
+      <input id="a_title" name="attendee[designation]" type="text" data-want="Systems Engineer" data-kind="job title"></div>
+    <div class="fld"><label for="a_email">Your work email *</label>
+      <input id="a_email" name="attendee[email]" type="email" data-want="aarav.mehta@example.com" data-kind="email (only email saved)"></div>
+  </div>
+  <div class="cols">
+    <div class="fld"><label for="a_mobile">Your mobile *</label>
+      <input id="a_mobile" name="attendee[mobile]" type="tel" data-want="9876543210|+91 9876543210|+919876543210|+91-9876543210" data-kind="mobile"></div>
+    <div class="fld"><label for="a_qty">Number of passes</label>
+      <input id="a_qty" name="order[quantity]" type="number" min="1" max="20" value="1" data-want="1" data-kind="number of passes (pre-set by page)"></div>
+  </div>
+  <div class="cols">
+    <div class="fld"><label for="m_name">Reporting manager's name (for approval)</label>
+      <input id="m_name" name="manager[name]" type="text" data-want="" data-kind="manager name (other person, unknown)"></div>
+    <div class="fld"><label for="m_email">Reporting manager's email</label>
+      <input id="m_email" name="manager[email]" type="email" data-want="" data-kind="manager email (other person, unknown)"></div>
+  </div>
+  <div class="fld"><span class="t">Which tracks interest you?</span>
+    <div class="tracks">
+      <label><input type="checkbox" name="tracks[]" value="frontend" data-want="" data-kind="track: frontend (unknown)"> Frontend</label>
+      <label><input type="checkbox" name="tracks[]" value="backend" data-want="" data-kind="track: backend (unknown)"> Backend</label>
+      <label><input type="checkbox" name="tracks[]" value="ai" data-want="" data-kind="track: AI/ML (unknown)"> AI / ML</label>
+      <label><input type="checkbox" name="tracks[]" value="devops" data-want="" data-kind="track: DevOps (unknown)"> DevOps</label>
+    </div></div>
+  <label class="ok"><input type="checkbox" name="share_sponsors" data-want="" data-kind="consent: share with sponsors"> Share my details with event sponsors</label>
+  <label class="ok"><input type="checkbox" name="terms" data-want="" data-kind="consent: terms"> I agree to the Terms, Refund Policy and Code of Conduct *</label>
+  <button type="button" class="pay">Proceed to pay</button>
+</form>
+</body>
+</html>

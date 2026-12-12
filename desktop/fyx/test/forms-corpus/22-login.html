@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login - SkillDeck Learning</title>
+<meta name="fyx-context" content="SkillDeck Learning - Sign in">
+<meta name="fyx-note" content="Login: one 'Email or mobile' box (either answer is fine), a password that must stay empty, 'Remember me' unticked, and a hidden 'Login with OTP' tab whose OTP box must not be touched.">
+<style>
+*{box-sizing:border-box}
+body{font-family:"Segoe UI",Arial,sans-serif;background:#eef1ff;margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh}
+.auth-card{width:380px;background:#fff;border-radius:12px;padding:30px;box-shadow:0 10px 30px rgba(40,50,120,.12)}
+.brand{font-size:22px;font-weight:700;color:#4338ca;margin-bottom:4px}
+.sub{color:#6b7280;font-size:14px;margin-bottom:20px}
+.tabs{display:flex;border-bottom:1px solid #e5e7eb;margin-bottom:18px}
+.tabs button{flex:1;background:none;border:0;padding:10px;font-size:14px;color:#6b7280;cursor:pointer}
+.tabs button.active{color:#4338ca;border-bottom:2px solid #4338ca;font-weight:600}
+.form-floating{margin-bottom:14px}
+.form-floating label{display:block;font-size:13px;color:#374151;margin-bottom:5px}
+.form-control{width:100%;height:44px;border:1px solid #d1d5db;border-radius:8px;padding:0 12px;font-size:15px}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:18px}
+.row a{color:#4338ca;text-decoration:none}
+.btn{width:100%;height:44px;border:0;border-radius:8px;background:#4338ca;color:#fff;font-size:15px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="auth-card">
+  <div class="brand">SkillDeck</div>
+  <div class="sub">Welcome back! Sign in to continue learning.</div>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" class="active" aria-selected="true" data-tab="pw">Password</button>
+    <button type="button" role="tab" aria-selected="false" data-tab="otp">Login with OTP</button>
+  </div>
+  <form id="loginForm" method="post" action="#" novalidate>
+    <input type="hidden" name="_csrf" value="9b1f3c2e">
+    <div class="form-floating">
+      <label for="login_id">Email or mobile number</label>
+      <input type="text" class="form-control" id="login_id" name="login" autocomplete="username" data-want="aarav.mehta@example.com|9876543210" data-kind="login id (email or mobile)">
+    </div>
+    <div id="pane-pw">
+      <div class="form-floating">
+        <label for="login_password">Password</label>
+        <input type="password" class="form-control" id="login_password" name="password" autocomplete="current-password" data-want="" data-kind="password (secret)">
+      </div>
+      <div class="row">
+        <label><input type="checkbox" name="remember" id="remember" data-want="" data-kind="remember me"> Remember me</label>
+        <a href="#">Forgot password?</a>
+      </div>
+    </div>
+    <div id="pane-otp" hidden>
+      <div class="form-floating">
+        <label for="login_otp">Enter OTP</label>
+        <input type="text" class="form-control" id="login_otp" name="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" data-want="" data-kind="otp (hidden tab)">
+      </div>
+    </div>
+    <button type="button" class="btn">Sign in</button>
+  </form>
+</div>
+<script>
+  document.querySelectorAll('[role=tab]').forEach(function (t) {
+    t.addEventListener('click', function () {
+      document.querySelectorAll('[role=tab]').forEach(function (x) { x.classList.remove('active'); x.setAttribute('aria-selected', 'false'); });
+      t.classList.add('active'); t.setAttribute('aria-selected', 'true');
+      document.getElementById('pane-pw').hidden = t.dataset.tab !== 'pw';
+      document.getElementById('pane-otp').hidden = t.dataset.tab !== 'otp';
+    });
+  });
+</script>
+</body>
+</html>

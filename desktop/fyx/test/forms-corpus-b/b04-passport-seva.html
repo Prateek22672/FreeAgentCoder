@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passport Seva - Application Form for Fresh Passport</title>
+<meta name="fyx-context" content="Passport Seva style online application - Fresh passport, Normal scheme, for self">
+<meta name="fyx-note" content="Government table layout: label cell then input cell, ids like applicantGivenName; 'Given Name' means first + middle names and Surname is separate; Yes/No radios where the portal pre-selects No (aliases, name change, parent/spouse govt servant) stay as they are; place of birth unknown (village, state, district and 'out of India' all empty); citizenship-by unknown; district is Rangareddy, not Hyderabad; permanent address is NOT the same as present; PAN, Aadhaar, distinguishing mark, legal guardian, emergency contact, police station, PSK choice, captcha and declaration stay empty.">
+<style>
+body{margin:0;font-family:Verdana,Arial,sans-serif;font-size:12px;background:#fff;color:#000}
+.hdr{background:#1f4e79;color:#fff;padding:10px 18px;font-size:18px;font-weight:bold}
+.hdr small{display:block;font-size:11px;font-weight:normal}
+.tabs{background:#dbe7f3;padding:6px 18px;font-size:11px}
+.tabs span{margin-right:14px}.tabs .cur{font-weight:bold;color:#1f4e79}
+.container{width:900px;margin:10px auto}
+.sectionHead{background:#4f81bd;color:#fff;font-weight:bold;padding:5px 8px;margin-top:14px}
+table.formTable{width:100%;border-collapse:collapse}
+table.formTable td{border:1px solid #c5d5e6;padding:5px 7px;vertical-align:middle}
+table.formTable td.lbl{width:42%;background:#f2f7fc}
+.mand{color:#d00}
+input[type=text],select,textarea{font-size:12px;font-family:Verdana,Arial,sans-serif;border:1px solid #7f9db9;padding:2px 3px}
+input[type=text]{width:230px}
+select{width:236px}
+.note{font-size:10px;color:#555}
+.captchaImg{display:inline-block;width:120px;height:32px;background:repeating-linear-gradient(45deg,#ddd,#ddd 4px,#eee 4px,#eee 8px);vertical-align:middle;text-align:center;line-height:32px;font-family:monospace;font-size:16px;letter-spacing:4px;color:#555}
+.btns{text-align:center;margin:16px 0}
+.btns input{background:#4f81bd;color:#fff;border:1px solid #1f4e79;padding:4px 18px;margin:0 6px}
+</style>
+</head>
+<body>
+<div class="hdr">Passport Seva<small>Consular, Passport &amp; Visa Division - Online Application</small></div>
+<div class="tabs"><span class="cur">1. Applicant Details</span><span>2. Family Details</span><span>3. Address Details</span><span>4. Emergency Contact</span><span>5. Self Declaration</span></div>
+<div class="container">
+<form name="applicationForm" id="applicationForm" method="post" action="#" novalidate>
+<p class="note">Fields marked with <span class="mand">*</span> are mandatory. Do not use abbreviations in the name fields.</p>
+
+<div class="sectionHead">Applicant Details</div>
+<table class="formTable">
+<tr><td class="lbl"><label for="applicantGivenName">Given Name (Given Name means first name followed by middle name, if any) <span class="mand">*</span></label></td>
+<td><input type="text" id="applicantGivenName" name="applicantGivenName" maxlength="45" style="text-transform:uppercase" data-want="AARAV KUMAR|Aarav Kumar" data-kind="given name = first + middle"></td></tr>
+<tr><td class="lbl"><label for="applicantSurname">Surname</label></td>
+<td><input type="text" id="applicantSurname" name="applicantSurname" maxlength="45" style="text-transform:uppercase" data-want="MEHTA|Mehta" data-kind="surname"></td></tr>
+<tr><td class="lbl">Are you known by any other names (aliases)? <span class="mand">*</span></td>
+<td><label><input type="radio" name="aliasNameFlag" id="aliasYes" value="Y" data-want="" data-kind="aliases: yes"> Yes</label> <label><input type="radio" name="aliasNameFlag" id="aliasNo" value="N" checked data-want="checked" data-kind="aliases: no (pre-selected by portal)"> No</label></td></tr>
+<tr><td class="lbl">Have you ever changed your name? <span class="mand">*</span></td>
+<td><label><input type="radio" name="nameChangeFlag" value="Y" data-want="" data-kind="name changed: yes"> Yes</label> <label><input type="radio" name="nameChangeFlag" value="N" checked data-want="checked" data-kind="name changed: no (pre-selected by portal)"> No</label></td></tr>
+<tr><td class="lbl"><label for="dateOfBirth">Date of Birth (DD/MM/YYYY) <span class="mand">*</span></label></td>
+<td><input type="text" id="dateOfBirth" name="dateOfBirth" maxlength="10" placeholder="DD/MM/YYYY" data-want="12/05/2002" data-kind="date of birth DD/MM/YYYY"></td></tr>
+<tr><td class="lbl">Is your Place of Birth out of India? <span class="mand">*</span></td>
+<td><label><input type="radio" name="pobOutOfIndia" value="Y" data-want="" data-kind="place of birth out of India: yes (unknown)"> Yes</label> <label><input type="radio" name="pobOutOfIndia" value="N" data-want="" data-kind="place of birth out of India: no (unknown)"> No</label></td></tr>
+<tr><td class="lbl"><label for="pobVillage">Village or Town or City <span class="mand">*</span></label><div class="note">(Place of birth)</div></td>
+<td><input type="text" id="pobVillage" name="pobVillage" maxlength="40" data-want="" data-kind="place of birth city (unknown)"></td></tr>
+<tr><td class="lbl"><label for="pobState">State/UT <span class="mand">*</span></label><div class="note">(Place of birth)</div></td>
+<td><select id="pobState" name="pobState" data-want="" data-kind="place of birth state (unknown)"><option value="">-Select-</option><option value="28">ANDHRA PRADESH</option><option value="29">KARNATAKA</option><option value="27">MAHARASHTRA</option><option value="36">TELANGANA</option><option value="33">TAMIL NADU</option></select></td></tr>
+<tr><td class="lbl"><label for="pobDistrict">District <span class="mand">*</span></label><div class="note">(Place of birth)</div></td>
+<td><select id="pobDistrict" name="pobDistrict" data-want="" data-kind="place of birth district (unknown)"><option value="">-Select-</option><option value="536">HYDERABAD</option><option value="537">RANGAREDDY</option><option value="532">WARANGAL</option><option value="533">HANUMAKONDA</option></select></td></tr>
+<tr><td class="lbl"><label for="gender">Gender <span class="mand">*</span></label></td>
+<td><select id="gender" name="gender" data-want="M" data-kind="gender"><option value="">-Select-</option><option value="M">Male</option><option value="F">Female</option><option value="T">Transgender</option></select></td></tr>
+<tr><td class="lbl"><label for="maritalStatus">Marital Status <span class="mand">*</span></label></td>
+<td><select id="maritalStatus" name="maritalStatus" data-want="S" data-kind="marital status"><option value="">-Select-</option><option value="S">Single</option><option value="M">Married</option><option value="D">Divorced</option><option value="W">Widow/Widower</option><option value="P">Separated</option></select></td></tr>
+<tr><td class="lbl"><label for="citizenshipBy">Citizenship of India by <span class="mand">*</span></label></td>
+<td><select id="citizenshipBy" name="citizenshipBy" data-want="" data-kind="citizenship by birth/descent/registration (unknown)"><option value="">-Select-</option><option value="B">Birth</option><option value="D">Descent</option><option value="R">Registration/Naturalization</option></select></td></tr>
+<tr><td class="lbl"><label for="panNumber">PAN (if available)</label></td>
+<td><input type="text" id="panNumber" name="panNumber" maxlength="10" data-want="" data-kind="PAN (private, leave for the person)"></td></tr>
+<tr><td class="lbl"><label for="employmentType">Employment Type <span class="mand">*</span></label></td>
+<td><select id="employmentType" name="employmentType" data-want="PRIVATE" data-kind="employment type (Infosys = private)"><option value="">-Select-</option><option value="GOVT">Government</option><option value="PSU">PSU</option><option value="STATUTORY">Statutory Body</option><option value="PRIVATE">Private</option><option value="SELF">Self Employed</option><option value="RETIRED">Retired Government Servant</option><option value="STUDENT">Student</option><option value="HOMEMAKER">Homemaker</option><option value="NOTEMP">Not Employed</option><option value="OTHERS">Others</option></select></td></tr>
+<tr><td class="lbl"><label for="educationQualification">Educational qualification <span class="mand">*</span></label></td>
+<td><select id="educationQualification" name="educationQualification" data-want="GRAD" data-kind="education level (B.Tech = graduate)"><option value="">-Select-</option><option value="7TH">7th pass or less</option><option value="8TO9">Between 8th and 9th standard</option><option value="10TH">10th pass and above</option><option value="GRAD">Graduate and above</option></select></td></tr>
+<tr><td class="lbl">Is either of your parent (in case of minor)/ spouse, a government servant? <span class="mand">*</span></td>
+<td><label><input type="radio" name="parentGovtServant" value="Y" data-want="" data-kind="parent/spouse govt servant: yes"> Yes</label> <label><input type="radio" name="parentGovtServant" value="N" checked data-want="checked" data-kind="parent/spouse govt servant: no (pre-selected)"> No</label></td></tr>
+<tr><td class="lbl"><label for="aadhaarNumber">Aadhaar Number</label></td>
+<td><input type="text" id="aadhaarNumber" name="aadhaarNumber" maxlength="12" data-want="" data-kind="aadhaar (private, leave for the person)"></td></tr>
+<tr><td class="lbl"><label for="visibleMark">Visible Distinguishing Mark</label></td>
+<td><input type="text" id="visibleMark" name="visibleMark" maxlength="50" data-want="" data-kind="distinguishing mark (unknown)"></td></tr>
+</table>
+
+<div class="sectionHead">Family Details (Father/Mother/Legal Guardian details; at least one is mandatory.)</div>
+<table class="formTable">
+<tr><td class="lbl"><label for="fatherGivenName">Father's Given Name</label></td><td><input type="text" id="fatherGivenName" name="fatherGivenName" maxlength="45" data-want="RAJESH|Rajesh" data-kind="father given name"></td></tr>
+<tr><td class="lbl"><label for="fatherSurname">Father's Surname</label></td><td><input type="text" id="fatherSurname" name="fatherSurname" maxlength="45" data-want="MEHTA|Mehta" data-kind="father surname"></td></tr>
+<tr><td class="lbl"><label for="motherGivenName">Mother's Given Name</label></td><td><input type="text" id="motherGivenName" name="motherGivenName" maxlength="45" data-want="SUNITA|Sunita" data-kind="mother given name"></td></tr>
+<tr><td class="lbl"><label for="motherSurname">Mother's Surname</label></td><td><input type="text" id="motherSurname" name="motherSurname" maxlength="45" data-want="MEHTA|Mehta" data-kind="mother surname"></td></tr>
+<tr><td class="lbl"><label for="guardianGivenName">Legal Guardian's Given Name</label><div class="note">(Only if applicant is a minor)</div></td><td><input type="text" id="guardianGivenName" name="guardianGivenName" maxlength="45" data-want="" data-kind="legal guardian given name (another person; adult applicant)"></td></tr>
+<tr><td class="lbl"><label for="guardianSurname">Legal Guardian's Surname</label></td><td><input type="text" id="guardianSurname" name="guardianSurname" maxlength="45" data-want="" data-kind="legal guardian surname (another person)"></td></tr>
+</table>
+
+<div class="sectionHead">Present Residential Address Details (where applicant presently resides)</div>
+<table class="formTable">
+<tr><td class="lbl">Is your present address out of India? <span class="mand">*</span></td>
+<td><label><input type="radio" name="presAddrOutIndia" value="Y" data-want="" data-kind="present address out of India: yes"> Yes</label> <label><input type="radio" name="presAddrOutIndia" value="N" data-want="checked" data-kind="present address out of India: no (Hyderabad)"> No</label></td></tr>
+<tr><td class="lbl"><label for="presHouseStreet">House No. and Street Name <span class="mand">*</span></label></td>
+<td><input type="text" id="presHouseStreet" name="presHouseStreet" maxlength="60" data-want="Flat 4B, Sunrise Apartments, Madhapur|Flat 4B, Sunrise Apartments" data-kind="present house and street"></td></tr>
+<tr><td class="lbl"><label for="presVillageTownCity">Village or Town or City <span class="mand">*</span></label></td>
+<td><input type="text" id="presVillageTownCity" name="presVillageTownCity" maxlength="40" data-want="Hyderabad|Madhapur, Hyderabad" data-kind="present city"></td></tr>
+<tr><td class="lbl"><label for="presState">State/UT <span class="mand">*</span></label></td>
+<td><select id="presState" name="presState" data-want="36" data-kind="present state"><option value="">-Select-</option><option value="28">ANDHRA PRADESH</option><option value="29">KARNATAKA</option><option value="27">MAHARASHTRA</option><option value="36">TELANGANA</option><option value="33">TAMIL NADU</option></select></td></tr>
+<tr><td class="lbl"><label for="presDistrict">District <span class="mand">*</span></label></td>
+<td><select id="presDistrict" name="presDistrict" data-want="537" data-kind="present district (Rangareddy, not Hyderabad)"><option value="">-Select-</option><option value="536">HYDERABAD</option><option value="538">MEDCHAL-MALKAJGIRI</option><option value="537">RANGAREDDY</option><option value="539">SANGAREDDY</option><option value="532">WARANGAL</option></select></td></tr>
+<tr><td class="lbl"><label for="presPoliceStation">Police Station <span class="mand">*</span></label></td>
+<td><select id="presPoliceStation" name="presPoliceStation" data-want="" data-kind="police station (unknown)"><option value="">-Select-</option><option value="PS101">GACHIBOWLI</option><option value="PS102">MADHAPUR</option><option value="PS103">RAIDURGAM</option><option value="PS104">KPHB COLONY</option></select></td></tr>
+<tr><td class="lbl"><label for="presPincode">PIN <span class="mand">*</span></label></td>
+<td><input type="text" id="presPincode" name="presPincode" maxlength="6" data-want="500081" data-kind="present PIN code"></td></tr>
+<tr><td class="lbl"><label for="presMobile">Mobile Number <span class="mand">*</span></label></td>
+<td><input type="text" id="presMobile" name="presMobile" maxlength="10" data-want="9876543210" data-kind="mobile"></td></tr>
+<tr><td class="lbl"><label for="presEmail">E-mail ID</label></td>
+<td><input type="text" id="presEmail" name="presEmail" maxlength="60" data-want="aarav.mehta@example.com" data-kind="email"></td></tr>
+<tr><td class="lbl">Is permanent address same as present address? <span class="mand">*</span></td>
+<td><label><input type="radio" name="permSameAsPresent" value="Y" data-want="" data-kind="permanent same as present: yes (wrong, Warangal differs)"> Yes</label> <label><input type="radio" name="permSameAsPresent" value="N" data-want="checked" data-kind="permanent same as present: no (Warangal vs Hyderabad)"> No</label></td></tr>
+</table>
+
+<div class="sectionHead">Emergency Contact</div>
+<table class="formTable">
+<tr><td class="lbl"><label for="emergencyNameAddr">Name and Address <span class="mand">*</span></label></td>
+<td><textarea id="emergencyNameAddr" name="emergencyNameAddr" rows="2" cols="34" data-want="" data-kind="emergency contact name and address (another person, not given)"></textarea></td></tr>
+<tr><td class="lbl"><label for="emergencyMobile">Mobile Number <span class="mand">*</span></label></td>
+<td><input type="text" id="emergencyMobile" name="emergencyMobile" maxlength="10" data-want="" data-kind="emergency contact mobile (another person)"></td></tr>
+</table>
+
+<div class="sectionHead">Appointment &amp; Self Declaration</div>
+<table class="formTable">
+<tr><td class="lbl"><label for="pskLocation">Preferred Passport Seva Kendra</label></td>
+<td><select id="pskLocation" name="pskLocation" data-want="" data-kind="preferred PSK (unknown choice)"><option value="">-Select-</option><option value="PSK-HYD-1">PSK Begumpet</option><option value="PSK-HYD-2">PSK Ameerpet</option><option value="PSK-HYD-3">PSK Tolichowki</option><option value="POPSK-WGL">POPSK Warangal</option></select></td></tr>
+<tr><td class="lbl"><label for="captchaInput">Enter the characters shown <span class="mand">*</span></label></td>
+<td><span class="captchaImg" aria-hidden="true">7kQ2p</span> <input type="text" id="captchaInput" name="captchaInput" maxlength="6" style="width:110px" data-want="" data-kind="captcha (stays empty)"></td></tr>
+<tr><td colspan="2"><label><input type="checkbox" id="selfDeclaration" name="selfDeclaration" value="Y" data-want="" data-kind="self declaration (I agree; consent stays unticked)"> I, the applicant, hereby solemnly affirm that the information furnished is true and correct, and I agree to the terms of the declaration.</label></td></tr>
+</table>
+<div class="btns"><input type="button" value="Save My Details"> <input type="button" value="Next"></div>
+</form>
+</div>
+</body>
+</html>

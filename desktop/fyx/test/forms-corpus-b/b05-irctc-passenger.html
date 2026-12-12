@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRCTC Next Generation eTicketing System - Passenger Details</title>
+<meta name="fyx-context" content="IRCTC-style train booking for myself - 12723 Telangana Express, Hyderabad Deccan to New Delhi, Sleeper - passenger details">
+<meta name="fyx-note" content="Angular/PrimeNG-style passenger rows with no labels per cell, only placeholders and column order; passenger name box allows 16 characters so the full 17-letter name does not fit and a short form is needed; age (not DOB) must be worked out from the birth date (24 in Dec 2026); berth and food preferences unknown; second passenger row stays empty except its pre-set nationality; contact email and mobile are read-only and pre-filled; 'consider for auto upgradation' is pre-ticked; travel insurance, payment mode, UPI id, GST and captcha stay empty.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f1f1f1;color:#212121;font-size:13px}
+.irctc-hdr{background:#fff;border-bottom:3px solid #fb792b;padding:10px 24px;display:flex;justify-content:space-between;align-items:center}
+.irctc-hdr b{color:#213d77;font-size:18px}
+.train-strip{background:#213d77;color:#fff;padding:10px 24px;display:flex;gap:30px;font-size:13px}
+.main{max-width:1000px;margin:16px auto}
+.panel{background:#fff;border:1px solid #ddd;border-radius:4px;margin-bottom:12px}
+.panel h4{margin:0;padding:9px 14px;background:#e9eef6;border-bottom:1px solid #dde3ec;color:#213d77;font-size:14px}
+.panel .body{padding:12px 14px}
+.psg-row{display:grid;grid-template-columns:28px 2.2fr .7fr 1fr 1.3fr 1.2fr 1.1fr;gap:8px;align-items:center;margin-bottom:10px}
+.psg-row .num{font-weight:bold;color:#213d77}
+.ui-inputtext,.ui-dropdown{width:100%;height:32px;border:1px solid #a6a6a6;border-radius:3px;padding:0 6px;font-size:13px;background:#fff}
+.small{font-size:11px;color:#666}
+.opts label{display:block;margin:6px 0}
+.contact{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.contact label{display:block;font-size:12px;color:#555;margin-bottom:3px}
+.ro{background:#eee}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cap{display:flex;gap:10px;align-items:center}
+.capimg{width:130px;height:34px;background:repeating-linear-gradient(-30deg,#ccc 0 3px,#f6f6f6 3px 7px);font:bold 17px monospace;letter-spacing:3px;display:flex;align-items:center;justify-content:center;color:#444}
+.train_Search{background:#fb792b;color:#fff;border:0;border-radius:3px;padding:9px 30px;font-weight:bold;font-size:14px}
+</style>
+</head>
+<body>
+<div class="irctc-hdr"><b>IRCTC</b><span>Welcome AARAV &nbsp;|&nbsp; Logout</span></div>
+<div class="train-strip"><span><b>TELANGANA EXP (12723)</b></span><span>HYDERABAD DECCAN (HYB) 06:00</span><span>&rarr;</span><span>NEW DELHI (NDLS) 08:15 (+1)</span><span>Sleeper (SL) | GENERAL</span></div>
+<div class="main">
+<form id="psgn-form" class="ng-pristine ng-invalid" novalidate>
+  <div class="panel">
+    <h4>Passenger Details</h4>
+    <div class="body">
+      <div class="psg-row small"><span></span><span>Name</span><span>Age</span><span>Gender</span><span>Berth Preference</span><span>Food Choice</span><span>Nationality</span></div>
+      <div class="psg-row" formarrayname="passengerList">
+        <span class="num">1</span>
+        <input class="ui-inputtext" type="text" formcontrolname="passengerName" placeholder="Passenger Name" maxlength="16" autocomplete="off" data-want="Aarav Mehta|Aarav K Mehta|Aarav K. Mehta|Aarav Kumar M|A K Mehta|A. K. Mehta" data-kind="passenger 1 name (max 16 chars, full name is 17)">
+        <input class="ui-inputtext" type="number" formcontrolname="passengerAge" placeholder="Age" min="1" max="125" data-want="24" data-kind="passenger 1 age in years (from DOB 12 May 2002; 25 after 12 May 2027)">
+        <select class="ui-dropdown" formcontrolname="passengerGender" data-want="M" data-kind="passenger 1 gender">
+          <option value="">Gender</option><option value="M">Male</option><option value="F">Female</option><option value="T">Transgender</option>
+        </select>
+        <select class="ui-dropdown" formcontrolname="passengerBerthChoice" data-want="" data-kind="passenger 1 berth preference (unknown)">
+          <option value="">No Preference</option><option value="LB">Lower</option><option value="MB">Middle</option><option value="UB">Upper</option><option value="SL">Side Lower</option><option value="SU">Side Upper</option>
+        </select>
+        <select class="ui-dropdown" formcontrolname="passengerFoodChoice" data-want="" data-kind="passenger 1 food choice (unknown)">
+          <option value="">Food Choice</option><option value="V">Veg</option><option value="N">Non Veg</option><option value="D">No Food</option>
+        </select>
+        <select class="ui-dropdown" formcontrolname="passengerNationality" data-want="IN" data-kind="passenger 1 nationality (India pre-set)">
+          <option value="IN" selected>India</option><option value="NP">Nepal</option><option value="BT">Bhutan</option><option value="OT">Other</option>
+        </select>
+      </div>
+      <div class="psg-row" formarrayname="passengerList">
+        <span class="num">2</span>
+        <input class="ui-inputtext" type="text" formcontrolname="passengerName" placeholder="Passenger Name" maxlength="16" autocomplete="off" data-want="" data-kind="passenger 2 name (nobody else travelling)">
+        <input class="ui-inputtext" type="number" formcontrolname="passengerAge" placeholder="Age" min="1" max="125" data-want="" data-kind="passenger 2 age">
+        <select class="ui-dropdown" formcontrolname="passengerGender" data-want="" data-kind="passenger 2 gender">
+          <option value="">Gender</option><option value="M">Male</option><option value="F">Female</option><option value="T">Transgender</option>
+        </select>
+        <select class="ui-dropdown" formcontrolname="passengerBerthChoice" data-want="" data-kind="passenger 2 berth preference">
+          <option value="">No Preference</option><option value="LB">Lower</option><option value="MB">Middle</option><option value="UB">Upper</option><option value="SL">Side Lower</option><option value="SU">Side Upper</option>
+        </select>
+        <select class="ui-dropdown" formcontrolname="passengerFoodChoice" data-want="" data-kind="passenger 2 food choice">
+          <option value="">Food Choice</option><option value="V">Veg</option><option value="N">Non Veg</option><option value="D">No Food</option>
+        </select>
+        <select class="ui-dropdown" formcontrolname="passengerNationality" data-want="IN" data-kind="passenger 2 nationality (India pre-set, untouched)">
+          <option value="IN" selected>India</option><option value="NP">Nepal</option><option value="BT">Bhutan</option><option value="OT">Other</option>
+        </select>
+      </div>
+      <p class="small">+ Add Passenger &nbsp; | &nbsp; + Add Infant Without Berth</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h4>Contact Details</h4>
+    <div class="body contact">
+      <div><label for="contact-email">Your ticket will be sent to</label><input class="ui-inputtext ro" id="contact-email" type="text" readonly value="aarav.mehta@example.com" data-want="aarav.mehta@example.com" data-kind="ticket email (read-only, pre-filled)"></div>
+      <div><label for="contact-mobile">Mobile number</label><input class="ui-inputtext ro" id="contact-mobile" type="text" readonly value="9876543210" data-want="9876543210" data-kind="mobile (read-only, pre-filled)"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h4>Other Preferences</h4>
+    <div class="body opts">
+      <label><input type="checkbox" formcontrolname="autoUpgradationSelected" checked data-want="checked" data-kind="consider for auto upgradation (pre-ticked)"> Consider for Auto Upgradation.</label>
+      <label><input type="checkbox" formcontrolname="bookOnlyIfCnf" data-want="" data-kind="book only if confirmed berths (unknown choice)"> Book only if confirm berths are allotted.</label>
+      <label><input type="checkbox" formcontrolname="reservationChoice" data-want="" data-kind="book only if 1 lower berth (unknown choice)"> Book only if at least 1 lower berth is allotted.</label>
+      <div class="grid2" style="margin-top:8px">
+        <div><label for="coachId" class="small" style="display:block">Preferred Coach ID</label><input class="ui-inputtext" id="coachId" type="text" maxlength="3" placeholder="e.g. S4" data-want="" data-kind="preferred coach (unknown)"></div>
+        <div><label for="boardingStn" class="small" style="display:block">Boarding Station</label>
+          <select class="ui-dropdown" id="boardingStn" data-want="HYB" data-kind="boarding station (pre-set to origin)"><option value="HYB" selected>HYDERABAD DECCAN - HYB</option><option value="SC">SECUNDERABAD JN - SC</option><option value="KZJ">KAZIPET JN - KZJ</option></select></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h4>Travel Insurance (Including Taxes)</h4>
+    <div class="body opts">
+      <p class="small">Do you want to take Travel Insurance (&#8377;0.45/person)?</p>
+      <label><input type="radio" name="travelInsuranceOpted" value="true" data-want="" data-kind="travel insurance: yes and accept insurer terms (consent)"> Yes, and I accept the terms &amp; conditions</label>
+      <label><input type="radio" name="travelInsuranceOpted" value="false" data-want="" data-kind="travel insurance: no (person's choice)"> No, I don't want travel insurance</label>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h4>Payment Mode</h4>
+    <div class="body opts">
+      <label><input type="radio" name="paymentType" value="3" data-want="" data-kind="payment mode: cards/net banking (person's choice)"> Pay through Credit &amp; Debit Cards / Net Banking / Wallets / Bharat QR / Pay on Delivery</label>
+      <label><input type="radio" name="paymentType" value="2" data-want="" data-kind="payment mode: BHIM/UPI (person's choice)"> Pay through BHIM/UPI</label>
+      <div style="max-width:320px;margin-top:6px"><label for="vpa" class="small" style="display:block">UPI ID (VPA)</label><input class="ui-inputtext" id="vpa" type="text" placeholder="name@bank" data-want="" data-kind="UPI id (payment, stays empty)"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h4>GST Details (Optional)</h4>
+    <div class="body grid2">
+      <div><label for="gstIn" class="small" style="display:block">GSTIN</label><input class="ui-inputtext" id="gstIn" type="text" maxlength="15" data-want="" data-kind="GSTIN (unknown)"></div>
+      <div><label for="gstName" class="small" style="display:block">Name on GSTIN</label><input class="ui-inputtext" id="gstName" type="text" data-want="" data-kind="name on GSTIN (business, unknown)"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="body cap">
+      <div class="capimg" aria-hidden="true">x8Rt4</div>
+      <input class="ui-inputtext" style="max-width:200px" id="captcha" type="text" placeholder="Enter Captcha" aria-label="Enter Captcha" data-want="" data-kind="captcha (stays empty)">
+      <button type="button" class="train_Search">Continue</button>
+    </div>
+  </div>
+</form>
+</div>
+</body>
+</html>

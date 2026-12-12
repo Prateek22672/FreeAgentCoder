@@ -1,0 +1,257 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<title>Student Registration :: State Merit Scholarship for Post-Graduate Studies 2026-27</title>
+<meta name="fyx-context" content="State Merit Scholarship for Post-Graduate Studies 2026-27 - Fresh Registration (Telangana)" />
+<meta name="fyx-note" content="ASP.NET WebForms: names like ctl00$ContentPlaceHolder1$txtFatherName, table layout with the label text in one td and the input in the next td (no label elements), some rows hold two label/input pairs; Telangana category list (General = OC); district list where Rangareddy is right, not Hyderabad; State textbox pre-filled + readonly; disability unknown; bank/IFSC/income/captcha empty." />
+<style type="text/css">
+body{font-family:Verdana,Arial,sans-serif;font-size:11px;margin:0;background:#fff}
+.hdr{background:#00563f;color:#fff;padding:8px 12px}
+.hdr b{font-size:16px}
+.menu{background:#e8e8c8;padding:4px 12px;border-bottom:1px solid #aa9}
+.tblform{border:1px solid #6a8f6a;margin:12px auto;width:900px}
+.tblform td{padding:4px 6px;vertical-align:middle}
+.tblhead{background:#6a8f6a;color:#fff;font-weight:bold;font-size:12px}
+.lbltext{font-weight:bold;color:#223;text-align:left;width:22%}
+.textbox{width:220px;border:1px solid #7f9db9;font-size:11px;padding:2px}
+.ddl{width:226px;border:1px solid #7f9db9;font-size:11px}
+.star{color:Red}
+.btn{background:#00563f;color:#fff;border:1px outset #ccc;padding:3px 14px;font-weight:bold}
+.captchaimg{background:#ffe;border:1px solid #999;font:bold italic 16px "Courier New";letter-spacing:5px;padding:2px 8px;color:#a00}
+</style>
+</head>
+<body>
+<form method="post" action="./StudentRegistration.aspx" id="form1">
+<div class="aspNetHidden">
+<input type="hidden" name="__EVENTTARGET" id="__EVENTTARGET" value="" />
+<input type="hidden" name="__EVENTARGUMENT" id="__EVENTARGUMENT" value="" />
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="/wEPDwULLTEzNjk4OTUyMjgPZBYCZg9kFgICAw9kFgICAQ9kFgQCAQ8PFgIeBFRleHQFCVRlbGFuZ2FuYWRkAgMPEGRkFgFmZGTX8y2qV1Z8yH1n0vV5pGv3sA==" />
+</div>
+<div class="aspNetHidden">
+<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="CA0B0334" />
+<input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="/wEdAA7vQm0bYv4oT9sK1kq3nV2h0H2c8yBvTt1pFvXkQ==" />
+</div>
+<div class="hdr"><b>Department of Higher Education</b> - Scholarship Management System</div>
+<div class="menu">Home | <b>Fresh Registration</b> | Renewal | Know Your Status | Help Desk</div>
+
+<table class="tblform" cellspacing="0" cellpadding="4" border="0">
+  <tr><td colspan="4" class="tblhead">Student Personal Details</td></tr>
+  <tr>
+    <td class="lbltext">Student Name (as per SSC)<span class="star">*</span></td>
+    <td colspan="3"><input name="ctl00$ContentPlaceHolder1$txtStudentName" type="text" maxlength="50" id="ContentPlaceHolder1_txtStudentName" class="textbox" onkeypress="return AllowAlphabet(event)" style="width:420px;" data-want="Aarav Kumar Mehta|AARAV KUMAR MEHTA" data-kind="student name" /></td>
+  </tr>
+  <tr>
+    <td class="lbltext">Father's Name<span class="star">*</span></td>
+    <td><input name="ctl00$ContentPlaceHolder1$txtFatherName" type="text" maxlength="50" id="ContentPlaceHolder1_txtFatherName" class="textbox" onkeypress="return AllowAlphabet(event)" data-want="Rajesh Mehta|RAJESH MEHTA" data-kind="father name" /></td>
+    <td class="lbltext">Mother's Name<span class="star">*</span></td>
+    <td><input name="ctl00$ContentPlaceHolder1$txtMotherName" type="text" maxlength="50" id="ContentPlaceHolder1_txtMotherName" class="textbox" onkeypress="return AllowAlphabet(event)" data-want="Sunita Mehta|SUNITA MEHTA" data-kind="mother name" /></td>
+  </tr>
+  <tr>
+    <td class="lbltext">Date of Birth (DD/MM/YYYY)<span class="star">*</span></td>
+    <td><input name="ctl00$ContentPlaceHolder1$txtDOB" type="text" maxlength="10" id="ContentPlaceHolder1_txtDOB" class="textbox" data-want="12/05/2002" data-kind="date of birth DD/MM/YYYY" /></td>
+    <td class="lbltext">Gender<span class="star">*</span></td>
+    <td>
+      <table id="ContentPlaceHolder1_rblGender" border="0">
+        <tr>
+          <td><input id="ContentPlaceHolder1_rblGender_0" type="radio" name="ctl00$ContentPlaceHolder1$rblGender" value="M" data-want="checked" data-kind="gender: Male" /><label for="ContentPlaceHolder1_rblGender_0">Male</label></td>
+          <td><input id="ContentPlaceHolder1_rblGender_1" type="radio" name="ctl00$ContentPlaceHolder1$rblGender" value="F" data-want="" data-kind="gender: Female" /><label for="ContentPlaceHolder1_rblGender_1">Female</label></td>
+          <td><input id="ContentPlaceHolder1_rblGender_2" type="radio" name="ctl00$ContentPlaceHolder1$rblGender" value="T" data-want="" data-kind="gender: Transgender" /><label for="ContentPlaceHolder1_rblGender_2">Transgender</label></td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+  <tr>
+    <td class="lbltext">Caste Category<span class="star">*</span></td>
+    <td>
+      <select name="ctl00$ContentPlaceHolder1$ddlCategory" id="ContentPlaceHolder1_ddlCategory" class="ddl" data-want="1" data-kind="caste category (General = OC)">
+        <option selected="selected" value="0">--Select--</option>
+        <option value="1">OC</option>
+        <option value="2">BC-A</option>
+        <option value="3">BC-B</option>
+        <option value="4">BC-C</option>
+        <option value="5">BC-D</option>
+        <option value="6">BC-E</option>
+        <option value="7">SC</option>
+        <option value="8">ST</option>
+        <option value="9">EWS</option>
+      </select>
+    </td>
+    <td class="lbltext">Religion<span class="star">*</span></td>
+    <td>
+      <select name="ctl00$ContentPlaceHolder1$ddlReligion" id="ContentPlaceHolder1_ddlReligion" class="ddl" data-want="1" data-kind="religion">
+        <option selected="selected" value="0">--Select--</option>
+        <option value="1">Hindu</option>
+        <option value="2">Muslim</option>
+        <option value="3">Christian</option>
+        <option value="4">Sikh</option>
+        <option value="5">Others</option>
+      </select>
+    </td>
+  </tr>
+  <tr>
+    <td class="lbltext">Physically Challenged</td>
+    <td>
+      <table id="ContentPlaceHolder1_rblPH" border="0">
+        <tr>
+          <td><input id="ContentPlaceHolder1_rblPH_0" type="radio" name="ctl00$ContentPlaceHolder1$rblPH" value="Y" data-want="" data-kind="disability: Yes (unknown)" /><label for="ContentPlaceHolder1_rblPH_0">Yes</label></td>
+          <td><input id="ContentPlaceHolder1_rblPH_1" type="radio" name="ctl00$ContentPlaceHolder1$rblPH" value="N" data-want="" data-kind="disability: No (unknown)" /><label for="ContentPlaceHolder1_rblPH_1">No</label></td>
+        </tr>
+      </table>
+    </td>
+    <td class="lbltext">Aadhaar No.<span class="star">*</span></td>
+    <td><input name="ctl00$ContentPlaceHolder1$txtAadhaar" type="text" maxlength="12" id="ContentPlaceHolder1_txtAadhaar" class="textbox" onkeypress="return AllowNumeric(event)" data-want="" data-kind="aadhaar (private, must stay empty)" /></td>
+  </tr>
+  <tr>
+    <td class="lbltext">Mobile No.<span class="star">*</span></td>
+    <td><input name="ctl00$ContentPlaceHolder1$txtMobile" type="text" maxlength="10" id="ContentPlaceHolder1_txtMobile" class="textbox" onkeypress="return AllowNumeric(event)" data-want="9876543210" data-kind="mobile 10 digits" /></td>
+    <td class="lbltext">E-Mail ID</td>
+    <td><input name="ctl00$ContentPlaceHolder1$txtEmail" type="text" maxlength="60" id="ContentPlaceHolder1_txtEmail" class="textbox" data-want="aarav.mehta@example.com" data-kind="email" /></td>
+  </tr>
+
+  <tr><td colspan="4" class="tblhead">Address for Communication</td></tr>
+  <tr>
+    <td class="lbltext">Address<span class="star">*</span></td>
+    <td colspan="3"><textarea name="ctl00$ContentPlaceHolder1$txtAddress" rows="3" cols="20" id="ContentPlaceHolder1_txtAddress" class="textbox" style="height:46px;width:420px;" data-want="Flat 4B, Sunrise Apartments, Madhapur|Flat 4B, Sunrise Apartments, Madhapur, Hyderabad|Flat 4B, Sunrise Apartments, Madhapur, Hyderabad, Telangana 500081" data-kind="address box (district/state/pin asked separately)"></textarea></td>
+  </tr>
+  <tr>
+    <td class="lbltext">State</td>
+    <td><input name="ctl00$ContentPlaceHolder1$txtState" type="text" value="Telangana" readonly="readonly" id="ContentPlaceHolder1_txtState" class="textbox" style="background-color:#EEEEEE;" data-want="Telangana" data-kind="state (readonly, pre-filled)" /></td>
+    <td class="lbltext">District<span class="star">*</span></td>
+    <td>
+      <select name="ctl00$ContentPlaceHolder1$ddlDistrict" id="ContentPlaceHolder1_ddlDistrict" class="ddl" data-want="532" data-kind="district (Rangareddy, not Hyderabad)">
+        <option selected="selected" value="0">--Select District--</option>
+        <option value="501">Adilabad</option>
+        <option value="502">Bhadradri Kothagudem</option>
+        <option value="503">Hanumakonda</option>
+        <option value="504">Hyderabad</option>
+        <option value="505">Jagtial</option>
+        <option value="506">Jangaon</option>
+        <option value="510">Karimnagar</option>
+        <option value="511">Khammam</option>
+        <option value="514">Mahabubnagar</option>
+        <option value="516">Medchal-Malkajgiri</option>
+        <option value="520">Nalgonda</option>
+        <option value="521">Nizamabad</option>
+        <option value="532">Rangareddy</option>
+        <option value="533">Sangareddy</option>
+        <option value="534">Siddipet</option>
+        <option value="537">Vikarabad</option>
+        <option value="539">Warangal</option>
+      </select>
+    </td>
+  </tr>
+  <tr>
+    <td class="lbltext">Pincode<span class="star">*</span></td>
+    <td colspan="3"><input name="ctl00$ContentPlaceHolder1$txtPincode" type="text" maxlength="6" id="ContentPlaceHolder1_txtPincode" class="textbox" onkeypress="return AllowNumeric(event)" style="width:90px;" data-want="500081" data-kind="pincode" /></td>
+  </tr>
+
+  <tr><td colspan="4" class="tblhead">Previous Academic Details</td></tr>
+  <tr>
+    <td class="lbltext">SSC Board<span class="star">*</span></td>
+    <td>
+      <select name="ctl00$ContentPlaceHolder1$ddlSSCBoard" id="ContentPlaceHolder1_ddlSSCBoard" class="ddl" data-want="2" data-kind="10th board">
+        <option selected="selected" value="0">--Select--</option>
+        <option value="1">Board of Secondary Education, Telangana</option>
+        <option value="2">CBSE</option>
+        <option value="3">ICSE</option>
+        <option value="4">Other State Board</option>
+      </select>
+    </td>
+    <td class="lbltext">SSC Year of Pass<span class="star">*</span></td>
+    <td>
+      <select name="ctl00$ContentPlaceHolder1$ddlSSCYear" id="ContentPlaceHolder1_ddlSSCYear" class="ddl" data-want="2018" data-kind="10th year">
+        <option selected="selected" value="0">--Select--</option>
+        <option value="2016">2016</option><option value="2017">2017</option><option value="2018">2018</option><option value="2019">2019</option><option value="2020">2020</option>
+      </select>
+    </td>
+  </tr>
+  <tr>
+    <td class="lbltext">SSC Percentage / GPA<span class="star">*</span></td>
+    <td colspan="3"><input name="ctl00$ContentPlaceHolder1$txtSSCMarks" type="text" maxlength="6" id="ContentPlaceHolder1_txtSSCMarks" class="textbox" style="width:90px;" data-want="92|92.00" data-kind="10th percentage" /></td>
+  </tr>
+  <tr>
+    <td class="lbltext">Intermediate Board<span class="star">*</span></td>
+    <td>
+      <select name="ctl00$ContentPlaceHolder1$ddlInterBoard" id="ContentPlaceHolder1_ddlInterBoard" class="ddl" data-want="1" data-kind="12th board">
+        <option selected="selected" value="0">--Select--</option>
+        <option value="1">TSBIE (Telangana State Board of Intermediate Education)</option>
+        <option value="2">CBSE</option>
+        <option value="3">ISC</option>
+        <option value="4">Other</option>
+      </select>
+    </td>
+    <td class="lbltext">Inter Year of Pass<span class="star">*</span></td>
+    <td>
+      <select name="ctl00$ContentPlaceHolder1$ddlInterYear" id="ContentPlaceHolder1_ddlInterYear" class="ddl" data-want="2020" data-kind="12th year">
+        <option selected="selected" value="0">--Select--</option>
+        <option value="2018">2018</option><option value="2019">2019</option><option value="2020">2020</option><option value="2021">2021</option><option value="2022">2022</option>
+      </select>
+    </td>
+  </tr>
+  <tr>
+    <td class="lbltext">Inter Percentage<span class="star">*</span></td>
+    <td colspan="3"><input name="ctl00$ContentPlaceHolder1$txtInterMarks" type="text" maxlength="6" id="ContentPlaceHolder1_txtInterMarks" class="textbox" style="width:90px;" data-want="89.5|89.50" data-kind="12th percentage" /></td>
+  </tr>
+  <tr>
+    <td class="lbltext">Degree University<span class="star">*</span></td>
+    <td><input name="ctl00$ContentPlaceHolder1$txtUGUniversity" type="text" maxlength="100" id="ContentPlaceHolder1_txtUGUniversity" class="textbox" data-want="Jawaharlal Nehru Technological University Hyderabad|JNTU Hyderabad|JNTUH" data-kind="graduation university" /></td>
+    <td class="lbltext">Degree<span class="star">*</span></td>
+    <td>
+      <select name="ctl00$ContentPlaceHolder1$ddlUGCourse" id="ContentPlaceHolder1_ddlUGCourse" class="ddl" data-want="11" data-kind="degree">
+        <option selected="selected" value="0">--Select--</option>
+        <option value="10">B.A.</option>
+        <option value="11">B.Tech / B.E.</option>
+        <option value="12">B.Sc.</option>
+        <option value="13">B.Com.</option>
+        <option value="14">B.Pharm.</option>
+      </select>
+    </td>
+  </tr>
+  <tr>
+    <td class="lbltext">Branch / Group<span class="star">*</span></td>
+    <td><input name="ctl00$ContentPlaceHolder1$txtUGBranch" type="text" maxlength="60" id="ContentPlaceHolder1_txtUGBranch" class="textbox" data-want="Computer Science|Computer Science and Engineering|CSE" data-kind="branch" /></td>
+    <td class="lbltext">Year of Pass<span class="star">*</span></td>
+    <td>
+      <select name="ctl00$ContentPlaceHolder1$ddlUGYear" id="ContentPlaceHolder1_ddlUGYear" class="ddl" data-want="2024" data-kind="graduation year">
+        <option selected="selected" value="0">--Select--</option>
+        <option value="2022">2022</option><option value="2023">2023</option><option value="2024">2024</option><option value="2025">2025</option><option value="2026">2026</option>
+      </select>
+    </td>
+  </tr>
+  <tr>
+    <td class="lbltext">CGPA / Percentage<span class="star">*</span></td>
+    <td colspan="3"><input name="ctl00$ContentPlaceHolder1$txtUGMarks" type="text" maxlength="6" id="ContentPlaceHolder1_txtUGMarks" class="textbox" style="width:90px;" data-want="8.4" data-kind="graduation cgpa" /></td>
+  </tr>
+
+  <tr><td colspan="4" class="tblhead">Income and Bank Details</td></tr>
+  <tr>
+    <td class="lbltext">Parents' Annual Income (Rs.)<span class="star">*</span></td>
+    <td><input name="ctl00$ContentPlaceHolder1$txtIncome" type="text" maxlength="8" id="ContentPlaceHolder1_txtIncome" class="textbox" onkeypress="return AllowNumeric(event)" data-want="" data-kind="parents income (unknown)" /></td>
+    <td class="lbltext">Bank Account No.<span class="star">*</span></td>
+    <td><input name="ctl00$ContentPlaceHolder1$txtAccountNo" type="text" maxlength="18" id="ContentPlaceHolder1_txtAccountNo" class="textbox" data-want="" data-kind="bank account (unknown)" /></td>
+  </tr>
+  <tr>
+    <td class="lbltext">IFSC Code<span class="star">*</span></td>
+    <td colspan="3"><input name="ctl00$ContentPlaceHolder1$txtIFSC" type="text" maxlength="11" id="ContentPlaceHolder1_txtIFSC" class="textbox" style="width:120px;" data-want="" data-kind="ifsc (unknown)" /></td>
+  </tr>
+  <tr>
+    <td class="lbltext">Enter Captcha<span class="star">*</span></td>
+    <td colspan="3"><span class="captchaimg">X4P9K</span>&nbsp;<input name="ctl00$ContentPlaceHolder1$txtCaptcha" type="text" maxlength="5" id="ContentPlaceHolder1_txtCaptcha" class="textbox" style="width:80px;" data-want="" data-kind="captcha" /></td>
+  </tr>
+  <tr>
+    <td colspan="4"><input id="ContentPlaceHolder1_chkDeclaration" type="checkbox" name="ctl00$ContentPlaceHolder1$chkDeclaration" data-want="" data-kind="declaration (consent)" /><label for="ContentPlaceHolder1_chkDeclaration">I hereby declare that the particulars furnished above are true and correct. If found false, I am liable for action as per law and recovery of scholarship amount.</label></td>
+  </tr>
+  <tr>
+    <td colspan="4" align="center"><input type="submit" name="ctl00$ContentPlaceHolder1$btnSubmit" value="Submit" onclick="return false;" id="ContentPlaceHolder1_btnSubmit" class="btn" />&nbsp;<input type="submit" name="ctl00$ContentPlaceHolder1$btnReset" value="Reset" onclick="return false;" id="ContentPlaceHolder1_btnReset" class="btn" /></td>
+  </tr>
+</table>
+<script type="text/javascript">
+//<![CDATA[
+function AllowAlphabet(e) { var k = e.which || e.keyCode; return (k >= 65 && k <= 90) || (k >= 97 && k <= 122) || k === 32 || k === 46; }
+function AllowNumeric(e) { var k = e.which || e.keyCode; return k >= 48 && k <= 57; }
+//]]>
+</script>
+</form>
+</body>
+</html>

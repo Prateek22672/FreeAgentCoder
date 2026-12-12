@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Full-Stack Engineer @ Sahayak AI</title>
+<meta name="fyx-context" content="Full-Stack Engineer at Sahayak AI - Hyderabad / Bengaluru / Remote (India)">
+<meta name="fyx-note" content="Ashby-style React form: system fields _systemfield_name / _systemfield_email / _systemfield_resume, custom questions with UUID ids and names, generic 'Type here...' placeholders, location and source as role=combobox inputs, yes/no as button role=radio, office choice as native radios, expected CTC in LPA as a number.">
+<style>
+*{box-sizing:border-box}
+body{font-family:Inter,system-ui,sans-serif;background:#fff;margin:0;color:#1a1a1a}
+._header_1i8x9_1{border-bottom:1px solid #eaeaea;padding:20px 0}
+._wrap_1i8x9_9{max-width:720px;margin:0 auto;padding:0 20px}
+._title_1i8x9_14{font-size:28px;font-weight:600;margin:0}
+._meta_1i8x9_20{color:#6f6f6f;font-size:14px;margin-top:6px}
+._tabs_1i8x9_25{display:flex;gap:24px;margin-top:18px;font-size:14px}
+._tabs_1i8x9_25 span._active{border-bottom:2px solid #1a1a1a;padding-bottom:8px;font-weight:600}
+.ashby-application-form-container{max-width:720px;margin:24px auto 60px;padding:0 20px}
+.ashby-application-form-field-entry{margin-bottom:22px}
+.ashby-application-form-question-title{display:block;font-weight:500;font-size:15px;margin-bottom:8px}
+._required_101oc_92:after{content:" *";color:#e5484d}
+._input_1wkz4_28{width:100%;height:40px;border:1px solid #d9d9d9;border-radius:6px;padding:0 12px;font-size:15px;font-family:inherit}
+textarea._input_1wkz4_28{height:110px;padding:10px 12px}
+._description_101oc_70{font-size:13px;color:#6f6f6f;margin:-4px 0 8px}
+._yesno_hkyf8_143{display:flex;gap:8px}
+._yesno_hkyf8_143 [role=radio]{flex:1;height:40px;border:1px solid #d9d9d9;background:#fff;border-radius:6px;font-size:15px;cursor:pointer}
+._yesno_hkyf8_143 [role=radio][aria-checked=true]{border-color:#4f46e5;background:#eef2ff;color:#4338ca}
+._option_1v5e2_35{display:flex;gap:10px;align-items:center;margin-bottom:8px;font-size:15px}
+._upload_1azqz_1{border:1px dashed #c4c4c4;border-radius:8px;padding:18px;text-align:center;color:#6f6f6f}
+._consent_{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:#4a4a4a}
+.ashby-application-form-submit-button{background:#1a1a1a;color:#fff;border:0;border-radius:6px;height:44px;padding:0 26px;font-size:15px;font-weight:500}
+</style>
+</head>
+<body>
+<div class="_header_1i8x9_1"><div class="_wrap_1i8x9_9">
+  <h1 class="_title_1i8x9_14">Full-Stack Engineer</h1>
+  <div class="_meta_1i8x9_20">Sahayak AI &middot; Engineering &middot; Hyderabad, Bengaluru or Remote (India) &middot; Full time</div>
+  <div class="_tabs_1i8x9_25"><span>Overview</span><span class="_active">Application</span></div>
+</div></div>
+<div class="ashby-application-form-container">
+  <form novalidate>
+    <div class="ashby-application-form-field-entry">
+      <label for="_systemfield_name" class="ashby-application-form-question-title _required_101oc_92">Name</label>
+      <input id="_systemfield_name" name="_systemfield_name" placeholder="Type here..." required type="text" class="_input_1wkz4_28" value="" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="full name">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label for="_systemfield_email" class="ashby-application-form-question-title _required_101oc_92">Email</label>
+      <input id="_systemfield_email" name="_systemfield_email" placeholder="hello@example.com..." required type="email" class="_input_1wkz4_28" value="" data-want="aarav.mehta@example.com" data-kind="email">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label for="3f0b6c2e-91d4-4a7e-b8a1-6d2c0e5f7a13" class="ashby-application-form-question-title _required_101oc_92">Phone</label>
+      <input id="3f0b6c2e-91d4-4a7e-b8a1-6d2c0e5f7a13" name="3f0b6c2e-91d4-4a7e-b8a1-6d2c0e5f7a13" placeholder="Type here..." required type="tel" class="_input_1wkz4_28" value="" data-want="9876543210|+91 9876543210|+919876543210|+91-9876543210" data-kind="phone">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label for="_systemfield_location" class="ashby-application-form-question-title _required_101oc_92">Location</label>
+      <input id="_systemfield_location" name="_systemfield_location" placeholder="Start typing..." role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" type="text" class="_input_1wkz4_28" value="" data-want="Hyderabad|Hyderabad, Telangana, India|Hyderabad, Telangana" data-kind="current city (combobox)">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label for="_systemfield_resume" class="ashby-application-form-question-title _required_101oc_92">Resume</label>
+      <div class="_upload_1azqz_1">
+        <input id="_systemfield_resume" name="_systemfield_resume" type="file" accept=".pdf,.doc,.docx,.odt,.rtf" data-want="Aarav_Mehta_Resume.pdf" data-kind="resume upload">
+      </div>
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label for="a8e1c4d0-2b7f-4c63-9e15-0f4a8b2d6c91" class="ashby-application-form-question-title">LinkedIn Profile</label>
+      <input id="a8e1c4d0-2b7f-4c63-9e15-0f4a8b2d6c91" name="a8e1c4d0-2b7f-4c63-9e15-0f4a8b2d6c91" placeholder="Type here..." type="url" class="_input_1wkz4_28" value="" data-want="https://www.linkedin.com/in/aaravmehta" data-kind="linkedin url">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label for="5c9d2e7a-0f31-4b8c-a6d4-e2b17f093c58" class="ashby-application-form-question-title">GitHub</label>
+      <input id="5c9d2e7a-0f31-4b8c-a6d4-e2b17f093c58" name="5c9d2e7a-0f31-4b8c-a6d4-e2b17f093c58" placeholder="Type here..." type="url" class="_input_1wkz4_28" value="" data-want="https://github.com/aaravmehta" data-kind="github url">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label for="e7f40b19-6a2c-4d85-b3e0-9c1d5a7f2e64" class="ashby-application-form-question-title">Portfolio / personal website</label>
+      <input id="e7f40b19-6a2c-4d85-b3e0-9c1d5a7f2e64" name="e7f40b19-6a2c-4d85-b3e0-9c1d5a7f2e64" placeholder="Type here..." type="url" class="_input_1wkz4_28" value="" data-want="https://aarav.dev" data-kind="portfolio url">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <span class="ashby-application-form-question-title _required_101oc_92" id="q-auth-title">Are you legally authorized to work in India?</span>
+      <div class="_yesno_hkyf8_143" role="radiogroup" aria-labelledby="q-auth-title">
+        <button type="button" role="radio" aria-checked="false" class="_option_hkyf8_154" data-want="checked" data-kind="authorized to work: Yes">Yes</button>
+        <button type="button" role="radio" aria-checked="false" class="_option_hkyf8_154" data-want="" data-kind="authorized to work: No">No</button>
+      </div>
+      <input type="hidden" name="b61e0f2a-7c4d-4e93-8a25-d3f9c0b17e46" value="">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <span class="ashby-application-form-question-title _required_101oc_92">Which office would you prefer?</span>
+      <p class="_description_101oc_70">Pick one. You can change this later with the recruiter.</p>
+      <label class="_option_1v5e2_35"><input type="radio" name="2d7c91e5-b0a4-4f68-9c3e-71a5e08d4b2f" value="Hyderabad" data-want="checked" data-kind="preferred office: Hyderabad"> Hyderabad</label>
+      <label class="_option_1v5e2_35"><input type="radio" name="2d7c91e5-b0a4-4f68-9c3e-71a5e08d4b2f" value="Bengaluru" data-want="" data-kind="preferred office: Bengaluru"> Bengaluru</label>
+      <label class="_option_1v5e2_35"><input type="radio" name="2d7c91e5-b0a4-4f68-9c3e-71a5e08d4b2f" value="Remote" data-want="" data-kind="preferred office: Remote"> Remote (India)</label>
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label for="91c3a7e0-4d5b-4f2a-8e16-b0d7c2f95a38" class="ashby-application-form-question-title _required_101oc_92">Expected CTC (in LPA)</label>
+      <input id="91c3a7e0-4d5b-4f2a-8e16-b0d7c2f95a38" name="91c3a7e0-4d5b-4f2a-8e16-b0d7c2f95a38" placeholder="Type here..." type="number" step="0.1" min="0" class="_input_1wkz4_28" value="" data-want="9" data-kind="expected ctc lpa (number)">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label for="f2a8d6c1-3e9b-47d0-a5c4-8b1e7f0d3a92" class="ashby-application-form-question-title _required_101oc_92">Notice period (in days)</label>
+      <input id="f2a8d6c1-3e9b-47d0-a5c4-8b1e7f0d3a92" name="f2a8d6c1-3e9b-47d0-a5c4-8b1e7f0d3a92" placeholder="Type here..." type="number" min="0" max="180" class="_input_1wkz4_28" value="" data-want="30" data-kind="notice period days (number)">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label for="0c5e9b3d-a7f1-4826-bd40-e3c9a1f7d256" class="ashby-application-form-question-title">How did you hear about us?</label>
+      <input id="0c5e9b3d-a7f1-4826-bd40-e3c9a1f7d256" name="0c5e9b3d-a7f1-4826-bd40-e3c9a1f7d256" placeholder="Start typing..." role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" type="text" class="_input_1wkz4_28" value="" data-want="LinkedIn" data-kind="how heard (combobox)">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label for="7b2f0e4c-1d93-4a6e-9f58-c4a0d2e81b37" class="ashby-application-form-question-title">Anything else you'd like us to know?</label>
+      <textarea id="7b2f0e4c-1d93-4a6e-9f58-c4a0d2e81b37" name="7b2f0e4c-1d93-4a6e-9f58-c4a0d2e81b37" placeholder="Type here..." class="_input_1wkz4_28" data-want="" data-kind="anything else (free text)"></textarea>
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label class="_consent_"><input type="checkbox" name="_systemfield_data_consent" data-want="" data-kind="consent: data retention"> I consent to Sahayak AI retaining my application data for 12 months to consider me for future roles.</label>
+    </div>
+    <button type="button" class="ashby-application-form-submit-button">Submit Application</button>
+  </form>
+</div>
+<script>
+  document.querySelectorAll('[role=radiogroup]').forEach(function (g) {
+    g.querySelectorAll('[role=radio]').forEach(function (r) {
+      r.addEventListener('click', function () {
+        g.querySelectorAll('[role=radio]').forEach(function (x) { x.setAttribute('aria-checked', 'false'); });
+        r.setAttribute('aria-checked', 'true');
+      });
+    });
+  });
+</script>
+</body>
+</html>

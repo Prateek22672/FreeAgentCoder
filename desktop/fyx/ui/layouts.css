@@ -1,0 +1,661 @@
+/* ==========================================================================================================================
+   The widget's layouts and its small dock (7 Dec 2026, the owner: "try different ways", "the dock is too big and bold").
+
+   Layouts: Classic is the stack that was always here (stack.js, untouched). Bento, Glance and Black grid are drawn by
+   layouts.js as tiles (.lt) in a grid (.lgrid). A tile reads a few variables set by its role and by the look:
+     --lt-bg --lt-sh --lt-ink --lt-ink2 --lt-ink3 --lt-fill --lt-solid --lt-solid-ink --lt-mark --lt-track
+   The look (Fyx, Glass, Material, Custom) only fills the tables near the top: the five small marks (--A-*), the colour of the
+   big tile (--H-*) and what is written on it (--HI-*, --HS-*, --HM-*), plus what a card, a black tile and a glass tile are made of.
+   Every rule starts with body.widget, so the floating island, the bar and Classic are never touched. Nothing here animates.
+   ========================================================================================================================== */
+
+/* ---- The tables: Fyx's own (the default); the other looks override the same names below ---- */
+body.widget {
+  /* the small marks: the dot on a tile's overline, a bar, a ring (Apple's system colours, the light set on a card, the dark set on a dark tile) */
+  --A-indigo: light-dark(#5856D6, #7D7AFF); --A-blue: light-dark(#007AFF, #0A84FF); --A-orange: light-dark(#FF9500, #FF9F0A);
+  --A-green: light-dark(#34C759, #30D158); --A-red: light-dark(#FF3B30, #FF453A); --A-pink: light-dark(#FF2D55, #FF375F); --A-teal: light-dark(#30B0C7, #40CBE0);
+  /* the colour of the big tile */
+  --H-indigo: linear-gradient(160deg, #7D7AFF 0%, #5E5CE6 48%, #3B38C9 100%); --HM-indigo: #4B49D6;
+  --H-blue: linear-gradient(160deg, #4AA3FF 0%, #0A78EE 48%, #0058D0 100%); --HM-blue: #0A6AD8;
+  --H-orange: linear-gradient(160deg, #E8820F 0%, #C95A00 48%, #A84300 100%); --HM-orange: #B24C00;
+  --H-green: linear-gradient(160deg, #279E46 0%, #178A35 48%, #0F6E2A 100%); --HM-green: #178A35;
+  --H-red: linear-gradient(160deg, #F0584E 0%, #E8392F 48%, #C0281C 100%); --HM-red: #D0301F;
+  --H-pink: linear-gradient(160deg, #FF5C7A 0%, #E8315A 48%, #B81F45 100%); --HM-pink: #D02850;
+  --H-teal: linear-gradient(160deg, #2FB5A8 0%, #1D9488 48%, #0F766E 100%); --HM-teal: #188075;
+  /* what is written on it, and the strong button on it */
+  --R-hi: #FFFFFF; --R-hs: #FFFFFF;
+  /* what a card, a black tile, the big tile's edge and a glass tile are made of */
+  --R-card-bg: var(--tile-bg); --R-card-sh: none;
+  --R-dark-bg: #0B0B0C; --R-dark-sh: inset 0 0 0 1px rgba(255, 255, 255, .08);
+  --R-hero-sh: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 0 rgba(0, 0, 0, .12);
+  --R-glass-bg: light-dark(rgba(255, 255, 255, .56), rgba(36, 36, 38, .52));
+  --R-glass-sh: inset 0 0 0 .5px light-dark(rgba(255, 255, 255, .8), rgba(255, 255, 255, .24)), inset 0 1px 0 light-dark(rgba(255, 255, 255, .9), rgba(255, 255, 255, .2)), 0 6px 20px rgba(0, 0, 0, .12);
+  --lt-r: 22px;
+}
+:root[data-corners="regular"] body.widget { --lt-r: 8px; }
+
+/* ---- Glass: the tables read the glass look's own system colours ---- */
+:root:is([data-look="glass"], [data-look="custom"][data-base="glass"]) body.widget {
+  --A-indigo: var(--ac-indigo); --A-blue: var(--ac-blue); --A-orange: var(--ac-orange); --A-green: var(--ac-green); --A-red: var(--ac-red); --A-pink: var(--ac-pink);
+  --H-indigo: linear-gradient(color-mix(in srgb, var(--A-indigo) 34%, transparent), color-mix(in srgb, var(--A-indigo) 16%, transparent)), var(--R-glass-bg);
+  --H-blue: linear-gradient(color-mix(in srgb, var(--A-blue) 34%, transparent), color-mix(in srgb, var(--A-blue) 16%, transparent)), var(--R-glass-bg);
+  --H-orange: linear-gradient(color-mix(in srgb, var(--A-orange) 34%, transparent), color-mix(in srgb, var(--A-orange) 16%, transparent)), var(--R-glass-bg);
+  --H-green: linear-gradient(color-mix(in srgb, var(--A-green) 34%, transparent), color-mix(in srgb, var(--A-green) 16%, transparent)), var(--R-glass-bg);
+  --H-red: linear-gradient(color-mix(in srgb, var(--A-red) 34%, transparent), color-mix(in srgb, var(--A-red) 16%, transparent)), var(--R-glass-bg);
+  --H-pink: linear-gradient(color-mix(in srgb, var(--A-pink) 34%, transparent), color-mix(in srgb, var(--A-pink) 16%, transparent)), var(--R-glass-bg);
+  --H-teal: linear-gradient(color-mix(in srgb, var(--A-teal) 34%, transparent), color-mix(in srgb, var(--A-teal) 16%, transparent)), var(--R-glass-bg);
+  --R-hi: var(--b-ink); --R-hs: var(--b-ink); --HM-indigo: var(--on-label); --HM-blue: var(--on-label); --HM-orange: var(--on-label); --HM-green: var(--on-label); --HM-red: var(--on-label); --HM-pink: var(--on-label); --HM-teal: var(--on-label);
+  --R-card-bg: light-dark(rgba(255, 255, 255, .42), rgba(255, 255, 255, .12));
+  --R-card-sh: inset 0 0 0 .5px light-dark(rgba(255, 255, 255, .7), rgba(255, 255, 255, .24)), inset 0 1px 0 light-dark(rgba(255, 255, 255, .8), rgba(255, 255, 255, .2));
+  --R-dark-bg: rgba(8, 8, 10, .62); --R-hero-sh: var(--R-card-sh);
+}
+
+/* ---- Material: a tonal role for each colour: container fill, its "on" words, and the filled button on it ---- */
+:root[data-look="material"] body.widget {
+  --A-indigo: var(--m-primary); --A-blue: var(--m-secondary); --A-orange: var(--m-tertiary); --A-green: var(--m-good); --A-red: var(--m-error); --A-pink: var(--m-tertiary); --A-teal: var(--m-secondary);
+  --H-indigo: var(--m-primary-c); --H-blue: var(--m-secondary-c); --H-orange: var(--m-tertiary-c); --H-green: var(--m-good-c); --H-red: var(--m-error-c); --H-pink: var(--m-tertiary-c); --H-teal: var(--m-secondary-c);
+  --HI-indigo: var(--m-on-primary-c); --HI-blue: var(--m-on-secondary-c); --HI-orange: var(--m-on-tertiary-c); --HI-green: var(--m-on-good-c); --HI-red: var(--m-on-error-c); --HI-pink: var(--m-on-tertiary-c); --HI-teal: var(--m-on-secondary-c);
+  --HS-indigo: var(--m-primary); --HS-blue: var(--m-secondary); --HS-orange: var(--m-tertiary); --HS-green: var(--m-good); --HS-red: var(--m-error); --HS-pink: var(--m-tertiary); --HS-teal: var(--m-secondary);
+  --HM-indigo: var(--m-on-primary); --HM-blue: var(--m-on-secondary); --HM-orange: var(--m-on-tertiary); --HM-green: var(--m-on-s); --HM-red: var(--m-on-s); --HM-pink: var(--m-on-tertiary); --HM-teal: var(--m-on-secondary);
+  --R-card-bg: var(--m-s-high); --R-card-sh: none; --R-dark-bg: var(--m-s-highest); --R-dark-sh: none; --R-hero-sh: none;
+  --R-glass-bg: color-mix(in srgb, var(--m-s-high) 70%, transparent); --R-glass-sh: 0 1px 3px rgba(0, 0, 0, .16);
+  --lt-r: 20px;
+}
+
+/* ---- Custom: the person's one accent, with the three signal colours keeping their meaning on the agent tile ---- */
+:root[data-look="custom"]:is([data-base="dark"], [data-base="light"]) body.widget {
+  --A-indigo: var(--cu-mark); --A-blue: var(--cu-mark); --A-pink: var(--cu-mark); --A-teal: var(--cu-mark);
+  --A-orange: light-dark(#E8820F, var(--sg-warn)); --A-green: light-dark(#279E46, var(--sg-ok)); --A-red: light-dark(#E8392F, var(--sg-bad));
+  --H-indigo: linear-gradient(160deg, var(--cu-hi) 0%, var(--cu-mid) 48%, var(--cu-lo) 100%); --H-blue: var(--H-indigo); --H-pink: var(--H-indigo); --H-teal: var(--H-indigo);
+  --H-orange: linear-gradient(160deg, var(--sg-warn-1) 0%, var(--sg-warn-2) 48%, var(--sg-warn-3) 100%);
+  --H-green: linear-gradient(160deg, var(--sg-ok-1) 0%, var(--sg-ok-2) 48%, var(--sg-ok-3) 100%);
+  --H-red: linear-gradient(160deg, var(--sg-bad-1) 0%, var(--sg-bad-2) 48%, var(--sg-bad-3) 100%);
+  --R-hi: var(--cu-on); --R-hs: var(--cu-on);
+  --HM-indigo: var(--cu-mid); --HM-blue: var(--cu-mid); --HM-pink: var(--cu-mid); --HM-teal: var(--cu-mid); --HM-orange: var(--sg-warn-2); --HM-green: var(--sg-ok-2); --HM-red: var(--sg-bad-2);
+  --R-hero-sh: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 0 rgba(0, 0, 0, .12);
+}
+:root[data-look="custom"][data-tile="solid"]:is([data-base="dark"], [data-base="light"]) body.widget { --H-indigo: var(--cu-mid); --H-blue: var(--cu-mid); --H-pink: var(--cu-mid); --H-teal: var(--cu-mid); --H-orange: var(--sg-warn-2); --H-green: var(--sg-ok-2); --H-red: var(--sg-bad-2); --R-hero-sh: inset 0 0 0 1px rgba(0, 0, 0, .06); }
+:root[data-look="custom"][data-tile="black"]:is([data-base="dark"], [data-base="light"]) body.widget {
+  --H-indigo: radial-gradient(110% 70% at 50% 140%, color-mix(in srgb, var(--cu-mark-dk) 36%, transparent), transparent 70%), #0B0B0C; --H-blue: var(--H-indigo); --H-pink: var(--H-indigo); --H-teal: var(--H-indigo);
+  --H-orange: radial-gradient(110% 70% at 50% 140%, color-mix(in srgb, var(--sg-warn) 34%, transparent), transparent 70%), #0B0B0C;
+  --H-green: radial-gradient(110% 70% at 50% 140%, color-mix(in srgb, var(--sg-ok) 34%, transparent), transparent 70%), #0B0B0C;
+  --H-red: radial-gradient(110% 70% at 50% 140%, color-mix(in srgb, var(--sg-bad) 34%, transparent), transparent 70%), #0B0B0C;
+  --R-hi: #FFFFFF; --R-hs: var(--cu-mark-dk); --HM-indigo: #000000; --HM-blue: #000000; --HM-pink: #000000; --HM-teal: #000000; --HM-orange: #000000; --HM-green: #000000; --HM-red: #000000; --R-hero-sh: inset 0 0 0 1px rgba(255, 255, 255, .09);
+}
+:root[data-look="custom"][data-base="glass"] body.widget { --R-hi: var(--b-ink); --R-hs: var(--b-ink); }
+
+/* ---- Each tile's one accent, and the colour it has when it is the big one ---- */
+body.widget .lt { --acc: var(--A-indigo); --hero: var(--H-indigo); --hm: var(--HM-indigo); --hi: var(--HI-indigo, var(--R-hi)); --hs: var(--HS-indigo, var(--R-hs)); }
+body.widget .lt[data-acc="blue"] { --acc: var(--A-blue); --hero: var(--H-blue); --hm: var(--HM-blue); --hi: var(--HI-blue, var(--R-hi)); --hs: var(--HS-blue, var(--R-hs)); }
+body.widget .lt[data-acc="orange"] { --acc: var(--A-orange); --hero: var(--H-orange); --hm: var(--HM-orange); --hi: var(--HI-orange, var(--R-hi)); --hs: var(--HS-orange, var(--R-hs)); }
+body.widget .lt[data-acc="green"] { --acc: var(--A-green); --hero: var(--H-green); --hm: var(--HM-green); --hi: var(--HI-green, var(--R-hi)); --hs: var(--HS-green, var(--R-hs)); }
+body.widget .lt[data-acc="red"] { --acc: var(--A-red); --hero: var(--H-red); --hm: var(--HM-red); --hi: var(--HI-red, var(--R-hi)); --hs: var(--HS-red, var(--R-hs)); }
+body.widget .lt[data-acc="pink"] { --acc: var(--A-pink); --hero: var(--H-pink); --hm: var(--HM-pink); --hi: var(--HI-pink, var(--R-hi)); --hs: var(--HS-pink, var(--R-hs)); }
+body.widget .lt[data-acc="teal"] { --acc: var(--A-teal); --hero: var(--H-teal); --hm: var(--HM-teal); --hi: var(--HI-teal, var(--R-hi)); --hs: var(--HS-teal, var(--R-hs)); }
+/* in Custom only the agent keeps the signal colours; Focus, the week and the rest wear the person's accent */
+:root[data-look="custom"]:is([data-base="dark"], [data-base="light"]) body.widget .lt:not(.lt-agent) { --acc: var(--A-indigo); --hero: var(--H-indigo); --hm: var(--HM-indigo); }
+
+/* ---- The four roles ---- */
+body.widget .lt.r-card { --lt-bg: var(--R-card-bg); --lt-sh: var(--R-card-sh); --lt-ink: var(--label); --lt-ink2: var(--label-2); --lt-ink3: light-dark(rgba(60, 60, 67, .48), rgba(235, 235, 245, .48)); --lt-fill: var(--fill-2); --lt-fill-h: var(--fill-1); --lt-solid: var(--label); --lt-solid-ink: var(--on-label); --lt-mark: var(--acc); --lt-track: var(--fill-2); }
+body.widget .lt.r-hero { --lt-bg: var(--hero); --lt-sh: var(--R-hero-sh); --lt-ink: var(--hi); --lt-ink2: color-mix(in srgb, var(--hi) 82%, transparent); --lt-ink3: color-mix(in srgb, var(--hi) 62%, transparent); --lt-fill: color-mix(in srgb, var(--hi) 20%, transparent); --lt-fill-h: color-mix(in srgb, var(--hi) 30%, transparent); --lt-solid: var(--hs); --lt-solid-ink: var(--hm); --lt-mark: var(--hi); --lt-track: color-mix(in srgb, var(--hi) 28%, transparent); }
+body.widget .lt.r-dark { color-scheme: dark; --lt-bg: radial-gradient(110% 70% at 50% 150%, color-mix(in srgb, var(--acc) 30%, transparent), transparent 70%), var(--R-dark-bg); --lt-sh: var(--R-dark-sh); --lt-ink: #FFFFFF; --lt-ink2: rgba(235, 235, 245, .7); --lt-ink3: rgba(235, 235, 245, .5); --lt-fill: rgba(255, 255, 255, .15); --lt-fill-h: rgba(255, 255, 255, .24); --lt-solid: #FFFFFF; --lt-solid-ink: #000000; --lt-mark: var(--acc); --lt-track: rgba(255, 255, 255, .16); }
+:root[data-look="material"] body.widget .lt.r-dark { color-scheme: inherit; --lt-bg: var(--R-dark-bg); --lt-ink: var(--label); --lt-ink2: var(--label-2); --lt-ink3: var(--label-3); --lt-fill: var(--fill-3); --lt-fill-h: var(--fill-2); --lt-solid: var(--m-primary); --lt-solid-ink: var(--m-on-primary); --lt-track: var(--fill-2); }
+body.widget :is(.lt.r-glass, .lm) { --lt-sep: light-dark(rgba(60, 60, 67, .18), rgba(255, 255, 255, .13)); --lt-bg: var(--R-glass-bg); --lt-sh: var(--R-glass-sh); --lt-ink: var(--label); --lt-ink2: light-dark(rgba(0, 0, 0, .72), rgba(255, 255, 255, .82)); --lt-ink3: light-dark(rgba(0, 0, 0, .56), rgba(255, 255, 255, .64)); --lt-fill: light-dark(rgba(0, 0, 0, .09), rgba(255, 255, 255, .18)); --lt-fill-h: light-dark(rgba(0, 0, 0, .14), rgba(255, 255, 255, .26)); --lt-solid: var(--label); --lt-solid-ink: var(--on-label); --lt-mark: var(--acc); --lt-track: light-dark(rgba(0, 0, 0, .12), rgba(255, 255, 255, .2)); }
+/* on the dark gradient of Custom's black tiles and the glass looks the big tile reads in its own words, so its roles stay as above */
+
+/* ---- A tile ---- */
+body.widget .lt { position: relative; isolation: isolate; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px; border-radius: var(--lt-r); color: var(--lt-ink); font-family: var(--font); text-align: left; overflow: hidden; -webkit-font-smoothing: antialiased; }
+body.widget .lt::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--lt-bg); box-shadow: var(--lt-sh, none); pointer-events: none; }
+body.widget .lt[data-act] { cursor: pointer; }
+body.widget .lt :where(button) { font-family: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; }
+/* a glass tile draws its own piece of the blurred desktop (placed by layouts.js) behind a slight fill; without a picture the fill is firmer */
+body.widget .lt-wall { display: none; position: absolute; inset: -40px; z-index: -2; filter: blur(40px) saturate(1.8); background-repeat: no-repeat; pointer-events: none; }
+:root[data-wall] body.widget :is(.lt.r-glass, .lm) .lt-wall { display: block; }
+body.widget :is(.lt.r-glass, .lm) { --R-glass-bg: light-dark(rgba(255, 255, 255, .78), rgba(40, 40, 42, .8)); }
+:root[data-wall] body.widget :is(.lt.r-glass, .lm) { --R-glass-bg: light-dark(rgba(255, 255, 255, .4), rgba(40, 40, 42, .34)); }
+
+/* ---- Inside a tile: the overline, the title, the numerals, the small parts ---- */
+body.widget .lt-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 16px; }
+body.widget .lt-ov { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; font: 600 10.5px/14px var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--lt-ink2); }
+body.widget .lt-ov > span { white-space: nowrap; }
+body.widget .lt-ovx { font-weight: 500; color: var(--lt-ink3); }
+body.widget .lt-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--lt-mark); }
+body.widget .lt-corner { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin: -3px -4px -3px 0; border-radius: 50%; color: var(--lt-ink2); }
+body.widget .lt-corner svg { width: 14px; height: 14px; }
+body.widget .lt-corner:hover { background: var(--lt-fill); color: var(--lt-ink); }
+body.widget .lt-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 8px 0 0; }
+body.widget .lt-title { font: 600 15px/20px var(--font); letter-spacing: -.012em; color: var(--lt-ink); overflow-wrap: normal; }
+body.widget .lt-sub { font: 400 12px/16px var(--font); letter-spacing: -.003em; color: var(--lt-ink2); overflow-wrap: normal; }
+body.widget .lt-hint { margin-top: 0; font: 500 11px/14px var(--font); color: var(--lt-ink2); }
+body.widget .lt-hint::after { content: " >"; }
+body.widget .lt-meta { font: 400 11px/15px var(--font); color: var(--lt-ink3); }
+body.widget .lt-num { display: block; margin: 0; padding: 0; font: 600 36px/1 var(--font); letter-spacing: -.035em; font-variant-numeric: tabular-nums; color: var(--lt-ink); white-space: nowrap; }
+body.widget .lt-num i { font-style: normal; font-weight: 500; font-size: .5em; letter-spacing: 0; color: var(--lt-ink3); margin-left: 2px; }
+body.widget .lt-len { cursor: pointer; }
+body.widget .lt-bar { flex: none; height: 4px; margin-top: 8px; border-radius: 99px; background: var(--lt-track); overflow: hidden; }
+body.widget .lt-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--lt-mark); }
+body.widget .lt-dots { display: flex; gap: 4px; margin-top: 8px; }
+body.widget .lt-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--lt-track); }
+body.widget .lt-dots i.on { background: var(--lt-mark); }
+body.widget .lt-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+body.widget .lt-tick { display: flex; align-items: flex-start; gap: 8px; width: 100%; font: 500 13px/17px var(--font); letter-spacing: -.005em; color: var(--lt-ink); }
+body.widget .lt-tick i { flex: none; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid var(--lt-ink3); color: var(--lt-solid-ink); }
+body.widget .lt-tick i svg { width: 11px; height: 11px; opacity: 0; }
+body.widget .lt-tick:hover i, body.widget .lt-tick.ticked i { background: var(--lt-solid); border-color: var(--lt-solid); }
+body.widget .lt-tick:hover i svg, body.widget .lt-tick.ticked i svg { opacity: 1; }
+body.widget .lt-tick span { display: block; min-width: 0; overflow: hidden; }
+body.widget .lt-tick.ticked span { opacity: .55; text-decoration: line-through; }
+body.widget .lt-rows { justify-content: flex-start; gap: 8px; }
+body.widget .lt-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+body.widget .lt-row > span { display: flex; flex-direction: column; min-width: 0; }
+body.widget .lt-row b { font: 500 13px/17px var(--font); letter-spacing: -.005em; color: var(--lt-ink); }
+body.widget .lt-row small { font: 400 11px/15px var(--font); color: var(--lt-ink2); }
+body.widget .lt-acts { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+body.widget .lt-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 28px; padding: 0 13px; border-radius: 999px; background: var(--lt-fill); color: var(--lt-ink); font: 500 12px/1 var(--font); letter-spacing: 0; white-space: nowrap; }
+body.widget .lt-btn:hover { background: var(--lt-fill-h); }
+body.widget .lt-btn.solid { background: var(--lt-solid); color: var(--lt-solid-ink); }
+body.widget .lt-btn.solid:hover { background: var(--lt-solid); filter: brightness(.93); }
+body.widget .lt-btn.small { height: 24px; padding: 0 10px; font-size: 11.5px; }
+body.widget .lt-btn.plus { width: 28px; padding: 0; font-size: 17px; font-weight: 400; }
+body.widget .lt-round { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--lt-fill); color: var(--lt-ink); }
+body.widget .lt-round svg { width: 14px; height: 14px; }
+body.widget .lt-round:hover { background: var(--lt-fill-h); }
+body.widget .lt-round.main { background: var(--lt-solid); color: var(--lt-solid-ink); }
+body.widget .lt-ring { flex: none; width: 40px; height: 40px; transform: rotate(-90deg); }
+body.widget .lt-ring circle { fill: none; stroke-width: 7; }
+body.widget .lt-ring .track { stroke: var(--lt-track); }
+body.widget .lt-ring .value { stroke: var(--lt-mark); stroke-linecap: round; }
+body.widget .lt-chart { flex: none; display: flex; align-items: flex-end; gap: 4px; height: 44px; margin-top: 8px; }
+body.widget .lt-wcol { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+body.widget .lt-wcol b { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; align-items: flex-end; }
+body.widget .lt-wcol b i { display: block; width: 100%; min-height: 3px; border-radius: 3px; background: var(--lt-track); }
+body.widget .lt-wcol.has b i { background: var(--lt-mark); opacity: .5; }
+body.widget .lt-wcol.today.has b i { opacity: 1; }
+body.widget .lt-wcol u { text-decoration: none; font: 500 9.5px/10px var(--font); color: var(--lt-ink3); }
+body.widget .lt-wcol.today u { color: var(--lt-ink); }
+
+/* ---- The shapes a tile takes ---- */
+body.widget .lt-body { overflow: hidden; }
+/* the big one: the words on the left, its buttons stacked on the right, so it stays low */
+body.widget .sh-hero { padding: 14px 16px 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); column-gap: 12px; }
+body.widget .sh-hero > .lt-top { grid-column: 1 / -1; grid-row: 1; }
+body.widget .sh-hero > .lt-body { grid-column: 1; grid-row: 2; justify-content: flex-start; padding-top: 6px; }
+body.widget .sh-hero > .lt-acts { grid-column: 2; grid-row: 2; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-end; margin: 0; padding-top: 6px; }
+body.widget .sh-hero > .lt-acts .lt-round { align-self: flex-end; }
+body.widget .sh-hero .lt-title { font: 600 17px/22px var(--font); letter-spacing: -.017em; }
+body.widget .sh-hero .lt-sub { font-size: 12px; line-height: 16px; }
+body.widget .sh-hero .lt-num { font-size: 40px; }
+/* the tall one: Today's list, a card that reads top to bottom */
+body.widget .sh-tall { padding: 14px; }
+body.widget .sh-tall > .lt-body { justify-content: flex-start; }
+body.widget .sh-tall .lt-num { font-size: 36px; }
+body.widget .sh-tall .lt-acts { margin-top: 8px; }
+/* the progress of a job runs along the bottom edge of the big and tall tiles, so it costs no room */
+body.widget :is(.sh-hero, .sh-tall) .lt-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; margin: 0; border-radius: 0; }
+/* small and square: the words bottom left, the one button bottom right, on the same row, so the tile can stay short */
+body.widget .sh-sq { padding: 10px 13px; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 8px; }
+body.widget .sh-sq > .lt-top { grid-column: 1 / -1; grid-row: 1; }
+body.widget .sh-sq > .lt-body { grid-column: 1; grid-row: 2; padding-top: 4px; justify-content: flex-start; }
+body.widget .sh-sq:is(.lt-focus, .lt-today, .lt-week) > .lt-body { justify-content: flex-end; }
+body.widget .sh-sq > .lt-acts { grid-column: 2; grid-row: 2; align-self: end; margin: 0; flex-wrap: nowrap; }
+body.widget .sh-sq > .lt-chart { grid-column: 1 / -1; grid-row: 3; height: 18px; margin-top: 6px; }
+body.widget .sh-sq .lt-title { font: 500 13px/17px var(--font); }
+body.widget .sh-sq .lt-num { font-size: 30px; }
+body.widget .sh-sq .lt-btn { height: 26px; padding: 0 11px; }
+body.widget .sh-sq .lt-round { width: 28px; height: 28px; }
+body.widget .sh-mini { padding: 10px 12px; }
+body.widget .sh-mini .lt-title { font: 500 13px/17px var(--font); }
+body.widget .sh-mini .lt-num { font-size: 26px; }
+body.widget .sh-mini .lt-body { padding-top: 4px; justify-content: flex-end; }
+body.widget .sh-mini .lt-sub, body.widget .sh-mini .lt-acts, body.widget .sh-mini .lt-chart, body.widget .sh-mini .lt-ovx, body.widget .sh-sq .lt-ovx { display: none; }
+/* wide and short, and the rows of the black grid: the name over the words on the left, the buttons on the right */
+body.widget .sh-wide, body.widget .sh-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 9px 14px; }
+body.widget .sh-wide > .lt-top, body.widget .sh-row > .lt-top { grid-column: 1; grid-row: 1; align-self: end; }
+body.widget .sh-wide > .lt-body, body.widget .sh-row > .lt-body { grid-column: 1; grid-row: 2; padding-top: 2px; justify-content: flex-start; align-self: start; }
+body.widget .sh-wide > .lt-acts, body.widget .sh-row > .lt-acts { grid-column: 2; grid-row: 1 / span 2; margin: 0; flex-wrap: nowrap; justify-content: flex-end; }
+body.widget .sh-wide > .lt-chart, body.widget .sh-row > .lt-chart { grid-column: 2; grid-row: 1 / span 2; width: 104px; height: 34px; margin: 0; }
+body.widget .sh-wide .lt-num, body.widget .sh-row .lt-num { font-size: 28px; }
+body.widget .sh-wide .lt-title, body.widget .sh-row .lt-title { font: 500 13px/17px var(--font); }
+body.widget .sh-wide .lt-bar, body.widget .sh-row .lt-bar { margin-top: 4px; }
+body.widget .sh-wide .lt-btn, body.widget .sh-row .lt-btn { height: 26px; }
+body.widget .lt-split { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+body.widget .lt-split .lt-dots { margin-top: 6px; }
+body.widget .lt-split > div { display: flex; align-items: center; gap: 10px; }
+body.widget .lt-split > div .lt-dots { margin-top: 0; }
+body.widget .lt-split .lt-tick { width: auto; max-width: 60%; }
+body.widget .sh-row.lt-focus > .lt-body, body.widget .sh-wide.lt-focus > .lt-body { flex-direction: row; align-items: center; gap: 10px; }
+body.widget .sh-row.lt-focus .lt-ring { width: 34px; height: 34px; }
+body.widget .sh-row.lt-focus .lt-sub { display: none; }
+body.widget .sh-row.lt-week .lt-body, body.widget .sh-wide.lt-week .lt-body { flex-direction: row; align-items: baseline; gap: 8px; }
+body.widget .sh-row .lt-rows, body.widget .sh-wide .lt-rows { gap: 0; }
+/* the week as the big card: the count, then the seven days under it */
+body.widget .sh-hero.lt-week { grid-template-rows: auto auto minmax(0, 1fr); }
+body.widget .sh-hero.lt-week > .lt-body { grid-row: 2; justify-content: flex-start; }
+body.widget .sh-hero > .lt-chart { grid-column: 1 / -1; grid-row: 3; height: auto; min-height: 44px; margin-top: 10px; }
+/* Today as the big tile: the count and its dots on the left, the next to-dos beside them */
+body.widget .sh-hero.lt-today > .lt-body { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 18px; align-content: start; }
+body.widget .sh-hero.lt-today .lt-num { grid-column: 1; grid-row: 1; }
+body.widget .sh-hero.lt-today .lt-dots { grid-column: 1; grid-row: 2; align-self: start; }
+body.widget .sh-hero.lt-today .lt-list { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+
+/* ---- The grids ---- */
+body.widget .lgrid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; grid-auto-flow: row dense; }
+body.widget .lgrid > .lt { min-height: 0; }
+body.widget .lgrid > .sh-hero, body.widget .lgrid > .sh-wide { grid-column: 1 / -1; }
+body.widget .lgrid.n1, body.widget .lgrid.n2 { grid-template-rows: 1.5fr 1fr; }
+
+/* Bento: the big tile across the top, a tall one beside two squares, then what is left */
+body.widget .l-bento > .sh-tall { grid-row: span 2; }
+body.widget .l-bento.n3, body.widget .l-bento.n4 { grid-template-rows: 1.4fr 1fr 1fr; }
+body.widget .l-bento.n5 { grid-template-rows: 1.2fr 1fr 1fr .62fr; }
+body.widget .l-bento.n6 { grid-template-rows: 1.2fr 1fr 1fr 1fr; }
+body.widget .l-bento.sz-s { grid-template-rows: 1.3fr 1fr; }
+
+/* Black grid: wide short rows, one under the other; the first row is taller */
+body.widget .l-blackgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1.5fr; grid-auto-rows: minmax(0, 1fr); gap: 6px; }
+body.widget .l-blackgrid > .lt { grid-column: 1 / -1; }
+body.widget .l-blackgrid.sz-s { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1.3fr 1fr; gap: 8px; }
+body.widget .l-blackgrid.sz-s > .sh-mini { grid-column: auto; }
+body.widget .l-blackgrid .sh-hero .lt-num { font-size: 44px; }
+
+/* Glance: a Smart Stack of cards, and under it a list (or two small cards of numerals); air between them */
+/* (6 Dec: the greeting card above it took some height, so the stack keeps a little more than the list: 1.3 to 1) */
+body.widget .l-glance { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 10px; }
+body.widget .l-glance.u-alone, body.widget .l-glance.sz-s { grid-template-rows: minmax(0, 1fr); }
+body.widget .l-glance.u-pair { grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr); }
+body.widget .l-glance.sz-l { grid-template-rows: minmax(0, 1.1fr) minmax(0, 1fr); }
+body.widget .l-glance.sz-l.u-pair { grid-template-rows: minmax(0, 1.8fr) minmax(0, 1fr); }
+body.widget .l-glance > .lm, body.widget .l-glance > .lpair { grid-column: 1 / -1; }
+body.widget .lpair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-height: 0; }
+body.widget .lpair > .lt { --lt-r: 20px; }
+body.widget .l-glance .lt-ov { font-size: 10px; }
+
+/* ---- The glass modules (Glance's stack and list): the same glass as a tile, drawn by the module itself ---- */
+body.widget .lm { position: relative; isolation: isolate; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: var(--lt-r); overflow: hidden; color: var(--lt-ink); font-family: var(--font); -webkit-font-smoothing: antialiased; --acc: var(--A-blue); }
+body.widget .lm::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--lt-bg); box-shadow: var(--lt-sh, none); pointer-events: none; }
+body.widget .ll-row, body.widget .lstack-dots button { font-family: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; }
+body.widget .l-glance > .lm { --lt-r: 22px; }
+
+/* ---- The Smart Stack: one card in view, the others a scroll away; scroll-snap does the going (wheel, swipe, bar), the dots go too ---- */
+body.widget .lstack-view { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
+body.widget .lstack-view::-webkit-scrollbar { display: none; }
+body.widget .lstack-view > .lt { flex: none; height: 100%; border-radius: 0; padding-right: 28px; scroll-snap-align: start; scroll-snap-stop: always; }
+/* the card is clear glass over the module's own; the one accent is a soft glow low in the corner, still, and never a fill */
+body.widget .lstack .lt.r-glass { --lt-bg: radial-gradient(90% 75% at 100% 125%, color-mix(in srgb, var(--acc) 22%, transparent), transparent 72%); --lt-sh: none; }
+body.widget .lstack .lt .lt-wall { display: none !important; }
+body.widget .lstack .sh-hero .lt-num { font-size: 44px; letter-spacing: -.04em; }
+body.widget .lstack .sh-hero .lt-title { font-size: 17px; line-height: 22px; }
+/* the dots: a small column at the edge, the card in view is the bright one */
+body.widget .lstack-dots { position: absolute; z-index: 2; right: 7px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 8px 4px; border-radius: 99px; background: var(--lt-fill); }
+body.widget .lstack-dots button { position: relative; width: 5px; height: 5px; border-radius: 50%; background: color-mix(in srgb, var(--lt-ink) 32%, transparent); transition: background .2s; }
+body.widget .lstack-dots button::after { content: ""; position: absolute; inset: -5px -7px; }
+body.widget .lstack-dots button.on { background: var(--lt-ink); }
+/* At most five dots (windowRail): the rest are hidden, an end dot with more behind it is smaller. The column never outgrows its card. */
+body.widget .lstack-dots { max-height: calc(100% - 8px); box-sizing: border-box; overflow: hidden; }
+body.widget .lstack-dots button.far { display: none; }
+body.widget .lstack-dots button.edge { width: 3px; height: 3px; }
+
+/* ---- A notice card: its words, then one row of answers (its own press, Got it, Add to priority) ---- */
+body.widget .sh-hero.notice { grid-template-rows: auto minmax(0, 1fr) auto; }
+body.widget .sh-hero.notice > .lt-acts { grid-column: 1 / -1; grid-row: 3; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-start; margin: 8px 0 0; padding: 0; container-type: inline-size; }
+body.widget .nacts .lt-btn.prio { gap: 5px; padding: 0 12px 0 10px; }
+body.widget .nacts .lt-btn.prio svg { flex: none; width: 13px; height: 13px; }
+/* the last answer has three sizes (layouts.js fitActs picks the largest that fits the card): "Add to priority", "Priority", the flag alone
+   (the full name stays in the tooltip and for a screen reader) */
+body.widget .nacts .lt-btn.prio .ps { display: none; }
+body.widget .nacts .lt-btn.prio.tight .pl { display: none; }
+body.widget .nacts .lt-btn.prio.tight .ps { display: inline; }
+body.widget .nacts .lt-btn.prio.tiny { width: 28px; padding: 0; }
+body.widget .nacts .lt-btn.prio.tiny :is(.pl, .ps) { display: none; }
+
+/* ---- Glance's list: a title and a small line on the left, a small pill on the right, hairlines between rows ---- */
+body.widget .llist { padding: 8px 14px 6px 14px; }
+body.widget .ll-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+body.widget .ll-all { height: 22px; padding: 0 10px; border: 0; margin: 0; font-size: 11px; cursor: pointer; }
+/* the list under the stack already has "See all": the Today page keeps only its plus */
+body.widget .l-glance.u-list .lstack .lt[data-tile="today"] .lt-acts .lt-btn:not(.plus) { display: none; }
+/* the widget never takes the keyboard; a button that is only focused shows no ring, a real key press still shows a calm one */
+body.widget :is(.lt-btn, .ll-row, .lstack-dots button):focus:not(:focus-visible) { outline: 0; }
+body.widget :is(.lt-btn, .ll-row, .lstack-dots button):focus-visible { outline: 2px solid color-mix(in srgb, var(--A-blue) 80%, transparent); outline-offset: 2px; }
+body.widget .ll-rows { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; }
+body.widget .ll-row { position: relative; flex: none; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 3px 0; }
+body.widget .ll-row + .ll-row::before { content: ""; position: absolute; left: 28px; right: 0; top: 0; height: .5px; background: var(--lt-sep); }
+body.widget .ll-tick { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--lt-ink3); color: var(--lt-solid-ink); }
+body.widget .ll-tick svg { width: 11px; height: 11px; opacity: 0; }
+body.widget .ll-row:hover .ll-tick { background: var(--lt-solid); border-color: var(--lt-solid); }
+body.widget .ll-row:hover .ll-tick svg { opacity: 1; }
+body.widget .ll-mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
+body.widget .ll-mark::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--A-blue); }
+body.widget .ll-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+body.widget .ll-t b { font: 500 13px/17px var(--font); letter-spacing: -.005em; color: var(--lt-ink); overflow-wrap: normal; }
+body.widget .ll-t small { font: 400 11px/14px var(--font); color: var(--lt-ink2); overflow-wrap: normal; }
+body.widget .ll-row.pri .ll-tick { border-color: var(--A-orange); }
+body.widget .ll-row.pri small { color: color-mix(in srgb, var(--A-orange) 72%, var(--lt-ink)); font-weight: 500; }
+body.widget .ll-when { flex: none; padding: 5px 9px; border-radius: 99px; background: var(--lt-fill); color: var(--lt-ink); font: 600 11px/1 var(--font); font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
+body.widget .ll-when.soon { background: color-mix(in srgb, var(--A-orange) 22%, transparent); color: color-mix(in srgb, var(--A-orange) 70%, var(--lt-ink)); }
+body.widget .ll-when.late { background: color-mix(in srgb, var(--A-red) 20%, transparent); color: color-mix(in srgb, var(--A-red) 72%, var(--lt-ink)); }
+
+/* ---- The greeting under the head: the original alignment is kept; the dense layouts keep fewer lines ---- */
+:root[data-layout="bento"] body.widget:is([data-size="s"], [data-size="m"]) .bhello .hl:not(:first-child) { display: none; }
+:root[data-layout="blackgrid"] body.widget[data-size="m"] .bhello { display: none; }
+:root[data-layout="blackgrid"] body.widget[data-size="l"] .bhello .hl:not(:first-child) { display: none; }
+:root[data-layout="glance"] body.widget[data-size="s"] .bhello { display: none; }
+:root[data-layout="glance"] body.widget[data-size="s"] .bnow { display: none; }
+
+/* ---- Glance's greeting card (6 Dec 2026, the owner: "no greet, no date or time swap"): a glass card with the greeting (new each
+   time they come back) and what matters now on the left, and on the right the time, which gives way to the date every 15 s ---- */
+.bclock { display: none; }
+:root:root[data-layout="glance"] body.widget:is([data-size="m"], [data-size="l"]):not(.away) {
+  & .bhello { flex: none; display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 9px 16px; border-radius: 22px; }
+  /* the grid takes the room that is left, whatever its contents would like: so the cards are fitted to the room they end up
+     with, and the greeting is never squeezed by a full grid and then let out again (6 Dec: a loop of fit, grow, fit) */
+  & .lgrid { flex: 1 1 0; }
+  & .bhello.lt-gh { border-radius: 22px; }
+  & .bhello h2 { flex: 1 1 auto; min-width: 0; margin: 0; }
+  /* beside the clock a long greeting goes onto a second line by whole words; nothing is cut and nothing shrinks */
+  & .bhello h2 .hl { white-space: normal; overflow: visible; }
+  & .bhello h2 .hl:first-child { font: 600 16px/21px var(--font); letter-spacing: -.016em; color: var(--label); }
+  & .bhello h2 .hl:first-child.s1 { font-size: 15px; }
+  & .bhello h2 .hl:first-child.s2 { font-size: 14px; }
+  & .bhello h2 .hl:not(:first-child) { font: 400 13px/18px var(--font); letter-spacing: -.005em; color: light-dark(rgba(0, 0, 0, .72), rgba(255, 255, 255, .82)); }
+  & .bhello h2 .hl:not(:first-child).s1 { font-size: 12px; }
+  & .bhello h2 .hl:not(:first-child).s2 { font-size: 11.5px; }
+  /* the sentence that matters is medium, not bold: only the greeting above it is heavy (12 Dec 2026, the owner's redesign: everything was bold, so nothing was) */
+  & .bhello h2 b { font-weight: 500; color: var(--label); }
+  /* the time is a large light numeral (the first reference's), so it is seen without competing with the words */
+  & .bclock { flex: none; display: grid; justify-items: end; align-items: center; }
+  & .bclock b { grid-area: 1 / 1; font: 300 25px/1 var(--font); letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--label); white-space: nowrap; transition: opacity .45s ease, transform .45s ease; }
+  & .bclock .ck-d { font-size: 17px; letter-spacing: -.015em; opacity: 0; transform: translateY(5px); }
+  & .bclock.show-date .ck-t { opacity: 0; transform: translateY(-5px); }
+  & .bclock.show-date .ck-d { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .bclock b { transition: none; } }
+
+/* ---- Glance's "Fyx today" page: the ring is the person's day (to-dos done of all), beside it what Fyx did for them ---- */
+body.widget .fx-body { display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+body.widget .fx-main { display: flex; align-items: center; gap: 16px; min-height: 0; }
+body.widget .fx-ring { position: relative; flex: none; width: 80px; height: 80px; }
+body.widget .fx-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+body.widget .fx-ring circle { fill: none; stroke-width: 8; stroke-linecap: round; }
+body.widget .fx-ring .track { stroke: var(--lt-track); }
+body.widget .fx-ring .value { stroke: var(--A-pink); }
+body.widget .fx-in { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; }
+body.widget .fx-in b { font: 600 21px/1 var(--font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--lt-ink); }
+body.widget .fx-in b i { font-style: normal; font-weight: 500; font-size: 14px; color: var(--lt-ink2); }
+body.widget .fx-in small { margin-top: 3px; font: 500 11px/1 var(--font); color: var(--lt-ink2); }
+body.widget .fx-stats { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+body.widget .fx-stat { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+body.widget .fx-dot { flex: none; margin-top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--A-blue); }
+body.widget .fx-what { display: flex; flex-direction: column; }
+body.widget .fx-what em { font-style: normal; white-space: nowrap; }
+body.widget .fx-what small { font: 400 11.5px/14px var(--font); }
+body.widget .fx-dot.indigo { background: var(--A-indigo); }
+body.widget .fx-dot.teal { background: var(--A-teal); }
+body.widget .fx-dot.pink { background: var(--A-pink); }
+body.widget .fx-dot.green { background: var(--A-green); }
+body.widget .fx-dot.orange { background: var(--A-orange); }
+body.widget .fx-stat b { flex: none; min-width: 16px; font: 600 15px/19px var(--font); font-variant-numeric: tabular-nums; color: var(--lt-ink); }
+body.widget .fx-stat span { min-width: 0; font: 400 13px/19px var(--font); color: var(--lt-ink); overflow-wrap: normal; }
+body.widget .fx-stat small { font-size: 12px; color: var(--lt-ink2); }
+body.widget .fx-line { margin: 0; font: 500 12px/16px var(--font); color: var(--lt-ink2); }
+
+/* ---- Glance's Notes page: "For you" (what Fyx wrote down) and "About you" (what it noticed), each with its own forget ---- */
+body.widget .sh-hero > .nt-body { display: flex; flex-direction: column; justify-content: flex-start; gap: 4px; padding-top: 2px; }
+body.widget .nt-sec { display: flex; flex-direction: column; min-width: 0; }
+body.widget .nt-h { margin: 0; font: 600 10.5px/13px var(--font); letter-spacing: .05em; text-transform: uppercase; color: var(--lt-ink3); }
+body.widget .nt-row { position: relative; display: flex; align-items: center; gap: 10px; min-height: 26px; padding: 2px 0; }
+body.widget .nt-row + .nt-row::before { content: ""; position: absolute; left: 18px; right: 0; top: 0; height: .5px; background: var(--lt-sep); }
+body.widget .nt-src { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--A-orange); }
+body.widget .nt-src.mail { background: var(--A-blue); }
+body.widget .nt-src.agent { background: var(--A-green); }
+body.widget .nt-src.fyx { background: var(--A-indigo); }
+body.widget .nt-src.habit { background: var(--A-teal); }
+body.widget .nt-src.you { background: var(--A-pink); }
+body.widget .nt-row span { flex: 1 1 auto; min-width: 0; font: 400 13px/16px var(--font); letter-spacing: -.005em; color: var(--lt-ink); overflow-wrap: normal; }
+body.widget .nt-x { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--lt-ink3); cursor: pointer; opacity: .5; }
+body.widget .nt-row:hover .nt-x { opacity: 1; }
+body.widget .nt-x:hover { background: var(--lt-fill); color: var(--lt-ink); }
+body.widget .nt-x svg { width: 11px; height: 11px; }
+
+/* ==========================================================================================================================
+   Glance: no panel behind the tiles. The card goes clear, each tile draws its own glass, and the head and the dock are glass too.
+   Only the three sizes with tiles; the pill it shrinks to (body.away), the mini bar and the island keep their own look.
+   ========================================================================================================================== */
+:root:root[data-layout="glance"] body.widget:not(.away):is([data-size="s"], [data-size="m"], [data-size="l"]) {
+  & .card { background: transparent; border-color: transparent; box-shadow: none; }
+  & :is(.wall, .frost, .edge, .glow) { display: none; }
+  & .bhead { padding: 5px 8px 5px 12px; min-height: 34px; }
+  & .bctl { background: light-dark(rgba(0, 0, 0, .07), rgba(255, 255, 255, .13)); }
+  & .bctl .round { color: var(--lt-ink2, var(--label-2)); }
+  & .bask .ask, & .ask { background: var(--R-glass-bg); box-shadow: var(--R-glass-sh); border-color: transparent; }
+}
+/* the head pill and the dock take part as glass cards: layouts.js gives each its own piece of the blurred desktop */
+body.widget .lt-gh { position: relative; isolation: isolate; overflow: hidden; border-radius: 999px; }
+body.widget .lt-gh::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--R-glass-bg); box-shadow: var(--R-glass-sh); pointer-events: none; }
+:root[data-wall] body.widget .lt-gh .lt-wall { display: block; }
+body.widget .lt-gh { --R-glass-bg: light-dark(rgba(255, 255, 255, .78), rgba(40, 40, 42, .8)); }
+:root[data-wall] body.widget .lt-gh { --R-glass-bg: light-dark(rgba(255, 255, 255, .4), rgba(40, 40, 42, .34)); }
+/* The greeting is the one card with colour (12 Dec 2026, the owner's references): Fyx's own warm orange into rose into soft indigo under the glass.
+   It changes hue once when Fyx's state changes (the agent at work, something that needs the person) and then holds still: no loop, no glow. */
+:root[data-layout="glance"] body.widget .bhello.lt-gh { --hello-a: #F08A5D; --hello-b: #E4588A; --hello-c: #7B78F0; }
+:root[data-layout="glance"] body.widget .bhello.lt-gh[data-mood="work"] { --hello-a: #6C7BF2; --hello-b: #4FA3F0; --hello-c: #46C2C9; }
+:root[data-layout="glance"] body.widget .bhello.lt-gh[data-mood="needs"] { --hello-a: #FFB13D; --hello-b: #F07A4A; --hello-c: #E4588A; }
+:root[data-layout="glance"] body.widget .bhello.lt-gh::before { background: linear-gradient(120deg, color-mix(in srgb, var(--hello-a) 34%, transparent), color-mix(in srgb, var(--hello-b) 26%, transparent) 55%, color-mix(in srgb, var(--hello-c) 32%, transparent)), var(--R-glass-bg); }
+/* how firm the glass is, by the picture behind it: a bright picture needs more in the dark appearance, a dark one more in the light */
+/* (12 Dec 2026: measured on a white and a bright picture, white words on the dark glass were 3.4 to 4.2:1; .58 became .74, which is 6:1 and better) */
+:root[data-wall="light"] body.widget :is(.lt.r-glass, .lt-gh, .lm) { --R-glass-bg: light-dark(rgba(255, 255, 255, .42), rgba(28, 28, 30, .74)); }
+:root[data-wall="dark"] body.widget :is(.lt.r-glass, .lt-gh, .lm) { --R-glass-bg: light-dark(rgba(255, 255, 255, .62), rgba(20, 20, 22, .4)); }
+
+/* ==========================================================================================================================
+   The dock (7 Dec 2026, the owner: "too big and bold"): a small capsule like a tab bar, the same in every layout and size.
+   38 px tall, items 12 px at weight 500 with 16 px thin-stroke icons, one quiet filled capsule on the main item, even spacing,
+   a small green dot on VS Code. The prefix out-ranks every older dock rule, whatever look they belong to.
+   ========================================================================================================================== */
+body.widget {
+  --dk-bg: var(--fill-4); --dk-on: var(--fill-2); --dk-hover: var(--fill-3); --dk-ink: var(--label); --dk-ink3: var(--label-3); --dk-sh: none;
+  --dk-main: var(--label); --dk-main-ink: var(--on-label);
+}
+:root:is([data-look="glass"], [data-look="custom"][data-base="glass"]) body.widget {
+  --dk-bg: light-dark(rgba(255, 255, 255, .4), rgba(255, 255, 255, .1)); --dk-on: light-dark(rgba(255, 255, 255, .74), rgba(255, 255, 255, .22)); --dk-hover: light-dark(rgba(255, 255, 255, .54), rgba(255, 255, 255, .15));
+  --dk-ink: var(--b-ink); --dk-ink3: var(--b-ink-3); --dk-sh: inset 0 0 0 .5px light-dark(rgba(255, 255, 255, .7), rgba(255, 255, 255, .22));
+  --dk-main: var(--b-ink); --dk-main-ink: var(--on-label);
+}
+:root[data-look="material"] body.widget {
+  --dk-bg: var(--m-s-high); --dk-on: var(--m-secondary-c); --dk-hover: color-mix(in srgb, var(--m-on-s) 8%, transparent); --dk-ink: var(--m-on-s-var); --dk-ink-on: var(--m-on-secondary-c); --dk-ink3: var(--m-outline);
+  --dk-main: var(--m-primary-c); --dk-main-ink: var(--m-on-primary-c);
+}
+:root[data-look="custom"]:is([data-base="dark"], [data-base="light"]) body.widget { --dk-on: color-mix(in srgb, var(--cu-mark) 22%, transparent); }
+/* 6 Dec 2026, the owner's picture: each item is its icon over its name, the main one a bright rounded block, the green dot on the
+   code icon's corner. A compact capsule: 4 px padding, items 64 x 46 (the main one 64 x 48), text 10.5, icons 17. */
+:root:root:root:root body.widget .bnav { flex: none; display: flex; align-self: center; align-items: center; justify-content: center; gap: 3px; height: auto; margin: 0; padding: 3px; border-radius: 22px; background: var(--dk-bg); box-shadow: var(--dk-sh); }
+:root:root:root:root body.widget .bnav .bn { position: relative; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 66px; min-width: 0; height: 42px; margin: 0; padding: 0; border-radius: 18px; background: transparent; background-image: none; color: var(--dk-ink); box-shadow: none; transform: none; filter: none; animation: none; }
+:root:root:root:root body.widget .bnav .bn small { font: 500 10.5px/12px var(--font); letter-spacing: 0; color: inherit; opacity: 1; white-space: nowrap; }
+:root:root:root:root body.widget .bnav .bn svg { width: 18px; height: 18px; stroke-width: 1.5; }
+:root:root:root:root body.widget .bnav .bn:hover { background: var(--dk-hover); transform: none; }
+:root:root:root:root body.widget .bnav .bn.main, :root:root:root:root body.widget .bnav .bn.main:hover { height: 44px; background: var(--dk-main); color: var(--dk-main-ink); transform: none; }
+:root:root:root:root body.widget .bnav .bn.main small { color: inherit; opacity: 1; }
+:root:root:root:root body.widget .bnav .bn.main.on, :root:root:root:root body.widget .bnav .bn.main.on:hover { background: var(--red); color: #FFFFFF; }
+/* the dot sits on the corner of the code icon, not in the row */
+:root:root:root:root body.widget .bnav .bn .bdot { position: absolute; top: 6px; left: calc(50% + 6px); right: auto; width: 6px; height: 6px; margin: 0; order: 0; border-radius: 50%; background: var(--dk-ink3); box-shadow: none; }
+:root:root:root:root body.widget .bnav .bn .bdot.on { background: var(--green); }
+
+/* ==========================================================================================================================
+   The header (6 Dec 2026, the owner: the gear sat on top of the clock). Three things in a row, none over another: the mark, the
+   status line (it takes what room is left; the time and then the project's name leave first, whole, when it is short), and one
+   capsule holding the buttons, which always keeps its own room. The same in the Fyx, Glass, Material and Custom looks, in all
+   four layouts and at every width. The prefix out-ranks the looks' older rules about the header's buttons.
+   ========================================================================================================================== */
+:root:root:root:root body.widget .bhead { gap: 8px; }
+:root:root:root:root body.widget .bhead .bctl { flex: none; position: static; transform: none; display: flex; align-items: center; gap: 0; height: 28px; padding: 0 2px; border-radius: 999px; background: var(--fill-4); box-shadow: none; }
+:root:root:root:root body.widget .bhead .bctl .round { width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: var(--label-2); opacity: 1; transform: none; box-shadow: none; }
+:root:root:root:root body.widget .bhead .bctl .round:hover, :root:root:root:root body.widget .bhead .bctl .round.on { background: var(--fill-3); color: var(--label); }
+:root:root:root:root body.widget .bhead .bctl .round svg { width: 15px; height: 15px; }
+:root:root:root:root body.widget .bhead .bline { flex: 1 1 0; min-width: 0; }
+:root[data-look="material"] body.widget .bhead .bctl { background: var(--m-s-high); }
+:root:is([data-look="glass"], [data-look="custom"][data-base="glass"]) body.widget .bhead .bctl { background: light-dark(rgba(0, 0, 0, .07), rgba(255, 255, 255, .13)); }
+:root:root:root:root body.widget:not(.away) .bhead .bctl .round:focus-visible { outline: 2px solid var(--blue, #0A84FF); outline-offset: -2px; }
+
+/* ==========================================================================================================================
+   The Control Centre's Layout cards: the same small card as a design's (.lk), with the layout's tiles drawn in the colours
+   of the design that is chosen (the tiles borrow lk-t a, b and c from it). Classic is the design's own picture.
+   ========================================================================================================================== */
+.cc .lk-s { font: 400 11px/14px var(--cc-font); letter-spacing: 0; color: var(--ink-2); }
+.cc .lk:has(.lk-s) { gap: 4px; }
+.cc .lk-b.lp { padding: 5px; gap: 4px; }
+.cc .lk-b.lp .lk-t { padding: 4px 5px; border-radius: 6px; }
+.cc .lp-bento { grid-template-columns: 1fr 1fr; grid-template-rows: 1.15fr 1fr 1fr; }
+.cc .lp-bento .lp-hero { grid-column: 1 / -1; grid-row: 1; }
+.cc .lp-bento .lp-tall { grid-column: 1; grid-row: 2 / 4; }
+.cc .lp-bento .lp-sq { grid-column: 2; grid-row: auto; }
+.cc .lp-glance { grid-template-columns: 1fr; grid-template-rows: 1.35fr 1fr; padding: 0; background: none !important; box-shadow: none !important; }
+.cc .lp-glance .lp-wide { grid-column: 1 / -1; grid-row: auto; }
+.cc .lp-glance .lk-t { background: light-dark(rgba(255, 255, 255, .5), rgba(255, 255, 255, .2)) !important; color: light-dark(#000000, #FFFFFF) !important; box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .5) !important; }
+.cc .lp-blackgrid { grid-template-columns: 1fr; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 5px 6px; }
+.cc .lp-blackgrid .lk-t { grid-row: auto; align-content: center; background: #0B0B0C !important; box-shadow: none !important; }
+.cc .lp-blackgrid .lk-t u + u { display: none; }
+.cc .lp-blackgrid .lk-t:nth-child(1) { color: #7D7AFF !important; }
+.cc .lp-blackgrid .lk-t:nth-child(2) { color: #FF9F0A !important; }
+.cc .lp-blackgrid .lk-t:nth-child(3) { color: #0A84FF !important; }
+.cc .lp-blackgrid .lk-t:nth-child(4) { color: #FF375F !important; }
+
+/* ---- Up next as a stack, and the "Fyx can" / "Saved on this PC" pages (10 Dec 2026) ---- */
+body.widget .nstack { display: flex; flex-direction: column; padding: 8px 14px 6px 14px; }
+body.widget .nstack-wrap { position: relative; flex: 1 1 auto; min-height: 0; }
+body.widget .nstack-view { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
+body.widget .nstack-view::-webkit-scrollbar { display: none; }
+body.widget .nstack-dots { right: -9px; gap: 6px; }
+body.widget .np { height: 100%; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; column-gap: 8px; row-gap: 5px; padding-right: 18px; scroll-snap-align: start; scroll-snap-stop: always; }
+body.widget .np-t { grid-column: 1 / -1; font: 600 14px/18px var(--font); color: var(--lt-ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+body.widget .np-s { grid-column: 1; font: 400 11px/13px var(--font); color: var(--lt-ink2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+body.widget .np.pri .np-s { color: var(--lt-ink); font-weight: 500; }
+body.widget .np .lt-acts { grid-column: 2; display: flex; flex-direction: row; gap: 6px; margin: 0; padding: 0; }
+body.widget .np .lt-acts .lt-btn { height: 26px; min-height: 26px; padding: 0 11px; font-size: 11.5px; }
+body.widget .can-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; gap: 7px; }
+body.widget .can-row { min-height: 34px; padding: 2px 10px; border: 0; border-radius: 13px; background: var(--lt-fill); font: 600 12px/15px var(--font); color: var(--lt-ink); text-align: left; cursor: pointer; }
+body.widget .mine-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+body.widget .mine-chip { padding: 4px 8px; border-radius: 99px; background: var(--lt-fill); color: var(--lt-ink); font: 500 11px/13px var(--font); text-transform: capitalize; }
+/* Up next with Fyx today's square beside it (12 Dec 2026): the list takes the room, the square keeps its size. */
+body.widget .lnextrow { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; min-height: 0; }
+body.widget .lnextrow > .lm { min-width: 0; --lt-r: 22px; }
+body.widget .lnextrow > .fx2 { height: 100%; aspect-ratio: 1; --lt-r: 22px; }
+/* Fyx today: four numbers in a 2 x 2 square, each a button to where it came from. */
+body.widget .fx2 { padding: 8px; display: block; box-sizing: border-box; }
+body.widget .fx2-grid { position: relative; height: 100%; display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); gap: 4px; }
+body.widget .fx2-c { min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 1px; padding: 4px 8px; border: 0; border-radius: 14px; background: var(--lt-fill); color: var(--lt-ink); font: inherit; text-align: left; cursor: pointer; transition: background-color .15s ease, transform .15s ease; }
+body.widget .fx2-c:hover { background: color-mix(in srgb, var(--lt-ink) 14%, transparent); transform: translateY(-1px); }
+body.widget .fx2-c:active { transform: none; }
+body.widget .fx2-c.zero { opacity: .55; }
+body.widget .fx2-c.zero:hover { opacity: 1; }
+body.widget .fx2-n { font: 600 24px/26px var(--font); letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--lt-ink); }
+/* The digit is always in ink (a blue or green digit measured 1.1 to 3:1 on some pictures); what a number means is carried by its cell's tint. */
+body.widget .fx2-c.blue { --tn: light-dark(color-mix(in srgb, var(--A-blue) 34%, var(--lt-fill)), color-mix(in srgb, var(--A-blue) 24%, var(--lt-fill))); }
+body.widget .fx2-c.green { --tn: light-dark(color-mix(in srgb, var(--A-green) 32%, var(--lt-fill)), color-mix(in srgb, var(--A-green) 13%, var(--lt-fill))); }
+body.widget .fx2-c.orange { --tn: light-dark(color-mix(in srgb, var(--A-orange) 36%, var(--lt-fill)), color-mix(in srgb, var(--A-orange) 24%, var(--lt-fill))); }
+body.widget :is(.fx2-c.blue, .fx2-c.green, .fx2-c.orange) { background: var(--tn); }
+body.widget :is(.fx2-c.blue, .fx2-c.green, .fx2-c.orange):hover { background: color-mix(in srgb, var(--lt-ink) 12%, var(--tn)); }
+body.widget .fx2-c small { font: 500 10.5px/12px var(--font); color: var(--lt-ink2); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { body.widget .fx2-c { transition: none; } body.widget .fx2-c:hover { transform: none; } }
+body.widget .lpair > .fx2 { aspect-ratio: auto; }
+/* Beside the square the card is narrower: the time line gets its own row, the buttons sit under it. */
+body.widget .lnextrow .np { grid-template-columns: minmax(0, 1fr) auto; align-content: center; row-gap: 4px; }
+body.widget .lnextrow .np .np-s { grid-column: 1; -webkit-line-clamp: 1; }
+body.widget .lnextrow .np .lt-acts { grid-column: 2; align-self: center; }
+body.widget .lnextrow .np.mail .lt-acts { grid-column: 1 / -1; justify-self: start; }
+body.widget .np .lt-acts .lt-btn.npx { width: 26px; min-width: 26px; padding: 0; justify-content: center; font-size: 11px; }
+body.widget .lnextrow .np-t { -webkit-line-clamp: 2; font-size: 13.5px; line-height: 17px; }
+body.widget .lnextrow .np .lt-acts .lt-btn { height: 24px; min-height: 24px; padding: 0 10px; font-size: 11px; }
+
+/* ---- Glance's mail page: the important mails as a list at the top of the stack (ltInbox, 12 Dec 2026) ---- */
+body.widget .lt.ib > .lt-body.ib-list { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; padding-top: 6px; }
+body.widget .ib-all { height: 22px; min-height: 22px; padding: 0 9px; font-size: 11px; }
+body.widget .ib-row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 3px 4px 3px 0; border-radius: 10px; }
+body.widget .ib-row + .ib-row::before { content: ""; position: absolute; left: 12px; right: 0; top: -1px; height: .5px; background: var(--lt-sep); }
+body.widget .ib-row:hover { background: var(--lt-fill); }
+body.widget .ib-bar { flex: none; align-self: stretch; width: 4px; margin: 4px 0; border-radius: 2px; background: var(--lt-track); }
+body.widget .ib-row.new .ib-bar { background: var(--A-blue); }
+body.widget .ib-row.hot .ib-bar { background: var(--A-red); }
+body.widget .ib-open { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+body.widget .ib-open b { display: block; max-width: 100%; overflow-wrap: normal; font: 600 13.5px/17px var(--font); letter-spacing: -.01em; color: var(--lt-ink); }
+body.widget .ib-row:not(.new):not(.hot) .ib-open b { font-weight: 500; }
+body.widget .ib-open small { display: block; max-width: 100%; font: 400 11.5px/14px var(--font); color: var(--lt-ink3); }
+body.widget .ib-row.hot .ib-open small { color: color-mix(in srgb, var(--A-red) 70%, var(--lt-ink)); }
+body.widget .ib-new { flex: none; padding: 2px 7px; border-radius: 999px; background: var(--A-blue); color: #fff; font: 600 10px/13px var(--font); font-style: normal; letter-spacing: .02em; }
+body.widget .ib-x { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--lt-ink3); font-size: 10px; cursor: pointer; opacity: .55; }
+body.widget .ib-row:hover .ib-x { opacity: 1; }
+body.widget .ib-x:hover { background: var(--lt-fill-h, var(--lt-fill)); color: var(--lt-ink); }
+
+/* ---- Important mail, one at a time (12 Dec 2026, the owner's redesign; the reference's own layout): what it is, when, who from; Dismiss and Open mail as plain words ----
+   Urgency is the card's one colour: a red edge and date line only when it is urgent, amber when it is today or tomorrow, nothing otherwise. */
+/* Measured on five wallpapers (12 Dec 2026): red or amber TEXT on glass fell to 1.9 to 3:1 on some of them, so the words stay in ink and the colour is carried by
+   the edge and a dot before the date, which are shapes and read on any picture. */
+body.widget .lt.ib2 { --ib-dot: transparent; --ib-edge: transparent; }
+body.widget .lt.ib2.hot { --ib-dot: var(--A-red); --ib-edge: var(--A-red); }
+body.widget .lt.ib2.soon { --ib-dot: var(--A-orange); --ib-edge: var(--A-orange); }
+body.widget .lt.ib2::after { content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 3px; border-radius: 0 3px 3px 0; background: var(--ib-edge); pointer-events: none; }
+body.widget .sh-hero.ib2 { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; padding: 12px 16px 10px; }
+body.widget .sh-hero.ib2 > .ib2-body { grid-column: 1; grid-row: 2; }
+body.widget .sh-hero.ib2 > .ib2-foot { grid-column: 1; grid-row: 3; }
+body.widget .lt.ib2 > .lt-top { min-height: 22px; }
+body.widget .ib2-pg { flex: none; display: inline-flex; align-items: center; gap: 2px; margin: -2px -4px -2px 0; color: var(--lt-ink2); }
+body.widget .ib2-n { min-width: 36px; text-align: center; font: 500 11.5px/16px var(--font); font-variant-numeric: tabular-nums; color: var(--lt-ink2); }
+body.widget .ib2-ar { display: grid; place-items: center; width: 22px; height: 22px; margin: 0; border-radius: 50%; color: var(--lt-ink2); }
+body.widget .ib2-ar svg { width: 14px; height: 14px; }
+body.widget .ib2-ar:hover { background: var(--lt-fill); color: var(--lt-ink); }
+/* a card's small actions are plain words, one style everywhere (they were five different pills): Dismiss, Open mail, "3 tasks >", "View inbox >" */
+body.widget :is(.lt-link, .ib2-b) { display: inline-flex; align-items: center; gap: 2px; height: 24px; padding: 0 8px; border: 0; background: none; cursor: pointer; border-radius: 8px; font: 600 12px/16px var(--font); letter-spacing: -.003em; color: var(--lt-ink2); white-space: nowrap; }
+body.widget .lt-link { flex: none; margin-right: -8px; }
+body.widget .lt-link svg { width: 12px; height: 12px; }
+body.widget :is(.lt-link, .ib2-b):hover { background: var(--lt-fill); color: var(--lt-ink); }
+body.widget .ib2-body { justify-content: flex-start; gap: 3px; padding: 8px 0 0; }
+body.widget .ib2-t { display: flex; align-items: flex-start; gap: 7px; }
+body.widget .ib2-t b { min-width: 0; font: 600 15px/20px var(--font); letter-spacing: -.012em; color: var(--lt-ink); overflow-wrap: normal; }
+body.widget .ib2-new { flex: none; width: 7px; height: 7px; margin-top: 7px; border-radius: 50%; background: var(--A-blue); }
+body.widget .ib2-d { font: 500 12px/16px var(--font); color: var(--lt-ink); }
+body.widget .ib2-d::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: 0; background: var(--ib-dot); }
+body.widget .ib2-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; margin-top: 6px; }
+body.widget .ib2-k { flex: 1 1 0; min-width: 0; font: 400 11.5px/15px var(--font); color: var(--lt-ink3); }
+body.widget .ib2-acts { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-right: -8px; }
+body.widget .ib2-b.open { display: inline-flex; align-items: center; gap: 3px; color: var(--lt-ink); }
+body.widget .ib2-b.open svg { width: 12px; height: 12px; }
+body.widget :is(.ib2-ar, .ib2-b, .lt-link, .np-ring):focus:not(:focus-visible) { outline: 0; }
+body.widget :is(.ib2-ar, .ib2-b, .lt-link, .np-ring):focus-visible { outline: 2px solid color-mix(in srgb, var(--A-blue) 80%, transparent); outline-offset: 1px; }
+
+/* ---- Up next: a ring to press (12 Dec 2026, the owner's redesign). It fills green, the title is struck through, then the next task slides up. ---- */
+body.widget .np.td, body.widget .lnextrow .np.td { grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-content: center; }
+body.widget .np.td .np-ring { grid-column: 1; grid-row: 1 / span 2; align-self: center; display: grid; place-items: center; width: 26px; height: 26px; margin: 0; padding: 0; border: 0; cursor: pointer; border-radius: 50%; box-shadow: inset 0 0 0 1.75px color-mix(in srgb, var(--lt-ink) 52%, transparent); background: transparent; color: transparent; transition: background-color .18s ease, box-shadow .18s ease, color .18s ease; }
+body.widget .np.td .np-ring svg { width: 15px; height: 15px; stroke-width: 2.1; }
+body.widget .np.td .np-ring:hover { box-shadow: inset 0 0 0 1.75px var(--lt-ink); background: var(--lt-fill); color: color-mix(in srgb, var(--lt-ink) 40%, transparent); }
+body.widget .np.td.ticked .np-ring { background: var(--A-green); box-shadow: inset 0 0 0 1.75px var(--A-green); color: #fff; }
+body.widget .np.td .np-t, body.widget .np.td .np-s { grid-column: 2; transition: opacity .18s ease; }
+body.widget .np.td.ticked .np-t { text-decoration: line-through; text-decoration-thickness: 1.5px; opacity: .62; }
+body.widget .np.td.ticked .np-s { opacity: .5; }
+/* when it is late or close, its time line says so with an amber dot (never red: red is for urgent mail); the words stay in ink so they read on any picture */
+body.widget .np.hot .np-s { color: var(--lt-ink); font-weight: 500; }
+body.widget .np.hot .np-s::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--A-orange); }
+@media (prefers-reduced-motion: reduce) { body.widget .np.td :is(.np-ring, .np-t, .np-s) { transition: none; } }
+
+/* ---- The header (12 Dec 2026, the owner: redesign it): the F tile, "Fyx", one status that means something, quiet controls ---- */
+:root:root:root:root body.widget .bhead .bline { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 8px; height: 24px; overflow: hidden; }
+body.widget .bname { flex: none; font: 650 14px/18px var(--font); letter-spacing: -.01em; color: var(--lt-ink, var(--label)); }
+body.widget .bstat { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 22px; margin: 0; padding: 0 9px 0 8px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--st) 16%, transparent); color: var(--lt-ink, var(--label)); font: 600 11.5px/14px var(--font); letter-spacing: 0; white-space: nowrap; overflow: hidden; cursor: default; --st: var(--A-green, #30d158); }
+body.widget button.bstat { cursor: pointer; }
+body.widget button.bstat:hover { background: color-mix(in srgb, var(--st) 26%, transparent); }
+body.widget .bstat i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--st); }
+body.widget .bstat span { overflow: hidden; }
+body.widget .bstat.t-blue { --st: var(--A-blue, #0a84ff); }
+body.widget .bstat.t-red { --st: var(--A-red, #ff453a); }
+body.widget .bstat.t-orange { --st: var(--A-orange, #ff9f0a); }
+body.widget .bstat.t-indigo { --st: var(--A-indigo, #5e5ce6); }
+body.widget .bstat.live i { animation: bstat-pulse 1.4s ease-in-out infinite; }
+@keyframes bstat-pulse { 50% { opacity: .35; transform: scale(.8); } }
+@media (prefers-reduced-motion: reduce) { body.widget .bstat.live i { animation: none; } }
+:root[data-layout="glance"] body.widget .bhead .bnow { display: none; }
+/* the controls: plain icons, no box of their own; each gets its round light only under the pointer */
+:root:root:root:root:root body.widget .bhead .bctl { gap: 2px; height: 28px; padding: 0; background: transparent; }
+:root:root:root:root:root body.widget .bhead .bctl .round { width: 28px; height: 28px; color: var(--lt-ink2, var(--label-2)); }
+:root:root:root:root:root body.widget .bhead .bctl .round svg { width: 15px; height: 15px; }
+:root:root:root:root:root body.widget .bhead .bctl .round:hover { background: light-dark(rgba(0, 0, 0, .08), rgba(255, 255, 255, .16)); color: var(--lt-ink, var(--label)); }
+
+/* The name on the header opens the Fyx app (12 Dec 2026). */
+button.bname { background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+button.bname:hover { opacity: .72; }

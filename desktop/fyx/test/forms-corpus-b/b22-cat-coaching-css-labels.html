@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free CAT 2027 Demo Class - Register | Quantum Prep</title>
+<meta name="fyx-context" content="Quantum Prep - register for a free CAT 2027 demo class (working professionals batch)">
+<meta name="fyx-note" content="Visible labels that are not in the DOM text: several captions come only from CSS ::before content on wrapper ids, two boxes are captioned only by an icon image's alt text (data: SVG, no network); choice questions are styled label pills whose radio/checkbox inputs are visually hidden; work experience asked in months (24); graduation percentage stays empty because the persona has a CGPA and no conversion rule is given; class X and XII percentages known; centre, demo slot and target exams unknown; marketing consent stays unticked.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Montserrat,"Segoe UI",Arial,sans-serif;background:#12121c;color:#eaeaf4;font-size:14px}
+.hero{padding:28px 40px 10px}
+.hero h1{margin:0;font-size:28px}.hero p{color:#a9a9c2;margin:6px 0 0}
+.panel{max-width:760px;margin:18px auto 40px;background:#1d1d2c;border:1px solid #2e2e45;border-radius:16px;padding:26px 30px}
+.f{margin-bottom:16px;position:relative}
+.f::before{display:block;font-size:12px;font-weight:600;letter-spacing:.4px;color:#b7b7d6;margin-bottom:6px;text-transform:uppercase}
+#w-name::before{content:"Full name"}
+#w-city::before{content:"City you live in"}
+#w-dob::before{content:"Date of birth"}
+#w-exp::before{content:"Work experience (in months)"}
+#w-gyear::before{content:"Graduation year"}
+#w-gpct::before{content:"Graduation percentage (%)"}
+#w-x::before{content:"Class X percentage"}
+#w-xii::before{content:"Class XII percentage"}
+#w-slot::before{content:"Demo slot"}
+.f input[type=text],.f input[type=email],.f input[type=tel],.f input[type=date],.f select{width:100%;height:44px;background:#141420;border:1px solid #34344f;border-radius:10px;color:#fff;padding:0 12px;font-size:14px;font-family:inherit}
+.icon{display:flex;align-items:center;gap:10px;background:#141420;border:1px solid #34344f;border-radius:10px;padding:0 12px}
+.icon img{width:20px;height:20px}
+.icon input{border:0!important;background:transparent!important;padding:0!important}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.q{font-size:12px;font-weight:600;letter-spacing:.4px;color:#b7b7d6;text-transform:uppercase;margin-bottom:8px}
+.pills{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.pills input{position:absolute;opacity:0;width:1px;height:1px}
+.pills label{border:1px solid #3c3c5c;border-radius:22px;padding:8px 16px;cursor:pointer;color:#cfcfe6;user-select:none}
+.pills input:checked+label{background:#6c5ce7;border-color:#6c5ce7;color:#fff}
+.pills input:focus-visible+label{outline:2px solid #a29bfe}
+.consent{display:flex;gap:10px;align-items:flex-start;color:#a9a9c2;font-size:12px;margin-top:6px}
+.go{width:100%;background:#6c5ce7;color:#fff;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:700;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="hero"><h1>Free CAT 2027 demo class</h1><p>90 minutes &middot; Quant shortcuts + a live mock analysis &middot; Weekend batch for working professionals</p></div>
+<form class="panel" id="demoForm" novalidate>
+  <div class="f" id="w-name"><input type="text" name="f_1" autocomplete="off" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="full name (caption only in CSS ::before)"></div>
+  <div class="g2">
+    <div class="f"><div class="icon"><img alt="Mobile number" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect x='5' y='1' width='10' height='18' rx='2' fill='%23a29bfe'/%3E%3C/svg%3E"><input type="tel" name="f_2" maxlength="10" data-want="9876543210" data-kind="mobile (caption only in img alt)"></div></div>
+    <div class="f"><div class="icon"><img alt="Email address" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect x='1' y='4' width='18' height='12' rx='2' fill='%23a29bfe'/%3E%3C/svg%3E"><input type="email" name="f_3" data-want="aarav.mehta@example.com" data-kind="email (caption only in img alt)"></div></div>
+  </div>
+  <div class="g2">
+    <div class="f" id="w-city"><input type="text" name="f_4" data-want="Hyderabad" data-kind="city (CSS ::before caption)"></div>
+    <div class="f" id="w-dob"><input type="date" name="f_5" data-want="2002-05-12" data-kind="date of birth (CSS ::before caption, type=date)"></div>
+  </div>
+
+  <div class="q">I am a</div>
+  <div class="pills" role="radiogroup">
+    <input type="radio" id="p1a" name="f_6" value="student" data-want="" data-kind="I am a: student (hidden radio, pill label)"><label for="p1a">Student</label>
+    <input type="radio" id="p1b" name="f_6" value="working" data-want="checked" data-kind="I am a: working professional (hidden radio, pill label)"><label for="p1b">Working professional</label>
+    <input type="radio" id="p1c" name="f_6" value="graduate" data-want="" data-kind="I am a: graduate not working (hidden radio)"><label for="p1c">Graduate, not working</label>
+  </div>
+  <div class="f" id="w-exp"><input type="text" name="f_7" inputmode="numeric" data-want="24" data-kind="work experience in months (CSS caption; 2 years = 24)"></div>
+
+  <div class="q">Graduation stream</div>
+  <div class="pills" role="radiogroup">
+    <input type="radio" id="p2a" name="f_8" value="engg" data-want="checked" data-kind="stream: engineering (hidden radio pill)"><label for="p2a">Engineering</label>
+    <input type="radio" id="p2b" name="f_8" value="comm" data-want="" data-kind="stream: commerce"><label for="p2b">Commerce</label>
+    <input type="radio" id="p2c" name="f_8" value="sci" data-want="" data-kind="stream: science"><label for="p2c">Science</label>
+    <input type="radio" id="p2d" name="f_8" value="arts" data-want="" data-kind="stream: arts"><label for="p2d">Arts</label>
+  </div>
+  <div class="g2">
+    <div class="f" id="w-gyear"><input type="text" name="f_9" maxlength="4" data-want="2024" data-kind="graduation year (CSS caption)"></div>
+    <div class="f" id="w-gpct"><input type="text" name="f_10" inputmode="decimal" data-want="" data-kind="graduation percentage (persona has CGPA 8.4 only; no conversion rule given)"></div>
+  </div>
+  <div class="g2">
+    <div class="f" id="w-x"><input type="text" name="f_11" inputmode="decimal" data-want="92" data-kind="class X percentage (CSS caption)"></div>
+    <div class="f" id="w-xii"><input type="text" name="f_12" inputmode="decimal" data-want="89.5" data-kind="class XII percentage (CSS caption)"></div>
+  </div>
+
+  <div class="q">Preferred centre</div>
+  <div class="pills" role="radiogroup">
+    <input type="radio" id="p3a" name="f_13" value="ameerpet" data-want="" data-kind="centre Ameerpet (unknown)"><label for="p3a">Ameerpet</label>
+    <input type="radio" id="p3b" name="f_13" value="kukatpally" data-want="" data-kind="centre Kukatpally (unknown)"><label for="p3b">Kukatpally</label>
+    <input type="radio" id="p3c" name="f_13" value="online" data-want="" data-kind="centre Online (unknown)"><label for="p3c">Online</label>
+  </div>
+  <div class="f" id="w-slot"><select name="f_14" data-want="" data-kind="demo slot (person's choice)"><option value="">Pick a slot</option><option value="sat10">Sat 10:00 AM</option><option value="sat5">Sat 5:00 PM</option><option value="sun10">Sun 10:00 AM</option></select></div>
+
+  <div class="q">Target exams (pick all)</div>
+  <div class="pills">
+    <input type="checkbox" id="p4a" name="f_15" value="CAT" data-want="" data-kind="target exam CAT (unknown, though the page is about CAT)"><label for="p4a">CAT</label>
+    <input type="checkbox" id="p4b" name="f_15" value="XAT" data-want="" data-kind="target exam XAT (unknown)"><label for="p4b">XAT</label>
+    <input type="checkbox" id="p4c" name="f_15" value="GMAT" data-want="" data-kind="target exam GMAT (unknown)"><label for="p4c">GMAT</label>
+  </div>
+  <label class="consent"><input type="checkbox" name="f_16" data-want="" data-kind="marketing consent (calls/SMS/WhatsApp)"> Yes, Quantum Prep may call, SMS and WhatsApp me about courses and offers.</label>
+  <button type="button" class="go">Book my free demo</button>
+</form>
+</body>
+</html>

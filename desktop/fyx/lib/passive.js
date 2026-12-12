@@ -7,7 +7,7 @@
  *
  * What passes, always: modifiers (so Windows' own key state stays right), anything with the Windows key, Alt shortcuts
  * (Alt+Tab, Alt+F4, menus), F1-F24, media and volume keys, Print Screen, Pause, the lock keys, IME keys,
- * Ctrl+Alt+Space (Fyx's own shortcut, which toggles the bar) and Ctrl shortcuts that are not text editing (Ctrl+T,
+ * Ctrl+Space and Ctrl+Alt+Space (Fyx's own shortcuts, which toggle the bar) and Ctrl shortcuts that are not text editing (Ctrl+T,
  * Ctrl+W belong to the app). What Fyx takes: characters (their text worked out by Windows' own layout, ToUnicodeEx, or
  * sent as themselves by the on-screen keyboard), Backspace, Delete, Enter, Escape, Tab, the arrows, Home, End, and
  * Ctrl+A, C, X, V, Z, Backspace, Delete, Left, Right, Enter.

@@ -34,7 +34,8 @@ test('with nothing yet, it starts fresh, and open to-dos come before ones done t
     const today = buildToday({ todos, now: NOW });
     assert.equal(today.summary, 'A fresh start. What are we making today?');
     assert.deepEqual(today.todos.map((t) => t.id), ['b', 'a']);
-    assert.deepEqual(today.counts, { open: 1, doneToday: 1 });
+    // dueToday (audit 20, 12 Dec): open to-dos due before the day ends; none here.
+    assert.deepEqual(today.counts, { open: 1, doneToday: 1, dueToday: 0 });
     assert.equal(today.greeting, 'Good morning');
 });
 
@@ -48,7 +49,12 @@ test('what a typed or spoken line means', () => {
     const projects = [{ name: 'packlight', folder: '/w/packlight' }, { name: 'my-shop', folder: '/w/my-shop' }];
     assert.deepEqual(interpret('Add a to-do: buy milk.', projects), { type: 'todo', text: 'buy milk' });
     assert.deepEqual(interpret('todo send the invoice', projects), { type: 'todo', text: 'send the invoice' });
-    assert.deepEqual(interpret('remind me to call the client', projects), { type: 'todo', text: 'call the client' });
+    // A reminder is a reminder, with its time still in the words for the time reader (12 Dec audit, finding 2).
+    assert.deepEqual(interpret('remind me to call the client', projects), { type: 'remind', text: 'to call the client' });
+    assert.deepEqual(interpret('kal subah 9 baje mummy ko call karna yaad dila dena', projects), { type: 'remind', text: 'kal subah 9 baje mummy ko call karna' });
+    // A detail about them is not a to-do (finding 10).
+    assert.equal(interpret('note that my college is JNTU Hyderabad', projects).type, 'vscode');
+    assert.equal(interpret('note down my exam is on 15 dec', projects).type, 'vscode');
     assert.deepEqual(interpret('search for express cors error', projects), { type: 'search', query: 'express cors error' });
     assert.equal(interpret('Open PackLight', projects).type, 'open');
     assert.equal(interpret('open my shop project', projects).project.folder, '/w/my-shop');

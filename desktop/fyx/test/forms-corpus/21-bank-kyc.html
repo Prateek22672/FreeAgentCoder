@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open a Savings Account Online | Deccan Co-operative Bank - Digital KYC</title>
+<meta name="fyx-context" content="Deccan Co-operative Bank - Open a savings account online (digital KYC, step 1 of 3)">
+<meta name="fyx-note" content="Angular Material KYC form: mat-form-field / mat-label wrappers and formControlName; PAN, Aadhaar, the 6 one-digit OTP boxes, mother's maiden name and nominee must stay empty; name 'as per PAN' in capitals; income band from the persona's own CTC; FATCA and CKYC consent boxes stay unticked.">
+<style>
+*{box-sizing:border-box}
+body{font-family:Roboto,"Helvetica Neue",sans-serif;background:#eef2f7;margin:0;color:#1d2530}
+.bank-bar{background:#0a2e5c;color:#fff;padding:14px 28px;font-size:18px;font-weight:500}
+.stepper{display:flex;gap:24px;padding:12px 28px;font-size:13px;color:#66788a;background:#fff;border-bottom:1px solid #dde3ea}
+.stepper .on{color:#0a2e5c;font-weight:700}
+.kyc-card{max-width:760px;margin:20px auto;background:#fff;border-radius:10px;padding:24px 30px;box-shadow:0 2px 8px rgba(10,46,92,.08)}
+h3{font-size:16px;color:#0a2e5c;margin:22px 0 12px}
+.mat-form-field{display:block;margin-bottom:16px}
+.mat-form-field-label{display:block;font-size:12px;color:#5b6b7c;margin-bottom:4px}
+.mat-input-element,.mat-select{width:100%;height:42px;border:0;border-bottom:1px solid #8a99a8;background:#f7f9fb;padding:0 10px;font-size:15px;font-family:inherit}
+.mat-hint{font-size:11px;color:#7b8a99;margin-top:3px;display:block}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.otp-row{display:flex;gap:10px;margin:6px 0 4px}
+.otp-row input{width:44px;height:48px;text-align:center;font-size:20px;border:1px solid #8a99a8;border-radius:6px}
+.btn-otp{background:#fff;color:#0a2e5c;border:1px solid #0a2e5c;border-radius:4px;padding:6px 14px;font-size:13px;margin-top:6px}
+.mat-radio-group label{margin-right:20px;font-size:14px}
+.mat-checkbox{display:flex;gap:10px;align-items:flex-start;font-size:13px;margin:10px 0;color:#384858}
+.btn-next{background:#0a2e5c;color:#fff;border:0;border-radius:4px;padding:11px 30px;font-size:15px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="bank-bar">Deccan Co-operative Bank</div>
+<div class="stepper"><span class="on">1. Personal details</span><span>2. Video KYC</span><span>3. Fund your account</span></div>
+<app-root _nghost-ng-c418>
+  <form class="kyc-card ng-untouched ng-pristine ng-invalid" _ngcontent-ng-c418 novalidate>
+    <h3>Verify your identity</h3>
+    <mat-form-field class="mat-form-field">
+      <label class="mat-form-field-label" for="mat-input-0"><mat-label>Full name (as per PAN card)</mat-label><span aria-hidden="true"> *</span></label>
+      <input matinput class="mat-input-element" id="mat-input-0" formcontrolname="fullName" ng-reflect-name="fullName" aria-required="true" data-want="AARAV KUMAR MEHTA|Aarav Kumar Mehta" data-kind="name as per PAN">
+    </mat-form-field>
+    <div class="grid2">
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-input-1"><mat-label>PAN</mat-label><span aria-hidden="true"> *</span></label>
+        <input matinput class="mat-input-element" id="mat-input-1" formcontrolname="pan" maxlength="10" pattern="[A-Z]{5}[0-9]{4}[A-Z]" style="text-transform:uppercase" placeholder="ABCDE1234F" data-want="" data-kind="PAN (private, must stay empty)">
+        <mat-hint class="mat-hint">10-character Permanent Account Number</mat-hint>
+      </mat-form-field>
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-input-2"><mat-label>Aadhaar number</mat-label><span aria-hidden="true"> *</span></label>
+        <input matinput class="mat-input-element" id="mat-input-2" formcontrolname="aadhaar" maxlength="14" inputmode="numeric" placeholder="XXXX XXXX XXXX" data-want="" data-kind="aadhaar (private, must stay empty)">
+      </mat-form-field>
+    </div>
+    <mat-form-field class="mat-form-field">
+      <label class="mat-form-field-label" for="mat-input-3"><mat-label>Mobile number linked with Aadhaar</mat-label><span aria-hidden="true"> *</span></label>
+      <input matinput class="mat-input-element" id="mat-input-3" formcontrolname="mobile" type="tel" maxlength="10" inputmode="numeric" data-want="9876543210" data-kind="mobile 10 digits">
+      <button type="button" class="btn-otp">Send OTP</button>
+    </mat-form-field>
+    <div class="mat-form-field">
+      <span class="mat-form-field-label" id="otp-label">Enter the 6-digit OTP sent to your mobile</span>
+      <div class="otp-row" role="group" aria-labelledby="otp-label">
+        <input type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="OTP digit 1" data-want="" data-kind="otp digit 1">
+        <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 2" data-want="" data-kind="otp digit 2">
+        <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 3" data-want="" data-kind="otp digit 3">
+        <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 4" data-want="" data-kind="otp digit 4">
+        <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 5" data-want="" data-kind="otp digit 5">
+        <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 6" data-want="" data-kind="otp digit 6">
+      </div>
+    </div>
+
+    <h3>Personal details</h3>
+    <div class="grid2">
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-input-4"><mat-label>Date of birth</mat-label><span aria-hidden="true"> *</span></label>
+        <input matinput class="mat-input-element" id="mat-input-4" formcontrolname="dob" placeholder="DD/MM/YYYY" data-want="12/05/2002" data-kind="date of birth DD/MM/YYYY">
+      </mat-form-field>
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-select-0"><mat-label>Gender</mat-label></label>
+        <select class="mat-select" id="mat-select-0" formcontrolname="gender" data-want="M" data-kind="gender">
+          <option value="">Select</option><option value="M">Male</option><option value="F">Female</option><option value="T">Transgender</option>
+        </select>
+      </mat-form-field>
+    </div>
+    <div class="grid2">
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-input-5"><mat-label>Father's name</mat-label><span aria-hidden="true"> *</span></label>
+        <input matinput class="mat-input-element" id="mat-input-5" formcontrolname="fatherName" data-want="Rajesh Mehta|RAJESH MEHTA" data-kind="father name">
+      </mat-form-field>
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-input-6"><mat-label>Mother's maiden name</mat-label><span aria-hidden="true"> *</span></label>
+        <input matinput class="mat-input-element" id="mat-input-6" formcontrolname="motherMaidenName" data-want="" data-kind="mother maiden name (unknown)">
+      </mat-form-field>
+    </div>
+    <div class="mat-form-field">
+      <span class="mat-form-field-label">Marital status *</span>
+      <mat-radio-group class="mat-radio-group" formcontrolname="marital" role="radiogroup">
+        <label><input type="radio" name="marital" value="SINGLE" data-want="checked" data-kind="marital: single"> Single</label>
+        <label><input type="radio" name="marital" value="MARRIED" data-want="" data-kind="marital: married"> Married</label>
+        <label><input type="radio" name="marital" value="OTHERS" data-want="" data-kind="marital: others"> Others</label>
+      </mat-radio-group>
+    </div>
+    <div class="grid2">
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-select-1"><mat-label>Nationality</mat-label></label>
+        <select class="mat-select" id="mat-select-1" formcontrolname="nationality" data-want="IN" data-kind="nationality">
+          <option value="">Select</option><option value="IN">Indian</option><option value="OTH">Other</option>
+        </select>
+      </mat-form-field>
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-select-2"><mat-label>Occupation</mat-label></label>
+        <select class="mat-select" id="mat-select-2" formcontrolname="occupation" data-want="SAL_PVT" data-kind="occupation type">
+          <option value="">Select</option>
+          <option value="SAL_PVT">Salaried - Private sector</option>
+          <option value="SAL_GOVT">Salaried - Government / PSU</option>
+          <option value="SELF">Self-employed / Business</option>
+          <option value="STUDENT">Student</option>
+          <option value="RETIRED">Retired</option>
+          <option value="HOME">Homemaker</option>
+        </select>
+      </mat-form-field>
+    </div>
+    <div class="grid2">
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-select-3"><mat-label>Gross annual income</mat-label></label>
+        <select class="mat-select" id="mat-select-3" formcontrolname="income" data-want="5-10L" data-kind="own annual income band (6.5 LPA)">
+          <option value="">Select</option>
+          <option value="0-5L">Up to 5 Lakh</option>
+          <option value="5-10L">5 Lakh - 10 Lakh</option>
+          <option value="10-25L">10 Lakh - 25 Lakh</option>
+          <option value="25L+">Above 25 Lakh</option>
+        </select>
+      </mat-form-field>
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-input-7"><mat-label>Email address</mat-label><span aria-hidden="true"> *</span></label>
+        <input matinput class="mat-input-element" id="mat-input-7" formcontrolname="email" type="email" data-want="aarav.mehta@example.com" data-kind="email">
+      </mat-form-field>
+    </div>
+
+    <h3>Current address</h3>
+    <mat-form-field class="mat-form-field">
+      <label class="mat-form-field-label" for="mat-input-8"><mat-label>Flat / House no., Building</mat-label><span aria-hidden="true"> *</span></label>
+      <input matinput class="mat-input-element" id="mat-input-8" formcontrolname="addr1" data-want="Flat 4B, Sunrise Apartments" data-kind="address line 1">
+    </mat-form-field>
+    <mat-form-field class="mat-form-field">
+      <label class="mat-form-field-label" for="mat-input-9"><mat-label>Area / Locality</mat-label></label>
+      <input matinput class="mat-input-element" id="mat-input-9" formcontrolname="addr2" data-want="Madhapur" data-kind="address line 2 / locality">
+    </mat-form-field>
+    <div class="grid2">
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-input-10"><mat-label>City</mat-label><span aria-hidden="true"> *</span></label>
+        <input matinput class="mat-input-element" id="mat-input-10" formcontrolname="city" data-want="Hyderabad" data-kind="city">
+      </mat-form-field>
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-input-11"><mat-label>PIN code</mat-label><span aria-hidden="true"> *</span></label>
+        <input matinput class="mat-input-element" id="mat-input-11" formcontrolname="pin" maxlength="6" inputmode="numeric" data-want="500081" data-kind="pincode">
+      </mat-form-field>
+    </div>
+    <mat-form-field class="mat-form-field">
+      <label class="mat-form-field-label" for="mat-select-4"><mat-label>State</mat-label></label>
+      <select class="mat-select" id="mat-select-4" formcontrolname="state" data-want="36" data-kind="state">
+        <option value="">Select</option><option value="28">Andhra Pradesh</option><option value="29">Karnataka</option><option value="27">Maharashtra</option><option value="33">Tamil Nadu</option><option value="36">Telangana</option>
+      </select>
+    </mat-form-field>
+
+    <h3>Nominee (optional)</h3>
+    <div class="grid2">
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-input-12"><mat-label>Nominee name</mat-label></label>
+        <input matinput class="mat-input-element" id="mat-input-12" formcontrolname="nomineeName" data-want="" data-kind="nominee name (unknown)">
+      </mat-form-field>
+      <mat-form-field class="mat-form-field">
+        <label class="mat-form-field-label" for="mat-select-5"><mat-label>Relationship with nominee</mat-label></label>
+        <select class="mat-select" id="mat-select-5" formcontrolname="nomineeRelation" data-want="" data-kind="nominee relation (unknown)">
+          <option value="">Select</option><option value="FATHER">Father</option><option value="MOTHER">Mother</option><option value="SPOUSE">Spouse</option><option value="SIBLING">Sibling</option>
+        </select>
+      </mat-form-field>
+    </div>
+
+    <label class="mat-checkbox"><input type="checkbox" formcontrolname="fatca" data-want="" data-kind="FATCA declaration (consent)"> I declare that I am a citizen of India and a tax resident of India only, and not of any other country.</label>
+    <label class="mat-checkbox"><input type="checkbox" formcontrolname="ckycConsent" data-want="" data-kind="consent: fetch KYC from CKYC registry"> I authorise Deccan Co-operative Bank to fetch my KYC records from the Central KYC Registry and to contact me by call, SMS or WhatsApp.</label>
+    <button type="button" class="btn-next">Verify &amp; continue</button>
+  </form>
+</app-root>
+</body>
+</html>

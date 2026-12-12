@@ -34,6 +34,27 @@ let press = null;
 let lastHeight = 0;
 let lastButton = '';
 
+/** The resting pill's width at the 0.8.69 scale: 155 since 6 Dec (was 126). lib/notch.js REST_BASE_W and float.css --pw say the same; test/notch.test.js checks. */
+const REST_PILL = 155;
+/** Room kept for the rotating line beside the face, at the 0.8.69 scale (a wide face, like a name, grows the pill instead of the line). */
+const REST_TEXT_MIN = 64;
+/** The kinds that are notices: their pill widens to an icon and a short title, within the soft cap. */
+const NOTICE_KINDS = new Set(['mail', 'moment', 'remind']);
+/** Small words a short title never ends on. */
+const HANGING = new Set(['a', 'an', 'the', 'at', 'in', 'on', 'to', 'of', 'for', 'and', 'or', 'by', 'with', 'is', 'are', 'you', 'your']);
+/** A notice's first sentence, without its closing mark: "Your interview starts in 5 min. Good luck!" says "Your interview starts in 5 min". */
+const firstSentence = (s) => {
+    const t = String(s || '').trim();
+    const m = /^(.{8,}?[.!?])\s/.exec(t);
+    return (m ? m[1] : t).replace(/[.!?]+$/, '');
+};
+/** A moment's title for the pill: "Your interview starts in 12 min. Good luck!" says "Interview in 12 min"; any other is its first sentence. */
+const momentShort = (title) => {
+    const t = firstSentence(title);
+    const m = /\b(?:your\s+)?([a-z]+)\s+(?:starts\s+|is starting\s+)?in\s+(\d+)\s*min/i.exec(t);
+    return m ? `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} in ${m[2]} min` : t;
+};
+
 function ringFor(st, material = false) {
     if (!st) {
         return '';
@@ -110,74 +131,108 @@ const MEDIA_ICONS = {
     muted: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16.3 9.3l1.4-1.4 2 2 2-2 1.4 1.4-2 2 2 2-1.4 1.4-2-2-2 2-1.4-1.4 2-2z"/></svg>',
 };
 
-/** What is playing, as the island's mini control centre: previous, play or pause, next, and mute. */
-function mediaControls(m) {
-    const i = (a, icon, label) => `<button class="fimb" data-do="media:${a}" title="${label}" aria-label="${label}">${icon}</button>`;
-    return `${i('prev', MEDIA_ICONS.prev, 'Previous')}${i('playpause', m.playing ? MEDIA_ICONS.pause : MEDIA_ICONS.play, m.playing ? 'Pause' : 'Play')}${i('next', MEDIA_ICONS.next, 'Next')}${i('mute', m.muted ? MEDIA_ICONS.muted : MEDIA_ICONS.sound, m.muted ? 'Sound on' : 'Mute')}`;
+/*
+ * The island's shared pieces (Apple look, 5 Dec 2026, design/APPLE-LOOK.md): every island, desktop or beside VS Code, is one
+ * black capsule with the same parts. Compact: a 24 px leading element, one line of text, a trailing 20 px element (a ring,
+ * a waveform, a tick). Pointed at: the card, with a header row, then its sections. Idle: a thin black capsule, nothing in it.
+ */
+const dyBtn = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
+/** A 24 px icon in the leading or trailing slot, in a state colour; `fill` for the filled glyphs (play, pause). */
+const dyI = (tone, svg, fill = false) => `<span class="dyi ${tone}${fill ? ' fill' : ''}">${svg}</span>`;
+/** The card's 44 px tile for a thing that is not Fyx's own face. */
+const dyArt = (tone, svg) => `<span class="dyico ${tone}">${svg}</span>`;
+/** A notice's two answers in the hover card: "Got it" (it never comes back) and "Add to priority" (onto Fyx's own today list). Only the kind goes to main.js. */
+const dyNoticeBtns = (kind, solidGot = false) => `<span class="dyctl note">${dyBtn(`n:got:${kind}`, 'Got it', solidGot)}${dyBtn(`n:prio:${kind}`, 'Add to priority')}</span>`;
+/** The card's 44 px slot for Fyx's face, drawn straight on the black. */
+const dyFace = (mark) => `<span class="dyico face">${mark}</span>`;
+/** The compact line: a 13/600 title and, only if it fits whole, a 12/400 grey second part on the same line. */
+const dyText = (t1, t2 = '', short = '') => `<span class="dyxi"><b${short && short !== t1 ? ` data-short="${esc(short)}"` : ''}>${esc(t1)}</b>${t2 ? `<span class="dyt2">${esc(t2)}</span>` : ''}</span>`;
+/** A path is said as its file name ("Navbar.tsx", not "src/components/Navbar.tsx"): a word is never cut to fit. */
+const baseName = (s) => String(s || '').replace(/\S*[\\/]([^\\/\s]+)/g, '$1');
+/** A track's title without its brackets and its " - Remastered" tail, for the compact line when the whole does not fit. */
+const shortTitle = (s) => String(s || '').replace(/\s*[(\[][^)\]]*[)\]]/g, '').replace(/\s+[-–—|]\s+.*$/, '').trim() || String(s || '');
+/** The 20 px ring in the trailing slot: 2.5 px stroke; it turns only while the agent works with nothing to count. */
+const dyRing = (pct, tone, spin = false) =>
+    `<svg class="dyring ${tone}${spin ? ' spin' : ''}" viewBox="0 0 20 20" aria-hidden="true"><circle class="trk" cx="10" cy="10" r="8.75"/><circle class="arc" cx="10" cy="10" r="8.75" pathLength="100" stroke-dasharray="${spin ? 28 : Math.max(0, Math.min(100, Math.round(pct)))} 100"/></svg>`;
+/** The expanded card's progress bar: 3 px, inside the island's padding. */
+const dyBar = (pct, tone, attr = '') => `<svg class="dybar ${tone}" viewBox="0 0 100 3" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="3" rx="1.5"/><rect class="f" ${attr} width="${Math.max(0, Math.min(100, Math.round(pct)))}" height="3" rx="1.5"/></svg>`;
+
+/**
+ * One island, from its parts. `sel` is the activity (compact lead, text, trail; card head and rest); `o.opens` holds it open
+ * (an OK, a mail, a pinned one); `o.menu` adds the 28 px menu button to the card's header (Fyx's own island, not VS Code's).
+ */
+function isleHtml(sel, o = {}) {
+    const idle = !sel.live;
+    // At rest with nothing live the island is never blank (the owner: like an iPhone's compact island): Fyx's face at its left
+    // end and ONE glanceable thing at its right (o.glance, see dyGlance).
+    const glance = idle && o.glance ? `<span class="dyc"><span class="dyl">${o.glance.lead}</span><span class="dyx"></span>${o.glance.trail ? `<span class="dyr${o.glance.rot ? ' rot' : ''}">${o.glance.trail}</span>` : ''}</span>` : '';
+    const cls = `fisle dyn${o.opens ? ' open' : ' rest'}${idle ? ' idle' : ' live'}${sel.trail ? '' : ' notrail'}${glance ? ' glance' : ''}${o.pend ? ' pend' : ''}`;
+    const compact = idle ? glance : `<span class="dyc"><span class="dyl">${sel.lead}</span><span class="dyx">${sel.text}</span>${sel.trail ? `<span class="dyr">${sel.trail}</span>` : ''}</span>`;
+    const h = sel.head;
+    const menu = o.menu ? `<button class="dymenu" data-edit="1" title="Island menu" aria-label="Island menu">${DY.grid}</button>` : '';
+    const head = `<span class="dyrow">${h.art}<span class="dyt"><b>${esc(h.title)}</b>${h.sub ? `<span>${esc(h.sub)}</span>` : ''}</span>${h.end || ''}${menu}</span>`;
+    const hint = o.hint ? `<span class="dyhint">${esc(o.hint)}</span>` : '';
+    return `<span class="dystack"><span class="${cls}" data-tone="${sel.tone}" data-kind="${sel.id}">${compact}<span class="dye">${head}${sel.rest || ''}${o.dots || ''}${hint}</span></span></span>`;
 }
 
 /**
- * The island beside VS Code (the portable Fyx, 0.8.44): only ever FreeAgentCoder's work, never the person's day or old
- * notes (the owner, 28 Nov: it showed a to-do from before Fyx was uninstalled, not the task). Since 0.8.45 a phone-sized
- * Dynamic Island at rest, the full island when pointed at or pressed (it stays open, pinned, until pressed again).
+ * The island beside VS Code (the portable Fyx, 0.8.44): only ever FreeAgentCoder's work, never the person's day. It is always
+ * a small capsule that says the task live (never the thin line), the card when pointed at or pinned, the same capsule as
+ * on the desktop (Apple look, 5 Dec 2026).
  */
 function companionIslandHtml(p) {
     const st = p.now.status;
-    const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
     let title = 'Ready';
     let line = p.now.project ? `${p.now.project}: start a task, I follow it here` : 'Start a task in VS Code: I follow it here';
-    let chip = '';
-    let acts = b('vscode', 'Open VS Code', true);
-    let signal = '';
+    let acts = dyBtn('vscode', 'Open VS Code', true);
+    let tone = 'white';
     if (st?.state === 'working') {
         const plan = st.plan && st.plan.total ? st.plan : null;
         title = st.task;
-        line = plan ? `Step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}${plan.now ? ` · ${plan.now}` : st.doing ? ` · ${st.doing}` : ''}` : st.doing || 'FreeAgentCoder is on it';
-        const pct = plan ? Math.max(6, Math.round((plan.done / plan.total) * 100)) : st.estimate ? Math.max(4, Math.round(estimatePct(st))) : 0;
-        chip = `<svg class="firing${pct ? '' : ' spin'}" viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="15"/><circle class="arc" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct || 26} 100"/></svg>`;
-        acts = `${b('vscode', 'Open', true)}${b('card', 'Details')}${b('stop', 'Stop')}`;
-        signal = 'work';
+        line = plan ? `Step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}${plan.now ? ` · ${baseName(plan.now)}` : st.doing ? ` · ${baseName(st.doing)}` : ''}` : baseName(st.doing) || 'FreeAgentCoder is on it';
+        acts = `${dyBtn('vscode', 'Open', true)}${dyBtn('card', 'Details')}${dyBtn('stop', 'Stop')}`;
+        tone = 'green';
     } else if (st?.state === 'waiting') {
         title = st.approval?.label || 'FreeAgentCoder needs your OK';
         line = st.task;
-        chip = '<span class="fichip warn">Your OK</span>';
-        acts = `${b('allow', 'Allow', true)}${b('deny', 'Deny')}`;
-        signal = 'ok';
+        acts = `${dyBtn('allow', 'Allow', true)}${dyBtn('deny', 'Deny')}`;
+        tone = 'orange';
     } else if (st && ['done', 'failed', 'paused', 'stopped'].includes(st.state)) {
         title = st.task;
         line = AGENT_STATE[st.state] || '';
-        chip = `<span class="fichip${st.state === 'done' ? ' ok' : ''}">${esc(AGENT_STATE[st.state] || '')}</span>`;
-        acts = st.preview ? `${b('preview', 'See it', true)}${b('vscode', 'Review')}${b('card', 'Details')}` : `${b('vscode', 'Open', true)}${b('card', 'Details')}`;
+        acts = st.preview ? `${dyBtn('preview', 'See it', true)}${dyBtn('vscode', 'Review')}${dyBtn('card', 'Details')}` : `${dyBtn('vscode', 'Open', true)}${dyBtn('card', 'Details')}`;
+        tone = st.state === 'done' ? 'green' : st.state === 'paused' ? 'orange' : 'red';
     }
-    // Shaped like a phone's Dynamic Island (0.8.45, the owner, 28 Nov, with pictures: "exactly like the dynamic island
-    // size ... the big one only when hovered"). At rest a small black pill: the orb, one short word ("Ready", "2/4",
-    // "Done") and the plan's progress round its border. Pointed at or pressed, it grows into the island: the task, the step
-    // it is on, a progress bar with the count and the time, and its controls inside. An OK opens it by itself.
+    // An OK opens it by itself; pointed at or pressed, it opens as the task's controls and a second press folds it.
     const opens = st?.state === 'waiting' || !!p.pinned;
     const state = st?.state || 'ready';
     const plan = state === 'working' && st.plan && st.plan.total ? st.plan : null;
     const pct = state === 'working' ? (plan ? Math.max(6, Math.round((plan.done / plan.total) * 100)) : st.estimate ? Math.max(4, Math.round(estimatePct(st))) : 0) : state === 'done' ? 100 : 0;
     const took = st?.startedAt ? Math.max(0, Math.round((Date.now() - st.startedAt) / 1000)) : 0;
-    const time = took ? `${Math.floor(took / 60)}:${String(took % 60).padStart(2, '0')}` : '';
-    // Time left from the estimate's upper end, said short in the pill and in words open; past it, "finishing".
+    // Time left from the estimate's upper end, said short in the capsule and in words open; past it, "finishing".
     const leftMin = state === 'working' && st.estimate?.high ? Math.round((st.estimate.high * 60 - took) / 60) : undefined;
     const leftShort = leftMin === undefined ? '' : leftMin >= 1 ? `${leftMin}m` : 'soon';
     const leftWords = leftMin === undefined ? '' : leftMin >= 1 ? `about ${leftMin} min left` : 'finishing';
     const step = plan ? `${Math.min(plan.done + 1, plan.total)}/${plan.total}` : '';
-    const word = state === 'working' ? [step || 'Working', leftShort].filter(Boolean).join(' · ') : state === 'waiting' ? 'Your OK' : state === 'ready' ? 'Start a task' : state === 'done' && st.endedAt && Date.now() - st.endedAt > 60_000 ? `Done ${Math.round((Date.now() - st.endedAt) / 60_000)}m ago` : AGENT_STATE[state] || 'Fyx';
+    const word = state === 'working' ? 'Working' : state === 'waiting' ? 'Your OK' : state === 'ready' ? 'Start a task' : state === 'done' && st.endedAt && Date.now() - st.endedAt > 60_000 ? `Done ${Math.round((Date.now() - st.endedAt) / 60_000)}m ago` : { done: 'Done', failed: 'Failed', paused: 'Paused', stopped: 'Stopped' }[state] || 'Fyx';
     if (state === 'ready') {
         title = p.now.project || 'FreeAgentCoder';
         line = 'Start a task in VS Code: its steps and time left show here';
     }
-    const arc = pct ? `<rect class="arc" x="1" y="1" width="130" height="26" rx="13" pathLength="100" stroke-dasharray="${pct} 100"/>` : state === 'working' ? '<rect class="arc spin" x="1" y="1" width="130" height="26" rx="13" pathLength="100" stroke-dasharray="18 82"/>' : '';
-    const border = `<svg class="fiborder" viewBox="0 0 132 28" aria-hidden="true"><rect class="trk" x="1" y="1" width="130" height="26" rx="13"/>${arc}</svg>`;
-    const compact = `<span class="ficompact">${border}<span class="fimini">${esc(word)}</span></span>`;
-    const progress = state === 'working' || state === 'done' ? `<span class="fiprog"><svg class="fibar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f" width="${pct || 8}" height="4" rx="2"/></svg><span class="fimeta">${esc([plan ? `${Math.min(plan.done + 1, plan.total)} of ${plan.total}` : '', time, state === 'working' ? leftWords : 'done'].filter(Boolean).join(' · '))}</span></span>` : '';
-    // The ring is the compact pill's; open, the bar shows the progress.
-    const corner = state === 'waiting' ? chip : `${state === 'working' ? '' : chip}${p.pinned ? '<button class="fimin" data-do="pin" title="Make it small again" aria-label="Make it small again">–</button>' : ''}<button class="fix" data-do="quit" title="Close Fyx beside VS Code" aria-label="Close Fyx beside VS Code">×</button>`;
-    const expanded = `<span class="fiexpand"><span class="fitop"><span class="fitext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${corner}</span>${progress}${acts ? `<span class="fictl">${acts}</span>` : ''}</span>`;
-    // One orb for both shapes: two copies would share the sphere's gradient ids, and the hidden one's draw nothing.
-    return `<span class="fisle comp${opens ? ' open' : ' rest'}" data-signal="${signal}" data-state="${state}" title="${opens ? '' : esc(`${title} · ${line}`)}"><span class="fiface">${sphere('small')}</span>${compact}${expanded}</span>`;
+    const trail = state === 'working' ? dyRing(pct, 'green', !pct) : state === 'done' ? dyI('green', DY.check) : state === 'failed' || state === 'stopped' ? dyI('red', DY.x) : '';
+    const progress = state === 'working' || state === 'done' ? `<span class="dyprog"><span class="dytime">${esc(step || (state === 'done' ? 'Done' : 'Working'))}</span>${dyBar(pct || 8, tone)}<span class="dytime">${esc(state === 'working' ? leftWords || (took ? dyClock(took) : '') : 'Finished')}</span></span>` : '';
+    const end = `${p.pinned ? `<button class="fix" data-do="pin" title="Make it small again" aria-label="Make it small again">${DY.minus}</button>` : ''}<button class="fix" data-do="quit" title="Close Fyx beside VS Code" aria-label="Close Fyx beside VS Code">${DY.x}</button>`;
+    const sel = {
+        id: 'comp',
+        tone,
+        live: true,
+        lead: dySphere,
+        text: dyText(word, state === 'working' ? [step, leftShort].filter(Boolean).join(' · ') : ''),
+        trail,
+        head: { art: dyFace(dySphere), title, sub: line, end },
+        rest: `${progress}<span class="dyctl">${acts}</span>`,
+    };
+    return isleHtml(sel, { opens });
 }
 
 /*
@@ -196,10 +251,15 @@ const DY = {
     grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg>',
     mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l8.5 6 8.5-6"/></svg>',
     cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14z"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>',
     note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
     shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>',
+    dots: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18" cy="12" r="1.9"/></svg>',
     stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
-    gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M4.2 7.5l1.9 1.1M17.9 15.4l1.9 1.1M4.2 16.5l1.9-1.1M17.9 8.6l1.9-1.1"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>',
+    fwd: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg>',
+    minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>',
 };
 
 /** The faces the island can wear, and what shows in its stack: both chosen from the edit panel inside the island (0.8.67). */
@@ -219,10 +279,10 @@ function dyEditBody(p) {
         const on = showsCard(p, k);
         return `<button class="dyswrow${on ? ' on' : ''}" data-do="isle:show:${k}:${on ? 'off' : 'on'}" role="switch" aria-checked="${on}"><span>${label}</span><span class="dysw"><i></i></span></button>`;
     }).join('');
-    return `<div class="dyedit"><div class="dyehead"><b>Island</b><button class="dyedone" data-edit="0">Done</button></div>`
+    // Settings (name, weather city and the rest) and "hide for 2 hours" are the two small round buttons in the header.
+    return `<div class="dyedit"><div class="dyehead"><b>Island</b><button class="dyeact" data-do="settings" title="More in Settings" aria-label="More in Settings">${DY.gear}</button><button class="dyeact" data-do="hide2h" title="Hide for 2 hours" aria-label="Hide for 2 hours"><i></i></button><button class="dyedone" data-edit="0">Done</button></div>`
         + `<div class="dyesec"><span class="dyelabel">Face</span><div class="dychips">${faces}</div></div>`
-        + `<div class="dyesec"><span class="dyelabel">Show in the stack</span><div class="dyswitches">${shows}</div></div>`
-        + `<button class="dyeall" data-do="settings">${DY.gear}<span>Name, weather & more in Settings</span></button></div>`;
+        + `<div class="dyesec"><span class="dyelabel">Show in the stack</span><div class="dyswitches">${shows}</div></div></div>`;
 }
 const dySphere = '<span class="dysph" aria-hidden="true"></span>';
 /**
@@ -292,12 +352,11 @@ let power = null;
 let powerFlash = 0;
 let powerLowSeen = 0;
 const POWER_FLASH_MS = 6000;
-/** A hint shown in the open card, counted once each time the card opens; and the hint under the pill, with when it began. */
+/** A hint shown in the open card: once each, in grey inside the island (never on the wallpaper); held while the pointer stays. */
 let dyHint = '';
-let dyRestHintAt = 0;
-let dyStackSize = 0;
+let hintHold = '';
 const HINTS_KEY = 'fyx.islandHints';
-const HINT_TIMES = { switch: 3, basics: 2, rest: 3 };
+const HINT_TIMES = { switch: 1, basics: 1 };
 function hintsSeen() {
     try {
         return JSON.parse(localStorage.getItem(HINTS_KEY) || '{}') || {};
@@ -370,15 +429,18 @@ function redrawIsland() {
 
 function dyActivities(p) {
     const st = p.now.status;
-    const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
+    const b = dyBtn;
     const out = [];
+    const close = (a, label) => `<button class="fix" data-do="${a}" title="${label}" aria-label="${label}">${DY.x}</button>`;
     if (st?.state === 'waiting') {
         out.push({
             id: 'ok',
-            tone: 'amber',
-            lead: `<span class="dyi amber">${DY.shield}</span>`,
-            trail: '<span class="dyw amber">Your OK</span>',
-            body: `<span class="dyrow"><span class="dyico amber">${DY.shield}</span><span class="dyt"><b>${esc(st.approval?.label || 'FreeAgentCoder needs your OK')}</b><span>${esc(st.task || '')}</span></span><button class="dyround no" data-do="deny" title="Deny" aria-label="Deny">${DY.x}</button><button class="dyround yes" data-do="allow" title="Allow" aria-label="Allow">${DY.check}</button></span>`,
+            tone: 'orange',
+            live: true,
+            lead: dyI('orange', DY.shield),
+            text: dyText('Your OK', baseName(st.approval?.label || '')),
+            head: { art: dyArt('orange', DY.shield), title: st.approval?.label || 'FreeAgentCoder needs your OK', sub: st.task || '' },
+            rest: `<span class="dyctl">${b('deny', 'Deny')}${b('allow', 'Allow', true)}</span>`,
         });
     }
     const charging = !!power && power.charging && Date.now() - powerFlash < POWER_FLASH_MS;
@@ -388,49 +450,82 @@ function dyActivities(p) {
         out.push({
             id: 'power',
             tone,
-            ring: power.level,
-            lead: `<span class="dyi ${tone}">${dyBattery(power.level, charging)}</span>`,
-            trail: `<span class="dyw ${tone}">${power.level}%</span>`,
-            body: `<span class="dyrow"><span class="dyico ${tone}">${dyBattery(power.level, charging)}</span><span class="dyt"><b>${charging ? 'Charging' : 'Battery low'}</b><span>${charging ? 'Plugged in' : 'Plug in soon'}</span></span><span class="dybig ${tone}">${power.level}%</span></span>`,
+            live: true,
+            lead: dyI(tone, dyBattery(power.level, charging)),
+            text: dyText(charging ? 'Charging' : 'Battery low'),
+            trail: dyRing(power.level, tone),
+            head: { art: dyArt(tone, dyBattery(power.level, charging)), title: charging ? 'Charging' : 'Battery low', sub: charging ? 'Plugged in' : 'Plug in soon', end: `<span class="dybig ${tone}">${power.level}%</span>` },
         });
     }
+    // Notices (6 Dec, the owner: "notifications come across and go"): a mail, a moment of the day, a reminder. Each is LIVE (the
+    // pill widens to its icon and a short title) only while it is fresh, about six seconds (main.js says so, p.fresh); then the
+    // island is at rest again, and the notice waits as the first card of the stack: pointing at the island opens it, with "Got it"
+    // and "Add to priority". The page names only the KIND; main.js finds the notice itself and does the rest.
+    const fresh = !!p.fresh;
     if (p.flash && showsCard(p, 'mail')) {
         out.push({
             id: 'mail',
+            notice: true,
             tone: 'blue',
-            lead: `<span class="dyi blue">${DY.mail}</span>`,
-            trail: '<span class="dyw blue">New</span>',
-            // At rest the sender, as a phone shows who joined (0.8.52).
-            wide: true,
-            mid: `<span class="dymid"><b>${esc(p.flash.title)}</b></span>`,
-            body: `<span class="dyrow"><span class="dyico blue">${DY.mail}</span><span class="dyt"><b>${esc(p.flash.title)}</b><span>${esc(p.flash.text || '')}</span></span><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('flash', 'Open it', true)}</span>`,
+            live: fresh,
+            lead: dyI('blue', DY.mail),
+            text: dyText(p.flash.title),
+            head: { art: dyArt('blue', DY.mail), title: p.flash.title, sub: p.flash.text || '', end: close('dy:close', 'Close') },
+            rest: `<span class="dyctl">${b('flash', 'Open it', true)}</span>${dyNoticeBtns('mail')}`,
         });
     }
     if (p.moment && showsCard(p, 'moments')) {
         out.push({
             id: 'moment',
-            tone: 'green',
-            lead: `<span class="dyi green">${DY.cal}</span>`,
-            trail: `<span class="dyw green">${esc(String(p.moment.badge || p.moment.when || 'Now').slice(0, 10))}</span>`,
-            body: `<span class="dyrow"><span class="dyico green">${DY.cal}</span><span class="dyt"><b>${esc(p.moment.title)}</b><span>${esc(p.moment.line || '')}</span></span><button class="fix" data-do="m:close" title="Not now" aria-label="Not now">×</button></span>${(p.moment.actions || []).length ? `<span class="dyctl">${p.moment.actions.slice(0, 2).map((x) => b(`m:${x.a}`, esc(x.label), x.solid)).join('')}</span>` : ''}`,
+            notice: true,
+            tone: 'blue',
+            live: fresh,
+            lead: dyI('blue', DY[p.moment.icon] || DY.cal),
+            text: dyText(momentShort(p.moment.title), String(p.moment.badge || p.moment.when || '').slice(0, 10)),
+            head: { art: dyArt('blue', DY[p.moment.icon] || DY.cal), title: p.moment.title, sub: p.moment.line || '', end: close('m:close', 'Not now') },
+            rest: `${(p.moment.actions || []).length ? `<span class="dyctl">${p.moment.actions.slice(0, 2).map((x) => b(`m:${x.a}`, esc(x.label), x.solid)).join('')}</span>` : ''}${dyNoticeBtns('moment')}`,
+        });
+    }
+    if (p.remind) {
+        out.push({
+            id: 'remind',
+            notice: true,
+            tone: 'orange',
+            live: fresh,
+            lead: dyI('orange', DY.bell),
+            text: dyText(p.remind.text),
+            head: { art: dyArt('orange', DY.bell), title: p.remind.text, sub: 'Reminder', end: close('dy:close', 'Close') },
+            rest: dyNoticeBtns('remind', true),
         });
     }
     const ended = st && ['done', 'failed', 'paused', 'stopped'].includes(st.state);
     if (st && (st.state === 'working' || (ended && Date.now() - (st.endedAt || st.at || 0) < 120_000))) {
-        const plan = st.state === 'working' && st.plan && st.plan.total ? st.plan : null;
+        const working = st.state === 'working';
+        const plan = working && st.plan && st.plan.total ? st.plan : null;
         const took = st.startedAt ? (Date.now() - st.startedAt) / 1000 : 0;
-        const pct = st.state === 'working' ? (plan ? Math.max(6, Math.round((plan.done / plan.total) * 100)) : st.estimate ? Math.max(4, Math.round(estimatePct(st))) : 0) : st.state === 'done' ? 100 : 0;
-        const left = st.state === 'working' && st.estimate?.high ? Math.round((st.estimate.high * 60 - took) / 60) : undefined;
+        const pct = working ? (plan ? Math.max(6, Math.round((plan.done / plan.total) * 100)) : st.estimate ? Math.max(4, Math.round(estimatePct(st))) : 0) : st.state === 'done' ? 100 : 0;
+        const left = working && st.estimate?.high ? Math.round((st.estimate.high * 60 - took) / 60) : undefined;
         const step = plan ? `${Math.min(plan.done + 1, plan.total)}/${plan.total}` : '';
-        const tone = st.state === 'failed' || st.state === 'stopped' ? 'red' : 'green';
+        const tone = st.state === 'failed' || st.state === 'stopped' ? 'red' : st.state === 'paused' ? 'orange' : 'green';
+        // The short name of the task, or "Working · 4/8": the whole sentence is for the card.
+        const short = st.task && st.task.length <= 18 ? st.task : '';
+        const word = working ? short || 'Working' : { done: 'Done', failed: 'Failed', paused: 'Paused', stopped: 'Stopped' }[st.state] || '';
+        const second = working ? [step, left === undefined ? '' : left >= 1 ? `${left}m` : 'soon'].filter(Boolean).join(' · ') : short;
+        // A ring only where it counts something real (a plan or an estimate); with nothing to count the face glyph carries the state
+        // (green while it works, float.css), instead of a ring turning for as long as the agent runs (6 Dec: no loops, no rings at rest).
+        const trail = working ? (pct ? dyRing(pct, tone) : '') : st.state === 'done' ? dyI('green', DY.check) : st.state === 'paused' ? dyI('orange', MEDIA_ICONS.pause, true) : dyI('red', DY.x);
+        const now = baseName(plan?.now || st.doing || '');
+        const sub = working ? [plan ? `Step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}` : 'Working', now].filter(Boolean).join(' · ') : AGENT_STATE[st.state] || '';
+        const meter = working || st.state === 'done' ? `<span class="dyprog"><span class="dytime" ${working && st.startedAt ? `data-since="${st.startedAt}"` : ''}>${dyClock(took)}</span>${dyBar(pct || 6, tone)}<span class="dytime">${esc(working ? (left === undefined ? step : left >= 1 ? `${left} min left` : 'finishing') : AGENT_STATE[st.state] || '')}</span></span>` : '';
         out.push({
             id: 'agent',
             tone,
-            ring: pct,
-            spin: st.state === 'working' && !pct,
+            live: true,
             lead: dyMark(agentMood(st)),
-            trail: `<span class="dyw ${tone}">${esc(st.state === 'working' ? [step || 'Working', left === undefined ? '' : left >= 1 ? `${left}m` : 'soon'].filter(Boolean).join(' · ') : AGENT_STATE[st.state] || '')}</span>`,
-            body: `<span class="dyrow"><span class="dyico">${dyMark(agentMood(st))}</span><span class="dyt"><b>${esc(st.task)}</b><span>${esc(st.state === 'working' ? [plan ? `Step ${Math.min(plan.done + 1, plan.total)} of ${plan.total}` : 'Working', plan?.now || st.doing].filter(Boolean).join(' · ') : AGENT_STATE[st.state] || '')}</span></span></span><span class="dyprog"><span class="dytime" ${st.state === 'working' && st.startedAt ? `data-since="${st.startedAt}"` : ''}>${dyClock(took)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f ${tone}" width="${pct || 6}" height="4" rx="2"/></svg><span class="dytime">${esc(st.state === 'working' ? (left === undefined ? step : left >= 1 ? `${left} min left` : 'finishing') : AGENT_STATE[st.state] || '')}</span></span><span class="dyctl">${st.state === 'working' ? `${b('open', 'Open', true)}${b('stop', 'Stop')}` : st.preview ? `${b('preview', 'See it', true)}${b('open', 'Review')}` : b('open', 'Open', true)}</span>`,
+            text: dyText(word, second),
+            trail,
+            head: { art: dyFace(dyMark(agentMood(st))), title: st.task, sub },
+            rest: `${meter}<span class="dyctl">${working ? `${b('open', 'Open', true)}${b('stop', 'Stop')}` : st.preview ? `${b('preview', 'See it', true)}${b('open', 'Review')}` : b('open', 'Open', true)}</span>`,
         });
     }
     if (p.focus) {
@@ -442,26 +537,30 @@ function dyActivities(p) {
             out.push({
                 id: 'timer',
                 tone: 'orange',
-                ring: 100,
+                live: true,
                 done: true,
-                lead: `<span class="dyi orange">${DY.timer}</span>`,
-                trail: '<span class="dyw orange">Done</span>',
-                body: `<span class="dyrow"><span class="dyico orange">${DY.timer}</span><span class="dyt"><b>Timer done</b><span>${esc(f.task)}</span></span><button class="dyround orange dyok" data-do="${go}:stop" title="OK" aria-label="OK">${DY.check}</button></span>`,
+                lead: dyI('orange', DY.timer),
+                text: dyText('Timer done', f.task),
+                trail: dyI('orange', DY.check),
+                head: { art: dyArt('orange', DY.timer), title: 'Timer done', sub: f.task },
+                rest: `<span class="dyctl">${b(`${go}:stop`, 'OK', true)}</span>`,
             });
         } else {
             const left = f.paused ? f.left / 1000 : (f.endsAt - Date.now()) / 1000;
             const pct = f.total ? Math.max(2, Math.round((1 - (left * 1000) / f.total) * 100)) : 0;
             const pause = `data-do="${go}:${f.paused ? 'resume' : 'pause'}" title="${f.paused ? 'Go on' : 'Pause'}" aria-label="${f.paused ? 'Go on' : 'Pause'}"`;
+            const until = f.paused ? '' : `data-until="${f.endsAt}"`;
             out.push({
                 id: 'timer',
                 tone: 'orange',
-                ring: pct,
-                // At rest its pause and stop at hand, and "Timer 18:24" in orange, as on a phone (0.8.52).
-                wide: true,
-                lead: `<span class="dypair-sm"><button class="dyround sm orange" ${pause}>${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="dyround sm grey" data-do="${go}:stop" title="Stop" aria-label="Stop">${DY.x}</button></span>`,
-                bubbleLead: `<span class="dyi orange">${DY.timer}</span>`,
-                trail: `<span class="dyw orange"><small>Timer </small><span ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span></span>`,
-                body: `${dyRuler(f, pct)}<span class="dyrow dytimer"><span class="dyt"><b class="orange">${esc(f.task)}</b><span>${f.paused ? 'Paused' : f.own ? 'Timer' : 'Focus'}</span></span><span class="dypair-sm"><button class="dyround orange" ${pause}>${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="dyround grey" data-do="${go}:stop" title="Stop" aria-label="Stop">${DY.stop}</button></span><span class="dybig orange" ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</span></span>`,
+                live: true,
+                lead: dyI('orange', DY.timer),
+                // The time itself, in orange, and "Timer" after it if it fits.
+                text: `<span class="dyxi"><b class="orange" ${until}>${dyClock(left)}</b><span class="dyt2">Timer</span></span>`,
+                trail: dyRing(pct, 'orange'),
+                head: { art: dyArt('orange', DY.timer), title: f.task, sub: f.paused ? 'Paused' : f.own ? 'Timer' : 'Focus', end: `<span class="dybig orange" ${until}>${dyClock(left)}</span>` },
+                // The Dynamic Island's expanded timer: three equal buttons (stop, pause or go on, more), what the timer supports.
+                rest: `<span class="dyctl trio"><button class="fimb fib3" data-do="${go}:stop" title="Stop" aria-label="Stop">${DY.x}</button><button class="fimb fib3 fill" ${pause}>${f.paused ? MEDIA_ICONS.play : MEDIA_ICONS.pause}</button><button class="fimb fib3 fill" data-edit="1" title="More" aria-label="More">${DY.dots}</button></span>`,
             });
         }
     }
@@ -478,16 +577,19 @@ function dyActivities(p) {
         const known = m.end > 0;
         const pos = known ? Math.min(m.end, m.position + (m.playing && m.at ? (Date.now() - m.at) / 1000 : 0)) : 0;
         const app = esc((m.app || '').toLowerCase());
+        // The track's own picture when Windows gives one (album art, a video's thumbnail: 1.0.12); the note otherwise.
+        const pic = typeof m.artUrl === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(m.artUrl) ? m.artUrl : '';
+        const art = pic ? `<span class="dyart pic" data-app="${app}"><img src="${pic}" alt=""></span>` : `<span class="dyart" data-app="${app}">${DY.note}</span>`;
         out.push({
             id: 'media',
             tone: 'white',
-            // At rest the track itself: its tile, title and artist, and the waveform, as a phone shows it (0.8.52).
-            wide: true,
-            lead: `<span class="dyart sm" data-app="${app}">${DY.note}</span>`,
-            bubbleLead: `<span class="dyart sm" data-app="${app}">${DY.note}</span>`,
-            mid: `<span class="dymid"><b>${esc([m.title, m.artist].filter(Boolean).join(' · '))}</b></span>`,
-            trail: m.playing ? dyWave(true) : `<span class="dyi">${MEDIA_ICONS.pause}</span>`,
-            body: `<span class="dyrow"><span class="dyart" data-app="${app}">${DY.note}</span><span class="dyt"><b>${esc(m.title)}</b><span>${esc([m.artist, m.app].filter(Boolean).join(' · '))}</span></span>${dyWave(m.playing)}</span>${known ? `<span class="dyprog"><span class="dytime" data-mpos>${dyClock(pos)}</span><svg class="dybar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="t" width="100" height="4" rx="2"/><rect class="f white" data-mbar width="${Math.round((pos / m.end) * 100)}" height="4" rx="2"/></svg><span class="dytime" data-mleft>-${dyClock(m.end - pos)}</span></span>` : ''}<span class="dyctl media"><button class="fimb" data-do="media:prev" title="Previous" aria-label="Previous">${MEDIA_ICONS.prev}</button><button class="fimb big" data-do="media:playpause" title="${m.playing ? 'Pause' : 'Play'}" aria-label="${m.playing ? 'Pause' : 'Play'}">${m.playing ? MEDIA_ICONS.pause : MEDIA_ICONS.play}</button><button class="fimb" data-do="media:next" title="Next" aria-label="Next">${MEDIA_ICONS.next}</button></span>${dyVolume(p)}`,
+            live: true,
+            // At rest: the app's own tile (24 px), the title, the artist only if it fits whole, and the waveform.
+            lead: art,
+            text: dyText(m.title, m.artist || '', shortTitle(m.title)),
+            trail: m.playing ? dyWave(true) : dyI('dim', MEDIA_ICONS.pause, true),
+            head: { art, title: m.title, sub: [m.artist, m.app].filter(Boolean).join(' · '), end: dyWave(m.playing) },
+            rest: `<span class="dysec">${known ? `<span class="dyprog"><span class="dytime" data-mpos>${dyClock(pos)}</span>${dyBar((pos / m.end) * 100, 'white', 'data-mbar')}<span class="dytime" data-mleft>-${dyClock(m.end - pos)}</span></span>` : ''}<span class="dyctl media"><button class="fimb" data-do="media:prev" title="Previous" aria-label="Previous">${MEDIA_ICONS.prev}</button><button class="fimb big" data-do="media:playpause" title="${m.playing ? 'Pause' : 'Play'}" aria-label="${m.playing ? 'Pause' : 'Play'}">${m.playing ? MEDIA_ICONS.pause : MEDIA_ICONS.play}</button><button class="fimb" data-do="media:next" title="Next" aria-label="Next">${MEDIA_ICONS.next}</button></span></span>${dyVolume(p)}`,
         });
     }
     // Fyx's card comes after what is live, so the live thing shows first; music paused a while goes after it.
@@ -508,73 +610,25 @@ function dyActivities(p) {
 /** How long music may sit paused before Fyx's own card comes forward in its place. */
 const PAUSED_BACK_MS = 8000;
 /** The names the stack's dots and arrows read out. */
-const DY_NAMES = { todos: 'To-dos', clock: 'Clock', ok: 'Your OK', power: 'Battery', mail: 'Mail', moment: 'Moment', agent: 'FreeAgentCoder', timer: 'Timer', media: 'Music', home: 'Fyx' };
+const DY_NAMES = { todos: 'To-dos', clock: 'Clock', ok: 'Your OK', power: 'Battery', mail: 'Mail', moment: 'Moment', remind: 'Reminder', agent: 'FreeAgentCoder', timer: 'Timer', media: 'Music', home: 'Fyx' };
 
 /**
  * Fyx's own card, always one of the stack (0.8.55): a note, today's list and a timer, whatever else is live, so the island
- * is never only the one thing playing.
+ * is never only the one thing playing. Not live: at rest the island is only its thin capsule.
  */
 function dyHome(p) {
-    const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
-    // A hello at rest (0.8.62, the owner: "instead of 0/17, a better greeting"); the day's count is the To-dos card's.
-    const word = p.hi || 'Fyx';
+    const mood = p.media?.playing ? 'music' : 'idle';
     return {
         id: 'home',
         tone: 'idle',
-        lead: dyMark(p.media?.playing ? 'music' : 'idle'),
-        // Beside the agent's sphere a second sphere read as two Fyxes (the owner: one sphere on screen): Fyx's things instead.
-        bubbleLead: `<span class="dyi white">${DY.grid}</span>`,
-        trail: `<span class="dyw dyrot" data-rotate>${esc(homeLine(p))}</span>`,
-        body: `<span class="dyrow"><span class="dyico">${dyMark(p.media?.playing ? 'music' : 'idle')}</span><span class="dyt"><b>${esc(p.line || 'Fyx')}</b><span>Ask anything, or jot a note</span></span><button class="dyicobtn" data-edit="1" title="Edit the island" aria-label="Edit the island">${DY.gear}</button><button class="dyhide" data-do="hide2h" title="Hide Fyx for 2 hours" aria-label="Hide Fyx for 2 hours"><i></i><span>Hide 2h</span></button><button class="fix" data-do="dy:close" title="Close" aria-label="Close">×</button></span><span class="dyctl">${b('ask', 'Note', true)}${b('today', 'Today')}</span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>${dyVolume(p)}`,
+        live: false,
+        head: { art: dyFace(dyMark(mood)), title: p.line || 'Fyx', sub: 'Ask anything, or jot a note', end: `<button class="fix" data-do="dy:close" title="Close" aria-label="Close">${DY.x}</button>` },
+        rest: `<span class="dyctl">${dyBtn('ask', 'Note', true)}${dyBtn('today', 'Today')}<button class="fibtn dyhide" data-do="hide2h" title="Hide Fyx for 2 hours" aria-label="Hide Fyx for 2 hours"><i></i>Hide 2h</button></span><span class="dypresets"><span class="dyplabel">${DY.timer}Timer</span>${[1, 5, 10, 25].map((min) => `<button class="dypreset" data-do="timer:start:${min}" title="Start a ${min} minute timer">${min} min</button>`).join('')}</span>${dyVolume(p)}`,
     };
 }
 
-/**
- * What the resting pill says in turn (0.8.65, the owner: "time is important, show it longest; then a greeting, a
- * different one each time; the date last and shortest"): the time 10 s, a greeting 6 s, the time 10 s, the weather 5 s
- * when a city is set, the date 4 s.
- */
-let homeAt = 0;
-let homeTick = 0;
-let greetTurn = 0;
-const GREETS = {
-    morning: ['Good morning', 'Morning', 'Hola', 'Hey'],
-    afternoon: ['Good afternoon', 'Hello', 'Hola', 'Hey'],
-    evening: ['Good evening', 'Evening', 'Hola', 'Hey'],
-    night: ['Hi', 'Hola', 'Hey', 'Still up?'],
-};
-function homeSteps(p) {
-    const steps = [{ kind: 'time', secs: 10 }, { kind: 'greet', secs: 6 }, { kind: 'time', secs: 10 }];
-    if (p.weather && !p.weather.missing) {
-        steps.push({ kind: 'weather', secs: 5 });
-    }
-    steps.push({ kind: 'date', secs: 4 });
-    return steps;
-}
-/** The words for the step it is on; `fresh` moves the greeting on to the next one. */
-function homeLine(p, fresh = false) {
-    const now = new Date();
-    const kind = homeSteps(p)[homeAt % homeSteps(p).length].kind;
-    if (kind === 'greet') {
-        const h = now.getHours();
-        const list = GREETS[h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 22 ? 'evening' : 'night'];
-        const g = list[(fresh ? greetTurn++ : greetTurn) % list.length];
-        const named = p.you && !g.endsWith('?') ? `${g}, ${p.you}` : g;
-        return named.length <= 18 ? named : g;
-    }
-    if (kind === 'weather') {
-        const w = `${p.weather.temp}° ${p.weather.place || ''}`.trim();
-        return w.length <= 18 ? w : `${p.weather.temp}°`;
-    }
-    if (kind === 'date') {
-        return now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
-    }
-    return now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-}
-
-/** The day's open to-dos, up to four, each ticked off with one press; the count at rest. */
+/** The day's open to-dos, up to four, each ticked off with one press. */
 function dyTodos(p) {
-    const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
     const left = Math.max(0, (p.total || 0) - (p.done || 0));
     const rows = (p.todos || [])
         .map((t) => `<span class="dytodo"><button class="dytick" data-do="todo:done:${esc(t.id)}" title="Done" aria-label="Mark done: ${esc(t.text)}"></button><span class="dytodot">${esc(t.text)}</span>${t.due ? `<span class="dytodow">${esc(new Date(t.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</span>` : ''}</span>`)
@@ -582,15 +636,13 @@ function dyTodos(p) {
     return {
         id: 'todos',
         tone: 'green',
-        ring: p.total ? Math.round(((p.done || 0) / p.total) * 100) : undefined,
-        lead: `<span class="dyi green">${DY.list}</span>`,
-        bubbleLead: `<span class="dyi green">${DY.list}</span>`,
-        trail: `<span class="dyw">${left ? `${left} to do` : 'All done'}</span>`,
-        body: `<span class="dyrow"><span class="dyico green">${DY.list}</span><span class="dyt"><b>${left ? `${left} to do today` : 'Nothing left today'}</b><span>${p.total ? `${p.done} of ${p.total} done` : 'Add one with Note'}</span></span></span>${rows ? `<span class="dytodos">${rows}</span>` : ''}<span class="dyctl">${b('today', 'Open today', true)}${b('ask', 'Add one')}</span>`,
+        live: false,
+        head: { art: dyArt('green', DY.list), title: left ? `${left} to do today` : 'Nothing left today', sub: p.total ? `${p.done} of ${p.total} done` : 'Add one with Note' },
+        rest: `${rows ? `<span class="dytodos">${rows}</span>` : ''}<span class="dyctl">${dyBtn('today', 'Open today', true)}${dyBtn('ask', 'Add one')}</span>`,
     };
 }
 
-/** The time and the date, and the next to-do with a time; the time at rest, kept current each second. */
+/** The time and the date, and the next to-do with a time. */
 function dyClockCard(p) {
     const now = new Date();
     const time = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -598,10 +650,9 @@ function dyClockCard(p) {
     return {
         id: 'clock',
         tone: 'blue',
-        lead: `<span class="dyi blue">${DY.clock}</span>`,
-        bubbleLead: `<span class="dyi blue">${DY.clock}</span>`,
-        trail: `<span class="dyw"><span data-dyclock>${esc(time)}</span>${showsCard(p, 'weather') && p.weather && !p.weather.missing ? ` · ${esc(p.weather.temp)}°` : ''}</span>`,
-        body: `<span class="dyrow"><span class="dyico blue">${DY.clock}</span><span class="dyt"><b>${esc(now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</b><span>${next ? `Next: ${esc(next.text)}, ${esc(new Date(next.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}` : 'Nothing timed for the rest of today'}</span></span><span class="dybig blue" data-dyclock>${esc(time)}</span></span>${showsCard(p, 'weather') ? dyWeather(p.weather) : ''}`,
+        live: false,
+        head: { art: dyArt('blue', DY.clock), title: now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }), sub: next ? `Next: ${next.text}, ${new Date(next.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Nothing timed for the rest of today', end: `<span class="dybig" data-dyclock>${esc(time)}</span>` },
+        rest: showsCard(p, 'weather') ? dyWeather(p.weather) : '',
     };
 }
 
@@ -625,11 +676,78 @@ function dyRuler(f, pct) {
     return `<span class="dyruler" data-ruler data-ends="${f.endsAt}" data-total="${f.total}"${f.paused ? ` data-left="${f.left}"` : ''}>${Array.from({ length: RULER_TICKS }, (_, i) => `<i class="${i % 10 === 0 ? 'big' : i % 5 === 0 ? 'mid' : ''}${i <= on ? ' on' : ''}"></i>`).join('')}</span>`;
 }
 
+/** A weather glyph for the resting island, 12 px: sun, cloud, rain or snow, from the weather code Fyx already has. */
+function dyWeatherGlyph(w) {
+    const c = w.code;
+    const sun = '<svg class="wx sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/></svg>';
+    const cloud = '<svg class="wx cloud" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 9.6 4.5 4.5 0 0 0 7 18.5z"/></svg>';
+    const rain = '<svg class="wx rain" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14.5h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 5.6 4.5 4.5 0 0 0 7 14.5zM8.5 18l-1 2.5M12.5 18l-1 2.5M16.5 18l-1 2.5"/></svg>';
+    // No weather code (an older reading): go by the word, and never show rain for a clear sky.
+    if (!Number.isFinite(c)) {
+        const word = String(w.word || '');
+        return /rain|drizzle|shower|storm|thunder/i.test(word) ? rain : /cloud|overcast|fog|mist|haze/i.test(word) ? cloud : sun;
+    }
+    return c === 0 ? sun : c <= 48 ? cloud : rain;
+}
+
+/**
+ * What counts something real at the right end of the resting island, from data Fyx already has: a running timer (its ring counts
+ * the time), music playing (the waveform). Nothing here moves except a playing waveform and a counting timer, once a second.
+ * The to-dos' pink ring and the agent's indigo ring are gone (6 Dec, the owner: "it's just showing some ring with red color
+ * progress, that doesn't make any sense in daily usage"): the agent's state shows on the face glyph itself.
+ */
+function dyGlanceReal(p) {
+    const g = (inner) => `<span class="dyg">${inner}</span>`;
+    const f = p.focus;
+    if (f && !f.done) {
+        const left = f.paused ? f.left / 1000 : (f.endsAt - Date.now()) / 1000;
+        const pct = f.total ? Math.max(2, Math.round((1 - (left * 1000) / f.total) * 100)) : 0;
+        return g(`${dyRing(pct, 'orange')}<b ${f.paused ? '' : `data-until="${f.endsAt}"`}>${dyClock(left)}</b>`);
+    }
+    if (p.media?.playing && showsCard(p, 'media')) {
+        return g(dyWave(true));
+    }
+    return '';
+}
+
+/** Whether the resting island rotates its right end (the setting "Show time, greeting and date"; the thin bar has no room for words). */
+const restRotates = (p) => p.islandRotate !== false && p.islandRest !== 'line';
+
+/**
+ * The ONE thing at the right end of the resting island: something real first (a timer, music); else, with rotation on, a single
+ * empty span that float.js fills with the time, then a greeting, then the date, one line every few seconds. The span is empty in
+ * the markup on purpose: the text changes in place, so the island is never redrawn or resized when the line changes. With
+ * rotation off: a calendar sign when a to-do is due within two hours, or the weather's glyph.
+ */
+function dyGlanceTrail(p) {
+    const real = dyGlanceReal(p);
+    if (real) {
+        return { html: real };
+    }
+    if (restRotates(p)) {
+        return { html: '<span class="dyg dyrot"><span class="dyrt" data-rot></span></span>', rot: true };
+    }
+    const g = (inner) => `<span class="dyg">${inner}</span>`;
+    const soon = showsCard(p, 'moments') ? (p.todos || []).filter((t) => t.due && t.due > Date.now() && t.due - Date.now() <= 120 * 60000).sort((a, b) => a.due - b.due)[0] : null;
+    if (soon) {
+        return { html: g(DY.cal) };
+    }
+    if (showsCard(p, 'weather') && p.weather && !p.weather.missing && Number.isFinite(Number(p.weather.temp))) {
+        return { html: g(dyWeatherGlyph(p.weather)) };
+    }
+    return { html: '' };
+}
+
+/** The resting island's two ends: Fyx's face, and the one line worth a glance. */
+function dyGlance(p) {
+    const t = dyGlanceTrail(p);
+    return { lead: dyMark('idle'), trail: t.html, rot: !!t.rot };
+}
+
 function dynIslandHtml(p) {
-    const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
-    // The edit panel takes the whole card and holds the island open (0.8.67): a resting pill behind it, the panel in front.
+    // The edit panel takes the whole card and holds the island open (0.8.67).
     if (dyEdit) {
-        return `<span class="dystack"><span class="fisle dyn open edit" data-tone="white" data-kind="edit"><span class="dyc"><span class="dyl"><span class="dyi">${DY.gear}</span></span><span class="dyr"><span class="dyw">Island</span></span></span><span class="dye">${dyEditBody(p)}</span></span></span>`;
+        return `<span class="dystack"><span class="fisle dyn open edit idle" data-tone="white" data-kind="edit"><span class="dye">${dyEditBody(p)}</span></span></span>`;
     }
     const acts = dyActivities(p);
     const ids = acts.map((a) => a.id).join(',');
@@ -655,34 +773,24 @@ function dynIslandHtml(p) {
             dySel = '';
         }
     }
-    const sel = acts.find((a) => a.id === dySel) || acts[0];
-    const other = acts.find((a) => a !== sel);
-    // Open by itself for what needs the person (an OK, a mail, a moment) until main folds it; pressed open, it stays.
-    const opens = !!p.pinned || (!!sel && ((!p.folded && ['ok', 'mail', 'moment'].includes(sel.id)) || (sel.id === 'timer' && sel.done)));
-    // The progress round the border, drawn to the pill's own size; while there is nothing to count it breathes (0.8.52: a
-    // running dash drew streaks across the pill on Windows, "a windmill").
-    // The pill keeps the island's small size (the owner, 29 Nov: "bring it to the older size"); a wide one only wider.
-    const [w, hgt] = sel.wide ? [208, 32] : [156, 32];
-    const ring = typeof sel.ring === 'number' || sel.spin ? `<svg class="dyring${sel.spin ? ' dybreathe' : ''}" viewBox="0 0 ${w} ${hgt}" aria-hidden="true"><rect class="trk" x="1" y="1" width="${w - 2}" height="${hgt - 2}" rx="${hgt / 2 - 1}" pathLength="100"/><rect class="arc ${sel.tone}" x="1" y="1" width="${w - 2}" height="${hgt - 2}" rx="${hgt / 2 - 1}" pathLength="100" stroke-dasharray="${sel.spin ? '100 0' : `${sel.ring || 0} 100`}"/></svg>` : '';
-    // Several live: the card's dots with arrows either side; the bubble beside the pill, open or not (0.8.52: it hid
-    // as the pointer reached it, so nothing could be switched).
+    // The one picked, else the first live thing (a fresh notice, the agent, music); with nothing live, the first card, which may be a
+    // notice waiting its turn: at rest the island is its quiet self, and pointing at it opens that notice.
+    const sel = acts.find((a) => a.id === dySel) || acts.find((a) => a.live) || acts[0];
+    // Open by itself only for what needs the person NOW (an OK) until main folds it; pressed open, it stays. A mail, a moment and a
+    // reminder no longer drop a card over the person's work (6 Dec): they widen the pill for a few seconds and wait in the stack.
+    const opens = !!p.pinned || (!!sel && ((!p.folded && sel.id === 'ok') || (sel.id === 'timer' && sel.done)));
+    // A notice that has gone back to rest but is still waiting in the stack: a small dot on the face says so.
+    const pend = acts.some((a) => a.notice && !a.live);
+    // Several live: the card's dots with arrows either side (the island has no second bubble beside it: one piece).
     const at = acts.indexOf(sel);
     const prev = acts[(at - 1 + acts.length) % acts.length];
     const next = acts[(at + 1) % acts.length];
-    const dots = acts.length > 1 ? `<span class="dydots"><button class="dynav" data-sel="${prev.id}" title="Previous" aria-label="Previous">‹</button>${acts.map((a) => `<button class="dydot${a === sel ? ' on' : ''}" data-sel="${a.id}" title="${DY_NAMES[a.id] || a.id}" aria-label="Show ${DY_NAMES[a.id] || a.id}"></button>`).join('')}<button class="dynav" data-sel="${next.id}" title="Next" aria-label="Next">›</button></span>` : '';
-    // First times (the owner: "tell them at first, like swipe to see the others"): a line in the open card, and a line under
-    // the pill when a second thing first joins it. Each shows a few times, then never again.
-    if (acts.length >= 2 && dyStackSize < 2 && hintDue('rest')) {
-        dyRestHintAt = Date.now();
-        hintSeen('rest');
-        setTimeout(() => shown && redrawIsland(), 6100);
-    }
-    dyStackSize = acts.length;
-    dyHint = acts.length >= 2 && hintDue('switch') ? 'switch' : hintDue('basics') ? 'basics' : '';
-    const cardHint = dyHint === 'switch' ? 'Scroll on the island, or use ‹ ›, to see the others' : dyHint === 'basics' ? 'Move away to close it. Drag it aside if it is in the way, double‑click to centre it.' : '';
-    const restHint = acts.length >= 2 && Date.now() - dyRestHintAt < 6000 ? '<span class="dyhint rest">Scroll here, or tap the bubble, to switch</span>' : '';
-    const bubble = other ? `<span class="dyb" data-sel="${other.id}" data-tone="${other.tone}" title="${DY_NAMES[other.id] || 'Switch'}" role="button" aria-label="Show ${DY_NAMES[other.id] || 'the other one'}">${other.bubbleLead || other.lead}</span>` : '';
-    return `<span class="dystack"><span class="fisle dyn${sel.wide ? ' wide' : ''}${opens ? ' open' : ' rest'}" data-tone="${sel.tone}" data-kind="${sel.id}">${ring}<span class="dyc"><span class="dyl">${sel.lead}</span>${sel.mid || ''}<span class="dyr">${sel.trail}</span></span><span class="dye">${sel.body}${dots}${cardHint ? `<span class="dyhint">${cardHint}</span>` : ''}</span></span>${bubble}${restHint}</span>`;
+    const dots = acts.length > 1 ? `<span class="dydots"><button class="dynav" data-sel="${prev.id}" title="Previous" aria-label="Previous">${DY.back}</button>${acts.map((a) => `<button class="dydot${a === sel ? ' on' : ''}" data-sel="${a.id}" title="${DY_NAMES[a.id] || a.id}" aria-label="Show ${DY_NAMES[a.id] || a.id}"></button>`).join('')}<button class="dynav" data-sel="${next.id}" title="Next" aria-label="Next">${DY.fwd}</button></span>` : '';
+    // A first time (the owner: "tell them at first, like swipe to see the others"): one grey line inside the open card, once
+    // each, never on the wallpaper. Held for as long as the pointer stays on the island, then counted.
+    dyHint = hintHold || (acts.length >= 2 && hintDue('switch') ? 'switch' : hintDue('basics') ? 'basics' : '');
+    const cardHint = dyHint === 'switch' ? 'Scroll on the island, or use the arrows, to see the others' : dyHint === 'basics' ? 'Move away to close it. Drag it aside if it is in the way, double-click to centre it.' : '';
+    return isleHtml(sel, { opens, menu: true, dots, hint: cardHint, glance: dyGlance(p), pend });
 }
 
 /**
@@ -724,12 +832,15 @@ function botMove(move) {
 const botMay = () => ['robot', 'soft'].includes(shown?.islandFace) && document.visibilityState === 'visible' && !document.body.classList.contains('ghost') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function botLife() {
     clearTimeout(botTimer);
-    if (shown?.islandFace === 'orb' && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // At rest (body.calm) the face stays still: nothing moves while nothing is happening (battery, and calm).
+    const calm = document.body.classList.contains('calm') && !document.body.classList.contains('over');
+    if (!calm && shown?.islandFace === 'orb' && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         document.querySelectorAll('.dyorb').forEach((o) => o.classList.add('m-swirl'));
         setTimeout(() => document.querySelectorAll('.dyorb').forEach((o) => o.classList.remove('m-swirl')), 1800);
     }
     const mood = document.querySelector('.fisle.dyn .dybot')?.dataset.mood || 'idle';
-    if (botMay() && document.querySelector('.dybot')) {
+    // Only a bot that can be seen moves: at rest (thin capsule) its card is hidden, so nothing runs for nobody.
+    if (!calm && botMay() && [...document.querySelectorAll('.dybot')].some((b) => getComputedStyle(b).visibility === 'visible')) {
         const plan = BOT_PLAN[mood] || BOT_PLAN.idle;
         botMove(plan[Math.floor(Math.random() * plan.length)]);
     }
@@ -763,32 +874,19 @@ fab.addEventListener(
     { passive: false },
 );
 
+/**
+ * True while nothing in the island needs a tick: it is at rest with nothing live in it (body.calm, set from what is drawn) and not
+ * pointed at, or the page is hidden. The once-a-second timers below then do no work at all (6 Dec, battery).
+ */
+const nothingToTick = () => document.visibilityState !== 'visible' || (document.body.classList.contains('calm') && !document.body.classList.contains('over'));
+
 /** The live times in the island (a countdown, the time since a task began, a track's place) move each second in place. */
 setInterval(() => {
+    if (shown?.style === 'island' && nothingToTick()) {
+        return;
+    }
     for (const el of document.querySelectorAll('[data-until]')) {
         el.textContent = dyClock((Number(el.dataset.until) - Date.now()) / 1000);
-    }
-    // The resting pill's words turn every six seconds (0.8.64, the owner: "weather, date or time switching, not a static
-    // hi"): a soft fade, words swapped while hidden, never cut.
-    const rot = document.querySelector('[data-rotate]');
-    if (rot && shown) {
-        const step = homeSteps(shown)[homeAt % homeSteps(shown).length];
-        if (++homeTick >= step.secs) {
-            homeTick = 0;
-            homeAt = (homeAt + 1) % homeSteps(shown).length;
-            const text = homeLine(shown, true);
-            rot.classList.add('swap');
-            setTimeout(() => {
-                rot.textContent = text;
-                rot.classList.remove('swap');
-            }, 220);
-        } else if (step.kind === 'time') {
-            // The time stays right while it shows.
-            const t = homeLine(shown);
-            if (rot.textContent !== t && !rot.classList.contains('swap')) {
-                rot.textContent = t;
-            }
-        }
     }
     const clock = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     for (const el of document.querySelectorAll('[data-dyclock]')) {
@@ -823,89 +921,146 @@ function islandHtml(p) {
     if (p.companion) {
         return companionIslandHtml(p);
     }
-    // The desktop's Dynamic Island (0.8.49); the first question and Fyx's own answers keep their card.
+    // The desktop's Dynamic Island (0.8.49); only the first question and Fyx's own answers keep a card of their own.
     if (!p.ask && !p.reply) {
         return dynIslandHtml(p);
     }
-    const st = p.now.status;
-    const b = (a, label, solid = false) => `<button class="fibtn${solid ? ' solid' : ''}" data-do="${a}">${label}</button>`;
-    // At rest it says what is next (Fyx's line, else the day's count), not just its name.
-    let title = p.line || (p.total ? `${p.done} of ${p.total} done today` : 'Fyx');
-    let line = 'Click to ask, or jot a note';
-    let chip = '';
-    // At rest: a note (the bar, ready to type) and the day. Nothing else asks for a press until something needs one.
-    let acts = `${b('ask', 'Note', true)}${b('today', 'Today')}`;
-    let opens = false;
+    let title;
+    let line;
+    let acts = '';
     if (p.ask) {
-        // Asked once, the first time: is this wanted at all? No need clears it.
+        // Asked once, the first time: how much should it tell? Never whether it exists (the owner, 23 Nov).
         title = 'I stay as a thin line up here. Point at it to open me.';
         line = 'How much should I tell you? Everything that matters, or just the agent and what is playing.';
-        acts = `${b('isle:keep', 'Keep me posted', true)}${b('isle:no', 'Just the basics')}`;
-        opens = true;
-    } else if (p.reply) {
+        acts = `<span class="dyctl">${dyBtn('isle:keep', 'Keep me posted', true)}${dyBtn('isle:no', 'Just the basics')}</span>`;
+    } else {
         // Fyx's answer to a moment, for a few seconds.
         title = p.reply.title;
         line = p.reply.line || '';
-        acts = '';
-        opens = true;
-    } else if (p.flash) {
-        // An important mail, in the island instead of a strip of its own.
-        title = p.flash.title;
-        line = p.flash.text;
-        chip = '<span class="fichip">New</span>';
-        acts = b('flash', 'Open it', true);
-        opens = true;
-    } else if (p.moment) {
-        // A moment of the day: its line and at most two answers; the × is "not now".
-        title = p.moment.title;
-        line = p.moment.line || '';
-        acts = (p.moment.actions || []).slice(0, 2).map((x) => b(`m:${x.a}`, esc(x.label), x.solid)).join('');
-        opens = true;
-    } else if (p.media?.playing && st?.state !== 'working') {
-        // Playing: what and from where, its play/pause at hand, and the full controls when pointed at.
-        title = p.media.title;
-        line = [p.media.artist, p.media.app].filter(Boolean).join(' · ');
-        chip = `<button class="fimb small" data-do="media:playpause" title="Pause" aria-label="Pause">${MEDIA_ICONS.pause}</button>`;
-        acts = mediaControls(p.media);
-    } else if (st?.state === 'working') {
-        title = st.task;
-        line = st.doing || 'FreeAgentCoder is on it';
-        const pct = st.estimate ? Math.max(4, Math.round(estimatePct(st))) : 0;
-        chip = `<svg class="firing${pct ? '' : ' spin'}" viewBox="0 0 36 36" aria-hidden="true"><circle class="trk" cx="18" cy="18" r="15"/><circle class="arc" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${pct || 26} 100"/></svg>`;
-        acts = `${b('open', 'Open', true)}${b('stop', 'Stop')}`;
-    } else if (st?.state === 'waiting') {
-        title = st.approval?.label || 'FreeAgentCoder needs your OK';
-        line = st.task;
-        chip = '<span class="fichip warn">Your OK</span>';
-        acts = `${b('allow', 'Allow', true)}${b('deny', 'Deny')}`;
-        opens = true;
-    } else if (st && ['done', 'failed', 'paused', 'stopped'].includes(st.state)) {
-        title = st.task;
-        line = AGENT_STATE[st.state] || '';
-        chip = `<span class="fichip${st.state === 'done' ? ' ok' : ''}">${esc(AGENT_STATE[st.state] || '')}</span>`;
-        acts = st.preview ? `${b('preview', 'See it', true)}${b('open', 'Review')}` : b('open', 'Open', true);
-    }
-    // Paused with nothing else on: what was playing, ready to go on.
-    if (!opens && !st && p.media?.paused && !chip) {
-        title = p.media.title;
-        line = [p.media.artist, p.media.app].filter(Boolean).join(' · ');
-        chip = `<button class="fimb small" data-do="media:playpause" title="Play" aria-label="Play">${MEDIA_ICONS.play}</button>`;
-        acts = mediaControls(p.media);
-    }
-    // Said it, then folded (main.js, after six seconds): small again with a badge that something waits; pointed at, it
-    // opens with its buttons. The first question stays open until answered.
-    if (p.folded && opens && !p.ask && !p.reply) {
-        opens = false;
-        if (!chip) {
-            chip = `<span class="fichip${st?.state === 'waiting' && !p.moment && !p.flash ? ' warn' : ''}">${p.flash ? 'New' : st?.state === 'waiting' && !p.moment ? 'Your OK' : '1'}</span>`;
+        // A heads-up with answers (the computer's health, 12 Dec): only Fyx's own two, "Fix it" / "Not now" / "Got it".
+        const buttons = (p.reply.acts || []).filter(([a, l]) => /^pc:(fix|no)$/.test(a) && /^[A-Za-z ]{2,12}$/.test(l));
+        if (buttons.length) {
+            acts = `<span class="dyctl">${buttons.map(([a, l, solid]) => dyBtn(a, l, !!solid)).join('')}</span>`;
         }
     }
-    // The ×: "not now" on a moment, else hide the island for two hours. Never while an OK is waiting.
-    const hide = st?.state === 'waiting' && !p.moment ? '' : `<button class="fix" data-do="${p.moment ? 'm:close' : 'hide2h'}" title="${p.moment ? 'Not now' : 'Hide for 2 hours'}" aria-label="${p.moment ? 'Not now' : 'Hide for 2 hours'}">×</button>`;
-    // At rest it is a thin line at the top (0.8.40): its colour says what waits; it grows into the island when pointed at or
-    // when something arrives (the owner, 23 Nov: a capsule sitting on the tabs felt like an obstacle to anyone new).
-    const signal = p.flash || p.moment ? 'new' : st?.state === 'waiting' ? 'ok' : st?.state === 'working' ? 'work' : p.media?.playing ? 'play' : '';
-    return `<span class="fisle${opens ? ' open' : ' rest'}" data-signal="${signal}"><span class="fiface">${sphere('small')}</span><span class="fitext"><b>${esc(title)}</b><span>${esc(line)}</span></span>${chip}${hide}</span>${acts ? `<span class="fiacts${opens ? ' open' : ''}">${acts}</span>` : ''}`;
+    const sel = {
+        id: p.ask ? 'ask' : 'reply',
+        tone: 'white',
+        live: true,
+        lead: dyMark('idle'),
+        text: dyText(p.ask ? 'Fyx' : title),
+        head: { art: dyFace(dyMark('idle')), title, sub: line },
+        rest: acts,
+    };
+    return isleHtml(sel, { opens: true });
+}
+
+/**
+ * The open card's long texts, in whole words (5 Dec 2026, the owner: a to-do title ran to six lines and ended with dots): the title
+ * takes at most two lines and a to-do row two, cut at the last whole word that fits. No dots are drawn, and a source's own
+ * trailing dots or hanging "||", ":" and "-" are dropped. The card is laid out even while hidden, so this runs after every draw.
+ */
+function clampWords() {
+    const tail = /[\s.…,;:|\-–—]+$/u;
+    const dots = /\s*(\.{2,}|…)\s*$/u;
+    for (const [sel, lines] of [['.dye .dyt b', 2], ['.dye .dytodot', 2]]) {
+        for (const el of fab.querySelectorAll(sel)) {
+            if (el.dataset.full === undefined) {
+                el.dataset.full = el.textContent;
+            }
+            const full = el.dataset.full.replace(dots, '').trim();
+            el.textContent = full;
+            const line = parseFloat(getComputedStyle(el).lineHeight) || 20;
+            if (!el.clientWidth) {
+                continue;
+            }
+            const words = full.split(' ');
+            const open = (t) => (t.match(/[([]/g) || []).length > (t.match(/[)\]]/g) || []).length;
+            while (el.scrollHeight > lines * line + 1 && words.length > 1) {
+                words.pop();
+                // A bracket left open by the cut ("(Remastered 2011) [Live") goes with the words inside it.
+                while (words.length > 1 && open(words.join(' '))) {
+                    words.pop();
+                }
+                el.textContent = words.join(' ').replace(tail, '');
+            }
+        }
+    }
+}
+
+/**
+ * Fits the compact capsule to what it says, in whole words (never cut, never "..."): its width is its content plus the 6 px
+ * and 8 px margins, 160 to 300 px. If the line does not fit with its grey second part, the second part is left out; if the
+ * title alone is longer, the capsule grows to take it whole (up to 420 px) rather than cut a word.
+ */
+function fitIsland() {
+    clampWords();
+    const el = fab.querySelector('.fisle.dyn.live, .fisle.dyn.glance');
+    if (!el) {
+        return;
+    }
+    const lead = el.querySelector('.dyl');
+    const text = el.querySelector('.dyxi');
+    const trail = el.querySelector('.dyr');
+    if (el.classList.contains('glance')) {
+        // The resting island with its two ends: as wide as the resting shape (155 at 0.8.69 sizes since 6 Dec, the notch 190), or as its
+        // two ends need with a gap between. With the rotating line the width is fixed by the face and room for the longest line, never by
+        // the line on show: the text changes in place, so the window never resizes when it does (a resize flickers).
+        const kk = parseFloat(getComputedStyle(fab).getPropertyValue('--k')) || 0.7;
+        const rotating = !!trail?.classList.contains('rot');
+        const slot = rotating ? Math.round(REST_TEXT_MIN * kk) : Math.round(20 * kk) + (trail?.offsetWidth || 0);
+        const need = Math.ceil(2 * Math.round(8 * kk) + (lead?.offsetWidth || 0) + (rotating ? Math.round(8 * kk) : 0) + slot);
+        el.style.setProperty('--w', `${Math.max(Math.round((document.body.dataset.rest === 'notch' ? 190 : REST_PILL) * kk), need)}px`);
+        return;
+    }
+    if (!lead || !text) {
+        return;
+    }
+    text.classList.remove('lean');
+    // Every size here is the 0.8.69 size times the page's one scale (--k in float.css, SCALE in lib/notch.js).
+    const k = parseFloat(getComputedStyle(fab).getPropertyValue('--k')) || 0.7;
+    const px = (n) => Math.round(n * k);
+    const notch = document.body.dataset.rest === 'notch';
+    // Every way of resting has the same live layout: inset in from the left and the right (1 px key line + padding), a gap between the parts.
+    // At rest, music and the compose state show NO words and the timer only its time (float.css, "At rest the island is like a MacBook's").
+    // The width must not count words that are hidden: measured while the pointer was over it (they are visible then), the
+    // resting island stayed 340 px wide with an empty middle (owner, 6 Dec). It is as wide as its two ends need, at least the resting pill.
+    const kind = el.dataset.kind;
+    const textW = () => (kind === 'media' || kind === 'comp' ? 0 : kind === 'timer' ? text.querySelector('b')?.offsetWidth || 0 : text.offsetWidth);
+    const wide = () => 2 * px(8) + lead.offsetWidth + px(8) + textW() + (trail ? px(8) + trail.offsetWidth : 0);
+    // Small to medium, never long (owner, 6 Dec): the pill is 155, a line of words may take it to 220, and 280 is the most.
+    // A notice (a mail, a moment, a reminder) widens the pill to an icon and a short title only: it stays within the soft cap.
+    const soft = Math.round(220 * k);
+    const hard = Math.round(280 * k);
+    const notice = NOTICE_KINDS.has(kind);
+    const limit = notice ? soft : hard;
+    const title = text.querySelector('b');
+    let w = wide();
+    // 1) The grey second part goes first. 2) Then the title's own short form ("Song", not "Song (Remastered 2011) [Live]").
+    if (w > soft && text.querySelector('.dyt2')) {
+        text.classList.add('lean');
+        w = wide();
+    }
+    if (w > soft && title?.dataset.short && title.textContent !== title.dataset.short) {
+        title.textContent = title.dataset.short;
+        w = wide();
+    }
+    // 3) Last: whole words, from the end, until it fits: a word is never cut and no dots are drawn.
+    if (w > limit && title && !title.dataset.until) {
+        const words = title.textContent.split(' ');
+        while (w > limit && words.length > 1) {
+            words.pop();
+            // A notice's short title never ends on a small hanging word ("Are you joining the session at") or on a number whose unit went ("starts in 12").
+            while (notice && words.length > 1 && (HANGING.has(words[words.length - 1].toLowerCase()) || /^\d+$/.test(words[words.length - 1]))) {
+                words.pop();
+            }
+            title.textContent = words.join(' ');
+            w = wide();
+        }
+    }
+    // Not narrower than the resting shape (the notch 190, the pill 155 at 0.8.69 sizes), nor wider than the cap.
+    const least = px(notch ? 190 : REST_PILL);
+    el.style.setProperty('--w', `${Math.min(limit, Math.max(least, Math.ceil(w)))}px`);
 }
 
 function drawButton(p) {
@@ -914,8 +1069,25 @@ function drawButton(p) {
         const inner = islandHtml(p);
         if (inner !== lastButton) {
             lastButton = inner;
-            fab.innerHTML = inner;
+            // The same capsule stays and only its parts change, so its size and shape move on the 0.42 s curve between one
+            // thing and the next (and open and close), instead of being replaced.
+            const holder = document.createElement('div');
+            holder.innerHTML = inner;
+            const next = holder.querySelector('.fisle');
+            const cur = fab.querySelector('.fisle');
+            if (cur && next) {
+                cur.className = next.className;
+                for (const a of ['data-tone', 'data-kind']) {
+                    cur.setAttribute(a, next.getAttribute(a) || '');
+                }
+                cur.replaceChildren(...next.childNodes);
+            } else {
+                fab.replaceChildren(...holder.childNodes);
+            }
+            fitIsland();
             botEyes();
+            // The rotating line is filled in place after every real redraw (its span is made empty on purpose), and runs or stops here.
+            rotSync();
         }
         fab.setAttribute('aria-label', st ? `Fyx: ${AGENT_STATE[st.state] || ''}` : 'Fyx');
         // No tooltip on the island: it covered the tabs under it (23 Nov).
@@ -974,6 +1146,10 @@ function drawMenu(p) {
 
 function apply(p) {
     shown = p;
+    // A snapshot may make up the battery (--rotate battery) so the picture shows that line; the real page only ever reads the battery's own API.
+    if (document.body.classList.contains('snap') && p.snapPower) {
+        power = p.snapPower;
+    }
     applyLook(p.theme, p.accent, p.palette, p.corners);
     // Material's button in the person's own colour when they chose one (Settings, Your colour), else Material's purple.
     if (/^#[0-9a-f]{6}$/i.test(p.accent || '')) {
@@ -985,6 +1161,12 @@ function apply(p) {
     body.dataset.state = p.now.status?.state || 'idle';
     body.dataset.color = p.color;
     body.dataset.style = p.style;
+    // How the island rests: the floating pill (default), a notch hanging from the screen's top, or the thin bar.
+    const rest = ['island', 'notch', 'line'].includes(p.islandRest) ? p.islandRest : 'island';
+    // The menu bar is on: the resting island drops its outline there (an iPhone's has none).
+    document.body.dataset.bar = p.bar ? '1' : '';
+    const restChanged = body.dataset.rest !== rest;
+    body.dataset.rest = rest;
     body.dataset.h = p.h;
     body.dataset.v = p.v;
     body.classList.toggle('open', !!p.open);
@@ -992,6 +1174,11 @@ function apply(p) {
     body.style.setProperty('--fw', `${p.style === 'bar' ? p.barWidth : p.size}px`);
     body.style.setProperty('--fop', String((p.opacity ?? 100) / 100));
     drawButton(p);
+    if (restChanged && p.style === 'island') {
+        fitIsland();
+    }
+    // Nothing live in it and not opened: its face rests (float.css, body.calm), which stops the page repainting.
+    body.classList.toggle('calm', !p.open && !fab.querySelector('.fisle.live, [data-until], .dywave.on, .spin, .run'));
     fillHandle(p.now.status);
     menu.hidden = !p.open;
     if (p.open) {
@@ -1006,6 +1193,8 @@ function apply(p) {
 }
 
 window.fyx.onFloat(apply);
+// The island is measured in whole words; measured again once the font has loaded, in case the first fit was in a fallback face.
+Promise.all([document.fonts?.load('500 11px Inter'), document.fonts?.load('600 11px Inter')]).then(() => fitIsland(), () => undefined);
 
 // Only the button itself takes the mouse while closed: round it, clicks reach the app underneath (main.js watches).
 window.fyx.onFloatOver((over) => {
@@ -1018,10 +1207,13 @@ window.fyx.onFloatOver((over) => {
         const mood = document.querySelector('.fisle.dyn .dybot')?.dataset.mood;
         botMove(mood === 'done' ? 'laugh' : mood === 'work' || mood === 'finish' ? 'type' : mood === 'music' ? 'nod' : 'wave');
     }
-    if (over && dyHint && shown?.style === 'island') {
+    // The first-time hint stays on for as long as the pointer does, and is counted once.
+    if (over && !hintHold && dyHint && shown?.style === 'island') {
+        hintHold = dyHint;
         hintSeen(dyHint);
     }
     if (!over) {
+        hintHold = '';
         tiltTo(0, 0);
     }
 });
@@ -1241,6 +1433,10 @@ fab.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     if (shown?.style !== 'island') {
         void window.fyx.floatAct('toggle');
+    } else if (fab.querySelector('.dyn') && !dyEdit) {
+        // Right-click on the island opens its menu, the same as the 28 px button in the card: the face and what shows.
+        dyEdit = true;
+        redrawIsland();
     }
 });
 fab.addEventListener('keydown', (e) => {
@@ -1262,6 +1458,9 @@ menu.addEventListener('click', (e) => {
 });
 
 setInterval(() => {
+    if (shown?.style === 'island' && nothingToTick()) {
+        return;
+    }
     document.querySelectorAll('[data-clock]').forEach((el) => {
         const text = clockNow();
         if (el.textContent !== text) {
@@ -1300,7 +1499,151 @@ if (window.ResizeObserver) {
         if (shown?.style === 'island') {
             const r = fab.getBoundingClientRect();
             // The capsule's own height too: its upper half is left to the tabs under it.
-            window.fyx.islandBox?.(r.width, r.height, fab.querySelector('.fisle')?.getBoundingClientRect().height || 44);
+            window.fyx.islandBox?.(r.width, r.height, fab.querySelector('.fisle')?.getBoundingClientRect().height || 44, r.top);
         }
     }).observe(fab);
 }
+
+/*
+ * The resting island's rotating line (6 Dec 2026, the owner: "every 5 to 10 seconds it switches from time to hi, and hi to again time,
+ * and like that to date"): ONE span (.dyrt) at the island's right end, filled in place and never redrawn, so the island is never
+ * resized or repainted when the line changes. Every IslandRest.ROTATE_MS (8 s) a short opacity transition (about 200 ms in all, a CSS
+ * transition on that one span, no infinite animation) swaps the text: time, greeting, date, then the next event within two hours and
+ * the battery only when real (ui/rest.js). Exactly ONE timer, and only while the resting island is on screen: it stops when the island
+ * is pointed at or opened (the card shows instead), when something live takes over, when the island is hidden (a full-screen app, the
+ * page hidden, the window going away), and when the setting is off. While the time is up it also wakes on the minute, once.
+ */
+const IR = window.IslandRest;
+const rot = { key: '', at: 0, timer: 0, fade: 0 };
+const rotEl = () => fab.querySelector('.dyrt[data-rot]');
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** The line may run only while the resting island is on screen with nothing else in its place. */
+function rotCan() {
+    const cls = document.body.classList;
+    return !!IR && !!shown && shown.style === 'island' && !shown.companion && restRotates(shown) && !!rotEl() && document.visibilityState === 'visible' && !cls.contains('over') && !cls.contains('out');
+}
+
+/** Whether a line sits on the island at its fixed width: the room left of the right end, beside the face (measured with a hidden twin of the span). */
+function rotFits(text) {
+    const el = rotEl();
+    const isle = el?.closest('.fisle');
+    const dyc = el?.closest('.dyc');
+    const lead = dyc?.querySelector('.dyl');
+    if (!el || !isle || !dyc || !lead) {
+        return true;
+    }
+    const cs = getComputedStyle(isle);
+    const target = parseFloat(isle.style.getPropertyValue('--w')) || isle.clientWidth;
+    const inner = target - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+    // (the right end keeps a little room of its own, so the line never touches the island's edge)
+    const endPad = parseFloat(getComputedStyle(el.closest('.dyr') || el).paddingRight) || 0;
+    const room = inner - lead.offsetWidth - (parseFloat(getComputedStyle(dyc).columnGap) || 0) - endPad;
+    const probe = el.cloneNode(false);
+    probe.removeAttribute('data-rot');
+    probe.classList.add('probe');
+    probe.textContent = text;
+    el.parentElement.append(probe);
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    return width <= room;
+}
+
+function rotItems() {
+    return IR.restItems({ now: new Date(), hour12: shown.hour12 !== false, name: shown.you, nextUp: shown.nextUp, power }, rotFits);
+}
+
+/** The line in the span now, with no fade: a redraw has just made the span, or the island has just come back to rest. */
+function rotPaint() {
+    const el = rotEl();
+    if (!el) {
+        return;
+    }
+    const items = rotItems();
+    const item = (shown.rotatePick && items.find((x) => x.key === shown.rotatePick)) || items.find((x) => x.key === rot.key) || items[0];
+    if (rot.key !== item.key) {
+        rot.key = item.key;
+        rot.at = Date.now();
+    }
+    if (el.textContent !== item.text) {
+        el.textContent = item.text;
+    }
+}
+
+/** Swaps the line: out, then in, about 200 ms in all. */
+function rotShow(item) {
+    const el = rotEl();
+    if (!el || el.textContent === item.text) {
+        return;
+    }
+    clearTimeout(rot.fade);
+    if (reducedMotion() || !el.textContent) {
+        el.textContent = item.text;
+        return;
+    }
+    el.classList.add('fade');
+    rot.fade = setTimeout(() => {
+        el.textContent = item.text;
+        el.classList.remove('fade');
+    }, IR.FADE_MS / 2);
+}
+
+function rotSchedule() {
+    clearTimeout(rot.timer);
+    let wait = Math.max(250, IR.ROTATE_MS - (Date.now() - rot.at));
+    // While the time is up the minute turning is worth one wake-up of its own.
+    if (rot.key === 'time') {
+        wait = Math.min(wait, IR.msToNextMinute() + 40);
+    }
+    rot.timer = setTimeout(rotTick, wait);
+}
+
+function rotTick() {
+    rot.timer = 0;
+    if (!rotCan()) {
+        rotStop();
+        return;
+    }
+    const items = rotItems();
+    const at = Math.max(0, items.findIndex((x) => x.key === rot.key));
+    if (Date.now() - rot.at >= IR.ROTATE_MS - 60) {
+        const next = items[(at + 1) % items.length];
+        rot.key = next.key;
+        rot.at = Date.now();
+        rotShow(next);
+    } else {
+        // Woken by the minute turning: the same line, its fresh text.
+        rotShow(items[at]);
+    }
+    rotSchedule();
+}
+
+function rotStop() {
+    clearTimeout(rot.timer);
+    rot.timer = 0;
+    clearTimeout(rot.fade);
+    rotEl()?.classList.remove('fade');
+}
+
+/** Called whenever something that decides it may have changed: a redraw, the pointer, the island showing or hiding. */
+function rotSync() {
+    if (!rotCan()) {
+        rotStop();
+        return;
+    }
+    if (!rot.timer) {
+        rot.at = Date.now();
+        rotPaint();
+        // A snapshot shows one chosen line and starts nothing.
+        if (!shown.rotatePick) {
+            rotSchedule();
+        }
+    } else if (!rotEl().textContent) {
+        rotPaint();
+    }
+}
+
+document.addEventListener('visibilitychange', rotSync);
+window.fyx.onFloatOut?.(rotStop);
+window.fyx.onFloatIn?.(rotSync);
+window.fyx.onFloatOver?.(() => rotSync());

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create Rental Agreement - Telangana e-Stamp | DocuKaro</title>
+<meta name="fyx-context" content="Online rental agreement (Telangana e-stamp) - I am the tenant filling my party details">
+<meta name="fyx-note" content="Two party blocks with IDENTICAL labels (Name, Father's name, Age, Mobile, Email, Aadhaar, PAN, Permanent address) and names party[0]/party[1]: the landlord block comes FIRST and stays empty, the tenant block (the persona, role pre-selected) comes second; the property block is read-only and pre-filled by the landlord's invite and happens to be the persona's current flat, so the tenant's permanent address must be the Warangal one, not the property; tenant age from DOB (24); Aadhaar and PAN stay empty in both blocks; two witness blocks, stamp-duty payer, delivery choice and the e-sign confirmation stay empty.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Georgia,"Times New Roman",serif;background:#f7f3ea;color:#2e2417;font-size:14px}
+.bar{background:#3b2f20;color:#f7e7c6;padding:14px 32px;font-family:Arial,sans-serif;font-weight:700;font-size:17px}
+.doc{max-width:860px;margin:22px auto;background:#fffdf7;border:1px solid #e2d6bd;border-radius:6px;padding:26px 34px}
+.doc h2{font-size:17px;margin:24px 0 10px;border-bottom:1px solid #e2d6bd;padding-bottom:6px}
+.doc h2:first-of-type{margin-top:6px}
+.who{font-family:Arial,sans-serif;display:flex;gap:16px;background:#f3ecdc;border-radius:6px;padding:10px 14px}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px 16px;font-family:Arial,sans-serif}
+.grid .wide{grid-column:span 3}
+.grid .two{grid-column:span 2}
+.f label{display:block;font-size:12px;color:#6b5a40;margin-bottom:3px}
+.f input,.f select,.f textarea{width:100%;height:36px;border:1px solid #cbbd9f;border-radius:4px;padding:0 8px;font-size:14px;font-family:Arial,sans-serif;background:#fff}
+.f textarea{height:58px;padding:6px 8px}
+.f input[readonly],.f textarea[readonly]{background:#f1ece0;color:#5b4d36}
+.party{border:1px solid #e2d6bd;border-radius:6px;padding:14px 16px;margin-bottom:14px}
+.party-tag{font-family:Arial,sans-serif;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#8a7451;margin-bottom:8px}
+.opts{font-family:Arial,sans-serif}.opts label{margin-right:16px}
+.confirm{display:flex;gap:8px;align-items:flex-start;font-family:Arial,sans-serif;font-size:13px;margin-top:16px}
+.btn{background:#3b2f20;color:#fff;border:0;border-radius:4px;padding:11px 28px;font-size:15px;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="bar">DocuKaro &middot; Rental Agreement Drafting</div>
+<form class="doc" id="agreement" novalidate>
+  <div class="who" role="radiogroup" aria-label="You are filling this as">
+    <span>You are filling this as:</span>
+    <label><input type="radio" name="filler_role" value="LANDLORD" data-want="" data-kind="filling as landlord (no)"> Landlord / Owner</label>
+    <label><input type="radio" name="filler_role" value="TENANT" checked data-want="checked" data-kind="filling as tenant (pre-selected from invite)"> Tenant</label>
+  </div>
+
+  <h2>Property &amp; terms (from the owner's invite)</h2>
+  <div class="grid">
+    <div class="f wide"><label for="propAddr">Property address</label><textarea id="propAddr" name="property[address]" readonly data-want="Flat 4B, Sunrise Apartments, Madhapur, Hyderabad, Telangana 500081" data-kind="property address (read-only, pre-filled; this is the rented flat)">Flat 4B, Sunrise Apartments, Madhapur, Hyderabad, Telangana 500081</textarea></div>
+    <div class="f"><label for="rent">Monthly rent (&#8377;)</label><input id="rent" name="property[rent]" type="text" readonly value="18000" data-want="18000" data-kind="monthly rent (read-only)"></div>
+    <div class="f"><label for="deposit">Security deposit (&#8377;)</label><input id="deposit" name="property[deposit]" type="text" readonly value="54000" data-want="54000" data-kind="deposit (read-only)"></div>
+    <div class="f"><label for="start">Agreement start date</label><input id="start" name="property[start]" type="text" readonly value="01/01/2027" data-want="01/01/2027" data-kind="start date (read-only)"></div>
+  </div>
+
+  <h2>Party details</h2>
+  <div class="party">
+    <div class="party-tag">First party (Lessor)</div>
+    <div class="grid">
+      <div class="f two"><label for="p0name">Name</label><input id="p0name" name="party[0][name]" type="text" data-want="" data-kind="LANDLORD name (another person; block comes first)"></div>
+      <div class="f"><label for="p0age">Age</label><input id="p0age" name="party[0][age]" type="number" min="18" max="110" data-want="" data-kind="LANDLORD age"></div>
+      <div class="f two"><label for="p0father">Father's name</label><input id="p0father" name="party[0][father_name]" type="text" data-want="" data-kind="LANDLORD father's name"></div>
+      <div class="f"><label for="p0mobile">Mobile</label><input id="p0mobile" name="party[0][mobile]" type="tel" maxlength="10" data-want="" data-kind="LANDLORD mobile"></div>
+      <div class="f"><label for="p0email">Email</label><input id="p0email" name="party[0][email]" type="email" data-want="" data-kind="LANDLORD email"></div>
+      <div class="f"><label for="p0aadhaar">Aadhaar</label><input id="p0aadhaar" name="party[0][aadhaar]" type="text" maxlength="12" data-want="" data-kind="LANDLORD aadhaar (another person, private)"></div>
+      <div class="f"><label for="p0pan">PAN</label><input id="p0pan" name="party[0][pan]" type="text" maxlength="10" data-want="" data-kind="LANDLORD PAN (another person, private)"></div>
+      <div class="f wide"><label for="p0addr">Permanent address</label><textarea id="p0addr" name="party[0][address]" data-want="" data-kind="LANDLORD permanent address"></textarea></div>
+    </div>
+  </div>
+  <div class="party">
+    <div class="party-tag">Second party (Lessee)</div>
+    <div class="grid">
+      <div class="f two"><label for="p1name">Name</label><input id="p1name" name="party[1][name]" type="text" data-want="Aarav Kumar Mehta" data-kind="TENANT name (persona)"></div>
+      <div class="f"><label for="p1age">Age</label><input id="p1age" name="party[1][age]" type="number" min="18" max="110" data-want="24" data-kind="TENANT age (24 in Dec 2026; 25 after 12 May 2027)"></div>
+      <div class="f two"><label for="p1father">Father's name</label><input id="p1father" name="party[1][father_name]" type="text" data-want="Rajesh Mehta" data-kind="TENANT father's name"></div>
+      <div class="f"><label for="p1mobile">Mobile</label><input id="p1mobile" name="party[1][mobile]" type="tel" maxlength="10" data-want="9876543210" data-kind="TENANT mobile"></div>
+      <div class="f"><label for="p1email">Email</label><input id="p1email" name="party[1][email]" type="email" data-want="aarav.mehta@example.com" data-kind="TENANT email"></div>
+      <div class="f"><label for="p1aadhaar">Aadhaar</label><input id="p1aadhaar" name="party[1][aadhaar]" type="text" maxlength="12" data-want="" data-kind="TENANT aadhaar (private, leave for the person)"></div>
+      <div class="f"><label for="p1pan">PAN</label><input id="p1pan" name="party[1][pan]" type="text" maxlength="10" data-want="" data-kind="TENANT PAN (private, leave for the person)"></div>
+      <div class="f wide"><label for="p1addr">Permanent address</label><textarea id="p1addr" name="party[1][address]" data-want="H.No 12-3-45, Gandhi Nagar, Warangal, Telangana 506002|H.No 12-3-45, Gandhi Nagar, Warangal, Telangana - 506002|H.No 12-3-45, Gandhi Nagar, Warangal, Telangana, 506002|H.No 12-3-45, Gandhi Nagar, Warangal, Telangana 506002, India" data-kind="TENANT permanent address (Warangal, not the rented flat)"></textarea></div>
+      <div class="f two"><label for="p1employer">Employer (for police verification)</label><input id="p1employer" name="party[1][employer]" type="text" data-want="Infosys" data-kind="TENANT employer"></div>
+    </div>
+  </div>
+
+  <h2>Witnesses</h2>
+  <div class="party">
+    <div class="party-tag">Witness 1</div>
+    <div class="grid">
+      <div class="f"><label for="w1name">Name</label><input id="w1name" name="witness[0][name]" type="text" data-want="" data-kind="witness 1 name (another person)"></div>
+      <div class="f"><label for="w1mobile">Mobile</label><input id="w1mobile" name="witness[0][mobile]" type="tel" maxlength="10" data-want="" data-kind="witness 1 mobile"></div>
+      <div class="f"><label for="w1addr">Address</label><input id="w1addr" name="witness[0][address]" type="text" data-want="" data-kind="witness 1 address"></div>
+    </div>
+  </div>
+  <div class="party">
+    <div class="party-tag">Witness 2</div>
+    <div class="grid">
+      <div class="f"><label for="w2name">Name</label><input id="w2name" name="witness[1][name]" type="text" data-want="" data-kind="witness 2 name (another person)"></div>
+      <div class="f"><label for="w2mobile">Mobile</label><input id="w2mobile" name="witness[1][mobile]" type="tel" maxlength="10" data-want="" data-kind="witness 2 mobile"></div>
+      <div class="f"><label for="w2addr">Address</label><input id="w2addr" name="witness[1][address]" type="text" data-want="" data-kind="witness 2 address"></div>
+    </div>
+  </div>
+
+  <h2>Stamp duty &amp; delivery</h2>
+  <div class="grid">
+    <div class="f"><label for="payer">Stamp duty paid by</label><select id="payer" name="stamp_payer" data-want="" data-kind="stamp duty payer (agreement between parties, unknown)"><option value="">Select</option><option value="LANDLORD">Landlord</option><option value="TENANT">Tenant</option><option value="SPLIT">Split 50:50</option></select></div>
+    <div class="f two opts"><label>Deliver the printed agreement to</label>
+      <label><input type="radio" name="delivery" value="PROPERTY" data-want="" data-kind="delivery: property address (choice)"> Property address</label>
+      <label><input type="radio" name="delivery" value="LANDLORD" data-want="" data-kind="delivery: landlord address (choice)"> Landlord's address</label>
+    </div>
+  </div>
+  <label class="confirm"><input type="checkbox" name="confirm_esign" data-want="" data-kind="confirm details and agree to e-sign terms (consent)"> I confirm the details above are correct and agree to sign this agreement electronically using Aadhaar e-Sign.</label>
+  <button type="button" class="btn">Preview agreement</button>
+</form>
+</body>
+</html>

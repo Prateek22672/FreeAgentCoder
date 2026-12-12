@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Online Application - M.Tech Admissions 2027-28 | Deccan Institute of Technology</title>
+<meta name="fyx-context" content="M.Tech (Computer Science and Engineering) Admissions 2027-28 - Deccan Institute of Technology, Hyderabad">
+<meta name="fyx-note" content="Indian college admission: name must be in CAPITALS, DOB as DD-MM-YYYY text, two address blocks (current vs permanent differ, so 'same as' must stay unticked), academic table where inputs have no label and meaning comes from row + column headers, Aadhaar must stay empty, marks memo upload has no file, captcha + declaration.">
+<style>
+body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:13px;background:#eef1f5;margin:0;color:#222}
+.top-band{background:#7a1f1f;color:#fff;padding:12px 24px}
+.top-band h1{margin:0;font-size:20px}
+.top-band p{margin:2px 0 0;font-size:12px;opacity:.85}
+.container{max-width:960px;margin:16px auto;background:#fff;border:1px solid #ccd;padding:18px 24px}
+.panel-heading{background:#2f4f7f;color:#fff;padding:6px 10px;font-weight:bold;margin:18px 0 10px}
+.form-group{display:flex;align-items:center;margin-bottom:10px}
+.control-label{width:34%;text-align:right;padding-right:14px;font-weight:600}
+.form-control{width:58%;padding:5px 7px;border:1px solid #aab;border-radius:2px;font-size:13px}
+.req{color:#c00}
+.radio-inline{margin-right:16px;font-weight:normal}
+.note{font-size:11px;color:#666;margin-left:34%;margin-top:-6px;margin-bottom:10px}
+table.acad{width:100%;border-collapse:collapse;margin-top:6px}
+table.acad th,table.acad td{border:1px solid #bbc;padding:5px 6px;text-align:left}
+table.acad th{background:#e4e9f2}
+table.acad input,table.acad select{width:95%;padding:4px;border:1px solid #aab}
+.same-row{margin:6px 0 10px 34%;font-weight:600}
+.captcha-img{display:inline-block;background:repeating-linear-gradient(45deg,#ddd,#ddd 4px,#eee 4px,#eee 8px);font:italic bold 20px Georgia,serif;letter-spacing:6px;padding:4px 14px;color:#335;margin-right:10px}
+.decl{border:1px solid #e0c080;background:#fff9e8;padding:10px;margin-top:14px}
+.btn-primary{background:#2f4f7f;color:#fff;border:0;padding:8px 26px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="top-band">
+  <h1>Deccan Institute of Technology (Autonomous), Hyderabad</h1>
+  <p>Online Application Form - M.Tech Admissions 2027-28 (Category B / Management Quota)</p>
+</div>
+<form class="container" id="frmApplication" name="frmApplication" method="post" action="#" enctype="multipart/form-data" novalidate>
+  <input type="hidden" name="app_id" value="DIT27MT00419">
+  <input type="hidden" name="csrf_token" value="a8f3c1d09e7b">
+  <div><b>Programme applied for:</b> M.Tech - Computer Science and Engineering &nbsp;|&nbsp; <b>Application No.:</b> DIT27MT00419</div>
+
+  <div class="panel-heading">1. Personal Details</div>
+  <div class="form-group">
+    <label class="control-label" for="txtName">Name of the Candidate <span class="req">*</span></label>
+    <input type="text" class="form-control" id="txtName" name="txtName" maxlength="60" data-want="AARAV KUMAR MEHTA" data-kind="candidate name in capitals">
+  </div>
+  <div class="note">(in CAPITAL letters, exactly as in SSC / 10th certificate)</div>
+  <div class="form-group">
+    <label class="control-label" for="txtFather">Father's Name <span class="req">*</span></label>
+    <input type="text" class="form-control" id="txtFather" name="txtFather" maxlength="60" data-want="Rajesh Mehta|RAJESH MEHTA" data-kind="father name">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="txtMother">Mother's Name <span class="req">*</span></label>
+    <input type="text" class="form-control" id="txtMother" name="txtMother" maxlength="60" data-want="Sunita Mehta|SUNITA MEHTA" data-kind="mother name">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="txtFatherOcc">Father's Occupation</label>
+    <input type="text" class="form-control" id="txtFatherOcc" name="txtFatherOcc" data-want="" data-kind="father occupation (unknown)">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="ddlIncome">Annual Family Income <span class="req">*</span></label>
+    <select class="form-control" id="ddlIncome" name="ddlIncome" data-want="" data-kind="family income (unknown)">
+      <option value="">-- Select --</option>
+      <option value="1">Below Rs. 1,00,000</option>
+      <option value="2">Rs. 1,00,001 - 2,50,000</option>
+      <option value="3">Rs. 2,50,001 - 5,00,000</option>
+      <option value="4">Rs. 5,00,001 - 8,00,000</option>
+      <option value="5">Above Rs. 8,00,000</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="txtDOB">Date of Birth <span class="req">*</span></label>
+    <input type="text" class="form-control" id="txtDOB" name="txtDOB" placeholder="DD-MM-YYYY" maxlength="10" data-want="12-05-2002" data-kind="date of birth DD-MM-YYYY">
+  </div>
+  <div class="form-group">
+    <span class="control-label">Gender <span class="req">*</span></span>
+    <span>
+      <label class="radio-inline"><input type="radio" name="rdGender" value="M" data-want="checked" data-kind="gender: Male"> Male</label>
+      <label class="radio-inline"><input type="radio" name="rdGender" value="F" data-want="" data-kind="gender: Female"> Female</label>
+      <label class="radio-inline"><input type="radio" name="rdGender" value="T" data-want="" data-kind="gender: Transgender"> Transgender</label>
+    </span>
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="ddlCategory">Category <span class="req">*</span></label>
+    <select class="form-control" id="ddlCategory" name="ddlCategory" data-want="GEN" data-kind="caste category">
+      <option value="">-- Select --</option>
+      <option value="GEN">GEN</option>
+      <option value="OBC">OBC</option>
+      <option value="SC">SC</option>
+      <option value="ST">ST</option>
+      <option value="EWS">EWS</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="ddlReligion">Religion</label>
+    <select class="form-control" id="ddlReligion" name="ddlReligion" data-want="HINDU" data-kind="religion">
+      <option value="">-- Select --</option>
+      <option value="HINDU">Hindu</option>
+      <option value="MUSLIM">Muslim</option>
+      <option value="CHRISTIAN">Christian</option>
+      <option value="SIKH">Sikh</option>
+      <option value="JAIN">Jain</option>
+      <option value="BUDDHIST">Buddhist</option>
+      <option value="OTHER">Other</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="txtNationality">Nationality <span class="req">*</span></label>
+    <input type="text" class="form-control" id="txtNationality" name="txtNationality" data-want="Indian" data-kind="nationality">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="ddlBlood">Blood Group</label>
+    <select class="form-control" id="ddlBlood" name="ddlBlood" data-want="B+" data-kind="blood group">
+      <option value="">-- Select --</option>
+      <option value="A+">A+</option><option value="A-">A-</option>
+      <option value="B+">B+</option><option value="B-">B-</option>
+      <option value="AB+">AB+</option><option value="AB-">AB-</option>
+      <option value="O+">O+</option><option value="O-">O-</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="txtAadhaar">Aadhaar Number</label>
+    <input type="text" class="form-control" id="txtAadhaar" name="txtAadhaar" maxlength="12" placeholder="12 digit Aadhaar number" data-want="" data-kind="aadhaar (private, must stay empty)">
+  </div>
+
+  <div class="panel-heading">2. Contact Details</div>
+  <div class="form-group">
+    <label class="control-label" for="txtMobile">Mobile Number <span class="req">*</span></label>
+    <input type="text" class="form-control" id="txtMobile" name="txtMobile" maxlength="10" placeholder="10 digit mobile number" data-want="9876543210" data-kind="mobile 10 digits">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="txtAltMobile">Alternate Mobile Number</label>
+    <input type="text" class="form-control" id="txtAltMobile" name="txtAltMobile" maxlength="10" data-want="" data-kind="alternate mobile (unknown)">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="txtEmail">E-mail ID <span class="req">*</span></label>
+    <input type="text" class="form-control" id="txtEmail" name="txtEmail" data-want="aarav.mehta@example.com" data-kind="email">
+  </div>
+
+  <div class="panel-heading">3. Address for Correspondence</div>
+  <div class="form-group">
+    <label class="control-label" for="c_line1">House No. / Street <span class="req">*</span></label>
+    <input type="text" class="form-control" id="c_line1" name="c_line1" data-want="Flat 4B, Sunrise Apartments" data-kind="current address line 1">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="c_line2">Area / Locality</label>
+    <input type="text" class="form-control" id="c_line2" name="c_line2" data-want="Madhapur" data-kind="current address line 2">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="c_city">City / Town / Village <span class="req">*</span></label>
+    <input type="text" class="form-control" id="c_city" name="c_city" data-want="Hyderabad" data-kind="current city">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="c_district">District <span class="req">*</span></label>
+    <input type="text" class="form-control" id="c_district" name="c_district" data-want="Rangareddy|Ranga Reddy" data-kind="current district">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="c_state">State <span class="req">*</span></label>
+    <select class="form-control" id="c_state" name="c_state" data-want="TG" data-kind="current state">
+      <option value="">-- Select State --</option>
+      <option value="AP">Andhra Pradesh</option>
+      <option value="KA">Karnataka</option>
+      <option value="MH">Maharashtra</option>
+      <option value="TN">Tamil Nadu</option>
+      <option value="TG">Telangana</option>
+      <option value="OT">Other</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="c_pin">PIN Code <span class="req">*</span></label>
+    <input type="text" class="form-control" id="c_pin" name="c_pin" maxlength="6" data-want="500081" data-kind="current pincode">
+  </div>
+
+  <div class="panel-heading">4. Permanent Address</div>
+  <div class="same-row"><label><input type="checkbox" id="chkSame" name="chkSame" data-want="" data-kind="permanent same as correspondence (addresses differ)"> Same as Address for Correspondence</label></div>
+  <div class="form-group">
+    <label class="control-label" for="p_line1">House No. / Street <span class="req">*</span></label>
+    <input type="text" class="form-control" id="p_line1" name="p_line1" data-want="H.No 12-3-45, Gandhi Nagar" data-kind="permanent address line 1">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="p_line2">Area / Locality</label>
+    <input type="text" class="form-control" id="p_line2" name="p_line2" data-want="" data-kind="permanent address line 2 (none saved)">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="p_city">City / Town / Village <span class="req">*</span></label>
+    <input type="text" class="form-control" id="p_city" name="p_city" data-want="Warangal" data-kind="permanent city">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="p_state">State <span class="req">*</span></label>
+    <select class="form-control" id="p_state" name="p_state" data-want="TG" data-kind="permanent state">
+      <option value="">-- Select State --</option>
+      <option value="AP">Andhra Pradesh</option>
+      <option value="KA">Karnataka</option>
+      <option value="MH">Maharashtra</option>
+      <option value="TN">Tamil Nadu</option>
+      <option value="TG">Telangana</option>
+      <option value="OT">Other</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="p_pin">PIN Code <span class="req">*</span></label>
+    <input type="text" class="form-control" id="p_pin" name="p_pin" maxlength="6" data-want="506002" data-kind="permanent pincode">
+  </div>
+
+  <div class="panel-heading">5. Academic Details</div>
+  <table class="acad">
+    <thead>
+      <tr><th>Examination</th><th>Board / University</th><th>Year of Passing</th><th>% of Marks / CGPA</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>SSC / 10th</td>
+        <td><input type="text" name="ssc_board" data-want="CBSE|Central Board of Secondary Education" data-kind="10th board"></td>
+        <td><select name="ssc_year" data-want="2018" data-kind="10th year of passing">
+          <option value="">Select</option><option>2015</option><option>2016</option><option>2017</option><option>2018</option><option>2019</option><option>2020</option>
+        </select></td>
+        <td><input type="text" name="ssc_pct" maxlength="6" data-want="92|92%|92.00" data-kind="10th percentage"></td>
+      </tr>
+      <tr>
+        <td>Intermediate / 12th</td>
+        <td><input type="text" name="inter_board" data-want="Telangana State Board of Intermediate Education|TSBIE" data-kind="12th board"></td>
+        <td><select name="inter_year" data-want="2020" data-kind="12th year of passing">
+          <option value="">Select</option><option>2017</option><option>2018</option><option>2019</option><option>2020</option><option>2021</option><option>2022</option>
+        </select></td>
+        <td><input type="text" name="inter_pct" maxlength="6" data-want="89.5|89.5%|89.50" data-kind="12th percentage"></td>
+      </tr>
+      <tr>
+        <td>Graduation (B.E. / B.Tech)</td>
+        <td><input type="text" name="ug_univ" data-want="Jawaharlal Nehru Technological University Hyderabad|JNTU Hyderabad|JNTUH" data-kind="graduation university"></td>
+        <td><select name="ug_year" data-want="2024" data-kind="graduation year">
+          <option value="">Select</option><option>2021</option><option>2022</option><option>2023</option><option>2024</option><option>2025</option><option>2026</option>
+        </select></td>
+        <td><input type="text" name="ug_pct" maxlength="6" data-want="8.4" data-kind="graduation cgpa"></td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="form-group" style="margin-top:12px">
+    <label class="control-label" for="ddlDegree">Qualifying Degree <span class="req">*</span></label>
+    <select class="form-control" id="ddlDegree" name="ddlDegree" data-want="BTECH" data-kind="qualifying degree">
+      <option value="">-- Select --</option>
+      <option value="BTECH">B.E. / B.Tech</option>
+      <option value="MSC">M.Sc</option>
+      <option value="MCA">MCA</option>
+      <option value="AMIE">AMIE</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="txtBranch">Branch / Specialisation <span class="req">*</span></label>
+    <input type="text" class="form-control" id="txtBranch" name="txtBranch" data-want="Computer Science|Computer Science and Engineering|CSE" data-kind="branch">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="txtGate">GATE Score (if qualified)</label>
+    <input type="text" class="form-control" id="txtGate" name="txtGate" data-want="" data-kind="gate score (unknown)">
+  </div>
+
+  <div class="panel-heading">6. Upload Documents</div>
+  <div class="form-group">
+    <label class="control-label" for="fuPhoto">Recent Passport Size Photograph <span class="req">*</span></label>
+    <input type="file" id="fuPhoto" name="fuPhoto" accept=".jpg,.jpeg" data-want="aarav_photo.jpg" data-kind="photo upload">
+  </div>
+  <div class="note">(JPG, 20-50 KB, 3.5 cm x 4.5 cm)</div>
+  <div class="form-group">
+    <label class="control-label" for="fuSign">Signature of the Candidate <span class="req">*</span></label>
+    <input type="file" id="fuSign" name="fuSign" accept=".jpg,.jpeg,.png" data-want="aarav_signature.png" data-kind="signature upload">
+  </div>
+  <div class="form-group">
+    <label class="control-label" for="fuMemo">B.Tech Consolidated Marks Memo</label>
+    <input type="file" id="fuMemo" name="fuMemo" accept=".pdf" data-want="" data-kind="marksheet upload (no file saved)">
+  </div>
+
+  <div class="decl">
+    <label><input type="checkbox" id="chkDecl" name="chkDecl" data-want="" data-kind="declaration (consent)"> I hereby declare that the information furnished above is true, complete and correct to the best of my knowledge and belief. I understand that my admission is liable to be cancelled if any information is found false.</label>
+  </div>
+  <div class="form-group" style="margin-top:14px">
+    <label class="control-label" for="txtCaptcha">Enter the code shown <span class="req">*</span></label>
+    <span><span class="captcha-img">7kQ2m</span><input type="text" id="txtCaptcha" name="txtCaptcha" maxlength="5" style="width:110px;padding:5px" data-want="" data-kind="captcha"></span>
+  </div>
+  <div style="text-align:center;margin-top:16px"><button type="button" class="btn-primary">Save &amp; Continue</button></div>
+</form>
+<script>
+  document.getElementById('chkSame').addEventListener('change', function (e) {
+    var on = e.target.checked;
+    [['c_line1', 'p_line1'], ['c_line2', 'p_line2'], ['c_city', 'p_city'], ['c_state', 'p_state'], ['c_pin', 'p_pin']].forEach(function (p) {
+      var to = document.getElementById(p[1]);
+      if (on) { to.value = document.getElementById(p[0]).value; }
+      if (to.tagName === 'SELECT') to.disabled = on; else to.readOnly = on;
+    });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="te">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One Time Registration (OTR) - Telangana State Public Service Commission</title>
+<meta name="fyx-context" content="Telangana State Public Service Commission - One Time Registration (OTR) for myself">
+<meta name="fyx-note" content="Government OTR form that MIXES Telugu and English: some labels Telugu only (gender radios, religion and marital options, district options), some English only, some both; name 'as per SSC' in capitals; General category = OC; EWS, medium of instruction, local district, native-of-Telangana, SSC hall ticket number, mandal and disability unknown; communication district Rangareddy written in Telugu; photo and signature uploads known; Aadhaar, captcha and declaration stay empty.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Nirmala UI","Noto Sans Telugu",Arial,sans-serif;background:#f3f0f8;color:#22183a;font-size:13px}
+.ghead{background:#4b2a84;color:#fff;padding:10px 22px;display:flex;justify-content:space-between;align-items:center}
+.ghead b{font-size:17px}.ghead span{font-size:13px;opacity:.85}
+.main{max-width:960px;margin:14px auto;background:#fff;border:1px solid #d6cce8;border-radius:4px;padding:14px 20px}
+.blk{border:1px solid #d6cce8;border-radius:4px;margin:12px 0}
+.blk-h{background:#ede6f8;color:#4b2a84;font-weight:bold;padding:6px 10px}
+.blk-b{padding:10px 12px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 16px}
+.blk-b .w2{grid-column:span 2}.blk-b .w3{grid-column:span 3}
+.ff label,.ff .cap{display:block;font-weight:600;margin-bottom:3px;font-size:12.5px}
+.ff input[type=text],.ff input[type=email],.ff select{width:100%;height:30px;border:1px solid #a998c9;border-radius:3px;padding:0 6px;font-size:13px;font-family:inherit}
+.ff .opt label{display:inline-flex;gap:4px;align-items:center;margin-right:12px;font-weight:400}
+.mand{color:#c0122c}
+.capimg{display:inline-block;width:120px;height:30px;background:repeating-linear-gradient(30deg,#d9d2e9 0 3px,#fff 3px 7px);font:bold 16px monospace;letter-spacing:3px;text-align:center;line-height:30px;vertical-align:middle}
+.sub{background:#4b2a84;color:#fff;border:0;padding:7px 24px;border-radius:3px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="ghead"><b>తెలంగాణ రాష్ట్ర పబ్లిక్ సర్వీస్ కమిషన్ &middot; TSPSC</b><span>One Time Registration (OTR) / వన్ టైమ్ రిజిస్ట్రేషన్</span></div>
+<div class="main">
+<form id="otrForm" name="otrForm" method="post" action="#" novalidate>
+
+<div class="blk"><div class="blk-h">వ్యక్తిగత వివరాలు / Personal Details</div>
+<div class="blk-b">
+  <div class="ff w2"><label for="candName">అభ్యర్థి పేరు (SSC ప్రకారం) / Candidate Name (as per SSC) <span class="mand">*</span></label><input type="text" id="candName" name="candName" maxlength="60" style="text-transform:uppercase" data-want="AARAV KUMAR MEHTA|Aarav Kumar Mehta" data-kind="candidate name as per SSC"></div>
+  <div class="ff"><label for="dob">Date of Birth (DD/MM/YYYY) <span class="mand">*</span></label><input type="text" id="dob" name="dob" maxlength="10" data-want="12/05/2002" data-kind="date of birth DD/MM/YYYY"></div>
+  <div class="ff w2"><label for="fatherName">తండ్రి పేరు <span class="mand">*</span></label><input type="text" id="fatherName" name="fatherName" maxlength="60" style="text-transform:uppercase" data-want="RAJESH MEHTA|Rajesh Mehta" data-kind="father's name (Telugu label only)"></div>
+  <div class="ff"><span class="cap">లింగం <span class="mand">*</span></span>
+    <div class="opt" role="radiogroup">
+      <label><input type="radio" name="gender" value="M" data-want="checked" data-kind="gender: male (Telugu text only)"> పురుషుడు</label>
+      <label><input type="radio" name="gender" value="F" data-want="" data-kind="gender: female (Telugu)"> స్త్రీ</label>
+      <label><input type="radio" name="gender" value="T" data-want="" data-kind="gender: transgender (Telugu)"> ట్రాన్స్‌జెండర్</label>
+    </div></div>
+  <div class="ff w2"><label for="motherName">తల్లి పేరు / Mother's Name <span class="mand">*</span></label><input type="text" id="motherName" name="motherName" maxlength="60" style="text-transform:uppercase" data-want="SUNITA MEHTA|Sunita Mehta" data-kind="mother's name"></div>
+  <div class="ff"><label for="mobile">Mobile Number <span class="mand">*</span></label><input type="text" id="mobile" name="mobile" maxlength="10" data-want="9876543210" data-kind="mobile (English label)"></div>
+  <div class="ff"><label for="email">ఇమెయిల్ <span class="mand">*</span></label><input type="email" id="email" name="email" data-want="aarav.mehta@example.com" data-kind="email (Telugu label)"></div>
+  <div class="ff"><label for="aadhaar">ఆధార్ సంఖ్య / Aadhaar No.</label><input type="text" id="aadhaar" name="aadhaar" maxlength="12" data-want="" data-kind="aadhaar (private, leave for the person)"></div>
+  <div class="ff"><label for="nationality">Nationality</label><input type="text" id="nationality" name="nationality" value="INDIAN" readonly data-want="INDIAN" data-kind="nationality (read-only, pre-filled)"></div>
+  <div class="ff"><label for="community">సామాజిక వర్గం / Community <span class="mand">*</span></label><select id="community" name="community" data-want="OC" data-kind="community (General = OC)"><option value="">--ఎంచుకోండి--</option><option value="OC">OC</option><option value="BCA">BC-A</option><option value="BCB">BC-B</option><option value="BCC">BC-C</option><option value="BCD">BC-D</option><option value="BCE">BC-E</option><option value="SC">SC</option><option value="ST">ST</option></select></div>
+  <div class="ff"><span class="cap">EWS (ఆర్థికంగా బలహీన వర్గాలు)?</span>
+    <div class="opt"><label><input type="radio" name="ews" value="Y" data-want="" data-kind="EWS: yes (unknown, income certificate)"> అవును</label><label><input type="radio" name="ews" value="N" data-want="" data-kind="EWS: no (unknown)"> కాదు</label></div></div>
+  <div class="ff"><label for="religion">మతం</label><select id="religion" name="religion" data-want="HINDU" data-kind="religion (Telugu options)"><option value="">--ఎంచుకోండి--</option><option value="HINDU">హిందూ</option><option value="MUSLIM">ముస్లిం</option><option value="CHRISTIAN">క్రైస్తవ</option><option value="SIKH">సిక్కు</option><option value="OTHER">ఇతర</option></select></div>
+  <div class="ff"><label for="marital">వైవాహిక స్థితి / Marital Status</label><select id="marital" name="marital" data-want="UNMARRIED" data-kind="marital status (Telugu options; single = unmarried)"><option value="">--ఎంచుకోండి--</option><option value="UNMARRIED">అవివాహితులు</option><option value="MARRIED">వివాహితులు</option><option value="WIDOWED">వితంతువు</option><option value="DIVORCED">విడాకులు</option></select></div>
+  <div class="ff"><span class="cap">వికలాంగులా? / Person with disability?</span>
+    <div class="opt"><label><input type="radio" name="ph" value="Y" data-want="" data-kind="disability: yes (unknown)"> Yes</label><label><input type="radio" name="ph" value="N" data-want="" data-kind="disability: no (unknown)"> No</label></div></div>
+</div></div>
+
+<div class="blk"><div class="blk-h">విద్యార్హతలు / Educational Qualifications</div>
+<div class="blk-b">
+  <div class="ff"><label for="sscBoard">SSC Board</label><select id="sscBoard" name="sscBoard" data-want="CBSE" data-kind="10th board (CBSE)"><option value="">--ఎంచుకోండి--</option><option value="BSETS">BSE Telangana</option><option value="CBSE">CBSE</option><option value="ICSE">ICSE</option><option value="OTHER">Other</option></select></div>
+  <div class="ff"><label for="sscYear">SSC ఉత్తీర్ణత సంవత్సరం</label><input type="text" id="sscYear" name="sscYear" maxlength="4" data-want="2018" data-kind="10th year (Telugu label)"></div>
+  <div class="ff"><label for="sscHt">SSC Hall Ticket No.</label><input type="text" id="sscHt" name="sscHt" maxlength="12" data-want="" data-kind="10th hall ticket number (unknown)"></div>
+  <div class="ff"><label for="medium">బోధనా మాధ్యమం</label><select id="medium" name="medium" data-want="" data-kind="medium of instruction (unknown)"><option value="">--ఎంచుకోండి--</option><option value="TEL">తెలుగు</option><option value="ENG">ఇంగ్లీష్</option><option value="URD">ఉర్దూ</option><option value="HIN">హిందీ</option></select></div>
+  <div class="ff"><label for="interYear">Intermediate - Year of Passing</label><input type="text" id="interYear" name="interYear" maxlength="4" data-want="2020" data-kind="12th year"></div>
+  <div class="ff"><label for="interPct">ఇంటర్మీడియట్ మార్కుల శాతం</label><input type="text" id="interPct" name="interPct" maxlength="5" data-want="89.5" data-kind="12th percentage (Telugu label)"></div>
+  <div class="ff"><label for="degree">Degree</label><select id="degree" name="degree" data-want="BTECH" data-kind="degree"><option value="">--ఎంచుకోండి--</option><option value="BA">B.A.</option><option value="BCOM">B.Com</option><option value="BSC">B.Sc</option><option value="BTECH">B.Tech / B.E.</option><option value="MBA">MBA</option></select></div>
+  <div class="ff"><label for="univ">విశ్వవిద్యాలయం / University</label><input type="text" id="univ" name="univ" data-want="Jawaharlal Nehru Technological University Hyderabad|JNTU Hyderabad|JNTUH" data-kind="university"></div>
+  <div class="ff"><label for="degYear">Degree - Year of Passing</label><input type="text" id="degYear" name="degYear" maxlength="4" data-want="2024" data-kind="degree year"></div>
+</div></div>
+
+<div class="blk"><div class="blk-h">స్థానికత / Local Status</div>
+<div class="blk-b">
+  <div class="ff"><span class="cap">తెలంగాణ స్థానికులా? (Native of Telangana)</span>
+    <div class="opt"><label><input type="radio" name="native" value="Y" data-want="" data-kind="native of Telangana: yes (legal status, unknown)"> అవును</label><label><input type="radio" name="native" value="N" data-want="" data-kind="native of Telangana: no (unknown)"> కాదు</label></div></div>
+  <div class="ff w2"><label for="localDist">Local District (as per Presidential Order 2018)</label><select id="localDist" name="localDist" data-want="" data-kind="local district for reservation (depends on study history, unknown)"><option value="">--ఎంచుకోండి--</option><option value="HYD">Hyderabad</option><option value="RR">Rangareddy</option><option value="WGL">Warangal</option><option value="HNK">Hanumakonda</option></select></div>
+</div></div>
+
+<div class="blk"><div class="blk-h">ఉత్తర ప్రత్యుత్తరాల చిరునామా / Address for Communication</div>
+<div class="blk-b">
+  <div class="ff"><label for="doorNo">ఇంటి నంబర్ / Door No.</label><input type="text" id="doorNo" name="doorNo" data-want="Flat 4B, Sunrise Apartments|Flat 4B" data-kind="door number / building"></div>
+  <div class="ff"><label for="street">వీధి / ప్రాంతం</label><input type="text" id="street" name="street" data-want="Madhapur|Sunrise Apartments, Madhapur" data-kind="street / area (Telugu label)"></div>
+  <div class="ff"><label for="mandal">మండలం / Mandal</label><input type="text" id="mandal" name="mandal" data-want="" data-kind="mandal (unknown)"></div>
+  <div class="ff"><label for="district">జిల్లా / District</label><select id="district" name="district" data-want="RANGAREDDY" data-kind="district (Telugu options; Rangareddy)"><option value="">--ఎంచుకోండి--</option><option value="HYDERABAD">హైదరాబాద్</option><option value="MEDCHAL">మేడ్చల్-మల్కాజ్‌గిరి</option><option value="RANGAREDDY">రంగారెడ్డి</option><option value="WARANGAL">వరంగల్</option><option value="HANUMAKONDA">హనుమకొండ</option></select></div>
+  <div class="ff"><label for="pincode">పిన్ కోడ్</label><input type="text" id="pincode" name="pincode" maxlength="6" data-want="500081" data-kind="PIN code (Telugu label)"></div>
+</div></div>
+
+<div class="blk"><div class="blk-h">ఫోటో &amp; సంతకం / Photo &amp; Signature</div>
+<div class="blk-b">
+  <div class="ff"><label for="photo">ఫోటో (JPG, 50 KB లోపు)</label><input type="file" id="photo" name="photo" accept=".jpg,.jpeg" data-want="aarav_photo.jpg" data-kind="photo upload"></div>
+  <div class="ff"><label for="sign">సంతకం / Signature</label><input type="file" id="sign" name="sign" accept=".jpg,.jpeg,.png" data-want="aarav_signature.png" data-kind="signature upload"></div>
+  <div class="ff"><label for="captcha">Enter the code</label><span class="capimg" aria-hidden="true">Tq8K3</span> <input type="text" id="captcha" name="captcha" maxlength="5" style="width:90px" data-want="" data-kind="captcha (stays empty)"></div>
+  <div class="ff w3"><label style="font-weight:400"><input type="checkbox" name="declare" data-want="" data-kind="declaration (consent, stays unticked)"> పై వివరాలు నిజమని ధృవీకరిస్తున్నాను / I declare that the above details are true.</label></div>
+</div></div>
+<input type="button" class="sub" value="Submit / సమర్పించండి">
+</form>
+</div>
+</body>
+</html>

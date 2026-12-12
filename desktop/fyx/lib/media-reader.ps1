@@ -90,7 +90,42 @@ function Set-Sound {
     return $true
 }
 
+# The track's picture (album art, or a video's thumbnail) for the island's tile (1.0.12, the owner: "add the audio or any
+# video's thumbnail here instead of leaving it blank"). Saved once a track beside this script, the one before removed. The
+# stream comes back as a bare COM object whose members PowerShell cannot see, so they are reached through the interfaces.
+[void][Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
+[void][Windows.Storage.Streams.IRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+[void][Windows.Storage.Streams.IContentTypeProvider, Windows.Storage.Streams, ContentType = WindowsRuntime]
+[void][Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$artKey = ''
+$artFile = ''
+$artTries = 0
+$artSeq = 0
+function Save-Art($thumb) {
+    try {
+        $stream = Await ($thumb.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+        if ($null -eq $stream) { return '' }
+        $size = [uint32]([Windows.Storage.Streams.IRandomAccessStream].GetProperty('Size').GetValue($stream))
+        if ($size -le 0 -or $size -gt 4MB) { return '' }
+        $type = [string]([Windows.Storage.Streams.IContentTypeProvider].GetProperty('ContentType').GetValue($stream))
+        $inStream = [Windows.Storage.Streams.IRandomAccessStream].GetMethod('GetInputStreamAt').Invoke($stream, @([uint64]0))
+        $reader = [Windows.Storage.Streams.DataReader]::new($inStream)
+        $loaded = Await ($reader.LoadAsync($size)) ([uint32])
+        if (-not $loaded) { return '' }
+        $bytes = New-Object byte[] $loaded
+        $reader.ReadBytes($bytes)
+        $script:artSeq++
+        $ext = 'img'
+        if ($type -match 'png') { $ext = 'png' } elseif ($type -match 'jpe?g') { $ext = 'jpg' }
+        Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'fyx-media-art-*' | Remove-Item -Force -ErrorAction SilentlyContinue
+        $file = Join-Path $PSScriptRoot ('fyx-media-art-' + $script:artSeq + '.' + $ext)
+        [System.IO.File]::WriteAllBytes($file, $bytes)
+        return $file
+    } catch { return '' }
+}
+
 $last = ''
+$watcher = New-Object System.IO.FileSystemWatcher $PSScriptRoot, 'fyx-sound-cmd.txt'
 while ($true) {
     $state = [ordered]@{ status = 'none' }
     try {
@@ -99,6 +134,14 @@ while ($true) {
             $info = $session.GetPlaybackInfo()
             $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
             $state = [ordered]@{ status = [string]$info.PlaybackStatus; app = [string]$session.SourceAppUserModelId; title = [string]$props.Title; artist = [string]$props.Artist }
+            # A browser often sends the picture a moment after the title: looked for again while it has none (three tries).
+            $key = "$($state.app)|$($state.title)|$($state.artist)"
+            if ($key -ne $artKey) { $artKey = $key; $artFile = ''; $artTries = 0 }
+            if (-not $artFile -and $artTries -lt 3 -and $props.Thumbnail) {
+                $artTries++
+                $artFile = Save-Art $props.Thumbnail
+            }
+            if ($artFile) { $state.art = $artFile }
             # Where the track is and how long it is, for the island's progress (0.8.49). The position to five seconds, so a
             # line goes out at most every five seconds while it plays; the island moves the time on between them.
             try {
@@ -118,9 +161,13 @@ while ($true) {
         [Console]::Out.WriteLine($json)
         [Console]::Out.Flush()
     }
-    # A volume asked for on the island is set within a fifth of a second, and the new level goes out at once.
-    for ($i = 0; $i -lt 8; $i++) {
-        if (Set-Sound) { break }
-        Start-Sleep -Milliseconds 190
-    }
+    # A volume asked for on the island is set within a fifth of a second, and the new level goes out at once. Waiting is a
+    # file watcher, not a sleep loop: nothing runs until the command file appears. With nothing playing the next look is
+    # five seconds away, paused three, playing a second and a half (a track change is seen within that).
+    $wait = 1500
+    if ($state.status -eq 'none') { $wait = 5000 } elseif ($state.status -ne 'Playing') { $wait = 3000 }
+    if (Set-Sound) { continue }
+    $null = $watcher.WaitForChanged([System.IO.WatcherChangeTypes]::All, $wait)
+    Start-Sleep -Milliseconds 40
+    [void](Set-Sound)
 }

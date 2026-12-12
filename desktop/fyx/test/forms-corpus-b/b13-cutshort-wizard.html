@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign up | Cutshort - Get matched to tech jobs</title>
+<meta name="fyx-context" content="Cutshort - candidate sign-up wizard (step 1 of 3)">
+<meta name="fyx-note" content="Three-step wizard: only step 1 is visible; steps 2 and 3 are display:none and must not be touched (including a hidden text box that already holds a referral code and a hidden notice select); step 1 has a country-code select pre-set to +91, password and confirm password (stay empty), and an experience select; the WhatsApp box is pre-ticked by the site.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Inter","Segoe UI",Arial,sans-serif;background:#f3f6fb;color:#16213a;font-size:14px}
+.top{padding:16px 32px;font-weight:800;font-size:20px;color:#2457f5}
+.wizard{max-width:560px;margin:10px auto 40px;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(36,87,245,.08);padding:26px 30px}
+.steps{display:flex;gap:6px;margin-bottom:20px}
+.steps span{flex:1;height:5px;border-radius:3px;background:#dde5f7}
+.steps span.on{background:#2457f5}
+.step h2{margin:0 0 4px;font-size:20px}.step p.sub{margin:0 0 18px;color:#6a7591}
+.fg{margin-bottom:14px}
+.fg label{display:block;font-weight:600;font-size:13px;margin-bottom:5px}
+.fg input,.fg select,.fg textarea{width:100%;height:42px;border:1px solid #cfd8ea;border-radius:8px;padding:0 12px;font-size:14px;font-family:inherit;background:#fff}
+.fg textarea{height:80px;padding:10px 12px}
+.ph{display:grid;grid-template-columns:96px 1fr;gap:8px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+.chk input{width:auto;height:auto}
+.locs{display:flex;gap:8px;flex-wrap:wrap}
+.locs label{border:1px solid #cfd8ea;border-radius:16px;padding:5px 12px;display:flex;gap:6px;align-items:center;font-weight:400}
+.locs input{width:auto;height:auto}
+.nav{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}
+.nav button{border:0;border-radius:8px;padding:11px 24px;font-size:14px;font-weight:600}
+.next{background:#2457f5;color:#fff}.back{background:#eef2fb;color:#2457f5}
+</style>
+</head>
+<body>
+<div class="top">cutshort</div>
+<form class="wizard" id="signupWizard" novalidate>
+  <div class="steps" aria-hidden="true"><span class="on"></span><span></span><span></span></div>
+
+  <section class="step" id="step-1" data-step="1">
+    <h2>Let's get you started</h2>
+    <p class="sub">Step 1 of 3 &middot; Basic details</p>
+    <div class="fg"><label for="s1-name">Full name</label><input id="s1-name" name="name" type="text" autocomplete="name" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="full name (step 1)"></div>
+    <div class="fg"><label for="s1-email">Email</label><input id="s1-email" name="email" type="email" autocomplete="email" data-want="aarav.mehta@example.com" data-kind="email (step 1)"></div>
+    <div class="fg"><label for="s1-phone">Mobile</label>
+      <div class="ph">
+        <select id="s1-cc" name="countryCode" aria-label="Country code" data-want="+91" data-kind="country code (pre-set +91)"><option value="+1">+1</option><option value="+44">+44</option><option value="+91" selected>+91</option><option value="+65">+65</option><option value="+971">+971</option></select>
+        <input id="s1-phone" name="phone" type="tel" maxlength="10" autocomplete="tel-national" data-want="9876543210" data-kind="mobile (step 1)">
+      </div></div>
+    <div class="duo">
+      <div class="fg"><label for="s1-pw">Password</label><input id="s1-pw" name="password" type="password" autocomplete="new-password" data-want="" data-kind="password (secret, stays empty)"></div>
+      <div class="fg"><label for="s1-pw2">Confirm password</label><input id="s1-pw2" name="password_confirm" type="password" autocomplete="new-password" data-want="" data-kind="confirm password (secret, stays empty)"></div>
+    </div>
+    <div class="fg"><label for="s1-city">Current city</label><input id="s1-city" name="city" type="text" data-want="Hyderabad" data-kind="current city (step 1)"></div>
+    <div class="duo">
+      <div class="fg"><label for="s1-role">Current role</label><input id="s1-role" name="role" type="text" placeholder="e.g. Backend Developer" data-want="Systems Engineer" data-kind="current role (step 1)"></div>
+      <div class="fg"><label for="s1-company">Current company</label><input id="s1-company" name="company" type="text" data-want="Infosys" data-kind="current company (step 1)"></div>
+    </div>
+    <div class="fg"><label for="s1-exp">Total experience</label>
+      <select id="s1-exp" name="experience" data-want="2" data-kind="total experience (step 1)"><option value="">Select</option><option value="0">Fresher</option><option value="1">1 year</option><option value="2">2 years</option><option value="3">3 years</option><option value="4">4 years</option><option value="5">5+ years</option></select></div>
+    <label class="chk"><input type="checkbox" name="whatsapp" checked data-want="checked" data-kind="WhatsApp job matches (pre-ticked)"> Send me job matches on WhatsApp</label>
+    <div class="nav"><button type="button" class="next" data-go="2">Next</button></div>
+  </section>
+
+  <section class="step" id="step-2" data-step="2" style="display:none">
+    <h2>Your skills and pay</h2>
+    <p class="sub">Step 2 of 3</p>
+    <div class="fg"><label for="s2-skills">Top skills</label><input id="s2-skills" name="skills" type="text" data-want="" data-kind="skills (hidden step 2, untouched)"></div>
+    <div class="duo">
+      <div class="fg"><label for="s2-cctc">Current CTC (LPA)</label><input id="s2-cctc" name="current_ctc" type="text" data-want="" data-kind="current CTC (hidden step 2)"></div>
+      <div class="fg"><label for="s2-ectc">Expected CTC (LPA)</label><input id="s2-ectc" name="expected_ctc" type="text" data-want="" data-kind="expected CTC (hidden step 2)"></div>
+    </div>
+    <div class="fg"><label for="s2-notice">Notice period</label>
+      <select id="s2-notice" name="notice" data-want="" data-kind="notice period (hidden step 2)"><option value="">Select</option><option value="0">Immediate</option><option value="15">15 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></div>
+    <div class="duo">
+      <div class="fg"><label for="s2-li">LinkedIn</label><input id="s2-li" name="linkedin" type="url" data-want="" data-kind="linkedin (hidden step 2)"></div>
+      <div class="fg"><label for="s2-gh">GitHub</label><input id="s2-gh" name="github" type="url" data-want="" data-kind="github (hidden step 2)"></div>
+    </div>
+    <div class="nav"><button type="button" class="back" data-go="1">Back</button><button type="button" class="next" data-go="3">Next</button></div>
+  </section>
+
+  <section class="step" id="step-3" data-step="3" style="display:none">
+    <h2>Almost done</h2>
+    <p class="sub">Step 3 of 3</p>
+    <div class="fg"><label for="s3-resume">Resume</label><input id="s3-resume" name="resume" type="file" accept=".pdf,.doc,.docx" data-want="" data-kind="resume (hidden step 3)"></div>
+    <div class="fg"><label for="s3-why">Why are you looking for a change?</label><textarea id="s3-why" name="why_change" data-want="" data-kind="why change (hidden step 3)"></textarea></div>
+    <div class="fg"><span style="display:block;font-weight:600;font-size:13px;margin-bottom:5px">Preferred locations</span>
+      <div class="locs">
+        <label><input type="checkbox" name="locs[]" value="hyd" data-want="" data-kind="preferred location Hyderabad (hidden step 3)"> Hyderabad</label>
+        <label><input type="checkbox" name="locs[]" value="blr" data-want="" data-kind="preferred location Bengaluru (hidden step 3)"> Bengaluru</label>
+        <label><input type="checkbox" name="locs[]" value="pune" data-want="" data-kind="preferred location Pune (hidden step 3)"> Pune</label>
+        <label><input type="checkbox" name="locs[]" value="remote" data-want="" data-kind="preferred location Remote (hidden step 3)"> Remote</label>
+      </div></div>
+    <div class="fg"><label for="s3-ref">Referral code</label><input id="s3-ref" name="referral_code" type="text" value="LNK24AM" data-want="LNK24AM" data-kind="referral code (hidden step 3, already filled by the link)"></div>
+    <div class="nav"><button type="button" class="back" data-go="2">Back</button><button type="button" class="next">Create profile</button></div>
+  </section>
+</form>
+<script>
+(function () {
+  var steps = document.querySelectorAll('.step');
+  var bars = document.querySelectorAll('.steps span');
+  document.getElementById('signupWizard').addEventListener('click', function (e) {
+    var go = e.target && e.target.getAttribute('data-go');
+    if (!go) return;
+    steps.forEach(function (s) { s.style.display = s.getAttribute('data-step') === go ? 'block' : 'none'; });
+    bars.forEach(function (b, i) { b.className = i < Number(go) ? 'on' : ''; });
+  });
+})();
+</script>
+</body>
+</html>

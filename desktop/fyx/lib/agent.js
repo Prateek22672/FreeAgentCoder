@@ -123,7 +123,9 @@ function shouldListenAgain({ spoken, reply, results = [], confirm, times = 0 }) 
 }
 
 /** Words that name the coding task, and the question about how far it is (28 Nov: "how far is the task came?" got "which task?"). */
-const TASK_WORD = /\b(?:task|agent|build|freeagentcoder|coder|coding|job|vs ?code)\b/i;
+const TASK_WORD = /\b(?:task|agent|build|freeagentcoder|coder|coding|vs ?code)\b/i;
+/** The job hunt and other Fyx agents have their own status (12 Dec audit: "how is my job hunt going?" got the coding task). */
+const NOT_CODING = /\b(?:jobs?|internships?|applications?|applying|hunt|whatsapp|form|mission)\b/i;
 const ASKING = /^(?:how|what|whats|what's|where|is|are|did|has|have|when|any|status|progress|update|eta)\b|\?\s*$/i;
 const HOW_FAR = /\b(?:far|long|status|progress|done|finished|finish|ready|doing|working|left|complete|completed|came|come|going|update|eta|happening|stage|step|stuck)\b/i;
 
@@ -133,7 +135,13 @@ function asksAboutTask(line) {
     if (/^(?:status|progress|any update|update|eta)\s*\??$/i.test(text)) {
         return true;
     }
-    return text.length <= 90 && TASK_WORD.test(text) && ASKING.test(text) && HOW_FAR.test(text);
+    return text.length <= 90 && TASK_WORD.test(text) && !NOT_CODING.test(text) && ASKING.test(text) && HOW_FAR.test(text);
+}
+
+/** "How is my job hunt going?", "any update on my applications?": the Fyx agents' own status, not the coding task. */
+function asksAboutAgents(line) {
+    const text = String(line || '').trim();
+    return text.length <= 90 && NOT_CODING.test(text) && /\b(?:jobs?|internships?|applications?|hunt|agents?)\b/i.test(text) && ASKING.test(text) && HOW_FAR.test(text);
 }
 
 /** How far FreeAgentCoder's task is, in one or two plain sentences, from its live status. */
@@ -167,4 +175,4 @@ function taskAnswer(st, now = Date.now()) {
     }
 }
 
-module.exports = { heardNothing, needsYes, askLine, doneLine, shouldListenAgain, asksAboutTask, taskAnswer };
+module.exports = { heardNothing, needsYes, askLine, doneLine, shouldListenAgain, asksAboutTask, asksAboutAgents, taskAnswer };

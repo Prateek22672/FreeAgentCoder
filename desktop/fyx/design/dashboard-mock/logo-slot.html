@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Top-left logo options</title>
+<style>
+  @font-face { font-family: "Outfit"; src: url("../../ui/fonts/outfit.woff2") format("woff2"); font-weight: 100 900; }
+  body { margin: 0; font: 14px/1.5 Inter, "Segoe UI", sans-serif; background: #8b8d96; padding: 28px; }
+  h1 { margin: 0 0 18px; font: 400 22px Outfit, sans-serif; color: #fff; }
+  .set { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .opt { border-radius: 22px; padding: 18px; }
+  .light { background: linear-gradient(135deg, #eceae7, #f7efdc 55%, #fde7a8); --pill: #fffdf8; --ink: #151517; --ink-3: #a19b8c; --shadow: 0 1px 2px rgba(60,45,10,.05), 0 14px 30px -16px rgba(60,45,10,.25); }
+  .dark { background: #0e0e10; --pill: #1b1b1e; --ink: #f4f3ee; --ink-3: #6e6c66; --shadow: 0 14px 30px -16px #000; color: #f4f3ee; }
+  .label { font-weight: 700; margin-bottom: 10px; color: var(--ink); } .why { font-size: 12.5px; color: var(--ink); opacity: .7; margin-top: 12px; min-height: 54px; }
+  .slot { display: flex; align-items: center; gap: 12px; height: 60px; }
+  svg { display: block; }
+  /* A: tile alone */
+  .a svg { width: 48px; height: 48px; border-radius: 15px; box-shadow: var(--shadow); }
+  /* B: wordmark only */
+  .b { border: 1px solid var(--ink-3); border-radius: 99px; padding: 6px 20px; font: 500 22px Outfit, sans-serif; color: var(--ink); height: 46px; display: inline-flex; align-items: center; } .b i { color: #d97757; font-style: normal; }
+  /* C: tile + live dot */
+  .c { position: relative; width: 48px; } .c svg { width: 48px; height: 48px; border-radius: 15px; box-shadow: var(--shadow); } .c u { position: absolute; right: -3px; top: -3px; width: 14px; height: 14px; border-radius: 50%; background: #2fb862; border: 3px solid var(--pill); }
+  /* D: big tile, plain text */
+  .d svg { width: 44px; height: 44px; border-radius: 14px; box-shadow: var(--shadow); } .d span { font: 500 24px Outfit, sans-serif; color: var(--ink); letter-spacing: -.01em; }
+</style>
+</head>
+<body>
+<h1>Top-left logo: four options (light and dark)</h1>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="logo" viewBox="0 0 120 120"><rect x=".75" y=".75" width="118.5" height="118.5" rx="28" fill="#fff" stroke="#e1e1e8" stroke-width="1.5"/><g transform="translate(60 60) scale(1.5) translate(-59.5 -60)" fill="#d97757"><rect x="42" y="40" width="9" height="40" rx="4.5"/><rect x="42" y="40" width="34" height="9" rx="4.5"/><rect x="42" y="56" width="24" height="9" rx="4.5"/><circle cx="72" cy="75" r="5.5"/></g></symbol>
+</defs></svg>
+<div class="set" id="set"></div>
+<script>
+const opts = [
+  ['A', 'Logo tile alone', '<div class="slot a"><svg><use href="#logo"/></svg></div>', 'The cleanest. Your F is already the brand, and the references show a bare logo at the top left. Frees space for the pills.'],
+  ['B', 'Wordmark only', '<div class="slot"><span class="b">Fyx<i>.</i></span></div>', 'Text only, with the orange dot from the F. Reads as a name, but loses the app icon people see on the desktop.'],
+  ['C', 'Logo tile + live dot', '<div class="slot"><div class="c"><svg><use href="#logo"/></svg><u></u></div></div>', 'The tile alone, plus a green dot that says "Fyx is on". The dot turns orange when it needs you.'],
+  ['D', 'Bigger tile, plain name', '<div class="slot d"><svg><use href="#logo"/></svg><span>Fyx</span></div>', 'Keeps the name but drops the outline pill, so the tile and word stop fighting each other.'],
+];
+document.getElementById('set').innerHTML = ['light', 'dark'].flatMap((mode) => opts.map(([k, name, html, why]) => `<div class="opt ${mode}"><div class="label">${k}. ${name}</div>${html}<div class="why">${why}</div></div>`)).join('');
+</script>
+</body>
+</html>

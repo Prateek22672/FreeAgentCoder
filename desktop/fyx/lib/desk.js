@@ -90,11 +90,28 @@ function user32() {
             VirtualAllocEx: kernel.func('intptr_t __stdcall VirtualAllocEx(intptr_t process, intptr_t at, size_t size, uint32_t type, uint32_t protect)'),
             VirtualFreeEx: kernel.func('bool __stdcall VirtualFreeEx(intptr_t process, intptr_t at, size_t size, uint32_t type)'),
             ReadProcessMemory: kernel.func('bool __stdcall ReadProcessMemory(intptr_t process, intptr_t at, _Out_ void *into, size_t size, _Out_ size_t *read)'),
+            RegisterApplicationRestart: kernel.func('int32_t __stdcall RegisterApplicationRestart(str16 cmd, uint32_t flags)'),
         };
     } catch {
         // Not on this computer: the widget is an ordinary window.
     }
     return api;
+}
+
+const RESTART_NO_PATCH = 4;
+const RESTART_NO_REBOOT = 8;
+/**
+ * Asks Windows to start Fyx again if it ever crashes or hangs (after it has run a minute), with `args` added (5 Dec 2026:
+ * a crash left the owner's desktop with no widget, island or menu bar until Fyx was started by hand). Not after an
+ * update or a reboot: only a crash or a hang. True when Windows took it.
+ */
+function restartOnCrash(args = '') {
+    const a = user32();
+    try {
+        return !!a?.RegisterApplicationRestart && a.RegisterApplicationRestart(args, RESTART_NO_PATCH | RESTART_NO_REBOOT) === 0;
+    } catch {
+        return false;
+    }
 }
 
 /** A window's handle as a number, from Electron's getNativeWindowHandle(). */
@@ -177,6 +194,30 @@ function letKeyboard(win, on) {
     a.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (on ? style & ~WS_EX_NOACTIVATE : style | WS_EX_NOACTIVATE) >>> 0);
 }
 
+const WS_EX_APPWINDOW = 0x40000;
+
+/**
+ * Never a button on the taskbar (5 Dec: people saw "the agent" and "the island" there as running apps). Electron's
+ * skipTaskbar only asks Explorer to drop the button that is there now (ITaskbarList::DeleteTab); it is not part of the
+ * window, so Windows gives an unowned window a button again when it is shown after a hide, and Electron's
+ * setFocusable(true) adds one on purpose. A tool window never gets one, so that is what every Fyx window is. It also keeps
+ * Fyx out of Alt+Tab, which is right: Fyx is reached from its shortcut, its tray icon and its island.
+ * Best before the window is first shown; harmless to repeat. True when the flag is on.
+ */
+function offTaskbar(win) {
+    const a = user32();
+    if (!a || !win || win.isDestroyed()) {
+        return false;
+    }
+    const hwnd = handleOf(win);
+    const style = Number(BigInt.asUintN(32, BigInt(a.GetWindowLongPtrW(hwnd, GWL_EXSTYLE))));
+    const wanted = ((style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW) >>> 0;
+    if (wanted !== style) {
+        a.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted);
+    }
+    return true;
+}
+
 /**
  * What Windows itself holds for a window's capture setting (its display affinity: 0 none, 1 blacked out, 0x11 left out
  * of captures). Null when it cannot be read. Electron's isContentProtected() only repeats what it was asked.
@@ -210,6 +251,13 @@ function gdi() {
             GetDC: u.func('intptr_t __stdcall GetDC(intptr_t hwnd)'),
             ReleaseDC: u.func('int __stdcall ReleaseDC(intptr_t hwnd, intptr_t hdc)'),
             GetPixel: g.func('uint32_t __stdcall GetPixel(intptr_t hdc, int x, int y)'),
+            // For a whole line at once (the menu bar's Chameleon): one screen read into a one-pixel-high bitmap, the points read from that.
+            CreateCompatibleDC: g.func('intptr_t __stdcall CreateCompatibleDC(intptr_t hdc)'),
+            CreateCompatibleBitmap: g.func('intptr_t __stdcall CreateCompatibleBitmap(intptr_t hdc, int w, int h)'),
+            SelectObject: g.func('intptr_t __stdcall SelectObject(intptr_t hdc, intptr_t obj)'),
+            BitBlt: g.func('bool __stdcall BitBlt(intptr_t dest, int x, int y, int w, int h, intptr_t src, int sx, int sy, uint32_t rop)'),
+            DeleteObject: g.func('bool __stdcall DeleteObject(intptr_t obj)'),
+            DeleteDC: g.func('bool __stdcall DeleteDC(intptr_t hdc)'),
         };
     } catch {
         gdiApi = null;
@@ -233,6 +281,11 @@ function screenColors(points) {
         if (!dc) {
             return [];
         }
+        // Points along one line (the menu bar's Chameleon look) are read with one screen read, not one each: on this computer every
+        // GetPixel on the screen waited for the next frame (16.7 ms), so 24 points took 400 ms with the main thread stopped.
+        if (points.length >= 4 && points.every((p) => Math.round(p.y) === Math.round(points[0].y))) {
+            return lineColors(g, dc, points);
+        }
         const out = [];
         for (const p of points) {
             const c = g.GetPixel(dc, Math.round(p.x), Math.round(p.y));
@@ -249,6 +302,57 @@ function screenColors(points) {
             try {
                 g.ReleaseDC(0, dc);
             } catch {}
+        }
+    }
+}
+
+const SRCCOPY = 0x00cc0020;
+
+/** The colours at points that share one y: the stretch of that line from the first x to the last copied once, then read from the copy. */
+function lineColors(g, dc, points) {
+    const xs = points.map((p) => Math.round(p.x));
+    const y = Math.round(points[0].y);
+    const x0 = Math.min(...xs);
+    const width = Math.max(...xs) - x0 + 1;
+    if (x0 < 0 || y < 0 || width > 16384) {
+        return [];
+    }
+    let mem = 0;
+    let bitmap = 0;
+    let old = 0;
+    try {
+        mem = g.CreateCompatibleDC(dc);
+        bitmap = mem ? g.CreateCompatibleBitmap(dc, width, 1) : 0;
+        if (!mem || !bitmap) {
+            return [];
+        }
+        old = g.SelectObject(mem, bitmap);
+        if (!g.BitBlt(mem, 0, 0, width, 1, dc, x0, y, SRCCOPY)) {
+            return [];
+        }
+        const out = [];
+        for (const x of xs) {
+            const c = g.GetPixel(mem, x - x0, 0);
+            if (c !== 0xffffffff) {
+                out.push([c & 0xff, (c >>> 8) & 0xff, (c >>> 16) & 0xff]);
+            }
+        }
+        return out;
+    } catch {
+        return [];
+    } finally {
+        try {
+            if (old) {
+                g.SelectObject(mem, old);
+            }
+            if (bitmap) {
+                g.DeleteObject(bitmap);
+            }
+            if (mem) {
+                g.DeleteDC(mem);
+            }
+        } catch {
+            // The handles go with the process anyway.
         }
     }
 }
@@ -294,10 +398,35 @@ function pin(win) {
     if (!a || !desktop) {
         return false;
     }
+    // A new owner can make Windows re-stack the window from inside this call, and so call holdPlace (JavaScript, then
+    // koffi again) on koffi's own stack: the unsafe nesting moveInStack avoids. Off while the owner changes (5 Dec 2026,
+    // a likely cause of Fyx dying with 0xc0000005 / BEX64 just after the widget was re-tied); toBack puts it back.
+    win.unhookWindowMessage(WM_WINDOWPOSCHANGING);
     a.SetWindowLongPtrW(handleOf(win), GWLP_HWNDPARENT, desktop);
     letKeyboard(win, false);
     toBack(win);
     return true;
+}
+
+const GW_OWNER = 4;
+
+/**
+ * Still owned by the desktop that is there now. When Explorer restarts it makes a new desktop window, and a window owned by
+ * the old one is left owned by nothing. Unowned, the widget sat in the stack on its own: a click on the wallpaper raised the
+ * desktop over it, so it vanished, came back only while apps were being switched, and could not be pressed until Fyx was
+ * restarted (5 Dec: Explorer restarted at 1:25 pm, Fyx had been up since 9:21; the log shows the widget fighting all day).
+ */
+function pinned(win) {
+    const a = user32();
+    if (!a || !win || win.isDestroyed()) {
+        return true;
+    }
+    const owner = a.GetWindow(handleOf(win), GW_OWNER);
+    // Still tied while its owner is a live desktop window. Explorer moves the icons between Program Manager and a WorkerW
+    // (Show desktop, wallpaper changes), so "not the icons' window now" is not "untied": re-tying on every such flip
+    // only churned. Untied is an owner that is gone (Explorer restarted) or not a desktop window at all.
+    const cls = owner ? className(owner) : '';
+    return cls === 'Progman' || cls === 'WorkerW';
 }
 
 const SHELL_CLASSES = /^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|Windows\.UI\.Core\.CoreWindow)$/;
@@ -350,6 +479,63 @@ function bringToFront(pattern) {
         }
     }
     return false;
+}
+
+/**
+ * The windows an app has open, front to back, as [{ hwnd, exe }] (7 Dec 2026, for the apps on the menu bar): every top-level window that
+ * is visible, has a title, is not a tool window (the taskbar's own list leaves those out too) and is not cloaked. A minimised window
+ * counts, it is still open. Plain calls walking from the top (GetTopWindow, then GW_HWNDNEXT): no EnumWindows, no callback. `exe` is the
+ * program's path, read once per process.
+ */
+function appWindows() {
+    const a = user32();
+    if (!a) {
+        return [];
+    }
+    const appbar = require('./appbar');
+    const exeByPid = new Map();
+    const out = [];
+    try {
+        for (let h = a.GetTopWindow(0), n = 0; h && n < 1000; h = a.GetWindow(h, GW_HWNDNEXT), n++) {
+            if (!a.IsWindowVisible(h) || !a.GetWindowTextLengthW(h)) {
+                continue;
+            }
+            const style = Number(BigInt.asUintN(32, BigInt(a.GetWindowLongPtrW(h, GWL_EXSTYLE))));
+            if ((style & WS_EX_TOOLWINDOW && !(style & WS_EX_APPWINDOW)) || SHELL_CLASSES.test(className(h))) {
+                continue;
+            }
+            const cloaked = [0];
+            a.DwmGetWindowAttribute(h, 14, cloaked, 4);
+            if (cloaked[0]) {
+                continue;
+            }
+            const pid = [0];
+            a.GetWindowThreadProcessId(h, pid);
+            if (!exeByPid.has(pid[0])) {
+                exeByPid.set(pid[0], appbar.exeOf(h));
+            }
+            out.push({ hwnd: h, exe: exeByPid.get(pid[0]) });
+        }
+    } catch {
+        // A window that vanishes mid-walk ends the walk with what it has.
+    }
+    return out;
+}
+
+/** One window to the front, restored first if it is minimised. True when Windows took it. */
+function focusWindow(hwnd) {
+    const a = user32();
+    if (!a || !hwnd) {
+        return false;
+    }
+    try {
+        if (a.IsIconic(hwnd)) {
+            a.ShowWindow(hwnd, 9);
+        }
+        return !!a.SetForegroundWindow(hwnd);
+    } catch {
+        return false;
+    }
 }
 
 /** A mouse button is held down (for closing a menu with a click elsewhere, without taking the keyboard). */
@@ -422,12 +608,23 @@ function desktopIcons() {
         const origin = {};
         a.GetWindowRect(list, origin);
         const point = Buffer.alloc(8);
+        let hung = false;
         for (let i = 0; i < count; i++) {
-            if (ask(0x1010, i, remote) > 0 && a.ReadProcessMemory(process, remote, point, 8, [0])) {
+            const got = ask(0x1010, i, remote);
+            // Explorer not answering (it is restarting): stop at once. Waiting out every icon in turn froze Fyx for 8.6 s
+            // when Explorer restarted on 5 Dec.
+            if (got < 0) {
+                hung = true;
+                break;
+            }
+            if (got > 0 && a.ReadProcessMemory(process, remote, point, 8, [0])) {
                 icons.push({ x: point.readInt32LE(0) + origin.left, y: point.readInt32LE(4) + origin.top });
             }
         }
         a.VirtualFreeEx(process, remote, 0, 0x8000);
+        if (hung) {
+            return null;
+        }
     } finally {
         a.CloseHandle(process);
     }
@@ -473,6 +670,39 @@ function isAbove(win, hwnd) {
         }
     }
     return false;
+}
+
+const GW_HWNDPREV = 3;
+
+/**
+ * Keeps these windows (the menu bar and its menus) right under that one (the island) (5 Dec 2026, the owner: "the island
+ * is getting overlapped by the nav"). Both are always on top, and Windows keeps no order among those but the last one
+ * raised, so this looks up from the island, through the few always-on-top windows above it, and moves only a window of
+ * these that really is above it, to just under the island: no other app's always-on-top window is moved, and nothing is
+ * raised over anyone. None of these windows hooks a message, so no JavaScript runs inside SetWindowPos. How many moved.
+ */
+function keepUnder(wins, top) {
+    const a = user32();
+    if (!a || !top || top.isDestroyed() || !top.isVisible()) {
+        return 0;
+    }
+    const topHwnd = handleOf(top);
+    const mine = new Set(wins.filter((w) => w && !w.isDestroyed() && w.isVisible()).map((w) => handleOf(w)));
+    if (!mine.size) {
+        return 0;
+    }
+    // Looked up first and moved after: moving while walking would change the walk.
+    const above = [];
+    for (let h = a.GetWindow(topHwnd, GW_HWNDPREV), n = 0; h && n < 500; h = a.GetWindow(h, GW_HWNDPREV), n++) {
+        if (mine.has(h)) {
+            above.push(h);
+        }
+    }
+    // The highest first, so the last one moved (the lowest found: a menu sits above the bar) ends right under the island.
+    for (const h of above) {
+        a.SetWindowPos(h, topHwnd, 0, 0, 0, 0, KEEP);
+    }
+    return above.length;
 }
 
 /** The window in front, in screen pixels, and whether it is the desktop itself. */
@@ -544,6 +774,30 @@ function mediaKey(name) {
     return true;
 }
 
+/**
+ * Ctrl with one letter, pressed as the keyboard's own, into the box that has the keyboard (the writing dot, 12 Dec 2026: Ctrl+A
+ * then Ctrl+V puts the new words in a chat box the way the person would). Not while they hold a key of their own: false then.
+ */
+const VK_CONTROL = 0x11;
+const VK_SHIFT = 0x10;
+const VK_MENU = 0x12;
+function ctrlKey(letter) {
+    const a = user32();
+    const vk = String(letter || '').toUpperCase().charCodeAt(0);
+    if (!a?.keybd_event || !(vk >= 0x41 && vk <= 0x5a)) {
+        return false;
+    }
+    // A key of their own held down (Shift, Alt) would make it a different shortcut.
+    if (a.GetAsyncKeyState && [VK_SHIFT, VK_MENU].some((k) => a.GetAsyncKeyState(k) & 0x8000)) {
+        return false;
+    }
+    a.keybd_event(VK_CONTROL, 0, 0, 0);
+    a.keybd_event(vk, 0, 0, 0);
+    a.keybd_event(vk, 0, 2, 0);
+    a.keybd_event(VK_CONTROL, 0, 2, 0);
+    return true;
+}
+
 // ---- Passive typing (0.8.41, lib/passive.js): a low-level keyboard hook while Fyx's bar is open, and only then ----
 
 const WH_KEYBOARD_LL = 13;
@@ -554,6 +808,22 @@ const LLKHF_INJECTED = 0x10;
 let kbHook = null;
 /** How many hooks were put in and taken out, for the acceptance test (the two are equal whenever the bar is closed). */
 const hookCount = { installed: 0, removed: 0, mouseInstalled: 0, mouseRemoved: 0 };
+/** Who hears the hooks now (null while unhooked); the callbacks themselves read these, so one callback serves every hook. */
+let kbOnKey = null;
+let msOnPress = null;
+/**
+ * Native callbacks, made once and kept for the life of the app (5 Dec 2026). Freeing one (koffi.unregister) while Windows
+ * may still call it, from a queued event or from inside the very call that unhooks it (a key that closes the bar), sent
+ * Fyx into freed memory: 0xc0000005, BEX64, "faulting module unknown", and Fyx was gone with its widget and island.
+ * A kept callback costs a few bytes; a hook is still taken away from Windows as soon as it is not wanted.
+ */
+const kept = new Map();
+function keptCallback(name, make) {
+    if (!kept.has(name)) {
+        kept.set(name, make());
+    }
+    return kept.get(name);
+}
 
 /**
  * Installs the keyboard hook on this (Electron's main) thread, whose message loop delivers its calls. onKey gets
@@ -569,23 +839,25 @@ function keyboardHook(onKey) {
         return true;
     }
     try {
-        const cb = kof.register((code, w, l) => {
-            try {
-                if (code >= 0 && kbHook) {
-                    const k = kof.decode(l, 'FYX_KBD');
-                    const wParam = Number(w);
-                    if (onKey({ vk: k.vkCode, scan: k.scanCode, down: wParam === WM_KEYDOWN || wParam === WM_SYSKEYDOWN, injected: (k.flags & LLKHF_INJECTED) !== 0 })) {
-                        return 1;
+        kbOnKey = onKey;
+        const cb = keptCallback('kb', () =>
+            kof.register((code, w, l) => {
+                try {
+                    if (code >= 0 && kbHook && kbOnKey) {
+                        const k = kof.decode(l, 'FYX_KBD');
+                        const wParam = Number(w);
+                        if (kbOnKey({ vk: k.vkCode, scan: k.scanCode, down: wParam === WM_KEYDOWN || wParam === WM_SYSKEYDOWN, injected: (k.flags & LLKHF_INJECTED) !== 0 })) {
+                            return 1;
+                        }
                     }
+                } catch {
+                    // Let it through.
                 }
-            } catch {
-                // Let it through.
-            }
-            return a.CallNextHookEx(0, code, w, l);
-        }, kof.pointer('FYX_LLKB'));
+                return a.CallNextHookEx(0, code, w, l);
+            }, kof.pointer('FYX_LLKB')),
+        );
         const handle = a.SetWindowsHookExW(WH_KEYBOARD_LL, cb, a.GetModuleHandleW(null), 0);
         if (!handle) {
-            kof.unregister(cb);
             return false;
         }
         kbHook = { handle, cb };
@@ -601,19 +873,17 @@ function unhookKeyboard() {
     if (!kbHook) {
         return;
     }
-    const { handle, cb } = kbHook;
+    const { handle } = kbHook;
     kbHook = null;
+    kbOnKey = null;
     hookCount.removed++;
     try {
         user32()?.UnhookWindowsHookEx(handle);
     } catch {
         // Gone with the process anyway.
     }
-    try {
-        kof.unregister(cb);
-    } catch {
-        // Already unregistered.
-    }
+    // The callback itself is kept (keptCallback): freeing it here crashed Fyx (5 Dec, 0xc0000005 / BEX64 in no module)
+    // when the bar closed from inside a key press, which returned into code that was already gone.
 }
 
 const keyboardHooked = () => !!kbHook;
@@ -637,20 +907,22 @@ function mouseHook(onPress) {
         return true;
     }
     try {
-        const cb = kof.register((code, w, l) => {
-            try {
-                if (code >= 0 && msHook && PRESSES.has(Number(w))) {
-                    const p = kof.decode(l, 'FYX_MOUSE');
-                    onPress(p.x, p.y);
+        msOnPress = onPress;
+        const cb = keptCallback('mouse', () =>
+            kof.register((code, w, l) => {
+                try {
+                    if (code >= 0 && msHook && msOnPress && PRESSES.has(Number(w))) {
+                        const p = kof.decode(l, 'FYX_MOUSE');
+                        msOnPress(p.x, p.y);
+                    }
+                } catch {
+                    // Only watching.
                 }
-            } catch {
-                // Only watching.
-            }
-            return a.CallNextHookEx(0, code, w, l);
-        }, kof.pointer('FYX_LLKB'));
+                return a.CallNextHookEx(0, code, w, l);
+            }, kof.pointer('FYX_LLKB')),
+        );
         const handle = a.SetWindowsHookExW(WH_MOUSE_LL, cb, a.GetModuleHandleW(null), 0);
         if (!handle) {
-            kof.unregister(cb);
             return false;
         }
         msHook = { handle, cb };
@@ -666,19 +938,16 @@ function unhookMouse() {
     if (!msHook) {
         return;
     }
-    const { handle, cb } = msHook;
+    const { handle } = msHook;
     msHook = null;
+    msOnPress = null;
     hookCount.mouseRemoved++;
     try {
         user32()?.UnhookWindowsHookEx(handle);
     } catch {
         // Gone with the process anyway.
     }
-    try {
-        kof.unregister(cb);
-    } catch {
-        // Already unregistered.
-    }
+    // The callback is kept (keptCallback): a press that closes the bar runs inside it.
 }
 
 /** Whether a point in screen pixels is on a window (its whole rectangle, as Windows has it). */
@@ -716,20 +985,22 @@ function watchForeground(onFront) {
         return true;
     }
     try {
-        const cb = kof.register((_hook, event, hwnd) => {
-            try {
-                if (event === EVENT_SYSTEM_FOREGROUND && fgWatch) {
-                    frontSeen.push({ at: Date.now(), hwnd: Number(hwnd) });
-                    frontSeen.splice(0, Math.max(0, frontSeen.length - 20));
-                    onFront(Number(hwnd));
+        fgOnFront = onFront;
+        const cb = keptCallback('front', () =>
+            kof.register((_hook, event, hwnd) => {
+                try {
+                    if (event === EVENT_SYSTEM_FOREGROUND && fgWatch && fgOnFront) {
+                        frontSeen.push({ at: Date.now(), hwnd: Number(hwnd) });
+                        frontSeen.splice(0, Math.max(0, frontSeen.length - 20));
+                        fgOnFront(Number(hwnd));
+                    }
+                } catch {
+                    // Nothing to undo.
                 }
-            } catch {
-                // Nothing to undo.
-            }
-        }, kof.pointer('FYX_WINEVENT'));
+            }, kof.pointer('FYX_WINEVENT')),
+        );
         const handle = a.SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, cb, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         if (!handle) {
-            kof.unregister(cb);
             return false;
         }
         fgWatch = { handle, cb };
@@ -744,19 +1015,18 @@ function unwatchForeground() {
     if (!fgWatch) {
         return;
     }
-    const { handle, cb } = fgWatch;
+    const { handle } = fgWatch;
     fgWatch = null;
+    fgOnFront = null;
     try {
         user32()?.UnhookWinEvent(handle);
     } catch {
         // Gone with the process anyway.
     }
-    try {
-        kof.unregister(cb);
-    } catch {
-        // Already unregistered.
-    }
+    // The callback is kept (keptCallback): a foreground event already queued may still arrive after the unhook.
 }
+/** Who hears the foreground watch now. */
+let fgOnFront = null;
 
 /** Which of Ctrl, Alt, Shift and the Windows key are down now. */
 function modifiers() {
@@ -805,4 +1075,4 @@ function keyText(vk, scan, hkl) {
     return { text: n > 0 ? String.fromCharCode(...buf.slice(0, n)) : '' };
 }
 
-module.exports = { fullscreenApp, screenColors, displayAffinity, remoteSession,keyboardHook, unhookKeyboard, keyboardHooked, mouseHook, unhookMouse, mouseHooked: () => !!msHook, pointIn, hookCounts: () => ({ ...hookCount }), watchForeground, unwatchForeground, frontEvents: () => frontSeen.slice(), foregroundWatched: () => !!fgWatch, modifiers, layoutOf, keyText, mediaKey, taskbarHeight, isShell, frontTitle, isAbove, available: () => !!user32(), handleOf, desktopWindow, pin, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront };
+module.exports = { restartOnCrash, fullscreenApp, screenColors, displayAffinity, remoteSession,keyboardHook, unhookKeyboard, keyboardHooked, mouseHook, unhookMouse, mouseHooked: () => !!msHook, pointIn, hookCounts: () => ({ ...hookCount }), watchForeground, unwatchForeground, frontEvents: () => frontSeen.slice(), foregroundWatched: () => !!fgWatch, modifiers, layoutOf, keyText, mediaKey, ctrlKey, taskbarHeight, isShell, frontTitle, isAbove, keepUnder, available: () => !!user32(), handleOf, desktopWindow, offTaskbar, pin, pinned, toBack, lift, letKeyboard, giveKeyboard, pressable, keepPressable, appsShowing, foreground, frontRect, depth, className, desktopIcons, mouseDown, bringToFront, appWindows, focusWindow };

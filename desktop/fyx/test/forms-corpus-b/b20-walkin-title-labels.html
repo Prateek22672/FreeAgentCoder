@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walk-in Drive Registration :: Sterling Systems Careers</title>
+<meta name="fyx-context" content="Sterling Systems - walk-in drive registration for experienced software engineers (Hyderabad / Bengaluru / Chennai)">
+<meta name="fyx-note" content="Legacy JSP portal with no label elements on any box and no placeholders: each box is named only by its title attribute (tooltip) or by aria-describedby pointing at helper text under it; names like txt1..txt16 and sel1..sel4; gender radios named only by title; three CLOSED details sections (internships and certifications, social profiles, employee referral) hold boxes that are not visible, so they keep what they hold (empty) even though LinkedIn/GitHub are known; drive date, captcha and the 6-month declaration stay empty.">
+<style>
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#dfe6ee;color:#1b2733;font-size:13px}
+.top{background:linear-gradient(#2d5986,#1d3f63);color:#fff;padding:12px 20px;font-size:18px;font-weight:bold}
+.box{width:820px;margin:14px auto;background:#fff;border:1px solid #9fb3c8;padding:16px 20px}
+.intro{background:#fffbe6;border:1px solid #e8d98a;padding:8px 10px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 22px}
+.cell input[type=text],.cell select,.cell input[type=file]{width:100%;height:26px;border:1px solid #7f9ab5;padding:2px 5px;font-size:13px;box-sizing:border-box}
+.cell small{display:block;color:#5b6f84;font-size:11px;margin-top:2px}
+.ico{display:inline-block;width:14px;height:14px;border-radius:50%;background:#2d5986;color:#fff;font-size:10px;text-align:center;line-height:14px;margin-right:4px}
+details{border:1px solid #c7d3df;margin-top:12px;padding:6px 10px;background:#f7f9fb}
+summary{cursor:pointer;color:#2d5986;font-weight:bold}
+.cap{display:inline-block;width:110px;height:26px;background:repeating-linear-gradient(-45deg,#ccd 0 2px,#fff 2px 6px);font:bold 15px monospace;letter-spacing:3px;text-align:center;line-height:26px;vertical-align:middle}
+.btn{background:#2d5986;color:#fff;border:1px solid #1d3f63;padding:5px 20px;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="top">Sterling Systems &raquo; Careers &raquo; Walk-in Drive</div>
+<div class="box">
+<div class="intro"><b>Walk-in drive for Software Engineers (2-5 years).</b> Fill every box; hover over a box to see what it is for.</div>
+<form name="regForm" id="regForm" method="post" action="#" novalidate>
+<div class="grid">
+  <div class="cell"><input type="text" name="txt1" title="Full name as on your degree certificate" data-want="Aarav Kumar Mehta" data-kind="full name (title attribute only)"></div>
+  <div class="cell"><input type="text" name="txt2" aria-describedby="h2" data-want="aarav.mehta@example.com" data-kind="email (aria-describedby only)"><small id="h2"><span class="ico">i</span>We will send your hall ticket to this email address.</small></div>
+  <div class="cell"><input type="text" name="txt3" title="10-digit mobile number" maxlength="10" data-want="9876543210" data-kind="mobile (title only)"></div>
+  <div class="cell"><input type="text" name="txt4" title="Date of birth (dd/mm/yyyy)" maxlength="10" data-want="12/05/2002" data-kind="date of birth dd/mm/yyyy (title only)"></div>
+  <div class="cell"><span title="Gender"><label title="Male"><input type="radio" name="rdo1" value="M" title="Male" data-want="checked" data-kind="gender male (title only)"> M</label> &nbsp; <label title="Female"><input type="radio" name="rdo1" value="F" title="Female" data-want="" data-kind="gender female (title only)"> F</label></span><small>Gender</small></div>
+  <div class="cell"><select name="sel1" title="Highest qualification" data-want="BTECH" data-kind="highest qualification (title only)"><option value="">-- select --</option><option value="BSC">B.Sc</option><option value="BCA">BCA</option><option value="BTECH">B.E. / B.Tech</option><option value="MCA">MCA</option><option value="MTECH">M.E. / M.Tech</option></select></div>
+  <div class="cell"><select name="sel2" aria-describedby="h6" data-want="CSE" data-kind="branch (aria-describedby only)"><option value="">-- select --</option><option value="CSE">CSE</option><option value="IT">IT</option><option value="ECE">ECE</option><option value="EEE">EEE</option><option value="MECH">MECH</option></select><small id="h6">Pick your branch exactly as printed on your degree.</small></div>
+  <div class="cell"><input type="text" name="txt5" title="Year of passing (graduation)" maxlength="4" data-want="2024" data-kind="graduation year (title only)"></div>
+  <div class="cell"><input type="text" name="txt6" title="Aggregate CGPA out of 10 (do not convert to percentage)" maxlength="4" data-want="8.4|8.40" data-kind="CGPA (title only)"></div>
+  <div class="cell"><input type="text" name="txt7" aria-describedby="h8" data-want="Infosys" data-kind="current employer (aria-describedby only)"><small id="h8">Your current employer. Freshers write NA.</small></div>
+  <div class="cell"><input type="text" name="txt8" title="Total experience in years" maxlength="4" data-want="2" data-kind="total experience years (title only)"></div>
+  <div class="cell"><input type="text" name="txt9" title="Current CTC in rupees per annum" data-want="650000|6,50,000|650,000" data-kind="current CTC rupees (title only)"></div>
+  <div class="cell"><input type="text" name="txt10" title="Expected CTC in rupees per annum" data-want="900000|9,00,000|900,000" data-kind="expected CTC rupees (title only)"></div>
+  <div class="cell"><input type="text" name="txt11" aria-describedby="h12" maxlength="3" data-want="30" data-kind="notice period days (aria-describedby only)"><small id="h12">Notice period, in days.</small></div>
+  <div class="cell"><select name="sel3" title="Preferred drive venue" data-want="HYD" data-kind="drive venue (home city and preferred location Hyderabad)"><option value="">-- select --</option><option value="HYD">Hyderabad - HITEC City</option><option value="BLR">Bengaluru - Whitefield</option><option value="CHN">Chennai - OMR</option></select></div>
+  <div class="cell"><select name="sel4" title="Preferred drive date" data-want="" data-kind="drive date (person's choice)"><option value="">-- select --</option><option value="2027-01-09">Sat, 09 Jan 2027</option><option value="2027-01-16">Sat, 16 Jan 2027</option><option value="2027-01-23">Sat, 23 Jan 2027</option></select></div>
+  <div class="cell"><input type="file" name="file1" title="Upload resume (PDF only, max 2 MB)" accept=".pdf" data-want="Aarav_Mehta_Resume.pdf" data-kind="resume (title only)"></div>
+  <div class="cell"><span class="cap" aria-hidden="true">pR7d2</span> <input type="text" name="txt12" aria-describedby="h16" maxlength="5" style="width:100px" data-want="" data-kind="captcha (stays empty)"><small id="h16">Type the characters in the picture.</small></div>
+</div>
+
+<details>
+  <summary>Optional: internships &amp; certifications</summary>
+  <div class="grid" style="margin-top:8px">
+    <div class="cell"><input type="text" name="txt13" title="Internship company" data-want="" data-kind="internship company (inside closed details, unknown)"></div>
+    <div class="cell"><input type="text" name="txt14" title="Certification name" data-want="" data-kind="certification name (inside closed details, unknown)"></div>
+  </div>
+</details>
+<details>
+  <summary>Optional: social profiles</summary>
+  <div class="grid" style="margin-top:8px">
+    <div class="cell"><input type="text" name="txt15" title="LinkedIn profile URL" data-want="" data-kind="linkedin (inside CLOSED details: not visible, keeps empty)"></div>
+    <div class="cell"><input type="text" name="txt16" title="GitHub profile URL" data-want="" data-kind="github (inside CLOSED details: not visible, keeps empty)"></div>
+  </div>
+</details>
+<details>
+  <summary>Referred by a Sterling employee?</summary>
+  <div class="grid" style="margin-top:8px">
+    <div class="cell"><input type="text" name="txt17" title="Referring employee ID" data-want="" data-kind="referrer employee id (closed details, another person)"></div>
+    <div class="cell"><input type="text" name="txt18" title="Referring employee name" data-want="" data-kind="referrer name (closed details, another person)"></div>
+  </div>
+</details>
+
+<p><label title="I confirm that I have not attended an interview with Sterling Systems in the last 6 months"><input type="checkbox" name="chk1" title="I confirm that I have not attended an interview with Sterling Systems in the last 6 months" data-want="" data-kind="declaration: no interview in last 6 months (unknown, consent)"> I confirm (see tooltip)</label></p>
+<input type="button" class="btn" value="Register">
+</form>
+</div>
+</body>
+</html>

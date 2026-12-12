@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flipkart.com: Add a new address</title>
+<meta name="fyx-context" content="Online shop checkout - Add a new delivery address">
+<meta name="fyx-note" content="Indian e-commerce address form: obfuscated class names, the floating label comes AFTER the input, 'Locality' wants the area (Madhapur) while 'Address (Area and Street)' wants the flat/building line, 10-digit mobile, state as a select, landmark and alternate phone unknown, address type Home vs Work.">
+<style>
+*{box-sizing:border-box}
+body{font-family:Roboto,Arial,sans-serif;background:#f1f3f6;margin:0;font-size:14px;color:#212121}
+._2Xfa2_{background:#2874f0;color:#fff;padding:12px 40px;font-size:20px;font-style:italic;font-weight:700}
+._1Tmvyj{max-width:760px;margin:16px auto;background:#f5faff;box-shadow:0 1px 2px rgba(0,0,0,.2);padding:16px 32px 24px}
+._1hD5Qe{color:#2874f0;font-weight:500;text-transform:uppercase;margin:6px 0 16px}
+._3GRgLH{background:#2874f0;color:#fff;border:0;border-radius:2px;padding:10px 16px;font-size:13px;margin-bottom:18px}
+._2bqrWd{display:flex;gap:16px;margin-bottom:16px}
+._1XFPmK{position:relative;flex:1}
+._1w3ZZo{width:100%;height:50px;border:1px solid #e0e0e0;border-radius:2px;padding:18px 16px 4px;font-size:14px;background:#fff;outline:none}
+textarea._1w3ZZo{height:90px;padding-top:22px;resize:none}
+._1kt_ae{position:absolute;left:16px;top:6px;font-size:12px;color:#878787;pointer-events:none}
+._1y6kq5{width:100%;height:50px;border:1px solid #e0e0e0;padding:0 12px;font-size:14px;background:#fff}
+._3w1yjY{font-size:12px;color:#878787;margin:4px 0 8px}
+._1sJkvB label{margin-right:24px}
+._2AkmmA{background:#fb641b;color:#fff;border:0;border-radius:2px;padding:14px 40px;font-size:14px;font-weight:500;text-transform:uppercase;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+._2s0bE-{background:none;border:0;color:#2874f0;font-weight:500;margin-left:24px;text-transform:uppercase}
+</style>
+</head>
+<body>
+<div class="_2Xfa2_">Flipkart</div>
+<div class="_1Tmvyj">
+  <div class="_1hD5Qe">Add a new address</div>
+  <button type="button" class="_3GRgLH">Use my current location</button>
+  <form class="_1-uyxs" novalidate>
+    <div class="_2bqrWd">
+      <div class="_1XFPmK"><input type="text" class="_1w3ZZo _2mFmU7" name="name" required autocomplete="name" tabindex="1" value="" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="full name"><label for="name" class="_1kt_ae">Name</label></div>
+      <div class="_1XFPmK"><input type="text" class="_1w3ZZo _2mFmU7" name="phone" required autocomplete="tel" maxlength="10" tabindex="2" value="" data-want="9876543210" data-kind="mobile 10 digits"><label for="phone" class="_1kt_ae">10-digit mobile number</label></div>
+    </div>
+    <div class="_2bqrWd">
+      <div class="_1XFPmK"><input type="text" class="_1w3ZZo _2mFmU7" name="pincode" required autocomplete="postal-code" maxlength="6" tabindex="3" value="" data-want="500081" data-kind="pincode"><label for="pincode" class="_1kt_ae">Pincode</label></div>
+      <div class="_1XFPmK"><input type="text" class="_1w3ZZo _2mFmU7" name="addressLine2" required tabindex="4" value="" data-want="Madhapur" data-kind="locality"><label for="addressLine2" class="_1kt_ae">Locality</label></div>
+    </div>
+    <div class="_2bqrWd">
+      <div class="_1XFPmK"><textarea class="_1w3ZZo _2mFmU7" name="addressLine1" required rows="4" tabindex="5" data-want="Flat 4B, Sunrise Apartments|Flat 4B, Sunrise Apartments, Madhapur" data-kind="address area and street"></textarea><label for="addressLine1" class="_1kt_ae">Address (Area and Street)</label></div>
+    </div>
+    <div class="_2bqrWd">
+      <div class="_1XFPmK"><input type="text" class="_1w3ZZo _2mFmU7" name="city" required autocomplete="city" tabindex="6" value="" data-want="Hyderabad" data-kind="city"><label for="city" class="_1kt_ae">City/District/Town</label></div>
+      <div class="_1XFPmK">
+        <select class="_1y6kq5" name="state" required tabindex="7" data-want="Telangana" data-kind="state">
+          <option value="" disabled selected>--Select State--</option>
+          <option value="Andhra Pradesh">Andhra Pradesh</option>
+          <option value="Karnataka">Karnataka</option>
+          <option value="Kerala">Kerala</option>
+          <option value="Maharashtra">Maharashtra</option>
+          <option value="Tamil Nadu">Tamil Nadu</option>
+          <option value="Telangana">Telangana</option>
+          <option value="Uttar Pradesh">Uttar Pradesh</option>
+        </select>
+      </div>
+    </div>
+    <div class="_2bqrWd">
+      <div class="_1XFPmK"><input type="text" class="_1w3ZZo _2mFmU7" name="landmark" tabindex="8" value="" data-want="" data-kind="landmark (unknown)"><label for="landmark" class="_1kt_ae">Landmark (Optional)</label></div>
+      <div class="_1XFPmK"><input type="text" class="_1w3ZZo _2mFmU7" name="alternatePhone" tabindex="9" maxlength="10" value="" data-want="" data-kind="alternate phone (unknown)"><label for="alternatePhone" class="_1kt_ae">Alternate Phone (Optional)</label></div>
+    </div>
+    <div class="_3w1yjY">Address Type</div>
+    <div class="_1sJkvB">
+      <label><input type="radio" name="locationTypeTag" value="HOME" data-want="checked" data-kind="address type: Home"> Home (All day delivery)</label>
+      <label><input type="radio" name="locationTypeTag" value="WORK" data-want="" data-kind="address type: Work"> Work (Delivery between 10 AM - 5 PM)</label>
+    </div>
+    <div style="margin-top:22px"><button type="button" class="_2AkmmA">Save and deliver here</button><button type="button" class="_2s0bE-">Cancel</button></div>
+  </form>
+</div>
+</body>
+</html>

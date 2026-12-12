@@ -1,0 +1,329 @@
+/* The menu bar and its menus (5 Dec 2026), drawn to design/APPLE-LOOK.md: its colour tokens, 4 px spacing, Inter
+   (Segoe UI Variable behind it), 13 px, radius 10 menus with 22 px rows and a blue hover row. Nothing here moves while nothing happens: the
+   waveform runs only while something plays, and the bar slides only when it hides itself. */
+
+/* ---- Tokens: light and dark, solid and see-through ---- */
+.mb-bar, .mb-wrap, .mb-prev {
+  --font: "Inter", "Segoe UI Variable Text", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --ink: #000000; --ink-2: #8E8E93; --ink-3: #C7C7CC;
+  --green: #34C759; --orange: #FF8D28; --red: #FF383C; --blue: #0088FF; --yellow: #FFCC00;
+  --sep: rgba(0, 0, 0, .10); --hover: rgba(0, 0, 0, .08); --surface-2: #F2F2F7;
+  /* --bar-bg: the plain neutral glass, only when there is no wallpaper picture to read. --bar-tint: what lies over the wallpaper's own blurred strip
+     (light wall, dark text: white 25%; dark wall, white text: black 18%). */
+  --bar-bg: rgba(246, 246, 246, .82); --bar-tint: rgba(255, 255, 255, .25); --menu-bg: rgba(246, 246, 246, .82);
+  --spring: cubic-bezier(.32, .72, 0, 1);
+  /* ONE number for the bar's size (5 Dec 2026): 90% of 0.8.69 (25 px alone, 34 with the island in it, like the owner's MacBook photo). It must equal SCALE in lib/notch.js (test/notch.test.js checks). */
+  --k: .9;
+}
+.mb-bar.dark, .mb-wrap.dark {
+  --ink: #FFFFFF; --ink-3: #636366;
+  --green: #30D158; --orange: #FF9230; --red: #FF4245; --blue: #0091FF; --yellow: #FFD600;
+  --sep: rgba(255, 255, 255, .10); --hover: rgba(255, 255, 255, .12); --surface-2: #2C2C2E;
+  --bar-bg: rgba(66, 66, 70, .74); --bar-tint: rgba(0, 0, 0, .18); --menu-bg: rgba(36, 36, 36, .82);
+}
+/* "Reduce transparency" (menubarSolid): flat, and the wallpaper glass is not drawn. */
+.mb-bar.solid { --bar-bg: #F6F6F6; }
+.mb-bar.solid.dark { --bar-bg: #1E1E1E; }
+.mb-wrap.solid { --menu-bg: #FFFFFF; }
+.mb-wrap.solid.dark { --menu-bg: #1C1C1E; }
+
+html.mb-page, html.mb-page body { margin: 0; background: transparent; overflow: hidden; font-family: var(--font, "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif); font-optical-sizing: auto; letter-spacing: -.005em; user-select: none; -webkit-user-select: none; cursor: default; }
+
+/* ---- The bar ---- */
+.mb-bar { position: relative; isolation: isolate; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 100%; height: round(calc(28px * var(--k)), 1px); padding: 0 round(calc(8px * var(--k)), 1px); background: var(--bar-bg); color: var(--ink); font: 400 12px/1 var(--font); letter-spacing: 0; text-shadow: none; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; transition: transform .42s var(--spring); }
+/* ---- The glass: the wallpaper's own top strip, blurred 30 px and made richer, with a thin tint over it (like macOS). It is the page's
+   own picture, drawn once; Windows' acrylic is not used, because it turns flat grey whenever the window is not the active one. ---- */
+.mb-glass { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; display: none; }
+.mb-glass canvas { position: absolute; max-width: none; filter: blur(30px) saturate(1.6); }
+.mb-glass::after { content: ""; position: absolute; inset: 0; background: var(--bar-tint); }
+.mb-bar.glass:not(.solid) { background: transparent; }
+.mb-bar.glass:not(.solid) .mb-glass { display: block; }
+.mb-bar.tall { height: round(calc(32px * var(--k)), 1px); }
+.mb-bar.tall.pillbar { height: round(calc(38px * var(--k)), 1px); }
+.mb-bar.away { transform: translateY(-100%); }
+/* The island rests as a notch: three columns, the middle one the notch's gap, so nothing goes under it. */
+.mb-bar.notch { display: grid; grid-template-columns: 1fr var(--gap, 110px) 1fr; }
+.mb-bar.notch .mb-right { justify-self: end; }
+.mb-notchgap { display: block; }
+/* The notch drawn in the pictures: flush with the top, square top corners, concave shoulders, 12 px bottom corners. */
+.mb-island { position: absolute; left: 50%; top: 0; width: calc(var(--gap, 135px) - 2 * round(calc(16px * var(--k)), 1px)); height: round(calc(32px * var(--k)), 1px); transform: translateX(-50%); border-radius: 0 0 10px 10px; background: #000000; pointer-events: none; }
+/* The floating pill: 3 px down in the 38 px bar, round all over, no shoulders. */
+.mb-island.pill { top: 2px; border-radius: 14px; }
+.mb-island.pill::before, .mb-island.pill::after { display: none; }
+.mb-island::before, .mb-island::after { content: ""; position: absolute; top: 0; width: 6px; height: 6px; }
+.mb-island::before { left: -6px; background: radial-gradient(circle at 0 100%, transparent 5.5px, #000000 6px); }
+.mb-island::after { right: -6px; background: radial-gradient(circle at 100% 100%, transparent 5.5px, #000000 6px); }
+.mb-left, .mb-right { display: flex; align-items: center; gap: 0; min-width: 0; }
+/* Type: Inter 12 px, regular; the app's name 600; the clock regular with tabular figures; no shadows (the bar's own text only). */
+.mb-i { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 5px; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: none; cursor: default; }
+.mb-i:hover, .mb-i.open { background: var(--hover); }
+.mb-i svg { width: 15px; height: 15px; flex: none; }
+.mb-mark { padding: 0 7px; }
+.mb-app { padding: 0 7px; font-weight: 600; white-space: nowrap; }
+.mb-pct { font-size: 12px; font-weight: 400; }
+
+/* Icons: 1.5 px strokes, round caps and joins. The status icons are drawn on a grid of real pixels and shown 1:1 (so edges are crisp); the
+   Fyx mark, clock and media glyphs are on the 24 grid at 15 px. */
+.mb-i svg, .mb-prev svg, .mb-menu svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.mb-i svg { stroke-width: 2.2; shape-rendering: geometricPrecision; }
+.mb-i svg.px { stroke-width: 1.5; }
+.mb-i svg .solid, .mb-menu svg .solid { fill: currentColor; stroke: none; }
+.mb-i .mb-wifi { width: 16px; height: 12px; }
+.mb-i .mb-spk { width: 16px; height: 14px; }
+.mb-i .mb-ctlic { width: 16px; height: 14px; }
+.mb-i .mb-batt { width: 27px; height: 11.6px; }
+.mb-wifi .off { opacity: .32; }
+.mb-wifi .wedge { fill: currentColor; stroke-width: 1; }
+.mb-spk path:not(.solid) { stroke-width: 1.4; }
+.mb-ctlic rect { stroke-width: 1.2; }
+.mb-batt .shell { stroke: currentColor; stroke-width: 1.1; opacity: .5; }
+.mb-batt .nub { fill: currentColor; stroke: none; opacity: .5; }
+.mb-batt .fill { fill: currentColor; stroke: none; }
+.mb-batt.chg .fill { fill: var(--green); }
+.mb-batt.red .fill { fill: var(--red); }
+.mb-batt .bolt { fill: #FFFFFF; stroke: rgba(0, 0, 0, .28); stroke-width: .6; stroke-linejoin: round; }
+
+/* The agent dot: green while it works, orange when it needs an OK, a plain ring when idle. */
+.mb-dot { width: 6px; height: 6px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--ink-3); }
+.mb-dot.work { background: var(--green); border-color: var(--green); }
+.mb-dot.wait { background: var(--orange); border-color: var(--orange); }
+
+/* The waveform: four bars, still unless something plays. */
+.mb-wave { display: inline-flex; align-items: center; gap: 1.5px; height: 10px; }
+.mb-wave i { width: 1.5px; height: 7px; border-radius: 1px; background: var(--ink); }
+.mb-wave i:nth-child(1) { height: 4px; } .mb-wave i:nth-child(2) { height: 9px; } .mb-wave i:nth-child(3) { height: 6px; } .mb-wave i:nth-child(4) { height: 8px; }
+/* The bar's four bars do NOT move (6 Dec, battery): the island already shows the music moving, and an animation in the bar's see-through
+   window as well cost about 180 ms of graphics work a second. Playing is shown by the bars standing at their full heights. */
+.mb-wave.play i { transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .mb-bar { transition: none; } }
+
+/* ---- Menus and panels: radius 10, padding 5, 22 px rows, blue hover row ---- */
+.mb-wrap { box-sizing: border-box; display: inline-flex; align-items: flex-start; padding: 0 14px 14px; font: 400 13px/1 var(--font); color: var(--ink); }
+.mb-subhost { position: relative; }
+.mb-menu { box-sizing: border-box; padding: 5px; border-radius: 10px; background: var(--menu-bg); color: var(--ink); box-shadow: 0 0 0 1px var(--sep), 0 8px 24px rgba(0, 0, 0, .28); }
+.mb-fly { position: absolute; left: calc(100% + 2px); top: -5px; width: 280px; display: none; }
+.mb-fly.show { display: block; }
+.mb-row { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; height: 22px; padding: 0 8px; border-radius: 5px; color: var(--ink); font: inherit; white-space: nowrap; cursor: default; }
+.mb-row:hover, .mb-row:focus-visible, .mb-row.sel { background: var(--blue); color: #FFFFFF; }
+.mb-sc, .mb-chev, .mb-val { color: var(--ink-2); font-size: 13px; }
+.mb-row:hover .mb-sc, .mb-row:hover .mb-chev, .mb-row:focus-visible .mb-sc, .mb-row.sel .mb-sc, .mb-row.sel .mb-chev { color: rgba(255, 255, 255, .72); }
+.mb-kv { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 22px; padding: 0 8px; }
+.mb-val { font-variant-numeric: tabular-nums; text-align: right; }
+.mb-sepline { height: 1px; margin: 4px 8px; background: var(--sep); }
+.mb-switch { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; height: 22px; padding: 0 8px; border-radius: 5px; cursor: default; }
+.mb-switch:hover { background: var(--hover); }
+.mb-tog { display: block; width: 28px; height: 16px; border-radius: 8px; background: var(--ink-3); position: relative; flex: none; transition: background .2s ease; }
+.mb-tog::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #FFFFFF; transition: transform .2s var(--spring); }
+.mb-switch.on .mb-tog { background: var(--green); }
+.mb-switch.on .mb-tog::after { transform: translateX(12px); }
+.mb-note { padding: 4px 8px 8px; color: var(--ink-2); font-size: 12px; line-height: 16px; white-space: normal; }
+.mb-title { padding: 8px 8px 4px; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.mb-empty { padding: 0 8px; height: 22px; display: flex; align-items: center; color: var(--ink-2); }
+.mb-btns { display: flex; gap: 8px; padding: 4px 8px 8px; }
+.mb-btn { all: unset; box-sizing: border-box; flex: 1; height: 28px; border-radius: 14px; background: var(--surface-2); color: var(--ink); font: 600 12px/28px var(--font); text-align: center; cursor: default; }
+.mb-btn.go { background: var(--ink); color: #FFFFFF; }
+.mb-wrap.dark .mb-btn.go { color: #000000; }
+.mb-btn:hover { filter: brightness(.94); }
+
+/* Now playing: title and artist, then three round buttons; the main one reversed, as Apple draws play. */
+.mb-now { padding: 8px 8px 8px; }
+.mb-now b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.01em; line-height: 20px; overflow-wrap: normal; white-space: normal; }
+.mb-now span { display: block; margin-top: 2px; color: var(--ink-2); font-size: 12px; line-height: 16px; }
+.mb-ctl { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px 0 4px; }
+.mb-circ { all: unset; box-sizing: border-box; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--ink); cursor: default; }
+.mb-circ.main { background: var(--ink); color: #FFFFFF; }
+.mb-wrap.dark .mb-circ.main { color: #000000; }
+.mb-circ svg { width: 16px; height: 16px; }
+.mb-circ .solid { fill: currentColor; }
+.mb-circ:hover { filter: brightness(.92); }
+
+/* The volume slider: a 4 px track filled to the level. */
+.mb-sl { padding: 4px 8px 8px; }
+.mb-range { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; margin: 0; background: transparent; }
+.mb-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--ink) var(--v, 50%), var(--ink-3) var(--v, 50%)); }
+.mb-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 0 0 1px var(--sep), 0 1px 3px rgba(0, 0, 0, .3); }
+
+/* ---- The customise screen's live preview ---- */
+.mb-prev { position: relative; overflow: hidden; margin: 8px 0 12px; border-radius: 10px; height: 76px; background: linear-gradient(135deg, #0091FF, #FF9230 60%, #30D158); }
+.mb-prev .mb-bar { position: absolute; left: 0; right: 0; top: 0; }
+/* The preview's own glass: the picture behind it, blurred, like the real bar's. */
+.mb-prev .mb-bar:not(.solid) { background: var(--bar-tint); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
+.mb-prev .mb-bar.tall { height: round(calc(32px * var(--k)), 1px); }
+.mb-prev .mb-bar.tall.pillbar { height: round(calc(38px * var(--k)), 1px); }
+/* In the settings picture the gap is as wide as there is room for: 222 px, or 34% of a narrow picture (the card is narrow: the date and time
+   must still fit beside the island, and a word is never cut). */
+.mb-prev .mb-bar.notch { --gap: min(222px, 34%) !important; }
+.mb-prev .mb-island { width: calc(min(222px, 34%) - 32px); }
+.mb-prev.noisland .mb-island { display: none; }
+.mb-prev-off { display: grid; place-items: center; height: 100%; color: #FFFFFF; font: 600 12px var(--font); background: rgba(0, 0, 0, .35); }
+
+/* The list of items, in the settings card: drag to reorder. */
+.mb-list { margin: 4px 0 0; padding: 0; list-style: none; }
+.mb-li { display: flex; align-items: center; gap: 12px; padding: 8px 2px; border-bottom: 1px solid var(--row-hover); }
+.mb-li.drop { box-shadow: 0 -2px 0 0 var(--accent) inset; }
+.mb-li.drag { opacity: .5; }
+.mb-grip { flex: none; width: 16px; color: var(--faint); cursor: grab; text-align: center; flex: none; line-height: 1; }
+.mb-li.offrow .mb-grip { visibility: hidden; }
+.mb-li > .mb-lab { flex: 1; }
+.mb-hint { display: block; margin: 0 0 8px; color: var(--faint); font-size: 11.5px; }
+.mb-prev.idle .mb-bar, .mb-prev.idle .mb-island { opacity: .4; }
+.mb-li input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+
+/* ---- Chameleon (look 'match', 7 Dec 2026): the bar takes the colour of what is under it ----
+   The page sets --match-bg (that colour at .94) and --match-hex (flat, for Reduce transparency) on the bar through the style object. The text
+   and icons are already black or white by the bar's own light/dark class, chosen by the host with the glass's luminance rule (0.179). A
+   1 px hairline closes the bottom edge; the colour moves in 250 ms (none while the bar is slid away or just appeared). */
+.mb-bar.chameleon, .mb-bar.chameleon.glass:not(.solid), .mb-prev .mb-bar.chameleon:not(.solid) { background: var(--match-bg); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 -1px 0 var(--sep); }
+.mb-bar.chameleon.solid, .mb-prev .mb-bar.chameleon.solid { background: var(--match-hex); }
+.mb-bar.chameleon .mb-glass, .mb-bar.chameleon.glass:not(.solid) .mb-glass { display: none; }
+.mb-bar.chameleon { transition: transform .42s var(--spring), background-color .25s ease, color .25s ease; }
+.mb-bar.chameleon .mb-i, .mb-bar.chameleon .mb-app { transition: color .25s ease, background-color .12s ease; }
+.mb-bar.chameleon.away, .mb-bar.chameleon.away .mb-i, .mb-bar.chameleon.away .mb-app { transition: transform .42s var(--spring); }
+.mb-bar.chameleon.instant, .mb-bar.chameleon.instant * { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .mb-bar.chameleon, .mb-bar.chameleon * { transition: none; } }
+
+/* ---- Apps on the bar (7 Dec 2026): after the front app's name, 16 px icons (x --k) 8 px apart, the usual hover pill, a 3 px dot under one with a window ---- */
+.mb-ai { position: relative; flex: none; justify-content: center; width: calc(round(calc(16px * var(--k)), 1px) + 8px); padding: 0; }
+.mb-ai .mb-aic, .mb-ai .mb-mono { flex: none; width: round(calc(16px * var(--k)), 1px); height: round(calc(16px * var(--k)), 1px); margin-bottom: 3px; }
+.mb-aic { display: block; object-fit: contain; pointer-events: none; }
+.mb-mono { display: grid; place-items: center; border-radius: 4px; background: var(--hover); color: var(--ink); font: 600 9px/1 var(--font); }
+.mb-run { position: absolute; left: 50%; bottom: 0; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: var(--ink); opacity: .85; }
+
+/* The picture a snapshot draws under the bar for the Chameleon look: a made-up window whose title bar is the colour the bar took. */
+.mb-fakewin { position: absolute; left: 0; right: 0; bottom: 0; background: var(--fwb, #181818); }
+.mb-fakewin .fw-title { position: absolute; left: 0; right: 0; top: 0; height: 38px; background: var(--fw, #1F1F1F); }
+
+/* ---- Customise: "Apps on the bar" ---- */
+.mb-arow { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px; color: var(--ink); font: 400 13px/1.35 var(--cc-font, var(--font)); }
+.mb-arow.none { min-height: 36px; }
+.mb-arowic { flex: none; width: 24px; height: 24px; display: grid; place-items: center; }
+.mb-arowic img { width: 22px; height: 22px; object-fit: contain; }
+.mb-arowic img:not([src]) { visibility: hidden; }
+.mb-abtns { display: inline-flex; gap: 2px; flex: none; margin-right: -6px; }
+.mb-ab { all: unset; box-sizing: border-box; -webkit-app-region: no-drag; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--ink-2); cursor: pointer; }
+.mb-ab svg { width: 16px; height: 16px; }
+.mb-ab:hover:not(:disabled) { background: var(--sep); color: var(--ink); }
+.mb-ab[data-mba="remove"]:hover:not(:disabled) { color: var(--red); }
+.mb-ab:disabled { opacity: .3; cursor: default; }
+.mb-pick { position: relative; padding: 4px 0 4px; }
+.mb-pick::before { content: ""; position: absolute; top: 0; left: 12px; right: 12px; height: 1px; background: var(--sep); }
+.mb-pick input[type="text"] { margin-top: 10px; }
+.mb-pickl { max-height: 220px; overflow-y: auto; scrollbar-color: var(--ink-3) transparent; }
+.mb-pr { all: unset; box-sizing: border-box; -webkit-app-region: no-drag; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 4px 12px; color: var(--ink); font: 400 13px/1.35 var(--cc-font, var(--font)); cursor: pointer; }
+.mb-pr:hover:not(:disabled) { background: var(--sep); }
+.mb-pr:disabled { cursor: default; }
+.mb-prn { flex: 1; min-width: 0; }
+.mb-pr.added .mb-prn { color: var(--ink-2); }
+.mb-pra { flex: none; color: var(--blue); font-size: 12px; }
+.mb-pr.added .mb-pra { color: var(--ink-3); }
+.mb-pickno { padding: 12px; color: var(--ink-2); }
+/* the made-up window's body: a side list and some lines of text, so the picture reads as an app (snapshots only) */
+.mb-fakewin .fw-body { position: absolute; left: 0; right: 0; top: 38px; bottom: 0; background: linear-gradient(90deg, rgba(128, 128, 128, .12) 0 220px, transparent 220px), repeating-linear-gradient(180deg, transparent 0 22px, rgba(128, 128, 128, .16) 22px 30px) 260px 0 / calc(100% - 520px) 100% no-repeat; }
+
+/* ---- The bar's top-left mark (menubarIcon, 6 Dec 2026): 15 px like the other icons, in the bar's text colour; the sphere in its own blue ---- */
+.mb-i .mb-markic { width: 15px; height: 15px; }
+.mb-i .mb-markic.sph { stroke-width: 1; }
+.mb-i .mb-markic .solid { fill: currentColor; stroke: none; }
+
+/* ---- The Control Centre (6 Dec 2026), after macOS's: rounded modules on a two-column grid, 340 wide. Blue (#0A84FF) when a switch is on, white for Dark Mode ---- */
+.mb-wrap {
+  /* Light: the modules are a touch grey on a near-white sheet (as iOS's), so a white slider fill, thumb and Dark Mode tile stand out. */
+  --cc-bg: rgba(250, 250, 252, .96); --cc-mod: rgba(118, 118, 128, .12); --cc-mod-hi: rgba(118, 118, 128, .19);
+  --cc-ring: rgba(0, 0, 0, .08); --cc-circle: rgba(118, 118, 128, .22); --cc-track: rgba(60, 60, 67, .20); --cc-fill: #FFFFFF;
+  --cc-ink2: rgba(60, 60, 67, .60); --cc-on: #0A84FF; --cc-shadow: none;
+}
+.mb-wrap.dark {
+  --cc-bg: rgba(34, 34, 38, .95); --cc-mod: rgba(255, 255, 255, .095); --cc-mod-hi: rgba(255, 255, 255, .15);
+  --cc-ring: rgba(255, 255, 255, .10); --cc-circle: rgba(120, 120, 128, .38); --cc-track: rgba(235, 235, 245, .24);
+  --cc-ink2: rgba(235, 235, 245, .60); --cc-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .09);
+}
+.mb-wrap.solid { --cc-bg: #FFFFFF; --cc-mod: #F2F2F7; --cc-mod-hi: #E9E9EF; --cc-circle: #E3E3E8; --cc-track: #D9D9DE; }
+.mb-wrap.solid.dark { --cc-bg: #1C1C1E; --cc-mod: #2C2C2E; --cc-mod-hi: #363639; --cc-circle: #48484A; --cc-track: #48484A; }
+.mb-wrap.cc-wrap { padding-top: 6px; }
+.mb-menu.cc { padding: 12px; border-radius: 34px; background: var(--cc-bg); box-shadow: 0 0 0 1px var(--cc-ring), 0 20px 50px rgba(0, 0, 0, .32), 0 3px 10px rgba(0, 0, 0, .14); letter-spacing: -.005em; }
+/* :where keeps this reset at the weakest strength, so every class below still wins over it. */
+:where(.cc button) { all: unset; box-sizing: border-box; cursor: default; }
+.cc :focus-visible { outline: 2px solid var(--cc-on); outline-offset: 2px; }
+.cc svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.cc svg .solid { fill: currentColor; stroke: none; }
+.cc svg .solidr { fill: currentColor; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+
+.cc-grid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row dense; gap: 10px; }
+.cc-m { position: relative; box-sizing: border-box; min-height: 54px; border-radius: 27px; background: var(--cc-mod); box-shadow: var(--cc-shadow); color: var(--ink); text-align: left; transition: background-color .15s ease; }
+.cc-m:not(.wait):hover { background: var(--cc-mod-hi); }
+.cc-m.wait { opacity: .5; pointer-events: none; }
+.cc b { display: block; font: 600 13px/16px var(--font); letter-spacing: -.005em; }
+.cc small { display: block; font: 400 11px/14px var(--font); letter-spacing: .005em; color: var(--cc-ink2); }
+
+/* A pill: a round icon button (32, concentric: 27 - 16 = 11 in from the edge) and two lines of words. */
+.cc-pill { display: flex; align-items: center; gap: 9px; padding: 0 10px 0 11px; }
+.cc-ic { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--cc-circle); color: var(--ink); transition: background-color .18s ease, color .18s ease, transform .12s ease; }
+.cc-ic:active { transform: scale(.93); }
+.cc-i { width: 17px; height: 17px; }
+.cc-on .cc-ic { background: var(--cc-on); color: #FFFFFF; }
+.cc-tx { min-width: 0; flex: 1; display: block; }
+.cc-whole:active .cc-ic { transform: scale(.93); }
+/* Dark Mode is white when it is on (as in macOS), with a black circle. */
+.cc-white { background: #FFFFFF; color: #000000; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .10), 0 2px 8px rgba(0, 0, 0, .22); }
+.cc-white:hover { background: #FFFFFF !important; }
+.cc-white small { color: rgba(60, 60, 67, .60); }
+.cc-white .cc-ic { background: #000000; color: #FFFFFF; }
+
+/* Two small round modules side by side: Island and Widget. */
+.cc-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cc-small { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; transition: background-color .18s ease, color .18s ease; }
+.cc-small .cc-i { width: 19px; height: 19px; }
+.cc-small small { font-weight: 600; font-size: 10.5px; line-height: 12px; color: inherit; opacity: .78; }
+.cc-small.cc-on { background: var(--cc-on); color: #FFFFFF; }
+.cc-small.cc-on:hover { background: var(--cc-on) !important; filter: brightness(1.06); }
+
+/* Now playing: on the right, two rows tall. Not Playing is calm and its buttons are dim. */
+.cc-now { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; padding: 12px 12px 8px; border-radius: 22px; }
+.cc-art { flex: none; width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: var(--cc-circle); color: var(--cc-ink2); }
+.cc-art .cc-i { width: 18px; height: 18px; }
+.cc-nt { min-width: 0; margin-top: 2px; }
+.cc-nt b { overflow-wrap: normal; word-break: normal; }
+.cc-nt small { overflow-wrap: normal; word-break: normal; }
+.cc-mc { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 2px; }
+.cc-mc button { flex: none; width: 32px; height: 30px; border-radius: 15px; display: grid; place-items: center; color: var(--ink); transition: opacity .15s ease, transform .12s ease; }
+.cc-mc button:active:not(:disabled) { transform: scale(.9); }
+.cc-mc button:disabled { opacity: .3; }
+.cc-mc .cc-i { width: 18px; height: 18px; }
+.cc-mc .cc-pp .cc-i { width: 21px; height: 21px; }
+.cc-now.idle .cc-art { opacity: .7; }
+.cc-now.idle .cc-nt b { color: var(--cc-ink2); font-weight: 600; }
+
+/* Display and Sound: a title, then a slider with its icons. */
+.cc-slider { grid-column: 1 / -1; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 10px 14px 9px 16px; border-radius: 22px; }
+.cc-st { align-self: flex-start; font: 600 13px/16px var(--font); letter-spacing: -.005em; color: var(--ink); }
+.cc-sr { display: flex; align-items: center; gap: 9px; }
+.cc-sr > .cc-i { flex: none; width: 17px; height: 17px; color: var(--cc-ink2); }
+.cc-sr > .cc-i.sm { width: 13px; height: 13px; }
+.cc-range { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 22px; margin: 0; background: transparent; cursor: default; }
+.cc-range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--cc-fill) calc(11px + (100% - 22px) * var(--f, .5)), var(--cc-track) calc(11px + (100% - 22px) * var(--f, .5))); }
+.cc-range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 1px 4px rgba(0, 0, 0, .32); }
+.cc-slider.muted .cc-range { opacity: .45; }
+.cc-mute { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--cc-circle); color: var(--ink); transition: background-color .18s ease; }
+.cc-mute .cc-i { width: 14px; height: 14px; }
+.cc-mute.on { background: var(--cc-on); color: #FFFFFF; }
+
+/* The bottom row of round buttons, and the pill under it. */
+.cc-dock { grid-column: 1 / -1; display: flex; justify-content: space-around; padding: 2px 0 0; }
+.cc-rb { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--cc-mod); box-shadow: var(--cc-shadow); color: var(--ink); transition: background-color .15s ease, transform .12s ease; }
+.cc-rb:hover { background: var(--cc-mod-hi); }
+.cc-rb:active { transform: scale(.93); }
+.cc-rb .cc-i { width: 19px; height: 19px; }
+.cc-foot { grid-column: 1 / -1; display: flex; justify-content: center; }
+.cc-edit { height: 26px; padding: 0 14px; border-radius: 13px; background: var(--cc-mod); box-shadow: var(--cc-shadow); font: 600 12px/26px var(--font); letter-spacing: 0; color: var(--ink); transition: background-color .15s ease; }
+.cc-edit:hover { background: var(--cc-mod-hi); }
+@media (prefers-reduced-motion: reduce) { .cc *, .cc { transition: none !important; } }
+
+/* ---- Customise: the choice of the bar's top-left mark ---- */
+.mb-icrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.mb-icb { all: unset; box-sizing: border-box; -webkit-app-region: no-drag; flex: 1 1 0; min-width: 48px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--sep); cursor: pointer; transition: box-shadow .15s ease, background-color .15s ease; }
+.mb-icb svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.mb-icb svg .solid { fill: currentColor; stroke: none; }
+.mb-icb svg.sph { width: 18px; height: 18px; stroke-width: 1; }
+.mb-icb:hover { background: var(--sep); }
+.mb-icb.on { box-shadow: inset 0 0 0 2px var(--blue); background: var(--surface); }
+.mb-icb:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }

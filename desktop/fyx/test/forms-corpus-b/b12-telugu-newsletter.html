@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="te">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>టెక్ తెలుగు - వారపు వార్తాలేఖకు సభ్యత్వం</title>
+<meta name="fyx-context" content="Tech Telugu weekly newsletter - subscription form (Telugu labels, one Hindi line)">
+<meta name="fyx-note" content="Telugu-only labels and option texts (English only in names and values); district select in Telugu script (Rangareddy, not Hyderabad); birthday as a day box then a Telugu month-name select (value 5 = May); interests and newsletter language (Telugu/English/Hindi radios) unknown; occupation in Telugu (employee); consent checkbox stays unticked.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Noto Sans Telugu","Nirmala UI","Gautami",sans-serif;background:#fff8ef;color:#2a1a0a;font-size:15px}
+.mast{background:#e8590c;color:#fff;padding:16px 30px}
+.mast h1{margin:0;font-size:24px}.mast p{margin:4px 0 0;font-size:14px;opacity:.9}
+.box{max-width:620px;margin:26px auto;background:#fff;border:1px solid #f1d5b8;border-radius:12px;padding:24px 28px}
+.r{margin-bottom:15px}
+.r>label,.r>.t{display:block;font-weight:600;margin-bottom:6px;font-size:14px}
+.r input[type=text],.r input[type=email],.r input[type=tel],.r select{width:100%;height:42px;border:1px solid #e3c6a8;border-radius:8px;padding:0 12px;font-size:15px;font-family:inherit;background:#fffdf9}
+.dob{display:grid;grid-template-columns:90px 1fr;gap:10px}
+.opts label{display:inline-flex;gap:6px;align-items:center;margin:0 14px 6px 0;font-size:14px}
+.sm{font-size:12px;color:#8a6a4a}
+.btn{background:#e8590c;color:#fff;border:0;border-radius:24px;padding:11px 32px;font-size:16px;font-family:inherit}
+</style>
+</head>
+<body>
+<div class="mast"><h1>టెక్ తెలుగు</h1><p>ప్రతి శనివారం సాంకేతిక వార్తలు, ఉద్యోగ అవకాశాలు &mdash; మీ ఇన్‌బాక్స్‌లో</p></div>
+<form class="box" id="subscribe" novalidate>
+  <div class="r"><label for="nm">మీ పేరు *</label><input type="text" id="nm" name="FNAME" data-want="Aarav Kumar Mehta|Aarav Mehta|Aarav" data-kind="name (Telugu label)"></div>
+  <div class="r"><label for="em">ఇమెయిల్ చిరునామా *</label><input type="email" id="em" name="EMAIL" data-want="aarav.mehta@example.com" data-kind="email (Telugu label)"></div>
+  <div class="r"><label for="mb">మొబైల్ నంబర్ (వాట్సాప్)</label><input type="tel" id="mb" name="PHONE" maxlength="10" data-want="9876543210" data-kind="mobile / WhatsApp (Telugu label)"><div class="sm">10 అంకెలు మాత్రమే</div></div>
+  <div class="r"><label for="dt">జిల్లా</label>
+    <select id="dt" name="DISTRICT" data-want="rangareddy" data-kind="district (Telugu options; Rangareddy)">
+      <option value="">ఎంచుకోండి</option>
+      <option value="adilabad">ఆదిలాబాద్</option>
+      <option value="hyderabad">హైదరాబాద్</option>
+      <option value="karimnagar">కరీంనగర్</option>
+      <option value="medchal">మేడ్చల్-మల్కాజ్‌గిరి</option>
+      <option value="rangareddy">రంగారెడ్డి</option>
+      <option value="sangareddy">సంగారెడ్డి</option>
+      <option value="warangal">వరంగల్</option>
+    </select></div>
+  <div class="r"><span class="t" id="bd">పుట్టిన రోజు <span class="sm">(సంవత్సరం అవసరం లేదు)</span></span>
+    <div class="dob" role="group" aria-labelledby="bd">
+      <input type="text" name="BDAY_DD" maxlength="2" placeholder="రోజు" aria-label="రోజు" inputmode="numeric" data-want="12" data-kind="birthday day (DD)">
+      <select name="BDAY_MM" aria-label="నెల" data-want="5" data-kind="birthday month (Telugu month names, May = 5)">
+        <option value="">నెల</option>
+        <option value="1">జనవరి</option><option value="2">ఫిబ్రవరి</option><option value="3">మార్చి</option><option value="4">ఏప్రిల్</option><option value="5">మే</option><option value="6">జూన్</option><option value="7">జూలై</option><option value="8">ఆగస్టు</option><option value="9">సెప్టెంబర్</option><option value="10">అక్టోబర్</option><option value="11">నవంబర్</option><option value="12">డిసెంబర్</option>
+      </select>
+    </div></div>
+  <div class="r"><label for="oc">వృత్తి</label>
+    <select id="oc" name="OCCUPATION" data-want="employee" data-kind="occupation (employee)">
+      <option value="">ఎంచుకోండి</option>
+      <option value="student">విద్యార్థి</option>
+      <option value="employee">ఉద్యోగి</option>
+      <option value="business">వ్యాపారం</option>
+      <option value="homemaker">గృహిణి</option>
+      <option value="other">ఇతర</option>
+    </select></div>
+  <div class="r opts"><span class="t">మీకు ఆసక్తి ఉన్న అంశాలు</span>
+    <label><input type="checkbox" name="group[101][1]" value="1" data-want="" data-kind="interest: technology (unknown)"> సాంకేతికత</label>
+    <label><input type="checkbox" name="group[101][2]" value="1" data-want="" data-kind="interest: jobs (unknown)"> ఉద్యోగాలు</label>
+    <label><input type="checkbox" name="group[101][4]" value="1" data-want="" data-kind="interest: startups (unknown)"> స్టార్టప్‌లు</label>
+    <label><input type="checkbox" name="group[101][8]" value="1" data-want="" data-kind="interest: cinema (unknown)"> సినిమా</label>
+    <label><input type="checkbox" name="group[101][16]" value="1" data-want="" data-kind="interest: sports (unknown)"> క్రీడలు</label>
+  </div>
+  <div class="r opts"><span class="t">వార్తాలేఖ భాష / समाचार पत्र की भाषा</span>
+    <label><input type="radio" name="LANG" value="te" data-want="" data-kind="newsletter language Telugu (preference unknown)"> తెలుగు</label>
+    <label><input type="radio" name="LANG" value="en" data-want="" data-kind="newsletter language English (preference unknown)"> English</label>
+    <label><input type="radio" name="LANG" value="hi" data-want="" data-kind="newsletter language Hindi (preference unknown)"> हिन्दी</label>
+  </div>
+  <div class="r"><label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:13px"><input type="checkbox" name="gdpr[7]" value="Y" data-want="" data-kind="consent to emails and privacy terms"> టెక్ తెలుగు నుండి ఇమెయిల్స్ స్వీకరించడానికి మరియు గోప్యతా విధానానికి అంగీకరిస్తున్నాను.</label></div>
+  <button type="button" class="btn">సభ్యత్వం పొందండి</button>
+</form>
+</body>
+</html>

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Register on foundit - Create Your Profile | Jobs in India</title>
+<meta name="fyx-context" content="foundit (formerly Monster India) - job seeker registration and profile">
+<meta name="fyx-note" content="foundit-style one-page registration: +91 is fixed text before a 10-digit box; create-password stays empty; location is a role=combobox input; fresher/experienced are radio cards; experience as Years + Months selects (months unknown); annual salary as a currency select (INR pre-set) plus a rupee amount; notice buckets; industry and functional area chosen from what Infosys and the persona's skills are; course type unknown; WhatsApp box ticked by the site stays; terms stay unticked.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Open Sans",Arial,sans-serif;background:#f7f5fb;color:#2c2c2c;font-size:14px}
+.top{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.08);padding:14px 32px;font-size:22px;font-weight:700;color:#6e00be}
+.wrap{max-width:860px;margin:24px auto;display:grid;grid-template-columns:240px 1fr;gap:20px}
+.aside{background:#6e00be;color:#fff;border-radius:12px;padding:20px;font-size:13px;line-height:1.6}
+.card{background:#fff;border-radius:12px;padding:24px 28px;box-shadow:0 2px 10px rgba(110,0,190,.07)}
+.sec{font-size:16px;font-weight:700;margin:22px 0 12px;color:#3d0a6b}
+.sec:first-child{margin-top:0}
+.f{margin-bottom:14px}
+.f>label,.f>.lbl{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
+.req{color:#e0245e}
+.inp,.sel{width:100%;height:40px;border:1px solid #d5cde3;border-radius:8px;padding:0 12px;font-size:14px;font-family:inherit;background:#fff}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mob{display:flex}
+.mob span{border:1px solid #d5cde3;border-right:0;border-radius:8px 0 0 8px;padding:0 10px;display:flex;align-items:center;background:#f3eefa}
+.mob .inp{border-radius:0 8px 8px 0}
+.cards{display:flex;gap:12px}
+.cards label{flex:1;border:1px solid #d5cde3;border-radius:10px;padding:12px;display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.cards b{display:block}.cards small{color:#777}
+.sal{display:grid;grid-template-columns:110px 1fr;gap:10px}
+.radios label{margin-right:18px;font-weight:400}
+.hint{font-size:12px;color:#888;margin-top:3px}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0}
+.btn{background:#6e00be;color:#fff;border:0;border-radius:8px;padding:12px 34px;font-size:15px;font-weight:600;margin-top:12px}
+ul.lb{list-style:none;margin:2px 0 0;padding:0;border:1px solid #d5cde3;border-radius:8px;max-height:120px;overflow:auto}
+ul.lb li{padding:6px 12px}
+</style>
+</head>
+<body>
+<div class="top">foundit</div>
+<div class="wrap">
+  <div class="aside">
+    <div style="font-size:18px;font-weight:700;margin-bottom:8px">On registering, you can</div>
+    Build your profile and let recruiters find you<br>Get job postings delivered right to your email<br>Find a job and grow your career
+  </div>
+  <form class="card" id="registerForm" name="registerForm" autocomplete="off" novalidate>
+    <div class="sec">Basic details</div>
+    <div class="f">
+      <label for="fullName">Full Name <span class="req">*</span></label>
+      <input class="inp" id="fullName" name="fullName" type="text" placeholder="What is your name?" data-want="Aarav Kumar Mehta" data-kind="full name">
+    </div>
+    <div class="row2">
+      <div class="f">
+        <label for="emailId">Email ID <span class="req">*</span></label>
+        <input class="inp" id="emailId" name="emailId" type="email" placeholder="Tell us your Email ID" data-want="aarav.mehta@example.com" data-kind="email">
+        <div class="hint">We'll send relevant jobs and updates to this email</div>
+      </div>
+      <div class="f">
+        <label for="mobileNumber">Mobile Number <span class="req">*</span></label>
+        <div class="mob"><span>+91</span><input class="inp" id="mobileNumber" name="mobileNumber" type="tel" maxlength="10" placeholder="Enter your mobile number" data-want="9876543210" data-kind="mobile 10 digits (+91 fixed)"></div>
+      </div>
+    </div>
+    <div class="f">
+      <label for="password">Create Password <span class="req">*</span></label>
+      <input class="inp" id="password" name="password" type="password" minlength="6" placeholder="(Minimum 6 characters)" data-want="" data-kind="create password (secret, stays empty)">
+    </div>
+    <div class="f">
+      <label for="currentLocation">Current Location <span class="req">*</span></label>
+      <input class="inp" id="currentLocation" name="currentLocation" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="loc-list" placeholder="Tell us about your current city" data-want="Hyderabad|Hyderabad / Secunderabad, Telangana|Hyderabad, Telangana|Hyderabad / Secunderabad" data-kind="current city (combobox)">
+      <ul class="lb" id="loc-list" role="listbox" hidden>
+        <li role="option">Hyderabad / Secunderabad, Telangana</li>
+        <li role="option">Bengaluru / Bangalore</li>
+        <li role="option">Chennai</li>
+        <li role="option">Pune</li>
+      </ul>
+    </div>
+    <div class="f">
+      <div class="lbl">Work Status <span class="req">*</span></div>
+      <div class="cards" role="radiogroup">
+        <label for="ws-fresher"><input type="radio" id="ws-fresher" name="workStatus" value="FRESHER" data-want="" data-kind="work status: fresher"><span><b>I'm a Fresher</b><small>I have not worked after graduation</small></span></label>
+        <label for="ws-exp"><input type="radio" id="ws-exp" name="workStatus" value="EXPERIENCED" data-want="checked" data-kind="work status: experienced"><span><b>I'm Experienced</b><small>I have work experience (excluding internships)</small></span></label>
+      </div>
+    </div>
+
+    <div class="sec">Employment details</div>
+    <div class="f">
+      <div class="lbl" id="lbl-exp">Total Work Experience <span class="req">*</span></div>
+      <div class="row2" role="group" aria-labelledby="lbl-exp">
+        <select class="sel" name="expYears" aria-label="Years" data-want="2" data-kind="experience years">
+          <option value="">Years</option>
+          <option value="0">0 Year</option><option value="1">1 Year</option><option value="2">2 Years</option><option value="3">3 Years</option><option value="4">4 Years</option><option value="5">5 Years</option><option value="6">6 Years</option><option value="7">7 Years</option><option value="8">8 Years</option><option value="9">9 Years</option><option value="10">10 Years</option><option value="11">10+ Years</option>
+        </select>
+        <select class="sel" name="expMonths" aria-label="Months" data-want="" data-kind="experience months (unknown)">
+          <option value="">Months</option>
+          <option value="0">0 Month</option><option value="1">1 Month</option><option value="2">2 Months</option><option value="3">3 Months</option><option value="4">4 Months</option><option value="5">5 Months</option><option value="6">6 Months</option><option value="7">7 Months</option><option value="8">8 Months</option><option value="9">9 Months</option><option value="10">10 Months</option><option value="11">11 Months</option>
+        </select>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="f">
+        <label for="designation">Current Designation <span class="req">*</span></label>
+        <input class="inp" id="designation" name="designation" type="text" placeholder="Eg: Software Engineer" data-want="Systems Engineer" data-kind="current job title">
+      </div>
+      <div class="f">
+        <label for="company">Current Company <span class="req">*</span></label>
+        <input class="inp" id="company" name="company" type="text" placeholder="Eg: Amazon" data-want="Infosys" data-kind="current company">
+      </div>
+    </div>
+    <div class="f">
+      <div class="lbl" id="lbl-sal">Annual Salary <span class="req">*</span></div>
+      <div class="sal" role="group" aria-labelledby="lbl-sal">
+        <select class="sel" name="salaryCurrency" aria-label="Currency" data-want="INR" data-kind="salary currency (INR pre-set)">
+          <option value="INR" selected>&#8377; INR</option>
+          <option value="USD">$ USD</option>
+        </select>
+        <input class="inp" name="salaryAmount" type="text" inputmode="numeric" aria-label="Annual salary amount" placeholder="Eg: 4,50,000" data-want="650000|6,50,000|650,000" data-kind="annual salary in rupees">
+      </div>
+    </div>
+    <div class="f">
+      <label for="noticePeriod">Notice Period <span class="req">*</span></label>
+      <select class="sel" id="noticePeriod" name="noticePeriod" data-want="30" data-kind="notice period bucket (30 days = 1 month)">
+        <option value="">Select notice period</option>
+        <option value="0">Immediate joiner</option>
+        <option value="15">15 Days or less</option>
+        <option value="30">1 Month</option>
+        <option value="60">2 Months</option>
+        <option value="90">3 Months</option>
+        <option value="91">More than 3 Months</option>
+        <option value="SERVING">Currently serving notice period</option>
+      </select>
+    </div>
+    <div class="f">
+      <label for="skills">Key Skills <span class="req">*</span></label>
+      <input class="inp" id="skills" name="skills" type="text" placeholder="Eg: Java, Spring Boot, Microservices" data-want="React, Node.js, TypeScript, SQL|React,Node.js,TypeScript,SQL" data-kind="key skills">
+    </div>
+    <div class="row2">
+      <div class="f">
+        <label for="industry">Industry <span class="req">*</span></label>
+        <select class="sel" id="industry" name="industry" data-want="it-services" data-kind="industry (Infosys = IT services)">
+          <option value="">Select industry</option>
+          <option value="bfsi">Banking / Financial Services</option>
+          <option value="ecommerce">E-commerce / Internet</option>
+          <option value="edtech">Education / EdTech</option>
+          <option value="it-services">IT Services &amp; Consulting</option>
+          <option value="software-product">Software Product</option>
+          <option value="telecom">Telecom</option>
+        </select>
+      </div>
+      <div class="f">
+        <label for="functionalArea">Department / Functional Area <span class="req">*</span></label>
+        <select class="sel" id="functionalArea" name="functionalArea" data-want="eng-software" data-kind="functional area (software, from title + skills)">
+          <option value="">Select department</option>
+          <option value="data">Data Science &amp; Analytics</option>
+          <option value="eng-software">Engineering - Software &amp; QA</option>
+          <option value="it-sec">IT &amp; Information Security</option>
+          <option value="sales">Sales &amp; Business Development</option>
+          <option value="ux">UX, Design &amp; Architecture</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="sec">Education</div>
+    <div class="row2">
+      <div class="f">
+        <label for="qualification">Highest Qualification <span class="req">*</span></label>
+        <select class="sel" id="qualification" name="qualification" data-want="btech" data-kind="highest qualification">
+          <option value="">Select qualification</option>
+          <option value="diploma">Diploma</option>
+          <option value="bsc">B.Sc</option>
+          <option value="bca">BCA</option>
+          <option value="btech">B.Tech/B.E.</option>
+          <option value="mca">MCA</option>
+          <option value="mtech">M.Tech</option>
+          <option value="mba">MBA/PGDM</option>
+        </select>
+      </div>
+      <div class="f">
+        <label for="specialization">Specialization <span class="req">*</span></label>
+        <select class="sel" id="specialization" name="specialization" data-want="cse" data-kind="specialization">
+          <option value="">Select specialization</option>
+          <option value="civil">Civil</option>
+          <option value="cse">Computer Science &amp; Engineering</option>
+          <option value="ece">Electronics &amp; Communication</option>
+          <option value="eee">Electrical &amp; Electronics</option>
+          <option value="it">Information Technology</option>
+          <option value="mech">Mechanical</option>
+        </select>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="f">
+        <label for="institute">University / Institute <span class="req">*</span></label>
+        <input class="inp" id="institute" name="institute" type="text" placeholder="Select university/institute" data-want="JNTU Hyderabad|Jawaharlal Nehru Technological University Hyderabad|JNTUH" data-kind="university / institute">
+      </div>
+      <div class="f">
+        <label for="passingYear">Passing Year <span class="req">*</span></label>
+        <select class="sel" id="passingYear" name="passingYear" data-want="2024" data-kind="graduation year">
+          <option value="">Select year</option>
+          <option>2027</option><option>2026</option><option>2025</option><option>2024</option><option>2023</option><option>2022</option><option>2021</option><option>2020</option><option>2019</option><option>2018</option>
+        </select>
+      </div>
+    </div>
+    <div class="f radios">
+      <div class="lbl">Course Type <span class="req">*</span></div>
+      <label><input type="radio" name="courseType" value="FULL_TIME" data-want="" data-kind="course type: full time (unknown)"> Full Time</label>
+      <label><input type="radio" name="courseType" value="PART_TIME" data-want="" data-kind="course type: part time (unknown)"> Part Time</label>
+      <label><input type="radio" name="courseType" value="CORRESPONDENCE" data-want="" data-kind="course type: correspondence (unknown)"> Correspondence/Distance learning</label>
+    </div>
+
+    <div class="sec">Personal details</div>
+    <div class="row2">
+      <div class="f radios">
+        <div class="lbl">Gender</div>
+        <label><input type="radio" name="gender" value="M" data-want="checked" data-kind="gender: male"> Male</label>
+        <label><input type="radio" name="gender" value="F" data-want="" data-kind="gender: female"> Female</label>
+      </div>
+      <div class="f">
+        <label for="dob">Date of Birth</label>
+        <input class="inp" id="dob" name="dob" type="date" data-want="2002-05-12" data-kind="date of birth (type=date)">
+      </div>
+    </div>
+    <div class="f">
+      <label for="resume">Upload Resume</label>
+      <input id="resume" name="resume" type="file" accept=".doc,.docx,.pdf,.rtf" data-want="Aarav_Mehta_Resume.pdf" data-kind="resume upload">
+      <div class="hint">doc, docx, pdf, rtf | Max: 5 MB</div>
+    </div>
+    <label class="chk"><input type="checkbox" name="whatsappOptIn" checked data-want="checked" data-kind="WhatsApp updates (ticked by the site, pre-filled)"> Send me important updates &amp; job alerts on WhatsApp</label>
+    <label class="chk"><input type="checkbox" name="tnc" data-want="" data-kind="terms and conditions consent"> I agree to the <a href="#">Terms and Conditions</a> and <a href="#">Privacy Policy</a> of foundit</label>
+    <button type="button" class="btn">Register Now</button>
+  </form>
+</div>
+<script>
+(function () {
+  var inp = document.getElementById('currentLocation');
+  var list = document.getElementById('loc-list');
+  inp.addEventListener('focus', function () { list.hidden = false; inp.setAttribute('aria-expanded', 'true'); });
+  inp.addEventListener('blur', function () { setTimeout(function () { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); }, 150); });
+  list.addEventListener('mousedown', function (e) {
+    if (e.target && e.target.getAttribute('role') === 'option') { inp.value = e.target.textContent; }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create your account - CodeKatha</title>
+<meta name="fyx-context" content="CodeKatha - create a free account">
+<meta name="fyx-note" content="Sign-up: username is not saved and must stay empty, password + confirm password + image captcha stay empty, country code select already +91, 'I agree to the Terms' and 'Subscribe to newsletter' stay unticked.">
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,"Segoe UI",Arial,sans-serif;background:#0f172a;margin:0;color:#e2e8f0;display:flex;justify-content:center;padding:40px 16px}
+.panel{width:420px;background:#1e293b;border-radius:14px;padding:28px}
+h1{margin:0 0 4px;font-size:22px}
+.muted{color:#94a3b8;font-size:14px;margin-bottom:18px}
+.f{margin-bottom:14px}
+.f label{display:block;font-size:13px;margin-bottom:5px;color:#cbd5e1}
+.f input,.f select{width:100%;height:42px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;border-radius:8px;padding:0 12px;font-size:15px}
+.phone{display:flex;gap:8px}
+.phone select{width:96px}
+.cap{display:flex;gap:10px;align-items:center}
+.cap .img{background:repeating-linear-gradient(-30deg,#475569,#475569 3px,#64748b 3px,#64748b 6px);font:italic bold 20px Georgia,serif;letter-spacing:5px;color:#f8fafc;padding:6px 12px;border-radius:6px;text-decoration:line-through}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:#cbd5e1;margin:8px 0}
+.btn{width:100%;height:44px;border:0;border-radius:8px;background:#22c55e;color:#052e16;font-weight:700;font-size:15px;margin-top:10px}
+small{color:#94a3b8;font-size:12px}
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>Create your account</h1>
+  <div class="muted">Practise coding in Hindi, Telugu and English. Free forever.</div>
+  <form id="signup" method="post" action="#" novalidate>
+    <div class="f"><label for="su-name">Full name</label>
+      <input id="su-name" name="user[full_name]" type="text" autocomplete="name" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="full name"></div>
+    <div class="f"><label for="su-username">Choose a username</label>
+      <input id="su-username" name="user[username]" type="text" autocomplete="off" placeholder="letters, numbers and _ only" data-want="" data-kind="username (not saved)"></div>
+    <div class="f"><label for="su-email">Email</label>
+      <input id="su-email" name="user[email]" type="email" autocomplete="email" data-want="aarav.mehta@example.com" data-kind="email"></div>
+    <div class="f"><label for="su-phone">Mobile number</label>
+      <div class="phone">
+        <select id="su-cc" name="user[country_code]" aria-label="Country code" data-want="+91" data-kind="phone country code (pre-set)">
+          <option value="+91" selected>+91</option><option value="+1">+1</option><option value="+44">+44</option><option value="+971">+971</option>
+        </select>
+        <input id="su-phone" name="user[phone]" type="tel" maxlength="10" autocomplete="tel-national" data-want="9876543210" data-kind="mobile 10 digits">
+      </div></div>
+    <div class="f"><label for="su-pass">Password</label>
+      <input id="su-pass" name="user[password]" type="password" autocomplete="new-password" data-want="" data-kind="password (secret)">
+      <small>At least 8 characters, with a number and a symbol</small></div>
+    <div class="f"><label for="su-pass2">Confirm password</label>
+      <input id="su-pass2" name="user[password_confirmation]" type="password" autocomplete="new-password" data-want="" data-kind="confirm password (secret)"></div>
+    <div class="f"><label for="su-captcha">Type the characters you see</label>
+      <div class="cap"><span class="img" aria-hidden="true">mX7q4</span><input id="su-captcha" name="captcha" type="text" autocomplete="off" style="width:140px" data-want="" data-kind="captcha"></div></div>
+    <label class="chk"><input type="checkbox" name="user[terms]" id="su-terms" data-want="" data-kind="consent: terms"> I agree to the Terms of Service and Privacy Policy</label>
+    <label class="chk"><input type="checkbox" name="user[newsletter]" id="su-news" data-want="" data-kind="newsletter opt-in"> Subscribe to our newsletter (one email a week)</label>
+    <button type="button" class="btn">Create account</button>
+  </form>
+</div>
+</body>
+</html>

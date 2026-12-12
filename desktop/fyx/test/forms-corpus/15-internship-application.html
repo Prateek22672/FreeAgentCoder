@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apply: Full Stack Development internship at Bluefin Labs</title>
+<meta name="fyx-context" content="Full Stack Development internship at Bluefin Labs - Work from home - 3 months - Stipend 15,000 /month">
+<meta name="fyx-note" content="Internship portal: 'Why should you be hired for this role?' is NOT the saved 'Why do you want to join us?' question and must stay empty; performance scale select + score; React self-rating, start date, stipend and laptop questions are unknown; graduation year as a select.">
+<style>
+*{box-sizing:border-box}
+body{font-family:"Inter","Segoe UI",Arial,sans-serif;background:#f8f8f8;margin:0;color:#333}
+.ish-top{background:#fff;border-bottom:1px solid #eee;padding:14px 30px;font-weight:700;color:#008bdc;font-size:20px}
+.ish-wrap{max-width:720px;margin:20px auto;background:#fff;border:1px solid #e6e6e6;border-radius:8px;padding:24px 30px}
+.ish-wrap h1{font-size:20px;margin:0 0 4px}
+.ish-wrap .org{color:#8a8a8a;margin-bottom:16px}
+.ish-sec{font-weight:700;font-size:16px;margin:22px 0 10px}
+.form-group{margin-bottom:14px}
+.form-group label,.form-group .q{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.form-control{width:100%;height:40px;border:1px solid #ddd;border-radius:4px;padding:0 10px;font-size:14px}
+textarea.form-control{height:120px;padding:10px}
+.row2{display:flex;gap:14px}
+.row2 > .form-group{flex:1}
+.hint{font-size:12px;color:#8a8a8a;margin-top:3px}
+.radios label{display:inline;font-weight:400;margin-right:16px}
+.btn-primary{background:#008bdc;color:#fff;border:0;border-radius:4px;padding:10px 28px;font-size:15px}
+</style>
+</head>
+<body>
+<div class="ish-top">internshala</div>
+<form class="ish-wrap" id="application-form" method="post" action="#" enctype="multipart/form-data" novalidate>
+  <h1>Full Stack Development</h1>
+  <div class="org">Bluefin Labs &middot; Work from home &middot; 3 Months &middot; &#8377; 15,000 /month</div>
+
+  <div class="ish-sec">Your details</div>
+  <div class="form-group"><label for="name">Full name</label>
+    <input type="text" class="form-control" id="name" name="name" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="full name"></div>
+  <div class="row2">
+    <div class="form-group"><label for="email">Email</label>
+      <input type="email" class="form-control" id="email" name="email" data-want="aarav.mehta@example.com" data-kind="email"></div>
+    <div class="form-group"><label for="phone">Mobile number</label>
+      <input type="tel" class="form-control" id="phone" name="phone" maxlength="10" placeholder="10 digit number" data-want="9876543210" data-kind="mobile 10 digits"></div>
+  </div>
+  <div class="form-group"><label for="city">Current city</label>
+    <input type="text" class="form-control" id="city" name="current_city" data-want="Hyderabad" data-kind="current city"></div>
+
+  <div class="ish-sec">Education</div>
+  <div class="form-group"><label for="college">College</label>
+    <input type="text" class="form-control" id="college" name="college" data-want="JNTU Hyderabad|Jawaharlal Nehru Technological University Hyderabad" data-kind="college"></div>
+  <div class="row2">
+    <div class="form-group"><label for="degree">Degree</label>
+      <select class="form-control" id="degree" name="degree" data-want="btech" data-kind="degree">
+        <option value="">Choose degree</option>
+        <option value="be">B.E.</option>
+        <option value="btech">B.Tech</option>
+        <option value="bca">BCA</option>
+        <option value="bsc">B.Sc</option>
+        <option value="mca">MCA</option>
+        <option value="mtech">M.Tech</option>
+      </select></div>
+    <div class="form-group"><label for="stream">Stream</label>
+      <input type="text" class="form-control" id="stream" name="stream" placeholder="e.g. Electrical Engineering" data-want="Computer Science|Computer Science and Engineering|CSE" data-kind="branch"></div>
+  </div>
+  <div class="row2">
+    <div class="form-group"><label for="end_year">Year of graduation</label>
+      <select class="form-control" id="end_year" name="end_year" data-want="2024" data-kind="graduation year">
+        <option value="">Choose year</option>
+        <option value="2029">2029</option><option value="2028">2028</option><option value="2027">2027</option><option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option>
+      </select></div>
+    <div class="form-group"><label for="perf_scale">Performance scale</label>
+      <select class="form-control" id="perf_scale" name="performance_scale" data-want="cgpa10" data-kind="grading scale (cgpa out of 10)">
+        <option value="">Choose</option>
+        <option value="percentage">Percentage</option>
+        <option value="cgpa10">CGPA (out of 10)</option>
+        <option value="cgpa4">CGPA (out of 4)</option>
+      </select></div>
+    <div class="form-group"><label for="perf">Performance</label>
+      <input type="text" class="form-control" id="perf" name="performance" placeholder="e.g. 7.8" data-want="8.4" data-kind="cgpa"></div>
+  </div>
+
+  <div class="ish-sec">Resume &amp; links</div>
+  <div class="form-group"><label for="resume">Resume</label>
+    <input type="file" id="resume" name="resume" accept=".pdf,.doc,.docx" data-want="Aarav_Mehta_Resume.pdf" data-kind="resume upload">
+    <div class="hint">PDF or DOC, max 5 MB</div></div>
+  <div class="form-group"><label for="github">Share your GitHub profile link</label>
+    <input type="url" class="form-control" id="github" name="assessment[github]" data-want="https://github.com/aaravmehta" data-kind="github url"></div>
+  <div class="form-group"><label for="portfolio">Portfolio / work samples link</label>
+    <input type="url" class="form-control" id="portfolio" name="assessment[portfolio]" data-want="https://aarav.dev" data-kind="portfolio url"></div>
+
+  <div class="ish-sec">Cover letter</div>
+  <div class="form-group"><label for="cover_letter">Why should you be hired for this role?</label>
+    <textarea class="form-control" id="cover_letter" name="cover_letter" placeholder="Mention in detail what relevant skill or past experience you have for this internship." data-want="" data-kind="why hire you (different from saved why-join answer)"></textarea></div>
+
+  <div class="ish-sec">Assessment questions</div>
+  <div class="form-group"><label for="react_rating">Rate your proficiency in React (1 = beginner, 5 = expert)</label>
+    <select class="form-control" id="react_rating" name="assessment[react_rating]" data-want="" data-kind="react self-rating (unknown)">
+      <option value="">Select</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+    </select></div>
+  <div class="row2">
+    <div class="form-group"><label for="start">Earliest date you can start</label>
+      <input type="date" class="form-control" id="start" name="assessment[start_date]" data-want="" data-kind="start date (unknown)"></div>
+    <div class="form-group"><label for="stipend">Expected stipend per month (&#8377;)</label>
+      <input type="text" class="form-control" id="stipend" name="assessment[stipend]" data-want="" data-kind="expected stipend (unknown)"></div>
+  </div>
+  <div class="form-group"><span class="q">Do you have a laptop and a stable internet connection?</span>
+    <span class="radios">
+      <label><input type="radio" name="assessment[laptop]" value="yes" data-want="" data-kind="has laptop: Yes (unknown)"> Yes</label>
+      <label><input type="radio" name="assessment[laptop]" value="no" data-want="" data-kind="has laptop: No (unknown)"> No</label>
+    </span></div>
+  <button type="button" class="btn-primary">Submit</button>
+</form>
+</body>
+</html>

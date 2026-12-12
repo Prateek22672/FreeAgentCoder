@@ -1,0 +1,6 @@
+{
+  "_fill_in": "The ONLY values to change for the Microsoft Store. Copy them from Partner Center > Fyx > Product management > Product identity. See store/STORE.md. While these placeholders stay, npm run build:store makes a test package in out/store-test that cannot be uploaded.",
+  "identityName": "Codeloft.FyxPLACEHOLDER",
+  "publisher": "CN=00000000-0000-0000-0000-000000000000",
+  "publisherDisplayName": "Codeloft"
+}

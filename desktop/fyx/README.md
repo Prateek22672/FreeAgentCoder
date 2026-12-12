@@ -30,7 +30,7 @@ Try: "open file explorer", "open my downloads and spotify", "remind me at 5 to c
   An online voice hears what Fyx says, your to-dos too. When it can't speak (no key, out of free lines, terms not accepted), the laptop voice speaks instead, and an answer never changes voice halfway.
 - **Your name, said right:** Kokoro's reader (eSpeak) can get a name wrong ("Joaquin"). Fyx asks the model once how your first name sounds ("wah-KEEN") and the laptop voice says it that way. Settings → Talk to me shows it: change it (syllables with hyphens, the loud one in capitals) or press Guess.
 - **Desktop widget:** Settings → Desktop widget, or tray → Desktop widget. It sits in the top-right or bottom-right corner, above other windows: your greeting, the sphere, the Now tile with its focus timer, today's progress, Show it, and a line to ask (Large adds what's next). Its own buttons: settings, minimise (a small pill), and ⋯ for Small/Medium/Large, top or bottom, above other windows or not, hide for 1 hour, and close. When the card opens in the same corner, the widget steps aside until it closes.
-- **The bar (Ctrl+Alt+Space):** one line to ask or tell, Desktop or VS Code, and **Today** to open the day's list right there.
+- **The bar (Ctrl+Space):** one line to ask or tell, Desktop or VS Code, and **Today** to open the day's list right there.
 - **Looks:** Settings → Look. Standard, Mono, Sunset, Liquid glass (your real wallpaper, blurred) and Glow (black with a violet beam, the widget's own look; the widget can follow the card's look instead).
 
 ## How it fits together

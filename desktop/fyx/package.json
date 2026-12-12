@@ -1,7 +1,7 @@
 {
   "name": "fyx-desktop",
   "productName": "Fyx",
-  "version": "0.8.67",
+  "version": "1.0.25",
   "private": true,
   "description": "Fyx on the desktop: today's work and to-dos when the laptop opens, and a bar to tell FreeAgentCoder what to do, typed or spoken.",
   "main": "main.js",
@@ -11,14 +11,19 @@
     "demo": "node scripts/run.js --demo",
     "test:ui": "node scripts/ui-test.js",
     "test:e2e": "node scripts/e2e-vscode.js",
-    "test": "node --test test/today.test.js test/brain.test.js test/greet.test.js test/say.test.js test/live.test.js test/float.test.js test/place.test.js test/mail.test.js test/mailSense.test.js test/mailTeach.test.js test/inbox.test.js test/update.test.js test/wallColors.test.js test/agent.test.js test/todoWhen.test.js test/quick.test.js test/companion.test.js test/whatsOn.test.js test/asks.test.js test/jobs.test.js test/moments.test.js test/media.test.js test/passive.test.js test/capture.test.js test/contrast.test.js test/guard.test.js",
-    "dist": "electron-builder --win --x64"
+    "test:wake": "node test/wake-check.js",
+    "test:taskbar": "powershell -NoProfile -ExecutionPolicy Bypass -File test/taskbar-check.ps1",
+    "test": "node --test test/today.test.js test/brain.test.js test/greet.test.js test/say.test.js test/live.test.js test/float.test.js test/place.test.js test/mail.test.js test/mailSense.test.js test/mailTeach.test.js test/inbox.test.js test/update.test.js test/wallColors.test.js test/agent.test.js test/todoWhen.test.js test/quick.test.js test/companion.test.js test/whatsOn.test.js test/asks.test.js test/jobs.test.js test/moments.test.js test/media.test.js test/passive.test.js test/capture.test.js test/contrast.test.js test/guard.test.js test/wakeGuard.test.js test/store.test.js test/menubar.test.js test/notch.test.js test/wall.test.js test/chameleon.test.js test/barapps.test.js test/tileOrder.test.js test/dismissed.test.js test/sysctl.test.js test/menubar-sys.test.js test/islandrest.test.js test/gridwatch.test.js test/notes.test.js test/callme.test.js test/tidy.test.js test/askai.test.js test/health.test.js test/autopilot.test.js test/routines.test.js test/chatdot.test.js test/missions.test.js test/when.test.js test/audit-fixes.test.js test/spell.test.js test/flows.test.js test/remind.test.js test/mac.test.js",
+    "dist": "node scripts/get-ask-model.js && electron-builder --win --x64",
+    "store:tiles": "node scripts/store-tiles.js",
+    "build:store": "electron-builder --win appx --x64 --publish never --config store/electron-builder.store.js"
   },
   "devDependencies": {
     "electron": "^45.2.1",
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
+    "chrono-node": "^2.10.3",
     "koffi": "^2.16.3",
     "kokoro-js": "^1.2.1"
   },
@@ -28,6 +33,7 @@
     "asar": true,
     "asarUnpack": [
       "scripts/**",
+      "lib/**/*.ps1",
       "**/*.node",
       "**/*.dll",
       "node_modules/onnxruntime-node/**",
@@ -70,6 +76,8 @@
       "!node_modules/kokoro-js/dist/kokoro.web.js",
       "!node_modules/kokoro-js/types/**",
       "!node_modules/kokoro-js/voices/!(af_heart|af_bella|af_nicole|am_michael|am_fenrir|am_puck).bin",
+      "!node_modules/chrono-node/dist/esm/**",
+      "!node_modules/chrono-node/src/**",
       "!**/*.{map,md,ts,flow}",
       "!**/{test,tests,docs,example,examples}/**"
     ],
@@ -86,7 +94,9 @@
       ]
     },
     "linux": {
-      "target": ["AppImage"],
+      "target": [
+        "AppImage"
+      ],
       "category": "Utility",
       "executableName": "fyx",
       "artifactName": "Fyx-${version}-linux-${arch}.${ext}"
@@ -131,6 +141,12 @@
     },
     "portable": {
       "artifactName": "Fyx-Companion-${version}.${ext}"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "models",
+        "to": "models"
+      }
+    ]
   }
 }

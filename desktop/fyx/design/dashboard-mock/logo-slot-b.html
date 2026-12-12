@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wordmark with the F as the icon</title>
+<style>
+  @font-face { font-family: "Outfit"; src: url("../../ui/fonts/outfit.woff2") format("woff2"); font-weight: 100 900; }
+  body { margin: 0; font: 14px/1.5 Inter, "Segoe UI", sans-serif; background: #8b8d96; padding: 28px; }
+  h1 { margin: 0 0 18px; font: 400 22px Outfit, sans-serif; color: #fff; }
+  .set { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .opt { border-radius: 22px; padding: 18px; }
+  .light { background: linear-gradient(135deg, #eceae7, #f7efdc 55%, #fde7a8); --pill: #fffdf8; --ink: #151517; --ink-3: #a19b8c; --shadow: 0 1px 2px rgba(60,45,10,.05), 0 14px 30px -16px rgba(60,45,10,.25); }
+  .dark { background: #0e0e10; --pill: #1b1b1e; --ink: #f4f3ee; --ink-3: #6e6c66; --shadow: 0 14px 30px -16px #000; }
+  .label { font-weight: 700; margin-bottom: 12px; color: var(--ink); } .why { font-size: 12.5px; color: var(--ink); opacity: .7; margin-top: 14px; min-height: 54px; }
+  .slot { height: 64px; display: flex; align-items: center; }
+  .w { display: inline-flex; align-items: center; height: 48px; border: 1px solid var(--ink-3); border-radius: 99px; padding: 0 20px; font: 500 26px Outfit, sans-serif; color: var(--ink); letter-spacing: -.01em; gap: 1px; }
+  .w i { font-style: normal; color: #d97757; }
+  .w svg { display: block; }
+  .b1 { }
+  .b2 svg { width: 17px; height: 24px; margin-right: -3px; }
+  .b3 { padding: 0 20px 0 6px; gap: 2px; } .b3 .tile { width: 36px; height: 36px; border-radius: 11px; background: #fff; display: grid; place-items: center; box-shadow: var(--shadow); margin-right: -4px; } .b3 .tile svg { width: 15px; height: 22px; }
+</style>
+</head>
+<body>
+<h1>Fyx wordmark, with the F as the icon</h1>
+<div class="set" id="set"></div>
+<script>
+const F = '<svg viewBox="0 0 28 40"><g fill="#d97757"><rect x="0" y="0" width="7" height="40" rx="3.5"/><rect x="0" y="0" width="28" height="7" rx="3.5"/><rect x="0" y="16.5" width="20" height="7" rx="3.5"/></g></svg>';
+const opts = [
+  ['B1', 'Plain wordmark (what you liked)', '<span class="w b1">Fyx<i>.</i></span>', 'Just text. Clean, but the F people know from the desktop icon is not in it.'],
+  ['B2', 'The F drawn as our letter', `<span class="w b2">${F}<span>yx</span><i>.</i></span>`, 'The F is the logo\'s own rounded-bar letter in orange, the rest is plain text. Reads as one word, and the F is recognisable. My pick.'],
+  ['B3', 'F tile, then "yx"', `<span class="w b3"><span class="tile">${F}</span><span>yx</span><i>.</i></span>`, 'The white icon tile IS the F of the word. Keeps the app icon inside the word, but it crowds the pill and is the busiest.'],
+];
+document.getElementById('set').innerHTML = ['light', 'dark'].flatMap((mode) => opts.map(([k, name, html, why]) => `<div class="opt ${mode}"><div class="label">${k}. ${name}</div><div class="slot">${html}</div><div class="why">${why}</div></div>`)).join('');
+</script>
+</body>
+</html>

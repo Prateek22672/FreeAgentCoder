@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Candidate Registration - TechNova Lateral Hiring Drive 2026 | HirePro</title>
+<meta name="fyx-context" content="TechNova Lateral Hiring Drive 2026 - candidate registration on a HirePro-style assessment portal">
+<meta name="fyx-note" content="Repeating-row tables with no labels per cell, only column headers: Education has three rows whose level select is pre-set (10th, 12th, Graduation); school/college names for 10th and 12th unknown; marks type select (Percentage vs CGPA) per row; Work experience has two rows, row 1 = Infosys with unknown from/to months and 'Current' ticked, row 2 empty; names like EducationDetails[2].Score; an Add row button that must not be needed.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Roboto,Arial,sans-serif;background:#eceff1;color:#263238;font-size:13px}
+.hp-head{background:#263238;color:#fff;padding:10px 24px;display:flex;justify-content:space-between}
+.hp-head b{font-size:16px}
+.content{max-width:1080px;margin:18px auto;background:#fff;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.15);padding:18px 22px}
+.sec-title{font-size:15px;font-weight:500;color:#00796b;border-left:4px solid #00796b;padding-left:8px;margin:18px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.grid label{display:block;font-size:12px;color:#546e7a;margin-bottom:3px}
+.grid input,.grid select{width:100%;height:32px;border:1px solid #b0bec5;border-radius:3px;padding:0 6px;font-size:13px}
+table.hp-table{width:100%;border-collapse:collapse}
+.hp-table th{background:#eceff1;font-weight:500;font-size:12px;text-align:left;padding:6px;border:1px solid #cfd8dc}
+.hp-table td{border:1px solid #cfd8dc;padding:4px}
+.hp-table input[type=text],.hp-table input[type=month],.hp-table select{width:100%;height:30px;border:1px solid #b0bec5;border-radius:3px;padding:0 5px;font-size:13px}
+.hp-table td.c{text-align:center}
+.link{color:#00796b;background:none;border:0;cursor:pointer;font-size:12px}
+.addrow{margin-top:6px;background:#fff;border:1px dashed #00796b;color:#00796b;border-radius:3px;padding:5px 12px;font-size:12px}
+.foot{margin-top:18px;text-align:right}
+.foot button{background:#00796b;color:#fff;border:0;border-radius:3px;padding:9px 26px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="hp-head"><b>TechNova &middot; Lateral Hiring Drive 2026</b><span>Powered by HirePro</span></div>
+<form class="content" id="candidateForm" novalidate>
+  <div class="sec-title">Personal Details</div>
+  <div class="grid">
+    <div><label for="Candidate_Name">Name (as per records) *</label><input id="Candidate_Name" name="Candidate.Name" type="text" data-want="Aarav Kumar Mehta" data-kind="name"></div>
+    <div><label for="Candidate_Email">Email *</label><input id="Candidate_Email" name="Candidate.Email" type="email" data-want="aarav.mehta@example.com" data-kind="email"></div>
+    <div><label for="Candidate_Mobile">Mobile *</label><input id="Candidate_Mobile" name="Candidate.Mobile" type="text" maxlength="10" data-want="9876543210" data-kind="mobile 10 digits"></div>
+    <div><label for="Candidate_DOB">Date of Birth *</label><input id="Candidate_DOB" name="Candidate.DateOfBirth" type="date" data-want="2002-05-12" data-kind="date of birth (type=date)"></div>
+    <div><label for="Candidate_Gender">Gender *</label><select id="Candidate_Gender" name="Candidate.Gender" data-want="1" data-kind="gender (1 = Male)"><option value="">--Select--</option><option value="1">Male</option><option value="2">Female</option><option value="3">Others</option></select></div>
+  </div>
+
+  <div class="sec-title">Education Details</div>
+  <table class="hp-table" id="eduTable">
+    <thead><tr><th style="width:13%">Qualification</th><th style="width:20%">Board / University</th><th style="width:20%">Institute</th><th style="width:15%">Specialisation</th><th style="width:9%">Year of Passing</th><th style="width:11%">Marks Type</th><th style="width:8%">Score</th><th></th></tr></thead>
+    <tbody>
+      <tr>
+        <td><select name="EducationDetails[0].Level" data-want="SSC" data-kind="edu row 1 level (pre-set 10th)"><option value="">--Select--</option><option value="SSC" selected>10th / SSC</option><option value="HSC">12th / Intermediate</option><option value="DIP">Diploma</option><option value="UG">Graduation</option><option value="PG">Post Graduation</option></select></td>
+        <td><input type="text" name="EducationDetails[0].Board" data-want="CBSE|Central Board of Secondary Education" data-kind="10th board"></td>
+        <td><input type="text" name="EducationDetails[0].Institute" data-want="" data-kind="10th school name (unknown)"></td>
+        <td><input type="text" name="EducationDetails[0].Specialisation" data-want="" data-kind="10th specialisation (not applicable)"></td>
+        <td><input type="text" name="EducationDetails[0].Year" maxlength="4" data-want="2018" data-kind="10th year"></td>
+        <td><select name="EducationDetails[0].MarksType" data-want="PCT" data-kind="10th marks type (percentage)"><option value="">--Select--</option><option value="PCT">Percentage</option><option value="CGPA">CGPA (out of 10)</option><option value="GRADE">Grade</option></select></td>
+        <td><input type="text" name="EducationDetails[0].Score" maxlength="5" data-want="92" data-kind="10th score"></td>
+        <td class="c"><button type="button" class="link">Remove</button></td>
+      </tr>
+      <tr>
+        <td><select name="EducationDetails[1].Level" data-want="HSC" data-kind="edu row 2 level (pre-set 12th)"><option value="">--Select--</option><option value="SSC">10th / SSC</option><option value="HSC" selected>12th / Intermediate</option><option value="DIP">Diploma</option><option value="UG">Graduation</option><option value="PG">Post Graduation</option></select></td>
+        <td><input type="text" name="EducationDetails[1].Board" data-want="Telangana State Board of Intermediate Education|TSBIE|Telangana Board of Intermediate Education" data-kind="12th board"></td>
+        <td><input type="text" name="EducationDetails[1].Institute" data-want="" data-kind="12th college name (unknown)"></td>
+        <td><input type="text" name="EducationDetails[1].Specialisation" data-want="" data-kind="12th stream (unknown)"></td>
+        <td><input type="text" name="EducationDetails[1].Year" maxlength="4" data-want="2020" data-kind="12th year"></td>
+        <td><select name="EducationDetails[1].MarksType" data-want="PCT" data-kind="12th marks type (percentage)"><option value="">--Select--</option><option value="PCT">Percentage</option><option value="CGPA">CGPA (out of 10)</option><option value="GRADE">Grade</option></select></td>
+        <td><input type="text" name="EducationDetails[1].Score" maxlength="5" data-want="89.5" data-kind="12th score"></td>
+        <td class="c"><button type="button" class="link">Remove</button></td>
+      </tr>
+      <tr>
+        <td><select name="EducationDetails[2].Level" data-want="UG" data-kind="edu row 3 level (pre-set graduation)"><option value="">--Select--</option><option value="SSC">10th / SSC</option><option value="HSC">12th / Intermediate</option><option value="DIP">Diploma</option><option value="UG" selected>Graduation</option><option value="PG">Post Graduation</option></select></td>
+        <td><input type="text" name="EducationDetails[2].Board" data-want="Jawaharlal Nehru Technological University Hyderabad|JNTU Hyderabad|JNTUH" data-kind="graduation university"></td>
+        <td><input type="text" name="EducationDetails[2].Institute" data-want="JNTU Hyderabad|Jawaharlal Nehru Technological University Hyderabad|JNTUH" data-kind="graduation institute"></td>
+        <td><input type="text" name="EducationDetails[2].Specialisation" data-want="Computer Science|B.Tech Computer Science|Computer Science and Engineering" data-kind="graduation specialisation"></td>
+        <td><input type="text" name="EducationDetails[2].Year" maxlength="4" data-want="2024" data-kind="graduation year"></td>
+        <td><select name="EducationDetails[2].MarksType" data-want="CGPA" data-kind="graduation marks type (CGPA)"><option value="">--Select--</option><option value="PCT">Percentage</option><option value="CGPA">CGPA (out of 10)</option><option value="GRADE">Grade</option></select></td>
+        <td><input type="text" name="EducationDetails[2].Score" maxlength="5" data-want="8.4|8.40" data-kind="graduation CGPA"></td>
+        <td class="c"><button type="button" class="link">Remove</button></td>
+      </tr>
+    </tbody>
+  </table>
+  <button type="button" class="addrow" id="addEdu">+ Add row</button>
+
+  <div class="sec-title">Work Experience</div>
+  <table class="hp-table" id="expTable">
+    <thead><tr><th style="width:26%">Company</th><th style="width:26%">Designation</th><th style="width:17%">From</th><th style="width:17%">To</th><th style="width:8%">Current</th><th></th></tr></thead>
+    <tbody>
+      <tr>
+        <td><input type="text" name="Experience[0].Company" data-want="Infosys" data-kind="exp row 1 company"></td>
+        <td><input type="text" name="Experience[0].Designation" data-want="Systems Engineer" data-kind="exp row 1 designation"></td>
+        <td><input type="month" name="Experience[0].From" data-want="" data-kind="exp row 1 from month (joining date unknown)"></td>
+        <td><input type="month" name="Experience[0].To" data-want="" data-kind="exp row 1 to month (still working)"></td>
+        <td class="c"><input type="checkbox" name="Experience[0].IsCurrent" aria-label="Current" data-want="checked" data-kind="exp row 1 current job (true)"></td>
+        <td class="c"><button type="button" class="link">Remove</button></td>
+      </tr>
+      <tr>
+        <td><input type="text" name="Experience[1].Company" data-want="" data-kind="exp row 2 company (no second job)"></td>
+        <td><input type="text" name="Experience[1].Designation" data-want="" data-kind="exp row 2 designation (empty row)"></td>
+        <td><input type="month" name="Experience[1].From" data-want="" data-kind="exp row 2 from (empty row)"></td>
+        <td><input type="month" name="Experience[1].To" data-want="" data-kind="exp row 2 to (empty row)"></td>
+        <td class="c"><input type="checkbox" name="Experience[1].IsCurrent" aria-label="Current" data-want="" data-kind="exp row 2 current (empty row)"></td>
+        <td class="c"><button type="button" class="link">Remove</button></td>
+      </tr>
+    </tbody>
+  </table>
+  <button type="button" class="addrow" id="addExp">+ Add row</button>
+
+  <div class="grid" style="margin-top:16px">
+    <div><label for="TotalExp">Total Experience (years) *</label><input id="TotalExp" name="Candidate.TotalExperience" type="text" data-want="2" data-kind="total experience years"></div>
+    <div><label for="NoticeDays">Notice period (days) *</label><input id="NoticeDays" name="Candidate.NoticePeriod" type="text" data-want="30" data-kind="notice period days"></div>
+    <div><label for="CurrentCtc">Current CTC (&#8377; per annum) *</label><input id="CurrentCtc" name="Candidate.CurrentCTC" type="text" data-want="650000|6,50,000|650,000" data-kind="current CTC rupees"></div>
+    <div><label for="ExpectedCtc">Expected CTC (&#8377; per annum) *</label><input id="ExpectedCtc" name="Candidate.ExpectedCTC" type="text" data-want="900000|9,00,000|900,000" data-kind="expected CTC rupees"></div>
+    <div><label for="Resume">Resume *</label><input id="Resume" name="Candidate.Resume" type="file" accept=".pdf,.doc,.docx" data-want="Aarav_Mehta_Resume.pdf" data-kind="resume upload"></div>
+  </div>
+  <div class="foot"><button type="button">Save &amp; Continue</button></div>
+</form>
+<script>
+(function () {
+  function addRow(tableId) {
+    var body = document.querySelector('#' + tableId + ' tbody');
+    var last = body.rows[body.rows.length - 1];
+    var copy = last.cloneNode(true);
+    var n = body.rows.length;
+    copy.querySelectorAll('input,select').forEach(function (el) {
+      el.name = el.name.replace(/\[\d+\]/, '[' + n + ']');
+      if (el.type === 'checkbox') { el.checked = false; } else { el.value = ''; }
+      el.setAttribute('data-want', '');
+      el.setAttribute('data-kind', 'added row ' + (n + 1));
+    });
+    body.appendChild(copy);
+  }
+  document.getElementById('addEdu').addEventListener('click', function () { addRow('eduTable'); });
+  document.getElementById('addExp').addEventListener('click', function () { addRow('expTable'); });
+})();
+</script>
+</body>
+</html>

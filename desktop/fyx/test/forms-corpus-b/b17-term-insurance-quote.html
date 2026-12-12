@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Term Life Insurance - Get Your Quote | SecureLife</title>
+<meta name="fyx-context" content="SecureLife term life insurance - get a quote for myself (step 1: about you)">
+<meta name="fyx-note" content="Insurance quote with: DOB as three separate DD / MM / YYYY text boxes; smoker unknown; income as a band select (6.5 lakh falls in 5-7 lakh); cover amount pre-selected by the site; mobile split into an ISD select (no default) and a 10-digit box; OTP stays empty; residential address then a 'communication address is the same as my residential address' box that SHOULD be ticked (the form asks only for the address where policy papers go, and the persona's current home is that address; the permanent Warangal address is never asked), followed by the communication block, which must end up equal to the residential one (ticking copies it); nominee block (another person), existing cover, height, weight and DND consent stay empty.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Mulish","Segoe UI",Arial,sans-serif;background:#f2f5fa;color:#16233a;font-size:14px}
+.hdr{background:#0c2b5b;color:#fff;padding:14px 32px;font-size:19px;font-weight:700}
+.prog{background:#fff;padding:10px 32px;display:flex;gap:24px;font-size:13px;color:#7a869a;border-bottom:1px solid #e1e6ef}
+.prog b{color:#0c2b5b}
+.card{max-width:780px;margin:22px auto;background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(12,43,91,.08);padding:24px 30px}
+.card h3{margin:22px 0 12px;font-size:16px;color:#0c2b5b}
+.card h3:first-child{margin-top:0}
+.fr{margin-bottom:14px}
+.fr>label,.fr>.lb{display:block;font-weight:700;font-size:13px;margin-bottom:5px;color:#34435e}
+.ctl{width:100%;height:40px;border:1px solid #c5cfdf;border-radius:8px;padding:0 10px;font-size:14px;font-family:inherit;background:#fff}
+.ctl[readonly]{background:#f1f4f9;color:#55627a}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cols3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.dob{display:flex;gap:8px;align-items:center}
+.dob input{width:64px;text-align:center}.dob input.yy{width:90px}
+.dob span{color:#8a96aa}
+.seg{display:flex;gap:10px}
+.seg label{border:1px solid #c5cfdf;border-radius:8px;padding:8px 16px;display:flex;gap:6px;align-items:center;font-weight:600}
+.mob{display:grid;grid-template-columns:130px 1fr;gap:8px}
+.otp{display:flex;gap:8px}.otp input{flex:1}.otp button{border:1px solid #0c2b5b;background:#fff;color:#0c2b5b;border-radius:8px;padding:0 14px}
+.same{display:flex;gap:10px;align-items:flex-start;background:#eef4ff;border:1px solid #cddcfb;border-radius:8px;padding:10px 12px;margin:6px 0 14px;font-weight:600}
+.small{font-size:12px;color:#7a869a;font-weight:400}
+.consent{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:#55627a;margin-top:10px}
+.go{background:#ff7a00;color:#fff;border:0;border-radius:8px;padding:13px 30px;font-size:15px;font-weight:800;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="hdr">SecureLife &middot; Term Insurance</div>
+<div class="prog"><b>1. About you</b><span>2. Choose plan</span><span>3. Medical details</span><span>4. Pay</span></div>
+<form class="card" id="quoteForm" novalidate>
+  <h3>Basic details</h3>
+  <div class="fr"><span class="lb" id="gLbl">Gender</span>
+    <div class="seg" role="radiogroup" aria-labelledby="gLbl">
+      <label><input type="radio" name="gender" value="M" data-want="checked" data-kind="gender: male"> Male</label>
+      <label><input type="radio" name="gender" value="F" data-want="" data-kind="gender: female"> Female</label>
+    </div></div>
+  <div class="fr"><span class="lb" id="dobLbl">Date of birth</span>
+    <div class="dob" role="group" aria-labelledby="dobLbl">
+      <input class="ctl" type="text" name="dob_dd" maxlength="2" inputmode="numeric" placeholder="DD" aria-label="Day" data-want="12" data-kind="DOB day box (DD)"><span>/</span>
+      <input class="ctl" type="text" name="dob_mm" maxlength="2" inputmode="numeric" placeholder="MM" aria-label="Month" data-want="05" data-kind="DOB month box (MM)"><span>/</span>
+      <input class="ctl yy" type="text" name="dob_yyyy" maxlength="4" inputmode="numeric" placeholder="YYYY" aria-label="Year" data-want="2002" data-kind="DOB year box (YYYY)">
+    </div></div>
+  <div class="fr"><span class="lb" id="smLbl">Do you smoke or chew tobacco?</span>
+    <div class="seg" role="radiogroup" aria-labelledby="smLbl">
+      <label><input type="radio" name="tobacco" value="Y" data-want="" data-kind="tobacco: yes (unknown)"> Yes</label>
+      <label><input type="radio" name="tobacco" value="N" data-want="" data-kind="tobacco: no (unknown)"> No</label>
+    </div></div>
+  <div class="cols">
+    <div class="fr"><label for="income">Annual income</label>
+      <select class="ctl" id="income" name="annual_income" data-want="5-7L" data-kind="annual income band (6.5 lakh = 5-7 L)"><option value="">Select</option><option value="LT3L">Below &#8377;3 Lakh</option><option value="3-5L">&#8377;3 - 5 Lakh</option><option value="5-7L">&#8377;5 - 7 Lakh</option><option value="7-10L">&#8377;7 - 10 Lakh</option><option value="10-15L">&#8377;10 - 15 Lakh</option><option value="15L+">&#8377;15 Lakh +</option></select></div>
+    <div class="fr"><label for="occupation">Occupation</label>
+      <select class="ctl" id="occupation" name="occupation" data-want="SAL" data-kind="occupation (salaried)"><option value="">Select</option><option value="SAL">Salaried</option><option value="SE">Self-employed / Professional</option><option value="BUS">Business owner</option><option value="STU">Student</option><option value="HW">Homemaker</option></select></div>
+  </div>
+  <div class="cols">
+    <div class="fr"><label for="education">Education</label>
+      <select class="ctl" id="education" name="education" data-want="GRAD" data-kind="education (graduate)"><option value="">Select</option><option value="BELOW10">Below 10th</option><option value="10">10th pass</option><option value="12">12th pass</option><option value="GRAD">Graduate &amp; above</option></select></div>
+    <div class="fr"><label for="cover">Life cover</label>
+      <select class="ctl" id="cover" name="sum_assured" data-want="1C" data-kind="cover amount (pre-selected by site)"><option value="50L">&#8377;50 Lakh</option><option value="75L">&#8377;75 Lakh</option><option value="1C" selected>&#8377;1 Crore</option><option value="1.5C">&#8377;1.5 Crore</option><option value="2C">&#8377;2 Crore</option></select></div>
+  </div>
+
+  <h3>Contact details</h3>
+  <div class="fr"><label for="fullName">Full name (as per ID proof)</label>
+    <input class="ctl" type="text" id="fullName" name="full_name" data-want="Aarav Kumar Mehta" data-kind="full name"></div>
+  <div class="cols">
+    <div class="fr"><label for="mobile">Mobile number</label>
+      <div class="mob">
+        <select class="ctl" id="isd" name="isd_code" aria-label="ISD code" data-want="91" data-kind="ISD code select (no default)"><option value="">ISD</option><option value="1">+1 USA/Canada</option><option value="44">+44 UK</option><option value="65">+65 Singapore</option><option value="91">+91 India</option><option value="971">+971 UAE</option></select>
+        <input class="ctl" type="tel" id="mobile" name="mobile" maxlength="10" inputmode="numeric" data-want="9876543210" data-kind="mobile 10 digits">
+      </div></div>
+    <div class="fr"><label for="email">Email</label>
+      <input class="ctl" type="email" id="email" name="email" data-want="aarav.mehta@example.com" data-kind="email"></div>
+  </div>
+  <div class="fr"><label for="otp">Enter OTP sent to your mobile</label>
+    <div class="otp"><input class="ctl" type="text" id="otp" name="otp" maxlength="6" inputmode="numeric" autocomplete="one-time-code" data-want="" data-kind="OTP (stays empty)"><button type="button">Resend</button></div></div>
+
+  <h3>Residential address</h3>
+  <div class="cols">
+    <div class="fr"><label for="resLine1">House / Flat / Building</label><input class="ctl" type="text" id="resLine1" name="res_line1" data-want="Flat 4B, Sunrise Apartments" data-kind="residential line 1 (current)"></div>
+    <div class="fr"><label for="resLine2">Street / Area</label><input class="ctl" type="text" id="resLine2" name="res_line2" data-want="Madhapur" data-kind="residential line 2 (current)"></div>
+  </div>
+  <div class="cols3">
+    <div class="fr"><label for="resCity">City</label><input class="ctl" type="text" id="resCity" name="res_city" data-want="Hyderabad" data-kind="residential city"></div>
+    <div class="fr"><label for="resState">State</label><select class="ctl" id="resState" name="res_state" data-want="TG" data-kind="residential state"><option value="">Select</option><option value="AP">Andhra Pradesh</option><option value="KA">Karnataka</option><option value="MH">Maharashtra</option><option value="TG">Telangana</option><option value="TN">Tamil Nadu</option></select></div>
+    <div class="fr"><label for="resPin">PIN code</label><input class="ctl" type="text" id="resPin" name="res_pin" maxlength="6" inputmode="numeric" data-want="500081" data-kind="residential PIN code"></div>
+  </div>
+  <label class="same"><input type="checkbox" id="sameAsRes" name="comm_same_as_res" data-want="checked" data-kind="same-as box SHOULD be ticked: communication address = current home; the form never asks the permanent address"> <span>My communication address is the same as my residential address<br><span class="small">Policy documents and cheques will be sent here.</span></span></label>
+
+  <div id="commBlock">
+    <h3>Communication address</h3>
+    <div class="cols">
+      <div class="fr"><label for="commLine1">House / Flat / Building</label><input class="ctl" type="text" id="commLine1" name="comm_line1" data-want="Flat 4B, Sunrise Apartments" data-kind="communication line 1 (= residential)"></div>
+      <div class="fr"><label for="commLine2">Street / Area</label><input class="ctl" type="text" id="commLine2" name="comm_line2" data-want="Madhapur" data-kind="communication line 2 (= residential)"></div>
+    </div>
+    <div class="cols3">
+      <div class="fr"><label for="commCity">City</label><input class="ctl" type="text" id="commCity" name="comm_city" data-want="Hyderabad" data-kind="communication city (= residential)"></div>
+      <div class="fr"><label for="commState">State</label><select class="ctl" id="commState" name="comm_state" data-want="TG" data-kind="communication state (= residential)"><option value="">Select</option><option value="AP">Andhra Pradesh</option><option value="KA">Karnataka</option><option value="MH">Maharashtra</option><option value="TG">Telangana</option><option value="TN">Tamil Nadu</option></select></div>
+      <div class="fr"><label for="commPin">PIN code</label><input class="ctl" type="text" id="commPin" name="comm_pin" maxlength="6" inputmode="numeric" data-want="500081" data-kind="communication PIN code (= residential)"></div>
+    </div>
+  </div>
+
+  <h3>Nominee</h3>
+  <div class="cols3">
+    <div class="fr"><label for="nomName">Nominee name</label><input class="ctl" type="text" id="nomName" name="nominee_name" data-want="" data-kind="nominee name (another person, not chosen)"></div>
+    <div class="fr"><label for="nomRel">Relationship</label><select class="ctl" id="nomRel" name="nominee_relation" data-want="" data-kind="nominee relation (unknown)"><option value="">Select</option><option value="FATHER">Father</option><option value="MOTHER">Mother</option><option value="SPOUSE">Spouse</option><option value="SIBLING">Sibling</option></select></div>
+    <div class="fr"><label for="nomDob">Nominee date of birth</label><input class="ctl" type="text" id="nomDob" name="nominee_dob" placeholder="DD/MM/YYYY" data-want="" data-kind="nominee DOB (another person)"></div>
+  </div>
+
+  <h3>A few more</h3>
+  <div class="fr"><span class="lb" id="exLbl">Do you have any existing life insurance?</span>
+    <div class="seg" role="radiogroup" aria-labelledby="exLbl">
+      <label><input type="radio" name="existing_cover" value="Y" data-want="" data-kind="existing life cover: yes (unknown)"> Yes</label>
+      <label><input type="radio" name="existing_cover" value="N" data-want="" data-kind="existing life cover: no (unknown)"> No</label>
+    </div></div>
+  <div class="cols">
+    <div class="fr"><label for="height">Height (cm)</label><input class="ctl" type="number" id="height" name="height_cm" min="100" max="230" data-want="" data-kind="height (unknown)"></div>
+    <div class="fr"><label for="weight">Weight (kg)</label><input class="ctl" type="number" id="weight" name="weight_kg" min="30" max="200" data-want="" data-kind="weight (unknown)"></div>
+  </div>
+  <label class="consent"><input type="checkbox" name="dnd_override" data-want="" data-kind="consent: calls/WhatsApp overriding NDNC"> I authorise SecureLife and its representatives to contact me by call, SMS or WhatsApp even if I am registered under NDNC, and I agree to the terms of use.</label>
+  <button type="button" class="go">View plans</button>
+</form>
+<script>
+(function () {
+  var box = document.getElementById('sameAsRes');
+  var pairs = [['resLine1', 'commLine1'], ['resLine2', 'commLine2'], ['resCity', 'commCity'], ['resState', 'commState'], ['resPin', 'commPin']];
+  function copy() {
+    pairs.forEach(function (p) {
+      var from = document.getElementById(p[0]);
+      var to = document.getElementById(p[1]);
+      to.value = from.value;
+      if (to.tagName === 'SELECT') { to.disabled = box.checked; } else { to.readOnly = box.checked; }
+    });
+  }
+  box.addEventListener('change', function () {
+    if (box.checked) { copy(); } else { pairs.forEach(function (p) { var to = document.getElementById(p[1]); to.readOnly = false; to.disabled = false; }); }
+  });
+  pairs.forEach(function (p) {
+    var from = document.getElementById(p[0]);
+    ['input', 'change'].forEach(function (ev) { from.addEventListener(ev, function () { if (box.checked) { copy(); } }); });
+  });
+})();
+</script>
+</body>
+</html>

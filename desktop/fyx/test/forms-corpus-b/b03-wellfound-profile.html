@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit profile | Wellfound</title>
+<meta name="fyx-context" content="Wellfound (formerly AngelList Talent) - candidate profile for startup jobs">
+<meta name="fyx-note" content="Wellfound-style profile editor with Tailwind utility classes and styled-components hashes; labels wrap the inputs with helper text in between; 'Where are you based' and school are comboboxes; years of experience is a bucket select; bio is a contenteditable role=textbox (stays empty, no saved bio); experience start month/year unknown but 'I currently work here' is true; desired salary in rupees with INR pre-set; job search status and remote preference unknown; US sponsorship question must not be answered from the India-only sponsorship fact; Twitter unknown.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,"Helvetica Neue",Arial,sans-serif;background:#fff;color:#0f0f0f;font-size:14px}
+.nav{border-bottom:1px solid #e0e0e0;padding:14px 32px;font-weight:800;font-size:18px;letter-spacing:-.3px}
+.layout{max-width:980px;margin:0 auto;display:grid;grid-template-columns:200px 1fr;gap:40px;padding:28px 32px}
+.side a{display:block;padding:6px 0;color:#555;text-decoration:none}
+.side a.on{color:#0f0f0f;font-weight:700}
+.styles_section__k3Xq9{border-bottom:1px solid #ececec;padding:24px 0;display:grid;grid-template-columns:220px 1fr;gap:24px}
+.styles_section__k3Xq9 h2{font-size:15px;margin:0}
+.styles_section__k3Xq9 p.sub{color:#717171;font-size:13px;margin:4px 0 0}
+.mb-4{margin-bottom:16px}
+.block{display:block}
+.font-medium{font-weight:500}
+.text-gray{color:#717171;font-size:12px;display:block;margin:2px 0 6px}
+.input,.select{width:100%;height:38px;border:1px solid #d1d1d1;border-radius:6px;padding:0 10px;font-size:14px;font-family:inherit;background:#fff}
+.textarea{width:100%;min-height:80px;border:1px solid #d1d1d1;border-radius:6px;padding:8px 10px;font-family:inherit;font-size:14px}
+.editor{min-height:90px;border:1px solid #d1d1d1;border-radius:6px;padding:8px 10px}
+.editor:empty::before{content:attr(data-placeholder);color:#a0a0a0}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.inline{display:flex;gap:8px;align-items:center;margin:6px 0}
+.prefix{display:flex}
+.prefix select{width:90px;border-radius:6px 0 0 6px}
+.prefix input{border-radius:0 6px 6px 0;border-left:0}
+.btn{background:#0f0f0f;color:#fff;border:0;border-radius:6px;padding:10px 22px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="nav">wellfound<span style="color:#ec2e3a">:</span></div>
+<div class="layout">
+  <nav class="side"><a href="#" class="on">Profile</a><a href="#">Overview</a><a href="#">Preferences</a><a href="#">Culture</a><a href="#">Resume/CV</a></nav>
+  <form id="profile-form" novalidate>
+    <section class="styles_section__k3Xq9">
+      <div><h2>About</h2><p class="sub">Tell us about yourself so startups know who you are.</p></div>
+      <div>
+        <label class="block mb-4"><span class="font-medium">Your name*</span>
+          <input class="input" name="user[name]" type="text" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="full name"></label>
+        <label class="block mb-4"><span class="font-medium">Where are you based?*</span>
+          <span class="text-gray">Tip: You can choose a city, state or country.</span>
+          <input class="input" name="user[location]" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Start typing a city" data-want="Hyderabad|Hyderabad, Telangana|Hyderabad, India|Hyderabad, Telangana, India" data-kind="based in (combobox)"></label>
+        <div class="grid-2 mb-4">
+          <label class="block"><span class="font-medium">Select your primary role*</span>
+            <select class="select" name="user[primary_role]" data-want="software_engineer" data-kind="primary role">
+              <option value="">Select a role</option>
+              <option value="data_scientist">Data Scientist</option>
+              <option value="designer">Designer</option>
+              <option value="marketing">Marketing</option>
+              <option value="product_manager">Product Manager</option>
+              <option value="sales">Sales</option>
+              <option value="software_engineer">Software Engineer</option>
+            </select></label>
+          <label class="block"><span class="font-medium">Years of experience*</span>
+            <select class="select" name="user[years_experience]" data-want="2" data-kind="years of experience bucket">
+              <option value="">Select</option>
+              <option value="0">&lt; 1 Year</option>
+              <option value="1">1 Year</option>
+              <option value="2">2 Years</option>
+              <option value="3">3 Years</option>
+              <option value="4">4 Years</option>
+              <option value="5">5 Years</option>
+              <option value="6">6 - 7 Years</option>
+              <option value="8">8 - 10 Years</option>
+              <option value="11">11+ Years</option>
+            </select></label>
+        </div>
+        <div class="block mb-4"><span class="font-medium" id="bio-lbl">Your bio</span>
+          <span class="text-gray" id="bio-help">Stand out from the crowd with a short summary of what you do.</span>
+          <div class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="bio-lbl" aria-describedby="bio-help" data-placeholder="Stanford CS, Full stack generalist; launched a successful Android app, worked at Google" data-want="" data-kind="bio (contenteditable, no saved bio)"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="styles_section__k3Xq9">
+      <div><h2>Social Profiles</h2><p class="sub">Where can people find you online?</p></div>
+      <div>
+        <label class="block mb-4"><span class="font-medium">Website</span>
+          <input class="input" name="user[online_presence][website]" type="url" placeholder="https://mywebsite.com" data-want="https://aarav.dev" data-kind="personal website"></label>
+        <label class="block mb-4"><span class="font-medium">LinkedIn</span>
+          <input class="input" name="user[online_presence][linkedin]" type="url" placeholder="https://linkedin.com/in/username" data-want="https://www.linkedin.com/in/aaravmehta" data-kind="linkedin url"></label>
+        <label class="block mb-4"><span class="font-medium">GitHub</span>
+          <input class="input" name="user[online_presence][github]" type="url" placeholder="https://github.com/username" data-want="https://github.com/aaravmehta" data-kind="github url"></label>
+        <label class="block mb-4"><span class="font-medium">Twitter</span>
+          <input class="input" name="user[online_presence][twitter]" type="url" placeholder="https://twitter.com/username" data-want="" data-kind="twitter (unknown)"></label>
+      </div>
+    </section>
+
+    <section class="styles_section__k3Xq9">
+      <div><h2>Your work experience</h2><p class="sub">What other positions have you held?</p></div>
+      <div>
+        <div class="grid-2 mb-4">
+          <label class="block"><span class="font-medium">Company*</span><input class="input" name="experience[0][company]" type="text" data-want="Infosys" data-kind="company"></label>
+          <label class="block"><span class="font-medium">Title*</span><input class="input" name="experience[0][title]" type="text" data-want="Systems Engineer" data-kind="job title"></label>
+        </div>
+        <div class="grid-2 mb-4">
+          <label class="block"><span class="font-medium">Start month</span>
+            <select class="select" name="experience[0][start_month]" data-want="" data-kind="start month (unknown)">
+              <option value="">Month</option><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option>
+            </select></label>
+          <label class="block"><span class="font-medium">Start year</span>
+            <select class="select" name="experience[0][start_year]" data-want="" data-kind="start year (unknown)">
+              <option value="">Year</option><option>2026</option><option>2025</option><option>2024</option><option>2023</option><option>2022</option>
+            </select></label>
+        </div>
+        <label class="inline"><input type="checkbox" name="experience[0][current]" data-want="checked" data-kind="I currently work here (true)"> I currently work here</label>
+        <label class="block mb-4"><span class="font-medium">Description</span>
+          <textarea class="textarea" name="experience[0][description]" placeholder="Describe what you worked on" data-want="" data-kind="role description (unknown)"></textarea></label>
+      </div>
+    </section>
+
+    <section class="styles_section__k3Xq9">
+      <div><h2>Education</h2><p class="sub">What schools have you studied at?</p></div>
+      <div>
+        <label class="block mb-4"><span class="font-medium">Education*</span>
+          <input class="input" name="education[0][school]" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="School" data-want="JNTU Hyderabad|Jawaharlal Nehru Technological University Hyderabad|JNTUH" data-kind="school (combobox)"></label>
+        <div class="grid-2 mb-4">
+          <label class="block"><span class="font-medium">Graduation</span>
+            <select class="select" name="education[0][graduation_year]" data-want="2024" data-kind="graduation year">
+              <option value="">Year</option><option>2028</option><option>2027</option><option>2026</option><option>2025</option><option>2024</option><option>2023</option><option>2022</option>
+            </select></label>
+          <label class="block"><span class="font-medium">Degree &amp; Major</span>
+            <select class="select" name="education[0][degree]" data-want="bachelors" data-kind="degree type">
+              <option value="">Degree type</option>
+              <option value="associate">Associate's</option>
+              <option value="bachelors">Bachelor's</option>
+              <option value="masters">Master's</option>
+              <option value="mba">MBA</option>
+              <option value="phd">PhD</option>
+            </select></label>
+        </div>
+        <label class="block mb-4"><span class="text-gray">Major or field of study</span>
+          <input class="input" name="education[0][major]" type="text" placeholder="e.g. Computer Science" data-want="Computer Science" data-kind="major"></label>
+      </div>
+    </section>
+
+    <section class="styles_section__k3Xq9">
+      <div><h2>Your skills</h2><p class="sub">This will help startups hone in on your strengths.</p></div>
+      <div>
+        <label class="block mb-4"><span class="text-gray">Separate skills with commas</span>
+          <input class="input" name="user[skills]" type="text" placeholder="e.g. Python, React" data-want="React, Node.js, TypeScript, SQL|React,Node.js,TypeScript,SQL" data-kind="skills"></label>
+        <label class="block mb-4"><span class="font-medium">Achievements</span>
+          <span class="text-gray">Sharing more details about yourself will help you stand out more.</span>
+          <textarea class="textarea" name="user[achievements]" placeholder="It's OK to brag" data-want="" data-kind="achievements (unknown)"></textarea></label>
+      </div>
+    </section>
+
+    <section class="styles_section__k3Xq9">
+      <div><h2>Job preferences</h2><p class="sub">Only visible to startups you apply to.</p></div>
+      <div>
+        <div class="block mb-4"><span class="font-medium">Desired salary (per year)</span>
+          <div class="prefix">
+            <select class="select" name="pref[salary_currency]" aria-label="Currency" data-want="INR" data-kind="salary currency (INR pre-set)">
+              <option value="USD">USD</option><option value="INR" selected>INR</option><option value="EUR">EUR</option>
+            </select>
+            <input class="input" name="pref[salary_min]" type="number" min="0" step="1000" aria-label="Desired salary" placeholder="Minimum" data-want="900000" data-kind="desired yearly salary in rupees (expected CTC)">
+          </div>
+        </div>
+        <label class="block mb-4"><span class="font-medium">Where are you in your job search?</span>
+          <select class="select" name="pref[job_search_status]" data-want="" data-kind="job search status (unknown)">
+            <option value="">Select</option>
+            <option value="active">Ready to interview</option>
+            <option value="open">Open to offers</option>
+            <option value="closed">Not looking</option>
+          </select></label>
+        <label class="block mb-4"><span class="font-medium">Remote work</span>
+          <select class="select" name="pref[remote]" data-want="" data-kind="remote preference (unknown)">
+            <option value="">Select</option>
+            <option value="onsite_or_remote">Onsite or remote</option>
+            <option value="remote_only">Remote only</option>
+            <option value="onsite_only">Onsite only</option>
+          </select></label>
+        <label class="inline"><input type="checkbox" name="pref[relocate]" data-want="checked" data-kind="willing to relocate (persona: yes)"> I'm willing to relocate</label>
+        <div class="block mb-4" role="radiogroup" aria-labelledby="us-spons"><span class="font-medium" id="us-spons">Will you now or in the future require sponsorship for a US work visa (e.g. H-1B)?</span>
+          <label class="inline"><input type="radio" name="pref[us_sponsorship]" value="yes" data-want="" data-kind="US visa sponsorship: yes (not the India answer; unknown)"> Yes</label>
+          <label class="inline"><input type="radio" name="pref[us_sponsorship]" value="no" data-want="" data-kind="US visa sponsorship: no (not the India answer; unknown)"> No</label>
+        </div>
+      </div>
+    </section>
+    <button type="button" class="btn">Save</button>
+  </form>
+</div>
+</body>
+</html>

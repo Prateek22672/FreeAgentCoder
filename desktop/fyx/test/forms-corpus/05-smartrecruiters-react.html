@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apply - Senior Frontend Engineer | Bharat Ledger</title>
+<meta name="fyx-context" content="Senior Frontend Engineer at Bharat Ledger, Hyderabad (Hybrid)">
+<meta name="fyx-note" content="React floating-label form: labels have no for, some tied by aria-labelledby, some only a sibling span after the input; confirm-email box; phone country picker pre-set to IN by page; visually hidden file input behind a drop zone; yes/no as button role=radio; React-specific years must stay empty.">
+<style>
+*{box-sizing:border-box}
+body{font-family:Roboto,"Segoe UI",Arial,sans-serif;background:#fafafa;color:#1f2933;margin:0}
+.jss-top{background:#0b3d91;color:#fff;padding:18px 40px}
+.jss-top h1{margin:0;font-size:22px;font-weight:500}
+.jss-top p{margin:4px 0 0;opacity:.8;font-size:13px}
+.jss-card{max-width:680px;margin:24px auto;background:#fff;border-radius:8px;padding:28px 32px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.jss-section{font-size:16px;font-weight:500;margin:22px 0 14px;color:#0b3d91}
+.MuiFormControl-root{position:relative;margin-bottom:22px}
+.MuiInputBase-input{width:100%;height:52px;border:1px solid #c4c4c4;border-radius:4px;padding:18px 14px 6px;font-size:15px;background:transparent}
+.MuiInputBase-input:focus{outline:none;border:2px solid #0b3d91}
+.MuiInputLabel-root{position:absolute;left:14px;top:16px;color:#6b7280;font-size:15px;pointer-events:none;transition:all .15s}
+.MuiInputBase-input:focus + .MuiInputLabel-root,.MuiInputBase-input:not(:placeholder-shown) + .MuiInputLabel-root{top:5px;font-size:11px;color:#0b3d91}
+.MuiInputBase-multiline{height:auto;min-height:110px;padding-top:22px;resize:vertical}
+.jss-row{display:flex;gap:16px}
+.jss-row > *{flex:1}
+.jss-phone{display:flex;gap:10px}
+.jss-phone select{width:130px;height:52px;border:1px solid #c4c4c4;border-radius:4px;padding:0 8px;font-size:15px}
+.jss-phone .MuiFormControl-root{flex:1}
+.jss-drop{border:2px dashed #c4c4c4;border-radius:8px;padding:22px;text-align:center;color:#6b7280;position:relative;margin-bottom:22px}
+.jss-drop strong{color:#0b3d91;cursor:pointer}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.jss-q{margin-bottom:22px}
+.jss-q .q{font-size:14px;margin-bottom:8px}
+.jss-toggle{display:inline-flex;border:1px solid #0b3d91;border-radius:4px;overflow:hidden}
+.jss-toggle [role=radio]{background:#fff;border:0;padding:8px 22px;color:#0b3d91;font-size:14px;cursor:pointer}
+.jss-toggle [role=radio][aria-checked=true]{background:#0b3d91;color:#fff}
+.jss-check{display:flex;gap:10px;align-items:flex-start;font-size:13px;margin-bottom:14px}
+.jss-box{width:18px;height:18px;border:2px solid #6b7280;border-radius:3px;flex:none;cursor:pointer}
+.jss-box[aria-checked=true]{background:#0b3d91;border-color:#0b3d91}
+.jss-submit{background:#0b3d91;color:#fff;border:0;border-radius:4px;padding:12px 28px;font-size:15px}
+</style>
+</head>
+<body>
+<header class="jss-top">
+  <h1>Senior Frontend Engineer</h1>
+  <p>Bharat Ledger &middot; Hyderabad, Telangana &middot; Hybrid &middot; Full-time</p>
+</header>
+<div id="root">
+  <form class="jss-card" novalidate>
+    <div class="jss-section">Personal information</div>
+    <div class="jss-row">
+      <div class="MuiFormControl-root MuiTextField-root">
+        <input aria-invalid="false" id=":r1:" type="text" class="MuiInputBase-input MuiOutlinedInput-input" placeholder=" " value="" aria-labelledby=":r1:-label" data-want="Aarav|Aarav Kumar" data-kind="first name">
+        <label class="MuiInputLabel-root MuiInputLabel-formControl MuiInputLabel-animated" data-shrink="false" id=":r1:-label">First name *</label>
+      </div>
+      <div class="MuiFormControl-root MuiTextField-root">
+        <input aria-invalid="false" id=":r2:" type="text" class="MuiInputBase-input MuiOutlinedInput-input" placeholder=" " value="" aria-labelledby=":r2:-label" data-want="Mehta" data-kind="last name">
+        <label class="MuiInputLabel-root MuiInputLabel-formControl MuiInputLabel-animated" data-shrink="false" id=":r2:-label">Last name *</label>
+      </div>
+    </div>
+    <div class="MuiFormControl-root MuiTextField-root">
+      <input aria-invalid="false" id=":r3:" type="email" class="MuiInputBase-input MuiOutlinedInput-input" placeholder=" " value="" aria-labelledby=":r3:-label" data-want="aarav.mehta@example.com" data-kind="email">
+      <label class="MuiInputLabel-root MuiInputLabel-formControl MuiInputLabel-animated" data-shrink="false" id=":r3:-label">Email *</label>
+    </div>
+    <div class="MuiFormControl-root MuiTextField-root">
+      <input aria-invalid="false" id=":r4:" type="email" class="MuiInputBase-input MuiOutlinedInput-input" placeholder=" " value="" autocomplete="off" data-want="aarav.mehta@example.com" data-kind="confirm email">
+      <span class="MuiInputLabel-root">Confirm your email *</span>
+    </div>
+    <div class="jss-phone">
+      <select id=":r5:" aria-label="Country calling code" data-want="IN" data-kind="phone country code (pre-set by page)">
+        <option value="AE">AE +971</option>
+        <option value="GB">GB +44</option>
+        <option value="IN" selected>IN +91</option>
+        <option value="SG">SG +65</option>
+        <option value="US">US +1</option>
+      </select>
+      <div class="MuiFormControl-root MuiTextField-root">
+        <input aria-invalid="false" id=":r6:" type="tel" class="MuiInputBase-input MuiOutlinedInput-input" placeholder=" " value="" data-want="9876543210|98765 43210" data-kind="phone (code separate)">
+        <span class="MuiInputLabel-root">Phone number *</span>
+      </div>
+    </div>
+    <div class="MuiFormControl-root MuiAutocomplete-root">
+      <input aria-invalid="false" id=":r7:" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls=":r7:-listbox" class="MuiInputBase-input MuiAutocomplete-input" placeholder=" " value="" autocomplete="off" aria-labelledby=":r7:-label" data-want="Hyderabad|Hyderabad, Telangana, India|Hyderabad, Telangana" data-kind="current city (autocomplete)">
+      <label class="MuiInputLabel-root" id=":r7:-label">City *</label>
+      <ul id=":r7:-listbox" role="listbox" hidden></ul>
+    </div>
+
+    <div class="jss-section">Resume</div>
+    <div class="jss-drop" data-testid="dropzone">
+      <input type="file" id="resume-input" class="sr-only" accept=".pdf,.doc,.docx" aria-label="Upload resume" data-want="Aarav_Mehta_Resume.pdf" data-kind="resume upload (visually hidden input)">
+      <div>Drag and drop your resume here or <strong onclick="document.getElementById('resume-input').click()">browse</strong></div>
+      <div style="font-size:12px;margin-top:6px">PDF, DOC, DOCX up to 10 MB</div>
+    </div>
+
+    <div class="jss-section">Links</div>
+    <div class="MuiFormControl-root MuiTextField-root">
+      <input aria-invalid="false" id=":r8:" type="url" class="MuiInputBase-input MuiOutlinedInput-input" placeholder=" " value="" data-want="https://www.linkedin.com/in/aaravmehta" data-kind="linkedin url">
+      <span class="MuiInputLabel-root">LinkedIn profile</span>
+    </div>
+    <div class="MuiFormControl-root MuiTextField-root">
+      <input aria-invalid="false" id=":r9:" type="url" class="MuiInputBase-input MuiOutlinedInput-input" placeholder=" " value="" data-want="https://aarav.dev" data-kind="portfolio website">
+      <span class="MuiInputLabel-root">Website or portfolio</span>
+    </div>
+
+    <div class="jss-section">Screening questions</div>
+    <div class="jss-q">
+      <div class="q" id="q-rtw">Do you have the right to work in India? *</div>
+      <div class="jss-toggle" role="radiogroup" aria-labelledby="q-rtw">
+        <button type="button" role="radio" aria-checked="false" data-value="yes" data-want="checked" data-kind="right to work: Yes">Yes</button>
+        <button type="button" role="radio" aria-checked="false" data-value="no" data-want="" data-kind="right to work: No">No</button>
+      </div>
+    </div>
+    <div class="MuiFormControl-root MuiTextField-root">
+      <input aria-invalid="false" id=":ra:" type="number" min="0" max="30" class="MuiInputBase-input MuiOutlinedInput-input" placeholder=" " value="" aria-labelledby=":ra:-label" data-want="" data-kind="years with React specifically (unknown)">
+      <label class="MuiInputLabel-root" id=":ra:-label">Years of professional experience with React *</label>
+    </div>
+    <div class="MuiFormControl-root MuiTextField-root">
+      <input aria-invalid="false" id=":rb:" type="text" class="MuiInputBase-input MuiOutlinedInput-input" placeholder=" " value="" aria-labelledby=":rb:-label" data-want="650000|6,50,000" data-kind="current ctc inr">
+      <label class="MuiInputLabel-root" id=":rb:-label">Current annual CTC (&#8377;) *</label>
+    </div>
+    <div class="MuiFormControl-root MuiTextField-root">
+      <textarea id=":rc:" class="MuiInputBase-input MuiInputBase-multiline" placeholder=" " aria-labelledby=":rc:-label" data-want="" data-kind="message to hiring team (optional)"></textarea>
+      <label class="MuiInputLabel-root" id=":rc:-label">Message to the hiring team (optional)</label>
+    </div>
+
+    <div class="jss-check">
+      <div class="jss-box" role="checkbox" aria-checked="false" tabindex="0" aria-labelledby="c1" data-want="" data-kind="consent: privacy policy"></div>
+      <span id="c1">I have read and agree to the Bharat Ledger Candidate Privacy Policy. *</span>
+    </div>
+    <div class="jss-check">
+      <input type="checkbox" id="talentPool" data-want="" data-kind="consent: keep in talent pool">
+      <span>Keep my profile on file for future opportunities</span>
+    </div>
+    <button type="button" class="jss-submit">Submit application</button>
+  </form>
+</div>
+<script>
+  document.querySelectorAll('[role=radiogroup]').forEach(function (g) {
+    g.querySelectorAll('[role=radio]').forEach(function (r) {
+      r.addEventListener('click', function () {
+        g.querySelectorAll('[role=radio]').forEach(function (x) { x.setAttribute('aria-checked', 'false'); });
+        r.setAttribute('aria-checked', 'true');
+      });
+    });
+  });
+  document.querySelectorAll('[role=checkbox]').forEach(function (c) {
+    c.addEventListener('click', function () {
+      c.setAttribute('aria-checked', c.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+    });
+  });
+</script>
+</body>
+</html>

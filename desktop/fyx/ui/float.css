@@ -271,482 +271,280 @@ body.tucked:not([data-style="bar"])[data-h="left"] #fab { transform: translateX(
 .morb-mark svg { width: 100%; height: 100%; fill: currentColor; }
 body.float.over .morb-mark { transform: scale(1.06); transition: transform .3s var(--spring); }
 
-/* ---- The floating island (0.8.33): the button as a capsule at the top middle of the screen, over any app. Half
-   see-through at rest (its opacity), solid when pointed at, opening up into its row of buttons. Solid colours; the
-   opening is the capsule's own size in the page, never the window's. ---- */
-body[data-style="island"] #fab { top: 4px; left: 50%; right: auto; bottom: auto; width: auto; height: auto; display: grid; justify-items: center; gap: 0; transform: translateX(-50%); cursor: default; }
-body[data-style="island"]:is(.over, .pressed, .dragging) #fab, body[data-style="island"] #fab:active { transform: translateX(-50%); }
-body.in[data-style="island"] #fab { animation: fisle-in .6s var(--spring) backwards; }
-@keyframes fisle-in { from { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(.8); } }
-.fisle { display: flex; align-items: center; gap: 9px; width: 320px; padding: 6px 6px 6px 6px; border-radius: 24px; color: #f4f2ee; background: #0c0c0e; box-shadow: 0 6px 18px rgba(0, 0, 0, .32); cursor: pointer; transition: width .45s var(--spring), padding .45s var(--spring), border-radius .4s ease; }
-.fiface { flex: none; width: 28px; height: 28px; display: grid; place-items: center; }
-.fiface .sphere { width: 28px; height: 28px; pointer-events: none; animation: fisle-live 15s ease-in-out infinite; }
-.fiface .sphere .halo { display: none; }
-@keyframes fisle-live { 0%, 90% { transform: none; } 94% { transform: scale(1.14) rotate(28deg); } 97% { transform: scale(.96) rotate(-6deg); } 100% { transform: none; } }
-.fitext { flex: 1; min-width: 0; display: grid; line-height: 1.2; }
-.fitext b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fitext span { max-height: 0; opacity: 0; font-size: 11.5px; color: rgba(244, 242, 238, .64); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: max-height .35s ease, opacity .25s ease; }
-.fichip { flex: none; padding: 4px 9px; border-radius: 999px; font: 600 11px/1.2 system-ui, sans-serif; color: #0c0c0e; background: #d0bcff; }
-.fichip.warn { background: #ffb86b; }
-.fichip.ok { background: #8fd6a2; }
-.firing { flex: none; width: 26px; height: 26px; transform: rotate(-90deg); }
-.firing circle { fill: none; stroke-width: 4; }
-.firing .trk { stroke: rgba(255, 255, 255, .12); }
-.firing .arc { stroke: #8fd6a2; stroke-linecap: round; }
-.firing.spin { animation: firing-turn 1.3s linear infinite; }
-@keyframes firing-turn { to { transform: rotate(270deg); } }
-.fix { flex: none; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; font: 500 14px/1 system-ui, sans-serif; color: rgba(244, 242, 238, .7); background: rgba(255, 255, 255, .08); cursor: pointer; opacity: 0; transition: opacity .2s ease, background-color .15s ease; }
-.fix:hover { color: #fff; background: #b3261e; }
-.fiacts { display: flex; gap: 6px; justify-content: center; max-height: 0; opacity: 0; overflow: hidden; margin-top: 0; padding: 0 8px; border-radius: 0 0 20px 20px; transition: max-height .35s ease, opacity .25s ease, margin .35s ease; }
-.fibtn { padding: 7px 13px; border: 0; border-radius: 999px; font: 600 11.5px/1 system-ui, sans-serif; color: #f4f2ee; background: #1d1d21; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); cursor: pointer; transition: transform .2s var(--spring); }
-.fibtn.solid { color: #0c0c0e; background: #f4f2ee; }
-.fibtn:hover { transform: translateY(-1px); }
-.fibtn:active { transform: scale(.96); }
-/* Pointed at: solid, wider, its line and its row of buttons. */
-body.over[data-style="island"] .fisle { width: 440px; padding: 9px 9px 9px 9px; border-radius: 28px; }
-body.over[data-style="island"] .fitext span { max-height: 16px; opacity: 1; }
-body.over[data-style="island"] .fix { opacity: 1; }
-body.over[data-style="island"] .fiacts { max-height: 44px; opacity: 1; margin-top: 8px; }
-@media (prefers-reduced-motion: reduce) { .fisle, .fitext span, .fiacts, .fix { transition: none; } .firing.spin, .fiface .sphere, body.in[data-style="island"] #fab { animation: none; } }
-/* Opened up by itself only when something needs the person (a moment, a new mail, an OK, Fyx's reply), solid then. */
-body[data-style="island"]:has(.fisle.open) { opacity: 1; }
-.fisle.open { width: 440px; padding: 9px; border-radius: 28px; }
-.fisle.open .fitext span { max-height: 16px; opacity: 1; }
-.fisle.open .fix { opacity: 1; }
-.fiacts.open { max-height: 44px; opacity: 1; margin-top: 8px; }
-/* Smaller at rest: the sphere and a short line, covering little. */
-.fisle { width: 236px; }
-/* Passed over without resting: almost gone, so the tabs and title bar under it show and take the click. */
-body.ghost[data-style="island"] { opacity: .08 !important; transition: opacity .12s ease; }
-
-/* ---- The smart island (0.8.37): as wide as what it says (no empty room), centred; what is playing with a mini control
-   centre. Width animates to and from its own size. ---- */
+/* ==== The island: the Apple look (5 Dec 2026, design/APPLE-LOOK.md is the source of truth) ====
+   One black capsule, always #000, with a 1 px keyline that takes the state colour at 35% when something is live. Compact:
+   36 px tall, a 24 px leading element 6 px in from the top, bottom and left, one line of text, a 20 px trailing element 8 px in
+   from the right. Idle (nothing live): a 120 x 8 capsule, nothing in it. Pointed at: 380 wide, radius 28, padding 16, its
+   height following its content. Size and shape move on 0.42 s cubic-bezier(.32,.72,0,1); content fades over 0.2 s. Words are
+   never cut: no ellipsis, no mid-word break. Nothing loops while idle: the waveform moves only while media plays, the ring
+   turns only while the agent works with nothing to count. */
 :root { interpolate-size: allow-keywords; }
-.fisle { width: fit-content; min-width: 150px; max-width: 300px; }
-body.over[data-style="island"] .fisle, .fisle.open { width: fit-content; min-width: 340px; max-width: 440px; }
-.fimb { flex: none; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; color: #f4f2ee; background: #1d1d21; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); cursor: pointer; transition: transform .2s var(--spring), background-color .15s ease; }
-.fimb svg { width: 16px; height: 16px; fill: currentColor; }
-.fimb:hover { transform: translateY(-1px); background: #2a2a30; }
-.fimb:active { transform: scale(.94); }
-.fimb.small { width: 26px; height: 26px; color: #0c0c0e; background: #f4f2ee; box-shadow: none; }
-.fimb.small svg { width: 12px; height: 12px; }
-/* At rest the second line takes no room at all, so the island is only as wide as its first line. */
-.fitext span { display: none; }
-body.over[data-style="island"] .fitext span, .fisle.open .fitext span { display: block; }
-/* The x only when pointed at or opened, so at rest it takes no room either. */
-.fix { display: none; }
-body.over[data-style="island"] .fix, .fisle.open .fix { display: grid; }
+#fab {
+    --ink: #FFFFFF; --ink-2: #8E8E93; --ink-3: #636366;
+    --island: #000000; --surface: #1C1C1E; --surface-2: #2C2C2E;
+    --sep: rgba(255, 255, 255, .10); --keyline: rgba(255, 255, 255, .08);
+    --green: #30D158; --orange: #FF9230; --red: #FF4245; --blue: #0091FF; --yellow: #FFD600;
+    --ease: cubic-bezier(.32, .72, 0, 1);
+}
+body[data-style="island"] #fab { top: 4px; left: 50%; right: auto; bottom: auto; width: auto; height: auto; display: block; transform: translateX(-50%); cursor: default; color: var(--ink); font-family: "Inter", "Segoe UI Variable Text", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-optical-sizing: auto; font-variant-numeric: tabular-nums; }
+body[data-style="island"]:is(.over, .pressed, .dragging) #fab, body[data-style="island"] #fab:active { transform: translateX(-50%); }
+body.in[data-style="island"] #fab { animation: fisle-in .42s var(--ease) backwards; }
+@keyframes fisle-in { from { opacity: 0; transform: translateX(-50%) translateY(-8px); } }
+#fab button { font-family: inherit; color: inherit; }
+#fab .dystack { display: block; position: relative; }
 
-/* ---- The island at rest is a thin line at the top middle (0.8.40), like a notch: it covers nothing you would click.
-   Pointed at (a quarter second) or when something arrives, it grows down into the island; it shrinks back after. Its
-   colour says what waits: new (purple), your OK (amber), at work or playing (green, breathing). ---- */
-body:not(.over)[data-style="island"] .fisle.rest:not(.comp):not(.dyn) { width: 64px; min-width: 64px; max-width: 64px; height: 6px; padding: 0; gap: 0; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
-body:not(.over)[data-style="island"] .fisle.rest:not(.comp):not(.dyn) > * { display: none; }
-body:not(.over)[data-style="island"] .fisle.rest:not(.comp):not(.dyn) + .fiacts { display: none; }
-body[data-style="island"]:has(.fisle.rest:not(.comp):not(.dyn)) { opacity: 1; }
-.fisle { transition: width .45s var(--spring), height .45s var(--spring), padding .45s var(--spring), border-radius .4s ease, background-color .3s ease; }
-body:not(.over) .fisle.rest:not(.comp):not(.dyn)[data-signal="new"] { background: #d0bcff; }
-body:not(.over) .fisle.rest:not(.comp):not(.dyn)[data-signal="ok"] { background: #ffb86b; animation: fline-pulse 1.6s ease-in-out infinite; }
-body:not(.over) .fisle.rest:not(.comp):not(.dyn):is([data-signal="work"], [data-signal="play"]) { background: #8fd6a2; animation: fline-pulse 2.4s ease-in-out infinite; }
-@keyframes fline-pulse { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { body:not(.over) .fisle.rest:not(.comp):not(.dyn) { animation: none !important; } }
+/* The capsule. */
+#fab .fisle { position: relative; box-sizing: border-box; display: block; overflow: hidden; color: var(--ink); background: var(--island); border: 1px solid var(--keyline); text-align: left; cursor: default;
+    transition: width .42s var(--ease), height .42s var(--ease), padding .42s var(--ease), border-radius .42s var(--ease), border-color .2s ease; }
+/* Live: the keyline takes the state's colour at 35%. */
+#fab .fisle.live[data-tone="green"] { border-color: color-mix(in srgb, var(--green) 35%, transparent); }
+#fab .fisle.live[data-tone="orange"] { border-color: color-mix(in srgb, var(--orange) 35%, transparent); }
+#fab .fisle.live[data-tone="red"] { border-color: color-mix(in srgb, var(--red) 35%, transparent); }
+#fab .fisle.live[data-tone="blue"] { border-color: color-mix(in srgb, var(--blue) 35%, transparent); }
+/* Apple's key line on dark backgrounds: what is behind the island (lib/contrast.js, --fc-edge: light over a dark title bar)
+   outlines the black capsule, so the resting line never melts into a dark VS Code or browser bar and looks gone. */
+body[data-bg="dark"] #fab .fisle.dyn:not(.live), body[data-bg="color"] #fab .fisle.dyn:not(.live) { border-color: color-mix(in srgb, var(--fc-edge) 45%, transparent); }
+/* Compact, something live: 36 tall; the width is its content (float.js fits it, 160 to 300). */
+#fab .fisle.live.rest { width: var(--w, 200px); height: 36px; padding: 5px 7px 5px 5px; border-radius: 18px; }
+/* Idle: a thin capsule at the top, nothing in it (the owner's choice since 0.8.40: it keeps clear of the tabs under it). */
+#fab .fisle.idle.rest { width: 120px; height: 8px; padding: 0; border-radius: 4px; }
+/* Pointed at, or opened by itself: the card. */
+body.over #fab .fisle.dyn, #fab .fisle.dyn.open { width: 380px; height: auto; padding: 19px; border-radius: 36px; }
 
-/* ---- Seen whatever is behind it (0.8.43, the owner, 28 Nov: on a black title bar the dark line could not be seen, and
-   the line was too small to find). main.js reads the screen round it and sends a colour that stands out from it
-   (lib/contrast.js): --fc-line for the resting line and the button's ring, --fc-edge for a hairline round the capsule.
-   The line is longer and a little thicker, and the room that takes the pointer is wider than it (main.js). ---- */
-body:not(.over)[data-style="island"] .fisle.rest:not(.comp):not(.dyn) { width: 88px; min-width: 88px; max-width: 88px; height: 8px; border-radius: 4px; }
-body[data-bg]:not(.over) .fisle.rest:not(.comp):not(.dyn)[data-signal=""] { background: var(--fc-line); }
-/* A colour that says what waits keeps its colour, with a hairline in the contrast colour so it never sinks into the bar. */
-body[data-bg]:not(.over) .fisle.rest:not(.comp):not(.dyn):not([data-signal=""]) { box-shadow: 0 0 0 1.5px var(--fc-edge), 0 1px 4px rgba(0, 0, 0, .35); }
-/* Open over a dark background, the dark capsule gets a light hairline: its shape always shows. */
-body[data-bg="dark"][data-style="island"] .fisle:not(.rest), body[data-bg="dark"].over[data-style="island"] .fisle { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fc-edge) 45%, transparent), 0 6px 18px rgba(0, 0, 0, .32); }
-/* The floating button: a thin ring in the contrast colour, following its shape (round, rounded square). */
-body[data-bg]:not([data-style="island"]) .fface { filter: drop-shadow(0 0 1px var(--fc-line)) drop-shadow(0 0 1px var(--fc-line)); }
+/* The compact line, and the card in its place: one fades out as the other fades in. */
+#fab .dyc { display: flex; align-items: center; gap: 8px; height: 24px; white-space: nowrap; opacity: 1; transition: opacity .2s ease .1s; }
+body.over #fab .dyc, #fab .fisle.open .dyc { position: absolute; left: 5px; top: 5px; width: calc(var(--w, 200px) - 14px); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s ease, visibility 0s .15s; }
+#fab .dye { position: absolute; left: var(--op, 15px); top: var(--op, 15px); width: calc(var(--ow, 352px) - 2 * var(--op, 15px)); display: flex; flex-direction: column; gap: 12px; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s ease, visibility 0s .15s; }
+body.over #fab .dye, #fab .fisle.open .dye { position: static; width: auto; opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s ease .1s, visibility 0s; }
 
-/* ---- Beside VS Code (0.8.44, the owner, 28 Nov): the island is always a small capsule that shows the task live (its
-   name, "Step 2 of 4 · what it is on" and a ring), a little taller and wider than before, never the thin line; pointed at,
-   its buttons; pressed, it stays open as the task's controls. Its hairline takes the contrast colour behind it. ---- */
-body:not(.over)[data-style="island"] .fisle.rest.comp:not(.mini) { width: fit-content; min-width: 260px; max-width: 400px; padding: 8px 12px 8px 8px; gap: 10px; border-radius: 24px; }
-body:not(.over)[data-style="island"] .fisle.rest.comp:not(.mini) .fitext span { display: block; max-height: 16px; opacity: 1; }
-.fisle.comp .fitext b { max-width: 310px; font-size: 13px; }
-.fisle.comp .fitext span { font-size: 11.5px; }
-.fisle.comp .fiface, .fisle.comp .fiface .sphere { width: 30px; height: 30px; }
-body[data-bg] .fisle.comp { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fc-edge) 35%, transparent), 0 6px 18px rgba(0, 0, 0, .32); }
-.fisle.comp[data-signal="work"] .fiface { animation: none; }
-.fisle.comp[data-signal="ok"] { box-shadow: 0 0 0 1.5px #ffb86b, 0 6px 18px rgba(0, 0, 0, .32); }
+/* Compact parts. */
+#fab .dyl { flex: none; min-width: 24px; height: 24px; display: grid; place-items: center; }
+#fab .dyx { flex: 1; min-width: 0; }
+#fab .dyxi { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+#fab .dyxi b { font-size: 13px; font-weight: 600; line-height: 24px; }
+#fab .dyt2 { font-size: 12px; font-weight: 400; line-height: 24px; color: var(--ink-2); }
+#fab .dyxi.lean .dyt2 { display: none; }
+#fab .dyr { flex: none; min-width: 20px; height: 24px; display: grid; place-items: center; }
 
-/* ---- Beside VS Code, a Dynamic Island (0.8.45, the owner, 28 Nov, with pictures of a phone's: "exactly like the dynamic
-   island size", the big one only when pointed at). #fab in each rule so these win over the island rules above.
-   At rest: a black pill 132 by 28, the orb and one word, the plan's progress drawn round its border.
-   Pointed at or pressed: the island, 360 wide, with the task, the step, a progress bar and the controls inside. ---- */
-body[data-style="island"] #fab .fisle.comp { position: relative; display: block; background: #000; color: #f5f5f7; box-shadow: 0 6px 18px rgba(0, 0, 0, .34); transition: width .42s cubic-bezier(.32, .72, 0, 1), height .42s cubic-bezier(.32, .72, 0, 1), border-radius .42s cubic-bezier(.32, .72, 0, 1), padding .42s cubic-bezier(.32, .72, 0, 1); }
-/* Fyx's one blue (the owner, 28 Nov: "two different blues ... keep it consistent"): the deep, vivid sphere the panel's
-   island and header show too, not the pale one that read as a white dot on a light bar. */
-#fab .fisle.comp .sphere { --s0: #dfe7ff; --s1: #5468ef; --s2: #121758; --q0: #e8f3ff; --q1: #7fb2ff; --g3: #9fc2ff; }
-body[data-bg] #fab .fisle.comp { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fc-edge) 28%, transparent), 0 6px 18px rgba(0, 0, 0, .34); }
-#fab .fisle.comp .ficompact, #fab .fisle.comp .fiexpand { display: none; }
+/* State colours: only on small things (an icon, a ring, a short word). */
+#fab .green { color: var(--green); }
+#fab .orange { color: var(--orange); }
+#fab .red { color: var(--red); }
+#fab .blue { color: var(--blue); }
+#fab .white { color: var(--ink); }
+#fab .dim { color: var(--ink-2); }
 
-/* The pill. */
-body:not(.over)[data-style="island"] #fab .fisle.comp.rest { width: 132px; min-width: 132px; max-width: 132px; height: 28px; padding: 0; border-radius: 14px; }
-body:not(.over)[data-style="island"] #fab .fisle.comp.rest .ficompact { position: relative; display: flex; align-items: center; justify-content: flex-end; height: 28px; padding: 0 12px 0 28px; }
-#fab .fisle.comp > .fiface { position: absolute; z-index: 1; left: 4px; top: 4px; transition: left .35s ease, top .35s ease; }
-#fab .fisle.comp > .fiface, #fab .fisle.comp > .fiface .sphere { width: 20px; height: 20px; transition: width .35s ease, height .35s ease; }
-body.over[data-style="island"] #fab .fisle.comp > .fiface, body[data-style="island"] #fab .fisle.comp.open > .fiface { left: 14px; top: 12px; }
-body.over[data-style="island"] #fab .fisle.comp > .fiface, body.over[data-style="island"] #fab .fisle.comp > .fiface .sphere, body[data-style="island"] #fab .fisle.comp.open > .fiface, body[data-style="island"] #fab .fisle.comp.open > .fiface .sphere { width: 30px; height: 30px; }
-#fab .fimini { position: relative; font: 600 11px/1 system-ui, sans-serif; letter-spacing: .02em; font-variant-numeric: tabular-nums; color: #f5f5f7; }
-#fab .fisle.comp[data-state="working"] .fimini { color: #a8e6b8; }
-#fab .fisle.comp[data-state="waiting"] .fimini { color: #ffc98a; }
-#fab .fiborder { position: absolute; inset: 0; width: 132px; height: 28px; overflow: visible; pointer-events: none; }
-#fab .fiborder rect { fill: none; stroke-width: 2; }
-#fab .fiborder .trk { stroke: rgba(255, 255, 255, .14); }
-body[data-bg] #fab .fiborder .trk { stroke: color-mix(in srgb, var(--fc-edge) 26%, transparent); }
-#fab .fiborder .arc { stroke: #8fd6a2; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
-#fab .fisle.comp[data-state="waiting"] .fiborder .trk { stroke: #ffb86b; animation: fline-pulse 1.6s ease-in-out infinite; }
-#fab .fisle.comp:is([data-state="failed"], [data-state="stopped"]) .fiborder .trk { stroke: #ff8a80; }
-#fab .fiborder .arc.spin { animation: fborder-run 1.6s linear infinite; }
-@keyframes fborder-run { to { stroke-dashoffset: -100; } }
+/* Icons: one outline set, 1.5 px strokes, round caps and joins; filled only for play, pause and state dots. */
+#fab .dyi { display: grid; place-items: center; width: 24px; height: 24px; }
+#fab .dyi svg, #fab .dyico svg, #fab .dyart svg, #fab .dymenu svg, #fab .fix svg, #fab .dynav svg, #fab .dyplabel svg, #fab .dyeall svg, #fab .dyeact svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#fab .dyi svg { width: 16px; height: 16px; }
+/* Filled glyphs (play, skip, pause, sound) carry a same-colour round-joined edge, so no corner is sharp (12 Dec 2026, icon pass). */
+#fab .dyi.fill svg, #fab .fimb svg { fill: currentColor; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
+#fab .dyi .dybatt { width: 20px; height: 11px; }
 
-/* The island. */
-body.over[data-style="island"] #fab .fisle.comp, body[data-style="island"] #fab .fisle.comp.open { width: 360px; min-width: 360px; max-width: 360px; height: auto; padding: 12px 14px 14px; border-radius: 28px; }
-body.over[data-style="island"] #fab .fisle.comp .fiexpand, body[data-style="island"] #fab .fisle.comp.open .fiexpand { display: flex; flex-direction: column; gap: 10px; }
-#fab .fitop { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 30px; padding-left: 40px; }
-#fab .fitop .fitext { display: grid; gap: 2px; flex: 1; min-width: 0; }
-#fab .fitop .fitext b { display: block; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-#fab .fitop .fitext span { display: block; max-height: none; opacity: .72; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
-#fab .fitop .fix, #fab .fitop .fimin { display: grid; flex: none; }
-#fab .fiprog { display: flex; align-items: center; gap: 10px; }
-/* An SVG bar: the page's policy refuses inline styles, so a width in a style attribute drew it full. */
-#fab .fibar { flex: 1; min-width: 0; height: 4px; }
-#fab .fibar .t { fill: rgba(255, 255, 255, .16); }
-#fab .fibar .f { fill: #8fd6a2; }
-#fab .fimeta { flex: none; font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; }
-#fab .fictl { display: flex; justify-content: center; gap: 8px; }
-#fab .fictl .fibtn { min-width: 92px; }
-.fimin { display: none; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .08); color: inherit; font: 600 15px/1 system-ui, sans-serif; cursor: pointer; }
-.fimin:hover { background: rgba(255, 255, 255, .16); }
-@media (prefers-reduced-motion: reduce) { #fab .fiborder .arc.spin, #fab .fisle.comp[data-state="waiting"] .fiborder .trk { animation: none; } #fab .fiborder .arc { transition: none; } }
+/* The ring in the trailing slot: 20 px, 2.5 px stroke. */
+#fab .dyring { display: block; width: 20px; height: 20px; transform: rotate(-90deg); }
+#fab .dyring circle { fill: none; stroke-width: 2.5; }
+#fab .dyring .trk { stroke: rgba(255, 255, 255, .18); }
+#fab .dyring .arc { stroke: currentColor; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+#fab .dyring.spin { animation: dy-turn 1.1s linear infinite; }
+@keyframes dy-turn { to { transform: rotate(270deg); } }
 
-/* ---- Fyx's Dynamic Island on the desktop (0.8.49, the owner, 29 Nov, with pictures of a phone's). A black pill at rest:
-   an icon left, a live sign right in the activity's colour, the progress round its border; a second live thing as a bubble
-   beside it. Pointed at or pressed, the card with that activity's own layout. Colours as on a phone: green for live, amber
-   for an OK, orange for a timer, blue for mail, red to stop or say no. Smooth, no bounce. ---- */
-#fab .dystack { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-body[data-style="island"] #fab .fisle.dyn { position: relative; display: block; width: 156px; min-width: 0; max-width: none; height: 32px; padding: 0; gap: 0; border-radius: 16px; background: #000; color: #f5f5f7; box-shadow: 0 6px 20px rgba(0, 0, 0, .38); overflow: hidden; opacity: 1; transition: width .42s cubic-bezier(.32, .72, 0, 1), height .42s cubic-bezier(.32, .72, 0, 1), border-radius .42s cubic-bezier(.32, .72, 0, 1), padding .42s cubic-bezier(.32, .72, 0, 1); }
-body[data-bg] #fab .fisle.dyn { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fc-edge) 24%, transparent), 0 6px 20px rgba(0, 0, 0, .38); }
-#fab .fisle.dyn .dyc { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; padding: 0 12px 0 6px; }
-#fab .fisle.dyn .dye { display: none; }
-body.over[data-style="island"] #fab .fisle.dyn, body[data-style="island"] #fab .fisle.dyn.open { width: 372px; height: auto; padding: 14px 16px 14px; border-radius: 30px; }
-body.over[data-style="island"] #fab .fisle.dyn .dyc, body[data-style="island"] #fab .fisle.dyn.open .dyc { display: none; }
-/* No fade on the card: it replayed at every redraw (each few seconds while music plays) and read as flicker (0.8.52). */
-body.over[data-style="island"] #fab .fisle.dyn .dye, body[data-style="island"] #fab .fisle.dyn.open .dye { display: flex; flex-direction: column; gap: 10px; }
-@keyframes dy-in { from { opacity: 0; transform: scale(.97); } }
-#fab .dyl, #fab .dyr { display: flex; align-items: center; min-width: 0; }
-/* The tones. */
-#fab .green { color: #30d158; }
-#fab .amber { color: #ffb340; }
-#fab .orange { color: #ff9f0a; }
-#fab .blue { color: #0a84ff; }
-#fab .red { color: #ff453a; }
-#fab .white { color: #f5f5f7; }
-#fab .dyw { font: 600 12px/1 system-ui, sans-serif; letter-spacing: .01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#fab .dyi { display: grid; place-items: center; width: 20px; height: 20px; }
-#fab .dyi svg, #fab .dyico svg, #fab .dyart svg, #fab .dyround svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* Fyx's sphere, drawn in CSS: one per island can be any size, with no ids to clash. */
-#fab .dysph { display: block; width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #f2f6ff 0, #b9cdff 14%, #6f8dff 36%, #3d4fd6 62%, #1b1f6b 88%, #0f1240 100%); box-shadow: 0 0 8px rgba(111, 141, 255, .55), inset 0 -2px 4px rgba(10, 12, 50, .6); }
-#fab .dyico { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(255, 255, 255, .08); }
-#fab .dyico.green { background: rgba(48, 209, 88, .16); }
-#fab .dyico.amber { background: rgba(255, 179, 64, .16); }
-#fab .dyico.orange { background: rgba(255, 159, 10, .16); }
-#fab .dyico.blue { background: rgba(61, 155, 255, .16); }
-#fab .dyico .dysph { width: 42px; height: 42px; }
-#fab .dyico svg { width: 22px; height: 22px; }
-/* What plays: a tile in the app's colour (green Spotify, red YouTube, violet for the rest). */
-#fab .dyart { display: grid; flex: none; place-items: center; width: 46px; height: 46px; border-radius: 11px; color: #fff; background: linear-gradient(135deg, #7c5cff, #3d4fd6); }
-#fab .dyart[data-app*="spotify"] { background: linear-gradient(135deg, #1ed760, #0f8a3e); }
-#fab .dyart[data-app*="youtube"] { background: linear-gradient(135deg, #ff4e45, #b3120a); }
-#fab .dyart.sm { width: 20px; height: 20px; border-radius: 6px; }
-#fab .dyart.sm svg { width: 12px; height: 12px; }
+/* The waveform: moves only while something plays. */
+#fab .dywave { display: flex; align-items: center; gap: 2px; width: 18px; height: 16px; flex: none; }
+#fab .dywave i { display: block; width: 2px; height: 16px; border-radius: 1px; background: var(--ink); transform: scaleY(.4); }
+#fab .dywave i:nth-child(2) { transform: scaleY(.75); }
+#fab .dywave i:nth-child(3) { transform: scaleY(.55); }
+#fab .dywave i:nth-child(4) { transform: scaleY(.9); }
+/* 8 steps a second, all bars on the same beat (6 Dec, battery): a smooth 60-frames-a-second wave in this see-through window cost about
+   180 ms of graphics work every second; stepped like this it is a small fraction of that. The delays are whole steps (1/8 s) so the bars
+   never land between each other's beats. */
+#fab .dywave.on i { animation: dy-wave 1s steps(4, end) infinite; }
+#fab .dywave i:nth-child(2) { animation-delay: -.125s; }
+#fab .dywave i:nth-child(3) { animation-delay: -.375s; }
+#fab .dywave i:nth-child(4) { animation-delay: -.625s; }
+#fab .dywave i:nth-child(5) { animation-delay: -.875s; }
+@keyframes dy-wave { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+
+/* What plays: the app's own tile (the only place an app's colour appears). */
+#fab .dyart { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--ink); background: var(--surface-2); }
+#fab .dyart svg { width: 14px; height: 14px; }
+#fab .dyart[data-app*="spotify"] { color: var(--island); background: #1DB954; }
+#fab .dyart[data-app*="youtube"] { color: #FFFFFF; background: #FF0033; }
+/* The track's own picture fills its tile, cut to the tile's rounded corners (1.0.12). */
+#fab .dyart.pic { overflow: hidden; background: #000; }
+#fab .dyart.pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* The card. */
 #fab .dyrow { display: flex; align-items: center; gap: 12px; min-width: 0; }
 #fab .dyt { display: grid; flex: 1; gap: 2px; min-width: 0; text-align: left; }
-#fab .dyt b { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-#fab .dyt span { display: block; max-height: none; opacity: .62; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-#fab .dyrow .fix { display: grid; flex: none; }
-/* An OK, like an incoming call: red no, green yes. */
-#fab .dyround { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: #fff; cursor: pointer; transition: transform .15s ease, filter .15s ease; }
-#fab .dyround:hover { filter: brightness(1.12); }
-#fab .dyround:active { transform: scale(.93); }
-#fab .dyround svg { width: 20px; height: 20px; stroke-width: 2.4; }
-#fab .dyround.no { background: #ff453a; }
-#fab .dyround.yes { background: #30d158; }
-#fab .dyround.orange { color: #ff9f0a; background: rgba(255, 159, 10, .2); }
-#fab .dyround.grey { color: #f5f5f7; background: rgba(255, 255, 255, .14); }
-#fab .dybig { flex: none; font: 600 30px/1 system-ui, sans-serif; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-#fab .dyprog { display: flex; align-items: center; gap: 10px; }
-#fab .dytime { flex: none; min-width: 34px; font-size: 11px; opacity: .7; font-variant-numeric: tabular-nums; }
+#fab .dyt b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.01em; line-height: 20px; white-space: normal; overflow-wrap: normal; word-break: normal; }
+#fab .dyt span { display: block; font-size: 12px; font-weight: 400; line-height: 16px; color: var(--ink-2); white-space: normal; overflow-wrap: normal; word-break: normal; }
+#fab .dyico { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--ink); background: var(--surface-2); }
+#fab .dyico svg { width: 22px; height: 22px; }
+#fab .dyico .dybatt { width: 26px; height: 14px; }
+#fab .dyico.face { background: transparent; border-radius: 0; }
+#fab .dyico.green { color: var(--green); }
+#fab .dyico.orange { color: var(--orange); }
+#fab .dyico.red { color: var(--red); }
+#fab .dyico.blue { color: var(--blue); }
+#fab .dye .dyart { width: 44px; height: 44px; border-radius: 12px; }
+#fab .dye .dyart svg { width: 22px; height: 22px; }
+#fab .dybig { flex: none; font-size: 28px; font-weight: 600; letter-spacing: -.01em; line-height: 1; }
+#fab .dysec { display: flex; flex-direction: column; gap: 8px; }
+
+/* Round buttons: 32 px, --surface-2, an --ink icon; the 28 px menu and close sit at the end of the header. */
+#fab .dymenu, #fab .fix { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; color: var(--ink); background: var(--surface-2); cursor: pointer; transition: background-color .15s ease; }
+#fab .dymenu svg, #fab .fix svg { width: 16px; height: 16px; }
+#fab .dymenu:hover, #fab .fix:hover, #fab .fimb:hover, #fab .dyvolb:hover, #fab .dyeact:hover { background: color-mix(in srgb, var(--ink) 12%, var(--surface-2)); }
+#fab .fimb { display: grid; flex: none; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; color: var(--ink); background: var(--surface-2); cursor: pointer; transition: background-color .15s ease, transform .15s ease; }
+#fab .fimb svg { width: 16px; height: 16px; }
+#fab .fimb.big { color: var(--island); background: var(--ink); }
+#fab .fimb.big:hover { background: color-mix(in srgb, var(--ink) 85%, var(--island)); }
+#fab .fimb:active, #fab .fibtn:active { transform: scale(.96); }
+#fab .dyctl { display: flex; gap: 8px; justify-content: center; }
+#fab .dyctl.media { gap: 16px; align-items: center; }
+/* Capsules: 32 tall; the main one is --ink with a black label. */
+#fab .fibtn { flex: 1 1 0; min-width: 0; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; color: var(--ink); background: var(--surface-2); font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color .15s ease, transform .15s ease; }
+#fab .fibtn:hover { background: color-mix(in srgb, var(--ink) 12%, var(--surface-2)); }
+#fab .fibtn.solid { color: var(--island); background: var(--ink); }
+#fab .fibtn.solid:hover { background: color-mix(in srgb, var(--ink) 85%, var(--island)); }
+#fab .fibtn.dyhide { display: flex; align-items: center; justify-content: center; gap: 6px; }
+#fab .dyhide i { display: block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
+
+/* Progress: a 3 px bar inside the card, between its two times. */
+#fab .dyprog { display: flex; align-items: center; gap: 8px; }
+#fab .dytime { flex: none; min-width: 32px; font-size: 11px; font-weight: 400; color: var(--ink-2); }
 #fab .dytime:last-child { text-align: right; }
-#fab .dybar { flex: 1; min-width: 0; height: 4px; }
+#fab .dybar { flex: 1; min-width: 0; height: 3px; }
 #fab .dybar .t { fill: rgba(255, 255, 255, .18); }
 #fab .dybar .f { fill: currentColor; transition: width .6s ease; }
-#fab .dyctl { display: flex; justify-content: center; gap: 8px; }
-#fab .dyctl .fibtn { min-width: 96px; }
-#fab .dyctl.dypair { gap: 16px; }
-#fab .dyround.orange svg { fill: currentColor; stroke: none; }
-#fab .dyctl.media { gap: 22px; align-items: center; }
-#fab .dyctl.media .fimb { width: 34px; height: 34px; color: #f5f5f7; background: transparent; box-shadow: none; }
-#fab .dyctl.media .fimb.big { width: 44px; height: 44px; background: rgba(255, 255, 255, .12); }
-/* A waveform that moves while something plays. */
-#fab .dywave { display: flex; align-items: center; gap: 2px; height: 16px; flex: none; }
-#fab .dywave i { display: block; width: 3px; height: 30%; border-radius: 2px; background: linear-gradient(#ffd60a, #ff6b9a); }
-#fab .dywave.on i { animation: dy-wave 1s ease-in-out infinite; }
-#fab .dywave i:nth-child(2) { animation-delay: -.2s; }
-#fab .dywave i:nth-child(3) { animation-delay: -.45s; }
-#fab .dywave i:nth-child(4) { animation-delay: -.65s; }
-#fab .dywave i:nth-child(5) { animation-delay: -.85s; }
-@keyframes dy-wave { 0%, 100% { height: 30%; } 50% { height: 100%; } }
-/* The progress round the pill's border at rest. */
-#fab .dyring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-body.over #fab .dyring, #fab .fisle.dyn.open .dyring { display: none; }
-#fab .dyring rect { fill: none; stroke-width: 2; }
-#fab .dyring .trk { stroke: rgba(255, 255, 255, .12); }
-#fab .dyring .arc { stroke: currentColor; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
-/* Nothing to count yet: the border breathes in the activity's colour, nothing runs round it. */
-#fab .dyring.dybreathe .arc { animation: dy-breathe 1.8s ease-in-out infinite; }
-@keyframes dy-breathe { 0%, 100% { opacity: .25; } 50% { opacity: .9; } }
-/* Several live at once: dots in the card, a bubble beside the pill. */
-#fab .dydots { display: flex; justify-content: center; gap: 6px; }
-#fab .dydot { width: 6px; height: 6px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .3); cursor: pointer; transition: background .2s ease, transform .2s ease; }
-#fab .dydot.on { background: #f5f5f7; transform: scale(1.15); }
-#fab .dyb { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #000; box-shadow: 0 6px 20px rgba(0, 0, 0, .38); cursor: pointer; transition: transform .3s cubic-bezier(.32, .72, 0, 1), opacity .3s ease; }
-#fab .dyb:hover { transform: scale(1.08); }
-@media (prefers-reduced-motion: reduce) {
-    #fab .fisle.dyn, #fab .dyb { transition: none; }
-    #fab .dye, #fab .dywave.on i, #fab .dyring.dybreathe .arc { animation: none !important; }
-}
 
-/* ---- 0.8.52: wider resting forms, as a phone shows them (the owner, 29 Nov, with pictures): what plays (its tile, title,
-   artist and waveform), the timer (pause and stop at hand, "Timer 18:24"), a mail (who). And arrows to switch. ---- */
-body:not(.over)[data-style="island"] #fab .fisle.dyn.wide.rest { width: 264px; height: 44px; border-radius: 22px; }
-#fab .fisle.dyn.wide .dyc { height: 44px; padding: 0 14px 0 7px; gap: 10px; }
-#fab .dymid { display: grid; flex: 1; gap: 1px; min-width: 0; text-align: left; line-height: 1.2; }
-#fab .dymid b { overflow: hidden; font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-#fab .dymid span { overflow: hidden; font-size: 11px; opacity: .6; text-overflow: ellipsis; white-space: nowrap; }
-#fab .dyart.md { width: 30px; height: 30px; border-radius: 8px; }
-#fab .dyart.md svg { width: 16px; height: 16px; }
-#fab .dyart.sm { width: 20px; height: 20px; border-radius: 6px; }
-#fab .dypair-sm { display: flex; gap: 6px; }
-#fab .dyround.sm { width: 28px; height: 28px; }
-#fab .dyround.sm svg { width: 13px; height: 13px; }
-#fab .dyw small { font-size: 11px; font-weight: 500; opacity: .85; }
-#fab .dydots { align-items: center; gap: 7px; }
-#fab .dynav { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: rgba(255, 255, 255, .55); font: 500 17px/1 system-ui, sans-serif; cursor: pointer; transition: color .15s ease, background .15s ease; }
-#fab .dynav:hover { color: #fff; background: rgba(255, 255, 255, .1); }
+/* The stack: dots with an arrow either side, inside the card. */
+#fab .dydots { display: flex; align-items: center; justify-content: center; gap: 8px; }
+#fab .dydot { position: relative; flex: none; width: 6px; height: 6px; padding: 0; border: 0; border-radius: 50%; background: var(--ink-3); cursor: pointer; transition: background-color .2s ease; }
+#fab .dydot::after { content: ""; position: absolute; inset: -8px; }
+#fab .dydot.on { background: var(--ink); }
+#fab .dynav { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; color: var(--ink-2); background: transparent; cursor: pointer; transition: color .15s ease, background-color .15s ease; }
+#fab .dynav svg { width: 16px; height: 16px; }
+#fab .dynav:hover { color: var(--ink); background: var(--surface-2); }
+/* A first-time hint: once, grey, inside the card. */
+#fab .dyhint { display: block; color: var(--ink-2); font-size: 11px; font-weight: 400; line-height: 1.3; text-align: center; }
 
-/* ---- 0.8.53: back to the small island (the owner, 29 Nov: "it is so big now, bring it to the older size") and solid colours
-   only, no gradients (the design bar: solid, subtle colours). At rest every pill is 32 high; a wide one 208 across, one line.
-   Open, the card is 340 across with smaller parts. ---- */
-body:not(.over)[data-style="island"] #fab .fisle.dyn.wide.rest { width: 208px; height: 32px; border-radius: 16px; }
-#fab .fisle.dyn.wide .dyc { height: 32px; padding: 0 12px 0 6px; gap: 8px; }
-#fab .dymid b { font-size: 12px; }
-#fab .dyround.sm { width: 22px; height: 22px; }
-#fab .dyround.sm svg { width: 11px; height: 11px; }
-#fab .dypair-sm { gap: 5px; }
-body.over[data-style="island"] #fab .fisle.dyn, body[data-style="island"] #fab .fisle.dyn.open { width: 340px; padding: 12px 14px; border-radius: 26px; }
-#fab .fisle.dyn .dye { gap: 9px; }
-#fab .dyico, #fab .dyico .dysph { width: 36px; height: 36px; }
-#fab .dyico svg { width: 19px; height: 19px; }
-#fab .dyart { width: 38px; height: 38px; border-radius: 9px; }
-#fab .dyart svg { width: 17px; height: 17px; }
-#fab .dyround { width: 38px; height: 38px; }
-#fab .dyround svg { width: 17px; height: 17px; }
-#fab .dybig { font-size: 26px; }
-#fab .dyt b { font-size: 13px; }
-#fab .dyt span { font-size: 11.5px; }
-#fab .dyctl .fibtn { min-width: 86px; }
-#fab .dyctl.media { gap: 18px; }
-#fab .dyctl.media .fimb { width: 30px; height: 30px; }
-#fab .dyctl.media .fimb.big { width: 38px; height: 38px; }
-/* Solid colours: the app's own colour for the track's tile, one colour for the waveform. */
-#fab .dyart { background: #5e5ce6; }
-#fab .dyart[data-app*="spotify"] { background: #1db954; }
-#fab .dyart[data-app*="youtube"] { background: #e62117; }
-/* The now-playing bars read as clean white on the black island, as a phone shows them (30 Nov 2026, the owner: the flat
-   yellow waveform looked cheap; a premium island keeps to Apple's dark palette). */
-#fab .dywave i { background: #f5f5f7; }
-
-/* ---- 0.8.54: solid dark colours, vibrant marks (the owner, 29 Nov: "solid dark colors, vibrant, not gradient, rounded
-   perfectly"). Every tint behind a mark is a solid dark shade of its own colour, not a see-through one; the sphere is one
-   flat blue; every round thing is a true circle. And a timer, as on a phone. ---- */
-#fab .dysph { background: #4a5cf0; box-shadow: none; }
-#fab .dyico { background: #1c1c1e; }
-#fab .dyico.green { background: #0d3318; }
-#fab .dyico.amber { background: #3a2806; }
-#fab .dyico.orange { background: #3d2500; }
-#fab .dyico.blue { background: #0b2747; }
-#fab .dyround.orange { background: #3d2500; }
-#fab .dyround.grey { background: #2c2c2e; }
-#fab .dyctl.media .fimb.big { background: #2c2c2e; }
-#fab .dybar .t { fill: #333336; }
-#fab .dyring .trk { stroke: #262628; }
-#fab .dydot { background: #48484a; }
-#fab .dynav { color: #8e8e93; }
-#fab .dynav:hover { background: #1c1c1e; }
-
-/* ---- 0.8.67: the edit panel inside the island (the owner: "change the face, icons, stacks and what shows from the island
-   itself"). Apple's dark palette: true-black card, #1c1c1e tiles, a segmented face picker and iOS switches. ---- */
-#fab .dyicobtn { display: grid; flex: none; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; color: #8e8e93; background: #1c1c1e; cursor: pointer; transition: color .15s ease, background .15s ease; }
-#fab .dyicobtn:hover { color: #f5f5f7; background: #2c2c2e; }
-#fab .dyicobtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#fab .dyedit { display: flex; flex-direction: column; gap: 12px; }
-#fab .dyehead { display: flex; align-items: center; justify-content: space-between; }
-#fab .dyehead b { font-size: 15px; font-weight: 650; }
-#fab .dyedone { padding: 4px 12px; border: 0; border-radius: 999px; color: #0a84ff; background: #1c1c1e; font: 600 12.5px/1 system-ui, sans-serif; cursor: pointer; transition: background .15s ease; }
-#fab .dyedone:hover { background: #2c2c2e; }
-#fab .dyesec { display: flex; flex-direction: column; gap: 7px; }
-#fab .dyelabel { color: #8e8e93; font: 600 10.5px/1 system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; }
-#fab .dychips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-#fab .dychip { padding: 8px 4px; border: 0; border-radius: 11px; color: #c7c7cc; background: #1c1c1e; font: 600 12px/1 system-ui, sans-serif; cursor: pointer; transition: color .15s ease, background .15s ease, transform .12s ease; }
-#fab .dychip:hover { background: #2c2c2e; }
-#fab .dychip:active { transform: scale(.96); }
-#fab .dychip.on { color: #fff; background: #0a84ff; }
-#fab .dyswitches { display: flex; flex-direction: column; gap: 4px; }
-#fab .dyswrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 0; border-radius: 11px; color: #f5f5f7; background: #1c1c1e; font: 500 13px/1 system-ui, sans-serif; cursor: pointer; text-align: left; transition: background .15s ease; }
-#fab .dyswrow:hover { background: #2c2c2e; }
-#fab .dysw { position: relative; flex: none; width: 38px; height: 23px; border-radius: 999px; background: #39393d; transition: background .2s ease; }
-#fab .dyswrow.on .dysw { background: #30d158; }
-#fab .dysw i { position: absolute; top: 2px; left: 2px; width: 19px; height: 19px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .2s cubic-bezier(.32, .72, 0, 1); }
-#fab .dyswrow.on .dysw i { transform: translateX(15px); }
-#fab .dyeall { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 9px; border: 0; border-radius: 11px; color: #8e8e93; background: transparent; font: 500 12px/1 system-ui, sans-serif; cursor: pointer; transition: color .15s ease, background .15s ease; }
-#fab .dyeall:hover { color: #f5f5f7; background: #1c1c1e; }
-#fab .dyeall svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-@media (prefers-reduced-motion: reduce) { #fab .dysw i, #fab .dychip { transition: none; } }
-#fab .dysph, #fab .dyico, #fab .dyround, #fab .dyi, #fab .dyb, #fab .dydot, #fab .dynav, #fab .dyctl.media .fimb { aspect-ratio: 1; flex: none; border-radius: 50%; }
-/* Timer presets on the resting card: one tap starts it, like a phone's timer. */
-#fab .dypresets { display: flex; align-items: center; justify-content: center; gap: 6px; }
-#fab .dyplabel { display: flex; align-items: center; gap: 4px; margin-right: 2px; font: 600 11.5px/1 system-ui, sans-serif; color: #8e8e93; }
-#fab .dyplabel svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#fab .dypreset { height: 28px; padding: 0 11px; border: 0; border-radius: 14px; font: 600 11.5px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #ff9f0a; background: #3d2500; cursor: pointer; transition: transform .15s ease, background-color .15s ease; }
-#fab .dypreset:hover { background: #4d2f00; }
-#fab .dypreset:active { transform: scale(.94); }
-/* The OK on a finished timer is a drawn tick, not a filled shape. */
-#fab .dyround.orange.dyok svg { fill: none; stroke: currentColor; stroke-width: 2.6; }
-
-/* ---- 0.8.56 (the owner, 29 Nov) ---- */
-/* Solid at all times ("better don't fade it"): a quick click on its top half still reaches the tab under it, unfaded. */
-body.ghost[data-style="island"] { opacity: .12 !important; transition: opacity .15s ease; }
-/* Hide for 2 hours: a small dot beside the ×, which says what it does when pointed at. */
-#fab .dyhide { display: flex; align-items: center; flex: none; gap: 0; height: 22px; padding: 0 8px; border: 0; border-radius: 11px; color: #8e8e93; background: transparent; font: 600 11px/1 system-ui, sans-serif; cursor: pointer; transition: background-color .15s ease, gap .15s ease; }
-#fab .dyhide i { display: block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #ff453a; }
-#fab .dyhide span { max-width: 0; overflow: hidden; white-space: nowrap; transition: max-width .2s ease; }
-#fab .dyhide:hover { gap: 6px; background: #1c1c1e; }
-#fab .dyhide:hover span { max-width: 64px; }
-/* The battery: drawn to its level, green with a bolt while charging, red when low. */
+/* The battery, drawn to its level; green with a bolt while charging, red when low. */
 #fab .dybatt { flex: none; width: 24px; height: 13px; }
-#fab .dyi .dybatt, #fab .dyico .dybatt { width: 22px; height: 12px; }
 #fab .dybatt .o { fill: none; stroke: currentColor; stroke-width: 1.4; opacity: .55; }
 #fab .dybatt .n { fill: currentColor; stroke: none; opacity: .55; }
 #fab .dybatt .l { fill: currentColor; stroke: none; }
-#fab .dybatt .bolt { fill: #fff; stroke: #000; stroke-width: .7; }
-#fab .dypower { display: flex; flex: none; align-items: center; gap: 5px; color: #f5f5f7; font: 600 11.5px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-#fab .dypower.green { color: #30d158; }
-#fab .dypower.red { color: #ff453a; }
+#fab .dybatt .bolt { fill: var(--ink); stroke: var(--island); stroke-width: .7; }
+#fab .dypower { display: flex; flex: none; align-items: center; gap: 4px; color: var(--ink); font-size: 12px; font-weight: 600; }
+#fab .dypower.green { color: var(--green); }
+#fab .dypower.red { color: var(--red); }
 /* The volume: mute, a bar to press or drag, and the level. */
-#fab .dyvol { display: flex; align-items: center; gap: 10px; }
-#fab .dyvolb { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; color: #f5f5f7; background: #1c1c1e; cursor: pointer; }
-#fab .dyvolb svg { width: 14px; height: 14px; fill: currentColor; }
-#fab .dyvolhit { display: flex; flex: 1; align-items: center; height: 22px; cursor: pointer; touch-action: none; }
-#fab .dyvolbar { width: 100%; height: 6px; }
-#fab .dyvolbar .t { fill: #333336; }
-#fab .dyvolbar .f { fill: #f5f5f7; }
-#fab .dyvoln { flex: none; min-width: 32px; color: #8e8e93; font: 600 11px/1 system-ui, sans-serif; text-align: right; font-variant-numeric: tabular-nums; }
-/* The timer: a ruler that fills orange as the time goes, as the owner's reference shows it. */
-#fab .dyruler { display: flex; align-items: flex-end; justify-content: space-between; height: 22px; padding: 0 2px; }
-#fab .dyruler i { display: block; width: 2px; height: 9px; border-radius: 1px; background: #3a3a3c; transition: background-color .3s ease; }
-#fab .dyruler i.mid { height: 14px; }
-#fab .dyruler i.big { height: 20px; }
-#fab .dyruler i.on { background: #ff9f0a; }
-#fab .dytimer { gap: 10px; }
-#fab .dytimer .dypair-sm { gap: 8px; }
-#fab .dytimer .dyround { width: 34px; height: 34px; }
-#fab .dytimer .dyround svg { width: 15px; height: 15px; }
-/* First-time hints: a line in the open card, and one under the pill when a second thing first joins it. */
-#fab .dystack { position: relative; }
-#fab .dyhint { display: block; color: #8e8e93; font: 500 11px/1.3 system-ui, sans-serif; text-align: center; }
-#fab .dyhint.rest { position: absolute; top: 40px; left: 50%; padding: 5px 11px; border-radius: 11px; color: #f5f5f7; background: #1c1c1e; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); white-space: nowrap; transform: translateX(-50%); pointer-events: none; animation: dy-hint .3s ease both; }
-@keyframes dy-hint { from { opacity: 0; transform: translate(-50%, -4px); } }
-body.over #fab .dyhint.rest { display: none; }
-body.dragging #fab .fisle.dyn { cursor: grabbing; }
-#fab .dyvol .dypower { margin-left: 4px; padding-left: 10px; border-left: 1px solid #2c2c2e; }
+#fab .dyvol { display: flex; align-items: center; gap: 8px; }
+#fab .dyvolb { display: grid; flex: none; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; color: var(--ink); background: var(--surface-2); cursor: pointer; transition: background-color .15s ease; }
+#fab .dyvolb svg { width: 16px; height: 16px; fill: currentColor; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
+#fab .dyvolhit { display: flex; flex: 1; align-items: center; height: 24px; cursor: pointer; touch-action: none; }
+#fab .dyvolbar { width: 100%; height: 4px; }
+#fab .dyvolbar .t { fill: rgba(255, 255, 255, .18); }
+#fab .dyvolbar .f { fill: var(--ink); }
+#fab .dyvoln { flex: none; min-width: 32px; color: var(--ink-2); font-size: 11px; font-weight: 400; text-align: right; }
+#fab .dyvol .dypower { margin-left: 4px; padding-left: 12px; border-left: 1px solid var(--sep); }
 #fab .dyvol.only { justify-content: flex-end; }
 #fab .dyvol.only .dypower { margin: 0; padding: 0; border: 0; }
 
-/* ---- 0.8.57: half see-through over its top 43% (the owner: "<=50%"), the hide dot red so it is seen, and the robot ---- */
-/* ---- 0.8.58: Fyx's bot (Island face: Robot), its own: Fyx's orb on an antenna, a dark face screen with glowing eyes,
-   two floating hands, and glasses, a smile and headphones for its moods. Everything in em, so one drawing serves the pill
-   and the card; no gradients; the moods are still poses, the moves transform and opacity only. ---- */
-#fab .dybot { --bot: #5468ef; --eye: #a3bcff; position: relative; display: block; flex: none; width: 1em; height: 1em; font-size: 26px; }
-#fab .dyico .dybot { font-size: 33px; }
+/* The timer: a ruler that fills orange as the time goes; presets for starting one. */
+#fab .dyruler { display: flex; align-items: flex-end; justify-content: space-between; height: 20px; padding: 0 2px; }
+#fab .dyruler i { display: block; width: 2px; height: 8px; border-radius: 1px; background: var(--surface-2); transition: background-color .3s ease; }
+#fab .dyruler i.mid { height: 12px; }
+#fab .dyruler i.big { height: 18px; }
+#fab .dyruler i.on { background: var(--orange); }
+#fab .dypresets { display: flex; align-items: center; gap: 8px; }
+#fab .dyplabel { display: flex; align-items: center; gap: 4px; margin-right: 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+#fab .dyplabel svg { width: 16px; height: 16px; }
+#fab .dypreset { flex: 1 1 0; min-width: 0; height: 28px; padding: 0; border: 0; border-radius: 14px; color: var(--orange); background: var(--surface-2); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color .15s ease, transform .15s ease; }
+#fab .dypreset:hover { background: color-mix(in srgb, var(--ink) 12%, var(--surface-2)); }
+#fab .dypreset:active { transform: scale(.96); }
+
+/* To-dos and the clock. */
+#fab .dytodos { display: flex; flex-direction: column; gap: 8px; }
+#fab .dytodo { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 12px; border-radius: 12px; background: var(--surface-2); }
+#fab .dytick { flex: none; width: 20px; height: 20px; padding: 0; border: 1.5px solid var(--green); border-radius: 50%; background: transparent; cursor: pointer; transition: background-color .15s ease; }
+#fab .dytick:hover { background: color-mix(in srgb, var(--green) 25%, transparent); }
+#fab .dytodot { flex: 1; min-width: 0; font-size: 13px; overflow-wrap: normal; word-break: normal; }
+#fab .dytodow { flex: none; color: var(--ink-2); font-size: 11px; }
+#fab .dywx { display: block; color: var(--ink-2); font-size: 12px; }
+#fab .dywx b { color: var(--ink); font-weight: 600; }
+
+/* Fyx's face in the 24 px leading slot (and 44 px in the card): flat, white on black, no gloss and no 3D. */
+#fab .dysph { display: block; flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); }
+#fab .dyico .dysph { width: 22px; height: 22px; }
+#fab .dysq { display: block; flex: none; width: 16px; height: 16px; border-radius: 5px; background: var(--ink); }
+#fab .dyico .dysq { width: 26px; height: 26px; border-radius: 8px; }
+#fab .dyorb { position: relative; display: block; flex: none; width: 18px; height: 18px; overflow: hidden; border-radius: 50%; background: var(--ink); }
+#fab .dyico .dyorb { width: 30px; height: 30px; }
+#fab .dyorb i { position: absolute; left: 18%; top: 14%; width: 46%; height: 30%; border-radius: 50%; background: var(--island); opacity: .14; transform-origin: 82% 140%; }
+#fab .dyorb.m-swirl i { animation: orb-swirl 1.8s ease-in-out; }
+@keyframes orb-swirl { 0% { rotate: 0deg; } 60% { rotate: 200deg; } 100% { rotate: 360deg; } }
+#fab .dyname { display: block; flex: none; color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; }
+#fab .dyico .dyname { font-size: 15px; }
+#fab .dyl:has(.dyname) { padding: 0 2px; }
+
+/* The bot faces (the owner's: Fyx Bot and Fyxie), flat: a white body on the black, the state only in its little orb. */
+#fab .dybot { --bot: var(--ink); --eye: var(--ink); position: relative; display: block; flex: none; width: 1em; height: 1em; font-size: 24px; }
+#fab .dyico .dybot { font-size: 38px; }
 #fab .dybot i, #fab .dybot span { position: absolute; display: block; box-sizing: border-box; }
-#fab .dybot .bglow { left: 50%; top: 58%; width: .84em; height: .66em; margin: -.33em 0 0 -.42em; border-radius: 50%; background: var(--bot); opacity: .45; filter: blur(.17em); }
+#fab .dybot .bglow { display: none; }
 #fab .dybot .bhead { left: 0; top: 0; width: 1em; height: 1em; transform-origin: 50% 80%; }
-#fab .dybot .bant { left: .485em; top: .07em; width: .03em; height: .14em; border-radius: .02em; background: #dfe3ec; }
-#fab .dybot .borb { left: .43em; top: 0; width: .14em; height: .14em; border-radius: 50%; background: var(--bot); box-shadow: 0 0 .09em var(--bot); }
-#fab .dybot .bbody { left: .14em; top: .19em; width: .72em; height: .58em; border-radius: .25em .25em .2em .2em; background: #f5f5f7; box-shadow: inset 0 -.05em 0 #d4d8e2; }
-#fab .dybot .bvisor { left: .075em; top: .085em; width: .57em; height: .33em; border-radius: .14em; background: #0d1330; }
+#fab .dybot .bant { left: .485em; top: .07em; width: .03em; height: .14em; border-radius: .02em; background: var(--ink-2); }
+#fab .dybot .borb { left: .43em; top: 0; width: .14em; height: .14em; border-radius: 50%; background: var(--bot); }
+#fab .dybot .bbody { left: .14em; top: .19em; width: .72em; height: .58em; border-radius: .25em .25em .2em .2em; background: var(--ink); }
+#fab .dybot .bvisor { left: .075em; top: .085em; width: .57em; height: .33em; border-radius: .14em; background: var(--island); }
 #fab .dybot .beyes { left: .135em; top: .085em; width: .3em; height: .16em; }
-#fab .dybot .beye { top: 0; width: .085em; height: .15em; border-radius: .045em; background: var(--eye); box-shadow: 0 0 .05em #6f8dff; transform-origin: 50% 60%; }
+#fab .dybot .beye { top: 0; width: .085em; height: .15em; border-radius: .045em; background: var(--eye); transform-origin: 50% 60%; }
 #fab .dybot .beye:first-child { left: 0; }
 #fab .dybot .beye:last-child { right: 0; }
-/* The glasses sit squarely on the eyes (30 Nov 2026, the owner: the lenses were set wider and higher than the eyes): each
-   lens is centred on an eye, the bridge between them, for the robot face here and the soft face below. */
+/* The glasses sit squarely on the eyes: each lens centred on an eye, the bridge between them. */
 #fab .dybot .bglass { display: none; left: .0725em; top: .06em; width: .425em; height: .21em; }
-#fab .dybot .bglass i:nth-child(1), #fab .dybot .bglass i:nth-child(2) { top: 0; width: .21em; height: .21em; border: .026em solid #f5f5f7; border-radius: 50%; }
+#fab .dybot .bglass i:nth-child(1), #fab .dybot .bglass i:nth-child(2) { top: 0; width: .21em; height: .21em; border: .026em solid var(--ink); border-radius: 50%; }
 #fab .dybot .bglass i:nth-child(1) { left: 0; }
 #fab .dybot .bglass i:nth-child(2) { right: 0; }
-#fab .dybot .bglass i:nth-child(3) { left: .1825em; top: .092em; width: .06em; height: .024em; background: #f5f5f7; }
+#fab .dybot .bglass i:nth-child(3) { left: .1825em; top: .092em; width: .06em; height: .024em; background: var(--ink); }
 #fab .dybot .bmouth { display: none; left: .215em; top: .235em; width: .14em; height: .065em; border-radius: 0 0 .07em .07em; background: var(--eye); transform-origin: 50% 0; }
-#fab .dybot .barc { display: none; left: .07em; top: .1em; width: .86em; height: .56em; border: .05em solid #3a3f52; border-bottom: 0; border-radius: .43em .43em 0 0; }
+#fab .dybot .barc { display: none; left: .07em; top: .1em; width: .86em; height: .56em; border: .05em solid var(--ink-3); border-bottom: 0; border-radius: .43em .43em 0 0; }
 #fab .dybot .bphone { display: none; top: .4em; width: .11em; height: .22em; border-radius: .05em; background: var(--bot); }
 #fab .dybot .bphone.l { left: .07em; }
 #fab .dybot .bphone.r { right: .07em; }
-#fab .dybot .bhand { width: .13em; height: .13em; border-radius: 50%; background: #f5f5f7; box-shadow: inset 0 -.025em 0 #d4d8e2; }
+#fab .dybot .bhand { width: .13em; height: .13em; border-radius: 50%; background: var(--ink); }
 #fab .dybot .bhand.l { left: .02em; top: .62em; }
 #fab .dybot .bhand.r { right: 0; top: .36em; }
-/* Thinking (a task just begun): eyes up and aside, a hand at its chin. */
-#fab .dybot[data-mood="think"] { --bot: #7d8bff; }
 #fab .dybot[data-mood="think"] .beyes { transform: translate(.035em, -.03em); }
 #fab .dybot[data-mood="think"] .bhand.r { right: .17em; top: .7em; }
-/* Working: glasses on, eyes narrowed on the work, both hands at the keys. Finishing: the same with happy eyes, in green. */
 #fab .dybot[data-mood="work"] .bglass, #fab .dybot[data-mood="finish"] .bglass { display: block; }
 #fab .dybot[data-mood="work"] .beye { top: .03em; height: .1em; }
 #fab .dybot[data-mood="work"] .bhand.l, #fab .dybot[data-mood="finish"] .bhand.l { left: .2em; top: .74em; }
 #fab .dybot[data-mood="work"] .bhand.r, #fab .dybot[data-mood="finish"] .bhand.r { right: .2em; top: .74em; }
-#fab .dybot[data-mood="finish"] { --bot: #30d158; }
-/* An OK: eyes wide, a hand up, amber. */
-#fab .dybot[data-mood="wait"] { --bot: #ffb340; }
+#fab .dybot[data-mood="finish"] { --bot: var(--green); }
+#fab .dybot[data-mood="wait"] { --bot: var(--orange); }
 #fab .dybot[data-mood="wait"] .beye { top: -.015em; height: .19em; }
 #fab .dybot[data-mood="wait"] .bhand.r { right: -.04em; top: .05em; }
-/* Done: laughing eyes, an open smile, both hands up, green. */
-#fab .dybot[data-mood="done"] { --bot: #30d158; }
+#fab .dybot[data-mood="done"] { --bot: var(--green); }
 #fab .dybot[data-mood="done"] .bmouth { display: block; }
 #fab .dybot[data-mood="done"] .bhand.l { left: -.03em; top: .14em; }
 #fab .dybot[data-mood="done"] .bhand.r { right: -.03em; top: .14em; }
-#fab .dybot[data-mood="done"] .beye, #fab .dybot[data-mood="finish"] .beye { top: .045em; width: .1em; height: .065em; border: .03em solid var(--eye); border-bottom: 0; border-radius: .07em .07em 0 0; background: transparent; box-shadow: none; }
-/* Failed: eyes down, head a little to one side, hands low, red. */
-#fab .dybot[data-mood="sad"] { --bot: #ff453a; }
+#fab .dybot[data-mood="done"] .beye, #fab .dybot[data-mood="finish"] .beye { top: .045em; width: .1em; height: .065em; border: .03em solid var(--eye); border-bottom: 0; border-radius: .07em .07em 0 0; background: transparent; }
+#fab .dybot[data-mood="sad"] { --bot: var(--red); }
 #fab .dybot[data-mood="sad"] .bhead { transform: rotate(-6deg); }
 #fab .dybot[data-mood="sad"] .beye { top: .075em; height: .05em; }
 #fab .dybot[data-mood="sad"] .beye:first-child { transform: rotate(-16deg); }
 #fab .dybot[data-mood="sad"] .beye:last-child { transform: rotate(16deg); }
 #fab .dybot[data-mood="sad"] .bhand.l { left: .05em; top: .76em; }
 #fab .dybot[data-mood="sad"] .bhand.r { right: .05em; top: .76em; }
-/* Music playing: headphones on, eyes closed, hands on the ear cups, pink. */
-#fab .dybot[data-mood="music"] { --bot: #ff5fae; }
 #fab .dybot[data-mood="music"] .barc, #fab .dybot[data-mood="music"] .bphone { display: block; }
-#fab .dybot[data-mood="music"] .beye { top: .06em; width: .1em; height: .065em; border: .03em solid var(--eye); border-top: 0; border-radius: 0 0 .07em .07em; background: transparent; box-shadow: none; }
+#fab .dybot[data-mood="music"] .beye { top: .06em; width: .1em; height: .065em; border: .03em solid var(--eye); border-top: 0; border-radius: 0 0 .07em .07em; background: transparent; }
 #fab .dybot[data-mood="music"] .bhand.l { left: -.02em; top: .44em; }
 #fab .dybot[data-mood="music"] .bhand.r { right: -.02em; top: .44em; }
-/* Its moves, one at a time, a second or so each. */
+/* Its moves, one at a time, a second or so each (only while it can be seen). */
 #fab .dybot.m-blink .beye { animation: bot-blink .42s ease-in-out; }
 @keyframes bot-blink { 0%, 100% { scale: 1 1; } 45%, 55% { scale: 1 .12; } }
 #fab .dybot.m-look .beyes { animation: bot-look 1.4s ease-in-out; }
@@ -771,7 +569,6 @@ body.dragging #fab .fisle.dyn { cursor: grabbing; }
 @keyframes bot-cheer { 0%, 100% { translate: 0 0; } 25%, 75% { translate: 0 -.07em; } 50% { translate: 0 0; } }
 #fab .dybot.m-nod .bhead { animation: bot-nod 1.6s ease-in-out; }
 @keyframes bot-nod { 0%, 100% { rotate: 0deg; } 25% { rotate: 6deg; } 75% { rotate: -6deg; } }
-/* Poked (0.8.59): it squints and shakes its head. Poked three times quickly: dizzy, eyes going round. */
 #fab .dybot.m-poke .beye { animation: bot-squint .65s ease-in-out; }
 #fab .dybot.m-poke .bhead { animation: bot-shake .65s ease-in-out; }
 @keyframes bot-squint { 0%, 100% { scale: 1 1; } 20%, 70% { scale: 1.15 .3; } }
@@ -780,55 +577,289 @@ body.dragging #fab .fisle.dyn { cursor: grabbing; }
 #fab .dybot.m-dizzy .bhead { animation: bot-wobble 1.5s ease-in-out; }
 @keyframes bot-spin { to { rotate: 360deg; } }
 @keyframes bot-wobble { 0%, 100% { rotate: 0deg; translate: 0 0; } 25% { rotate: 8deg; translate: .02em 0; } 50% { rotate: -8deg; translate: -.02em 0; } 75% { rotate: 5deg; translate: .01em 0; } }
-@media (prefers-reduced-motion: reduce) {
-    #fab .dybot * { animation: none !important; }
-}
-
-/* ---- 0.8.61: the soft bot (the owner's pick): a plain white body, black dot eyes, no face screen; Fyx's orb on its antenna
-   keeps it Fyx's own. Its hands rest low at its sides, and its moods are the bot's, drawn in ink on white. ---- */
-#fab .dybot.soft { --eye: #17171c; }
-#fab .dybot.soft .bbody { top: .22em; height: .56em; border-radius: .27em; box-shadow: inset 0 -.045em 0 #d9dce4; }
+/* Fyxie, the soft bot: a plain white body, black dot eyes, no face screen; its orb on the antenna keeps it Fyx's own. */
+#fab .dybot.soft { --eye: var(--island); }
+#fab .dybot.soft .bbody { top: .22em; height: .56em; border-radius: .27em; }
 #fab .dybot.soft .bvisor { background: transparent; }
 #fab .dybot.soft .beyes { top: .2em; }
-#fab .dybot.soft .beye { width: .08em; height: .12em; border-radius: .05em; box-shadow: none; }
-#fab .dybot.soft .bglass i:nth-child(1), #fab .dybot.soft .bglass i:nth-child(2) { border-color: #17171c; }
-#fab .dybot.soft .bglass i:nth-child(3) { background: #17171c; }
-/* The soft face's eyes sit lower, so its glasses drop to meet them (30 Nov 2026). */
+#fab .dybot.soft .beye { width: .08em; height: .12em; border-radius: .05em; }
+#fab .dybot.soft .bglass i:nth-child(1), #fab .dybot.soft .bglass i:nth-child(2) { border-color: var(--island); }
+#fab .dybot.soft .bglass i:nth-child(3) { background: var(--island); }
 #fab .dybot.soft .bglass { top: .177em; }
-#fab .dybot.soft .bglow { opacity: .4; }
 #fab .dybot.soft[data-mood="idle"] .bhand.r, #fab .dybot.soft[data-mood="think"] .bhand.l { right: .02em; top: .6em; }
 #fab .dybot.soft[data-mood="idle"] .bhand.l { left: .02em; top: .6em; }
-/* Its moods' eyes keep their shapes on the soft face: arcs when happy, closed when listening, narrowed at work. */
 #fab .dybot.soft[data-mood="done"] .beye, #fab .dybot.soft[data-mood="finish"] .beye { top: .05em; width: .1em; height: .06em; border-radius: .07em .07em 0 0; }
 #fab .dybot.soft[data-mood="music"] .beye { top: .05em; width: .1em; height: .06em; border-radius: 0 0 .07em .07em; }
 #fab .dybot.soft[data-mood="work"] .beye { top: .04em; height: .085em; }
-#fab .dybot.soft[data-mood="wait"] .beye { top: .0em; height: .15em; }
+#fab .dybot.soft[data-mood="wait"] .beye { top: 0; height: .15em; }
 #fab .dybot.soft .bmouth { top: .31em; left: .225em; width: .12em; height: .06em; }
 #fab .dybot.soft[data-mood="done"] .beye { top: .02em; }
 
-/* ---- 0.8.62: To-dos and Clock in the stack ---- */
-#fab .dytodos { display: grid; gap: 6px; }
-#fab .dytodo { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 10px; border-radius: 12px; background: #1c1c1e; }
-#fab .dytick { flex: none; width: 18px; height: 18px; padding: 0; border: 2px solid #30d158; border-radius: 50%; background: transparent; cursor: pointer; transition: background-color .15s ease; }
-#fab .dytick:hover { background: #0d3318; }
-#fab .dytodot { flex: 1; min-width: 0; overflow: hidden; color: #f5f5f7; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
-#fab .dytodow { flex: none; color: #8e8e93; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+/* The edit panel inside the island: the face and what rides in the stack. Switches are iOS's: on is --green. */
+#fab .dyedit { display: flex; flex-direction: column; gap: 12px; }
+#fab .dyehead { display: flex; align-items: center; gap: 8px; }
+#fab .dyehead b { flex: 1; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+#fab .dyeact { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; color: var(--ink); background: var(--surface-2); cursor: pointer; transition: background-color .15s ease; }
+#fab .dyeact svg { width: 16px; height: 16px; }
+#fab .dyeact i { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+#fab .dyedone { height: 28px; padding: 0 12px; border: 0; border-radius: 14px; color: var(--island); background: var(--ink); font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; transition: background-color .15s ease; }
+#fab .dyedone:hover { background: color-mix(in srgb, var(--ink) 85%, var(--island)); }
+#fab .dyesec { display: flex; flex-direction: column; gap: 8px; }
+#fab .dyelabel { color: var(--ink-2); font-size: 11px; font-weight: 400; line-height: 1; }
+#fab .dychips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#fab .dychip { height: 28px; padding: 0; border: 0; border-radius: 14px; color: var(--ink); background: var(--surface-2); font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color .15s ease, transform .15s ease; }
+#fab .dychip:hover { background: color-mix(in srgb, var(--ink) 12%, var(--surface-2)); }
+#fab .dychip:active { transform: scale(.96); }
+#fab .dychip.on { color: var(--island); background: var(--ink); }
+#fab .dyswitches { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#fab .dyswrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 36px; padding: 0 12px; border: 0; border-radius: 12px; color: var(--ink); background: var(--surface-2); font-size: 12px; font-weight: 400; line-height: 1; white-space: nowrap; text-align: left; cursor: pointer; transition: background-color .15s ease; }
+#fab .dyswrow:hover { background: color-mix(in srgb, var(--ink) 12%, var(--surface-2)); }
+#fab .dysw { position: relative; flex: none; width: 36px; height: 22px; border-radius: 11px; background: var(--ink-3); transition: background-color .2s ease; }
+#fab .dyswrow.on .dysw { background: var(--green); }
+#fab .dysw i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); transition: transform .2s var(--ease); }
+#fab .dyswrow.on .dysw i { transform: translateX(14px); }
 
-/* ---- 0.8.63: more faces (a solid square, a blue and white orb, a name) and the weather on the clock ---- */
-#fab .dysq { display: block; flex: none; width: 18px; height: 18px; border-radius: 6px; background: #4a5cf0; }
-#fab .dyico .dysq { width: 30px; height: 30px; border-radius: 10px; }
-#fab .dyorb { position: relative; display: block; flex: none; width: 20px; height: 20px; overflow: hidden; border-radius: 50%; background: #3f52e6; box-shadow: 0 0 10px rgba(90, 120, 255, .45); }
-#fab .dyico .dyorb { width: 34px; height: 34px; }
-#fab .dyorb i { position: absolute; left: 18%; top: 14%; width: 46%; height: 30%; border-radius: 50%; background: #eef1ff; opacity: .9; transform-origin: 82% 140%; }
-#fab .dyorb.m-swirl i { animation: orb-swirl 1.8s ease-in-out; }
-@keyframes orb-swirl { 0% { rotate: 0deg; } 60% { rotate: 200deg; } 100% { rotate: 360deg; } }
-#fab .dyname { display: block; flex: none; max-width: 80px; overflow: hidden; color: #f5f5f7; font: 700 12.5px/1 system-ui, sans-serif; letter-spacing: .02em; white-space: nowrap; }
-#fab .dyico .dyname { font-size: 13px; }
-#fab .dywx { display: block; color: #f5f5f7; font-size: 12.5px; }
-#fab .dywx b { font-weight: 600; }
-#fab .dywx.dim { color: #8e8e93; font-size: 11.5px; }
+/* ==== The floating island, the default (5 Dec 2026, the owner: "the dynamic island is the beauty") ====
+   The iPhone's pill, detached from the edge: all four corners fully round, 6 px below the display top (or 3 px down in the
+   38 px menu bar; main.js places the window). At rest a plain black pill, 155 x 32 at the 0.8.69 scale (6 Dec: it was 126), a face at the left end and one rotating line at the right. Live: the same 32 px,
+   growing sideways with its content (lead 24 px inset 4 top and bottom and 8 left, one line of whole words, trailing element 8
+   from the right). Pointed at: a card, radius 28 all round, 380 wide, 15 px padding and its 1 px key line. The thin bar's live
+   capsule wears the same 32 px layout so it never overhangs the bar. */
+body[data-rest="island"][data-style="island"] #fab { top: 0; }
+body[data-rest="island"] #fab .fisle.idle.rest { width: 155px; height: 32px; padding: 0; border-radius: 16px; }
+body[data-rest="island"] #fab .fisle.live.rest, body[data-rest="line"] #fab .fisle.live.rest { width: var(--w, 140px); height: 32px; padding: 3px 7px; border-radius: 16px; }
+body:is([data-rest="island"], [data-rest="line"]).over #fab .fisle.dyn, body:is([data-rest="island"], [data-rest="line"]) #fab .fisle.dyn.open { width: 380px; height: auto; padding: 19px; border-radius: 36px; }
 
-/* ---- 0.8.64: the resting pill's words turn with a soft fade ---- */
-#fab .dyrot { transition: opacity .22s ease; }
-#fab .dyrot.swap { opacity: 0; }
-@media (prefers-reduced-motion: reduce) { #fab .dyrot { transition: none; } }
+/* ==== The notch (5 Dec 2026, the owner: "the brand new MacBook style") ====
+   At rest the island hangs from the very top edge of the screen like a MacBook's notch: flush with the top, square top
+   corners, small concave shoulders where it meets the edge (drawn on the stack's two pseudo-elements, outside the clipped
+   shape), 12 px bottom corners, plain #000 and nothing inside, 190 x 32. Something live: the same 32 px, grown sideways into
+   wings (leading 24 px element 4 px from top and bottom and 8 from the left, trailing element 8 from the right; the width is
+   its content, 190 to 420, set by float.js). Pointed at: it drops down, top still flush, 380 wide, 28 px bottom corners, 16
+   padding, height following its content. The key line goes round the sides and the bottom, never along the top edge. The
+   thin bar (islandRest 'line', body[data-rest="line"]) is the rules above, unchanged. */
+body[data-rest="notch"][data-style="island"] #fab { top: 0; }
+body[data-rest="notch"] #fab .fisle { border-top-width: 0; border-radius: 0 0 12px 12px; }
+body[data-rest="notch"] #fab .fisle.idle.rest, body[data-rest="notch"] #fab .fisle.live.rest { border-radius: 0 0 12px 12px; }
+body[data-rest="notch"] #fab .fisle.idle.rest { width: 190px; height: 32px; padding: 0; }
+body[data-rest="notch"] #fab .fisle.live.rest { width: var(--w, 190px); height: 32px; padding: 4px 7px 3px; }
+body[data-rest="notch"] #fab .dyx { display: flex; justify-content: center; }
+body[data-rest="notch"].over #fab .fisle.dyn, body[data-rest="notch"] #fab .fisle.dyn.open { width: 380px; height: auto; padding: 20px 19px 19px; border-radius: 0 0 36px 36px; }
+body[data-rest="notch"].over #fab .dyc, body[data-rest="notch"] #fab .fisle.open .dyc { left: 7px; top: 4px; }
+body[data-rest="notch"] #fab .dye { left: var(--op, 15px); top: var(--op, 15px); }
+body[data-rest="notch"].over #fab .dye, body[data-rest="notch"] #fab .fisle.open .dye { position: static; }
+/* The shoulders: a black square with a quarter circle cut out of its outer bottom corner. */
+body[data-rest="notch"] #fab .dystack::before, body[data-rest="notch"] #fab .dystack::after { content: ""; position: absolute; top: 0; width: 8px; height: 8px; pointer-events: none; }
+body[data-rest="notch"] #fab .dystack::before { left: -8px; background: radial-gradient(circle at 0 100%, transparent 7.5px, var(--island) 8px); }
+body[data-rest="notch"] #fab .dystack::after { right: -8px; background: radial-gradient(circle at 100% 100%, transparent 7.5px, var(--island) 8px); }
+body[data-rest="notch"].snap #fab .dystack::before, body[data-rest="notch"].snap #fab .dystack::after { transition: none; }
+
+/* Nothing moves where it cannot be seen: the card's waveform while only the compact line shows, the compact ring while the card shows. */
+body:not(.over) #fab .fisle:not(.open) .dye .dywave i, body.over #fab .dyc .dyring.spin, #fab .fisle.open .dyc .dyring.spin { animation: none; }
+
+/* Passed over without resting: almost gone, so the tabs and title bar under it show and take the click. */
+body.ghost[data-style="island"] { opacity: .12 !important; transition: opacity .15s ease; }
+body.dragging #fab .fisle { cursor: grabbing; }
+
+/* ==== The open panel, in the iPhone Dynamic Island's expanded look (5 Dec 2026, the owner's reference) ====
+   Pure #000, 36 px corners, 20 px padding. A soft glow rises from the bottom edge, inside the black: its colour follows the state
+   (orange timer, indigo agent at work, blue mail or exam, green-lime done or music, red failed; none when idle), drawn once,
+   never animated; only a 0.3 s fade when the state changes. Cards that say one thing wear the reference's header: a small grey
+   line, a big title, the numerals on the right. Buttons are equal and wide: 44 px tall, white on rgba(255,255,255,.14). */
+#fab .fisle.dyn { isolation: isolate; --g1: transparent; --g2: transparent; }
+#fab .fisle.dyn::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; height: 55%; pointer-events: none; opacity: 0; background: radial-gradient(120% 100% at 50% 100%, var(--g1) 0%, var(--g2) 45%, transparent 80%); transition: opacity .3s ease; }
+body.over #fab .fisle.dyn::before, #fab .fisle.dyn.open::before { opacity: 1; }
+body.snap #fab .fisle.dyn::before { transition: none; }
+#fab .fisle[data-tone="orange"] { --g1: rgba(255, 146, 48, .80); --g2: rgba(255, 90, 20, .30); }
+#fab .fisle[data-tone="green"] { --g1: rgba(212, 255, 58, .62); --g2: rgba(48, 209, 88, .28); }
+#fab .fisle[data-tone="blue"] { --g1: rgba(0, 145, 255, .72); --g2: rgba(0, 90, 220, .28); }
+#fab .fisle[data-tone="red"] { --g1: rgba(255, 66, 69, .72); --g2: rgba(200, 30, 40, .28); }
+body[data-state="working"] #fab .fisle[data-kind="agent"], body[data-state="working"] #fab .fisle[data-kind="comp"] { --g1: rgba(94, 92, 230, .85); --g2: rgba(70, 60, 200, .32); }
+#fab .fisle[data-tone="idle"], #fab .fisle[data-tone="white"] { --g1: rgba(255, 255, 255, .07); --g2: transparent; }
+
+/* The reference's header: small grey line above, big title, huge numerals. Only the timer and Fyx's own card. */
+#fab .fisle[data-kind="timer"] .dyt, #fab .fisle[data-kind="home"] .dyt { gap: 4px; }
+#fab .fisle[data-kind="timer"] .dyt span, #fab .fisle[data-kind="home"] .dyt span { order: -1; font-size: 15px; line-height: 18px; color: rgba(235, 235, 245, .6); }
+#fab .fisle[data-kind="timer"] .dyt b, #fab .fisle[data-kind="home"] .dyt b { font-size: 24px; font-weight: 600; line-height: 28px; letter-spacing: -.02em; }
+#fab .fisle[data-kind="timer"] .dyico, #fab .fisle[data-kind="timer"] .dymenu { display: none; }
+#fab .fisle[data-kind="timer"] .dybig { font-size: 44px; font-weight: 600; line-height: 48px; letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+#fab .fisle[data-kind="timer"] .dyrow { align-items: flex-end; }
+#fab .fisle[data-kind="timer"] .dyt { align-self: flex-end; }
+
+/* Buttons: equal and wide. */
+#fab .dye .dyctl { gap: 8px; }
+#fab .dye .dyctl:not(.media) .fibtn { height: 44px; border-radius: 22px; font-size: 14px; background: rgba(255, 255, 255, .14); }
+#fab .dye .dyctl:not(.media) .fibtn:hover { background: rgba(255, 255, 255, .22); }
+#fab .dye .dyctl:not(.media) .fibtn.solid { color: var(--island); background: var(--ink); }
+#fab .dye .dyctl:not(.media) .fibtn.solid:hover { background: color-mix(in srgb, var(--ink) 85%, var(--island)); }
+#fab .dyctl.trio { gap: 8px; }
+#fab .fib3 { flex: 1 1 0; width: auto; height: 44px; border-radius: 22px; color: var(--ink); background: rgba(255, 255, 255, .14); }
+#fab .fib3:hover { background: rgba(255, 255, 255, .22); }
+#fab .fib3 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+#fab .fib3.fill svg { fill: currentColor; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
+/* Timer presets: one row, equal chips with white text; orange is only the little icon. */
+#fab .dypresets { gap: 8px; }
+#fab .dyplabel { margin-right: 0; color: rgba(235, 235, 245, .6); }
+#fab .dyplabel svg { color: var(--orange); }
+#fab .dypreset { height: 36px; border-radius: 18px; color: var(--ink); background: rgba(255, 255, 255, .14); font-size: 13px; }
+#fab .dypreset:hover { background: rgba(255, 255, 255, .22); }
+/* Sound and battery: slimmer. */
+#fab .dyvolb { width: 28px; height: 28px; background: rgba(255, 255, 255, .14); }
+#fab .dyvolb svg { width: 14px; height: 14px; }
+#fab .dyvol { gap: 8px; }
+#fab .dye .dymenu, #fab .dye .fix { background: rgba(255, 255, 255, .14); }
+#fab .dye .dyico:not(.face) { background: rgba(255, 255, 255, .14); }
+
+/* ==== Sizes (5 Dec 2026, the owner): the resting and live island at 90% of 0.8.69 ("medium"), the open panel at 100% ====
+   ONE number: --k (and --ko for the panel). They must equal ISLAND_SCALE and OPEN_SCALE in lib/notch.js (test/notch.test.js reads
+   this file to check). The menu bar has its own SCALE (ui/menubar.css). Resting text is 12 px; the open
+   panel is the 0.8.69 reference look (zoom 1). Whole DIP via round(). */
+#fab {
+    --k: .9; --ko: 1;
+    --rh: round(calc(32px * var(--k)), 1px);
+    --pw: round(calc(155px * var(--k)), 1px);
+    --nw: round(calc(190px * var(--k)), 1px);
+    --nr: round(calc(12px * var(--k)), 1px);
+    --in: round(calc(4px * var(--k)), 1px);
+    --sidein: round(calc(8px * var(--k)), 1px);
+    --lead: calc(var(--rh) - 2 * var(--in));
+    --trail: round(calc(20px * var(--k)), 1px);
+    --cgap: round(calc(8px * var(--k)), 1px);
+    --sh: round(calc(8px * var(--k)), 1px);
+    --ow: 352px; --op: 15px; --orad: 28px;
+}
+body[data-rest="island"] #fab .fisle.idle.rest { width: var(--pw); height: var(--rh); border-radius: calc(var(--rh) / 2); }
+body[data-rest="notch"] #fab .fisle.idle.rest { width: var(--nw); height: var(--rh); border-radius: 0 0 var(--nr) var(--nr); }
+body[data-rest="island"] #fab .fisle.live.rest, body[data-rest="line"] #fab .fisle.live.rest { width: var(--w, 100px); height: var(--rh); padding: calc(var(--in) - 1px) calc(var(--sidein) - 1px); border-radius: calc(var(--rh) / 2); }
+body[data-rest="notch"] #fab .fisle.live.rest { width: var(--w, var(--nw)); height: var(--rh); padding: var(--in) calc(var(--sidein) - 1px) calc(var(--in) - 1px); border-radius: 0 0 var(--nr) var(--nr); }
+body[data-rest="notch"] #fab .dystack::before, body[data-rest="notch"] #fab .dystack::after { width: var(--sh); height: var(--sh); }
+body[data-rest="notch"] #fab .dystack::before { left: calc(-1 * var(--sh)); background: radial-gradient(circle at 0 100%, transparent calc(var(--sh) - .5px), var(--island) var(--sh)); }
+body[data-rest="notch"] #fab .dystack::after { right: calc(-1 * var(--sh)); background: radial-gradient(circle at 100% 100%, transparent calc(var(--sh) - .5px), var(--island) var(--sh)); }
+/* The compact line's parts. */
+#fab .dyc { height: var(--lead); gap: var(--cgap); }
+#fab .dyc .dyl { min-width: var(--lead); height: var(--lead); }
+#fab .dyc .dyr { min-width: var(--trail); height: var(--lead); }
+#fab .dyc .dyi { width: var(--lead); height: var(--lead); }
+#fab .dyc .dyi svg { width: round(calc(19px * var(--k)), 1px); height: round(calc(19px * var(--k)), 1px); }
+#fab .dyc .dyi .dybatt { width: 15px; height: 8px; }
+#fab .dyc .dybatt { width: 17px; height: 9px; }
+#fab .dyc .dyart { width: 18px; height: 18px; border-radius: round(calc(6px * var(--k)), 1px); }
+#fab .dyc .dyart svg { width: 10px; height: 10px; }
+#fab .dyc .dysph { width: 10px; height: 10px; }
+#fab .dyc .dysq { width: 11px; height: 11px; border-radius: 3px; }
+#fab .dyc .dyorb { width: 13px; height: 13px; }
+#fab .dyc .dybot { font-size: var(--lead); }
+#fab .dyc .dyring { width: var(--trail); height: var(--trail); }
+#fab .dyc .dywave { width: 13px; height: 11px; gap: 1.5px; }
+#fab .dyc .dywave i { width: 1.5px; height: 11px; }
+#fab .dyxi { gap: 4px; }
+#fab .dyxi b { font-size: 12px; line-height: var(--lead); }
+#fab .dyt2 { font-size: 12px; line-height: var(--lead); }
+#fab .dyc .dyname { font-size: 12px; }
+#fab .dyc .dypower { font-size: 12px; gap: 3px; }
+/* The open panel: --ko of the 0.8.69 size (1 = as it was). The glance rules below match only at rest, never open or hovered (5 Dec: they made the open panel 130 px wide live). */
+body.over #fab .fisle.dyn, #fab .fisle.dyn.open { width: var(--ow); }
+body:is([data-rest="island"], [data-rest="line"]).over #fab .fisle.dyn, body:is([data-rest="island"], [data-rest="line"]) #fab .fisle.dyn.open { width: var(--ow); height: auto; padding: var(--op); border-radius: var(--orad); }
+body[data-rest="notch"].over #fab .fisle.dyn, body[data-rest="notch"] #fab .fisle.dyn.open { width: var(--ow); height: auto; padding: calc(var(--op) + 1px) var(--op) var(--op); border-radius: 0 0 var(--orad) var(--orad); }
+#fab .dye { zoom: var(--ko); }
+body.over #fab .dye, #fab .fisle.open .dye { zoom: var(--ko); }
+
+/* The resting island's two ends (the owner: like an iPhone's compact island, never blank): Fyx's face at the left end, one glanceable
+   thing at the right, both 12 px type with tabular numbers and 12 px glyphs. Wide as the resting shape, or as its ends need. */
+body[data-rest="island"]:not(.over) #fab .fisle.idle.glance.rest:not(.open), body[data-rest="line"]:not(.over) #fab .fisle.idle.glance.rest:not(.open) { width: var(--w, var(--pw)); padding: calc(var(--in) - 1px) calc(var(--sidein) - 1px); }
+body[data-rest="notch"]:not(.over) #fab .fisle.idle.glance.rest:not(.open) { width: var(--w, var(--nw)); padding: var(--in) calc(var(--sidein) - 1px) calc(var(--in) - 1px); }
+body[data-rest="line"]:not(.over) #fab .fisle.idle.glance.rest:not(.open) { width: 120px; height: 8px; padding: 0; }
+body[data-rest="line"]:not(.over) #fab .fisle.idle.glance.rest:not(.open) .dyc { display: none; }
+#fab .dyg { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 500; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#fab .dyg b { font-weight: 500; }
+#fab .dyg svg { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#fab .dyg svg.sun { color: var(--yellow); }
+#fab .dyg svg.cloud { color: var(--ink-2); }
+#fab .dyg svg.rain { color: var(--blue); }
+#fab .dyg > svg:first-child:not(.wx):not(.dyring) { color: var(--blue); }
+#fab .dyring.indigo { color: #5E5CE6; }
+#fab .dyring.pink { color: #FF375F; }
+#fab .dyring.orange { color: var(--orange); }
+/* An outline only where black on black would vanish: none at rest inside the menu bar (an iPhone's has none), a faint one
+   only over a dark wallpaper (the dark-background rule above). The opened card keeps its key line. */
+#fab .fisle.idle.rest { border-color: transparent; }
+body[data-bar="1"]:not(.over) #fab .fisle.dyn:not(.open) { border-color: transparent; }
+
+/* At rest the island is like a MacBook's (the owner's photo, 5 Dec): a glyph at each end and the middle empty black. No words: the title,
+   "Timer", "in 1h" come with the hover (the open card). Only the timer keeps its time, against the right end. */
+body:not(.over) #fab .fisle.live.rest:not(.open):is([data-kind="media"], [data-kind="comp"]) .dyxi { display: none; }
+body:not(.over) #fab .fisle.live.rest:not(.open)[data-kind="timer"] .dyt2 { display: none; }
+body:not(.over) #fab .fisle.live.rest:not(.open)[data-kind="timer"] .dyxi { margin-left: auto; }
+#fab .dyc .dyr { margin-left: auto; }
+
+/* ==== The rotating line at the resting island's right end (6 Dec 2026, the owner: time, then hi, then the date, every few seconds) ====
+   Left end: Fyx's face. Middle: empty black. Right end: ONE short line, right-aligned, 12 px / 500 with tabular figures, in a single span
+   that float.js fills in place and swaps with a short opacity transition (about 200 ms in all). Nothing loops: no animation, one timer,
+   only while the resting island is on screen (ui/float.js, "The resting island's rotating line"). The width never depends on the line. */
+#fab .fisle.glance:has(.dyr.rot) .dyx { display: none; }
+/* 6 Dec 2026, the owner: the time touched the island's right edge. The line keeps 5 px (scaled) more than the island's own padding, about what
+   the face has on the left, so the two ends sit alike. ui/float.js rotFits takes this padding off the room a line may use. */
+#fab .dyc .dyr.rot { display: flex; align-items: center; justify-content: flex-end; min-width: 0; padding-right: round(calc(5px * var(--k, 1)), 1px); }
+#fab .dyrot { gap: 0; }
+#fab .dyrt { display: block; white-space: nowrap; opacity: 1; transition: opacity .1s ease; }
+#fab .dyrt.fade { opacity: 0; }
+/* A hidden twin the page measures a line with, so a long greeting is shortened rather than the island grown. */
+#fab .dyrt.probe { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; transition: none; }
+/* A notice has gone back to rest but still waits in the stack: a small blue dot on the face (static, no animation). */
+#fab .fisle.pend:not(.live) .dyc .dyl { position: relative; }
+#fab .fisle.pend:not(.live) .dyc .dyl::after { content: ""; position: absolute; top: 1px; right: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 1.5px var(--island); }
+/* The agent working, waiting or finished shows on the face glyph itself, in the state's colour, instead of a ring (6 Dec). */
+#fab .fisle[data-kind="agent"][data-tone="green"] { --tone: var(--green); }
+#fab .fisle[data-kind="agent"][data-tone="orange"] { --tone: var(--orange); }
+#fab .fisle[data-kind="agent"][data-tone="red"] { --tone: var(--red); }
+#fab .fisle.live[data-kind="agent"] .dyc :is(.dysph, .dysq, .dyorb) { background: var(--tone, var(--ink)); }
+#fab .fisle.live[data-kind="agent"] .dyc .dyname { color: var(--tone, var(--ink)); }
+@media (prefers-reduced-motion: reduce) {
+    #fab .dyrt { transition: none; }
+}
+
+/* ==== The open card, like an iPhone's expanded island (5 Dec 2026, the owner: "a little smaller and perfect like the original") ====
+   352 wide, 15 padding, 28 radius; a 36 face; the title 17/600 on at most two lines, cut at a whole word (float.js clampWords, no dots);
+   the line under it 12; buttons 36, timer chips 30, the volume row 28. It always fits the window (FLOAT_ISLAND in main.js). */
+#fab .dye { gap: 10px; }
+#fab .dye .dyrow { gap: 10px; align-items: center; }
+#fab .dye .dyt { gap: 2px; }
+#fab .dye .dyt b, #fab .fisle[data-kind="timer"] .dyt b, #fab .fisle[data-kind="home"] .dyt b { font-size: 17px; font-weight: 600; line-height: 22px; letter-spacing: -.01em; max-height: 44px; overflow: hidden; }
+#fab .dye .dyt span, #fab .fisle[data-kind="timer"] .dyt span, #fab .fisle[data-kind="home"] .dyt span { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+#fab .dye .dyt span { max-height: 32px; overflow: hidden; }
+#fab .dye .dyico, #fab .dye .dyart { width: 36px; height: 36px; border-radius: 10px; }
+#fab .dye .dyico svg, #fab .dye .dyart svg { width: 18px; height: 18px; }
+#fab .dye .dyico .dybatt { width: 22px; height: 12px; }
+#fab .dye .dyico .dysph { width: 18px; height: 18px; }
+#fab .dye .dyico .dysq { width: 22px; height: 22px; border-radius: 7px; }
+#fab .dye .dyico .dyorb { width: 25px; height: 25px; }
+#fab .dye .dyico .dyname { font-size: 13px; }
+#fab .dye .dyico .dybot { font-size: 31px; }
+#fab .dye .dybig, #fab .fisle[data-kind="timer"] .dybig { font-size: 34px; line-height: 38px; }
+#fab .dye .dymenu, #fab .dye .fix { width: 28px; height: 28px; }
+#fab .dye .dyctl:not(.media) .fibtn, #fab .dye .fib3 { height: 36px; border-radius: 18px; font-size: 13px; }
+#fab .dye .dypreset { height: 30px; border-radius: 15px; font-size: 13px; }
+#fab .dye .dyplabel { font-size: 12px; }
+#fab .dye .dyvolb { width: 28px; height: 28px; }
+#fab .dye .dyvolhit { height: 28px; }
+#fab .dye .dytodos { gap: 6px; }
+#fab .dye .dytodo { padding: 6px 10px; border-radius: 10px; gap: 10px; }
+#fab .dye .dytodot { font-size: 13px; line-height: 17px; max-height: 34px; overflow: hidden; }
+#fab .dye .dytick { width: 18px; height: 18px; }
+#fab .dye .dydots { margin-top: -2px; }
+#fab .dye .dynav { width: 22px; height: 22px; }
+
+/* Less motion: fades only, no moving size or shape, nothing turning. */
+@media (prefers-reduced-motion: reduce) {
+    #fab .fisle { transition: border-color .2s ease; }
+    body.in[data-style="island"] #fab { animation: fisle-fade .2s ease backwards; }
+    @keyframes fisle-fade { from { opacity: 0; } }
+    #fab .dyring.spin, #fab .dywave.on i, #fab .dybot *, #fab .dyorb i { animation: none !important; }
+    #fab .dyring .arc, #fab .dybar .f, #fab .dysw i { transition: none; }
+}
+
+/* Idle power (0.8.67): the island or button at rest, with nothing live in it (main sets body.calm from what is drawn),
+   keeps its face still. They wake the moment something is happening, or the pointer is on it. */
+body.calm:not(.over) .sphere, body.calm:not(.over) .sphere svg, body.calm:not(.over) .sphere .rib, body.calm:not(.over) .sphere .halo { animation-play-state: paused; }
+/* A snapshot shows the settled picture, not the middle of a move. */
+body.snap #fab, body.snap #fab * { transition: none !important; }

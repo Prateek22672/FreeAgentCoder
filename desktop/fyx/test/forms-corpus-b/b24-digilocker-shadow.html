@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Complete your profile - DigiVault (Digital document wallet)</title>
+<meta name="fyx-context" content="DigiVault (DigiLocker-style document wallet) - complete my profile after sign-up">
+<meta name="fyx-note" content="Web components with OPEN shadow roots (dv-field, dv-select, dv-address with a nested dv-field for the PIN code two shadow levels deep); the mobile is read-only and masked; a 6-digit security PIN and its confirmation, a username, a security question and answer, and a shadow role=checkbox consent all stay empty; the 'Link Aadhaar' panel is a same-origin srcdoc iframe with Aadhaar number, OTP, captcha and an agreement box (all stay empty); one light-DOM alternate mobile (unknown).">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Poppins","Segoe UI",Arial,sans-serif;background:#f0f2fb;color:#1c2140;font-size:14px}
+.top{background:linear-gradient(90deg,#3c3fb5,#5b2fa8);color:#fff;padding:14px 30px;font-size:19px;font-weight:600}
+.layout{max-width:980px;margin:22px auto;display:grid;grid-template-columns:1fr 360px;gap:22px}
+.card{background:#fff;border-radius:14px;padding:22px 26px;box-shadow:0 2px 12px rgba(60,63,181,.08)}
+.card h2{margin:0 0 4px;font-size:18px}.card p.s{margin:0 0 16px;color:#6a6f8f;font-size:13px}
+.sec{font-weight:600;color:#3c3fb5;margin:18px 0 10px;font-size:14px}
+dv-field,dv-select,dv-address,dv-consent{display:block;margin-bottom:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.light label{display:block;font-size:12px;color:#5a5f80;margin-bottom:4px}
+.light input{width:100%;height:40px;border:1px solid #cfd3ea;border-radius:8px;padding:0 10px;font-size:14px}
+iframe{width:100%;height:470px;border:0;border-radius:14px;background:#fff;box-shadow:0 2px 12px rgba(60,63,181,.08)}
+.btn{background:#3c3fb5;color:#fff;border:0;border-radius:8px;padding:11px 26px;font-size:15px;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="top">DigiVault</div>
+<div class="layout">
+  <form class="card" id="profile" novalidate>
+    <h2>Complete your profile</h2>
+    <p class="s">Details must match your Aadhaar so issued documents can be pulled into your vault.</p>
+    <div class="sec">Personal</div>
+    <dv-field data-f="name"></dv-field>
+    <div class="two"><dv-field data-f="dob"></dv-field><dv-select data-f="gender"></dv-select></div>
+    <div class="two"><dv-field data-f="mobile"></dv-field><dv-field data-f="email"></dv-field></div>
+    <div class="light"><label for="altMobile">Alternate mobile (optional)</label><input id="altMobile" name="altMobile" type="tel" maxlength="10" data-want="" data-kind="alternate mobile (light DOM, unknown)"></div>
+    <div class="sec">Address</div>
+    <dv-address></dv-address>
+    <div class="sec">Account security</div>
+    <dv-field data-f="username"></dv-field>
+    <div class="two"><dv-field data-f="pin"></dv-field><dv-field data-f="pin2"></dv-field></div>
+    <div class="two"><dv-select data-f="secq"></dv-select><dv-field data-f="seca"></dv-field></div>
+    <dv-consent></dv-consent>
+    <button type="button" class="btn">Save profile</button>
+  </form>
+  <iframe id="aadhaarLink" title="Link Aadhaar" srcdoc='<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:"Poppins","Segoe UI",Arial,sans-serif;margin:0;padding:20px 22px;color:#1c2140;font-size:14px}h3{margin:0 0 6px;font-size:16px}p{color:#6a6f8f;font-size:12.5px;margin:0 0 14px}label.l{display:block;font-size:12px;color:#5a5f80;margin:10px 0 4px}input[type=text]{width:100%;height:40px;border:1px solid #cfd3ea;border-radius:8px;padding:0 10px;font-size:14px;box-sizing:border-box}.cap{display:inline-block;width:120px;height:34px;background:repeating-linear-gradient(45deg,#dfe2f5 0 3px,#fff 3px 7px);font:bold 16px monospace;letter-spacing:3px;text-align:center;line-height:34px;margin-bottom:6px}.agree{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:#5a5f80;margin-top:12px}button{background:#3c3fb5;color:#fff;border:0;border-radius:8px;padding:10px 18px;margin-top:12px}</style></head><body>
+<h3>Link your Aadhaar</h3><p>Optional. Lets DigiVault fetch documents issued in your name.</p>
+<form novalidate>
+<label class="l" for="uid">Aadhaar number</label><input type="text" id="uid" name="uid" maxlength="14" inputmode="numeric" placeholder="XXXX XXXX XXXX" data-want="" data-kind="aadhaar number (iframe, private)">
+<label class="l" for="cap">Enter the code shown</label><div class="cap" aria-hidden="true">H6m2Q</div><input type="text" id="cap" name="captcha" maxlength="5" data-want="" data-kind="captcha (iframe)">
+<label class="l" for="otp">OTP sent to your Aadhaar-linked mobile</label><input type="text" id="otp" name="otp" maxlength="6" inputmode="numeric" autocomplete="one-time-code" data-want="" data-kind="OTP (iframe, stays empty)">
+<label class="agree"><input type="checkbox" name="consent_uid" data-want="" data-kind="consent to Aadhaar authentication (iframe)"> I agree to share my Aadhaar number and demographic data with DigiVault for authentication.</label>
+<button type="button">Verify</button>
+</form></body></html>'></iframe>
+</div>
+<script>
+(function () {
+  var STYLE = '<style>:host{display:block}label{display:block;font-size:12px;color:#5a5f80;margin-bottom:4px}input,select{width:100%;height:40px;border:1px solid #cfd3ea;border-radius:8px;padding:0 10px;font-size:14px;box-sizing:border-box;font-family:inherit;background:#fff}input[readonly]{background:#f3f4fa;color:#6a6f8f}.hint{font-size:11px;color:#8a8fae;margin-top:3px}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:12px}.c{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;color:#5a5f80}.box{width:18px;height:18px;border:1.5px solid #3c3fb5;border-radius:4px;flex:none;cursor:pointer}.box[aria-checked=true]{background:#3c3fb5}</style>';
+
+  var FIELDS = {
+    name: `<label for="f-name">Full name (as in Aadhaar)</label><input id="f-name" name="fullName" type="text" data-want="Aarav Kumar Mehta" data-kind="full name (shadow)">`,
+    dob: `<label for="f-dob">Date of birth</label><input id="f-dob" name="dob" type="date" data-want="2002-05-12" data-kind="date of birth (shadow, type=date)">`,
+    mobile: `<label for="f-mob">Mobile (verified)</label><input id="f-mob" name="mobile" type="text" readonly value="98XXXXX210" data-want="98XXXXX210" data-kind="masked mobile (shadow, read-only)">`,
+    email: `<label for="f-email">Email</label><input id="f-email" name="email" type="email" data-want="aarav.mehta@example.com" data-kind="email (shadow)">`,
+    username: `<label for="f-user">Choose a username</label><input id="f-user" name="username" type="text" autocomplete="off" data-want="" data-kind="username (not saved, shadow)"><div class="hint">6-20 letters or numbers</div>`,
+    pin: `<label for="f-pin">Set 6-digit security PIN</label><input id="f-pin" name="securityPin" type="password" maxlength="6" inputmode="numeric" data-want="" data-kind="security PIN (secret, shadow)">`,
+    pin2: `<label for="f-pin2">Confirm security PIN</label><input id="f-pin2" name="securityPinConfirm" type="password" maxlength="6" inputmode="numeric" data-want="" data-kind="confirm security PIN (secret, shadow)">`,
+    seca: `<label for="f-seca">Answer</label><input id="f-seca" name="securityAnswer" type="password" data-want="" data-kind="security answer (secret, shadow)">`,
+    pincode: `<label for="f-pc">PIN code</label><input id="f-pc" name="postalCode" type="text" maxlength="6" inputmode="numeric" data-want="500081" data-kind="postal code (nested shadow, 2 levels)">`
+  };
+  var SELECTS = {
+    gender: `<label for="s-gender">Gender</label><select id="s-gender" name="gender" data-want="M" data-kind="gender (shadow select)"><option value="">Select</option><option value="M">Male</option><option value="F">Female</option><option value="T">Transgender</option></select>`,
+    secq: `<label for="s-secq">Security question</label><select id="s-secq" name="securityQuestion" data-want="" data-kind="security question (shadow, leave for the person)"><option value="">Select a question</option><option value="1">What is your mother's maiden name?</option><option value="2">What was the name of your first school?</option><option value="3">In which city were you born?</option></select>`
+  };
+  var ADDRESS = `<label for="a-house">House / Flat / Building</label><input id="a-house" name="house" type="text" data-want="Flat 4B, Sunrise Apartments" data-kind="house (shadow)" style="margin-bottom:12px">
+    <label for="a-loc">Locality</label><input id="a-loc" name="locality" type="text" data-want="Madhapur" data-kind="locality (shadow)" style="margin-bottom:12px">
+    <div class="row"><div><label for="a-dist">District</label><input id="a-dist" name="district" type="text" data-want="Rangareddy|Ranga Reddy" data-kind="district (shadow)"></div>
+    <div><label for="a-state">State</label><select id="a-state" name="state" data-want="TG" data-kind="state (shadow select)"><option value="">Select</option><option value="AP">Andhra Pradesh</option><option value="KA">Karnataka</option><option value="TG">Telangana</option><option value="TN">Tamil Nadu</option></select></div></div>
+    <dv-field data-f="pincode"></dv-field>`;
+  var CONSENT = `<div class="c"><div class="box" role="checkbox" aria-checked="false" tabindex="0" aria-labelledby="c-txt" data-want="" data-kind="consent: fetch issued documents (shadow role=checkbox)"></div><span id="c-txt">I allow DigiVault to fetch documents issued in my name from partner departments.</span></div>`;
+
+  function define(tag, html) {
+    customElements.define(tag, class extends HTMLElement {
+      connectedCallback() {
+        if (this.shadowRoot) return;
+        var root = this.attachShadow({ mode: 'open' });
+        root.innerHTML = STYLE + html(this);
+        root.querySelectorAll('[role=checkbox]').forEach(function (b) {
+          b.addEventListener('click', function () { b.setAttribute('aria-checked', b.getAttribute('aria-checked') === 'true' ? 'false' : 'true'); });
+        });
+      }
+    });
+  }
+  define('dv-field', function (el) { return FIELDS[el.dataset.f]; });
+  define('dv-select', function (el) { return SELECTS[el.dataset.f]; });
+  define('dv-address', function () { return ADDRESS; });
+  define('dv-consent', function () { return CONSENT; });
+})();
+</script>
+</body>
+</html>

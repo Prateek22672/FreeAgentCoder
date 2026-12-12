@@ -8,28 +8,33 @@
  * extension know; everything else stays on this computer.
  */
 
-const { app, BrowserWindow, clipboard, Menu, Notification, Tray, crashReporter, desktopCapturer, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, systemPreferences, screen, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, Menu, Notification, Tray, crashReporter, desktopCapturer, globalShortcut, ipcMain, nativeImage, nativeTheme, powerMonitor, safeStorage, systemPreferences, screen, session, shell } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { buildToday, firstName, settleAgentTodos } = require('./lib/today');
+const { callName, callPatch } = require('./lib/callme');
 const voice = require('./lib/voice');
 const say = require('./lib/say');
 const cloud = require('./lib/cloud-voice');
 const { helloLine } = require('./lib/greet');
 const { dueAt, firstGood, messages, offlinePlan, parsePlan, plainMailQuestion, quickPlan, wantsTheMailItself, withoutStrayCoding } = require('./lib/brain');
 const { whatsOn, whatsOnPlan, whatsOnQuestion } = require('./lib/whatsOn');
-const { APP_PASSWORDS_PAGE, checkAccount, composeUrl, gmailLink, listMail, mailProblem, readMail, searchMail, validAddress, whatsappUrl, calendarUrl, remindAt } = require('./lib/mail');
+const { APP_PASSWORDS_PAGE, checkAccount, composeUrl, gmailLink, mailWebUrl, listMail, mailProblem, readMail, searchMail, validAddress, whatsappUrl, calendarUrl, remindAt } = require('./lib/mail');
 const { rankMails, mailBrief, mailFacts, mainPoint, nameOf, senseMail } = require('./lib/mailSense');
 const { topicWords, teach: teachExample, taughtFor } = require('./lib/mailTeach');
 const { createUpdater } = require('./lib/update');
+const { createStartupTask, SETTINGS_PAGE: STARTUP_SETTINGS } = require('./lib/startupTask');
+const { sendReport, LIMITS: REPORT_LIMITS } = require('./lib/report');
 const { paletteFromPixels } = require('./lib/wallColors');
+const wallLib = require('./lib/wall');
 const { appKind, decide, dueSoon } = require('./lib/decide');
+const tiles = require('./lib/tileOrder');
 const { jobSig, planJobs, jobsToShow, didToday, jobsLine } = require('./lib/jobs');
 const { momentNow, afterAnswer, trimSeen } = require('./lib/moments');
-const { watchMedia } = require('./lib/media');
+const { watchMedia, squareArt } = require('./lib/media');
 const { routeKey, combineDead, usesInputMethod, packetText } = require('./lib/passive');
 const { captureSupport, captureStatus, floatHidden } = require('./lib/capture');
 process.on('exit', () => {
@@ -37,9 +42,10 @@ process.on('exit', () => {
     desk.unhookMouse();
     desk.unwatchForeground();
 });
-const { askLine, doneLine, heardNothing, needsYes, asksAboutTask, taskAnswer } = require('./lib/agent');
+const { askLine, doneLine, heardNothing, needsYes, asksAboutTask, asksAboutAgents, taskAnswer } = require('./lib/agent');
 const { todoWhen } = require('./lib/todoWhen');
-const { kindWords, mailMeant } = require('./lib/notForMe');
+const { nextRepeat, whenWords } = require('./lib/when');
+const { askAbout, kindWords, mailAsk } = require('./lib/notForMe');
 const { findApp } = require('./lib/apps');
 const { readSharedKeys } = require('./lib/keys');
 const desk = require('./lib/desk');
@@ -49,8 +55,14 @@ const { awayFor, BAR, PAD, buttonBox, buttonBounds, snapPlace, openBounds } = re
 const place_ = require('./lib/place');
 const log = require('./lib/log');
 const { createGuard } = require('./lib/guard');
+const { barFromTries, createWakeGuard } = require('./lib/wakeGuard');
 const { sendCommand, sweepOld, takeAsks } = require('./lib/inbox');
+const { createMenubarHost } = require('./lib/menubar-host');
+const notchLib = require('./lib/notch');
+const { shortcutText } = require('./lib/keytext');
 const { version: VERSION } = require('./package.json');
+/** The optional top menu bar (lib/menubar-host.js); made when the app is ready. */
+let menubar = null;
 
 /** Only `npm run test:ui` sets this: the real app, in a folder of its own. */
 const TEST_HOME = process.env.FYX_TEST_HOME || '';
@@ -58,14 +70,22 @@ if (TEST_HOME) {
     app.setPath('userData', path.join(TEST_HOME, 'app'));
 }
 const DIR = TEST_HOME || path.join(os.homedir(), '.freeagentcoder');
-const FILES = { chat: path.join(DIR, 'fyx-chat.json'), live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots'), asks: path.join(DIR, 'asks'), jobs: path.join(DIR, 'fyx-jobs.json') };
+const FILES = { chat: path.join(DIR, 'fyx-chat.json'), live: path.join(DIR, 'live'), inbox: path.join(DIR, 'inbox'), usage: path.join(DIR, 'fyx-usage.json'), today: path.join(DIR, 'today.json'), todos: path.join(DIR, 'todos.json'), settings: path.join(DIR, 'desktop.json'), key: path.join(DIR, 'link.key'), shots: path.join(DIR, 'shots'), asks: path.join(DIR, 'asks'), jobs: path.join(DIR, 'fyx-jobs.json'), tileUse: path.join(DIR, 'fyx-tile-use.json'), dismissed: path.join(DIR, 'fyx-dismissed.json'), notes: path.join(DIR, 'fyx-notes.json'), routines: path.join(DIR, 'fyx-routines.json') };
 const IS_MAC = process.platform === 'darwin';
+/**
+ * Installed from the Microsoft Store (an MSIX package). The Store updates Fyx and signs it, so a Store copy never
+ * downloads or starts code of its own (Store policy 10.2), and it starts with Windows through its package's startup task
+ * rather than the registry (lib/startupTask.js). Everything else is the same app.
+ */
+const STORE = process.windowsStore === true;
 // Fyx for Linux is an AppImage, and Ubuntu 24.04 and later stop an AppImage's Chromium sandbox from starting, so Fyx
 // would never open there. Fyx shows only its own pages (nothing from the web), so it runs without that sandbox (30 Nov 2026).
 if (process.platform === 'linux' && process.env.APPIMAGE) {
     app.commandLine.appendSwitch('no-sandbox');
 }
-const SHORTCUT = 'Control+Alt+Space';
+const SHORTCUT = 'Control+Space';
+/** The first shortcut (until 13 Dec 2026): still works as a second way in, and takes over when another app holds Ctrl+Space. */
+const OLD_SHORTCUT = 'Control+Alt+Space';
 /** Show it: grab part of the screen for FreeAgentCoder. */
 const SHOW_SHORTCUT = 'Control+Alt+S';
 /** The card is 376 wide; the window adds 4 on each side for its edge, and no room for a shadow (it showed as a frame). */
@@ -78,6 +98,11 @@ const QUIET = 30 * 60 * 1000;
 const AWAY = 15 * 60 * 1000;
 
 const args = process.argv.slice(1);
+/**
+ * Started by Windows at sign-in. The installer's copy is told so by "--login"; a Store copy's startup task cannot pass
+ * arguments, so there a start in the first minutes after Windows came up counts as the laptop being opened.
+ */
+const STARTED_AT_LOGIN = args.includes('--login') || (process.windowsStore === true && os.uptime() < 5 * 60);
 const DEMO = args.includes('--demo');
 const SNAPSHOT = args.includes('--snapshot') ? args[args.indexOf('--snapshot') + 1] : '';
 const SNAP_MODE = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : 'today';
@@ -85,6 +110,28 @@ const SNAP_MODE = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : '
 const VOICE_TEST = args.includes('--voice-test') ? args[args.indexOf('--voice-test') + 1] : '';
 /** --theme <name> with --snapshot: draw a look without changing the saved one. */
 const SNAP_THEME = args.includes('--theme') ? args[args.indexOf('--theme') + 1] : '';
+/** --wall <picture file> with --snapshot: the menu bar's pictures use this as the desktop wallpaper (a bright orange one, a dark one...). */
+const SNAP_WALL = args.includes('--wall') ? args[args.indexOf('--wall') + 1] : '';
+/**
+ * Snapshots only (the real bar never reads these): --match <hex> makes up the colour the Chameleon look finds under the bar (a snapshot
+ * cannot show a real app), and --fake-apps puts four made-up apps, one with a window open, on the bar and in its Customise page.
+ */
+const SNAP_MATCH = SNAPSHOT && args.includes('--match') ? args[args.indexOf('--match') + 1] : '';
+const SNAP_FAKE_APPS = !!SNAPSHOT && args.includes('--fake-apps');
+/** --front <name> (snapshots): what the bar's picture calls the app in front (default Visual Studio Code). */
+const SNAP_FRONT = SNAPSHOT && args.includes('--front') ? args[args.indexOf('--front') + 1] : '';
+/**
+ * Snapshots never appear on the person's real desktop (5 Dec 2026): every window a snapshot run makes sits 4000 px up and to the
+ * left of the screen, is told its position in the screen's own numbers (so the layout code is unchanged), and never takes the
+ * keyboard. --onscreen opts out, for a run that has to be watched live.
+ */
+const SNAP_OFF = SNAPSHOT && !args.includes('--onscreen') ? -4000 : 0;
+if (SNAP_OFF) {
+    // (--mode selftest checks real stacking on the real desktop: run it with --onscreen, and only when the owner has said so.)
+    app.on('browser-window-created', (_e, w) => require('./lib/snapwin').keepOffscreen(w, SNAP_OFF));
+}
+/** The size of the menu bar's pictures: wide enough that the bar keeps all its items beside the island (a real screen has far more room). */
+const SNAP_BAR = { width: 960, height: SNAP_MODE.includes('-control') ? 720 : 420 };
 /** --say-test "<words>" <out.wav>: says them with the chosen voice (--engine kokoro|groq|gemini) and writes the sound. */
 const SAY_TEST = args.includes('--say-test') ? args[args.indexOf('--say-test') + 1] : '';
 /** --brain-test "<request>": prints the plan Fyx would make for it, and does nothing. */
@@ -213,12 +260,15 @@ function startCompanion() {
 const outsideApp = (file) => file.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 
 let win;
+// The dashboard (13 Dec 2026): an ordinary window in the taskbar, opened by pressing Fyx's icon. Made when asked for, gone when closed.
+let dash;
+let dashDark;
 let tray;
 let lockedAt = 0;
 let shortcutOk = false;
 let showShortcutOk = false;
-/** "Control+Alt+Space" as people write it: "Ctrl+Alt+Space". */
-const keyText = (accel) => String(accel || '').replace(/Control/g, 'Ctrl').replace(/CommandOrControl/g, 'Ctrl').replace(/Super|Meta/g, 'Win');
+/** "Control+Alt+Space" as people write it on their keyboard: "Ctrl+Alt+Space", on a Mac "Control+Option+Space" (lib/keytext.js). */
+const keyText = (accel) => shortcutText(accel);
 const barKeys = () => (shortcutOk ? keyText(settings().keys?.bar || SHORTCUT) : '');
 const showKeys = () => (showShortcutOk ? keyText(settings().keys?.show || SHOW_SHORTCUT) : '');
 
@@ -227,7 +277,17 @@ function registerKeys() {
     globalShortcut.unregisterAll();
     const keys = settings().keys || {};
     const onBar = () => shortcutPressed();
-    shortcutOk = globalShortcut.register(keys.bar || SHORTCUT, onBar) || (keys.bar !== SHORTCUT && globalShortcut.register(SHORTCUT, onBar) && (saveSettings({ keys: { ...keys, bar: SHORTCUT } }), true));
+    // The chosen keys first, then Ctrl+Space, then the old Ctrl+Alt+Space: the first one no other app holds. A fallback is saved, so the screens tell the truth.
+    const want = keys.bar || SHORTCUT;
+    const chosen = [want, SHORTCUT, OLD_SHORTCUT].filter((k, i, all) => all.indexOf(k) === i).find((k) => globalShortcut.register(k, onBar)) || '';
+    shortcutOk = !!chosen;
+    if (chosen && chosen !== want) {
+        saveSettings({ keys: { ...keys, bar: chosen } });
+    }
+    // On Ctrl+Space, the old Ctrl+Alt+Space keeps working too.
+    if (chosen === SHORTCUT) {
+        globalShortcut.register(OLD_SHORTCUT, onBar);
+    }
     showShortcutOk = globalShortcut.register(keys.show || SHOW_SHORTCUT, () => void startCapture());
 }
 
@@ -262,6 +322,9 @@ let captureWin;
 let wake;
 let wakeState = 'off';
 let lastWake = 0;
+/** Wakes that led to nothing raise the bar for a while (lib/wakeGuard.js); the timer puts it back when that ends. */
+const wakeGuard = createWakeGuard();
+let wakeBarTimer;
 /** While the person checks "Hey Fyx" in Settings, what it hears goes to the card instead of opening the bar. */
 let wakeTesting = false;
 /** The Start menu's apps, for opening one by name; read once in the background. */
@@ -276,22 +339,121 @@ function readJson(file, fallback) {
 }
 
 function writeJson(file, value) {
+    if (file === FILES.settings) {
+        settingsRaw = null;
+    }
     fs.mkdirSync(DIR, { recursive: true });
     const temp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(temp, JSON.stringify(value, null, 2));
     fs.renameSync(temp, file);
 }
 
+/** "Got it" answers (7 Dec 2026): a notice answered once never comes back. Island and widget share this one store; keys like "mail:<id>". */
+const dismissed = require('./lib/dismissed').createStore(FILES.dismissed, { read: (f) => readJson(f, undefined), write: writeJson });
+
+/**
+ * Fyx's notes (6 Dec 2026, the owner: "it takes notes for you and it creates its own notes on you, both kinds"): what it jotted
+ * down for the person (a mail's moment, a reply it drafted, a coding task that finished) and what it noticed about them (from
+ * real presses only, after about a week, the same bar as the widget's own adapting). lib/notes.js keeps them; a note the person
+ * forgets leaves a mark, so the same thing is never written again.
+ */
+const notesLib = require('./lib/notes');
+const notes = notesLib.createNotes(FILES.notes, { read: (f) => readJson(f, undefined), write: writeJson });
+const NOTES_SYNC_EVERY = 60_000;
+let notesSyncedAt = 0;
+
+/** At most once a minute, from what today() already holds; the only extra read is the tile counts. */
+function syncNotes({ mails, jobs, agent, now }) {
+    if (DEMO || SNAPSHOT || now - notesSyncedAt < NOTES_SYNC_EVERY) {
+        return;
+    }
+    notesSyncedAt = now;
+    try {
+        notes.sync('for-you', notesLib.deriveForYou({ mails, jobs, agentRecent: agent?.recent || [], now }));
+        notes.sync('about-you', notesLib.deriveAboutYou({ usage: readJson(FILES.tileUse, undefined), now }));
+    } catch {
+        // A note not taken this minute is taken the next.
+    }
+}
+
+/** What the widget shows: the newest few of each kind, and how many there are in all. */
+function notesView() {
+    const forYou = notes.list('for-you');
+    const aboutYou = notes.list('about-you');
+    const slim = (n) => ({ id: n.id, text: n.text, source: n.source, at: n.at });
+    return { forYou: forYou.slice(0, 3).map(slim), aboutYou: aboutYou.slice(0, 2).map(slim), total: forYou.length + aboutYou.length };
+}
+
+/** The widget's Notes page: "forget" takes a note away for good. */
+function noteAct(action, id) {
+    if (DEMO || SNAPSHOT) {
+        return { ok: true };
+    }
+    if (action === 'forget' && id) {
+        const ok = notes.remove(id);
+        if (ok) {
+            refreshSoon();
+        }
+        return { ok };
+    }
+    return { ok: false };
+}
+
+// ---- Apple look (5 Dec 2026): one `appearance` key replaces the five widget looks. ----
+// auto follows Windows' light/dark setting; light and dark are the person's own choice. Old settings files only have
+// `widgetLook`, so when `appearance` is missing it is taken from that: classic is light, night and studio are dark,
+// material and wallpaper (and no look at all) are auto. `widgetLook` is still accepted, never removed.
+const APPEARANCES = new Set(['auto', 'light', 'dark']);
+const appearanceFromLook = (look) => ({ classic: 'light', night: 'dark', studio: 'dark' })[look] || 'auto';
+
 function settings() {
+    const disk = settingsOnDisk();
     return {
         showOnOpen: true, startAtLogin: true, wakeWord: false, wakeThreshold: 0.6, target: 'desktop', theme: 'standard',
-        agentCard: 'always', face: 'auto', widgetOpacity: 85, keys: { bar: 'Control+Alt+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
+        agentCard: 'always', face: 'auto', widgetOpacity: 85, keys: { bar: 'Control+Space', show: 'Control+Alt+S' }, talk: false, talkAsked: false, voiceMode: 'auto', setupDone: false, voice: 'af_heart', speaker: 'kokoro', groqVoice: 'hannah', geminiVoice: 'Sulafat',
         widget: true, widgetSize: 'm', widgetLook: 'classic', accent: 'auto', widgetMin: false, widgetHiddenUntil: 0,
         float: true, floatStyle: 'island', floatSize: 'm', floatColor: 'material', floatOpacity: 70, floatHiddenUntil: 0, floatPos: { edge: 'right', y: 0.4 }, floatTuck: true,
+        // How the island rests (5 Dec 2026): 'island', the floating pill (default), 'notch' like a MacBook's, or 'line', the thin capsule.
+        islandRest: 'island',
+        // The resting island's right end rotates the time, a greeting and the date (6 Dec 2026): on unless the person turns it off.
+        islandRotate: true,
         // Kept out of screenshots, recordings and screen sharing (0.8.42): on unless the person turns it off.
         captureHide: true,
-        lastShownAt: 0, ...readJson(FILES.settings, {}),
+        // The optional Mac-style menu bar (lib/menubar.js): off until the person turns it on. Old settings files load as is.
+        // menubarLook: 'auto' (glass), 'match' (Chameleon), 'light', 'dark'; menubarApps: [{ name, path }], up to 8, checked when saved (lib/menubar.js).
+        menubar: false, menubarLook: 'auto', menubarSolid: false, menubarItems: ['fyx', 'media', 'wifi', 'battery', 'volume', 'control', 'clock'], menubarSeconds: false, menubarAutoHide: false, menubarApps: [],
+        lastShownAt: 0, ...disk,
+        appearance: APPEARANCES.has(disk.appearance) ? disk.appearance : appearanceFromLook(disk.widgetLook),
     };
+}
+
+/**
+ * The settings file as it was read at most two seconds ago (idle power): settings() is asked for many times a second by the
+ * timers that follow the pointer, the desktop and the island, and each ask read and parsed the file from disk. Writes go
+ * through writeJson, which drops this copy, so a change made here is seen at once; a copy is handed out, never shared.
+ */
+var settingsRaw = null;
+var settingsRawAt = 0;
+function settingsRawNow() {
+    const now = Date.now();
+    if (!settingsRaw || now - settingsRawAt > 2000) {
+        settingsRaw = readJson(FILES.settings, {});
+        settingsRawAt = now;
+    }
+    return settingsRaw;
+}
+function settingsOnDisk() {
+    return structuredClone(settingsRawNow());
+}
+/**
+ * One value from the settings, without copying the whole object (idle power, 6 Dec 2026: the copy was ~15 ms/s of an idle Fyx's
+ * ~49, all from the timers that follow the pointer and the desktop asking many times a second for a single key). The value is
+ * handed out as it is: use it for text, numbers and switches, and never change it. Same answer as settings()[key] (the file wins
+ * over the default).
+ */
+function settingNow(key, fallback) {
+    const raw = settingsRawNow();
+    return raw && Object.prototype.hasOwnProperty.call(raw, key) ? raw[key] : fallback;
 }
 
 function saveSettings(patch) {
@@ -305,6 +467,15 @@ function saveSettings(patch) {
  * often each way in was used. Fyx sends nothing itself; the extension adds these numbers to its report only if the
  * person said yes to anonymous counts (see freeagentcoder/src/telemetry). Never words, to-dos or window titles.
  */
+/**
+ * The Store copy's app id (package family name + "!Fyx"), read from where Windows installed it:
+ * ...\WindowsApps\<Name>_<Version>_<Arch>_<ResourceId>_<PublisherId>\app\Fyx.exe. Started as shell:AppsFolder\<id>.
+ */
+function storeAppId(exe = process.execPath) {
+    const m = /WindowsApps[\\/]([^_\\/]+)_[^_\\/]*_[^_\\/]*_[^_\\/]*_([^_\\/]+)[\\/]/i.exec(exe);
+    return m ? `${m[1]}_${m[2]}!Fyx` : '';
+}
+
 function noteUsage(counts = {}) {
     if (DEMO || SNAPSHOT) {
         return;
@@ -314,7 +485,9 @@ function noteUsage(counts = {}) {
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     // Where the installed app lives: never the pill's (it runs from a temporary copy, and FreeAgentCoder read that path as
     // the full app installed, hid the pill and said "Installed, not running", 22 Nov).
-    const next = { v: 1, since: u.since || Date.now(), version: VERSION, seen: Date.now(), exe: app.isPackaged && !COMPANION ? process.execPath : u.exe, widget: settings().widget === true, float: settings().float === true, keys: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) } };
+    // A Store copy cannot be started from its own folder (WindowsApps refuses): FreeAgentCoder starts it by its app id instead.
+    const appId = STORE ? storeAppId() : '';
+    const next = { v: 1, since: u.since || Date.now(), version: VERSION, seen: Date.now(), exe: app.isPackaged && !COMPANION ? process.execPath : u.exe, ...(appId ? { store: true, appId } : {}), widget: settings().widget === true, float: settings().float === true, keys: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) } };
     next.ran = [...new Set([...(Array.isArray(u.ran) ? u.ran : []), day])].slice(-30);
     const usedNow = ['asks', 'voice', 'showIt', 'doIt', 'agentUsed', 'floatOpens', 'jobsOk', 'momentsOk'].some((k) => counts[k]);
     next.used = [...new Set([...(Array.isArray(u.used) ? u.used : []), ...(usedNow ? [day] : [])])].slice(-30);
@@ -388,6 +561,11 @@ function prepare() {
     if (settings().settingsVersion < 11) {
         saveSettings({ settingsVersion: 11, widgetFolds: false });
     }
+    // 13 Dec 2026 (the owner: "ctrl + space, works"): the bar opens with Ctrl+Space; whoever still had the first shortcut is moved, whoever chose their own keeps them.
+    if (settings().settingsVersion < 12) {
+        const keys = settings().keys || {};
+        saveSettings({ settingsVersion: 12, keys: { ...keys, bar: !keys.bar || keys.bar === OLD_SHORTCUT ? SHORTCUT : keys.bar } });
+    }
     if (!fs.existsSync(FILES.key)) {
         fs.writeFileSync(FILES.key, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
     }
@@ -443,6 +621,7 @@ const DEMO_DATA = (now) => {
             { id: 'd2', text: 'Record the 15-second Fyx demo', done: false, at: now - 3 * h, dueAt: now + 25 * 60 * 1000 },
             { id: 'd4', text: 'Fix the login error in packlight', done: false, at: now - 1 * h, agent: 'working', sentAt: now - 4 * 60 * 1000 },
             { id: 'd3', text: 'Send the invoice to the bakery', done: true, at: now - 30 * h, doneAt: now - 1 * h },
+            ...[1, 1, 2, 4, 4, 4, 5].map((back, i) => ({ id: `w${i}`, text: 'An earlier to-do', done: true, at: now - (back + 1) * 24 * h, doneAt: now - back * 24 * h - 30 * 60_000 })),
         ],
         git: [
             { folder: 'C:\\Work\\packlight', branch: 'main', changes: 4 },
@@ -455,9 +634,61 @@ const DEMO_DATA = (now) => {
 /** The person's first name, as the card last found it (for how the voice says it). */
 let knownName = '';
 
-const WIDGET_LOOKS = new Set(['classic', 'studio', 'night', 'wallpaper', 'material']);
+// The widget's four designs (6 Dec 2026, the owner: "exact Apple glassy UI, Material UI, Fyx's own design, and the user's custom
+// design"): fyx (the default), glass, material and custom. The old names still load, as the one they map to.
+const WIDGET_LOOKS = new Set(['fyx', 'glass', 'material', 'custom']);
+const OLD_LOOKS = { classic: 'fyx', studio: 'fyx', night: 'fyx', paper: 'fyx', wallpaper: 'glass' };
+const lookOf = (name) => (WIDGET_LOOKS.has(name) ? name : OLD_LOOKS[name] || 'fyx');
 // Beside VS Code: Material 3, light or dark with the system (the owner, 22 Nov: "material design pills").
-const widgetLook = (s = settings()) => (COMPANION ? 'material' : WIDGET_LOOKS.has(s.widgetLook) ? s.widgetLook : 'classic');
+const widgetLook = (s = settings()) => (COMPANION ? 'material' : lookOf(s.widgetLook));
+// The Custom design: a base, one accent colour and how the tiles are filled. Anything odd falls back to the default.
+const CUSTOM_BASES = new Set(['dark', 'light', 'glass']);
+const CUSTOM_TILES = new Set(['gradient', 'solid', 'black']);
+const customOf = (c) => ({ base: CUSTOM_BASES.has(c?.base) ? c.base : 'dark', accent: /^#[0-9a-f]{6}$/i.test(c?.accent || '') ? c.accent.toLowerCase() : '#0a84ff', tile: CUSTOM_TILES.has(c?.tile) ? c.tile : 'gradient' });
+const widgetCustom = (s = settings()) => customOf(s.widgetCustom);
+// The widget's layout (7 Dec 2026): Classic is today's and the default; Bento, Glance and Black grid are new. Anything else is Classic.
+const layoutNow = (s = settings()) => tiles.layoutOf(s.widgetLayout);
+// "Adapt to how I use it": on unless the person turned it off. The counts it uses stay on this computer, in fyx-tile-use.json.
+const adaptNow = (s = settings()) => s.widgetAdapt !== false;
+const readTileUse = () => tiles.normalizeUsage(readJson(FILES.tileUse, undefined), Date.now());
+const SNAP_LAYOUT = args.includes('--layout') ? tiles.layoutOf(args[args.indexOf('--layout') + 1]) : undefined;
+// Snapshots only: --agent working|ok|done|failed|idle|recent picks what the agent is doing, --nofocus leaves the timer off, --mail
+// shows two mails that need the person, --jobs shows the day's jobs. None of them exists outside a snapshot.
+const SNAP_AGENT = args.includes('--agent') ? args[args.indexOf('--agent') + 1] : undefined;
+const demoEventAt = (now, days, hour, minute) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + days);
+    d.setHours(hour, minute, 0, 0);
+    return d.getTime();
+};
+// (at is the event's own time, as on the real cards; gmailId is Gmail's id for the exact message, so "Open" shows)
+const demoMail = (now) => [
+    { uid: 11, from: 'Kratikal HR', subject: 'Interview for the SDR role, tomorrow', unread: true, at: demoEventAt(now, 1, 10, 30), gmailId: '1790000000000000011', label: 'Interview', when: 'tomorrow 10:30 AM', urgent: true, timed: true, hasLogin: false, headline: 'Interview tomorrow 10:30 AM', point: 'Join the Zoom call five minutes early.', isNew: true, bulk: false },
+    { uid: 12, from: 'CGC Visakhapatnam', subject: 'HCL Tech online test', unread: true, at: demoEventAt(now, 0, 18, 30), gmailId: '1790000000000000012', label: 'Exam', when: 'today 6:30 PM', urgent: false, timed: true, hasLogin: true, headline: 'Exam today 6:30 PM', point: 'The login is inside the mail.', isNew: false, bulk: false },
+    { uid: 13, from: 'APEPDCL', subject: 'Electricity bill due on Friday', unread: true, at: demoEventAt(now, 5, 9, 0), gmailId: '1790000000000000013', label: 'Bill', when: 'Fri', urgent: false, timed: false, hasLogin: false, headline: 'Bill due Friday', point: 'Pay before Friday to avoid the late fee.', isNew: false, bulk: false },
+];
+// Snapshots only: the two kinds of notes, as lib/notes.js writes them.
+const demoNotes = (now) => ({
+    forYou: [
+        { id: 'dn1', text: 'Interview for the SDR role — Mon 7 Dec, 10:30 AM (Kratikal HR)', source: 'mail', at: now - 20 * 60_000 },
+        { id: 'dn2', text: 'Drafted a reply to "Project review notes" for you to check', source: 'fyx', at: now - 2 * 3_600_000 },
+        { id: 'dn3', text: 'Your coding agent finished "Add the checkout page" (4 files changed)', source: 'agent', at: now - 5 * 3_600_000 },
+    ],
+    aboutYou: [
+        { id: 'dn4', text: 'You usually look at your mail in the morning.', source: 'habit', at: now - 86_400_000 },
+        { id: 'dn5', text: 'You like short, plain replies.', source: 'you', at: now - 2 * 86_400_000 },
+    ],
+    total: 7,
+});
+// What the pages draw in: the person's choice, or Windows' own for auto. Fyx beside VS Code always follows Windows.
+const appearanceNow = (s = settings()) => (COMPANION ? 'auto' : APPEARANCES.has(s.appearance) ? s.appearance : 'auto');
+// Windows switched between light and dark: what follows it (auto) is drawn again.
+nativeTheme.on('updated', () => {
+    if (appearanceNow() === 'auto') {
+        refreshSoon();
+        sendFloat();
+    }
+});
 const SNAP_ACCENT = args.includes('--accent') ? args[args.indexOf('--accent') + 1] : 'auto';
 
 async function today() {
@@ -465,14 +696,16 @@ async function today() {
     if (DEMO || SNAPSHOT) {
         knownName = 'Maya';
         // --mode widget-jobs / today-jobs: the jobs card as a morning would have it, to see it without real mail.
-        const jobsDemo = SNAP_MODE.includes('jobs') ? { jobs: demoJobs(now), fyxDid: 2, decision: { top: 'jobs', order: ['jobs', 'now', 'projects'], line: null, hint: null } } : {};
+        const jobsDemo = SNAP_MODE.includes('jobs') || args.includes('--jobs') ? { jobs: demoJobs(now), fyxDid: 2, decision: { top: 'jobs', order: ['jobs', 'now', 'projects'], line: null, hint: null } } : {};
+        // --hint: the evening recap with its one press ("Move to tomorrow"), the way a quiet evening shows it (snapshots only).
+        const hintDemo = args.includes('--hint') ? { decision: { top: 'now', order: ['now', 'projects'], line: null, hint: { id: 'evening', score: 42, text: 'Fyx did 1 thing for you today. You finished 1, and 1 is left.', act: 'tomorrow', label: 'Move to tomorrow', data: {} } } } : {};
         // --mode today-stack: a list like the owner's on 23 Nov, the same to-do three times and several overdue.
         const demo = DEMO_DATA(now);
         if (SNAP_MODE.includes('stack')) {
             const late = (text, hours) => ({ id: `s${text.length}${hours}`, text, done: false, at: now - 86_400_000, dueAt: now - hours * 3_600_000 });
             demo.todos = [...demo.todos, late('TCS CodeVita Season 14 (Application deadline today)', 3), late('TCS CodeVita Season 14 (Application deadline today)', 3), { ...late('TCS CodeVita Season 14 (Application deadline today)', 3), id: 'sx' }, late('PayPal AI Hackathon 2026 (Application deadline)', 5), { ...late('PayPal AI Hackathon 2026 (Application deadline)', 5), id: 'sy' }, late('Timer finished', 9), late('Submit the internship report', 26)];
         }
-        return { ...jobsDemo, ...buildToday({ ...demo, now }), voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Maya', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'auto', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME || 'classic', widgetTheme: SNAP_THEME || 'classic', widgetLook: SNAP_THEME || 'classic', accent: SNAP_ACCENT, float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: SNAP_MODE !== 'widget-first', agentNow: demoNow() };
+        return { ...jobsDemo, ...buildToday({ ...demo, now }), ...hintDemo, voice: SNAP_MODE !== 'widget-out', voiceFree: { left: SNAP_MODE === 'widget-out' ? 0 : 17, limit: 20 }, voiceMode: 'auto', mine: { details: ['full name', 'email', 'phone', 'city', 'college', 'degree', 'dob', 'linkedin'], docs: 2, answers: 3 }, keysHere: { own: '', groq: 0, gemini: 0 }, keysThere: { total: 10, groq: 3, gemini: 2 }, talkAsked: false, name: 'Maya', face: (args.includes('--face') && args[args.indexOf('--face') + 1]) || settings().face || 'auto', widgetOpacity: 100, talk: false, target: settings().target, theme: SNAP_THEME ? lookOf(SNAP_THEME) : widgetLook(), widgetTheme: SNAP_THEME ? lookOf(SNAP_THEME) : widgetLook(), widgetLook: SNAP_THEME ? lookOf(SNAP_THEME) : widgetLook(), widgetCustom: widgetCustom(), widgetLayout: SNAP_LAYOUT || layoutNow(), widgetAdapt: adaptNow(), layoutUse: undefined, ...(args.includes('--routine') ? { routine: args.includes('--due') ? { kind: 'due', id: 'demo', name: 'Start work', labels: ['Open vs code', 'Open chrome', 'Play spotify'] } : { kind: 'offer', id: 'demo', name: 'Start work', labels: ['Open vs code', 'Open chrome', 'Play spotify'], when: 'weekdays around 9 AM' } } : {}), ...(args.includes('--mail') ? { mailCards: demoMail(now), mailCount: { connected: true, important: 3, regular: 5 }, notes: demoNotes(now) } : { mailInvite: 'mailinvite-demo' }), appearance: appearanceNow(), systemDark: nativeTheme.shouldUseDarkColors, accent: SNAP_ACCENT, float: true, showKeys: showKeys(), wake: settings().wakeWord, linked: !['widget-first', 'setup-alone', 'bar-alone', 'bar-offer'].includes(SNAP_MODE), voiceMb: voice.DOWNLOAD_MB, agentNow: demoNow() };
     }
     syncAgentTodos();
     const snapshot = readJson(FILES.today, undefined);
@@ -490,20 +723,125 @@ async function today() {
     const user = s0.myName || fromGit || os.userInfo().username;
     knownName = firstName(user);
     const s = settings();
-    const base = buildToday({ snapshot, todos, git, user, now });
+    const base = buildToday({ snapshot, todos, git, user, call: callName(s, firstName(user)), now });
     const agent = currentTask(readLive(FILES.live));
     const cards = mailCards();
     const jobLog = readJobs();
-    const jobs = jobsToShow(jobLog, now);
+    // What the person answered with "Got it" does not come back (the shared store, lib/dismissed.js).
+    const jobs = jobsToShow(jobLog, now).filter((j) => !dismissed.isDismissed(`brief:${j.id}`));
     const fyxDid = didToday(jobLog, now);
-    const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: skippedHints(), doneToday: base.counts.doneToday, jobs, fyxDid });
-    lastToday = { ...base, decision, jobs, fyxDid, rsvp: rsvpOf(s), widgetFolds: s.widgetFolds === true, widgetMinStyle: s.widgetMinStyle === 'pill' ? 'pill' : 'island', mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', wallPalette: widgetLook(s) === 'wallpaper' ? await wallColors() : undefined, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, name: firstName(user), face: s.face || 'auto', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)) };
+    syncNotes({ mails: cards, jobs: jobLog, agent, now });
+    const decision = decide({ now, status: agent.status, mails: cards, todos: base.todos, projects: base.projects, front: frontKind, codingFor: codingSince ? now - codingSince : 0, widgets: chosenWidgets(s), use: s.cardUse || {}, skipped: new Set([...skippedHints(), ...dismissedHintIds(now)]), doneToday: base.counts.doneToday, jobs, fyxDid });
+    lastToday = { ...base, mine: mineView(), decision, jobs, fyxDid, rsvp: rsvpOf(s), widgetFolds: s.widgetFolds === true, widgetMinStyle: s.widgetMinStyle === 'pill' ? 'pill' : 'island', mailCards: cards, voice: voiceRoute(s) !== 'none', voiceFree: { left: freeVoiceLeft(s), limit: FREE_VOICE }, voiceMode: s.voiceMode || 'auto', mailTop: mailTop().slice(0, 4), mailCount: mailCounts(), mailInvite: mailInviteNow(now), routine: routineCard(), notes: notesView(), widgets: s.widgets, corners: s.corners === 'regular' ? 'regular' : 'round', appearance: appearanceNow(s), systemDark: nativeTheme.shouldUseDarkColors, tileUse: s.tileUse || {}, keysHere: keySource(), keysThere: snapshot?.keys, talkAsked: !!s.talkAsked, voiceMb: voice.DOWNLOAD_MB, name: callName(s, firstName(user)), face: s.face || 'auto', widgetOpacity: s.widgetOpacity ?? 100, talk: !!s.talk, linked: !!snapshot, target: s.target, theme: widgetLook(s), widgetTheme: widgetLook(s), widgetLook: widgetLook(s), widgetCustom: widgetCustom(s), widgetLayout: layoutNow(s), widgetAdapt: adaptNow(s), layoutUse: adaptNow(s) ? readTileUse() : undefined, accent: s.accent || 'auto', float: s.float, showKeys: showKeys(), wake: s.wakeWord, agentNow: currentTask(readLive(FILES.live)), mission: missionBrief() };
     lastTodayAt = Date.now();
     return lastToday;
 }
 
 function todos() {
     return readJson(FILES.todos, []);
+}
+
+// ---- Notice cards (6 Dec 2026): "Got it" never comes back, "Add to priority" puts it on today's list first ----
+
+/**
+ * "Add to priority": the item goes to the very top of Fyx's today list, marked as the one to do first, and becomes the to-do Fyx
+ * names as "Next up" (the same `pinned` the pin press sets, so one at a time). The widget's notice cards and the island use this
+ * one function. `item`: { text, key?, dueAt?, mailUid?, todoId? }. The same key (say "mail:12") twice, or an item that is
+ * already a to-do (todoId), moves the existing to-do up instead of adding another. Returns the to-do, or null without words.
+ */
+function addPriority(item) {
+    const text = String(item?.text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    if (!text) {
+        return null;
+    }
+    const key = String(item?.key || '').slice(0, 120);
+    const list = todos();
+    const old = list.find((t) => !t.done && ((item?.todoId && t.id === item.todoId) || (key && t.priorityKey === key)));
+    const dueAt = Number(item?.dueAt) > 0 ? Number(item.dueAt) : undefined;
+    const mailUid = Number(item?.mailUid) || undefined;
+    const made = old
+        ? { ...old, priority: true, pinned: true }
+        : { id: crypto.randomUUID(), text, done: false, at: Date.now(), priority: true, pinned: true, ...(key ? { priorityKey: key } : {}), ...(dueAt ? { dueAt } : {}), ...(mailUid ? { mailUid, mail: mailUid } : {}) };
+    saveTodos([made, ...list.filter((t) => t.id !== made.id).map((t) => (t.pinned ? { ...t, pinned: false } : t))].slice(0, 200));
+    return made;
+}
+
+/** Today's date as a word that is safe in a key, so a note that comes back every day is dismissed one day at a time. */
+const dayStamp = (now = Date.now()) => new Date(now).toDateString().replace(/\s+/g, '');
+
+/** What a notice is called in the shared "Got it" store ("mail:<uid>", "brief:<job id>", "moment:<id>"), or '' for anything odd. */
+function noticeKey(kind, id) {
+    const safe = String(id ?? '').trim();
+    if (!['mail', 'brief', 'moment', 'remind'].includes(kind) || !/^[\w:.@-]{1,90}$/.test(safe)) {
+        return '';
+    }
+    // The morning and evening notes come back each day: "Got it" is for today's.
+    return kind === 'brief' && safe.startsWith('hint-') ? `brief:${safe}-${dayStamp()}` : `${kind}:${safe}`;
+}
+
+/** The hint ids answered with "Got it" today, so the decision does not offer them again. */
+function dismissedHintIds(now = Date.now()) {
+    const tail = `-${dayStamp(now)}`;
+    return dismissed.keys().filter((k) => k.startsWith('brief:hint-') && k.endsWith(tail)).map((k) => k.slice('brief:hint-'.length, -tail.length));
+}
+
+/** What a notice says, found here from Fyx's own data by the number the card sent: the page never sends its words. */
+function noticeFind(kind, id) {
+    const now = Date.now();
+    if (kind === 'mail') {
+        const row = mailRowsShown().find((r) => String(r.mail.uid) === id);
+        if (!row) {
+            return null;
+        }
+        const { sense, mail } = row;
+        const due = sense.at > now ? remindAt({ at: sense.at, timed: !!sense.timed, kind: String(sense.kind || '') }, now) : 0;
+        return { text: String(mail.subject || '').replace(/^(?:\s*(?:re|fwd?)\s*:\s*)+/i, ''), dueAt: due, mailUid: mail.uid };
+    }
+    if (kind === 'brief' && id.startsWith('hint-')) {
+        const hint = lastToday?.decision?.hint;
+        return hint && `hint-${hint.id}` === id ? { text: hint.text } : null;
+    }
+    if (kind === 'brief') {
+        const job = readJobs().find((j) => j.id === id);
+        return job ? { text: job.title, dueAt: job.at > now ? job.at : 0, todoId: job.todoId, mailUid: job.uid } : null;
+    }
+    if (kind === 'moment') {
+        const m = momentsNow.get(id);
+        return m ? { text: m.title || m.line } : null;
+    }
+    // A reminder that came due (the island's notice): the to-do itself, so priority moves that same to-do up and never adds a second.
+    if (kind === 'remind') {
+        const todo = todos().find((t) => t.id === id && !t.done);
+        return todo ? { text: todo.text, dueAt: todo.dueAt > now ? todo.dueAt : 0, todoId: todo.id } : null;
+    }
+    return null;
+}
+
+/**
+ * The widget's notice cards. The page sends the kind, the card's number and what was pressed ('got' or 'priority'), and nothing
+ * else. Either way the notice goes and, being in the shared store, never shows again; "priority" also puts it on today's list.
+ */
+async function noticeAct(kind, id, action) {
+    const key = noticeKey(kind, id);
+    if (!key || !['got', 'priority'].includes(action)) {
+        return { ok: false };
+    }
+    if (action === 'priority') {
+        const found = noticeFind(kind, String(id));
+        if (!found || !addPriority({ key, ...found })) {
+            return { ok: false, text: 'That one is already gone.' };
+        }
+    }
+    dismissed.dismiss(key);
+    if (kind === 'mail') {
+        await mailAct('done', { uid: Number(id) });
+    } else {
+        if (kind === 'moment') {
+            agentDismissed.add(key);
+        }
+        refreshSoon();
+    }
+    return { ok: true, added: action === 'priority' };
 }
 
 /** To-dos FreeAgentCoder was working on, ticked off (or marked stopped) from what it says it finished. */
@@ -555,7 +893,7 @@ let refreshTimer;
 function refreshSoon() {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
-        for (const w of [win, widget]) {
+        for (const w of [win, widget, dash]) {
             if (w && !w.isDestroyed() && w.isVisible()) {
                 w.webContents.send('fyx:refresh');
             }
@@ -615,6 +953,10 @@ function groqKey() {
 }
 
 const SITE_URL = 'https://brain-rho-roan.vercel.app';
+/** The privacy policy, linked from the first run and from Settings (the Store asks for one). */
+const PRIVACY_URL = `${SITE_URL}/privacy`;
+/** FreeAgentCoder on the VS Code Marketplace: offered to people who code, never needed for the rest of Fyx. */
+const FAC_URL = 'https://marketplace.visualstudio.com/items?itemName=PrateekKoratala.freeagentcoder';
 const GROQ_KEYS_PAGE = 'https://console.groq.com/keys';
 /** Voice with no key of your own, a day. The site keeps the real count (apps/brain/lib/fyxVoice.ts). */
 const FREE_VOICE = 20;
@@ -731,7 +1073,8 @@ function startWake() {
     }
     wakeState = 'starting';
     const script = outsideApp(path.join(__dirname, 'scripts', 'wake.ps1'));
-    const threshold = String(settings().wakeThreshold || 0.6);
+    // Never under the floor, and higher for a while after wakes that led to nothing.
+    const threshold = String(wakeGuard.bar(settings().wakeThreshold));
     wake = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-MinConfidence', threshold], { windowsHide: true });
     let buffered = '';
     wake.stdout.on('data', (chunk) => {
@@ -754,17 +1097,48 @@ function startWake() {
                     tell({ type: word === 'WAKE' ? 'heard' : 'miss', confidence, text: rest.slice(1).join(' ') });
                 } else if (word === 'WAKE' && Date.now() - lastWake > 4000) {
                     lastWake = Date.now();
-                    void openBox({ hear: true });
+                    // Told it was a wake, the bar closes by itself, quietly, if no request follows (wakeEmpty).
+                    void openBox({ hear: true, woke: true });
                 }
             }
         }
     });
+    // Only this listener's own end clears it: restarted (a new bar), the old one exits after the new one has started.
+    const me = wake;
     wake.on('exit', () => {
+        if (wake !== me) {
+            return;
+        }
         wake = undefined;
         if (wakeState === 'listening' || wakeState === 'starting') {
             wakeState = 'stopped';
         }
     });
+}
+
+/**
+ * What came of a wake: a request, or nothing (the bar then closed itself, quietly). Two empty wakes close together raise
+ * the bar for a while; the listener starts again with it, and again with the person's own bar when that ends.
+ */
+function wakeOutcome(empty) {
+    if (!empty) {
+        wakeGuard.used();
+        return;
+    }
+    log.note('hey fyx: woke with no request');
+    if (!wakeGuard.empty() || !settings().wakeWord || wakeTesting) {
+        return;
+    }
+    log.note('hey fyx: two empty wakes, bar raised for a while');
+    stopWake();
+    startWake();
+    clearTimeout(wakeBarTimer);
+    wakeBarTimer = setTimeout(() => {
+        if (settings().wakeWord && !wakeTesting) {
+            stopWake();
+            startWake();
+        }
+    }, Math.max(1000, wakeGuard.raised() - Date.now() + 1000));
 }
 
 function stopWake() {
@@ -917,7 +1291,7 @@ function subjectMark(subject) {
 function mailRowsShown(s = settings()) {
     const done = new Set(s.mailDone || []);
     const notMine = new Set(s.mailNotMine || []);
-    return rankMails(mailKnown, Date.now(), taughtOf).filter(({ mail, sense }) => !done.has(mail.uid) && !notMine.has(subjectMark(mail.subject)) && sense.when !== 'over');
+    return rankMails(mailKnown, Date.now(), taughtOf).filter(({ mail, sense }) => !done.has(mail.uid) && !dismissed.isDismissed(`mail:${mail.uid}`) && !notMine.has(subjectMark(mail.subject)) && sense.when !== 'over');
 }
 
 // ---- Fyx's daily jobs (lib/jobs.js): what it does each day from the mail, kept in fyx-jobs.json ----
@@ -1262,6 +1636,15 @@ async function mailAct(what, value = {}) {
         case 'passwords':
             await shell.openExternal(APP_PASSWORDS_PAGE);
             return { ok: true };
+        case 'twostep':
+            await shell.openExternal('https://myaccount.google.com/signinoptions/twosv');
+            return { ok: true };
+        case 'clipcode': {
+            // Connecting only (12 Dec 2026, "guide them agentically"): the App Password the person just copied on Google's
+            // page is picked up when they come back. Only while the connect card is open, and only text shaped like one.
+            const m = /^\s*([a-z]{4})\s?([a-z]{4})\s?([a-z]{4})\s?([a-z]{4})\s*$/i.exec(String((await clipboard.readText()) || ''));
+            return m ? { ok: true, code: m.slice(1, 5).join(' ').toLowerCase() } : { ok: false };
+        }
         case 'compose':
             await shell.openExternal(composeUrl(value, user));
             return { ok: true };
@@ -1290,9 +1673,53 @@ async function mailAct(what, value = {}) {
         case 'copy':
             clipboard.writeText(String(value.text || '').slice(0, 500));
             return { ok: true };
+        case 'tidy': {
+            // Fix spelling: on this PC, no model, nothing sent anywhere (lib/tidy.js).
+            const out = require('./lib/tidy').tidyText(String(value.text || '').slice(0, 20000), { kind: value.kind === 'whatsapp' ? 'whatsapp' : 'mail' });
+            return { ok: true, text: out.text, fixes: out.fixes };
+        }
+        case 'polish': {
+            const before = String(value.text || '').trim();
+            if (!before) {
+                return { ok: false, error: 'Write a line or two first, and I will polish it.' };
+            }
+            const after = await polishDraft(before, value.kind === 'whatsapp' ? 'whatsapp' : 'mail').catch(() => undefined);
+            if (!after) {
+                return { ok: false, error: "I couldn't reach a model just now. Fix spelling still works, and so do ChatGPT and Claude." };
+            }
+            const lost = require('./lib/tidy').lostFacts(before, after);
+            if (lost.length) {
+                log.note(`polish dropped ${lost.length} fact(s); kept the draft`);
+                return { ok: false, error: `The polished version left out ${lost.slice(0, 2).join(' and ')}, so I kept yours. Try Fix spelling, or ChatGPT or Claude.` };
+            }
+            return { ok: true, text: after };
+        }
+        case 'askai': {
+            // Ask ChatGPT / Ask Claude: their own browser, their own sign-in; the prompt is also copied.
+            const { draftPrompt, askUrl, SITES } = require('./lib/askai');
+            const who = value.who === 'claude' ? 'claude' : 'chatgpt';
+            const prompt = draftPrompt({ kind: value.kind === 'whatsapp' ? 'whatsapp' : 'mail', to: String(value.to || ''), subject: String(value.subject || ''), body: String(value.body || ''), replyTo: value.replyTo && typeof value.replyTo === 'object' ? { from: String(value.replyTo.from || ''), text: String(value.replyTo.text || '') } : undefined });
+            if (!prompt) {
+                return { ok: false, error: `Write a line or two first, and ${SITES[who].name} will tidy it.` };
+            }
+            clipboard.writeText(prompt);
+            await shell.openExternal(askUrl(who, prompt));
+            return { ok: true, name: SITES[who].name };
+        }
+        case 'web': {
+            // The card's "Open": that one message in Gmail, in the browser. The page sends only the card's number; the
+            // address is made here from the mail Fyx holds, and checked to be on mail.google.com before it is opened.
+            const url = mailWebUrl(mailKnown.find((m) => m.uid === Number(value.uid)), user);
+            if (!url.startsWith('https://mail.google.com/')) {
+                return { ok: false };
+            }
+            await shell.openExternal(url);
+            return { ok: true };
+        }
         case 'done':
-            // Waved away: off the stack, still in the Important tab. Only its number is kept.
-            saveSettings({ mailDone: [...(settings().mailDone || []), Number(value.uid)].slice(-200) });
+            // Waved away: off the stack, still in the Important tab. Only its number is kept, and in the shared "Got it" store.
+            saveSettings({ mailDone: [...new Set([...(settings().mailDone || []), Number(value.uid)])].slice(-200) });
+            dismissed.dismiss(`mail:${Number(value.uid)}`);
             refreshSoon();
             return { ok: true };
         case 'undone': {
@@ -1300,6 +1727,7 @@ async function mailAct(what, value = {}) {
             const uid = Number(value.uid);
             const mail = mailKnown.find((m) => m.uid === uid);
             const s = settings();
+            dismissed.undo(`mail:${uid}`);
             saveSettings({ mailDone: (s.mailDone || []).filter((u) => u !== uid), mailNotMine: (s.mailNotMine || []).filter((mark) => !mail || mark !== subjectMark(mail.subject)) });
             refreshSoon();
             return { ok: true };
@@ -1356,6 +1784,10 @@ async function mailAct(what, value = {}) {
             }
             saveSettings({ mail: { user: address, secret: safeStorage.encryptString(password).toString('base64') } });
             startMailWatch();
+            // A password left on the clipboard can be pasted anywhere by mistake: once it is safely stored, it goes.
+            if (String((await clipboard.readText()) || '').replace(/\s+/g, '').toLowerCase() === password.toLowerCase()) {
+                clipboard.clear();
+            }
             return { ok: true, user: address };
         }
         case 'list':
@@ -1398,7 +1830,9 @@ async function mailAct(what, value = {}) {
     }
 }
 
-const RECONNECT = 'Not connected to VS Code yet: open VS Code with FreeAgentCoder and they connect by themselves, then try again.';
+// Said when a coding job needs FreeAgentCoder and it is not there: an offer, never a dead end, since many people use Fyx
+// without VS Code at all (a Store reviewer's clean PC among them). Everything else in Fyx works without it.
+const RECONNECT = 'That’s a coding job for FreeAgentCoder, a free extension for VS Code. Open VS Code with it and Fyx connects by itself. Everything else in Fyx works without it.';
 
 /** Does a checked plan, one action after another, and says how each went. */
 async function execute(plan, target = 'desktop', said = '') {
@@ -1431,17 +1865,17 @@ async function execute(plan, target = 'desktop', said = '') {
                     break;
                 case 'add_todo': {
                     // "call Maya tomorrow 5pm" sets its own due time and reminder.
-                    const { text, dueAt: due } = todoWhen(a.text);
-                    saveTodos([...todos(), { id: crypto.randomUUID(), text, done: false, at: Date.now(), ...(due ? { dueAt: due } : {}) }]);
+                    const { text, dueAt: due, repeat } = todoWhen(a.text);
+                    saveTodos([...todos(), { id: crypto.randomUUID(), text, done: false, at: Date.now(), ...(due ? { dueAt: due } : {}), ...(repeat ? { repeat } : {}) }]);
                     results.push({ ok: true, text: due ? `Added to-do: ${text}, ${new Date(due).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : `Added to-do: ${text}` });
                     refresh = true;
                     break;
                 }
                 case 'remind': {
                     const at = dueAt(a, Date.now());
-                    saveTodos([...todos(), { id: crypto.randomUUID(), text: a.text, done: false, at: Date.now(), dueAt: at }]);
-                    const day = new Date(at).toDateString() === new Date().toDateString() ? '' : ' tomorrow';
-                    results.push({ ok: true, text: `Reminder at ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${day}: ${a.text}` });
+                    saveTodos([...todos(), { id: crypto.randomUUID(), text: a.text, done: false, at: Date.now(), dueAt: at, ...(a.repeat ? { repeat: a.repeat } : {}) }]);
+                    // The exact day and time said back ("4:30 PM today", "every day at 9 PM"), never a vague "tomorrow" for later dates.
+                    results.push({ ok: true, text: `Reminder set for ${whenWords(at, Date.now(), a.repeat)}: ${a.text}` });
                     refresh = true;
                     break;
                 }
@@ -1482,9 +1916,14 @@ async function execute(plan, target = 'desktop', said = '') {
                     results.push({ ok: true, text: `Looked in your mail for ${a.words.join(', ')}` });
                     break;
                 case 'compose_mail':
-                case 'compose_message':
-                    await show('mail', false, false, { mail: { view: 'draft', draft: { kind: a.type === 'compose_mail' ? 'mail' : 'whatsapp', to: a.to, subject: a.subject || '', body: a.body } } });
+                    await show('mail', false, false, { mail: { view: 'draft', draft: { kind: 'mail', to: a.to, subject: a.subject || '', body: a.body } } });
                     results.push({ ok: true, text: 'Written for you to check and send' });
+                    break;
+                case 'compose_message':
+                    // No WhatsApp card of Fyx's own any more (12 Dec 2026, the owner: "no one will use it"): WhatsApp opens with
+                    // the words in its own box, where the writing dot can fix or rewrite them, and the person presses Send.
+                    await shell.openExternal(whatsappUrl({ to: a.to, body: a.body }));
+                    results.push({ ok: true, text: 'Opened WhatsApp with it written in. Press Send there.', external: true });
                     break;
                 case 'open_project':
                     await openFolder(a.project.folder);
@@ -1493,7 +1932,7 @@ async function execute(plan, target = 'desktop', said = '') {
                 case 'run_project':
                 case 'vscode_task':
                     if (!connected()) {
-                        results.push({ ok: false, text: RECONNECT });
+                        results.push({ ok: false, text: RECONNECT, offer: 'freeagentcoder' });
                         break;
                     }
                     await toVsCode(a.type === 'run_project' ? 'Run it' : a.text, a.project?.folder);
@@ -1539,7 +1978,23 @@ async function trialPlan(text, ctx, signal) {
             }
         }
     }
-    return parsePlan(content, ctx.projects, ctx.target) || undefined;
+    return parsePlan(content, ctx.projects, ctx.target, { said: text, now: ctx.now }) || undefined;
+}
+
+/** Why one of the person's own keys was last refused, said to them instead of "your key has no limit" (10 Dec 2026). */
+let keyProblem;
+
+function noteKeyProblem(url, status, message) {
+    const who = url.includes('groq') ? 'Groq' : 'Gemini';
+    const why = /restricted|suspended|disabled|blocked/i.test(message)
+        ? `has restricted the account behind it. Only ${who} support can lift that`
+        : status === 401 || status === 403 || /api.?key/i.test(message)
+          ? 'says the key is not valid'
+          : status === 429
+            ? 'says it has reached its limit for now'
+            : `refused the request (${status})`;
+    keyProblem = { at: Date.now(), say: `your ${who} key did not work: ${who} ${why}.` };
+    log.note(`own key refused: ${who} ${status}`);
 }
 
 /** A plan from one of the person's own keys. */
@@ -1551,10 +2006,126 @@ async function keyPlan(t, text, ctx, signal) {
         signal,
     });
     if (!res.ok) {
+        const said = await res.json().catch(() => ({}));
+        noteKeyProblem(t.url, res.status, String((said.error || said[0]?.error || {}).message || ''));
         return undefined;
     }
+    keyProblem = undefined;
     const body = await res.json();
-    return parsePlan(body.choices?.[0]?.message?.content, ctx.projects, ctx.target) || undefined;
+    return parsePlan(body.choices?.[0]?.message?.content, ctx.projects, ctx.target, { said: text, now: ctx.now }) || undefined;
+}
+
+// ---- Routines and shortcuts (lib/routines.js, 12 Dec 2026): things done together, made one shortcut when the person says yes ----
+let routineStore;
+function routines() {
+    routineStore = routineStore || require('./lib/routines').createRoutines({ load: () => readJson(FILES.routines, {}), save: (d) => writeJson(FILES.routines, d) });
+    return routineStore;
+}
+
+/** The one routine card for the widget: a shortcut whose time it is, else one routine worth offering. Off in settings: none. */
+function routineCard() {
+    if (settings().learnRoutines === false) {
+        return null;
+    }
+    try {
+        const due = routines().due();
+        if (due) {
+            const { labelOf } = require('./lib/routines');
+            return { kind: 'due', id: due.id, name: due.name, labels: due.lines.map(labelOf) };
+        }
+        const sug = routines().suggestion();
+        return sug ? { kind: 'offer', id: sug.key, name: sug.name, labels: sug.labels, when: sug.when } : null;
+    } catch (e) {
+        log.note(`routines: ${e && e.message}`);
+        return null;
+    }
+}
+
+/** A shortcut run: each of its requests through Fyx's own rules again, so every check they have still applies. */
+async function runShortcut(sc, ctx) {
+    const results = [];
+    const { learnable } = require('./lib/routines');
+    for (const [i, line] of sc.lines.entries()) {
+        // A shortcut made since 12 Dec keeps what was done and runs it as it is; an older one plans its words again.
+        const act = (sc.acts || [])[i];
+        const plan = act ? { reply: '', actions: [act] } : quickPlan(line, ctx, (name) => !!appNamed(name));
+        if (!plan || !learnable(plan)) {
+            results.push({ ok: false, text: `Skipped "${line}"` });
+            continue;
+        }
+        const done = await execute(plan, ctx.target, line).catch(() => ({ results: [{ ok: false, text: `"${line}" did not work` }] }));
+        results.push(...done.results);
+    }
+    routines().doneToday(sc.id);
+    refreshSoon();
+    const ok = results.filter((r) => r.ok).length;
+    return { reply: ok === results.length ? `${sc.name}: done.` : `${sc.name}: ${ok} of ${results.length} done.`, results };
+}
+
+/** The "Connect Gmail" page in the stack, for someone without mail: its id, a new one each week, so "Not now" rests it for the week. */
+function mailInviteNow(now = Date.now()) {
+    const id = `mailinvite-${Math.floor(now / (7 * 24 * 3600 * 1000))}`;
+    return mailAccount() || dismissed.isDismissed(`brief:${id}`) ? '' : id;
+}
+
+/** Plain text from one model answer: the stream of the free trial, or a key's whole answer. */
+function polishAnswer(raw) {
+    const t = String(raw || '')
+        .replace(/^\s*```[a-z]*\n?|\n?```\s*$/g, '')
+        .replace(/^\s*"""\n?|\n?"""\s*$/g, '')
+        .trim();
+    return t.length > 1 ? t : undefined;
+}
+
+/**
+ * Polish with Fyx (12 Dec 2026): the draft to a model and back, on the free trial or the person's own key. Only the
+ * draft is sent, only when they press the button, and the answer is used only if every number, link and address in
+ * the draft is still in it ("not should loss correct content"). Undefined when no model answered.
+ */
+async function polishDraft(text, kind, how = '') {
+    // The writing dot's Shorter and More polite (12 Dec 2026): one plain line before the words, the rules stay the system's.
+    const HOW = { shorter: 'Make it shorter, keeping what it says.\n', polite: 'Make it more polite and warm, keeping what it says.\n' };
+    const { POLISH_SYSTEM } = require('./lib/askai');
+    const msgs = [
+        { role: 'system', content: POLISH_SYSTEM },
+        { role: 'user', content: `${HOW[how] || ''}${kind === 'whatsapp' ? 'Chat message' : 'Email'}:\n"""\n${String(text).slice(0, 4000)}\n"""` },
+    ];
+    const free = async (signal) => {
+        const res = await fetch(`${SITE_URL}/api/trial/v1/chat/completions`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${installToken()}`, 'Content-Type': 'application/json', 'X-FAC-Speed': 'instant' },
+            body: JSON.stringify({ model: 'fast', messages: msgs, temperature: 0.2, max_tokens: 1200 }),
+            signal,
+        });
+        if (res.status === 429) {
+            askSpentAt = Date.now();
+        }
+        if (!res.ok) {
+            return undefined;
+        }
+        let content = '';
+        for (const line of (await res.text()).split('\n')) {
+            if (line.startsWith('data:') && !line.includes('[DONE]')) {
+                try {
+                    content += JSON.parse(line.slice(5)).choices?.[0]?.delta?.content || '';
+                } catch {
+                    // A line that is not an answer.
+                }
+            }
+        }
+        return polishAnswer(content);
+    };
+    const tries = [
+        ...groqKeys().map((key) => ({ url: 'https://api.groq.com/openai/v1/chat/completions', key, model: 'openai/gpt-oss-120b', extra: { reasoning_effort: 'low', max_completion_tokens: 1200 } })),
+        ...geminiKeys().map((key) => ({ url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key, model: 'gemini-2.5-flash', extra: { max_tokens: 1200 } })),
+    ];
+    const own = tries.slice(0, 3).map((t) => async (signal) => {
+        const res = await fetch(t.url, { method: 'POST', headers: { Authorization: `Bearer ${t.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: t.model, messages: msgs, temperature: 0.2, ...t.extra }), signal });
+        return res.ok ? polishAnswer((await res.json()).choices?.[0]?.message?.content) : undefined;
+    });
+    const s = settings();
+    const jobs = s.voiceMode === 'free' ? [free] : groqKey() || s.voiceMode === 'keys' ? [...own, ...(s.voiceMode === 'keys' ? [] : [free])] : [free, ...own];
+    return firstGood(jobs, { stagger: ASK_STAGGER, limit: 15000 });
 }
 
 /** A plan from whichever model answers first. Undefined when none could be asked or none answered in time. */
@@ -1577,6 +2148,1346 @@ async function smartPlan(text, ctx, spoken = false) {
 const plansWaiting = new Map();
 const PLAN_KEEPS = 2 * 60 * 1000;
 
+// Fyx does the work (lib/work, 9 Dec 2026): forms, files, pages, copied data, sheets, projects, the day, small fixes, life
+// admin. Found by its words with no model, planned without changing anything, done after the person's yes, with undo.
+// `workTarget` is the window the person was in when they opened the bar: "fill this form" means that one.
+let work;
+let workTarget;
+const workMade = new Set();
+const WORK_VAULT = () => path.join(app.getPath('userData'), 'work-vault.bin');
+
+/** The Personal Brain, encrypted with Windows' own protection (the same as the mail login); kept only in memory without it. */
+let vaultKept;
+function workVault() {
+    const { createVault } = require('./lib/work/forms/vault');
+    return vaultKept || (vaultKept = createVault({
+        load: () => {
+            if (!canEncrypt() || !fs.existsSync(WORK_VAULT())) {
+                return undefined;
+            }
+            return safeStorage.decryptString(fs.readFileSync(WORK_VAULT()));
+        },
+        save: (text) => {
+            if (canEncrypt()) {
+                fs.writeFileSync(WORK_VAULT(), safeStorage.encryptString(text));
+            }
+        },
+    }));
+}
+
+/** What Fyx has saved about the person: names and counts only, never the values (the widget sits on the desktop). */
+function mineView() {
+    if (!fs.existsSync(WORK_VAULT())) {
+        return { details: [], docs: 0, answers: 0 };
+    }
+    const s = workVault().snapshot();
+    const details = Object.keys(s.facts || {}).map((k) => k.replace(/^permanent:/, 'permanent ').replace(/_/g, ' '));
+    return { details, docs: (s.docs || []).length, answers: (s.answers || []).length };
+}
+
+// ---- A form in front: the island offers to fill it, and keeps what the person types into it (10 Dec 2026, the owner) ----
+
+const workForms = new Map();
+let formWatcher;
+/** Work being carried out right now: the watcher and its button stay out of its way. */
+let workRunning = 0;
+
+// The small button on the form's own page (lib/formchip.js): a window of its own that never takes the keyboard.
+let chip;
+let chipOffer = null;
+let chipHtmlShown = '';
+let chipSize = { width: 240, height: 56 };
+let chipTimer;
+
+function formHide() {
+    chipOffer = null;
+    clearInterval(chipTimer);
+    chipTimer = undefined;
+    if (chip && !chip.isDestroyed()) {
+        chip.hide();
+    }
+}
+
+/** Shown only while its own page is in front; it follows the window and goes with another tab or app. */
+function chipFollow() {
+    if (!chipOffer || !chip || chip.isDestroyed()) {
+        return;
+    }
+    const front = desk.foreground();
+    const here = front && Number(front.hwnd) === chipOffer.hwnd && desk.frontTitle() === chipOffer.title && !fullscreenFront();
+    const rect = here && desk.frontRect();
+    if (!rect) {
+        chip.hide();
+        return;
+    }
+    const dip = screen.screenToDipRect(null, rect);
+    const { chipPlace } = require('./lib/formchip');
+    chip.setBounds(chipPlace(dip, screen.getDisplayMatching(dip).workArea, chipSize));
+    if (!chip.isVisible()) {
+        chip.showInactive();
+        chip.moveTop();
+    }
+}
+
+function formShow(offer) {
+    if (!offer) {
+        return formHide();
+    }
+    const { chipHtml, tapped } = require('./lib/formchip');
+    if (!chip || chip.isDestroyed()) {
+        chip = new BrowserWindow({ ...chipSize, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+        chip.setContentProtection(settings().captureHide !== false);
+        chip.webContents.on('will-navigate', (event, url) => {
+            event.preventDefault();
+            const what = tapped(url);
+            if (what) {
+                formAct(what);
+            }
+        });
+        chipHtmlShown = '';
+    }
+    chipOffer = offer;
+    const html = chipHtml(offer);
+    chipTimer = chipTimer || setInterval(chipFollow, 700);
+    if (html === chipHtmlShown) {
+        return chipFollow();
+    }
+    chipHtmlShown = html;
+    chip.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+        .then(() => chip.webContents.executeJavaScript('[document.querySelector(".pill").offsetWidth, document.querySelector(".pill").offsetHeight]'))
+        .then(([width, height]) => {
+            chipSize = { width: width + 16, height: height + 16 };
+            chipFollow();
+        })
+        .catch((e) => log.note(`form button: ${e && e.message}`));
+}
+
+/** Every few seconds: is there a form in front? (lib/work/forms/watch.js) */
+async function formWatch() {
+    if (DEMO || SNAPSHOT || process.platform !== 'win32' || settings().formWatch === false || workRunning || islandQuiet() || fullscreenFront()) {
+        return formHide();
+    }
+    try {
+        formWatcher = formWatcher || require('./lib/work/forms/watch').createFormWatch({
+            read: (hwnd) => {
+                workEngine();
+                return workHand.read(hwnd);
+            },
+            page: (hwnd) => workHand.page(hwnd),
+            vault: workVault,
+            filled: (hwnd) => workForms.get(hwnd)?.filled,
+            saved: (n) => momentReply('Saved for next time', `${n} detail${n === 1 ? '' : 's'} you typed`),
+        });
+        const front = desk.foreground();
+        const offer = await formWatcher.tick(front, desk.frontTitle());
+        formShow(workRunning ? null : offer);
+    } catch (e) {
+        log.note(`form watch: ${e && e.message}`);
+    }
+}
+
+/** A tap on the button. */
+function formAct(what) {
+    const offer = chipOffer;
+    if (!offer) {
+        return;
+    }
+    const go = formWatcher?.answer(offer.id, what);
+    log.note(`form button: ${what}`);
+    if (!go) {
+        return formHide();
+    }
+    if (go.open) {
+        // "See": what Fyx keeps, on its My details page.
+        formHide();
+        return openDashboard(go.open);
+    }
+    workTarget = { hwnd: offer.hwnd, title: offer.title, at: Date.now() };
+    void show('bar', false, false, { say: go.say });
+}
+
+// ---- The autopilot (lib/autopilot.js, 12 Dec 2026): the Skip button on a YouTube ad, Skip Intro on a streaming site ----
+// Pressed the way the person would, only while that tab is the window in front, and counted so the person can see what it did.
+let autopilot;
+let skipHand;
+const skipCounts = () => {
+    const day = new Date().toDateString();
+    const k = settings().skipped || {};
+    return { today: k.day === day ? k.n || 0 : 0, total: k.total || 0 };
+};
+function skipCounted() {
+    const k = skipCounts();
+    saveSettings({ skipped: { day: new Date().toDateString(), n: k.today + 1, total: k.total + 1 } });
+    refreshSoon();
+}
+
+async function autoWatch() {
+    if (DEMO || SNAPSHOT || process.platform !== 'win32' || settings().autoSkip === false) {
+        return;
+    }
+    try {
+        autopilot = autopilot || require('./lib/autopilot').createAutopilot({
+            // A helper of its own (12 Dec 2026): in the shared one a skip waited behind a whole form being read.
+            skip: (hwnd, mode) => {
+                skipHand = skipHand || require('./lib/work/forms/uia').createHand({ idleMs: 90_000 });
+                return skipHand.skip(hwnd, mode);
+            },
+            counted: skipCounted,
+        });
+        const front = desk.foreground();
+        // Looked at only when the title says it is a page with something to skip; every other window costs nothing here.
+        if (!autopilot.ruleFor(front, desk.frontTitle())) {
+            return;
+        }
+        const did = await autopilot.tick(front, desk.frontTitle());
+        if (did) {
+            log.note(`autopilot: ${did}`);
+        }
+    } catch (e) {
+        log.note(`autopilot: ${e && e.message}`);
+    }
+}
+
+// ---- The writing dot (lib/chatdot.js, 12 Dec 2026): in a chat app's message box, fix, rewrite, or ask ChatGPT or Claude ----
+// Only while a chat app's message box has the keyboard. Its words are read only when the person presses something in the dot,
+// shown before they go in, put in only on Replace (Ctrl+A, Ctrl+V into that same box), and never sent: Send is the person's.
+let dotWin;
+let dotState = null;
+let dotHtmlShown = '';
+let dotHand;
+let dotBusy = false;
+let dotSize = { width: 24, height: 24 };
+let dotBackTimer;
+
+function dotHide() {
+    dotState = null;
+    clearTimeout(dotBackTimer);
+    if (dotWin && !dotWin.isDestroyed() && dotWin.isVisible()) {
+        dotWin.hide();
+    }
+}
+
+function dotWindow() {
+    if (dotWin && !dotWin.isDestroyed()) {
+        return dotWin;
+    }
+    dotWin = new BrowserWindow({ width: 24, height: 24, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    dotWin.setContentProtection(settings().captureHide !== false);
+    dotWin.webContents.on('will-navigate', (event, url) => {
+        event.preventDefault();
+        const what = require('./lib/chatdot').dotTapped(url);
+        if (what) {
+            void dotAct(what);
+        }
+    });
+    dotHtmlShown = '';
+    return dotWin;
+}
+
+async function dotDraw() {
+    const { dotHtml, dotPlace, DOT, MENU_W } = require('./lib/chatdot');
+    const s = dotState;
+    if (!s) {
+        return dotHide();
+    }
+    const w = dotWindow();
+    const open = s.view !== 'dot';
+    const area = screen.getDisplayMatching(s.box).workArea;
+    const html = dotHtml(s);
+    if (html !== dotHtmlShown) {
+        dotHtmlShown = html;
+        // The menu is laid out at its own width before it is measured, so its height is right.
+        dotSize = open ? { width: MENU_W, height: 260 } : { width: DOT + 6, height: DOT + 6 };
+        w.setBounds(dotPlace(s.box, area, dotSize, open));
+        await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => undefined);
+        if (open) {
+            const h = await w.webContents.executeJavaScript('(document.querySelector(".card")?.offsetHeight || 200) + 14').catch(() => 220);
+            dotSize = { width: MENU_W, height: Math.min(440, Math.max(60, Number(h) || 220)) };
+        }
+    }
+    if (dotState !== s) {
+        return undefined;
+    }
+    w.setBounds(dotPlace(s.box, area, dotSize, open));
+    if (!w.isVisible()) {
+        w.showInactive();
+    }
+    w.moveTop();
+    return undefined;
+}
+
+/** Every second while a chat app is in front: does its message box have the keyboard? */
+async function dotWatch() {
+    if (DEMO || SNAPSHOT || process.platform !== 'win32' || settings().writeDot === false || fullscreenFront()) {
+        return dotHide();
+    }
+    if (dotBusy) {
+        return undefined;
+    }
+    const { chatAppOf, isMessageBox } = require('./lib/chatdot');
+    const front = desk.foreground();
+    const app = chatAppOf(desk.frontTitle());
+    if (!front || !app || (settings().writeDotOff || []).includes(app)) {
+        return dotHide();
+    }
+    // An open menu stays while its app is in front; the dot itself follows the box.
+    if (dotState && dotState.view !== 'dot') {
+        return Number(front.hwnd) === dotState.hwnd ? undefined : dotHide();
+    }
+    dotBusy = true;
+    try {
+        dotHand = dotHand || require('./lib/work/forms/uia').createHand({ idleMs: 60_000 });
+        const focus = await dotHand.focusBox();
+        if (!isMessageBox(focus, desk.frontRect())) {
+            return dotHide();
+        }
+        const [x, y, width, height] = focus.r;
+        dotState = { view: 'dot', app, hwnd: Number(front.hwnd), box: screen.screenToDipRect(null, { x, y, width, height }), rid: focus.rid };
+        await dotDraw();
+    } catch (e) {
+        log.note(`writing dot: ${e && e.message}`);
+        dotHide();
+    } finally {
+        dotBusy = false;
+    }
+    return undefined;
+}
+
+/** A press in the dot. */
+async function dotAct(what) {
+    const s = dotState;
+    if (!s || dotBusy) {
+        return undefined;
+    }
+    const set = (patch) => {
+        dotState = { ...dotState, ...patch };
+        return dotDraw();
+    };
+    clearTimeout(dotBackTimer);
+    dotBusy = true;
+    try {
+        switch (what) {
+            case 'open':
+            case 'back':
+                return await set({ view: 'menu', note: '' });
+            case 'close':
+                return await set({ view: 'dot', note: '', text: '', original: '' });
+            case 'hide':
+                saveSettings({ writeDotOff: [...new Set([...(settings().writeDotOff || []), s.app])] });
+                log.note(`writing dot: off in ${s.app}`);
+                return dotHide();
+            case 'fix':
+            case 'rewrite':
+            case 'shorter':
+            case 'polite':
+            case 'chatgpt':
+            case 'claude': {
+                const got = await dotHand.boxText();
+                const text = got.text.replace(/\s+$/, '');
+                if (!text.trim()) {
+                    return await set({ view: 'menu', note: 'Type your message in the box first, then press the dot.' });
+                }
+                if (what === 'chatgpt' || what === 'claude') {
+                    const { askUrl } = require('./lib/askai');
+                    const prompt = require('./lib/chatdot').chatPrompt(text, 'rewrite');
+                    clipboard.writeText(prompt);
+                    await shell.openExternal(askUrl(what, prompt));
+                    log.note(`writing dot: asked ${what}`);
+                    return await set({ view: 'done', note: `Opened ${what === 'chatgpt' ? 'ChatGPT' : 'Claude'} with it. Copy its answer back.`, undo: false });
+                }
+                if (what === 'fix') {
+                    const out = require('./lib/tidy').tidyText(text, { kind: 'whatsapp' });
+                    if (!out.fixes || out.text === text) {
+                        return await set({ view: 'menu', note: 'No spelling mistakes found.' });
+                    }
+                    return await set({ view: 'result', text: out.text, original: text, rid: got.rid || s.rid, note: `${out.fixes} fix${out.fixes === 1 ? '' : 'es'}, made on this PC. Names, numbers and links kept.` });
+                }
+                await set({ view: 'busy', note: { shorter: 'Making it shorter…', polite: 'Making it more polite…' }[what] || 'Rewriting…' });
+                const after = await polishDraft(text, 'whatsapp', what === 'rewrite' ? '' : what).catch(() => undefined);
+                if (!dotState) {
+                    return undefined;
+                }
+                if (!after) {
+                    return await set({ view: 'menu', note: 'The writing help did not answer just now. Fix spelling still works.' });
+                }
+                const lost = require('./lib/tidy').lostFacts(text, after);
+                if (lost.length) {
+                    return await set({ view: 'menu', note: `The new version dropped ${lost.slice(0, 2).join(', ')}, so yours is kept.` });
+                }
+                return await set({ view: 'result', text: after, original: text, rid: got.rid || s.rid, note: 'Names, numbers and links kept. Nothing is sent.' });
+            }
+            case 'copy':
+                clipboard.writeText(String(s.text || ''));
+                return await set({ view: 'done', note: 'Copied. Paste it where you like.', undo: false });
+            case 'replace':
+            case 'undo': {
+                const words = what === 'undo' ? s.original : s.text;
+                const now = await dotHand.focusBox();
+                // Only into the very box the words came from: a click elsewhere since then and nothing is typed.
+                if (!words || !now.found || !now.editable || (s.rid && now.rid && now.rid !== s.rid)) {
+                    return await set({ view: 'menu', note: 'Click back in the message box, then press it again.' });
+                }
+                const kept = await Promise.resolve(clipboard.readText()).catch(() => '');
+                clipboard.writeText(words);
+                const typed = desk.ctrlKey('a') && (await new Promise((r) => setTimeout(r, 70)), desk.ctrlKey('v'));
+                setTimeout(() => {
+                    void Promise.resolve(clipboard.readText()).then((t) => t === words && clipboard.writeText(kept || ''));
+                }, 800);
+                if (!typed) {
+                    return await set({ view: 'result', note: 'A key was held down. Let go, then press Replace again.' });
+                }
+                log.note(`writing dot: ${what}`);
+                await set({ view: 'done', note: what === 'undo' ? 'Your words are back.' : 'Done. Press Send when you are ready.', undo: what !== 'undo' });
+                dotBackTimer = setTimeout(() => dotState?.view === 'done' && void set({ view: 'dot', note: '' }), 9000);
+                return undefined;
+            }
+            default:
+                return undefined;
+        }
+    } catch (e) {
+        log.note(`writing dot: ${e && e.message}`);
+        return set({ view: 'menu', note: 'I could not read this box. Try clicking in it first.' });
+    } finally {
+        dotBusy = false;
+    }
+}
+
+// ---- Agent tasks (lib/missions, 12 Dec 2026): the job hunt, its own browser window, and the monitor card ----
+// The owner: "it should take the access and start performing ... pausing for the user's auth ... no glitches ... should not
+// type or send without confirmation". Fyx works in a window of its own (its own cookies, nothing of the person's browser),
+// fills only from what the person saved, brings the window forward and waits for every person's step, and sends nothing
+// without the yes they gave (each one, unless they chose otherwise when starting). The monitor shows it from any app.
+
+const MISSIONS_FILE = () => path.join(app.getPath('userData'), 'missions.json');
+const AGENT_WORLD = 1002;
+let missionsKept;
+let missionRun;
+let agentWin;
+let agentSessionReady = false;
+let monitorWin;
+let monitorBody = '';
+let monitorFolded = false;
+let monitorClosed = '';
+let lastMonitored = '';
+let monitorDrawing = false;
+let monitorAgain = false;
+let missionPushTimer;
+let missionSig = '';
+
+function missions() {
+    if (!missionsKept) {
+        const { createMissions } = require('./lib/missions');
+        missionsKept = createMissions({
+            load: () => (fs.existsSync(MISSIONS_FILE()) ? fs.readFileSync(MISSIONS_FILE(), 'utf8') : undefined),
+            save: (text) => !DEMO && !SNAPSHOT && fs.writeFileSync(MISSIONS_FILE(), text),
+            changed: () => missionChanged(),
+        });
+    }
+    return missionsKept;
+}
+
+/** Every screen that shows a task hears of a change: the monitor at once, the app and the widget a moment later. */
+function missionChanged() {
+    void monitorDraw();
+    clearTimeout(missionPushTimer);
+    missionPushTimer = setTimeout(() => {
+        if (dash && !dash.isDestroyed()) {
+            dash.webContents.send('fyx:missions', missionList());
+        }
+        const m = missions().live();
+        const c = m ? missions().counts(m) : {};
+        const sig = m ? `${m.id}|${m.state}|${c.done}|${!!m.ask}` : '';
+        if (sig !== missionSig) {
+            missionSig = sig;
+            refreshSoon();
+        }
+    }, 150);
+}
+
+const missionList = () => missions().all().map((m) => missions().view(m));
+
+/** "How is my job hunt going?": the Fyx agent's own status line (12 Dec audit: it got FreeAgentCoder's coding task). */
+function agentsAnswer() {
+    const store = missionsKept || (!DEMO && !SNAPSHOT && fs.existsSync(MISSIONS_FILE()) ? missions() : undefined);
+    const m = store ? store.live() || store.all()[0] : undefined;
+    if (!m) {
+        return 'No agent task yet. Say “apply to jobs for me”, or open Agents in the Fyx app to start one.';
+    }
+    const c = store.counts(m);
+    const now = String(m.now || `${c.sent} sent of ${c.picked}`).replace(/[.\s]+$/, '');
+    return `${m.title}: ${now}.${m.ask ? ' It is waiting on you in the Fyx app.' : ''}`;
+}
+
+/** The task on the widget's header: one line, and a press opens it in the app. */
+function missionBrief() {
+    // Read from disk once if a task was kept (a task paused when Fyx closed shows after a restart too).
+    const store = missionsKept || (!DEMO && !SNAPSHOT && fs.existsSync(MISSIONS_FILE()) ? missions() : undefined);
+    const m = store ? store.live() : undefined;
+    if (!m) {
+        return undefined;
+    }
+    const c = missions().counts(m);
+    return { id: m.id, title: m.title, state: m.state, done: c.done, picked: c.picked, sent: c.sent, waiting: m.state === 'waiting' };
+}
+
+async function agentJson(url) {
+    const res = await fetch(url, { signal: AbortSignal.timeout(9000), headers: { accept: 'application/json' } });
+    if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+    }
+    return res.json();
+}
+
+function agentWindow() {
+    if (agentWin && !agentWin.isDestroyed()) {
+        return agentWin;
+    }
+    const area = screen.getPrimaryDisplay().workArea;
+    const width = Math.min(1180, area.width - 60);
+    const height = Math.min(880, area.height - 40);
+    agentWin = new BrowserWindow({
+        // A test run's window works well off the screen, so the person's own desktop is never covered.
+        width, height, x: TEST_HOME ? -4000 : area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2), show: false, autoHideMenuBar: true, backgroundColor: '#ffffff', title: 'Fyx agent',
+        webPreferences: { partition: 'persist:fyx-agent', sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
+    });
+    agentWin.setMenuBarVisibility(false);
+    const wc = agentWin.webContents;
+    // A link that opens a new window opens here instead; nothing else gets a window.
+    wc.setWindowOpenHandler(({ url }) => {
+        if (/^https:\/\//i.test(url)) {
+            void wc.loadURL(url).catch(() => undefined);
+        }
+        return { action: 'deny' };
+    });
+    if (!agentSessionReady) {
+        agentSessionReady = true;
+        // No camera, microphone, notifications or downloads for the pages it works on.
+        wc.session.setPermissionRequestHandler((_w, _p, done) => done(false));
+        wc.session.on('will-download', (event) => event.preventDefault());
+    }
+    agentWin.on('page-title-updated', (event) => event.preventDefault());
+    const mine = agentWin;
+    mine.on('close', () => {
+        // Closed by the person in the middle of a task: the task waits for them instead of carrying on unseen.
+        const m = missions().running();
+        if (m && missionRun && missionRun.busy(m.id)) {
+            missionRun.act(m.id, 'pause');
+        }
+    });
+    mine.on('closed', () => {
+        if (agentWin === mine) {
+            agentWin = undefined;
+        }
+    });
+    return agentWin;
+}
+
+let agentLast = { url: '', label: '' };
+async function agentEval(code) {
+    // The window was closed (the task paused) and the person pressed Continue: the same page opens again, never a blank one.
+    if ((!agentWin || agentWin.isDestroyed()) && agentLast.url) {
+        await agentBrowser.open(agentLast.url, agentLast.label);
+    }
+    const w = agentWindow();
+    try {
+        // A page that never answers (a frozen script, a modal) is given 15 s, so the task is never stuck on it.
+        return await Promise.race([w.webContents.executeJavaScriptInIsolatedWorld(AGENT_WORLD, [{ code }]), new Promise((r) => setTimeout(() => r(undefined), 15_000))]);
+    } catch {
+        return undefined;
+    }
+}
+
+async function agentInject() {
+    const { PAGE_SCRIPT } = require('./lib/work/forms/page');
+    const has = await agentEval('typeof window.__fyxForms === "object"');
+    if (!has) {
+        await agentEval(PAGE_SCRIPT);
+    }
+}
+
+// What runs on the page (lib/missions/agentPage.js): read in Fyx's own world there; nothing of the page runs in Fyx.
+const AGENT_PAGE = () => require('./lib/missions/agentPage');
+
+const agentBrowser = {
+    async open(url, label) {
+        agentLast = { url, label };
+        const w = agentWindow();
+        w.setTitle(`Fyx is working · ${label}`);
+        if (!w.isVisible()) {
+            w.showInactive();
+        }
+        try {
+            await Promise.race([w.webContents.loadURL(url), new Promise((_r, no) => setTimeout(() => no(new Error('slow')), 30_000))]);
+        } catch {
+            // A redirect or a slow script can end the load early; the page is used if it is there.
+        }
+        if (w.isDestroyed() || !/^https:/.test(w.webContents.getURL())) {
+            return { ok: false };
+        }
+        await new Promise((r) => setTimeout(r, 1800));
+        return { ok: true };
+    },
+    look: () => agentEval(AGENT_PAGE().LOOK),
+    async form() {
+        await agentInject();
+        return agentEval('__fyxForms.collect()');
+    },
+    async apply(fills) {
+        await agentInject();
+        return agentEval(`__fyxForms.apply(${JSON.stringify(fills)})`);
+    },
+    submit: () => agentEval(AGENT_PAGE().SUBMIT),
+    async clickApply() {
+        await agentEval(AGENT_PAGE().OPEN_FORM);
+        await new Promise((r) => setTimeout(r, 1500));
+        await agentInject();
+    },
+    mark: (ids) => agentEval(AGENT_PAGE().markCode(ids)),
+    front() {
+        const w = agentWindow();
+        if (w.isMinimized()) {
+            w.restore();
+        }
+        w.show();
+        w.focus();
+    },
+    close() {
+        agentLast = { url: '', label: '' };
+        if (agentWin && !agentWin.isDestroyed()) {
+            agentWin.destroy();
+        }
+    },
+};
+
+async function agentFile(file) {
+    try {
+        const stat = await fs.promises.stat(file);
+        if (!stat.isFile() || stat.size > 8 * 1024 * 1024) {
+            return undefined;
+        }
+        const name = path.basename(file);
+        const mime = /\.pdf$/i.test(name) ? 'application/pdf' : /\.docx$/i.test(name) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : /\.doc$/i.test(name) ? 'application/msword' : 'application/octet-stream';
+        return { data: (await fs.promises.readFile(file)).toString('base64'), name, mime };
+    } catch {
+        return undefined;
+    }
+}
+
+function missionRunner() {
+    if (!missionRun) {
+        const { createRunner } = require('./lib/missions');
+        const { planFill, alreadyAnswered } = require('./lib/work/forms/fill');
+        missionRun = createRunner({
+            store: missions(), getJson: agentJson, browser: agentBrowser, vault: workVault(), planFill, alreadyAnswered, flow: flowIo,
+            readFile: agentFile, openOutside: (url) => /^https:\/\//.test(url) && void shell.openExternal(url),
+        });
+    }
+    return missionRun;
+}
+
+function missionGo(m) {
+    monitorClosed = '';
+    monitorFolded = false;
+    log.note(`agent task ${m.id} started`);
+    void missionRunner().run(m).then(() => {
+        log.note(`agent task ${m.id} ended: ${m.state}`);
+        missionChanged();
+    });
+}
+
+/** A press from the monitor or the app. */
+function missionAct(id, what) {
+    const store = missions();
+    const m = store.get(id);
+    if (!m) {
+        return false;
+    }
+    if (what === 'remove') {
+        store.remove(id);
+        missionChanged();
+        return true;
+    }
+    if (what === 'front') {
+        if (agentWin && !agentWin.isDestroyed()) {
+            agentBrowser.front();
+        }
+        return true;
+    }
+    if (what.startsWith('view:')) {
+        // The job's own page, in the person's browser.
+        const it = m.items.find((x) => x.key === what.slice(5));
+        if (it && /^https:\/\//.test(it.view || '')) {
+            void shell.openExternal(it.view);
+        }
+        return !!it;
+    }
+    if (what.startsWith('site:')) {
+        // A big job site's own search, offered when the company boards had nothing: the person applies there themself.
+        const o = (m.offer || []).find((x) => x.id === what.slice(5));
+        if (o && /^https:\/\//.test(o.url || '')) {
+            void shell.openExternal(o.url);
+        }
+        return !!o;
+    }
+    if (what === 'monitor') {
+        monitorClosed = '';
+        monitorFolded = false;
+        lastMonitored = id;
+        void monitorDraw();
+        return true;
+    }
+    const busy = missionRun && missionRun.busy(id);
+    if (what === 'resume' && !busy && ['paused', 'stopped'].includes(m.state)) {
+        if (store.running()) {
+            return false;
+        }
+        missionGo(m);
+        return true;
+    }
+    return busy ? missionRunner().act(id, what) : false;
+}
+
+// The intake: the person's answers become the brief; details they typed for it are kept like a form's.
+async function missionStart(a) {
+    const J = require('./lib/missions/jobs');
+    const store = missions();
+    if (store.running()) {
+        return { ok: false, text: 'Another task is running. Stop it or let it finish first.' };
+    }
+    const brief = J.briefOf(a || {});
+    if (!brief.roles.length) {
+        return { ok: false, text: 'Tell me at least one role to look for.' };
+    }
+    const vault = workVault();
+    const details = (a && a.details) || {};
+    for (const kind of ['full_name', 'email', 'phone', 'linkedin', 'github', 'portfolio', 'notice_period', 'expected_ctc', 'current_ctc', 'experience_years', 'city']) {
+        const v = String(details[kind] || '').trim();
+        if (v && v.length <= 200) {
+            vault.set(kind, v, 'you');
+        }
+    }
+    const missing = ['full_name', 'email', 'phone'].filter((k) => !vault.has(k));
+    if (missing.length) {
+        return { ok: false, text: `I need your ${missing.map((k) => (k === 'full_name' ? 'name' : k)).join(', ')} to fill applications.` };
+    }
+    const resumes = vault.docs('resume_file');
+    if (!resumes.length) {
+        return { ok: false, text: 'Add your resume first: most applications need one.' };
+    }
+    // The resume they picked goes on every application of this task.
+    brief.resumePath = (resumes.find((d) => d.id === brief.resume) || resumes[resumes.length - 1]).path;
+    const m = store.make('jobs', brief);
+    missionGo(m);
+    return { ok: true, id: m.id };
+}
+
+// ---- any other agent task (lib/missions/flows.js) ------------------------------------------------------------------------
+
+/** One answer from whichever model answers first: the free trial or the person's own keys. Undefined when none did. */
+async function modelAsk(msgs, max = 1500) {
+    const free = async (signal) => {
+        const res = await fetch(`${SITE_URL}/api/trial/v1/chat/completions`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${installToken()}`, 'Content-Type': 'application/json', 'X-FAC-Speed': 'instant' },
+            body: JSON.stringify({ model: 'fast', messages: msgs, temperature: 0.2, max_tokens: max }),
+            signal,
+        });
+        if (res.status === 429) {
+            askSpentAt = Date.now();
+        }
+        if (!res.ok) {
+            return undefined;
+        }
+        let content = '';
+        for (const line of (await res.text()).split('\n')) {
+            if (line.startsWith('data:') && !line.includes('[DONE]')) {
+                try {
+                    content += JSON.parse(line.slice(5)).choices?.[0]?.delta?.content || '';
+                } catch {
+                    // A line that is not an answer.
+                }
+            }
+        }
+        return content.trim() || undefined;
+    };
+    const tries = [
+        ...groqKeys().map((key) => ({ url: 'https://api.groq.com/openai/v1/chat/completions', key, model: 'openai/gpt-oss-120b', extra: { reasoning_effort: 'low', max_completion_tokens: max } })),
+        ...geminiKeys().map((key) => ({ url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key, model: 'gemini-2.5-flash', extra: { max_tokens: max } })),
+    ];
+    const own = tries.slice(0, 3).map((t) => async (signal) => {
+        const res = await fetch(t.url, { method: 'POST', headers: { Authorization: `Bearer ${t.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: t.model, messages: msgs, temperature: 0.2, ...t.extra }), signal });
+        return res.ok ? String((await res.json()).choices?.[0]?.message?.content || '').trim() || undefined : undefined;
+    });
+    const s = settings();
+    const jobs = s.voiceMode === 'free' ? [free] : groqKey() || s.voiceMode === 'keys' ? [...own, ...(s.voiceMode === 'keys' ? [] : [free])] : [free, ...own];
+    return firstGood(jobs, { stagger: ASK_STAGGER, limit: 45_000 });
+}
+
+const FLOW_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+let readerWin;
+
+/** A page's words without showing anything: a plain fetch first, then a hidden window for pages built by scripts. */
+async function flowRead(url) {
+    const F = require('./lib/missions/flows');
+    if (!/^https:\/\//i.test(String(url))) {
+        return undefined;
+    }
+    try {
+        const res = await fetch(url, { headers: { 'user-agent': FLOW_UA, accept: 'text/html,application/xhtml+xml', 'accept-language': 'en-IN,en;q=0.9' }, signal: AbortSignal.timeout(15_000), redirect: 'follow' });
+        if (res.ok && /html|text/i.test(res.headers.get('content-type') || '')) {
+            const html = await res.text();
+            const text = F.htmlText(html);
+            if (text.length > 600) {
+                return { url, title: F.htmlText((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html) || [])[1] || '').slice(0, 140), text: text.slice(0, 60_000), price: F.pagePrice(html) };
+            }
+        }
+    } catch {
+        // The hidden window tries next.
+    }
+    try {
+        if (!readerWin || readerWin.isDestroyed()) {
+            readerWin = new BrowserWindow({ show: false, width: 1280, height: 900, webPreferences: { partition: 'persist:fyx-agent', sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false, offscreen: false } });
+            readerWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+            readerWin.webContents.setAudioMuted(true);
+        }
+        await Promise.race([readerWin.webContents.loadURL(url, { userAgent: FLOW_UA }), new Promise((_r, no) => setTimeout(() => no(new Error('slow')), 25_000))]).catch(() => undefined);
+        await new Promise((r) => setTimeout(r, 2500));
+        // The product data and price boxes come along (not the whole page), for a price watch's own price.
+        const code = '({ title: document.title, text: (document.body && document.body.innerText || "").slice(0, 60000), bits: [...document.querySelectorAll(\'script[type="application/ld+json"], meta[property$="price:amount"], meta[itemprop="price"], #corePriceDisplay_desktop_feature_div, #corePrice_feature_div\')].map((e) => e.outerHTML.slice(0, 40000)).join("").slice(0, 200000) })';
+        const got = await Promise.race([readerWin.webContents.executeJavaScriptInIsolatedWorld(AGENT_WORLD, [{ code }]), new Promise((r) => setTimeout(() => r(undefined), 10_000))]);
+        return got && got.text ? { url, title: String(got.title || '').slice(0, 140), text: String(got.text), price: F.pagePrice(String(got.bits || '')) } : undefined;
+    } catch {
+        return undefined;
+    } finally {
+        // Not kept open between looks: a page left loaded keeps running its scripts.
+        if (readerWin && !readerWin.isDestroyed()) {
+            readerWin.destroy();
+        }
+        readerWin = undefined;
+    }
+}
+
+/** Web search for a flow: DuckDuckGo's plain results page (no key, no account), read here; the top links only. */
+async function flowSearch(query, take = 5) {
+    const F = require('./lib/missions/flows');
+    try {
+        const res = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}&kl=in-en`, { headers: { 'user-agent': FLOW_UA, accept: 'text/html' }, signal: AbortSignal.timeout(15_000) });
+        if (res.ok) {
+            const links = F.searchLinks(await res.text(), take);
+            if (links.length) {
+                return links;
+            }
+        }
+    } catch {
+        // Nothing found by this route.
+    }
+    return [];
+}
+
+// What runs in WhatsApp Web, in Fyx's own world there: find a chat by its name, read its last messages, put a reply in the box.
+// Never presses Send (the Enter key is not sent, and no button is pressed after typing).
+const WA = {
+    open: (name) => `(async () => {
+        const want = ${JSON.stringify(String(name).toLowerCase())};
+        const seen = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+        const pick = () => [...document.querySelectorAll('#pane-side span[title], [aria-label="Chat list"] span[title]')].find((s) => seen(s) && s.getAttribute('title').toLowerCase() === want)
+            || [...document.querySelectorAll('#pane-side span[title], [aria-label="Chat list"] span[title]')].find((s) => seen(s) && s.getAttribute('title').toLowerCase().includes(want));
+        let hit = pick();
+        if (!hit) {
+            const box = document.querySelector('#side div[contenteditable="true"], div[contenteditable="true"][data-tab="3"]');
+            if (!box) { return false; }
+            box.focus();
+            document.execCommand('selectAll', false, null);
+            document.execCommand('insertText', false, ${JSON.stringify(String(name))});
+            for (let i = 0; i < 20 && !hit; i++) { await new Promise((r) => setTimeout(r, 250)); hit = pick(); }
+        }
+        if (!hit) { return false; }
+        const row = hit.closest('[role="listitem"], [role="row"], div[tabindex]') || hit;
+        for (const type of ['mousedown', 'mouseup', 'click']) { row.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window })); }
+        await new Promise((r) => setTimeout(r, 1200));
+        return !!document.querySelector('footer div[contenteditable="true"], div[contenteditable="true"][data-tab="10"]');
+    })()`,
+    read: `(() => {
+        const rows = [...document.querySelectorAll('#main div.message-in, #main div.message-out')].slice(-14);
+        return rows.map((r) => (r.classList.contains('message-out') ? 'Me: ' : 'Them: ') + ([...r.querySelectorAll('span.selectable-text, .copyable-text span')].map((s) => s.innerText).join(' ').trim())).filter((l) => l.length > 5).join('\\n');
+    })()`,
+    type: (text) => `(() => {
+        const box = document.querySelector('footer div[contenteditable="true"], div[contenteditable="true"][data-tab="10"]');
+        if (!box) { return false; }
+        box.focus();
+        document.execCommand('selectAll', false, null);
+        document.execCommand('insertText', false, ${JSON.stringify(String(text))});
+        return true;
+    })()`,
+};
+
+/** The outside work a flow's steps do (lib/missions/flows.js runFlow). */
+/** Where a task's tables and lists are saved: Documents\Fyx (a test run keeps them in its own throw-away folder). */
+const flowDocs = () => (TEST_HOME ? path.join(TEST_HOME, 'Documents', 'Fyx') : path.join(app.getPath('documents'), 'Fyx'));
+
+const flowIo = {
+    open: async (url, label) => (await agentBrowser.open(url, label)).ok,
+    read: (url) => flowRead(url),
+    look: () => agentBrowser.look(),
+    search: (q, take) => flowSearch(q, take),
+    front: () => (agentWin && !agentWin.isDestroyed() ? agentBrowser.front() : undefined),
+    async fill(note) {
+        const { planFill } = require('./lib/work/forms/fill');
+        const J = require('./lib/missions/jobs');
+        const form = await agentBrowser.form();
+        const fields = (form && form.fields) || [];
+        if (!fields.length) {
+            return { filled: 0 };
+        }
+        const plan = planFill(fields, { vault: workVault(), host: form.host, context: `${note || ''} ${form.context || ''}` });
+        const fills = [];
+        for (const f of plan.fills.filter((x) => !J.ONLY_YOU.test(x.label || ''))) {
+            if (f.file) {
+                const file = await agentFile(f.file);
+                if (file) {
+                    fills.push({ id: f.id, fileData: file.data, fileName: file.name, mime: file.mime });
+                }
+            } else {
+                fills.push({ id: f.id, value: f.value, option: f.option, checked: f.checked });
+            }
+        }
+        if (fills.length) {
+            await agentBrowser.apply(fills);
+            await agentBrowser.mark(fills.map((f) => f.id));
+        }
+        return { filled: fills.length };
+    },
+    openChat: async (name) => !!(await agentEval(WA.open(name))),
+    readChat: async () => String((await agentEval(WA.read)) || ''),
+    type: async (text) => !!(await agentEval(WA.type(text))),
+    async press(name) {
+        // Only a button whose words are the name, and never one on the never list.
+        if (require('./lib/missions/flows').NEVER.some((n) => n.re.test(name))) {
+            return false;
+        }
+        return !!(await agentEval(`(() => { const want = ${JSON.stringify(String(name).toLowerCase().trim())}; const b = [...document.querySelectorAll('button, [role="button"], input[type="button"], a')].find((x) => (x.innerText || x.value || x.getAttribute('aria-label') || '').toLowerCase().trim() === want); if (!b) { return false; } b.click(); return true; })()`));
+    },
+    ask: (msgs) => modelAsk(msgs, 1800),
+    async save(name, html) {
+        const dir = flowDocs();
+        await fs.promises.mkdir(dir, { recursive: true });
+        let file = path.join(dir, path.basename(name));
+        for (let n = 2; fs.existsSync(file) && n < 50; n++) {
+            file = path.join(dir, path.basename(name).replace(/(\.\w+)$/, `-${n}$1`));
+        }
+        await fs.promises.writeFile(file, html, 'utf8');
+        return file;
+    },
+    async tell(text, { file, url } = {}) {
+        // A test run (FYX_TEST_HOME) says it only on its own card: nothing pops up or opens on the screen.
+        if (TEST_HOME) {
+            return;
+        }
+        try {
+            const n = new Notification({ title: 'Fyx', body: String(text).slice(0, 180), silent: true });
+            n.on('click', () => (file ? void shell.openPath(file) : url && /^https:\/\//.test(url) ? void shell.openExternal(url) : openDashboard('agents')));
+            n.show();
+        } catch {
+            // The corner card still says it.
+        }
+        if (file && fs.existsSync(file)) {
+            await shell.openPath(file);
+        }
+    },
+    app: (name) => launch(String(name)),
+    site: (url) => (/^https:\/\//.test(url) ? shell.openExternal(url) : undefined),
+    folder: (place) => (['documents', 'downloads', 'desktop', 'pictures', 'music', 'videos'].includes(place) ? shell.openPath(app.getPath(place)) : undefined),
+    clip: (text) => clipboard.writeText(String(text || '')),
+};
+
+/**
+ * The plan for a task: from a template's answers, or from the person's own words (rules first; the model only when they
+ * pressed "Plan it"). The plan is checked as it would run with nothing extra allowed; Start checks it again with what they chose.
+ */
+async function flowPlan(req = {}) {
+    const F = require('./lib/missions/flows');
+    if (req.words) {
+        const fit = F.planFromWords(req.words);
+        if (fit) {
+            return { ok: true, pick: fit };
+        }
+        if (!req.useModel) {
+            return { ok: true, needsModel: true };
+        }
+        const answer = await modelAsk([{ role: 'system', content: F.PLAN_SYSTEM }, { role: 'user', content: String(req.words).slice(0, 600) }], 1200);
+        const plan = F.parseModelPlan(answer);
+        if (!plan) {
+            return { ok: false, text: answer === undefined ? 'The AI models did not answer, so I could not plan that. Try again in a moment, or pick a task above.' : 'I could not turn that into steps I can do. Try saying what, where and when.' };
+        }
+        const checked = F.checkPlan(plan.steps, { ai: true, type: true, click: true });
+        return { ok: true, plan: { title: plan.title, line: String(req.words).slice(0, 140), steps: plan.steps }, wants: F.wants(plan.steps), blocked: checked.blocked, fromModel: true };
+    }
+    const t = F.template(req.id);
+    if (!t || !t.build) {
+        return { ok: false, text: 'That task is not known.' };
+    }
+    for (const q of F.questionsFor(req.id, req.answers || {})) {
+        const problem = F.answerProblem(q, (req.answers || {})[q.key], req.answers || {});
+        if (problem) {
+            return { ok: false, text: `${q.ask} ${problem}`, key: q.key };
+        }
+    }
+    const plan = t.build(req.answers || {});
+    const checked = F.checkPlan(plan.steps, { ai: true, type: true, click: true });
+    return { ok: true, plan, wants: F.wants(plan.steps), blocked: checked.blocked, never: [...(t.never || [])] };
+}
+
+async function flowStart(req = {}) {
+    const F = require('./lib/missions/flows');
+    const store = missions();
+    if (store.running()) {
+        return { ok: false, text: 'Another task is running. Stop it or let it finish first.' };
+    }
+    const grants = { ai: !!req.grants?.ai, type: !!req.grants?.type, click: !!req.grants?.click };
+    const checked = F.checkPlan(req.plan?.steps, grants);
+    if (!checked.steps.length) {
+        return { ok: false, text: 'There is nothing in that plan I can do.' };
+    }
+    const m = store.make('flow', { title: String(req.plan.title || 'Agent task').slice(0, 80), line: String(req.plan.line || '').slice(0, 160), steps: checked.steps, grants });
+    missionGo(m);
+    return { ok: true, id: m.id };
+}
+
+/** What the intake needs to know: which details are saved (never their values) and which resumes. */
+function missionSetup() {
+    const vault = workVault();
+    const has = {};
+    for (const kind of ['full_name', 'email', 'phone', 'linkedin', 'github', 'notice_period', 'expected_ctc', 'current_ctc', 'experience_years', 'city']) {
+        has[kind] = vault.has(kind);
+    }
+    const F = require('./lib/missions/flows');
+    return {
+        has, resumes: vault.docs('resume_file').map((d) => ({ id: d.id, name: d.name })), boards: Object.values(require('./lib/missions/jobs').BOARDS).flat().length,
+        // The other tasks' questions, and what each kind of step needs, for the questions and the plan's boxes.
+        flows: F.forScreen(), access: F.ACCESS, kinds: Object.fromEntries(Object.entries(F.KINDS).map(([k, v]) => [k, v])), never: F.NEVER.map((n) => n.say),
+    };
+}
+
+function monitorWindow() {
+    if (monitorWin && !monitorWin.isDestroyed()) {
+        return monitorWin;
+    }
+    const { W } = require('./lib/missions/monitor');
+    monitorWin = new BrowserWindow({ width: W + 12, height: 220, frame: false, transparent: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    monitorWin.setContentProtection(settings().captureHide !== false);
+    monitorWin.webContents.on('will-navigate', (event, url) => {
+        event.preventDefault();
+        const what = require('./lib/missions/monitor').monitorTapped(url);
+        if (what) {
+            monitorTap(what);
+        }
+    });
+    monitorBody = '';
+    return monitorWin;
+}
+
+async function monitorDraw() {
+    if (monitorDrawing) {
+        monitorAgain = true;
+        return;
+    }
+    monitorDrawing = true;
+    try {
+        const { monitorHtml, monitorPlace, PILL_W, W } = require('./lib/missions/monitor');
+        const store = missions();
+        const m = store.live() || store.get(lastMonitored);
+        if (!m || m.id === monitorClosed || SNAPSHOT || DEMO) {
+            if (monitorWin && !monitorWin.isDestroyed() && monitorWin.isVisible()) {
+                monitorWin.hide();
+            }
+            return;
+        }
+        lastMonitored = m.id;
+        const v = store.view(m);
+        const folded = monitorFolded && !v.ask;
+        const html = monitorHtml(v, folded);
+        const body = html.slice(html.indexOf('</style>') + 8);
+        if (body === monitorBody && monitorWin && !monitorWin.isDestroyed() && monitorWin.isVisible()) {
+            return;
+        }
+        const w = monitorWindow();
+        let height;
+        if (!monitorBody) {
+            await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => undefined);
+            height = await w.webContents.executeJavaScript('(document.querySelector(".card")?.offsetHeight || 40) + 12').catch(() => 220);
+        } else {
+            // Only the body changes, so the card never blinks while it counts.
+            height = await w.webContents.executeJavaScript(`document.body.innerHTML = ${JSON.stringify(body)}; (document.querySelector(".card")?.offsetHeight || 40) + 12`).catch(() => 220);
+        }
+        monitorBody = body;
+        const size = folded ? { width: PILL_W, height: 52 } : { width: W + 12, height: Math.min(460, Math.max(120, Number(height) || 220)) };
+        const place = monitorPlace(screen.getPrimaryDisplay().workArea, size);
+        // A test run's card is drawn off the screen, like its other windows.
+        w.setBounds(TEST_HOME ? { ...place, x: -4000 } : place);
+        if (!w.isVisible()) {
+            w.showInactive();
+        }
+    } catch (e) {
+        log.note(`agent monitor: ${e && e.message}`);
+    } finally {
+        monitorDrawing = false;
+        if (monitorAgain) {
+            monitorAgain = false;
+            void monitorDraw();
+        }
+    }
+}
+
+function monitorTap(what) {
+    const m = missions().get(lastMonitored);
+    if (what === 'open' || what === 'fold') {
+        monitorFolded = what === 'fold';
+        void monitorDraw();
+        return;
+    }
+    if (what === 'app') {
+        openDashboard('agents');
+        return;
+    }
+    if (what === 'close') {
+        monitorClosed = lastMonitored;
+        void monitorDraw();
+        return;
+    }
+    if (m) {
+        missionAct(m.id, what);
+    }
+}
+
+// ---- The computer's health (lib/health.js, 12 Dec 2026) ----
+// A quiet look every ten seconds (the processor, memory, the drive, the time since a restart); nothing is kept but the last few
+// minutes and nothing leaves the computer. When something has lasted, Fyx says so once (at most twice a day) with a "Fix it" that
+// asks the work engine's own skill, which shows what it would do and waits for the yes.
+let healthWatcher;
+/** The problem on the island or button now, so a press knows which one it answers. */
+let healthShown = '';
+const healthOn = () => !DEMO && !SNAPSHOT && !COMPANION && settings().healthWatch !== false;
+
+function healthMake() {
+    healthWatcher = healthWatcher || require('./lib/health').createHealth({
+        os,
+        statfs: fs.promises.statfs,
+        drivePath: os.homedir(),
+        drive: IS_MAC ? 'Your disk' : path.parse(os.homedir()).root.replace(/[\\/]+$/, '') || 'C:',
+        metrics: () => app.getAppMetrics(),
+    });
+    return healthWatcher;
+}
+
+/** What the dashboard shows of an issue (the words and what to say to fix it, nothing else). */
+const healthIssue = (i) => ({ id: i.id, level: i.level, title: i.title, line: i.line, cause: i.cause, fix: !!i.say, snoozed: i.snoozed });
+
+async function healthTick() {
+    if (!healthOn()) {
+        return;
+    }
+    const h = healthMake();
+    try {
+        await h.look();
+        const due = h.due();
+        if (!due || islandQuiet() || fullscreenFront()) {
+            return;
+        }
+        // Why, in one sentence, from the laptop skill's own read-only look (the app using the processor or the memory); found once.
+        if ((due.id === 'cpu' || due.id === 'ram') && !h.hasCause(due.id)) {
+            h.setCause(due.id, '');
+            const out = await workEngine().peek('slow-laptop');
+            h.setCause(due.id, out?.reply || '');
+        }
+        healthTell(h.due() || due);
+    } catch (e) {
+        log.note(`health: ${e && e.message}`);
+    }
+}
+
+/** One heads-up on the island (with its two buttons) or from the button, and then it rests on the dashboard's Computer page. */
+function healthTell(issue) {
+    healthWatcher.told(issue.id);
+    healthShown = issue.id;
+    const line = wholeWords(issue.cause || issue.line, 92);
+    log.note(`health: ${issue.id}`);
+    if (floatIsland()) {
+        islandMoment = null;
+        const acts = issue.say ? [['pc:fix', 'Fix it', true], ['pc:no', 'Not now']] : [['pc:no', 'Got it', true]];
+        islandReply = { title: issue.title, line, acts, until: Date.now() + 25_000 };
+        sendFloat();
+        setTimeout(() => sendFloat(), 25_100);
+        return;
+    }
+    const now = Date.now();
+    if (!floatUp() || floatHidden(settings(), now, floatHiddenNow) || floatOpen) {
+        return;
+    }
+    clearTimeout(floatFlashTimer);
+    floatFlash = { title: issue.title, text: line, uid: null, kind: 'pc', id: issue.id };
+    floatUsedAt = now;
+    setFloatTuck(false);
+    if (floater.isVisible()) {
+        floater.setBounds(floatHome());
+    }
+    sendFloat();
+    floatFlashTimer = setTimeout(endFloatFlash, 15_000);
+}
+
+/** The person's answer: "Fix it" asks Fyx the plain sentence that fixes it (it shows its plan and waits for the yes); "Not now" is for the day. */
+async function healthAct(what, id = healthShown) {
+    const h = healthWatcher;
+    islandReply = null;
+    sendFloat();
+    if (!h) {
+        return { ok: false };
+    }
+    if (what === 'no') {
+        h.snooze(id);
+        return { ok: true };
+    }
+    const issue = h.issues().find((i) => i.id === id);
+    if (!issue || !issue.say) {
+        return { ok: false };
+    }
+    log.note(`health fix: ${id}`);
+    void show('bar', false, false, { say: issue.say });
+    return { ok: true };
+}
+
+/** What a work skill may open (never change): VS Code on a project and its files, a folder, a file, a web or Settings link, an app. */
+async function workOpen(target = {}) {
+    try {
+        if (target.kind === 'vscode') {
+            const files = (target.files || []).filter((f) => path.isAbsolute(f) && fs.existsSync(f)).slice(0, 5);
+            const exe = !TEST_HOME && !IS_MAC && files.length ? vsCodeExe() : '';
+            if (exe && target.folder && fs.existsSync(target.folder)) {
+                const env = { ...process.env };
+                delete env.ELECTRON_RUN_AS_NODE;
+                spawn(exe, [target.folder, ...files], { detached: true, stdio: 'ignore', env }).unref();
+                return { ok: true };
+            }
+            return startVsCode(target.folder) ? { ok: true } : { ok: false, error: 'VS Code is not installed here' };
+        }
+        if (target.kind === 'folder' || target.kind === 'file') {
+            const error = await shell.openPath(String(target.path || ''));
+            return error ? { ok: false, error } : { ok: true };
+        }
+        if (target.kind === 'url' && /^https?:\/\//i.test(String(target.url))) {
+            await shell.openExternal(String(target.url));
+            return { ok: true };
+        }
+        if (target.kind === 'uri' && /^ms-settings:[a-z-]*$/i.test(String(target.uri))) {
+            await shell.openExternal(String(target.uri));
+            return { ok: true };
+        }
+        if (target.kind === 'app') {
+            const out = await launch(String(target.name || ''));
+            return out.ok ? { ok: true } : { ok: false, error: out.text };
+        }
+        if (target.kind === 'exe' && path.isAbsolute(String(target.path)) && /\.exe$/i.test(String(target.path)) && fs.existsSync(target.path)) {
+            spawn(target.path, [], { detached: true, stdio: 'ignore' }).unref();
+            return { ok: true };
+        }
+    } catch (error) {
+        return { ok: false, error: String(error?.message || error) };
+    }
+    return { ok: false, error: 'Fyx does not open that' };
+}
+
+/** Saved routines ("start my day"), kept in Fyx's settings. */
+const workRoutines = {
+    list: () => (Array.isArray(settings().routines) ? settings().routines : []),
+    save: (routine) => {
+        const rest = workRoutines.list().filter((r) => String(r.name).toLowerCase() !== String(routine?.name).toLowerCase());
+        saveSettings({ routines: [...rest, routine].slice(-20) });
+    },
+};
+const workKeepers = new Set();
+/** The form helper (a PowerShell that reads and fills other windows); closed when Fyx quits. */
+let workHand;
+
+/** The small model that compares meanings, for questions about the person's own files; in a process of its own. */
+function fyxMeaning() {
+    const { createMeaning, processRunner } = require('./lib/work/admin/meaning/model');
+    const dir = app.isPackaged ? path.join(process.resourcesPath, 'models') : path.join(__dirname, 'models');
+    const worker = path.join(__dirname, 'lib', 'work', 'admin', 'meaning', 'worker.js');
+    return createMeaning({ dir, runner: processRunner((...a) => require('electron').utilityProcess.fork(...a), worker, dir) });
+}
+
+function workEngine() {
+    if (work) {
+        return work;
+    }
+    const { createWork } = require('./lib/work');
+    const live = require('./lib/work/system/live');
+    const documents = app.getPath('documents');
+    work = createWork({
+        ctx: {
+            fs: fs.promises,
+            path,
+            os,
+            env: process.env,
+            home: os.homedir(),
+            dirs: { downloads: app.getPath('downloads'), desktop: app.getPath('desktop'), documents, pictures: app.getPath('pictures') },
+            now: () => Date.now(),
+            // A program and its arguments, never a shell string; the system skills allow only their own fixed list (commands.js).
+            run: live.run,
+            spawn: live.spawn,
+            probe: live.probe,
+            alive: live.alive,
+            wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+            open: workOpen,
+            projects: () => projectsList(),
+            projectRoots: [path.join(os.homedir(), 'My Projects'), 'C:\\My Projects', path.join(documents, 'GitHub')].filter((p, i, all) => all.indexOf(p) === i && fs.existsSync(p)),
+            appData: process.env.APPDATA,
+            recentDir: process.env.APPDATA ? path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Recent') : undefined,
+            hasVsCode: IS_MAC ? undefined : !!vsCodeExe(),
+            todos: () => todos(),
+            // A small model that compares meanings, for questions about their own files (lib/work/admin/meaning).
+            meaning: fyxMeaning(),
+            // The name Fyx calls them; with the Personal Brain's full name it tells their resume from someone else's.
+            ownerName: () => [settings().myName, knownName, settings().gitName].filter(Boolean),
+            routines: workRoutines,
+            startApps: () => startApps,
+            keepers: { add: (keeper) => workKeepers.add(keeper) },
+            clipboard: { readText: () => clipboard.readText(), writeText: (t) => clipboard.writeText(String(t)) },
+            setAside: path.join(documents, 'Fyx', 'Set aside'),
+            vault: workVault(),
+            hand: (workHand = process.platform === 'win32' ? require('./lib/work/forms/uia').createHand() : undefined),
+            formMemory: workForms,
+            log: (line) => log.note(String(line)),
+        },
+    });
+    return work;
+}
+
+/** The window in front when the bar opens, if it is not one of Fyx's own. */
+function noteWorkTarget() {
+    try {
+        const front = desk.foreground();
+        const hwnd = front && Number(front.hwnd);
+        if (!hwnd || front.desktop) {
+            return;
+        }
+        const ours = BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && Number(w.getNativeWindowHandle().readBigUInt64LE(0)) === hwnd);
+        if (!ours) {
+            workTarget = { hwnd, title: desk.frontTitle(), at: Date.now() };
+        }
+    } catch {
+        // Not known: a form request then says to call Fyx from the form.
+    }
+}
+
+/** A request that is work Fyx knows (a skill fits), planned and waiting for the yes; undefined when none fits. */
+async function workRoute(line) {
+    if (DEMO || SNAPSHOT) {
+        return undefined;
+    }
+    const target = workTarget && Date.now() - workTarget.at < 10 * 60 * 1000 ? workTarget : undefined;
+    return workEngine().route(line, { target });
+}
+
 const READ_MORE = /^(?:please\s+)?(?:read more|read (?:it|that|that one|the mail)|open (?:it|that|that one|the mail)|show (?:it|me|me more|me that)|tell me more|more)[.!]?$/i;
 
 /** How long a conversation goes on after the last thing said, how much of it the model is told, and how much is kept. */
@@ -1589,10 +3500,18 @@ const CHAT_DAYS = 30 * 24 * 60 * 60 * 1000;
  * The conversation so far, so a follow-up ("yes, do that", "and the second one?") is understood. It stays on this computer,
  * beside the to-dos. What a mail says is never put here, because this is what the model is told next.
  */
-const turns = DEMO || SNAPSHOT ? [] : readJson(FILES.chat, []).filter((t) => t && Date.now() - t.at < CHAT_DAYS);
+// --thread with --snapshot (12 Dec 2026): a few made-up turns, to see the bar's chat card over a busy picture.
+const SNAP_THREAD = [
+    { said: 'free up space', reply: 'Make room on a full disk: waiting for you.', at: Date.now() - 90_000 },
+    { said: 'fill this form', reply: 'Fill a form with your details: nothing changed.', at: Date.now() - 60_000 },
+    { said: 'what do you know about me', reply: 'See or forget what Fyx knows about you: nothing changed.', at: Date.now() - 30_000 },
+    { said: 'ok', reply: 'Done.', at: Date.now() - 5_000 },
+];
+const turns = DEMO || SNAPSHOT ? (SNAPSHOT && args.includes('--thread') ? SNAP_THREAD : []) : readJson(FILES.chat, []).filter((t) => t && Date.now() - t.at < CHAT_DAYS);
 
-function noteTurn(said, reply) {
-    turns.push({ said: String(said).slice(0, 300), reply: String(reply || '').slice(0, 300), at: Date.now() });
+/** ai: the reply was a model's words, so the chat offers "Report" on it (Store policy 11.16). */
+function noteTurn(said, reply, ai = false) {
+    turns.push({ said: String(said).slice(0, 300), reply: String(reply || '').slice(0, 300), at: Date.now(), ...(ai ? { ai: true } : {}) });
     turns.splice(0, Math.max(0, turns.length - CHAT_KEEPS));
     if (!DEMO && !SNAPSHOT) {
         writeJson(FILES.chat, turns);
@@ -1600,7 +3519,7 @@ function noteTurn(said, reply) {
 }
 
 const recentTurns = () => turns.filter((t) => Date.now() - t.at < CHAT_FRESH);
-const savedChat = () => turns.map(({ said, reply, at }) => ({ said, reply, at }));
+const savedChat = () => turns.map(({ said, reply, at, ai }) => ({ said, reply, at, ai: !!ai }));
 
 function clearChat() {
     turns.length = 0;
@@ -1628,13 +3547,25 @@ function checkReminders() {
     if (!due.length) {
         return;
     }
-    saveTodos(todos().map((t) => (due.some((d) => d.id === t.id) ? { ...t, reminded: true } : t)));
+    // A repeating one rolls on to its next time instead of being done with.
+    saveTodos(todos().map((t) => (due.some((d) => d.id === t.id) ? (t.repeat ? { ...t, dueAt: nextRepeat(t, now), reminded: false } : { ...t, reminded: true }) : t)));
     for (const t of due) {
         if (Notification.isSupported()) {
             const note = new Notification({ silent: true, title: 'Fyx reminder', body: t.text });
             note.on('click', () => void show('today'));
             note.show();
         }
+    }
+    // With the island up, a single reminder comes through it (6 Dec: "notifications come across and go"): the pill for six seconds,
+    // then it waits in the island's stack with "Got it" and "Add to priority"; no card pops up. Several at once keep the card.
+    if (due.length === 1 && floatIsland() && floatUp() && floater.isVisible() && !islandQuiet() && !fullscreenFront()) {
+        if (!dismissed.isDismissed(`remind:${due[0].id}`)) {
+            islandRemind = { id: due[0].id, text: String(due[0].text || '').replace(/\s+/g, ' ').trim().slice(0, 200), at: now };
+            floatUsedAt = now;
+            sendFloat();
+            setTimeout(() => sendFloat(), REMIND_SHOWN_MS + 200);
+        }
+        return;
     }
     // A reminder is for them to see, and never takes them away from what they are doing.
     void show('today', false, false, { noFocus: true }).then(() => win.webContents.send('fyx:toast', { text: `Reminder: ${due.map((t) => t.text).join(' · ')}` }));
@@ -1672,6 +3603,7 @@ function openCapture(image, bounds, demo) {
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false },
     });
     captureWin.setAlwaysOnTop(true, 'screen-saver');
+    keepOffTaskbar(captureWin);
     captureWin.loadFile(path.join(__dirname, 'ui', 'capture.html'));
     captureWin.webContents.once('did-finish-load', () => {
         captureWin.webContents.send('fyx:capture', { image, demo });
@@ -1850,42 +3782,41 @@ function openFolder(folder) {
 function markIcon() {
     const size = 32;
     const px = Buffer.alloc(size * size * 4);
-    // The mark in its 24-unit box, as rectangles: two brackets and the centre square.
-    const mark = [[3, 3, 16, 7], [3, 3, 7, 16], [8, 17, 21, 21], [17, 8, 21, 21], [10, 10, 14, 14]];
-    const inMark = (u, v) => mark.some(([x1, y1, x2, y2]) => u >= x1 && u < x2 && v >= y1 && v < y2);
-    const radius = 7;
-    const inTile = (x, y) => {
-        const cx = Math.min(Math.max(x, radius), size - radius);
-        const cy = Math.min(Math.max(y, radius), size - radius);
-        return (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2;
+    // build/icon.svg in its 120-unit box: a white rounded tile with a thin edge, and the orange F (three bars) with its dot.
+    const bars = [[33.75, 30, 47.25, 90], [33.75, 30, 84.75, 43.5], [33.75, 54, 69.75, 67.5]];
+    const inRound = (u, v, x1, y1, x2, y2, r) => {
+        const cx = Math.min(Math.max(u, x1 + r), x2 - r);
+        const cy = Math.min(Math.max(v, y1 + r), y2 - r);
+        return (u - cx) ** 2 + (v - cy) ** 2 <= r ** 2;
     };
-    const tile = [217, 119, 87];
+    const inTile = (u, v, inset) => inRound(u, v, inset, inset, 120 - inset, 120 - inset, 28 - inset);
+    const inMark = (u, v) => bars.some(([x1, y1, x2, y2]) => inRound(u, v, x1, y1, x2, y2, 6.75)) || (u - 78.75) ** 2 + (v - 82.5) ** 2 <= 8.25 ** 2;
+    const orange = [217, 119, 87];
+    const edge = [225, 225, 232];
     const steps = 4;
     for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
-            let tileHits = 0;
-            let markHits = 0;
+            const sum = [0, 0, 0];
+            let hits = 0;
             for (let sy = 0; sy < steps; sy++) {
                 for (let sx = 0; sx < steps; sx++) {
-                    const fx = x + (sx + 0.5) / steps;
-                    const fy = y + (sy + 0.5) / steps;
-                    if (!inTile(fx, fy)) {
+                    const u = ((x + (sx + 0.5) / steps) / size) * 120;
+                    const v = ((y + (sy + 0.5) / steps) / size) * 120;
+                    if (!inTile(u, v, 0)) {
                         continue;
                     }
-                    tileHits++;
-                    // The mark fills the middle of the tile, as in the app icon.
-                    if (inMark(3 + ((fx - 4) * 18) / 24, 3 + ((fy - 4) * 18) / 24)) {
-                        markHits++;
-                    }
+                    hits++;
+                    const colour = inMark(u, v) ? orange : inTile(u, v, 1.5) ? [255, 255, 255] : edge;
+                    sum[0] += colour[0];
+                    sum[1] += colour[1];
+                    sum[2] += colour[2];
                 }
             }
-            const total = steps * steps;
-            const white = markHits / Math.max(tileHits, 1);
             const i = (y * size + x) * 4;
-            px[i] = Math.round(tile[2] + (255 - tile[2]) * white);
-            px[i + 1] = Math.round(tile[1] + (255 - tile[1]) * white);
-            px[i + 2] = Math.round(tile[0] + (255 - tile[0]) * white);
-            px[i + 3] = Math.round((tileHits / total) * 255);
+            px[i] = Math.round(sum[2] / Math.max(hits, 1));
+            px[i + 1] = Math.round(sum[1] / Math.max(hits, 1));
+            px[i + 2] = Math.round(sum[0] / Math.max(hits, 1));
+            px[i + 3] = Math.round((hits / (steps * steps)) * 255);
         }
     }
     return nativeImage.createFromBitmap(px, { width: size, height: size });
@@ -1974,7 +3905,24 @@ const CAPTURE_SUPPORT = captureSupport(process.platform, os.release());
 
 /** The windows that float over the person's apps: the bar with its cards, and the floating button or island. The
  * widget lies on the desktop behind the apps and is left as it is. */
-const captureWindows = () => [win, floater].filter((w) => w && !w.isDestroyed());
+const captureWindows = () => [win, floater, dash, ...(menubar?.windows() || [])].filter((w) => w && !w.isDestroyed());
+
+/**
+ * Fyx is a tray icon, never a button on the taskbar (5 Dec: "the agent" and "the island" showed there as running apps).
+ * skipTaskbar alone does not hold: Windows brings the button back when a window is shown again after a hide. So every
+ * window is a tool window from the start (desk.offTaskbar), and the button is dropped again on every show for good measure.
+ */
+function keepOffTaskbar(w) {
+    if (IS_MAC || !w || w.isDestroyed()) {
+        return;
+    }
+    desk.offTaskbar(w);
+    w.on('show', () => {
+        if (!w.isDestroyed()) {
+            w.setSkipTaskbar(true);
+        }
+    });
+}
 
 /** Leaves one window out of captures, or in, as the setting says. Never on a Windows that would black it out instead. */
 function protectWindow(w) {
@@ -2016,11 +3964,13 @@ function createWindow() {
         fullscreenable: false,
         backgroundColor: '#00000000',
         paintWhenInitiallyHidden: true,
+        // false: the page's own timers run reminders, the focus countdown and its end notification; hidden, Chromium would delay them by up to a minute. Hidden with nothing counting, its tick does nothing (app.js liveLoop).
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
     win.setAlwaysOnTop(true, 'floating');
     protectWindow(win);
-    win.loadFile(path.join(__dirname, 'ui', SNAPSHOT && SNAP_MODE.startsWith('float') ? 'float.html' : 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '', ...(SNAPSHOT && SNAP_MODE.startsWith('widget') ? { widget: '1' } : {}), ...(SNAPSHOT && args.includes('--open') ? { open: '1' } : {}), ...(SNAPSHOT && args.includes('--edit') ? { edit: '1' } : {}), ...(SNAPSHOT && args.includes('--over') ? { over: '1' } : {}) } });
+    keepOffTaskbar(win);
+    win.loadFile(path.join(__dirname, 'ui', SNAPSHOT && SNAP_MODE.startsWith('float') ? 'float.html' : SNAPSHOT && SNAP_MODE.startsWith('menubar') ? 'menubar.html' : 'index.html'), { query: { snapshot: SNAPSHOT ? '1' : '', ...(SNAPSHOT && SNAP_MODE.startsWith('menubar') ? { mode: SNAP_MODE, ...(SNAP_MATCH ? { match: SNAP_MATCH } : {}), ...(SNAP_FRONT ? { front: SNAP_FRONT } : {}) } : {}), ...(SNAPSHOT && SNAP_MODE.startsWith('widget') ? { widget: '1' } : {}), ...(SNAPSHOT && args.includes('--open') ? { open: '1' } : {}), ...(SNAPSHOT && args.includes('--edit') ? { edit: '1' } : {}), ...(SNAPSHOT && args.includes('--over') ? { over: '1' } : {}), ...(SNAPSHOT && args.includes('--stack') ? { stack: String(args[args.indexOf('--stack') + 1] || '') } : {}) } });
     // Not for the bar while it takes typing: it never had the focus, and a window that cannot be activated is told "blur" as
     // it appears (the bar then closed itself the moment it opened). Going back to an app is seen by the mouse hook and the
     // foreground event instead (startPassive).
@@ -2038,10 +3988,108 @@ function createWindow() {
         // Hidden, it may be made able to activate again (Today, Settings and mail take the keyboard as before).
         setBarActivates(true);
         widgetBack();
+        // Idle power (5 Dec, measured on the installed 0.8.68: a hidden card kept drawing its glow and edges, about 2% of a
+        // core with the GPU): hidden, its page sleeps (every animation paused; a focus countdown still ticks).
+        win.webContents.send('fyx:covered', true);
     });
+    win.on('show', () => win.webContents.send('fyx:covered', false));
     // The keyboard hook never outlives the bar: not a closed window, a page that stopped, or the app ending.
     win.on('closed', () => stopPassive('the window closed'));
     win.webContents.on('render-process-gone', () => stopPassive('the page stopped'));
+}
+
+// ---- The dashboard (13 Dec 2026, the owner: "keep the app opening when Fyx is clicked ... handle all the agentic work from there") ----
+
+/** Whether the dashboard is drawn dark: the person's choice, or Windows' own for auto. */
+const dashIsDark = () => appearanceNow() === 'dark' || (appearanceNow() === 'auto' && nativeTheme.shouldUseDarkColors);
+
+/** Windows draws the minimise, maximise and close buttons over the dashboard's own top bar; they follow its light or dark. */
+function dashOverlay() {
+    if (!dash || dash.isDestroyed() || IS_MAC || dashDark === dashIsDark()) {
+        return;
+    }
+    dashDark = dashIsDark();
+    try {
+        dash.setTitleBarOverlay({ color: '#00000000', symbolColor: dashDark ? '#f4f3ee' : '#151517', height: 64 });
+        dash.setBackgroundColor(dashDark ? '#0e0e10' : '#f7efdc');
+    } catch (error) {
+        log.note(`dashboard buttons not set: ${error.message}`);
+    }
+}
+
+function createDashboard(page) {
+    dashDark = dashIsDark();
+    // Never taller or wider than the screen it opens on (a small laptop screen gets a window that fits).
+    const room = screen.getPrimaryDisplay().workAreaSize;
+    dash = new BrowserWindow({
+        width: Math.min(1280, Math.max(980, room.width - 60)),
+        height: Math.min(860, Math.max(640, room.height - 60)),
+        minWidth: 980,
+        minHeight: 640,
+        show: false,
+        // A test picture of the real window (--dash-shot) is made well off the screen.
+        ...(TEST_HOME && args.includes('--dash-shot') ? { x: -4000, y: 40 } : {}),
+        title: 'Fyx',
+        backgroundColor: dashDark ? '#0e0e10' : '#f7efdc',
+        autoHideMenuBar: true,
+        // The page draws its own top bar; Windows adds its three buttons on top of it, a Mac its traffic lights.
+        titleBarStyle: 'hidden',
+        ...(IS_MAC ? { trafficLightPosition: { x: 24, y: 24 } } : { titleBarOverlay: { color: '#00000000', symbolColor: dashDark ? '#f4f3ee' : '#151517', height: 64 } }),
+        // Not for the screen reader's sake alone: a hidden dashboard does nothing, so its page sleeps with it.
+        webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false },
+    });
+    dash.setMenuBarVisibility(false);
+    protectWindow(dash);
+    const mine = dash;
+    mine.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    mine.webContents.on('will-navigate', (e) => e.preventDefault());
+    mine.loadFile(path.join(__dirname, 'ui', 'dashboard.html'));
+    mine.once('ready-to-show', () => {
+        if (mine.isDestroyed()) {
+            return;
+        }
+        if (TEST_HOME && args.includes('--dash-shot')) {
+            mine.showInactive();
+        } else {
+            mine.show();
+            mine.focus();
+        }
+        if (page) {
+            mine.webContents.send('fyx:dashPage', page);
+        }
+    });
+    mine.webContents.on('render-process-gone', () => log.note('the dashboard page stopped'));
+    mine.on('closed', () => {
+        if (dash === mine) {
+            dash = undefined;
+        }
+        if (IS_MAC) {
+            app.dock?.hide();
+        }
+    });
+    if (IS_MAC) {
+        app.dock?.show();
+    }
+    log.note('dashboard opened');
+}
+
+/** Opens the dashboard, or brings the open one to the front (on a page, if one is asked for). */
+function openDashboard(page) {
+    if (SNAPSHOT || DEMO || COMPANION) {
+        return;
+    }
+    if (dash && !dash.isDestroyed()) {
+        if (dash.isMinimized()) {
+            dash.restore();
+        }
+        dash.show();
+        dash.focus();
+        if (page) {
+            dash.webContents.send('fyx:dashPage', page);
+        }
+        return;
+    }
+    createDashboard(page);
 }
 
 let cardWaiting;
@@ -2141,7 +4189,7 @@ async function show(mode, auto = false, listen = false, extra = {}) {
 }
 
 /** Fyx's panels that close on a click outside them. */
-const POPUP_MODES = new Set(['settings', 'mail', 'today']);
+const POPUP_MODES = new Set(['settings', 'mail', 'today', 'report']);
 
 // ---- The box ----
 // The box is an ordinary window: it takes the keyboard when it opens, so you type into it the normal way, and Windows hands
@@ -2173,7 +4221,9 @@ function setBarActivates(on) {
         return false;
     }
     win.setFocusable(on);
+    // setFocusable(true) asks Explorer for a button (Electron's SetSkipTaskbar(!focusable)); both are put back at once.
     win.setSkipTaskbar(true);
+    desk.offTaskbar(win);
     barActivates = on;
     return true;
 }
@@ -2399,6 +4449,7 @@ function endQuietBox() {
 
 /** The one way the box opens. It listens only when the microphone is pressed: not everyone can talk out loud where they are. */
 function openBox({ hear = false, ...extra } = {}) {
+    noteWorkTarget();
     const s = settings();
     return show('bar', false, hear && voiceRoute(s) !== 'none', { ...extra });
 }
@@ -2554,7 +4605,7 @@ async function toggleWidgetMenu() {
 }
 
 function greeting(data, now = Date.now()) {
-    return data.talk ? helloLine({ name: data.name, now, open: data.counts.open }) : undefined;
+    return data.talk ? helloLine({ name: data.name, now, open: data.counts.dueToday || 0 }) : undefined;
 }
 
 /**
@@ -2876,7 +4927,8 @@ function currentMoment() {
     const seen = settings().moments || {};
     const dues = todos().filter((t) => !t.done && t.dueAt).map((t) => ({ id: t.id, text: t.text, dueAt: t.dueAt, allDay: !!t.allDay, mail: t.mail }));
     const m = momentNow({ now, events: momentEvents(now), dues, seen, front: frontKind });
-    if (!m) {
+    // A moment answered with "Got it" (or closed) does not come back, not even after a restart.
+    if (!m || dismissed.isDismissed(`moment:${m.id}`)) {
         return null;
     }
     momentsNow.set(m.id, m);
@@ -2948,6 +5000,10 @@ async function momentAct(key, action) {
     const m = momentsNow.get(id);
     const answer = (what, which = id) => saveSettings({ moments: trimSeen(afterAnswer(settings().moments || {}, which, what)) });
     agentDismissed.add(key);
+    // Closing it is "Got it": kept in the shared store, so it never shows again.
+    if (action === 'close') {
+        dismissed.dismiss(key);
+    }
     if (!m) {
         hide();
         return { ok: false };
@@ -3042,6 +5098,10 @@ async function agentAct(action, key, value) {
             used();
             return { ok: send({ action: 'stop' }), text: 'Stopping it.' };
         case 'get-fyx':
+            // A Store copy is the full Fyx already, and never points to an installer from outside the Store (policy 10.2).
+            if (STORE) {
+                return { ok: false, text: 'This is the full Fyx already.' };
+            }
             // The pill's "Get Fyx for desktop": VS Code opens the download it knows (FreeAgentCoder 0.7.0's get-fyx).
             return { ok: send({ action: 'get-fyx' }, status || lastWindow(lives)), text: 'Opening the Fyx download in VS Code.' };
         case 'continue':
@@ -3460,10 +5520,12 @@ function createWidget() {
         hasShadow: false,
         fullscreenable: false,
         backgroundColor: '#00000000',
+        // false: the widget is never 'hidden' by Chromium (it sits behind apps), so it sleeps by itself when covered (app.js body.asleep) and needs timers right when the desktop shows.
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
     // On the desktop before it is ever shown, so it never appears over an app first.
     desk.pin(widget);
+    keepOffTaskbar(widget);
     widget.loadFile(path.join(__dirname, 'ui', 'index.html'), { query: { widget: '1' } });
     widget.webContents.once('did-finish-load', async () => {
         widget.webContents.send('fyx:open', { mode: 'widget', auto: false, data: await today(), layout: widgetLayout(), shortcut: barKeys() });
@@ -3555,6 +5617,25 @@ function watchWidget() {
     }, WIDGET_WATCH);
 }
 
+/**
+ * The island, like the widget, comes back by itself if its window is gone while it should be there. On 5 Dec it vanished
+ * when Explorer restarted and stayed gone for hours, because nothing ever made it again before Fyx restarted.
+ */
+function watchIsland() {
+    if (TEST_HOME || DEMO || SNAPSHOT || COMPANION) {
+        return;
+    }
+    setInterval(() => {
+        const s = settings();
+        if (!s.setupDone || floatUp() || floatHidden(s, Date.now(), floatHiddenNow)) {
+            return;
+        }
+        log.note('island: its window was gone, made again');
+        guard?.note('stuck', 'island-gone');
+        createFloat();
+    }, 5000);
+}
+
 function reopenWidgetPage() {
     if (!widget || widget.isDestroyed()) {
         return;
@@ -3589,7 +5670,7 @@ function noteHome(front, mine, except) {
         return;
     }
     // Off unless the person turns it on (0.8.26): it stays open where it is, behind the apps.
-    if (settings().widgetFolds !== true) {
+    if (settingNow('widgetFolds') !== true) {
         if (widgetAway) {
             setWidgetAway(false);
         }
@@ -3676,9 +5757,44 @@ function applyAutoSize() {
     }
 }
 
+let deskTick = 0;
+
+/**
+ * Whether apps cover the widget (idle power): the page then pauses every animation and its timers and wakes, up to date,
+ * the moment the desktop shows. Told on a change, and again every few seconds in case the page was reloaded.
+ */
+let widgetCoveredSent = null;
+/** The app in front hides the widget when its window covers nine tenths of it (a small window leaves it in view: it keeps moving). */
+function frontCovers(front) {
+    const r = desk.frontRect();
+    if (!r || r.desktop || !front.visible) {
+        return false;
+    }
+    const b = widget.getBounds();
+    const d = screen.getDisplayMatching(b).scaleFactor || 1;
+    const w = Math.max(0, Math.min(r.x + r.width, (b.x + b.width) * d) - Math.max(r.x, b.x * d));
+    const h = Math.max(0, Math.min(r.y + r.height, (b.y + b.height) * d) - Math.max(r.y, b.y * d));
+    return w * h >= 0.9 * b.width * d * b.height * d;
+}
+function tellCovered(on) {
+    if (!widgetUp() || (on === widgetCoveredSent && deskTick % 25)) {
+        return;
+    }
+    widgetCoveredSent = on;
+    widget.webContents.send('fyx:covered', on);
+}
+
 function followDesk() {
     if (!widgetUp()) {
         return;
+    }
+    // About once a second: still owned by the desktop that is there now (see desk.pinned). Explorer restarting leaves it
+    // owned by nothing, and it then hides behind the wallpaper; tied to the new desktop here, it stays put.
+    if (++deskTick % 5 === 0 && !desk.pinned(widget)) {
+        desk.pin(widget);
+        deskLifted = false;
+        lastFront = 0;
+        log.note('widget: the desktop was made again (Explorer restarted), tied to the new one');
     }
     const front = desk.foreground();
     if (!front) {
@@ -3697,6 +5813,7 @@ function followDesk() {
     }
     if (front.desktop) {
         const apps = desk.appsShowing([me, ...own]);
+        tellCovered(false);
         if (!deskLifted && !apps) {
             desk.lift(widget);
             deskLifted = true;
@@ -3708,6 +5825,7 @@ function followDesk() {
         lastFront = 0;
         return;
     }
+    tellCovered(frontCovers(front));
     // Whatever raised it, it never stays above the app in use.
     if (deskLifted || front.hwnd !== lastFront || desk.isAbove(widget, front.hwnd)) {
         desk.toBack(widget);
@@ -3775,16 +5893,11 @@ function widgetAction(action, value) {
         moveToFreeSpot(true);
         return true;
     } else if (action === 'look') {
-        saveSettings({ widgetLook: WIDGET_LOOKS.has(value) ? value : 'classic' });
+        // Apple look: the choices are auto, light and dark. An old look name is still taken, as the one it maps to.
+        // A design name (fyx, glass, material, custom) only changes the design; light, dark and auto only the appearance.
+        saveSettings(WIDGET_LOOKS.has(value) ? { widgetLook: value } : { appearance: APPEARANCES.has(value) ? value : appearanceFromLook(value) });
         refreshSoon();
         sendFloat();
-        // Its colours take a moment the first time.
-        if (value === 'wallpaper') {
-            void wallColors().catch(() => undefined).then(() => {
-                refreshSoon();
-                sendFloat();
-            });
-        }
         return true;
     } else if (action === 'accent') {
         saveSettings({ accent: /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : 'auto' });
@@ -3870,7 +5983,8 @@ function floatDisplay() {
 
 /** The floating island (0.8.33): in the middle of the top of the screen, over any app, room below it to open up. */
 // Tall enough for the island's fullest card (Fyx's own: note, today, timer, volume, the stack's dots and a first-time hint).
-const FLOAT_ISLAND = { width: 480, height: 320 };
+/** The island's window: click-through except the island itself, so it is made tall enough for the biggest card (the owner, 5 Dec: the card was cut off at 320). */
+const FLOAT_ISLAND = { width: 480, height: 460 };
 const ISLAND_DWELL = 450;
 /** In the island's lower half, this short rest opens it (the upper half is left to the tabs). */
 const ISLAND_LOWER_REST = 150;
@@ -3880,10 +5994,65 @@ let islandRest = 0;
 let islandGhost = false;
 let islandAnnounce = { key: '', at: 0 };
 let islandOpenNow = false;
-const floatIsland = (s = settings()) => s.floatStyle === 'island';
+// (asked many times a second by the pointer timers: with no settings given it reads the one key, never a copy of them all)
+const floatIsland = (s) => (s ? s.floatStyle : settingNow('floatStyle', 'island')) === 'island';
 /** With the island chosen, everything Fyx says comes through it (the owner, 23 Nov: one sleek place, not buttons everywhere). */
 let islandMoment = null;
 let islandReply = null;
+/** A reminder that came due, as the island's notice (6 Dec): { id (the to-do's), text, at } or null. */
+let islandRemind = null;
+const REMIND_SHOWN_MS = 10 * 60 * 1000;
+/** The clock as Windows is set, 12 or 24 hour, for the rest line's time (read once from the registry, read only). */
+let islandHour12 = (() => {
+    try {
+        const cycle = new Intl.DateTimeFormat().resolvedOptions().hourCycle;
+        return cycle === 'h12' || cycle === 'h11';
+    } catch {
+        return true;
+    }
+})();
+let islandHour12Read = false;
+
+/** Windows' own choice (Region, short time pattern) replaces the locale's guess, once. Never writes anything. */
+function readIslandHour12() {
+    if (islandHour12Read || process.platform !== 'win32' || SNAPSHOT || DEMO) {
+        return;
+    }
+    islandHour12Read = true;
+    void run('reg', ['query', 'HKCU\\Control Panel\\International', '/v', 'sShortTime']).then((out) => {
+        const pattern = /sShortTime\s+REG_SZ\s+(.+)/i.exec(out)?.[1];
+        if (pattern) {
+            const next = !/H/.test(pattern);
+            if (next !== islandHour12) {
+                islandHour12 = next;
+                sendFloat();
+            }
+        }
+    });
+}
+
+/** The jobs part of "what is next", read from disk at most every 30 seconds (the rest line asks on every redraw). */
+let islandJobsAt = { at: 0, list: [] };
+const NEXT_UP_WITHIN = 2 * 60 * 60 * 1000;
+
+/**
+ * The next thing with a time within two hours, for the rest line ("Standup 3:00"): a to-do with a due time, or an event Fyx got
+ * ready from a mail. Real data only: null when there is none. `list` is the to-do list the caller already read.
+ */
+function islandNextUp(list, now = Date.now()) {
+    if (now - islandJobsAt.at > 30_000) {
+        islandJobsAt = {
+            at: now,
+            list: readJobs()
+                .filter((j) => j.kind === 'prep' && j.at && !['undone', 'dismissed'].includes(j.state))
+                .map((j) => ({ title: String(j.title).split(': ').slice(1).join(': ') || String(j.title), at: j.at })),
+        };
+    }
+    const within = (t) => t.at > now && t.at <= now + NEXT_UP_WITHIN;
+    const todosAt = list.filter((t) => !t.done && !t.allDay && t.dueAt && !dismissed.isDismissed(`remind:${t.id}`)).map((t) => ({ title: String(t.text || ''), at: t.dueAt }));
+    const next = [...todosAt, ...islandJobsAt.list].filter(within).sort((a, b) => a.at - b.at)[0];
+    return next ? { title: next.title.slice(0, 120), at: next.at } : null;
+}
 /** The island has said where it is once since Fyx started. */
 let islandPeeked = false;
 /** Pressed open beside VS Code: the task's controls stay open until pressed again (0.8.44, the owner, 28 Nov). */
@@ -4023,6 +6192,7 @@ function startGuardWatch() {
             guard?.note('memory', 'island');
             floater.webContents.once('did-finish-load', () => {
                 contrastSent = '';
+                contrastKey = '';
                 sendFloat();
             });
             floater.webContents.reload();
@@ -4083,7 +6253,8 @@ setTimeout(() => void refreshWeather(), 20_000);
 function islandHello(now = new Date()) {
     const h = now.getHours();
     const part = h < 5 ? '' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 22 ? 'evening' : '';
-    const name = String(settings().myName || knownName || '').trim().split(/\s+/)[0] || '';
+    // What the person asked to be called (lib/callme.js), else their first name.
+    const name = callName(settings(), String(settings().myName || knownName || '').trim().split(/\s+/)[0] || '');
     const fits = name && name.length <= 9;
     if (!part) {
         return fits ? `Hi ${name}` : 'Hi there';
@@ -4184,6 +6355,16 @@ function mediaDo(what) {
 
 let stopMedia = null;
 let islandBox = null;
+/** A text kept to `max` characters by whole words only: never cut mid-word, never "..." (the island's words are never cut). */
+function wholeWords(text, max) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim();
+    if (t.length <= max) {
+        return t;
+    }
+    const cut = t.slice(0, max + 1);
+    const at = cut.lastIndexOf(' ');
+    return (at > 0 ? cut.slice(0, at) : t.slice(0, max)).trim();
+}
 const islandQuiet = (s = settings()) => s.islandQuiet === true;
 const mediaShown = () => (mediaNow && mediaNow.title && (mediaNow.playing || mediaNow.paused) ? mediaNow : null);
 
@@ -4209,9 +6390,24 @@ function startMedia() {
         const pausedSince = m?.paused ? (same && before.paused ? before.pausedSince : Date.now()) : undefined;
         // A paused browser tab reports its place as 0:00; keep where it was (the owner's picture, 29 Nov).
         const position = same && m.paused && !m.position && before.position ? Math.min(m.end || Infinity, before.position + (before.playing && before.at ? (Date.now() - before.at) / 1000 : 0)) : m?.position;
-        mediaNow = m ? { ...m, ...(position !== undefined ? { position } : {}), ...(pausedSince ? { pausedSince } : {}), at: Date.now() } : m;
+        // The track's picture for the island's tile (1.0.12): made into a small square once a file, not at every report.
+        let artUrl;
+        if (m?.art) {
+            if (before?.art === m.art && before.artUrl) {
+                artUrl = before.artUrl;
+            } else {
+                try {
+                    artUrl = squareArt(nativeImage.createFromPath(m.art));
+                } catch {
+                    artUrl = undefined;
+                }
+            }
+        }
+        mediaNow = m ? { ...m, ...(position !== undefined ? { position } : {}), ...(pausedSince ? { pausedSince } : {}), ...(artUrl ? { artUrl } : {}), at: Date.now() } : m;
         if (floatIsland()) {
             sendFloat();
+        } else {
+            menubar?.refresh();
         }
     }, () => guard?.note('restart', 'media-reader'));
 }
@@ -4219,10 +6415,24 @@ function startMedia() {
 function floatHome() {
     const s = settings();
     if (floatIsland(s)) {
-        const area = floatDisplay().workArea;
+        const display = floatDisplay();
+        const area = display.workArea;
         // Top middle, or where along the top the person slid it (0.8.56): islandAt is 0 at the left, 1 at the right.
         const at = Number.isFinite(s.islandAt) ? Math.max(0, Math.min(1, s.islandAt)) : 0.5;
-        return { x: Math.round(area.x + (area.width - FLOAT_ISLAND.width) * at), y: area.y + 2, ...FLOAT_ISLAND };
+        const rest = notchLib.restMode(s.islandRest);
+        const inBar = menubar?.islandTop(display);
+        if (rest !== 'line') {
+            // The notch and the pill begin at the very top of their window (its page puts them there), centred on the whole screen,
+            // which is also the middle of the menu bar when that is on (the bar is as wide as the screen). The notch is flush with
+            // the display's top; the pill sits where the bar's middle is (2 px down), the bar on or off.
+            const b = display.bounds;
+            // A MacBook's camera housing would cut the pill's middle away: there the resting pill hangs just under the menu bar (lib/notch.js).
+            const hang = notchLib.housingTopFor(display, rest, process.platform);
+            const y = inBar != null ? inBar : hang != null ? b.y + hang : rest === 'notch' ? b.y : b.y + notchLib.TOP_GAP;
+            return { x: Math.round(b.x + (b.width - FLOAT_ISLAND.width) * at), y, ...FLOAT_ISLAND };
+        }
+        // The thin bar: its page puts the capsule 4 px into the window, so the window is 4 px above where the capsule should be.
+        return { x: Math.round(area.x + (area.width - FLOAT_ISLAND.width) * at), y: inBar == null ? area.y + 2 : inBar - 4, ...FLOAT_ISLAND };
     }
     // While it shows an important mail it is a pill, wide enough for who sent it and what it is about.
     return buttonBounds(s.floatPos, buttonBox(floatSize(s), floatFlash ? 'bar' : s.floatStyle), floatDisplay().workArea);
@@ -4239,6 +6449,10 @@ const FLASH_FOR = 15_000;
 
 function flashOnFloat(mail) {
     if (!floatUp() || floatHidden(settings(), Date.now(), floatHiddenNow) || floatOpen) {
+        return;
+    }
+    // A mail answered with "Got it" never comes back, here either.
+    if (mail.uid != null && dismissed.isDismissed(`mail:${mail.uid}`)) {
         return;
     }
     clearTimeout(floatFlashTimer);
@@ -4273,6 +6487,8 @@ function floatLine(list) {
 let floatBunchUntil = 0;
 let floatBunched = null;
 function sendFloat(now) {
+    // The menu bar shows what the island shows (agent, music, timer, volume): told in the same breath, only if it changed.
+    menubar?.refresh();
     if (Date.now() < floatBunchUntil) {
         if (!floatBunched) {
             floatBunched = setTimeout(() => {
@@ -4307,7 +6523,15 @@ function sendFloatNow(now = currentTask(readLive(FILES.live))) {
     // The island announces something new (a mail, a moment, an OK) opened up, then folds after six seconds (the owner,
     // 23 Nov: it covered the tabs behind it). Its first question stays open until answered.
     const isle = floatIsland(s);
-    const announceKey = !isle ? '' : !s.islandAsked ? 'ask' : floatFlash && !islandQuiet(s) ? `f:${floatFlash.uid || floatFlash.title}` : islandMoment && !islandQuiet(s) ? `m:${islandMoment.id}` : now.status?.state === 'waiting' ? `w:${now.status.approval?.id || now.key}` : '';
+    readIslandHour12();
+    const list = todos();
+    // A reminder that came due stays on the island for ten minutes, or until it is answered or its to-do is done.
+    if (islandRemind && (Date.now() - islandRemind.at > REMIND_SHOWN_MS || dismissed.isDismissed(`remind:${islandRemind.id}`) || !list.some((t) => t.id === islandRemind.id && !t.done))) {
+        islandRemind = null;
+    }
+    // An OK that waits comes first (it needs the person); then a mail, a moment of the day, a reminder: each of those is the widened
+    // pill for six seconds and then rests as a card of the stack (6 Dec), it does not open the big card by itself any more.
+    const announceKey = !isle ? '' : !s.islandAsked ? 'ask' : now.status?.state === 'waiting' ? `w:${now.status.approval?.id || now.key}` : floatFlash && !islandQuiet(s) ? `f:${floatFlash.uid || floatFlash.title}` : islandMoment && !islandQuiet(s) ? `m:${islandMoment.id}` : islandRemind && !islandQuiet(s) ? `r:${islandRemind.id}` : '';
     if (announceKey !== islandAnnounce.key) {
         islandAnnounce = { key: announceKey, at: Date.now() };
         if (announceKey && announceKey !== 'ask') {
@@ -4319,13 +6543,17 @@ function sendFloatNow(now = currentTask(readLive(FILES.live))) {
     // Pressed open (beside VS Code): it stays open as the task's controls until pressed again (0.8.44).
     // A finished timer opens the card with its OK (0.8.54), so the OK is where the pointer can reach it.
     islandOpenNow = isle && ((!!announceKey && !folded) || !!replying || islandPinned || !!islandTimer?.done);
-    const list = todos();
+    // A mail, a moment or a reminder is the widened pill only while it is new: six seconds from when it was announced.
+    const noticeFresh = isle && /^[fmr]:/.test(announceKey) && !folded;
     const midnight = new Date().setHours(0, 0, 0, 0);
     const done = list.filter((t) => t.done && (t.doneAt || 0) >= midnight).length;
     floater.webContents.send('fyx:float', {
         // Beside VS Code it is Material's button, solid (the owner, 22 Nov: the glass sphere at 70% did not look modern).
-        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION || floatIsland(s) ? 100 : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
-        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, hi: islandHello(), you: (() => { const n = String(settings().myName || knownName || '').trim().split(/\s+/)[0] || ''; return n.length <= 9 ? n : ''; })(), islandName: settings().islandName || 'Fyx', weather: floatIsland(s) ? weatherNow : null, show: islandShowView(), todos: list.filter((t) => !t.done).slice(0, 4).map((t) => ({ id: t.id, text: String(t.text || '').slice(0, 70), due: t.dueAt || 0 })), islandFace: (islandFaceNow = ['dot', 'square', 'orb', 'name', 'soft', 'robot'].includes(settings().islandFace) ? settings().islandFace : 'dot'), sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
+        open: floatOpen, ...floatAnchor, now, theme: widgetLook(s), palette: wallPalette, appearance: appearanceNow(s), systemDark: nativeTheme.shouldUseDarkColors, corners: s.corners, accent: s.accent || 'auto', color: COMPANION ? 'material' : s.floatColor, style: floatIsland(s) ? 'island' : floatFlash ? 'bar' : s.floatStyle, moment: floatIsland(s) && !islandQuiet(s) ? islandMoment : null, ask: floatIsland(s) && !s.islandAsked, media: floatIsland(s) ? mediaShown() : null, folded, reply: floatIsland(s) && islandReply && islandReply.until > Date.now() ? islandReply : null, size: buttonBox(floatSize(s), 'icon').width - PAD * 2, barWidth: BAR, opacity: floatFlash || COMPANION || floatIsland(s) ? 100 : s.floatOpacity, flash: floatIsland(s) && islandQuiet(s) ? null : floatFlash,
+        done, total: done + list.filter((t) => !t.done).length, barKeys: barKeys(), line: floatLine(list), companion: COMPANION, pinned: islandPinned, hi: islandHello(), you: (() => { const n = callName(settings(), String(settings().myName || knownName || '').trim().split(/\s+/)[0] || ''); return n.length <= 9 ? n : ''; })(), islandName: settings().islandName || 'Fyx', islandRest: notchLib.restMode(s.islandRest), bar: !!menubar?.on(), weather: floatIsland(s) ? weatherNow : null, show: islandShowView(), todos: list.filter((t) => !t.done).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)).slice(0, 4).map((t) => ({ id: t.id, text: wholeWords(t.text, 400), due: t.dueAt || 0 })), islandFace: (islandFaceNow = ['dot', 'square', 'orb', 'name', 'soft', 'robot'].includes(settings().islandFace) ? settings().islandFace : 'dot'), sound: floatIsland(s) && mediaNow && mediaNow.volume !== undefined ? { volume: mediaNow.volume, muted: !!mediaNow.muted } : null, focus: floatIsland(s) ? islandTimer || focusNow : null,
+        // The resting island's right end (6 Dec): the switch, how Windows shows the time, the next thing within two hours; and the
+        // notices: a reminder that came due, and whether the one announced is still fresh (the pill; later it waits in the stack).
+        islandRotate: s.islandRotate !== false, hour12: islandHour12, nextUp: isle ? islandNextUp(list) : null, remind: isle && !islandQuiet(s) && islandRemind ? { id: islandRemind.id, text: islandRemind.text } : null, fresh: noticeFresh,
     });
 }
 
@@ -4398,6 +6626,47 @@ function botLook(b, p) {
     }
 }
 
+/**
+ * The pointer is followed fast (40 ms) only while it is near the island or button (160 px), or it is open, pointed at or
+ * dragged; the bot's eyes need it a little closer to the island than that (100 ms, up to 520 px); otherwise about 280 ms,
+ * since nothing here can happen before the pointer comes near.
+ */
+let pointerSeen = null;
+function pointerDelay() {
+    if (!floatUp()) {
+        return 300;
+    }
+    if (floatOpen || floatDragging || floatOver) {
+        return 40;
+    }
+    if (!floater.isVisible()) {
+        return 300;
+    }
+    // The bounds and pointer followPointer has just read are used again, not asked for a second time.
+    const seen = pointerSeen;
+    pointerSeen = null;
+    const wb = seen ? seen.b : floater.getBounds();
+    const p = seen ? seen.p : screen.getCursorScreenPoint();
+    // The island's window is wide and tall (room for it opened up); near means near what can be seen of it.
+    const b = floatIsland() && islandBox ? { x: wb.x + (wb.width - islandBox.w) / 2, y: wb.y, width: islandBox.w, height: Math.min(wb.height, Math.max(islandBox.h, 20)) } : wb;
+    const gap = (r) => Math.max(b.x - r - p.x, p.x - (b.x + b.width + r), b.y - r - p.y, p.y - (b.y + b.height + r));
+    if (gap(160) < 0) {
+        return 40;
+    }
+    if ((islandFaceNow === 'soft' || islandFaceNow === 'robot') && floatIsland() && gap(520) < 0) {
+        return 100;
+    }
+    return 280;
+}
+
+function pointerLoop() {
+    try {
+        followPointer();
+    } finally {
+        floatPointer = setTimeout(pointerLoop, pointerDelay());
+    }
+}
+
 function followPointer() {
     if (!floatUp() || floatOpen || floatDragging) {
         return;
@@ -4407,6 +6676,7 @@ function followPointer() {
     }
     const b = floater.getBounds();
     const p = screen.getCursorScreenPoint();
+    pointerSeen = { b, p };
     botLook(b, p);
     const seen = floater.isVisible();
     // The island takes the mouse only on itself: the capsule at rest, the whole of it once opened up.
@@ -4414,9 +6684,13 @@ function followPointer() {
     // Only the island's own size takes the mouse (its page tells its size): never the empty window round it.
     // The resting line is small, so the room round it that takes the pointer is wider than the line (0.8.43, the owner:
     // "how will they know or interact every time").
-    const cw = Math.min(b.width - 8, Math.max((islandBox?.w || 244) + 12, islandBox?.capH < 20 ? 160 : 0));
+    // The notch and the pill are exact: their own width plus 8 px, down to 6 px under its bottom edge (it hangs from the screen's top, there is
+    // nothing above it to catch).
+    const notch = notchLib.restMode(settingNow('islandRest', 'island')) !== 'line';
+    const cw = Math.min(b.width - 8, Math.max((islandBox?.w || 244) + (notch ? 8 : 12), islandBox?.capH < 20 ? 160 : 0));
     // The thin line's area reaches up to the screen's edge, so a flick of the mouse to the top lands on it.
-    const ch = Math.min(b.height - 8, (islandBox?.h || 50) + (islandBox?.capH < 20 ? 14 : 10));
+    const top = islandBox?.top ?? 4;
+    const ch = Math.min(b.height - 8, notch ? top + (islandBox?.h || 32) + 6 : (islandBox?.h || 50) + (islandBox?.capH < 20 ? 14 : 10));
     const inIsland = isle && seen && p.x >= b.x + (b.width - cw) / 2 && p.x < b.x + (b.width + cw) / 2 && p.y >= b.y && p.y < b.y + ch;
     // At rest the island sits over the apps' title bars (VS Code's search box, a browser's tabs): it takes the mouse only
     // once the pointer has rested on it a third of a second, so a quick click goes straight through to the app (23 Nov).
@@ -4429,7 +6703,7 @@ function followPointer() {
     // through. As a capsule, its upper half is the tabs' and its lower half Fyx's.
     const line = capsule < 20;
     // The top 43% is the tabs' (0.8.57, the owner: "the top 40-45%"): there it goes half see-through and lets clicks by.
-    const upper = !line && inIsland && p.y < b.y + 4 + capsule * 0.43;
+    const upper = !line && inIsland && p.y < b.y + top + capsule * 0.43;
     if (upper && !floatOver) {
         islandRest = 0;
     }
@@ -4497,8 +6771,22 @@ function followFloat() {
             }
         }, FLOAT_OUT_MS);
     }
+    // The island is never under the menu bar, at rest or open (5 Dec, the owner: "the island is getting overlapped by the
+    // nav"): on Windows the levels ('floating' for the bar, 'pop-up-menu' for the island) do not order always-on-top windows,
+    // only the last one raised wins. Twice a second the bar and its menus go back under the island if they are above it; it
+    // moves nothing when they are not, and never raises the island over other apps.
+    if (floater.isVisible() && menubar?.on()) {
+        desk.keepUnder(menubar.windows(), floater);
+    }
+    // Hidden, the island's page may be throttled by Chromium; shown, never (hover, drag and the bot's eyes need full-speed timers).
+    const resting = !floater.isVisible();
+    if (resting !== floatThrottled) {
+        floatThrottled = resting;
+        floater.webContents.setBackgroundThrottling(resting);
+    }
     followContrast();
 }
+let floatThrottled = null;
 const FLOAT_OUT_MS = 170;
 
 /**
@@ -4506,16 +6794,25 @@ const FLOAT_OUT_MS = 170;
  * a dark title bar, dark over a light page, a strong colour of its own over a strongly coloured one (0.8.43, the owner,
  * 28 Nov: on a black bar the island's dark line could not be seen). Never while it is open, pointed at or dragged.
  */
+let contrastKey = '';
 let contrastTick = 0;
+let contrastAt = 0;
 let contrastSent = '';
 function followContrast() {
-    if (process.platform !== 'win32' || !floatUp() || !floater.isVisible() || floatOver || floatOpen || floatDragging) {
+    if (process.platform !== 'win32' || !floatUp() || !floater.isVisible() || floatOver || floatOpen || floatDragging || ++contrastTick % 3) {
         return;
     }
-    if (++contrastTick % 4) {
+    // Read only when the window in front, its place, its title or the island's own place changed since the last reading,
+    // and at most every three seconds; looked for every 1.5 s, and while nothing changed it costs nothing but that look.
+    const fr = desk.frontRect();
+    const fb = floater.getBounds();
+    const key = `${desk.foreground()?.hwnd}|${fr ? `${fr.x},${fr.y},${fr.width},${fr.height}` : ''}|${desk.frontTitle()}|${fb.x},${fb.y},${fb.width}`;
+    if (key === contrastKey || Date.now() - contrastAt < 3000) {
         return;
     }
-    const b = floater.getBounds();
+    contrastKey = key;
+    contrastAt = Date.now();
+    const b = fb;
     const cx = b.x + b.width / 2;
     // The island's line sits at the top middle of its window: beside it and just under it. The button: all round it.
     const points = floatIsland()
@@ -4668,7 +6965,7 @@ function createFloat() {
     clearInterval(floatTimer);
     floatTimer = setInterval(followFloat, 500);
     clearInterval(floatPointer);
-    floatPointer = setInterval(followPointer, 40);
+    floatPointer = setTimeout(pointerLoop, 40);
     if (floatUp()) {
         sendFloat();
         return;
@@ -4689,11 +6986,22 @@ function createFloat() {
         focusable: false,
         alwaysOnTop: true,
         backgroundColor: '#00000000',
+        // A Mac keeps a window below its menu bar unless told it may go past the screen's edge: the island sits over the bar.
+        ...(IS_MAC ? { enableLargerThanScreen: true } : {}),
+        // false while shown: it is always on top and its timers drive hover, the bot's eyes and the clock (followFloat lets it throttle once hidden).
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
     });
-    floater.setAlwaysOnTop(true, 'floating');
+    floatThrottled = null;
+    // Above the menu bar's window ('floating'), so the opened card always drops over the bar; followFloat raises it again when open.
+    floater.setAlwaysOnTop(true, 'pop-up-menu');
+    if (IS_MAC) {
+        // On every desktop (Space) the person swipes to, not only the one it began on. skipTransformProcessType leaves the Dock and the menu as they are.
+        floater.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true });
+    }
+    hookWallpaper(floater);
     // A new window each time it is made again (turned off and on, or after a crash): protected each time.
     protectWindow(floater);
+    keepOffTaskbar(floater);
     floatOver = false;
     floatTucked = false;
     floatUsedAt = Date.now();
@@ -4702,6 +7010,7 @@ function createFloat() {
     floater.webContents.once('did-finish-load', () => {
         // A new page has no colours yet: the next reading is sent whatever it is.
         contrastSent = '';
+        contrastKey = '';
         floatAnchor = { h: settings().floatPos?.edge === 'left' ? 'left' : 'right', v: 'top' };
         // The island says where it is when it first comes up, open for a few seconds, before it rests as a line, so the line
         // means something (0.8.43, the owner: "how will they know or interact every time as it switches to that line").
@@ -4724,6 +7033,7 @@ function createFloat() {
             }
             made.webContents.once('did-finish-load', () => {
                 contrastSent = '';
+                contrastKey = '';
                 sendFloat();
             });
             made.loadFile(path.join(__dirname, 'ui', 'float.html'));
@@ -4771,6 +7081,12 @@ function floatSet(patch = {}) {
     if (['fyx', 'orb', 'material', 'accent', 'black', 'white'].includes(patch.floatColor)) {
         next.floatColor = patch.floatColor;
     }
+    // Apple look (5 Dec 2026): auto follows Windows, or light or dark by choice. The Control Centre saves it here, like the
+    // other rows; the widget and the card redraw at once.
+    if (APPEARANCES.has(patch.appearance)) {
+        next.appearance = patch.appearance;
+        refreshSoon();
+    }
     if ([100, 70, 45].includes(Number(patch.floatOpacity))) {
         next.floatOpacity = Number(patch.floatOpacity);
     }
@@ -4779,6 +7095,14 @@ function floatSet(patch = {}) {
     }
     if (['dot', 'square', 'orb', 'name', 'soft', 'robot'].includes(patch.islandFace)) {
         next.islandFace = patch.islandFace;
+    }
+    // At rest (5 Dec 2026): the floating island (default), a notch or a thin bar; only a value the person picked is saved, anything else stays the island.
+    if (notchLib.REST_MODES.includes(patch.islandRest)) {
+        next.islandRest = patch.islandRest;
+    }
+    // "Show time, greeting and date" (6 Dec 2026): only a real true or false is saved; anything else leaves it as it was.
+    if (typeof patch.islandRotate === 'boolean') {
+        next.islandRotate = patch.islandRotate;
     }
     // The name the island shows as its face, when its face is a name (0.8.63): a few letters, never empty.
     if (typeof patch.islandName === 'string') {
@@ -4807,6 +7131,10 @@ function floatSet(patch = {}) {
         sendFloat();
         followFloat();
     }
+    if (next.islandRest) {
+        // The menu bar keeps a gap for the notch, or gives it back.
+        menubar?.refresh();
+    }
     buildTrayMenuSoon();
     noteUsage();
     return true;
@@ -4819,7 +7147,12 @@ async function floatAct(action) {
     if (action === 'flash') {
         const uid = floatFlash?.uid;
         const hello = floatFlash?.kind === 'hello';
+        const pcId = floatFlash?.kind === 'pc' ? floatFlash.id : '';
         endFloatFlash();
+        // A computer-health heads-up from the button: a press is "Fix it".
+        if (pcId) {
+            return healthAct('fix', pcId);
+        }
         // The hello when VS Code opened: a press asks Fyx something, as the button's own press does.
         if (hello) {
             return openBox();
@@ -4916,6 +7249,41 @@ async function floatAct(action) {
         desk.mediaKey(action.slice(6));
         return undefined;
     }
+    // A notice's two answers on the island (6 Dec): "n:got:<kind>" stops it for good, "n:prio:<kind>" also puts it first on Fyx's
+    // today list. The page names only the kind; which mail, moment or reminder it is comes from what main itself is showing.
+    if (action.startsWith('n:')) {
+        const [, what, kind] = action.split(':');
+        const shownId = kind === 'mail' ? floatFlash?.uid : kind === 'moment' ? islandMoment?.id : kind === 'remind' ? islandRemind?.id : null;
+        if (!['got', 'prio'].includes(what) || shownId == null || shownId === '') {
+            return { ok: false };
+        }
+        const said = what === 'prio' ? noticeFind(kind, String(shownId))?.text || '' : '';
+        const out = await noticeAct(kind, String(shownId), what === 'prio' ? 'priority' : 'got');
+        if (out.ok) {
+            if (kind === 'mail') {
+                clearTimeout(floatFlashTimer);
+                floatFlash = null;
+            } else if (kind === 'moment') {
+                islandMoment = null;
+            } else {
+                islandRemind = null;
+            }
+        }
+        // Priority says what it did, for a few seconds; "Got it" simply lets the notice go.
+        if (what === 'prio') {
+            islandReply = out.ok ? { title: 'On your priority list', line: said ? wholeWords(said, 70) : 'First thing on Today', until: Date.now() + 3500 } : { title: 'Fyx', line: out.text || 'That one is already gone.', until: Date.now() + 3500 };
+            setTimeout(() => sendFloat(), 3600);
+        }
+        if (floatUp() && floater.isVisible() && !floatOpen && !floatDragging) {
+            floater.setBounds(floatHome());
+        }
+        sendFloat();
+        return out;
+    }
+    // The computer-health heads-up on the island: "Fix it" or "Not now".
+    if (action === 'pc:fix' || action === 'pc:no') {
+        return healthAct(action.slice(3));
+    }
     // A moment's button on the island: "m:<what>".
     if (action.startsWith('m:') && islandMoment) {
         const key = `moment:${islandMoment.id}`;
@@ -4975,25 +7343,31 @@ async function floatAct(action) {
 // ---- Liquid glass: the wallpaper behind Fyx, blurred in the page ----
 let wallCache;
 
-/** The picture on the desktop, and the file it came from. */
+/**
+ * The picture on the desktop, and the file it came from. READ ONLY: a registry query and a file read, nothing else (lib/wall.js
+ * has the rules). The registry's picture first, then Windows' own copy; with neither, {} and the callers draw a plain glass.
+ * Never throws and never tries a place twice.
+ */
 async function wallpaperPicture() {
-    if (process.platform !== 'win32') {
+    const load = (file) => {
+        const img = nativeImage.createFromBuffer(fs.readFileSync(file));
+        return img.isEmpty() ? undefined : img;
+    };
+    try {
+        let places;
+        if (SNAP_WALL) {
+            places = [SNAP_WALL];
+        } else if (process.platform === 'win32') {
+            const reg = await run('reg', ['query', 'HKCU\\Control Panel\\Desktop', '/v', 'WallPaper']);
+            places = wallLib.candidates(wallLib.registryPicture(reg), process.env.APPDATA);
+        } else {
+            return {};
+        }
+        const found = wallLib.pick(places, load);
+        return found.kind === 'picture' ? { image: found.image, file: found.file } : {};
+    } catch {
         return {};
     }
-    const reg = await run('reg', ['query', 'HKCU\\Control Panel\\Desktop', '/v', 'WallPaper']);
-    const file = /WallPaper\s+REG_SZ\s+(.+)/i.exec(reg)?.[1]?.trim();
-    const candidates = [file, path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper')].filter(Boolean);
-    for (const candidate of candidates) {
-        try {
-            const img = nativeImage.createFromBuffer(fs.readFileSync(candidate));
-            if (!img.isEmpty()) {
-                return { image: img, file: candidate };
-            }
-        } catch {
-            // The next place a wallpaper may be.
-        }
-    }
-    return {};
 }
 
 let wallPalette;
@@ -5005,7 +7379,13 @@ async function wallColors() {
     if (!image) {
         return wallPalette;
     }
-    const stamp = `${file}:${fs.statSync(file).mtimeMs}`;
+    let mtime = 0;
+    try {
+        mtime = fs.statSync(file).mtimeMs;
+    } catch {
+        // No stamp: the path alone tells pictures apart.
+    }
+    const stamp = `${file}:${mtime}`;
     if (stamp !== wallSeen) {
         wallSeen = stamp;
         wallPalette = paletteFromPixels(image.resize({ width: 64, height: 36, quality: 'good' }).toBitmap());
@@ -5013,19 +7393,127 @@ async function wallColors() {
     return wallPalette;
 }
 
-/** The wallpaper changed while Fyx is open: its colours follow, on everything. */
+/**
+ * The wallpaper changed while Fyx is open: the menu bar's glass and the widget's follow it (5 Dec 2026). No timer: Windows
+ * broadcasts WM_SETTINGCHANGE (wParam SPI_SETDESKWALLPAPER, 0x14) to every top-level window, so one Fyx window hears it through
+ * hookWindowMessage (JS only). Until a window is there to hook (or where the hook is refused), a plain fs.watch on the folder
+ * of Windows' own copy, TranscodedWallpaper, does the same without polling.
+ */
+const WM_SETTINGCHANGE = 0x001a;
+const SPI_SETDESKWALLPAPER = 0x0014;
+let wallTimer = 0;
+let wallWatcher = null;
+let wallHooked = false;
+const wallHookedOn = new WeakSet();
+
+function wallChanged() {
+    clearTimeout(wallTimer);
+    // Windows writes the new picture a moment after it says so, and a slideshow can say it twice.
+    wallTimer = setTimeout(() => {
+        wallCache = undefined;
+        wallSeen = '';
+        menubar?.wallChanged();
+        if (win && !win.isDestroyed()) {
+            win.webContents.send('fyx:wallChanged');
+        }
+    }, 600);
+}
+
+/** Listens for the wallpaper on this window, if it can; the first one that works replaces the folder watch. */
+function hookWallpaper(w) {
+    if (process.platform !== 'win32' || !w || w.isDestroyed() || wallHookedOn.has(w)) {
+        return;
+    }
+    try {
+        w.hookWindowMessage(WM_SETTINGCHANGE, (wParam) => {
+            let what = -1;
+            try {
+                what = Buffer.from(wParam).readUInt32LE(0);
+            } catch {
+                // An odd message: the change is taken as a change.
+                what = SPI_SETDESKWALLPAPER;
+            }
+            if (what === SPI_SETDESKWALLPAPER) {
+                wallChanged();
+            }
+        });
+        wallHookedOn.add(w);
+        wallHooked = true;
+        wallWatcher?.close();
+        wallWatcher = null;
+    } catch {
+        // No hook here: the folder watch stays.
+    }
+}
+
 function watchWallpaper() {
-    setInterval(async () => {
-        if (widgetLook() !== 'wallpaper') {
-            return;
+    if (process.platform !== 'win32' || SNAPSHOT || DEMO) {
+        return;
+    }
+    hookWallpaper(win);
+    hookWallpaper(floater);
+    if (!wallHooked && !wallWatcher) {
+        try {
+            const folder = path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes');
+            wallWatcher = fs.watch(folder, { persistent: false }, (_kind, name) => {
+                if (!name || /^TranscodedWallpaper/i.test(String(name))) {
+                    wallChanged();
+                }
+            });
+            wallWatcher.on('error', () => undefined);
+        } catch {
+            // No folder to watch: the picture is read again at the next start or display change.
         }
-        const before = wallSeen;
-        await wallColors().catch(() => undefined);
-        if (wallSeen !== before) {
-            refreshSoon();
-            sendFloat();
+    }
+}
+
+/**
+ * The top of the desktop picture for the menu bar's glass (5 Dec 2026): fitted to the screen the way Windows fills it (fill; a
+ * stretched one stretched), the rows the bar covers plus 70 below so the blur has real picture to take from, at a quarter
+ * of the size (it is blurred 30 px in the page, so nothing is lost). `light` is how bright the bar's own rows are: a light
+ * strip gets black text, a dark one white. With no readable picture (the registry's file moved, Windows' copy unreadable too)
+ * it answers undefined and the page draws a plain neutral glass: the desktop colour is never used (it is black on many
+ * desktops), nothing is thrown and nothing is retried. READ ONLY, like everything here.
+ */
+async function wallStrip(barH) {
+    try {
+        const display = screen.getPrimaryDisplay();
+        const W = SNAPSHOT ? SNAP_BAR.width : display.size.width;
+        const H = SNAPSHOT ? SNAP_BAR.height : display.size.height;
+        const rows = Math.ceil(barH + 70);
+        const { image, file } = await wallpaperPicture();
+        if (!image) {
+            return undefined;
         }
-    }, 60 * 1000);
+        let stamp = 0;
+        try {
+            stamp = fs.statSync(file).mtimeMs;
+        } catch {
+            // No stamp: the size alone tells pictures apart.
+        }
+        const style = SNAP_WALL ? '10' : /WallpaperStyle\s+REG_SZ\s+(\d+)/i.exec(await run('reg', ['query', 'HKCU\\Control Panel\\Desktop', '/v', 'WallpaperStyle']))?.[1] || '10';
+        const src = image.getSize();
+        const qw = Math.max(8, Math.round(W / 4));
+        const qh = Math.max(4, Math.round(rows / 4));
+        const strip = image.crop(wallLib.coverRegion(src, W, H, rows, style)).resize({ width: qw, height: qh, quality: 'good' });
+        // Brightness of the rows under the bar.
+        const barRows = Math.max(2, Math.min(qh, Math.ceil(barH / 4)));
+        const luma = wallLib.luminanceOf(strip.toBitmap(), qw * barRows);
+        const out = { key: `${file}:${stamp}:${W}x${H}:${style}:${barH}`, url: `data:image/jpeg;base64,${strip.toJPEG(86).toString('base64')}`, w: qw, h: qh, W, luma: Math.round(luma * 1000) / 1000, light: wallLib.isLight(luma) };
+        if (SNAPSHOT) {
+            // The pictures also show the whole wallpaper behind the bar, drawn the same way.
+            const full = image.crop(wallLib.coverRegion(src, W, H, H, style)).resize({ width: W, height: H, quality: 'good' });
+            out.full = `data:image/jpeg;base64,${full.toJPEG(88).toString('base64')}`;
+        }
+        return out;
+    } catch (error) {
+        // Said once (the caller asks once per change, never in a loop); the bar draws a plain glass.
+        log.note(`wallpaper strip not read: ${error.message}`);
+        if (SNAPSHOT) {
+            console.log('WALL', error.message);
+        }
+        return undefined;
+    }
 }
 
 /** The desktop wallpaper, sized to the screen, and whether it is light (so the text over it stays readable). */
@@ -5185,9 +7673,37 @@ function learnName(name, again = false) {
 const LOGIN_NAME = 'Fyx';
 const OLD_LOGIN_NAMES = ['com.codeloft.fyx', process.execPath];
 
+/** The Store copy's startup task, as Windows last said it was (lib/startupTask.js); null until first read. */
+const startupTask = createStartupTask();
+let startupNow = null;
+let startupReadAt = 0;
+
+/** Reads the Store startup task again; Fyx's own setting follows what Windows says, so the two never disagree. */
+async function readStartup() {
+    startupNow = await startupTask.read();
+    startupReadAt = Date.now();
+    if (startupNow.known && settings().startAtLogin !== startupNow.on) {
+        saveSettings({ startAtLogin: startupNow.on });
+    }
+    buildTrayMenuSoon();
+    return startupNow;
+}
+
 function setLogin(on) {
     if (TEST_HOME) {
-        return;
+        return Promise.resolve();
+    }
+    // From the Store, the registry entry below does nothing: the package's startup task is the only way in.
+    if (STORE) {
+        return startupTask.set(on).then((now) => {
+            startupNow = now;
+            startupReadAt = Date.now();
+            if (now.known && settings().startAtLogin !== now.on) {
+                saveSettings({ startAtLogin: now.on });
+            }
+            buildTrayMenuSoon();
+            return now;
+        });
     }
     // Run as "electron <app folder> --login" while not packaged, and as the app itself once it is.
     const options = app.isPackaged ? { openAtLogin: on, args: ['--login'] } : { openAtLogin: on, path: process.execPath, args: [path.resolve(__dirname), '--login'] };
@@ -5226,30 +7742,15 @@ function buildTray() {
     tray.setToolTip(barKeys() ? `Fyx · ${barKeys()}` : 'Fyx');
     const menu = () =>
         Menu.buildFromTemplate([
+            { label: 'Open Fyx', click: () => openDashboard() },
             { label: "Today's card", click: () => show('today') },
             { label: 'Show it to FreeAgentCoder', accelerator: showKeys() || undefined, click: () => void startCapture() },
             { label: 'Tell Fyx something', accelerator: barKeys() || undefined, click: () => openBox() },
             { type: 'separator' },
-            { label: 'Show when I open the laptop', type: 'checkbox', checked: settings().showOnOpen, click: (item) => saveSettings({ showOnOpen: item.checked }) },
-            {
-                label: 'Desktop widget',
-                submenu: [
-                    { label: 'Show the widget', type: 'checkbox', checked: settings().widget, click: (item) => (item.checked ? widgetAction('back') : widgetAction('close')) },
-                    ...(settings().widget && settings().widgetHiddenUntil > Date.now() ? [{ label: 'Show it now (it was hidden for an hour)', click: () => widgetAction('back') }] : []),
-                    { type: 'separator' },
-                    ...[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']].map(([v, label]) => ({ label, type: 'radio', checked: settings().widgetSize === v, click: () => (widgetAction('back'), widgetAction('size', v)) })),
-                    { type: 'separator' },
-                    { label: 'Lock its position', type: 'checkbox', checked: !!settings().widgetLocked, click: () => widgetAction('lock') },
-                    { label: 'Find a free spot', enabled: settings().widget, click: () => widgetAction('freespot') },
-                    { type: 'separator' },
-                    { label: 'Hide for 1 hour', enabled: settings().widget, click: () => widgetAction('hour') },
-                ],
-            },
-            { label: 'Floating button', type: 'checkbox', checked: settings().float, click: (item) => floatSet({ float: item.checked }) },
+            // One place for every setting: the Control Centre (ui/control.js). The tray keeps its actions, no switches.
+            { label: 'Settings…', click: () => show('settings') },
             ...floatTrayItems(),
-            { label: 'Run the setup again', click: () => show('setup') },
-            { label: 'Start with my computer', type: 'checkbox', checked: settings().startAtLogin, click: (item) => (saveSettings({ startAtLogin: item.checked }), setLogin(item.checked)) },
-            ...(process.platform === 'win32' ? [{ label: 'Listen for "Hey Fyx"', type: 'checkbox', checked: settings().wakeWord, click: (item) => (saveSettings({ wakeWord: item.checked }), item.checked ? startWake() : stopWake()) }] : []),
+            { label: 'Run the setup again', click: () => openDashboard('setup') },
             { type: 'separator' },
             { label: 'Quit Fyx', click: () => app.quit() },
         ]);
@@ -5258,12 +7759,97 @@ function buildTray() {
         tray.setToolTip(barKeys() ? `Fyx · ${barKeys()}` : 'Fyx');
         tray.setContextMenu(menu());
     };
-    tray.on('click', () => (win.isVisible() ? hide() : show('today')));
+    // A press on the tray icon opens the dashboard (a card that is up closes first).
+    tray.on('click', () => (win.isVisible() ? hide() : openDashboard()));
     tray.on('right-click', () => tray.setContextMenu(menu()));
 }
 
 function wireIpc() {
     ipcMain.handle('fyx:today', () => today());
+    // The dashboard (ui/dashboard.js): what Fyx did these two weeks (names and times, never a draft's words) and whether the first-run setup is done.
+    ipcMain.handle('fyx:dashData', () => {
+        dashOverlay();
+        const since = Date.now() - 14 * 24 * 60 * 60 * 1000;
+        const jobs = readJobs()
+            .filter((j) => (j.made || 0) >= since || j.state === 'ready')
+            .sort((a, b) => (b.made || 0) - (a.made || 0))
+            .slice(0, 40)
+            .map((j) => ({ id: j.id, kind: j.kind, uid: j.uid, title: j.title, at: j.at, made: j.made, state: j.state, todoId: j.todoId, allDay: j.allDay }));
+        // The computer's problems that have lasted (the numbers themselves come from fyx:health while the Computer page is open).
+        const health = healthOn() && healthWatcher ? healthWatcher.issues().filter((i) => i.level !== 'info' && !i.snoozed).map(healthIssue) : [];
+        return { jobs, setupDone: settings().setupDone !== false, health };
+    });
+    // The Computer page (ui/dashboard.js): the numbers now, a short run of each, what Fyx itself uses, and every problem found.
+    ipcMain.handle('fyx:health', async () => {
+        if (!healthOn()) {
+            return { off: true, issues: [] };
+        }
+        const h = healthMake();
+        if (!h.view().ready) {
+            // Two quick looks, so the first thing shown is a real reading and not a blank one.
+            await h.look();
+            await new Promise((r) => setTimeout(r, 700));
+            await h.look();
+        }
+        const v = h.view();
+        return { ...v, issues: v.issues.map(healthIssue) };
+    });
+    ipcMain.on('fyx:healthFix', (e, id, what) => {
+        if (dash && e.sender === dash.webContents) {
+            void healthAct(what === 'no' ? 'no' : 'fix', String(id || ''));
+        }
+    });
+    // What a press in the dashboard opens: the bar, today's card or the full settings card (the same ones the tray opens).
+    ipcMain.on('fyx:dashAct', (e, what) => {
+        if (!dash || e.sender !== dash.webContents) {
+            return;
+        }
+        if (what === 'bar') {
+            void openBox();
+        } else if (what === 'today') {
+            void show('today');
+        } else if (what === 'settings') {
+            void show('settings');
+        } else if (what === 'slow' || what === 'space') {
+            // The Computer page's two asks: Fyx's own skills look, show what they found and wait for the yes.
+            void show('bar', false, false, { say: what === 'slow' ? 'why is my laptop slow' : 'free up space' });
+        }
+    });
+    // Agent tasks (lib/missions): only the app starts and steers them; the monitor's presses come through monitorTap.
+    const fromDash = (e) => !!dash && !dash.isDestroyed() && e.sender === dash.webContents;
+    ipcMain.handle('fyx:missions', (e) => (fromDash(e) ? { list: missionList(), setup: missionSetup() } : { list: [], setup: {} }));
+    ipcMain.handle('fyx:missionStart', (e, a) => (fromDash(e) ? missionStart(a) : { ok: false }));
+    ipcMain.handle('fyx:flowPlan', (e, req) => (fromDash(e) ? flowPlan(req) : { ok: false }));
+    ipcMain.handle('fyx:flowStart', (e, req) => (fromDash(e) ? flowStart(req) : { ok: false }));
+    // A file a flow saved, opened: only one inside Documents\Fyx that a task of this list reported.
+    ipcMain.handle('fyx:flowOpen', (e, id) => {
+        const m = fromDash(e) ? missions().get(String(id)) : undefined;
+        const dir = flowDocs() + path.sep;
+        if (m && m.file && String(m.file).startsWith(dir) && fs.existsSync(m.file)) {
+            void shell.openPath(m.file);
+            return true;
+        }
+        return false;
+    });
+    ipcMain.handle('fyx:missionAct', (e, id, what) => (fromDash(e) ? missionAct(String(id), String(what)) : false));
+    ipcMain.handle('fyx:missionResume', async (e) => {
+        if (!fromDash(e)) {
+            return undefined;
+        }
+        const { dialog } = require('electron');
+        const r = await dialog.showOpenDialog(dash, { title: 'Choose your resume', properties: ['openFile'], filters: [{ name: 'Resume', extensions: ['pdf', 'docx', 'doc'] }] });
+        if (r.canceled || !r.filePaths[0]) {
+            return undefined;
+        }
+        const doc = workVault().addDoc({ kind: 'resume_file', path: r.filePaths[0], tags: ['resume'] });
+        return { id: doc.id, name: doc.name };
+    });
+    // The Fyx app on a page, from the widget, the card, the island or the app itself.
+    ipcMain.on('fyx:openApp', (e, page) => {
+        if ([win, widget, floater, dash].some((w) => w && !w.isDestroyed() && e.sender === w.webContents)) {
+            openDashboard(['agents', 'agents:new', 'home', 'work', 'pc', 'vault', 'look', 'ctl', 'help'].includes(page) ? page : undefined);
+        }
+    });
     // The widget goes away only by its own buttons (minimise, an hour, close), never as a side effect.
     ipcMain.on('fyx:hide', (e) => !(widget && e.sender === widget.webContents) && hide());
     // A mail being written: clicks outside no longer close the box; back to the list, they do again.
@@ -5283,7 +7869,7 @@ function wireIpc() {
     });
     ipcMain.on('fyx:islandBox', (e, box) => {
         if (floater && e.sender === floater.webContents && box && Number.isFinite(box.w) && Number.isFinite(box.h)) {
-            islandBox = { w: Math.round(box.w), h: Math.round(box.h), capH: Math.round(box.capH || 44) };
+            islandBox = { w: Math.round(box.w), h: Math.round(box.h), capH: Math.round(box.capH || 44), top: Math.max(0, Math.round(box.top || 0)) };
         }
     });
     ipcMain.on('fyx:resize', (e, height) => {
@@ -5310,6 +7896,27 @@ function wireIpc() {
     ipcMain.on('fyx:openMail', (_e, uid) => void show('mail', false, false, { mail: Number(uid) ? { view: 'opening', uid: Number(uid) } : { view: 'list' } }));
     ipcMain.handle('fyx:mail', (_e, what, value) => mailAct(String(what), value && typeof value === 'object' ? value : {}));
     ipcMain.handle('fyx:openKeysPage', () => shell.openExternal(GROQ_KEYS_PAGE));
+    // Links a page may open, by name only, so no page can ever open an address of its own choosing.
+    const LINKS = { privacy: PRIVACY_URL, freeagentcoder: FAC_URL, startup: STARTUP_SETTINGS };
+    ipcMain.handle('fyx:openLink', async (_e, name) => (Object.hasOwn(LINKS, String(name)) ? (await shell.openExternal(LINKS[name]), true) : false));
+    // "Report this answer" (Store policy 11.16): the card opens with the answer on it, and what is sent is exactly that
+    // question and answer, kept here, with the reason and note the person gives; nothing goes until they press Send.
+    let reporting = null;
+    ipcMain.on('fyx:openReport', (_e, r) => {
+        reporting = { question: String(r?.question || '').slice(0, REPORT_LIMITS.question), answer: String(r?.answer || '').slice(0, REPORT_LIMITS.answer) };
+        log.note('pressed report');
+        void show('report', false, false, { report: reporting });
+    });
+    ipcMain.handle('fyx:sendReport', async (_e, r) => {
+        if (!reporting) {
+            return { ok: false, text: 'There is no answer to report.' };
+        }
+        const sent = await sendReport(SITE_URL, { ...reporting, reason: r?.reason, note: r?.note, version: VERSION });
+        if (sent.ok) {
+            reporting = null;
+        }
+        return sent;
+    });
     ipcMain.handle('fyx:setVoiceMode', (_e, mode) => (saveSettings({ voiceMode: ['auto', 'keys', 'free'].includes(mode) ? mode : 'auto' }), refreshSoon(), true));
     // The short setup: the widget and the button arrive when it gets to them, so a new person meets one thing at a time.
     ipcMain.handle('fyx:setupAct', (_e, action, value) => {
@@ -5346,6 +7953,10 @@ function wireIpc() {
         const name = String(what).slice(0, 40);
         log.note(`pressed ${name}`);
         // What the person really uses decides which tiles come first.
+        const counted = tiles.tileOfAct(name);
+        if (counted && adaptNow() && !DEMO && !SNAPSHOT) {
+            writeJson(FILES.tileUse, tiles.recordUse(readTileUse(), counted, Date.now()));
+        }
         const tile = { focus: 'focus', expand: 'today', addtodo: 'today', mailtop: 'mail', openmail: 'mail' }[name];
         if (tile) {
             const use = settings().tileUse || {};
@@ -5366,23 +7977,45 @@ function wireIpc() {
     });
     ipcMain.handle('fyx:wallpaper', () => wallpaper());
     ipcMain.handle('fyx:voiceState', () => ({ downloaded: voice.downloaded(), progress: voiceProgress, voices: voice.VOICES, voice: settings().voice, talk: settings().talk, speaker: settings().speaker }));
-    // The natural voice, downloaded once when the person asks for it.
-    ipcMain.handle('fyx:getVoice', async (e) => {
+    // The natural voice, downloaded once when the person asks for it: its size is said before, its progress shows on every
+    // Fyx page that is open, and Cancel stops it with nothing half done left behind (lib/voice.js fetchModel).
+    const voiceTell = (p) => {
+        for (const w of [win, widget]) {
+            if (w && !w.isDestroyed()) {
+                w.webContents.send('fyx:voiceProgress', p);
+            }
+        }
+    };
+    ipcMain.handle('fyx:getVoice', async () => {
         try {
-            voiceProgress = 0;
-            await voice.load((p) => {
-                voiceProgress = p;
-                if (!e.sender.isDestroyed()) {
-                    e.sender.send('fyx:voiceProgress', p);
-                }
+            if (voiceProgress < 0) {
+                voiceProgress = 0;
+                voiceTell(0);
+            }
+            const got = await voice.fetchModel({
+                onProgress: ({ percent }) => {
+                    if (percent !== voiceProgress) {
+                        voiceProgress = percent;
+                        voiceTell(percent);
+                    }
+                },
             });
+            if (got.cancelled) {
+                voiceProgress = -1;
+                voiceTell(-1);
+                return { ok: false, cancelled: true, text: 'Stopped. Nothing was kept, so you can get it again any time.' };
+            }
+            await voice.load();
             voiceProgress = -1;
+            voiceTell(-1);
             return { ok: true };
         } catch (error) {
             voiceProgress = -1;
-            return { ok: false, text: `The voice could not be downloaded: ${error.message}` };
+            voiceTell(-1);
+            return { ok: false, text: `The voice could not be downloaded: ${error.message}. Nothing half done was kept; try again any time.` };
         }
     });
+    ipcMain.handle('fyx:cancelVoice', () => voice.cancelDownload());
     ipcMain.handle('fyx:saveVoice', (_e, { id, talk, speaker, groqVoice, geminiVoice }) => {
         saveSettings({
             ...(voice.VOICES.some((v) => v.id === id) ? { voice: id } : {}),
@@ -5436,15 +8069,16 @@ function wireIpc() {
     ipcMain.handle('fyx:todos', () => todos());
     ipcMain.handle('fyx:addTodo', (_e, text) => {
         const list = todos();
-        const { text: words, dueAt: due } = todoWhen(String(text).slice(0, 300));
-        const item = { id: crypto.randomUUID(), text: words, done: false, at: Date.now(), ...(due ? { dueAt: due } : {}) };
+        const { text: words, dueAt: due, repeat } = todoWhen(String(text).slice(0, 300));
+        const item = { id: crypto.randomUUID(), text: words, done: false, at: Date.now(), ...(due ? { dueAt: due } : {}), ...(repeat ? { repeat } : {}) };
         if (item.text) {
             saveTodos([...list, item]);
         }
         return item;
     });
     ipcMain.handle('fyx:toggleTodo', (_e, id) => {
-        const list = todos().map((t) => (t.id === id ? { ...t, done: !t.done, doneAt: t.done ? undefined : Date.now() } : t));
+        // Ticking off a repeating one ("take medicine every day") rolls it on to its next time; it is never finished for good.
+        const list = todos().map((t) => (t.id !== id ? t : t.repeat && !t.done && t.dueAt ? { ...t, dueAt: nextRepeat(t, Math.max(Date.now(), t.dueAt)), reminded: false } : { ...t, done: !t.done, doneAt: t.done ? undefined : Date.now() }));
         saveTodos(list);
         return true;
     });
@@ -5483,6 +8117,27 @@ function wireIpc() {
     ipcMain.handle('fyx:pauseKeys', (_e, paused) => (paused ? globalShortcut.unregisterAll() : registerKeys(), true));
     ipcMain.handle('fyx:saveLook', (_e, patch = {}) => {
         const next = {};
+        // Control Centre's Appearance row (ui/control.js): Light, Dark or Auto.
+        if (['light', 'dark', 'auto'].includes(patch.appearance)) {
+            next.appearance = patch.appearance;
+        }
+        // Control Centre's Widget page: the design, and the Custom design's three choices. Choosing a design keeps the person's
+        // Light/Dark/Auto: until now it may have been read from an old look name, so it is written down as it stands.
+        if (WIDGET_LOOKS.has(patch.widgetLook)) {
+            next.widgetLook = patch.widgetLook;
+            next.appearance = APPEARANCES.has(patch.appearance) ? patch.appearance : appearanceNow();
+        }
+        if (patch.widgetCustom && typeof patch.widgetCustom === 'object') {
+            next.widgetCustom = customOf({ ...widgetCustom(), ...patch.widgetCustom });
+        }
+        // The layout: one of the known four, else the patch is left out (a bad value never changes the one the person has).
+        if (tiles.LAYOUTS.includes(patch.widgetLayout)) {
+            next.widgetLayout = patch.widgetLayout;
+        }
+        // "Adapt to how I use it": on or off. Off stops the counting too; what was counted stays where it is, on this computer.
+        if (typeof patch.widgetAdapt === 'boolean') {
+            next.widgetAdapt = patch.widgetAdapt;
+        }
         if (['auto', 'sphere', 'material', 'logo', 'none'].includes(patch.face)) {
             next.face = patch.face;
         }
@@ -5495,6 +8150,24 @@ function wireIpc() {
         if (typeof patch.barReady === 'boolean') {
             next.barReady = patch.barReady;
         }
+        if (typeof patch.formWatch === 'boolean') {
+            next.formWatch = patch.formWatch;
+        }
+        if (typeof patch.healthWatch === 'boolean') {
+            next.healthWatch = patch.healthWatch;
+        }
+        if (typeof patch.writeDot === 'boolean') {
+            next.writeDot = patch.writeDot;
+            if (patch.writeDot) {
+                next.writeDotOff = [];
+            }
+        }
+        if (typeof patch.learnRoutines === 'boolean') {
+            next.learnRoutines = patch.learnRoutines;
+        }
+        if (typeof patch.autoSkip === 'boolean') {
+            next.autoSkip = patch.autoSkip;
+        }
         if (typeof patch.boxTyping === 'boolean') {
             next.boxTyping = patch.boxTyping;
         }
@@ -5503,6 +8176,10 @@ function wireIpc() {
         }
         if (Number(patch.widgetOpacity) >= 30 && Number(patch.widgetOpacity) <= 100) {
             next.widgetOpacity = Math.round(Number(patch.widgetOpacity));
+        }
+        // What Fyx calls them (lib/callme.js): only a choice it knows, a custom word cleaned first.
+        if (typeof patch.callMe === 'string') {
+            Object.assign(next, callPatch(patch.callMe, patch.callMeCustom) || {});
         }
         if (typeof patch.myName === 'string') {
             const name = patch.myName.replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 40);
@@ -5523,6 +8200,24 @@ function wireIpc() {
     ipcMain.handle('fyx:isMailQuestion', (_e, text) => plainMailQuestion(text) || !!whatsOnQuestion(text));
     // The yes or no to what it asked. A plan left waiting does not keep for long, and only ever runs once.
     ipcMain.handle('fyx:answerPlan', async (_e, id, yes) => {
+        if (String(id).startsWith('w:')) {
+            workRunning++;
+            formHide();
+            let out;
+            try {
+                out = await workEngine().answer(String(id), !!yes);
+            } finally {
+                workRunning--;
+                formWatcher?.relook();
+            }
+            noteTurn(yes ? 'yes' : 'no', yes ? 'Done on this computer.' : 'Left it.');
+            const file = out.output && out.output.kind === 'file' ? String(out.output.path) : undefined;
+            if (file) {
+                workMade.add(file);
+            }
+            (out.choices || []).forEach((c) => c.file && workMade.add(c.file));
+            return { reply: out.reply, results: [], smart: true, workUndo: out.undo, file, choices: out.choices };
+        }
         const waiting = plansWaiting.get(String(id));
         plansWaiting.clear();
         if (!yes) {
@@ -5531,10 +8226,27 @@ function wireIpc() {
         if (!waiting || Date.now() - waiting.at > PLAN_KEEPS) {
             return { reply: 'That was a while ago, so I left it. Ask again if you still want it.', results: [], smart: true };
         }
+        if (waiting.mailOff) {
+            const s = settings();
+            saveSettings({ mailDone: [...(s.mailDone || []), waiting.mailOff.uid].slice(-200), mailNotMine: [...(s.mailNotMine || []), subjectMark(waiting.mailOff.subject)].slice(-100) });
+            const reply = kindWords(waiting.line);
+            noteTurn('yes', reply);
+            refreshSoon();
+            return { reply, results: [], refresh: true, smart: true, undoMail: waiting.mailOff.uid };
+        }
         const done = await execute(waiting.plan, waiting.target, waiting.line);
         const reply = doneLine(done.results);
         noteTurn('yes', reply);
         return { reply, results: done.results, refresh: done.refresh, smart: true, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external) };
+    });
+    ipcMain.handle('fyx:workUndo', async (_e, id) => (work ? work.undo(String(id)) : { reply: 'There is nothing left to undo there.' }));
+    // A file Fyx made, shown in its folder: only a file the work engine itself reported making.
+    ipcMain.handle('fyx:workShow', (_e, file) => {
+        const p = String(file || '');
+        if (workMade.has(p) && fs.existsSync(p)) {
+            shell.showItemInFolder(p);
+        }
+        return true;
     });
     ipcMain.handle('fyx:saveWidgets', (_e, ids) => {
         saveSettings({ widgets: (Array.isArray(ids) ? ids : []).map(String).filter((id, i, all) => /^[a-z]{1,16}$/.test(id) && all.indexOf(id) === i).slice(0, 12) });
@@ -5558,6 +8270,40 @@ function wireIpc() {
         refreshSoon();
         return true;
     });
+    // The widget's notice cards: "Got it" and "Add to priority" (see noticeAct); the card sends only its kind, number and the press.
+    ipcMain.handle('fyx:notice', (_e, kind, id, action) => noticeAct(String(kind), String(id), String(action)));
+    ipcMain.handle('fyx:routine', async (_e, action, id, name) => {
+        const what = String(action || '');
+        const key = String(id || '');
+        if (['yes', 'no', 'never'].includes(what)) {
+            const sc = routines().answer(key, what, String(name || ''));
+            refreshSoon();
+            return sc ? { ok: true, text: `Made "${sc.name}". Say "${sc.name.toLowerCase()}" to me, or press Run when I offer it.` } : { ok: true, text: what === 'never' ? 'Okay, I won’t suggest that again.' : 'Okay. I won’t ask about that for a month.' };
+        }
+        if (what === 'run') {
+            const sc = routines().shortcuts().find((s) => s.id === key);
+            return sc ? { ok: true, ...(await runShortcut(sc, context({}))) } : { ok: false, text: 'That shortcut is gone.' };
+        }
+        if (what === 'skip') {
+            routines().doneToday(key);
+            refreshSoon();
+            return { ok: true };
+        }
+        if (what === 'remove') {
+            const ok = routines().remove(key);
+            refreshSoon();
+            return { ok };
+        }
+        if (what === 'forget') {
+            routines().forget();
+            refreshSoon();
+            return { ok: true };
+        }
+        const { labelOf } = require('./lib/routines');
+        return { ok: true, on: settings().learnRoutines !== false, shortcuts: routines().shortcuts().map((s) => ({ id: s.id, name: s.name, labels: s.lines.map(labelOf), minute: s.minute, weekdays: !!s.weekdays })), learned: routines().summary() };
+    });
+    // The Notes page: "forget" a note (see noteAct).
+    ipcMain.handle('fyx:note', (_e, action, id) => noteAct(String(action), String(id || '')));
     ipcMain.handle('fyx:skipHint', (_e, id) => {
         // The morning and evening notes are once a day; anything else rests a while.
         if (id === 'morning' || id === 'evening') {
@@ -5620,7 +8366,9 @@ function wireIpc() {
     ipcMain.handle('fyx:chatSaved', () => savedChat());
     ipcMain.handle('fyx:chatClear', () => (clearChat(), true));
     ipcMain.handle('fyx:ask', async (_e, text, opts = {}) => {
-        const line = String(text || '').trim().slice(0, 1000);
+        // A Hinglish request the rules know ("youtube kholo", "awaaz kam karo") is read the English way round (12 Dec audit,
+        // finding 13); anything else stays exactly as said.
+        const line = require('./lib/hinglish').toEnglish(String(text || '').trim().slice(0, 1000));
         if (!line) {
             return { reply: '', results: [] };
         }
@@ -5641,9 +8389,24 @@ function wireIpc() {
             noteTurn(line, reply);
             return { reply, results: [], smart: true };
         }
+        if (asksAboutAgents(line)) {
+            // "any update on the job" with no Fyx agent ever run, while a coding task is: that task is the job meant.
+            const coding = currentTask(readLive(FILES.live)).status;
+            const hasMission = !!(missionsKept || (!DEMO && !SNAPSHOT && fs.existsSync(MISSIONS_FILE())));
+            const reply = !hasMission && coding?.task && !/\b(?:hunt|applications?|applying|internships?)\b/i.test(line) ? taskAnswer(coding) : agentsAnswer();
+            noteTurn(line, reply);
+            return { reply, results: [], smart: true };
+        }
         if (FORGET_CHAT.test(line)) {
             clearChat();
             return { reply: 'Fresh start. What’s next?', results: [], smart: true };
+        }
+        // "Apply to jobs for me": the job hunt's questions open in the Fyx app (nothing starts before the person's Start).
+        if (require('./lib/missions/jobs').wantsJobHunt(line)) {
+            openDashboard('agents:new');
+            const reply = 'Opened the job hunt in the Fyx app. Answer a few questions there, see what I’ll do, then press Start.';
+            noteTurn(line, reply);
+            return { reply, results: [], smart: true };
         }
         if (SEES_SCREEN.test(line)) {
             // startCapture hides the box and opens the picker; after the region is drawn it goes to FreeAgentCoder in VS Code.
@@ -5659,7 +8422,17 @@ function wireIpc() {
             return { reply: out.say, mail: out.mail ? { ...out.mail, say: out.say } : undefined, results: [], smart: true };
         }
         // Worked out here, because a model never sees what a mail says.
-        const meant = mailMeant(line, mailCards());
+        const meantAsk = mailAsk(line, mailCards());
+        if (meantAsk && !meantAsk.sure) {
+            // Shares a word with a mail but does not name it: asked, never done on a guess (12 Dec audit, finding 3).
+            const id = crypto.randomUUID();
+            const question = askAbout(meantAsk.card);
+            plansWaiting.clear();
+            plansWaiting.set(id, { mailOff: meantAsk.card, line, at: Date.now() });
+            noteTurn(line, question);
+            return { reply: question, confirm: id, results: [], smart: true };
+        }
+        const meant = meantAsk?.card;
         if (meant) {
             const s = settings();
             saveSettings({ mailDone: [...(s.mailDone || []), meant.uid].slice(-200), mailNotMine: [...(s.mailNotMine || []), subjectMark(meant.subject)].slice(-100) });
@@ -5668,12 +8441,65 @@ function wireIpc() {
             refreshSoon();
             return { reply, results: [], refresh: true, smart: true, undoMail: meant.uid };
         }
+        // "skip my yt ads" (12 Dec 2026): Fyx's own autopilot, not a model saying it can't. On asks turn it on, and the tab that
+        // was in front when the bar opened is looked at once, now.
+        const skipping = process.platform === 'win32' ? require('./lib/autopilot').skipAsk(line) : null;
+        if (skipping) {
+            const was = settings().autoSkip !== false;
+            saveSettings({ autoSkip: skipping.on });
+            let reply;
+            if (!skipping.on) {
+                reply = 'Okay, I’ve stopped pressing Skip for you. Say “skip my ads” to turn it back on.';
+            } else {
+                const what = skipping.mode === 'ad' ? 'Skip on YouTube ads' : 'Skip Intro and Skip Recap';
+                const n = skipCounts();
+                reply = `${was ? 'Already on: I press' : 'Done: I’ll press'} ${what} the moment the button shows, while that tab is in front${n.today ? ` (${n.today} skipped today)` : ''}. Ads without a Skip button can’t be skipped.`;
+                const target = workTarget && Date.now() - workTarget.at < 60_000 ? workTarget : undefined;
+                if (target && require('./lib/autopilot').ruleOf(target.title)?.mode === skipping.mode) {
+                    workEngine();
+                    const pressed = await workHand.skip(Number(target.hwnd), skipping.mode).catch(() => '');
+                    if (pressed) {
+                        skipCounted();
+                        reply = `Skipped it. ${reply}`;
+                    }
+                }
+            }
+            noteTurn(line, reply);
+            refreshSoon();
+            return { reply, results: [], smart: true };
+        }
+        const shortcut = settings().learnRoutines === false ? null : routines().match(line);
+        if (shortcut) {
+            const out = await runShortcut(shortcut, ctx);
+            noteTurn(line, out.reply);
+            return { reply: out.reply, results: out.results, smart: true, close: out.results.length > 0 && out.results.every((r) => r.ok && r.external) };
+        }
         const quick = plainMailQuestion(line) ? undefined : quickPlan(line, ctx, (name) => !!appNamed(name));
+        // Work Fyx does itself (lib/work): after its quick rules, before any model. The plan waits for a yes.
+        if (!quick && !plainMailQuestion(line)) {
+            const job = await workRoute(line).catch(() => undefined);
+            if (job) {
+                // Never the plan itself (it can hold the person's details or a page's title): this is what a model is told next time.
+                (job.choices || []).forEach((c) => c.file && workMade.add(c.file));
+                noteTurn(line, job.confirm || job.choices ? `${job.title}: waiting for you.` : job.failed ? job.reply : `${job.title}: nothing changed.`);
+                return { reply: job.reply, details: job.details, confirm: job.confirm, choices: job.choices, results: [], smart: true };
+            }
+        }
         const asked = !quick && !plainMailQuestion(line);
         const smart = quick || (asked ? await smartPlan(line, ctx, !!opts.spoken) : undefined);
+        // A model worked this out (not Fyx's own rules): its words are offered for "Report" (Store policy 11.16).
+        const fromModel = !quick && !!smart;
         // Models were asked and none answered in time: said plainly, not guessed at. A question never becomes a to-do.
-        if (asked && !smart && Date.now() - askSpentAt < 60 * 1000) {
-            return { reply: 'You have used today’s free answers, and they’re back tomorrow. Opening apps, to-dos and your mail still work, and your own free Groq key has no limit.', results: [], smart: true };
+        const spent = Date.now() - askSpentAt < 60 * 1000;
+        const refused = keyProblem && Date.now() - keyProblem.at < 60 * 1000 ? keyProblem.say : '';
+        if (asked && !smart && (spent || refused)) {
+            const still = 'Opening apps, to-dos, your mail, forms and your own files still work.';
+            const reply = spent && refused
+                ? `Today’s free answers are used up, and ${refused} ${still}`
+                : spent
+                  ? `You have used today’s free answers, and they’re back tomorrow. ${still} A free Groq key of your own lifts the limit.`
+                  : `${refused.charAt(0).toUpperCase()}${refused.slice(1)} ${still}`;
+            return { reply, results: [], smart: true };
         }
         if (asked && !smart && voiceRoute() !== 'none') {
             return { reply: 'The free models are slow right now, so I could not work that out. Try again in a moment.', results: [], retry: line, smart: true };
@@ -5687,16 +8513,29 @@ function wireIpc() {
             const question = askLine(plan.actions);
             plansWaiting.clear();
             plansWaiting.set(id, { plan, target: ctx.target, line, at: Date.now() });
-            noteTurn(line, question);
-            return { reply: question, confirm: id, results: [], smart: true };
+            noteTurn(line, question, fromModel);
+            return { reply: question, confirm: id, results: [], smart: true, ai: fromModel };
         }
         const done = await execute(plan, ctx.target, line);
+        // Learned from what was done, by Fyx's own rules or a plan the AI made of safe steps only (routines.learnable).
+        if (settings().learnRoutines !== false && !opts.fromShortcut) {
+            try {
+                if (routines().note(line, plan, done.results)) {
+                    refreshSoon();
+                }
+            } catch (e) {
+                log.note(`routines: ${e && e.message}`);
+            }
+        }
         // Never done.mail: this is what the model is told next time.
         // Nothing it tried worked: say what happened, never the model's cheerful line about it (29 Nov: "I'll set a timer").
         const failed = done.results.filter((r) => !r.ok);
         const said = failed.length && failed.length === done.results.length ? `${failed.map((r) => r.text.replace(/[.!]$/, '')).join('. ')}.` : plan.reply;
-        noteTurn(line, said || done.results.map((r) => r.text).join('; '));
-        return { reply: done.mail?.say ?? said, mail: done.mail, results: done.results, refresh: done.refresh, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external), smart: !!smart || !!done.mail };
+        // What a mail says is worked out here, never by a model; a failure is Fyx's own words. Only the model's reply is an AI answer.
+        // A reply Fyx rewrote because it dropped a step ("When should I remind you…?") is Fyx's own words, not the AI's.
+        const ai = fromModel && !done.mail && !!said && said === plan.reply && !plan.dropped?.length;
+        noteTurn(line, said || done.results.map((r) => r.text).join('; '), ai);
+        return { reply: done.mail?.say ?? said, mail: done.mail, results: done.results, refresh: done.refresh, close: done.results.length > 0 && done.results.every((r) => r.ok && r.external), smart: !!smart || !!done.mail, ai };
     });
     ipcMain.handle('fyx:wakeTest', (_e, on) => {
         wakeTesting = !!on;
@@ -5714,6 +8553,8 @@ function wireIpc() {
         stopWake();
         return true;
     });
+    // The bar a wake opened: a request followed (false), or nothing did and it closed itself (true).
+    ipcMain.on('fyx:wakeEmpty', (_e, empty) => wakeOutcome(!!empty));
     ipcMain.handle('fyx:saveTarget', (_e, target) => (saveSettings({ target: target === 'vscode' ? 'vscode' : 'desktop' }), true));
     // The widget follows the card's look when the person chose that.
     // Asks FreeAgentCoder in VS Code for the person's keys; VS Code asks them before sharing anything.
@@ -5729,13 +8570,13 @@ function wireIpc() {
         return { ok: true };
     });
     ipcMain.handle('fyx:removeOwnKey', () => (saveSettings({ groqKey: undefined }), true));
-    // The person's own "Hey Fyx" confidences from the check: the bar it must clear is set just under them.
+    // The person's own "Hey Fyx" confidences from the check: the bar it must clear is set just under them, never under
+    // the floor (lib/wakeGuard.js): a bar of 0.3 let phone calls wake Fyx.
     ipcMain.handle('fyx:wakeCalibrate', (_e, confidences) => {
-        const heard = (Array.isArray(confidences) ? confidences : []).map(Number).filter((c) => c > 0 && c <= 1);
-        if (!heard.length) {
+        const threshold = barFromTries(confidences);
+        if (threshold === null) {
             return { threshold: settings().wakeThreshold };
         }
-        const threshold = Number(Math.max(0.3, Math.min(0.85, Math.min(...heard) * 0.85)).toFixed(2));
         saveSettings({ wakeThreshold: threshold, wakeWord: true });
         wakeTesting = false;
         stopWake();
@@ -5749,7 +8590,9 @@ function wireIpc() {
         return toVsCode(String(text), folder ? String(folder) : undefined) ? { ok: true } : { ok: false, text: RECONNECT };
     });
     ipcMain.handle('fyx:openFolder', async (_e, folder) => (await openFolder(String(folder)), true));
-    ipcMain.handle('fyx:settings', () => ({ ...widgetLayout(), isMac: IS_MAC, noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, barReady: settings().barReady !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, islandFace: ['dot', 'square', 'orb', 'name', 'soft', 'robot'].includes(settings().islandFace) ? settings().islandFace : 'dot', mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'auto', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt(), captureHide: settings().captureHide !== false, capture: captureNow() }));
+    // From the Store, the startup switch shows what Windows says: read at first, and again when it may have changed there.
+    ipcMain.handle('fyx:settings', async () => (STORE && !TEST_HOME && (!startupNow || Date.now() - startupReadAt > 30_000) && (await readStartup().catch(() => null)), settingsNow()));
+    const settingsNow = () => ({ ...widgetLayout(), isMac: IS_MAC, store: STORE, startup: STORE ? startupNow : null, privacyUrl: PRIVACY_URL, voiceMb: voice.DOWNLOAD_MB, voiceGetting: voice.downloading(), noticeApp: settings().noticeApp !== false, boxTyping: settings().boxTyping === true, formWatch: settings().formWatch !== false, healthWatch: settings().healthWatch !== false, learnRoutines: settings().learnRoutines !== false, writeDot: settings().writeDot !== false, writeDotOff: settings().writeDotOff || [], autoSkip: settings().autoSkip !== false, skipped: skipCounts(), barReady: settings().barReady !== false, update: updater.now(), updateAuto: settings().updateAuto !== false, voiceFree: { left: freeVoiceLeft(), limit: FREE_VOICE }, voiceMode: settings().voiceMode || 'auto', keysThere: readJson(FILES.today, undefined)?.keys, widget: settings().widget, widgetSize: settings().widgetSize, widgetLook: widgetLook(), widgetCustom: widgetCustom(), widgetLayout: layoutNow(), widgetAdapt: adaptNow(), accent: settings().accent || 'auto', float: settings().float, floatAway: settings().floatHiddenUntil > Date.now(), floatStyle: settings().floatStyle, floatSize: settings().floatSize, floatColor: settings().floatColor, floatOpacity: settings().floatOpacity, floatTuck: settings().floatTuck, islandFace: ['dot', 'square', 'orb', 'name', 'soft', 'robot'].includes(settings().islandFace) ? settings().islandFace : 'dot', islandRest: notchLib.restMode(settings().islandRest), islandRotate: settings().islandRotate !== false, mailUser: mailAccount() ? settings().mail.user : '', widgetAway: settings().widgetHiddenUntil > Date.now(), talk: settings().talk, voiceName: settings().voice, voiceReady: voice.downloaded(), voiceProgress, voices: voice.VOICES, speaker: settings().speaker, groqVoice: settings().groqVoice, geminiVoice: settings().geminiVoice, groqVoices: cloud.GROQ_VOICES, geminiVoices: cloud.GEMINI_VOICES, online: { groq: groqKeys().length > 0, gemini: geminiKeys().length > 0 }, voiceProblem, groqTerms: /terms acceptance/i.test(voiceProblem), agentCard: settings().agentCard || 'always', face: settings().face || 'auto', widgetOpacity: settings().widgetOpacity ?? 100, myName: settings().myName || '', callMe: settings().callMe || 'name', callMeCustom: settings().callMeCustom || '', shortcuts: { bar: keyText(settings().keys?.bar || SHORTCUT), show: keyText(settings().keys?.show || SHOW_SHORTCUT) }, name: knownName, nameSays: settings().nameFor === knownName ? settings().nameSays || '' : '', ...(SNAPSHOT ? { widget: true } : {}), showOnOpen: settings().showOnOpen, startAtLogin: settings().startAtLogin, wakeWord: settings().wakeWord, wakeThreshold: settings().wakeThreshold, wakeState, windows: process.platform === 'win32', voice: groqKeys().length > 0, keys: keySource(), target: settings().target, theme: SNAP_THEME || settings().theme, version: VERSION, canEncrypt: canEncrypt(), captureHide: settings().captureHide !== false, capture: captureNow(), menubarView: menubar ? menubar.view() : undefined, appearance: appearanceNow(), islandShow: islandShowView() });
     ipcMain.handle('fyx:saveVoiceKey', (_e, key) => {
         const clean = String(key || '').trim();
         if (!clean) {
@@ -5775,13 +8618,14 @@ function wireIpc() {
             noteUsage();
             destroyWidget();
         }
-        setLogin(next.startAtLogin);
+        // From the Store this waits for Windows' answer (only when the switch moved), so Settings then shows what really happened.
+        const login = !STORE || before.startAtLogin !== next.startAtLogin ? setLogin(next.startAtLogin) : undefined;
         if (next.wakeWord) {
             startWake();
         } else {
             stopWake();
         }
-        return true;
+        return STORE ? Promise.resolve(login).then(() => true) : true;
     });
     // Silence comes back as the names it was given as hints. That is nobody asking for anything.
     ipcMain.handle('fyx:transcribe', async (_e, bytes) => {
@@ -5799,7 +8643,7 @@ function wireIpc() {
             return { ok: false, text: RECONNECT };
         }
         if (!/^[a-z0-9]{8,64}$/.test(String(id)) || !fs.existsSync(path.join(FILES.shots, `${id}.png`))) {
-            return { ok: false, text: 'That picture is gone. Take it again with Ctrl+Alt+S.' };
+            return { ok: false, text: `That picture is gone. Take it again with ${keyText(settings().keys?.show || SHOW_SHORTCUT)}.` };
         }
         const ask = String(text || '').trim().slice(0, 1500) || 'Fix what this shows';
         const prompt = `${ask}\n\n(The attached picture is what I see on my screen${from ? ` in "${String(from).slice(0, 140)}"` : ''}.)`;
@@ -5809,13 +8653,29 @@ function wireIpc() {
         await toVsCode(prompt, project?.folder, String(id));
         return { ok: true, text: `Sent with the picture to FreeAgentCoder${project ? ` in ${project.name}` : ''}` };
     });
+    let snapTaking = false;
     ipcMain.on('fyx:painted', async (e) => {
         // Only the card's own page ends a snapshot (a widget opened by the self-test paints too).
         if (!SNAPSHOT || e.sender !== win.webContents) {
             return;
         }
+        // A page that paints again (a click in a --script test draws it again) must not start a second picture.
+        if (args.includes('--script')) {
+            if (snapTaking) {
+                return;
+            }
+            snapTaking = true;
+        }
         // --wait <ms>: let animations settle first (a stack raising its new top takes a moment).
         await new Promise((r) => setTimeout(r, args.includes('--wait') ? Number(args[args.indexOf('--wait') + 1]) || 900 : 900));
+        // --script <file>: a test that clicks and looks inside the page before the picture is taken. What it returns is written
+        // beside the picture as <picture>.json. Only a snapshot ever runs it.
+        if (args.includes('--script')) {
+            const script = fs.readFileSync(args[args.indexOf('--script') + 1], 'utf8');
+            const result = await win.webContents.executeJavaScript(script, true).catch((error) => ({ scriptError: String(error?.message || error) }));
+            fs.writeFileSync(`${SNAPSHOT}.json`, JSON.stringify(result ?? null, null, 2));
+            await new Promise((r) => setTimeout(r, 1800));
+        }
         const image = await win.webContents.capturePage();
         fs.writeFileSync(SNAPSHOT, image.toPNG());
         app.quit();
@@ -5846,6 +8706,7 @@ async function realTap() {
     floater.showInactive();
     const blocker = new BrowserWindow({ x: home.x - 340, y: home.y - 30, width: 340 + home.width, height: 360, frame: false, skipTaskbar: true, alwaysOnTop: true, show: false, focusable: false, backgroundColor: '#223344' });
     blocker.setAlwaysOnTop(true, 'floating');
+    keepOffTaskbar(blocker);
     await blocker.loadURL('data:text/html,<body style="margin:0;background:#223344"></body>');
     blocker.showInactive();
     floater.moveTop();
@@ -5920,9 +8781,9 @@ function demoNow() {
         idle: () => null,
         first: () => null,
         recent: () => null,
-    }[SNAP_MODE.split('-')[1]];
+    }[SNAP_AGENT || SNAP_MODE.split('-')[1]];
     const s = status ? status() : task();
-    const kind = SNAP_MODE.split('-')[1];
+    const kind = SNAP_AGENT || SNAP_MODE.split('-')[1];
     const recent = kind === 'recent' ? [{ task: 'Add a pricing page with three plans', state: 'done', reply: 'Added the pricing page with three plans and a monthly or yearly switch. The tests pass and it runs at localhost:5173.', files: 4, preview: 'http://localhost:5173/', at: now - 120_000, project: 'packlight' }] : [];
     return { connected: kind !== 'first', status: s, key: s ? 'demo:1' : '', project: kind === 'first' ? undefined : 'packlight', folder: '', recent };
 }
@@ -5972,6 +8833,22 @@ if (args.includes('--icon')) {
         console.log('SAY', JSON.stringify(report));
         app.quit();
     });
+} else if (args.includes('--meaning-test')) {
+    // Does the meaning model load and answer in this copy of the app? Writes what happened to the file named after it.
+    app.whenReady().then(async () => {
+        const report = {};
+        try {
+            const meaning = fyxMeaning();
+            const t = Date.now();
+            const [near, far] = await meaning.likeness('when does my car insurance expire', ['car insurance: Period of cover to 12 May 2027', 'lemon rice: two cups of rice']);
+            Object.assign(report, { available: meaning.available(), ms: Date.now() - t, near, far, mainRssMb: Math.round(process.memoryUsage().rss / 1048576) });
+            await meaning.close();
+        } catch (error) {
+            report.error = error.message;
+        }
+        fs.writeFileSync(args[args.indexOf('--meaning-test') + 1], JSON.stringify(report));
+        app.quit();
+    });
 } else if (BRAIN_TEST) {
     app.whenReady().then(async () => {
         const ctx = context({ spoken: true, fallback: 'todo' });
@@ -5998,7 +8875,8 @@ if (args.includes('--icon')) {
             }
             return;
         }
-        void show('today');
+        // Pressing Fyx's icon (Start menu, desktop, taskbar) opens the dashboard; sign-in start-ups never come here.
+        openDashboard();
     });
     // Fyx closing: it says so on the laptop first, and a press on that starts it again, even with Fyx gone.
     app.on('before-quit', (e) => {
@@ -6036,6 +8914,11 @@ if (args.includes('--icon')) {
             app.dock?.hide();
         }
         watchWidget();
+        watchIsland();
+        // If Fyx ever crashes, Windows starts it again by itself, quietly (5 Dec 2026: a crash left the desktop empty).
+        if (!TEST_HOME && !DEMO && !SNAPSHOT && !COMPANION && !IS_MAC) {
+            desk.restartOnCrash('--restarted');
+        }
         // What a press on the "Fyx is off" notification starts. Only an installed copy says where it lives.
         if (app.isPackaged) {
             app.setAsDefaultProtocolClient('fyx');
@@ -6068,7 +8951,7 @@ if (args.includes('--icon')) {
         if (settings().mail) {
             startMailWatch();
         }
-        setInterval(keepWindowsPressable, 250);
+        setInterval(keepWindowsPressable, 1000);
         // A crash leaves a report on this computer; nothing is ever sent.
         crashReporter.start({ uploadToServer: false });
         process.on('uncaughtException', (error) => {
@@ -6086,6 +8969,54 @@ if (args.includes('--icon')) {
         session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'media'));
         createWindow();
         wireIpc();
+        // The optional top menu bar. It reads its settings, the island's music and agent state, and the volume from here.
+        menubar = createMenubarHost({
+            electron: { BrowserWindow, ipcMain, screen, nativeTheme, shell, app },
+            settings,
+            saveSettings,
+            log: (text) => log.note(text),
+            islandOn: () => settings().float === true && floatIsland() && !COMPANION,
+            // The bar and its menus go just under the island (Windows keeps no order among always-on-top windows but the last
+            // one raised); before the host is made, the island is simply raised.
+            raiseIsland: () => floatUp() && floater.isVisible() && (menubar ? desk.keepUnder(menubar.windows(), floater) : floater.moveTop()),
+            rehomeIsland: () => floatUp() && !floatOpen && !floatDragging && floater.setBounds(floatHome()),
+            widgetOn: () => settings().widget === true,
+            setIsland: (on) => floatSet(on ? { float: true, floatStyle: 'island' } : { float: false }),
+            setWidget: (on) => (on ? widgetAction('back') : widgetAction('close')),
+            openCard: (mode, extra) => void show(mode, false, false, extra),
+            media: { now: mediaShown, act: mediaDo, sound: soundDo },
+            agent: () => currentTask(readLive(FILES.live)).status?.state || '',
+            focus: () => (islandTimer && !islandTimer.done ? islandTimer : focusNow),
+            // The Control Centre's Focus module: 'start' = a 25 minute timer on the island, 'stop' = whichever timer is running (the island's, or the card's focus).
+            focusDo: (what) => {
+                if (what === 'start') {
+                    return timerDo('start', 25 * 60).ok;
+                }
+                if (islandTimer && !islandTimer.done) {
+                    return timerDo('stop').ok;
+                }
+                if (focusNow && win && !win.isDestroyed()) {
+                    win.webContents.send('fyx:focusCmd', 'stop');
+                    return true;
+                }
+                return false;
+            },
+            keepOffTaskbar,
+            protect: protectWindow,
+            tray: () => buildTrayMenuSoon(),
+            // The top of the wallpaper for the bar's glass, and a way to listen for the wallpaper changing on the bar's own window.
+            wallStrip: (barH) => wallStrip(barH),
+            hookWall: (w) => hookWallpaper(w),
+            snapshot: SNAPSHOT && SNAP_MODE.startsWith('menubar') ? { path: SNAPSHOT } : null,
+            // Pictures only: the Chameleon colour and the apps are made up (nothing reads the screen or the person's apps).
+            fakeMatch: SNAP_MATCH,
+            fakeApps: SNAP_FAKE_APPS,
+            snapWin: win,
+            quit: () => app.quit(),
+        });
+        if (SNAPSHOT && SNAP_MODE.startsWith('menubar')) {
+            // The bar and one menu are drawn together in the card's own window (ui/menubar.js, role snap).
+        }
         if (SNAPSHOT) {
             // A page error in a snapshot shows up here, not as a blank picture.
             win.webContents.on('console-message', (e, level, message) => {
@@ -6095,21 +9026,75 @@ if (args.includes('--icon')) {
                 }
             });
             win.webContents.once('did-finish-load', async () => {
+                if (SNAP_MODE.startsWith('menubar')) {
+                    // The page draws itself and takes its own picture (lib/menubar-host.js); only its size is set here.
+                    win.setBounds({ x: 0, y: 0, width: SNAP_BAR.width, height: SNAP_BAR.height });
+                    return;
+                }
                 if (SNAP_MODE.startsWith('float-island')) {
                     // The desktop island, open, for checking its cards and the edit panel (0.8.67). --face picks the face,
                     // --edit opens the edit panel, --bot shows the agent working so the robot wears its glasses.
                     const face = args.includes('--face') ? args[args.indexOf('--face') + 1] : 'robot';
                     const working = SNAP_MODE.includes('bot') || args.includes('--bot');
-                    win.setBounds({ x: 0, y: 0, width: 760, height: 420 });
-                    const media = { playing: true, title: 'Midnight City', artist: 'M83', app: 'Spotify', end: 244, position: 97, at: Date.now() };
-                    const todos = [{ id: 't1', text: 'Send the invoice', due: Date.now() + 3600_000 }, { id: 't2', text: 'Call the supplier', due: 0 }];
+                    // The picture is as tall as the real window, so a card that did not fit would show as cut.
+                    win.setBounds({ x: 0, y: 0, width: 760, height: FLOAT_ISLAND.height });
+                    // --still keeps it at rest (not pointed at), --idle leaves nothing live in it, --line is the thin bar, --bg dark|light
+                    // sets what the key line sees behind it, --long gives the music a long title.
+                    const idle = args.includes('--idle');
+                    // --art <picture>: the track's own picture in its tile, as the media reader gives it (1.0.12).
+                    const artUrl = args.includes('--art') ? squareArt(nativeImage.createFromPath(String(args[args.indexOf('--art') + 1] || ''))) : undefined;
+                    const media = idle ? null : { playing: true, title: args.includes('--long') ? 'Bohemian Rhapsody (Remastered 2011) [Live at Wembley Stadium]' : 'Midnight City', artist: 'M83', app: 'Spotify', end: 244, position: 97, at: Date.now(), ...(artUrl ? { artUrl } : {}) };
+                    // --glance moment|todos|weather picks what the resting island shows at its right end (snapshots only).
+                    const glance = args.includes('--glance') ? args[args.indexOf('--glance') + 1] : 'moment';
+                    // --longline: the owner's real long to-do as Fyx's line and a to-do; --exam: the long exam mail title (5 Dec).
+                    const LONG_LINE = 'Placement: IMP: Aarvee Engineering Consultants Ltd. Off-Campus Recruitment Drive for the 2026 Batch - Registration Open...';
+                    const EXAM_LINE = 'Reminder- Mandatory Placement Assessments || CT3 || 05 Dec 2026';
+                    const longText = args.includes('--longline') ? LONG_LINE : args.includes('--exam') ? EXAM_LINE : '';
+                    const todos = glance === 'weather' ? [] : [{ id: 't1', text: longText || 'Send the invoice', due: glance === 'moment' ? Date.now() + 12 * 60_000 : 0 }, { id: 't2', text: 'Call the supplier', due: 0 }];
                     const now = working ? { status: { state: 'working', task: 'Build the booking page', startedAt: Date.now() - 95_000, plan: { done: 3, total: 8 }, estimate: { high: 0.2 } } } : { status: null };
+                    // --rotate time|greet|date|event|battery: the resting island's right end at that one line, no timer (snapshots only);
+                    // --h24 shows the 24 hour clock, --norotate the switch off. --notice mail|moment|remind: that notice as the fresh pill
+                    // (with --still) or, pointed at, its card with "Got it" and "Add to priority"; --stale: the notice an old one, waiting.
+                    const flagOf = (name) => (args.includes(name) ? String(args[args.indexOf(name) + 1] || '').replace(/[^a-z]/g, '') : '');
+                    const rotate = flagOf('--rotate');
+                    const notice = flagOf('--notice');
+                    const noticeFields = {
+                        mail: { flash: { title: 'Important mail', text: 'Reminder: Mandatory Placement Assessments CT3', uid: 7 } },
+                        moment: { moment: { id: '7:1', title: 'Your interview starts in 12 min. Good luck!', line: 'Kratikal (SDR and ISR). I have the link ready.', actions: [{ a: 'details', label: 'Get ready', solid: true }, { a: 'join', label: 'Open the link' }] } },
+                        remind: { remind: { id: 't1', text: 'Send the invoice to the supplier' } },
+                    }[notice] || {};
                     win.webContents.send('fyx:float', {
+                        islandRotate: !args.includes('--norotate'), hour12: !args.includes('--h24'), fresh: !!notice && !args.includes('--stale'),
+                        ...(rotate ? { rotatePick: rotate } : {}),
+                        ...(rotate === 'event' ? { nextUp: { title: 'Team standup', at: Date.now() + 25 * 60_000 } } : {}),
+                        ...(rotate === 'battery' ? { snapPower: { level: 78, charging: true } } : {}),
+                        ...noticeFields,
                         open: false, h: 'left', v: 'top', now, theme: SNAP_THEME || 'classic', accent: SNAP_ACCENT, color: 'fyx', style: 'island', size: 52, barWidth: BAR, opacity: 100,
-                        done: 1, total: 3, barKeys: 'Ctrl+Alt+Space', islandFace: face, islandName: 'Fyx', hi: 'Hola, Prateek', line: 'Fyx', you: 'Prateek',
-                        media: working ? null : media, todos, weather: { temp: 27, word: 'Clear', place: 'Hyderabad' }, show: islandShowView(), sound: { volume: 55, muted: false }, pinned: false,
+                        done: glance === 'weather' ? 0 : 1, total: glance === 'weather' ? 0 : 3, bar: args.includes('--bar'), barKeys: 'Ctrl+Alt+Space', islandFace: face, islandRest: args.includes('--line') ? 'line' : args.includes('--notch') ? 'notch' : 'island', islandName: 'Fyx', hi: 'Hola, Prateek', line: longText || 'Fyx', you: 'Prateek',
+                        media: working || args.includes('--timer') ? null : media, todos,
+                        // --timer: the island's own timer running, 18:23 left of 25 min (snapshots only).
+                        ...(args.includes('--timer') ? { focus: { own: true, task: 'Focus', endsAt: Date.now() + (18 * 60 + 23) * 1000, total: 25 * 60 * 1000 } } : {}), weather: { temp: 27, word: 'Clear', place: 'Hyderabad' }, show: islandShowView(), sound: { volume: 55, muted: false }, pinned: false,
                     });
-                    setTimeout(() => win.webContents.send('fyx:floatOver', true), 60);
+                    if (args.includes('--bg')) {
+                        const dark = args[args.indexOf('--bg') + 1] === 'dark';
+                        win.webContents.send('fyx:floatContrast', dark ? { mode: 'dark', line: '#FFFFFF', edge: '#FFFFFF' } : { mode: 'light', line: '#000000', edge: '#000000' });
+                    }
+                    // --menubar: a stand-in for the translucent menu bar at the top of the picture (--nobar: none drawn, the island in the same spot),
+                    // the island where it really rests in it: centred in the 32 px bar for the pill, flush for the notch (snapshots only).
+                    if (args.includes('--menubar')) {
+                        const mode = args.includes('--notch') ? 'notch' : 'island';
+                        const barH = args.includes('--nobar') ? 0 : notchLib.barHeightFor(mode);
+                        const top = notchLib.islandTopFor(mode, barH);
+                        void win.webContents.insertCSS(`html::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: ${barH}px; background: rgba(30, 30, 32, .72); backdrop-filter: blur(20px); z-index: 0; } body { position: relative; top: ${top}px; }`);
+                    }
+                    if (!args.includes('--still')) {
+                        setTimeout(() => win.webContents.send('fyx:floatOver', true), 60);
+                    }
+                    // --card todos|clock|media|home: step to that card of the open stack (snapshots only).
+                    if (args.includes('--card')) {
+                        const card = String(args[args.indexOf('--card') + 1] || '').replace(/[^a-z]/g, '');
+                        setTimeout(() => void win.webContents.executeJavaScript(`document.querySelector('.dydot[data-sel="${card}"]')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))`), 300);
+                    }
                     return;
                 }
                 if (SNAP_MODE.startsWith('float')) {
@@ -6141,10 +9126,29 @@ if (args.includes('--icon')) {
                     'moment-practice': { mode: 'agent', agent: { view: 'pill', key: 'moment:p', status: { state: 'moment', task: 'That happens, and it all counts as practice.', line: 'Want a 25-minute practice slot tomorrow evening for the Kratikal interview?', moment: { actions: [{ a: 'plan', label: 'Plan it', solid: true }, { a: 'no', label: 'No thanks' }] } } } },
                     widget: { mode: 'widget', demo: focusDemo },
                     'widget-s': { mode: 'widget' },
+                    // The widget with a morning's jobs on it, and with a long to-do list (today() reads these names): drawn as the real widget, so its words are fitted.
+                    'widget-jobs': { mode: 'widget' },
+                    'widget-stack': { mode: 'widget' },
                     'widget-recent': { mode: 'widget' },
                     'widget-out': { mode: 'widget', demo: { answer: { limit: true } } },
                     'widget-ask': { mode: 'widget', demo: { answer: { said: 'how are you doing today', reply: 'Doing well, thanks for asking. Want me to pick up where you left off?' }, askTalk: true } },
                     'setup-0': { mode: 'setup', demo: { setup: { step: 0 } } },
+                    // Microsoft Store checks: a clean PC with no VS Code (setup-alone, bar-alone, bar-offer), an AI answer
+                    // with Report, the report card, a voice download under way, and Settings' About with the privacy link.
+                    'setup-alone': { mode: 'setup', demo: { setup: { step: 0 } } },
+                    'bar-alone': { mode: 'bar' },
+                    'bar-report': { mode: 'bar', demo: { answer: { asked: 'what is the tallest mountain in africa', ai: true, reply: 'Mount Kilimanjaro, in Tanzania, at about 5,895 metres.', results: [], smart: true } } },
+                    'bar-offer': { mode: 'bar', demo: { answer: { asked: 'build me a login page', reply: '', results: [{ ok: false, text: RECONNECT, offer: 'freeagentcoder' }], smart: true } } },
+                    'bar-voice': { mode: 'bar', demo: { voiceDl: 42, answer: { asked: 'what time is it in tokyo', ai: true, reply: 'It is 9:40 PM in Tokyo.', results: [], smart: true } } },
+                    report: { mode: 'report', demo: { report: { question: 'what is the tallest mountain in africa', answer: 'Mount Kilimanjaro, in Tanzania, at about 5,895 metres.', reason: 'wrong', note: '' } } },
+                    'settings-more': { mode: 'settings', demo: { settingsTab: 'more' } },
+                    'settings-menubar': { mode: 'settings', demo: { settingsTab: 'basics', mbScreen: true } },
+                    // The same page scrolled to its end, where "Apps on the bar" is (--fake-apps lists four made-up apps in it).
+                    'settings-menubar-end': { mode: 'settings', demo: { settingsTab: 'basics', mbScreen: true, scrollEnd: true } },
+                    // Control Centre pages (ui/control.js): one Customise page each for the island and the widget.
+                    'settings-island': { mode: 'settings', demo: { ccPage: 'island' } },
+                    'settings-widget': { mode: 'settings', demo: { ccPage: 'widget' } },
+                    'settings-more-end': { mode: 'settings', demo: { ccPage: 'more', scrollEnd: true } },
                     'setup-1': { mode: 'setup', demo: { setup: { step: 1 } } },
                     'setup-2': { mode: 'setup', demo: { setup: { step: 2 } } },
                     'setup-3': { mode: 'setup', demo: { setup: { step: 3, found: { under: 0, icons: 38 }, size: 'm' } } },
@@ -6161,11 +9165,16 @@ if (args.includes('--icon')) {
                     'widget-breathe': { mode: 'widget', demo: { breathe: { start: Date.now() - 1000 } } },
                     'widget-break': { mode: 'widget', demo: { breakOffer: true, caption: 'Focus done. Nice work. Take a minute to breathe?' } },
                     'bar-today': { mode: 'bar', demo: { barToday: true } },
+                    // The work engine's two faces: a plan waiting for Yes, and a finished job with Show file and Undo.
+                    'bar-work': { mode: 'bar', demo: { answer: { asked: 'fill this form', reply: 'Fill 9 of 12 boxes? 2 are yours to type (1 needed): Date of birth.', details: ['Full name: Maya Iyer', 'Email: maya.iyer@example.com', 'Phone: 98450 12345', 'City: Pune', 'Degree: B.Tech', 'Resume: Maya-Iyer-CV.pdf (copied, pick it yourself)'], confirm: 'w:demo', results: [], smart: true } } },
+                    'bar-work-done': { mode: 'bar', demo: { answer: { reply: 'Saved the table as Fees 2026.xlsx in Documents\\Fyx.', results: [], smart: true, workUndo: 'u:demo', file: 'C:\\demo\\Fees 2026.xlsx' } } },
                     agent: { mode: 'agent', agent: agentDemo('pill') },
                     'agent-card': { mode: 'agent', agent: agentDemo('card') },
                     'agent-ok': { mode: 'agent', agent: agentDemo('card', { state: 'waiting', approval: { id: 'a1', label: 'Run npm install react-router-dom', dangerous: false } }) },
                     'agent-done': { mode: 'agent', agent: agentDemo('card', { state: 'done', endedAt: Date.now() - 40_000, steps: 14, files: 5, preview: 'http://localhost:5173/' }) },
                     'settings-end': { mode: 'settings', demo: { scrollEnd: true } },
+                    // The draft card with its word helpers (Fix spelling, Polish with Fyx, Ask ChatGPT, Ask Claude).
+                    'mail-draft': { mode: 'mail', mail: { view: 'draft', draft: { kind: 'mail', to: 'hr@college.in', subject: 'Leave on 14 Dec', body: 'hi maam,\ni wont be in class on monday 14 dec as i have the JTP online test at 1 pm.\nThanks', before: 'x' }, note: { text: 'Fixed capital letters, spacing.' } } },
                     alive: { mode: 'bar', demo: { mood: 'thinking', voice: { step: 'thinking', text: 'Understanding…' } } },
                     speaking: { mode: 'today', demo: { mood: 'speaking', caption: 'Good evening, Maya. You have done one thing already. Two to go, starting with the Marketplace reviews.' } },
                     answer: { mode: 'bar', demo: { answer: { said: 'remind me at 5 to call the client and open spotify', reply: "Done. I'll remind you at 5 and Spotify is opening.", results: [{ ok: true, text: 'Reminder at 5:00 PM: call the client' }, { ok: true, text: 'Opened Spotify' }], smart: true } } },
@@ -6262,7 +9271,7 @@ if (args.includes('--icon')) {
                 if (SNAP_MODE === 'widget-first') {
                     Object.assign(data, { todos: [], focus: null, pickUp: null, projects: [], counts: { open: 0, doneToday: 0 } });
                 }
-                win.webContents.send('fyx:open', { mode: snap.mode, demo: snap.demo, shot: snap.shot, agent: snap.agent, layout, auto: false, data, shortcut: 'Ctrl+Alt+Space' });
+                win.webContents.send('fyx:open', { mode: snap.mode, demo: args.includes('--nofocus') && snap.demo ? { ...snap.demo, focus: undefined } : snap.demo, shot: snap.shot, agent: snap.agent, mail: snap.mail, layout, auto: false, thread: snap.mode === 'bar' ? savedChat() : undefined, data, shortcut: 'Ctrl+Space' });
             });
             return;
         }
@@ -6270,7 +9279,11 @@ if (args.includes('--icon')) {
         registerKeys();
         sweepShots();
         buildTray();
-        if (settings().startAtLogin && !DEMO) {
+        if (STORE && !DEMO && !TEST_HOME) {
+            // The Store copy's first start turns its startup task on when the setting says so, as the installer's copy does at
+            // every start. After that Windows has the last word, since the person can change it there (Settings, Task Manager).
+            void (settings().storeStartupSet ? readStartup() : setLogin(settings().startAtLogin !== false).then(() => saveSettings({ storeStartupSet: true }))).catch(() => {});
+        } else if (settings().startAtLogin && !DEMO) {
             setLogin(true);
         }
         powerMonitor.on('lock-screen', () => {
@@ -6300,6 +9313,8 @@ if (args.includes('--icon')) {
                 createFloat();
             }
         }
+        // After the island, so the bar is raised under it (and the island sits in the bar's middle).
+        menubar.apply();
         for (const change of ['display-metrics-changed', 'display-added', 'display-removed']) {
             screen.on(change, () => floatUp() && !floatOpen && !floatDragging && floater.setBounds(floatHome()));
         }
@@ -6313,6 +9328,12 @@ if (args.includes('--icon')) {
         alive();
         setInterval(alive, 30_000);
         setInterval(() => void followAgent(), 2000);
+        setInterval(() => void formWatch(), 3000);
+        setInterval(() => void healthTick(), 10_000);
+        setInterval(() => void autoWatch(), 900);
+        setInterval(() => void dotWatch(), 900);
+        // The first look is only a starting point; the next one, ten seconds on, is the first reading.
+        setTimeout(() => void healthTick(), 4000);
         // The laptop voice is loaded and run once in the background, so the first answer doesn't wait seconds for it.
         if (settings().talk && voice.downloaded()) {
             setTimeout(() => void voice.speak('Hi.', settings().voice, lexicon()).catch(() => {}), 5000);
@@ -6320,16 +9341,52 @@ if (args.includes('--icon')) {
         // Started at sign-in it counts as opening the laptop; started by hand it shows at once.
         // Started at sign-in it counts as opening the laptop (the widget greets, if it is up by then).
         win.webContents.once('did-finish-load', () => {
-            // The very first start, right after installing: a short setup, and nothing else on the screen yet.
-            if (!settings().setupDone) {
-                void show('setup');
+            // A test picture of the dashboard shows only the dashboard.
+            if (TEST_HOME && args.includes('--dash-shot')) {
                 return;
             }
-            // The acceptance test of passive typing opens only the bar, over windows of its own.
-            if (!args.includes('--passive-test')) {
-                setTimeout(() => void summon('today', args.includes('--login')), 1500);
+            // The very first start, right after installing: a short setup, and nothing else on the screen yet.
+            // Its setup is the first thing the dashboard shows (13 Dec 2026), as one window instead of a card.
+            if (!settings().setupDone) {
+                if (TEST_HOME) {
+                    void show('setup');
+                } else {
+                    openDashboard();
+                }
+                return;
+            }
+            // The acceptance test of passive typing opens only the bar, over windows of its own. Brought back by Windows
+            // after a crash (--restarted, see restartOnCrash), it comes back quietly: widget, island and bar, no card.
+            if (!args.includes('--passive-test') && !args.includes('--restarted')) {
+                // Started by hand (the icon pressed with Fyx not running yet): the dashboard opens. At sign-in it stays out of the way.
+                if (!STARTED_AT_LOGIN && !TEST_HOME) {
+                    setTimeout(() => openDashboard(), 800);
+                } else {
+                    setTimeout(() => void summon('today', STARTED_AT_LOGIN), 1500);
+                }
             }
         });
+        // Test only: the real dashboard, drawn from the test folder's own data, saved as a picture (--dash-shot <png> [page]).
+        if (TEST_HOME && args.includes('--dash-shot')) {
+            const out = String(args[args.indexOf('--dash-shot') + 1] || '');
+            const pageName = String(args[args.indexOf('--dash-shot') + 2] || '').replace(/^--.*/, '');
+            setTimeout(() => {
+                openDashboard(pageName || undefined);
+                setTimeout(async () => {
+                    try {
+                        // FYX_DASH_EVAL: a script file run inside the dashboard page first (presses buttons, reports what came of it).
+                        if (process.env.FYX_DASH_EVAL) {
+                            console.log(`DASH-EVAL ${JSON.stringify(await dash.webContents.executeJavaScript(fs.readFileSync(process.env.FYX_DASH_EVAL, 'utf8')))}`);
+                        }
+                        fs.writeFileSync(out, (await dash.webContents.capturePage()).toPNG());
+                        console.log('DASH-SHOT saved');
+                    } catch (error) {
+                        console.log(`DASH-SHOT failed: ${error.message}`);
+                    }
+                    app.quit();
+                }, 3500);
+            }, 1500);
+        }
         if (TEST_HOME && args.includes('--passive-test')) {
             win.webContents.once('did-finish-load', () => setTimeout(() => {
                 require('./test/passive-run')({
@@ -6386,9 +9443,21 @@ if (args.includes('--icon')) {
     });
     app.on('will-quit', () => {
         stopPassive('quitting');
+        missionsKept?.flush();
+        // Dev servers Fyx was keeping alive stop being watched; the servers themselves are left running.
+        for (const keeper of workKeepers) {
+            try {
+                keeper.stop();
+            } catch {
+                // Already stopped.
+            }
+        }
+        workHand?.close?.();
         globalShortcut.unregisterAll();
         stopWake();
         stopMedia?.();
+        // The menu bar's strip of screen is given back before Fyx goes, whatever way it goes.
+        menubar?.stop();
         // The full app's heartbeat is the full app's: the companion closing beside it took it away (22 Nov), and for
         // half a minute FreeAgentCoder thought Fyx was not running.
         if (COMPANION) {

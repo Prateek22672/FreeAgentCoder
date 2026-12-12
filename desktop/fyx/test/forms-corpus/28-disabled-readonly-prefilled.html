@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Profile - Nimbus Works HR Portal</title>
+<meta name="fyx-context" content="Nimbus Works HR Portal - Update my profile (annual records check)">
+<meta name="fyx-note" content="HR profile page: many boxes are disabled or readonly and already hold values that differ from the persona (name 'Aarav K Mehta', official email, City 'Pune', a shorter permanent address) and must stay exactly as they are; a disabled fieldset with bank details; a pre-ticked box; an aria-disabled role=checkbox; only the empty editable boxes should be filled.">
+<style>
+*{box-sizing:border-box}
+body{font-family:"Segoe UI",Arial,sans-serif;background:#f0f2f5;margin:0;color:#1c1e21;font-size:14px}
+.topbar{background:#5b21b6;color:#fff;padding:12px 26px;font-weight:600}
+.layout{display:flex;max-width:1000px;margin:18px auto;gap:18px}
+.nav{width:200px;background:#fff;border-radius:8px;padding:14px;font-size:13px;line-height:2}
+.nav b{color:#5b21b6}
+.content{flex:1;background:#fff;border-radius:8px;padding:20px 26px}
+h2{font-size:18px;margin:0 0 14px}
+h3{font-size:14px;color:#5b21b6;margin:20px 0 10px;text-transform:uppercase;letter-spacing:.5px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}
+.full{grid-column:span 2}
+.fg label{display:block;font-size:12px;color:#606770;margin-bottom:4px}
+.fg input,.fg select,.fg textarea{width:100%;height:36px;border:1px solid #ccd0d5;border-radius:6px;padding:0 10px;font-size:14px;font-family:inherit;background:#fff}
+.fg textarea{height:64px;padding:8px 10px}
+.fg input[readonly],.fg textarea[readonly]{background:#f5f6f7;color:#555}
+.fg input:disabled,.fg select:disabled{background:#eceef1;color:#777}
+.lock{font-size:11px;color:#8a8d91;margin-left:4px}
+fieldset{border:1px dashed #ccd0d5;border-radius:8px;padding:10px 14px;margin:0}
+legend{font-size:12px;color:#606770;padding:0 6px}
+.chk{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13px}
+.fake-box{width:16px;height:16px;border:1px solid #bbb;border-radius:3px;background:#eee}
+.btn{background:#5b21b6;color:#fff;border:0;border-radius:6px;padding:9px 22px;font-size:14px;margin-top:12px}
+</style>
+</head>
+<body>
+<div class="topbar">Nimbus Works &middot; HR Portal</div>
+<div class="layout">
+  <div class="nav"><b>My Profile</b><br>Payslips<br>Leave<br>Attendance<br>Documents<br>Policies</div>
+  <form class="content" id="profileForm" novalidate>
+    <h2>My Profile</h2>
+    <h3>Employment</h3>
+    <div class="grid">
+      <div class="fg"><label for="empId">Employee ID <span class="lock">(locked)</span></label>
+        <input id="empId" name="empId" type="text" value="EMP-48213" readonly data-want="EMP-48213" data-kind="employee id (readonly, pre-filled)"></div>
+      <div class="fg"><label for="empName">Name as per HR records <span class="lock">(contact HR to change)</span></label>
+        <input id="empName" name="empName" type="text" value="Aarav K Mehta" disabled data-want="Aarav K Mehta" data-kind="name (disabled, pre-filled, must not change)"></div>
+      <div class="fg"><label for="offEmail">Official email</label>
+        <input id="offEmail" name="officialEmail" type="email" value="aarav.m@nimbusworks.in" readonly data-want="aarav.m@nimbusworks.in" data-kind="official email (readonly, pre-filled)"></div>
+      <div class="fg"><label for="dept">Department</label>
+        <select id="dept" name="department" disabled data-want="ENG" data-kind="department (disabled, pre-selected)">
+          <option value="">Select</option><option value="ENG" selected>Engineering</option><option value="OPS">Operations</option><option value="FIN">Finance</option>
+        </select></div>
+    </div>
+
+    <h3>Personal</h3>
+    <div class="grid">
+      <div class="fg"><label for="pEmail">Personal email</label>
+        <input id="pEmail" name="personalEmail" type="email" value="" data-want="aarav.mehta@example.com" data-kind="personal email"></div>
+      <div class="fg"><label for="mobile">Mobile number</label>
+        <input id="mobile" name="mobile" type="tel" maxlength="10" value="" data-want="9876543210" data-kind="mobile 10 digits"></div>
+      <div class="fg"><label for="altMobile">Alternate mobile</label>
+        <input id="altMobile" name="altMobile" type="tel" maxlength="10" value="" data-want="" data-kind="alternate mobile (unknown)"></div>
+      <div class="fg"><label for="dob">Date of birth <span class="lock">(locked)</span></label>
+        <input id="dob" name="dob" type="text" value="12/05/2002" readonly data-want="12/05/2002" data-kind="date of birth (readonly, pre-filled)"></div>
+      <div class="fg"><label for="gender">Gender</label>
+        <select id="gender" name="gender" disabled data-want="M" data-kind="gender (disabled, pre-selected)">
+          <option value="">Select</option><option value="M" selected>Male</option><option value="F">Female</option><option value="O">Other</option>
+        </select></div>
+      <div class="fg"><label for="marital">Marital status</label>
+        <select id="marital" name="marital" data-want="S" data-kind="marital status">
+          <option value="">Select</option><option value="S">Single</option><option value="M">Married</option><option value="D">Divorced</option><option value="W">Widowed</option>
+        </select></div>
+      <div class="fg"><label for="blood">Blood group</label>
+        <select id="blood" name="blood" data-want="B+" data-kind="blood group">
+          <option value="">Select</option><option value="A+">A+</option><option value="A-">A-</option><option value="B+">B+</option><option value="B-">B-</option><option value="AB+">AB+</option><option value="AB-">AB-</option><option value="O+">O+</option><option value="O-">O-</option>
+        </select></div>
+      <div class="fg"><label for="pan">PAN <span class="lock">(verified by payroll)</span></label>
+        <input id="pan" name="pan" type="text" value="" disabled data-want="" data-kind="PAN (disabled, empty, private)"></div>
+      <div class="fg"><label for="city">City</label>
+        <input id="city" name="city" type="text" value="Pune" data-want="Pune" data-kind="city (pre-filled by page, must stay)"></div>
+      <div class="fg"><label for="linkedin">LinkedIn URL</label>
+        <input id="linkedin" name="linkedin" type="url" value="" data-want="https://www.linkedin.com/in/aaravmehta" data-kind="linkedin url"></div>
+      <div class="fg full"><label for="curAddr">Current address</label>
+        <textarea id="curAddr" name="currentAddress" data-want="Flat 4B, Sunrise Apartments, Madhapur, Hyderabad, Telangana 500081" data-kind="current address one box"></textarea></div>
+      <div class="fg full"><label for="permAddr">Permanent address</label>
+        <textarea id="permAddr" name="permanentAddress" data-want="H.No 12-3-45, Gandhi Nagar, Warangal" data-kind="permanent address (pre-filled by page, must stay)">H.No 12-3-45, Gandhi Nagar, Warangal</textarea></div>
+      <div class="fg"><label for="ecName">Emergency contact name</label>
+        <input id="ecName" name="emergencyName" type="text" value="" data-want="" data-kind="emergency contact name (unknown)"></div>
+      <div class="fg"><label for="ecPhone">Emergency contact phone</label>
+        <input id="ecPhone" name="emergencyPhone" type="tel" value="" data-want="" data-kind="emergency contact phone (unknown)"></div>
+    </div>
+
+    <h3>Bank</h3>
+    <fieldset disabled>
+      <legend>Locked by payroll - raise a ticket to change</legend>
+      <div class="grid">
+        <div class="fg"><label for="acct">Account number</label>
+          <input id="acct" name="accountNumber" type="text" value="XXXXXXXX4821" data-want="XXXXXXXX4821" data-kind="bank account (disabled fieldset, pre-filled)"></div>
+        <div class="fg"><label for="ifsc">IFSC</label>
+          <input id="ifsc" name="ifsc" type="text" value="DCBL0000417" data-want="DCBL0000417" data-kind="ifsc (disabled fieldset, pre-filled)"></div>
+      </div>
+    </fieldset>
+
+    <h3>Preferences</h3>
+    <label class="chk"><input type="checkbox" name="showBirthday" checked data-want="checked" data-kind="show birthday to colleagues (pre-ticked by page)"> Show my birthday to colleagues</label>
+    <div class="chk"><div class="fake-box" role="checkbox" aria-checked="false" aria-disabled="true" aria-labelledby="smsLbl" data-want="" data-kind="payroll SMS (aria-disabled role=checkbox)"></div><span id="smsLbl">Send payroll alerts by SMS (managed by your admin)</span></div>
+    <label class="chk"><input type="checkbox" name="confirm" data-want="" data-kind="confirm details are correct (declaration)"> I confirm that the details above are correct.</label>
+    <button type="button" class="btn">Save changes</button>
+  </form>
+</div>
+</body>
+</html>

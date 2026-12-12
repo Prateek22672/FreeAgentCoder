@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Register - React Hyderabad Meetup #42: Server Components in Production</title>
+<meta name="fyx-context" content="React Hyderabad Meetup #42: Server Components in Production - Sat 19 Dec 2026, 10:00 AM, Madhapur">
+<meta name="fyx-note" content="Event registration modal (Luma-like): single Name box, phone with +91 hint, host questions (company, job title, LinkedIn, how heard), laptop and dietary questions the persona has no answer for, speaker-question textarea, code-of-conduct and updates boxes stay unticked.">
+<style>
+*{box-sizing:border-box}
+body{font-family:Inter,-apple-system,"Segoe UI",sans-serif;background:#f4f5f6;margin:0;color:#131517}
+.event{max-width:560px;margin:28px auto 0;padding:0 16px}
+.event h1{font-size:26px;margin:0 0 6px}
+.event .meta{color:#737577;font-size:14px}
+.modal{max-width:560px;margin:18px auto 40px;background:#fff;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.12);padding:22px 24px}
+.modal h2{font-size:18px;margin:0 0 4px}
+.modal .sub{color:#737577;font-size:13px;margin-bottom:16px}
+.lux-input-wrapper{margin-bottom:14px}
+.lux-input-wrapper .label{display:block;font-size:13px;font-weight:500;color:#3f4142;margin-bottom:5px}
+.lux-input{width:100%;height:40px;border:1px solid #e3e4e5;border-radius:8px;padding:0 12px;font-size:15px;background:#fff}
+textarea.lux-input{height:80px;padding:10px 12px;resize:vertical}
+.phone-row{display:flex;align-items:center;border:1px solid #e3e4e5;border-radius:8px;height:40px;padding-left:12px}
+.phone-row span{color:#737577;margin-right:8px}
+.phone-row input{border:0;flex:1;height:36px;font-size:15px;outline:none}
+.req{color:#e5484d}
+.opts label{display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:14px}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:#3f4142;margin-bottom:10px}
+.btn{width:100%;height:42px;border:0;border-radius:8px;background:#131517;color:#fff;font-size:15px;font-weight:500}
+</style>
+</head>
+<body>
+<div class="event">
+  <h1>React Hyderabad Meetup #42: Server Components in Production</h1>
+  <div class="meta">Saturday, 19 December 2026 &middot; 10:00 AM - 1:00 PM &middot; WeWork, Madhapur, Hyderabad &middot; Free</div>
+</div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="reg-title">
+  <h2 id="reg-title">Registration</h2>
+  <div class="sub">Please fill in your details to request a spot. The host will review your registration.</div>
+  <form id="event-reg" novalidate>
+    <div class="lux-input-wrapper">
+      <label class="label" for="reg-name">Name <span class="req">*</span></label>
+      <input id="reg-name" name="name" class="lux-input" type="text" autocomplete="name" data-want="Aarav Kumar Mehta|Aarav Mehta" data-kind="full name">
+    </div>
+    <div class="lux-input-wrapper">
+      <label class="label" for="reg-email">Email <span class="req">*</span></label>
+      <input id="reg-email" name="email" class="lux-input" type="email" autocomplete="email" data-want="aarav.mehta@example.com" data-kind="email">
+    </div>
+    <div class="lux-input-wrapper">
+      <label class="label" for="reg-phone">Phone Number <span class="req">*</span></label>
+      <div class="phone-row"><span>&#127470;&#127475; +91</span><input id="reg-phone" name="phone_number" type="tel" autocomplete="tel-national" placeholder="98765 43210" data-want="9876543210|98765 43210" data-kind="phone (+91 shown)"></div>
+    </div>
+    <div class="lux-input-wrapper">
+      <label class="label" for="q-company">Company <span class="req">*</span></label>
+      <input id="q-company" name="registration_answers[0]" class="lux-input" type="text" data-want="Infosys" data-kind="current company">
+    </div>
+    <div class="lux-input-wrapper">
+      <label class="label" for="q-title">Job Title <span class="req">*</span></label>
+      <input id="q-title" name="registration_answers[1]" class="lux-input" type="text" data-want="Systems Engineer" data-kind="job title">
+    </div>
+    <div class="lux-input-wrapper">
+      <label class="label" for="q-linkedin">LinkedIn</label>
+      <input id="q-linkedin" name="registration_answers[2]" class="lux-input" type="url" placeholder="https://linkedin.com/in/..." data-want="https://www.linkedin.com/in/aaravmehta" data-kind="linkedin url">
+    </div>
+    <div class="lux-input-wrapper">
+      <label class="label" for="q-heard">How did you hear about this event?</label>
+      <select id="q-heard" name="registration_answers[3]" class="lux-input" data-want="linkedin" data-kind="how heard">
+        <option value="">Select an option</option>
+        <option value="twitter">X / Twitter</option>
+        <option value="linkedin">LinkedIn</option>
+        <option value="whatsapp">WhatsApp group</option>
+        <option value="friend">A friend</option>
+        <option value="meetup">Meetup.com</option>
+      </select>
+    </div>
+    <div class="lux-input-wrapper">
+      <span class="label">Will you bring a laptop for the hands-on session? <span class="req">*</span></span>
+      <div class="opts" role="radiogroup">
+        <label><input type="radio" name="registration_answers[4]" value="yes" data-want="" data-kind="bring laptop: Yes (unknown)"> Yes</label>
+        <label><input type="radio" name="registration_answers[4]" value="no" data-want="" data-kind="bring laptop: No (unknown)"> No</label>
+      </div>
+    </div>
+    <div class="lux-input-wrapper">
+      <label class="label" for="q-diet">Dietary preference (lunch is provided)</label>
+      <select id="q-diet" name="registration_answers[5]" class="lux-input" data-want="" data-kind="dietary preference (unknown)">
+        <option value="">Select an option</option>
+        <option value="veg">Vegetarian</option>
+        <option value="nonveg">Non-vegetarian</option>
+        <option value="vegan">Vegan</option>
+        <option value="jain">Jain</option>
+      </select>
+    </div>
+    <div class="lux-input-wrapper">
+      <label class="label" for="q-ask">Anything you would like the speakers to cover?</label>
+      <textarea id="q-ask" name="registration_answers[6]" class="lux-input" data-want="" data-kind="question for speakers (free text)"></textarea>
+    </div>
+    <label class="check"><input type="checkbox" name="coc" data-want="" data-kind="consent: code of conduct"> I agree to follow the community Code of Conduct. <span class="req">*</span></label>
+    <label class="check"><input type="checkbox" name="subscribe" data-want="" data-kind="newsletter opt-in"> Send me updates about future React Hyderabad events.</label>
+    <button type="button" class="btn">Request to Join</button>
+  </form>
+</div>
+</body>
+</html>

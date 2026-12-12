@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Membership Enquiry &amp; Registration - IronCore Fitness Madhapur</title>
+<meta name="fyx-context" content="IronCore Fitness, Madhapur - New membership registration">
+<meta name="fyx-note" content="WordPress Gravity Forms: name as First/Last sub-inputs whose labels sit BELOW the inputs, ids like input_3_7, choice_3_12_0; DOB text with dd/mm/yyyy placeholder; WhatsApp number (same as mobile); height, weight, medical, emergency contact, plan, time slot, goals, referral and heart question are unknown; offers + waiver boxes stay unticked.">
+<style>
+body{font-family:"Barlow",Arial,sans-serif;background:#111;margin:0;color:#eee}
+.site-header{background:#000;padding:16px 28px;font-weight:800;font-size:22px;color:#e11d48;letter-spacing:1px}
+.entry-content{max-width:780px;margin:20px auto;background:#1c1c1c;padding:24px 30px;border-radius:6px}
+.entry-content h1{margin-top:0;font-size:24px}
+.gform_wrapper ul.gform_fields{list-style:none;margin:0;padding:0}
+.gfield{margin-bottom:16px}
+.gfield_label{display:block;font-weight:700;margin-bottom:6px;font-size:14px}
+.gfield_required{color:#e11d48;margin-left:3px}
+.ginput_container input[type=text],.ginput_container input[type=email],.ginput_container input[type=tel],.ginput_container input[type=number],.ginput_container select,.ginput_container textarea{width:100%;padding:9px;background:#2a2a2a;border:1px solid #444;color:#fff;font-size:14px;box-sizing:border-box}
+.ginput_complex{display:flex;gap:12px}
+.ginput_complex span{flex:1}
+.ginput_complex label{display:block;font-size:12px;color:#aaa;margin-top:3px}
+.gfield_radio,.gfield_checkbox{list-style:none;padding:0;margin:0}
+.gfield_radio li,.gfield_checkbox li{display:inline-block;margin-right:16px}
+.gfield_description{font-size:12px;color:#999;margin-top:4px}
+.gform_button{background:#e11d48;color:#fff;border:0;padding:12px 30px;font-weight:700;font-size:15px;letter-spacing:1px}
+.half{display:inline-block;width:48%;vertical-align:top;margin-right:2%}
+</style>
+</head>
+<body>
+<header class="site-header">IRONCORE FITNESS</header>
+<div class="entry-content">
+  <h1>Join IronCore - Membership Registration</h1>
+  <div class="gf_browser_chrome gform_wrapper gravity-theme" id="gform_wrapper_3">
+    <form method="post" enctype="multipart/form-data" id="gform_3" action="#" novalidate>
+      <div class="gform_body gform-body">
+        <ul id="gform_fields_3" class="gform_fields top_label form_sublabel_below description_below">
+          <li id="field_3_1" class="gfield gfield_contains_required field_sublabel_below">
+            <label class="gfield_label gform-field-label gfield_label_before_complex">Name<span class="gfield_required">*</span></label>
+            <div class="ginput_complex ginput_container ginput_container--name no_prefix has_first_name no_middle_name has_last_name no_suffix" id="input_3_1">
+              <span id="input_3_1_3_container" class="name_first"><input type="text" name="input_1.3" id="input_3_1_3" value="" aria-required="true" data-want="Aarav|Aarav Kumar" data-kind="first name"><label for="input_3_1_3">First</label></span>
+              <span id="input_3_1_6_container" class="name_last"><input type="text" name="input_1.6" id="input_3_1_6" value="" aria-required="true" data-want="Mehta" data-kind="last name"><label for="input_3_1_6">Last</label></span>
+            </div>
+          </li>
+          <li id="field_3_2" class="gfield half">
+            <label class="gfield_label" for="input_3_2">Date of Birth<span class="gfield_required">*</span></label>
+            <div class="ginput_container ginput_container_date"><input name="input_2" id="input_3_2" type="text" value="" class="datepicker medium dmy datepicker_with_icon" placeholder="dd/mm/yyyy" aria-required="true" data-want="12/05/2002" data-kind="date of birth dd/mm/yyyy"></div>
+          </li>
+          <li id="field_3_3" class="gfield half">
+            <label class="gfield_label" for="input_3_3">Age<span class="gfield_required">*</span></label>
+            <div class="ginput_container ginput_container_number"><input name="input_3" id="input_3_3" type="number" step="any" min="16" max="80" value="" class="medium" aria-required="true" data-want="24" data-kind="age"></div>
+          </li>
+          <li id="field_3_4" class="gfield">
+            <label class="gfield_label">Gender<span class="gfield_required">*</span></label>
+            <div class="ginput_container ginput_container_radio">
+              <ul class="gfield_radio" id="input_3_4">
+                <li class="gchoice gchoice_3_4_0"><input name="input_4" type="radio" value="Male" id="choice_3_4_0" data-want="checked" data-kind="gender: Male"><label for="choice_3_4_0" id="label_3_4_0">Male</label></li>
+                <li class="gchoice gchoice_3_4_1"><input name="input_4" type="radio" value="Female" id="choice_3_4_1" data-want="" data-kind="gender: Female"><label for="choice_3_4_1" id="label_3_4_1">Female</label></li>
+                <li class="gchoice gchoice_3_4_2"><input name="input_4" type="radio" value="Other" id="choice_3_4_2" data-want="" data-kind="gender: Other"><label for="choice_3_4_2" id="label_3_4_2">Other</label></li>
+              </ul>
+            </div>
+          </li>
+          <li id="field_3_5" class="gfield half">
+            <label class="gfield_label" for="input_3_5">Height (cm)</label>
+            <div class="ginput_container ginput_container_number"><input name="input_5" id="input_3_5" type="number" min="100" max="230" value="" data-want="" data-kind="height (unknown)"></div>
+          </li>
+          <li id="field_3_6" class="gfield half">
+            <label class="gfield_label" for="input_3_6">Weight (kg)</label>
+            <div class="ginput_container ginput_container_number"><input name="input_6" id="input_3_6" type="number" min="30" max="200" value="" data-want="" data-kind="weight (unknown)"></div>
+          </li>
+          <li id="field_3_7" class="gfield half">
+            <label class="gfield_label" for="input_3_7">Blood Group</label>
+            <div class="ginput_container ginput_container_select">
+              <select name="input_7" id="input_3_7" class="medium gfield_select" data-want="B+" data-kind="blood group">
+                <option value="" selected="selected">Select</option>
+                <option value="A+">A+</option><option value="A-">A-</option><option value="B+">B+</option><option value="B-">B-</option><option value="AB+">AB+</option><option value="AB-">AB-</option><option value="O+">O+</option><option value="O-">O-</option>
+              </select>
+            </div>
+          </li>
+          <li id="field_3_8" class="gfield half">
+            <label class="gfield_label" for="input_3_8">Occupation</label>
+            <div class="ginput_container ginput_container_text"><input name="input_8" id="input_3_8" type="text" value="" data-want="Systems Engineer|Systems Engineer, Infosys|Systems Engineer at Infosys" data-kind="occupation (job title)"></div>
+          </li>
+          <li id="field_3_9" class="gfield half">
+            <label class="gfield_label" for="input_3_9">Mobile<span class="gfield_required">*</span></label>
+            <div class="ginput_container ginput_container_phone"><input name="input_9" id="input_3_9" type="tel" value="" aria-required="true" data-want="9876543210|+91 9876543210|+919876543210|+91-9876543210" data-kind="mobile"></div>
+          </li>
+          <li id="field_3_10" class="gfield half">
+            <label class="gfield_label" for="input_3_10">WhatsApp Number</label>
+            <div class="ginput_container ginput_container_phone"><input name="input_10" id="input_3_10" type="tel" value="" data-want="9876543210|+91 9876543210|+919876543210|+91-9876543210" data-kind="whatsapp number (same as mobile)"></div>
+            <div class="gfield_description">We send class schedules on WhatsApp.</div>
+          </li>
+          <li id="field_3_11" class="gfield">
+            <label class="gfield_label" for="input_3_11">Email<span class="gfield_required">*</span></label>
+            <div class="ginput_container ginput_container_email"><input name="input_11" id="input_3_11" type="email" value="" aria-required="true" data-want="aarav.mehta@example.com" data-kind="email"></div>
+          </li>
+          <li id="field_3_12" class="gfield">
+            <label class="gfield_label" for="input_3_12">Residential Address</label>
+            <div class="ginput_container ginput_container_textarea"><textarea name="input_12" id="input_3_12" class="textarea small" rows="3" data-want="Flat 4B, Sunrise Apartments, Madhapur, Hyderabad, Telangana 500081" data-kind="current address one box"></textarea></div>
+          </li>
+          <li id="field_3_13" class="gfield half">
+            <label class="gfield_label" for="input_3_13">Emergency Contact Name<span class="gfield_required">*</span></label>
+            <div class="ginput_container ginput_container_text"><input name="input_13" id="input_3_13" type="text" value="" data-want="" data-kind="emergency contact name (unknown)"></div>
+          </li>
+          <li id="field_3_14" class="gfield half">
+            <label class="gfield_label" for="input_3_14">Emergency Contact Number<span class="gfield_required">*</span></label>
+            <div class="ginput_container ginput_container_phone"><input name="input_14" id="input_3_14" type="tel" value="" data-want="" data-kind="emergency contact phone (unknown)"></div>
+          </li>
+          <li id="field_3_15" class="gfield">
+            <label class="gfield_label" for="input_3_15">Any medical conditions or injuries we should know about?</label>
+            <div class="ginput_container ginput_container_textarea"><textarea name="input_15" id="input_3_15" rows="3" data-want="" data-kind="medical conditions (unknown)"></textarea></div>
+          </li>
+          <li id="field_3_16" class="gfield">
+            <label class="gfield_label">Do you have a heart condition or high blood pressure?<span class="gfield_required">*</span></label>
+            <div class="ginput_container ginput_container_radio">
+              <ul class="gfield_radio" id="input_3_16">
+                <li class="gchoice"><input name="input_16" type="radio" value="Yes" id="choice_3_16_0" data-want="" data-kind="heart condition: Yes (unknown)"><label for="choice_3_16_0">Yes</label></li>
+                <li class="gchoice"><input name="input_16" type="radio" value="No" id="choice_3_16_1" data-want="" data-kind="heart condition: No (unknown)"><label for="choice_3_16_1">No</label></li>
+              </ul>
+            </div>
+          </li>
+          <li id="field_3_17" class="gfield">
+            <label class="gfield_label" for="input_3_17">Membership Plan<span class="gfield_required">*</span></label>
+            <div class="ginput_container ginput_container_select">
+              <select name="input_17" id="input_3_17" class="medium gfield_select" data-want="" data-kind="membership plan (unknown)">
+                <option value="" selected="selected">Choose a plan</option>
+                <option value="Monthly|2499">Monthly - Rs 2,499</option>
+                <option value="Quarterly|6499">Quarterly - Rs 6,499</option>
+                <option value="Annual|19999">Annual - Rs 19,999</option>
+              </select>
+            </div>
+          </li>
+          <li id="field_3_18" class="gfield">
+            <label class="gfield_label">Preferred Time Slot</label>
+            <div class="ginput_container ginput_container_radio">
+              <ul class="gfield_radio" id="input_3_18">
+                <li class="gchoice"><input name="input_18" type="radio" value="Morning" id="choice_3_18_0" data-want="" data-kind="time slot: morning (unknown)"><label for="choice_3_18_0">Morning (5-10 AM)</label></li>
+                <li class="gchoice"><input name="input_18" type="radio" value="Afternoon" id="choice_3_18_1" data-want="" data-kind="time slot: afternoon (unknown)"><label for="choice_3_18_1">Afternoon (12-4 PM)</label></li>
+                <li class="gchoice"><input name="input_18" type="radio" value="Evening" id="choice_3_18_2" data-want="" data-kind="time slot: evening (unknown)"><label for="choice_3_18_2">Evening (5-10 PM)</label></li>
+              </ul>
+            </div>
+          </li>
+          <li id="field_3_19" class="gfield">
+            <label class="gfield_label">Fitness Goals</label>
+            <div class="ginput_container ginput_container_checkbox">
+              <ul class="gfield_checkbox" id="input_3_19">
+                <li class="gchoice"><input name="input_19.1" type="checkbox" value="Weight loss" id="choice_3_19_1" data-want="" data-kind="goal: weight loss (unknown)"><label for="choice_3_19_1">Weight loss</label></li>
+                <li class="gchoice"><input name="input_19.2" type="checkbox" value="Muscle gain" id="choice_3_19_2" data-want="" data-kind="goal: muscle gain (unknown)"><label for="choice_3_19_2">Muscle gain</label></li>
+                <li class="gchoice"><input name="input_19.3" type="checkbox" value="Endurance" id="choice_3_19_3" data-want="" data-kind="goal: endurance (unknown)"><label for="choice_3_19_3">Endurance</label></li>
+                <li class="gchoice"><input name="input_19.4" type="checkbox" value="Flexibility" id="choice_3_19_4" data-want="" data-kind="goal: flexibility (unknown)"><label for="choice_3_19_4">Flexibility</label></li>
+              </ul>
+            </div>
+          </li>
+          <li id="field_3_20" class="gfield">
+            <label class="gfield_label" for="input_3_20">Referred by (member name, if any)</label>
+            <div class="ginput_container ginput_container_text"><input name="input_20" id="input_3_20" type="text" value="" data-want="" data-kind="referred by (unknown)"></div>
+          </li>
+          <li id="field_3_21" class="gfield">
+            <div class="ginput_container ginput_container_consent"><input name="input_21.1" id="input_3_21_1" type="checkbox" value="1" data-want="" data-kind="offers on WhatsApp opt-in"><label class="gform-field-label--type-inline" for="input_3_21_1">Send me offers and class updates on WhatsApp</label></div>
+          </li>
+          <li id="field_3_22" class="gfield gfield_contains_required">
+            <div class="ginput_container ginput_container_consent"><input name="input_22.1" id="input_3_22_1" type="checkbox" value="1" aria-required="true" data-want="" data-kind="liability waiver (consent)"><label class="gform-field-label--type-inline" for="input_3_22_1">I confirm I am medically fit to exercise and I accept the liability waiver.<span class="gfield_required">*</span></label></div>
+          </li>
+        </ul>
+      </div>
+      <div class="gform_footer top_label">
+        <input type="submit" id="gform_submit_button_3" class="gform_button button" value="Register" onclick="return false;">
+        <input type="hidden" class="gform_hidden" name="is_submit_3" value="1">
+        <input type="hidden" class="gform_hidden" name="gform_submit" value="3">
+        <input type="hidden" class="gform_hidden" name="gform_unique_id" value="">
+        <input type="hidden" class="gform_hidden" name="state_3" value="WyJbXSIsIjZkYzM4ZTYxMTFmMzQ4MzQ0MzcwNjlkNjNhNmVlNmFiIl0=">
+      </div>
+    </form>
+  </div>
+</div>
+</body>
+</html>

@@ -48,9 +48,36 @@ function names(list) {
 }
 
 /**
- * @param {{ snapshot?: any, todos?: any[], git?: { folder: string, branch?: string, changes: number }[], user?: string, now: number }} input
+ * To-dos finished on each of the last seven days, today last, counted from each one's own doneAt. Nothing is made up: a day
+ * with none finished is 0, and with no finished to-do in the week at all the total is 0 (the tile then says so, or hides).
+ * streak is the run of days with something finished, counted back from today (or from yesterday while today has none yet).
  */
-function buildToday({ snapshot, todos = [], git = [], user, now }) {
+function weekDone(todos, now) {
+    const list = Array.isArray(todos) ? todos : [];
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    const days = [];
+    for (let back = 6; back >= 0; back--) {
+        const from = new Date(start);
+        from.setDate(from.getDate() - back);
+        const to = new Date(from);
+        to.setDate(to.getDate() + 1);
+        const done = list.filter((t) => t && t.done && Number.isFinite(t.doneAt) && t.doneAt >= from.getTime() && t.doneAt < to.getTime()).length;
+        days.push({ at: from.getTime(), day: from.toLocaleDateString('en-US', { weekday: 'short' }), done, today: back === 0 });
+    }
+    const total = days.reduce((sum, d) => sum + d.done, 0);
+    let streak = 0;
+    for (let i = days[6].done ? 6 : 5; i >= 0 && days[i].done; i--) {
+        streak++;
+    }
+    return { days, total, best: Math.max(0, ...days.map((d) => d.done)), streak };
+}
+
+/**
+ * @param {{ snapshot?: any, todos?: any[], git?: { folder: string, branch?: string, changes: number }[], user?: string, call?: string, now: number }} input
+ *   call: what the person asked to be called (Boss, Sir, their name...), used in the greeting.
+ */
+function buildToday({ snapshot, todos = [], git = [], user, call, now }) {
     const tasks = Array.isArray(snapshot?.tasks) ? snapshot.tasks.filter((t) => t && typeof t.prompt === 'string' && typeof t.at === 'number') : [];
     const since = startOfDay(now) - DAY;
     // Chores Fyx did (a zip, a git status) are not "work"; the tasks are.
@@ -70,7 +97,7 @@ function buildToday({ snapshot, todos = [], git = [], user, now }) {
     const doneToday = todos.filter((t) => t.done && (t.doneAt || 0) >= startOfDay(now));
     // What to do now: the one the person chose, else the first that is not already with FreeAgentCoder.
     const focus = open.find((t) => t.pinned) || open.find((t) => t.agent !== 'working') || null;
-    const name = firstName(user);
+    const name = (typeof call === 'string' && call.trim()) || firstName(user);
     return {
         greeting: name ? `${greeting(now)}, ${name}` : greeting(now),
         date: new Date(now).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }),
@@ -89,7 +116,9 @@ function buildToday({ snapshot, todos = [], git = [], user, now }) {
         }),
         todos: [...open, ...doneToday],
         focus,
-        counts: { open: open.length, doneToday: doneToday.length },
+        // dueToday: what is really for today (12 Dec audit, finding 20: the morning hello counted next week's to-dos as today's).
+        counts: { open: open.length, doneToday: doneToday.length, dueToday: open.filter((t) => Number(t.dueAt) > 0 && Number(t.dueAt) < startOfDay(now) + DAY).length },
+        week: weekDone(todos, now),
     };
 }
 
@@ -118,4 +147,4 @@ function settleAgentTodos(todos, tasks) {
     return { todos: next, changed };
 }
 
-module.exports = { buildToday, firstName, names, settleAgentTodos };
+module.exports = { buildToday, firstName, names, settleAgentTodos, weekDone };

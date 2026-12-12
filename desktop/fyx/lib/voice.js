@@ -50,10 +50,118 @@ function downloaded() {
     return modelOnDisk('fp16') || modelOnDisk('fp32');
 }
 
-/** Loads the voice, downloading it the first time; progress is 0 to 100. */
+/**
+ * Getting the voice: Fyx downloads it itself rather than leaving it to transformers.js, which cannot be stopped once
+ * started and writes straight into the final file (a closed laptop left a half model that looked whole). Here the size
+ * is known before it starts, every part goes to a ".partial" file that becomes the real one only when complete, and
+ * Cancel stops it and removes what was half done, so it can simply be tried again. The files land where transformers.js
+ * looks first, so loading afterwards needs no network (Microsoft Store policy 10.1.2.10: size shown, progress, cancel).
+ */
+const HUB = 'https://huggingface.co';
+const PARTS = ['config.json', 'tokenizer.json', 'tokenizer_config.json', `onnx/${FILES.fp16}`];
+/** What is said before it starts: the 16-bit model (163,234,740 bytes) and its three small files. */
+const DOWNLOAD_BYTES = 163_238_400;
+const DOWNLOAD_MB = Math.round(DOWNLOAD_BYTES / 1048576);
+
+let getting = null;
+
+/** Downloads what is missing. onProgress gets { loaded, total, percent }. Answers { ok } or { cancelled } or throws. */
+function fetchModel({ onProgress = () => {}, fetcher = (...a) => fetch(...a), folder = path.join(CACHE, ...MODEL.split('/')) } = {}) {
+    if (getting) {
+        return getting.promise;
+    }
+    const controller = new AbortController();
+    const promise = (async () => {
+        const sizes = new Map(PARTS.map((p) => [p, p.startsWith('onnx/') ? 163_234_740 : 1200]));
+        const got = new Map();
+        const tell = () => {
+            const total = [...sizes.values()].reduce((a, b) => a + b, 0);
+            const loaded = [...got.values()].reduce((a, b) => a + b, 0);
+            onProgress({ loaded, total, percent: Math.min(99, Math.floor((loaded / total) * 100)) });
+        };
+        for (const part of PARTS) {
+            const file = path.join(folder, ...part.split('/'));
+            const partial = `${file}.partial`;
+            // What an earlier stop left behind never counts and is never built on.
+            fs.rmSync(partial, { force: true });
+            const have = fs.existsSync(file) ? fs.statSync(file).size : 0;
+            if (have > 0 && (!part.startsWith('onnx/') || have > 100 * 1024 * 1024)) {
+                sizes.set(part, have);
+                got.set(part, have);
+                tell();
+                continue;
+            }
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            try {
+                const res = await fetcher(`${HUB}/${MODEL}/resolve/main/${part}`, { redirect: 'follow', signal: controller.signal });
+                if (!res.ok || !res.body) {
+                    throw new Error(`the download did not start (${res.status})`);
+                }
+                const length = Number(res.headers?.get?.('content-length')) || 0;
+                if (length) {
+                    sizes.set(part, length);
+                }
+                const out = fs.createWriteStream(partial);
+                let bytes = 0;
+                try {
+                    for await (const chunk of res.body) {
+                        if (controller.signal.aborted) {
+                            throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
+                        }
+                        bytes += chunk.length;
+                        got.set(part, bytes);
+                        if (!out.write(chunk)) {
+                            await new Promise((resolve) => out.once('drain', resolve));
+                        }
+                        tell();
+                    }
+                } finally {
+                    await new Promise((resolve) => out.end(resolve));
+                }
+                if (length && bytes !== length) {
+                    throw new Error('the download stopped part way');
+                }
+                fs.renameSync(partial, file);
+            } catch (error) {
+                fs.rmSync(partial, { force: true });
+                throw error;
+            }
+        }
+        onProgress({ loaded: DOWNLOAD_BYTES, total: DOWNLOAD_BYTES, percent: 100 });
+        return { ok: true };
+    })()
+        .catch((error) => {
+            if (controller.signal.aborted || error?.name === 'AbortError') {
+                return { cancelled: true };
+            }
+            throw error;
+        })
+        .finally(() => {
+            getting = null;
+        });
+    getting = { controller, promise };
+    return promise;
+}
+
+/** Stops a download in progress; what it had half fetched is removed. */
+function cancelDownload() {
+    if (!getting) {
+        return false;
+    }
+    getting.controller.abort();
+    return true;
+}
+
+const downloading = () => !!getting;
+
+/** Loads the voice from disk once it has been downloaded (see fetchModel); progress is 0 to 100. */
 function load(onProgress = () => {}) {
     if (tts) {
         return Promise.resolve(tts);
+    }
+    // Never a download nobody saw: that is fetchModel's job, with its size and a Cancel.
+    if (!downloaded()) {
+        return Promise.reject(new Error('The voice is not downloaded yet.'));
     }
     if (!loading) {
         loading = (async () => {
@@ -128,4 +236,4 @@ function mixed(parts) {
     return mixes.get(key);
 }
 
-module.exports = { VOICES, CACHE, downloaded, load, speak };
+module.exports = { VOICES, CACHE, MODEL, PARTS, DOWNLOAD_BYTES, DOWNLOAD_MB, downloaded, fetchModel, cancelDownload, downloading, load, speak };

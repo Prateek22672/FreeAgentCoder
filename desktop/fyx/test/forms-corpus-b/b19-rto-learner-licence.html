@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Application for Learner's Licence (Form 2) - Transport Department, Telangana</title>
+<meta name="fyx-context" content="Transport Department, Telangana - online application for a Learner's Licence (Form 2), for myself">
+<meta name="fyx-note" content="Sarathi-style form where most selects show only codes, explained in a code table at the bottom (gender 1/2/3 shown as M/F/T, relation S/D/W, qualification Q1-Q6, blood group numbers shown as symbols, district and state as RTO-style short codes such as RR and TG); date of birth in three boxes in YYYY / MM / DD order; present address district is RR (Rangareddy), permanent address is a separate block (same-as = N) whose district stays empty (Warangal city sits in two districts since 2021); place of birth, identification marks, RTO office, vehicle classes, conviction history, Aadhaar, captcha and declaration stay empty.">
+<style>
+body{margin:0;font-family:Tahoma,Verdana,sans-serif;background:#eef3ee;color:#132013;font-size:12px}
+.gov{background:#14532d;color:#fff;padding:10px 20px}
+.gov b{font-size:16px}.gov small{display:block;opacity:.8}
+.wrap{width:940px;margin:12px auto;background:#fff;border:1px solid #b9cdb9;padding:12px 16px}
+fieldset{border:1px solid #9fbf9f;margin:10px 0;padding:8px 12px}
+legend{font-weight:bold;color:#14532d;padding:0 6px}
+table.f{width:100%;border-collapse:collapse}
+table.f td{padding:4px 6px;vertical-align:middle}
+table.f td.l{width:22%;text-align:right;color:#2e4a2e}
+input[type=text],select{font-family:Tahoma,Verdana,sans-serif;font-size:12px;border:1px solid #7a9a7a;padding:2px 4px;height:22px}
+.req{color:#c00}
+.codes{width:100%;border-collapse:collapse;margin-top:8px;font-size:11px}
+.codes th,.codes td{border:1px solid #b9cdb9;padding:3px 6px;text-align:left}
+.codes th{background:#e3ede3}
+.cap{display:inline-block;width:110px;height:26px;background:repeating-linear-gradient(60deg,#cfd8cf 0 2px,#fff 2px 6px);font:bold 15px monospace;letter-spacing:3px;text-align:center;line-height:26px;vertical-align:middle}
+.btn{background:#14532d;color:#fff;border:0;padding:5px 18px;margin-right:6px}
+</style>
+</head>
+<body>
+<div class="gov"><b>Transport Department, Government of Telangana</b><small>Application for Learner's Licence &middot; Form 2 (Rule 10)</small></div>
+<div class="wrap">
+<form id="frmLL" name="frmLL" method="post" action="#" novalidate>
+<fieldset><legend>Applicant Details</legend>
+<table class="f">
+<tr><td class="l"><label for="txtFName">First Name <span class="req">*</span></label></td><td><input type="text" id="txtFName" name="txtFName" size="22" maxlength="30" style="text-transform:uppercase" data-want="AARAV|Aarav" data-kind="first name"></td>
+<td class="l"><label for="txtMName">Middle Name</label></td><td><input type="text" id="txtMName" name="txtMName" size="22" maxlength="30" style="text-transform:uppercase" data-want="KUMAR|Kumar" data-kind="middle name"></td></tr>
+<tr><td class="l"><label for="txtLName">Last Name <span class="req">*</span></label></td><td><input type="text" id="txtLName" name="txtLName" size="22" maxlength="30" style="text-transform:uppercase" data-want="MEHTA|Mehta" data-kind="last name"></td>
+<td class="l"><label for="ddlGender">Gender (code) <span class="req">*</span></label></td><td><select id="ddlGender" name="ddlGender" data-want="1" data-kind="gender code (M = 1)"><option value="">--</option><option value="1">M</option><option value="2">F</option><option value="3">T</option></select></td></tr>
+<tr><td class="l"><label for="ddlRelation">Relation (code) <span class="req">*</span></label></td><td><select id="ddlRelation" name="ddlRelation" data-want="S" data-kind="relation code (S = son of)"><option value="">--</option><option value="S">S</option><option value="D">D</option><option value="W">W</option></select></td>
+<td class="l"><label for="txtRelName">Name of Father / Husband <span class="req">*</span></label></td><td><input type="text" id="txtRelName" name="txtRelName" size="22" maxlength="60" style="text-transform:uppercase" data-want="RAJESH MEHTA|Rajesh Mehta" data-kind="father's name"></td></tr>
+<tr><td class="l"><span id="lblDob">Date of Birth (YYYY / MM / DD)</span> <span class="req">*</span></td>
+<td colspan="3" role="group" aria-labelledby="lblDob">
+<input type="text" name="txtDobYYYY" size="4" maxlength="4" placeholder="YYYY" aria-label="Year of birth" data-want="2002" data-kind="DOB year (first box)"> /
+<input type="text" name="txtDobMM" size="2" maxlength="2" placeholder="MM" aria-label="Month of birth" data-want="05" data-kind="DOB month (second box)"> /
+<input type="text" name="txtDobDD" size="2" maxlength="2" placeholder="DD" aria-label="Day of birth" data-want="12" data-kind="DOB day (third box)"></td></tr>
+<tr><td class="l"><label for="txtPob">Place of Birth</label></td><td><input type="text" id="txtPob" name="txtPob" size="22" maxlength="40" data-want="" data-kind="place of birth (unknown)"></td>
+<td class="l"><label for="ddlCitizen">Citizenship (code) <span class="req">*</span></label></td><td><select id="ddlCitizen" name="ddlCitizen" data-want="IND" data-kind="citizenship code (Indian = IND)"><option value="">--</option><option value="IND">IND</option><option value="OTH">OTH</option></select></td></tr>
+<tr><td class="l"><label for="ddlQual">Qualification (code) <span class="req">*</span></label></td><td><select id="ddlQual" name="ddlQual" data-want="Q5" data-kind="qualification code (graduate = Q5)"><option value="">--</option><option value="Q1">Q1</option><option value="Q2">Q2</option><option value="Q3">Q3</option><option value="Q4">Q4</option><option value="Q5">Q5</option><option value="Q6">Q6</option></select></td>
+<td class="l"><label for="ddlBlood">Blood Group <span class="req">*</span></label></td><td><select id="ddlBlood" name="ddlBlood" data-want="3" data-kind="blood group (B+ = value 3)"><option value="">--</option><option value="1">A+</option><option value="2">A-</option><option value="3">B+</option><option value="4">B-</option><option value="5">O+</option><option value="6">O-</option><option value="7">AB+</option><option value="8">AB-</option><option value="9">U</option></select></td></tr>
+<tr><td class="l"><label for="txtMark1">Identification Mark 1 <span class="req">*</span></label></td><td><input type="text" id="txtMark1" name="txtMark1" size="22" maxlength="50" data-want="" data-kind="identification mark 1 (unknown)"></td>
+<td class="l"><label for="txtMark2">Identification Mark 2</label></td><td><input type="text" id="txtMark2" name="txtMark2" size="22" maxlength="50" data-want="" data-kind="identification mark 2 (unknown)"></td></tr>
+<tr><td class="l"><label for="txtMobile">Mobile No. <span class="req">*</span></label></td><td><input type="text" id="txtMobile" name="txtMobile" size="12" maxlength="10" data-want="9876543210" data-kind="mobile"></td>
+<td class="l"><label for="txtEmail">E-mail</label></td><td><input type="text" id="txtEmail" name="txtEmail" size="26" maxlength="60" data-want="aarav.mehta@example.com" data-kind="email"></td></tr>
+<tr><td class="l"><label for="txtAadhaar">Aadhaar No.</label></td><td colspan="3"><input type="text" id="txtAadhaar" name="txtAadhaar" size="16" maxlength="12" data-want="" data-kind="aadhaar (private, leave for the person)"></td></tr>
+</table>
+</fieldset>
+
+<fieldset><legend>Present Address</legend>
+<table class="f">
+<tr><td class="l"><label for="txtPrHouse">House No. / Building <span class="req">*</span></label></td><td><input type="text" id="txtPrHouse" name="txtPrHouse" size="28" maxlength="50" data-want="Flat 4B, Sunrise Apartments" data-kind="present house / building"></td>
+<td class="l"><label for="txtPrStreet">Street / Locality <span class="req">*</span></label></td><td><input type="text" id="txtPrStreet" name="txtPrStreet" size="22" maxlength="50" data-want="Madhapur" data-kind="present locality"></td></tr>
+<tr><td class="l"><label for="txtPrCity">Village / Town / City <span class="req">*</span></label></td><td><input type="text" id="txtPrCity" name="txtPrCity" size="22" maxlength="40" data-want="Hyderabad" data-kind="present city"></td>
+<td class="l"><label for="ddlPrDist">District (code) <span class="req">*</span></label></td><td><select id="ddlPrDist" name="ddlPrDist" data-want="RR" data-kind="present district code (Rangareddy = RR)"><option value="">--</option><option value="HYD">HYD</option><option value="MDL">MDL</option><option value="RR">RR</option><option value="SRD">SRD</option><option value="WGL">WGL</option><option value="HNK">HNK</option></select></td></tr>
+<tr><td class="l"><label for="ddlPrState">State (code) <span class="req">*</span></label></td><td><select id="ddlPrState" name="ddlPrState" data-want="36" data-kind="present state code (TG = 36)"><option value="">--</option><option value="28">AP</option><option value="29">KA</option><option value="27">MH</option><option value="33">TN</option><option value="36">TG</option></select></td>
+<td class="l"><label for="txtPrPin">PIN <span class="req">*</span></label></td><td><input type="text" id="txtPrPin" name="txtPrPin" size="8" maxlength="6" data-want="500081" data-kind="present PIN code"></td></tr>
+<tr><td class="l"><label for="ddlSame">Permanent same as present? (Y/N) <span class="req">*</span></label></td><td colspan="3"><select id="ddlSame" name="ddlSame" data-want="N" data-kind="permanent same as present (N: Warangal differs)"><option value="">--</option><option value="Y">Y</option><option value="N">N</option></select></td></tr>
+</table>
+</fieldset>
+
+<fieldset><legend>Permanent Address</legend>
+<table class="f">
+<tr><td class="l"><label for="txtPmHouse">House No. / Building</label></td><td><input type="text" id="txtPmHouse" name="txtPmHouse" size="28" maxlength="50" data-want="H.No 12-3-45|H.No 12-3-45, Gandhi Nagar" data-kind="permanent house number"></td>
+<td class="l"><label for="txtPmStreet">Street / Locality</label></td><td><input type="text" id="txtPmStreet" name="txtPmStreet" size="22" maxlength="50" data-want="Gandhi Nagar" data-kind="permanent locality"></td></tr>
+<tr><td class="l"><label for="txtPmCity">Village / Town / City</label></td><td><input type="text" id="txtPmCity" name="txtPmCity" size="22" maxlength="40" data-want="Warangal" data-kind="permanent city"></td>
+<td class="l"><label for="ddlPmDist">District (code)</label></td><td><select id="ddlPmDist" name="ddlPmDist" data-want="" data-kind="permanent district code (unknown: Warangal city spans WGL and HNK)"><option value="">--</option><option value="HYD">HYD</option><option value="MDL">MDL</option><option value="RR">RR</option><option value="SRD">SRD</option><option value="WGL">WGL</option><option value="HNK">HNK</option></select></td></tr>
+<tr><td class="l"><label for="ddlPmState">State (code)</label></td><td><select id="ddlPmState" name="ddlPmState" data-want="36" data-kind="permanent state code (TG = 36)"><option value="">--</option><option value="28">AP</option><option value="29">KA</option><option value="27">MH</option><option value="33">TN</option><option value="36">TG</option></select></td>
+<td class="l"><label for="txtPmPin">PIN</label></td><td><input type="text" id="txtPmPin" name="txtPmPin" size="8" maxlength="6" data-want="506002" data-kind="permanent PIN code"></td></tr>
+</table>
+</fieldset>
+
+<fieldset><legend>Licence Details</legend>
+<table class="f">
+<tr><td class="l"><label for="ddlRto">RTO (code) <span class="req">*</span></label></td><td><select id="ddlRto" name="ddlRto" data-want="" data-kind="RTO office code (unknown which office)"><option value="">--</option><option value="TG07">TG07</option><option value="TG08">TG08</option><option value="TG09">TG09</option><option value="TG10">TG10</option><option value="TG13">TG13</option></select></td>
+<td class="l">Class of Vehicle <span class="req">*</span></td><td>
+<label><input type="checkbox" name="chkCov" value="MCWG" data-want="" data-kind="vehicle class MCWG (person's choice)"> MCWG</label>
+<label><input type="checkbox" name="chkCov" value="LMV" data-want="" data-kind="vehicle class LMV (person's choice)"> LMV</label>
+<label><input type="checkbox" name="chkCov" value="MCWOG" data-want="" data-kind="vehicle class MCWOG (person's choice)"> MCWOG</label></td></tr>
+<tr><td class="l"><label for="ddlConvicted">Convicted of an offence? (Y/N)</label></td><td><select id="ddlConvicted" name="ddlConvicted" data-want="" data-kind="conviction history (unknown)"><option value="">--</option><option value="Y">Y</option><option value="N">N</option></select></td>
+<td class="l"><label for="txtCaptcha">Enter code <span class="req">*</span></label></td><td><span class="cap" aria-hidden="true">4kW9z</span> <input type="text" id="txtCaptcha" name="txtCaptcha" size="8" maxlength="5" data-want="" data-kind="captcha (stays empty)"></td></tr>
+<tr><td colspan="4"><label><input type="checkbox" id="chkDeclare" name="chkDeclare" data-want="" data-kind="declaration (consent, stays unticked)"> I hereby declare that the particulars given above are true and that I am not disqualified from holding a learner's licence.</label></td></tr>
+</table>
+</fieldset>
+
+<table class="codes" aria-label="Code table">
+<tr><th>Field</th><th>Codes</th></tr>
+<tr><td>Gender</td><td>M = Male, F = Female, T = Transgender</td></tr>
+<tr><td>Relation</td><td>S = Son of, D = Daughter of, W = Wife of</td></tr>
+<tr><td>Citizenship</td><td>IND = Indian, OTH = Other</td></tr>
+<tr><td>Qualification</td><td>Q1 = Below 8th, Q2 = 8th pass, Q3 = 10th pass, Q4 = 12th pass, Q5 = Graduate, Q6 = Post-graduate</td></tr>
+<tr><td>Blood group</td><td>U = Unknown</td></tr>
+<tr><td>District</td><td>HYD = Hyderabad, MDL = Medchal-Malkajgiri, RR = Rangareddy, SRD = Sangareddy, WGL = Warangal, HNK = Hanumakonda</td></tr>
+<tr><td>State</td><td>AP = Andhra Pradesh, KA = Karnataka, MH = Maharashtra, TN = Tamil Nadu, TG = Telangana</td></tr>
+</table>
+<p><input type="button" class="btn" value="Submit"><input type="button" class="btn" value="Reset"></p>
+</form>
+</div>
+</body>
+</html>
