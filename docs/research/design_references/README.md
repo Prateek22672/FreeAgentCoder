@@ -3,6 +3,30 @@
 The owner's bar for what FreeAgentCoder builds. Open **index.html** here in a browser to see every picture beside what
 was extracted from it.
 
+## 12 Dec 2026: 7 more dashboards, saved and colour-measured, NOT yet extracted
+
+`dashboards-2026-12-12/` (01 to 07), shared by the owner as the look they want Fyx's dashboard and FreeAgentCoder's
+apps to have. Step 1 and 2 of "How it was made" are done (`samples.json` holds the measured shades); steps 3 to 5
+(extract each to the JSON shape, merge, regenerate `referenceThemes.ts` and the gallery) are still to do.
+
+What they share (the grammar to extract):
+
+- A **pill top navigation** instead of a sidebar (02, 04, 06, 07), with a black pill for the active page; or a dark
+  rounded rail (05).
+- A big, **light-weight welcome or page heading** and **large thin numerals** for the key numbers (02, 04, 06).
+- Very **round cards** (28 to 32 px) on a soft page; warm cream going to pale yellow (02), cream and black (04), mint
+  with pastel cards (05), sage (07).
+- **Hatched (diagonal stripe) bars and areas** for the inactive or comparison part, one solid accent bar for the live
+  one (03, 04, 06, 07).
+- One **pop accent** (yellow, lime or orange) used for the highlighted value chip, never for large fills.
+- One **dark inverted card** among the light ones (a task stack, a timer): 02, 03, 04.
+- An **AI card** with an abstract blob and a prompt chip that ends in a black round arrow (06, 07).
+- Outline pill filters (D W M Y), round icon buttons, dotted separators.
+
+01 (lavender, 3D gradient shapes) is the outlier: soft purple with illustrative 3D artwork; keep for learning and
+course products only. The owner's colour rule (solid colours only, no gradients) still applies when these are read into
+themes: use the solid colours where a picture has a gradient or glass.
+
 ## 30 Nov 2026: 26 dashboards and 4 landing pages, extracted as full themes
 
 | Folder | What |

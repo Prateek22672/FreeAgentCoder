@@ -139,6 +139,8 @@ export interface TurnPlan {
     timeCheckAt?: number;
     /** After this many reads and searches with nothing changed, the agent is told once to make the change. */
     focusAfterReads?: number;
+    /** The brief's lines that stop being sent once create_project has set the project up (see setupLines in playbooks). */
+    setupLines?: Record<string, string[]>;
     /** The user asked for something to be built, changed, fixed or run (not explained or answered): finishing with nothing done is refused. */
     expectsWork?: boolean;
     /** Plan mode: it reads and writes the plan to .freeagentcoder/plan.md, and changes nothing else. */
@@ -211,6 +213,8 @@ interface ActiveTurn {
     pageCheckSeq?: number;
     /** Whether that check found the page working (no errors, not blank). */
     pageCheckClean?: boolean;
+    /** What that check found broken (errors, or blank), so the end of the task can still say it when nothing changed since. */
+    pageBroken?: { file: string; problem: string };
     /** Each page check the agent made (page and script), at the `seq` it ran at and whether it came back clean. */
     pageChecks: Map<string, { seq: number; ok: boolean; times: number }>;
     /** Browser scripts that failed in this task: guessed ones cost the most and prove the least. */
@@ -324,6 +328,8 @@ export class AgentSession implements vscode.Disposable {
     private errorsThisTurn = new Map<string, { tool: string; count: number }>();
     /** The last check of the task that failed and has not passed since (a build, a page check, diagnose): for "where it stands". */
     private problemThisTurn?: { tool: string; text: string };
+    /** Why the current task stopped short, as the agent named it (StopCause), or "session-error". */
+    private stopCause?: string;
     private local?: LocalAgent;
     /** The id of the task that ran last. */
     private endedTurnId?: string;
@@ -655,6 +661,7 @@ export class AgentSession implements vscode.Disposable {
 
         let reason: TurnEndReason = 'error';
         let steps = 0;
+        this.stopCause = undefined;
         try {
             const local = await this.ensureAgent(cwd, turn.id);
             if (turn.stopRequested) {
@@ -706,6 +713,7 @@ export class AgentSession implements vscode.Disposable {
                     history: plan.chat?.history,
                     timeCheckAt: plan.timeCheckAt,
                     focusAfterReads: plan.focusAfterReads,
+                    setupLines: plan.setupLines,
                 });
                 steps += outcome.steps;
                 reason = outcome.reason;
@@ -776,6 +784,8 @@ export class AgentSession implements vscode.Disposable {
             if (turn.stopRequested) {
                 reason = 'aborted';
             } else {
+                // Broke outside the agent's own steps (setting up the agent, preparing the request): named, never "unknown".
+                this.stopCause ??= 'session-error';
                 this.postError(turn.id, errorMessage(error));
                 this.options.log({ kind: 'agent', source: 'Task', message: errorMessage(error), recovered: false, action: 'Stopped the task and showed the error' });
             }
@@ -789,7 +799,7 @@ export class AgentSession implements vscode.Disposable {
         input: string,
         turnId: string,
         images?: ImagePart[],
-        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; strong?: boolean; system?: string; history?: number; timeCheckAt?: number; focusAfterReads?: number } = {},
+        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; strong?: boolean; system?: string; history?: number; timeCheckAt?: number; focusAfterReads?: number; setupLines?: Record<string, string[]> } = {},
     ): Promise<{ reason: TurnEndReason; steps: number; error?: string }> {
         let reason: TurnEndReason = 'error';
         let steps = 0;
@@ -857,7 +867,7 @@ export class AgentSession implements vscode.Disposable {
         input: string,
         turnId: string,
         images: ImagePart[] | undefined,
-        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; strong?: boolean; system?: string; history?: number; timeCheckAt?: number; focusAfterReads?: number },
+        turnOptions: { fresh?: boolean; knownFiles?: string[]; tools?: string[]; effort?: 'low' | 'medium' | 'high'; strong?: boolean; system?: string; history?: number; timeCheckAt?: number; focusAfterReads?: number; setupLines?: Record<string, string[]> },
         reason: TurnEndReason,
         steps: number,
         error: string | undefined,
@@ -866,6 +876,7 @@ export class AgentSession implements vscode.Disposable {
             if (event.type === 'done') {
                 reason = event.reason;
                 steps = event.steps;
+                this.stopCause = event.cause;
             } else if (event.type === 'error') {
                 error = event.message;
             } else {
@@ -966,7 +977,8 @@ export class AgentSession implements vscode.Disposable {
             });
         }
         const preview = reason === 'aborted' || reason === 'error' ? undefined : await this.previewFor(turn).catch(() => undefined);
-        if (reason === 'completed' && preview?.kind === 'file') {
+        // A built app too (9 Dec: the desk upgrade's build threw "Suspense is not defined" and nobody was told).
+        if (reason === 'completed' && (preview?.kind === 'file' || codeChanged(turn.files.keys()))) {
             // The agent may finish only so many times; if it changed the page after its last check, say how it stands.
             await this.pageReview(turn, '', true).catch(() => undefined);
         }
@@ -1036,6 +1048,7 @@ export class AgentSession implements vscode.Disposable {
             type: 'turnEnd',
             turnId: turn.id,
             reason,
+            ...(reason !== 'completed' && reason !== 'aborted' && this.stopCause ? { cause: this.stopCause } : {}),
             steps,
             durationMs: Date.now() - turn.startedAt,
             tokens,
@@ -1156,33 +1169,75 @@ export class AgentSession implements vscode.Disposable {
     }
 
     /**
+     * The app this task worked on, when it has a package.json: the address its running dev server serves, or else its
+     * built dist/index.html when the build is newer than every file the task changed (an older build is not its work).
+     */
+    private async builtApp(turn: ActiveTurn): Promise<{ file: string; created: boolean; url?: string } | undefined> {
+        const root = this.localRoot;
+        if (!root || !codeChanged(turn.files.keys())) {
+            return undefined;
+        }
+        const served = this.runningApps().find((app) => app.address && !app.starting && !app.errors.length)?.address;
+        const url = served ? addressesIn(served)[0] : undefined;
+        if (url) {
+            return { file: url, created: false, url };
+        }
+        const built = await fs.stat(path.join(root, 'dist', 'index.html')).catch(() => undefined);
+        if (!built?.isFile()) {
+            return undefined;
+        }
+        for (const file of turn.files.keys()) {
+            const changed = await fs.stat(path.resolve(root, file)).catch(() => undefined);
+            if (changed && changed.mtimeMs > built.mtimeMs) {
+                return undefined;
+            }
+        }
+        return { file: 'dist/index.html', created: false };
+    }
+
+    /**
      * Loads the page this task worked on in a hidden browser. With errors, the
      * agent is sent back to fix them (or, at the very end, the user is told);
      * a page that loads cleanly costs nothing more.
      */
-    private async pageReview(turn: ActiveTurn, reply: string, final = false): Promise<string | undefined> {
+    private async pageReview(turn: ActiveTurn, reply: string, final = false, onlyBroken = false): Promise<string | undefined> {
         const root = this.localRoot;
+        // Sent back broken, and finished without changing anything since: the person is told, not left to find out.
+        if (final && turn.pageCheckSeq === turn.lastEditSeq && turn.pageBroken) {
+            const { file, problem } = turn.pageBroken;
+            this.options.post({ type: 'notice', turnId: turn.id, level: 'warn', message: `${file} still does not work in a browser (${problem}). Send "fix the errors in the page" to carry on.` });
+            return undefined;
+        }
         if (!root || !this.options.checkPages() || !turn.files.size || turn.pageCheckSeq === turn.lastEditSeq || reply.trim().endsWith('?')) {
             return undefined;
         }
-        const page = await this.pageFor(turn);
+        // An app with a package.json is looked at too: at the address its dev server serves, or its build when that is
+        // newer than every file the task changed. Before, only plain pages were: on 8 Dec the desk upgrade's screens
+        // used 41 elements' worth of classes no stylesheet styled, and it finished half unstyled with no one saying so.
+        const page: { file: string; created: boolean; url?: string } | undefined = (await this.pageFor(turn)) ?? (await this.builtApp(turn));
         if (!page) {
             return undefined;
         }
-        const report = await this.options.previews.check(root, page.file, this.abort?.signal);
+        const report = page.url
+            ? await this.options.previews.checkUrl(page.url, this.abort?.signal).catch(() => undefined)
+            : await this.options.previews.check(root, page.file, this.abort?.signal);
         if (!report || this.abort?.signal.aborted) {
             return undefined;
         }
         turn.pageCheckSeq = turn.lastEditSeq;
-        const layout = !turn.layoutRaised && !final;
+        // Only errors or a blank page count when nothing else may be sent back (pageProblem without layout).
+        const layout = !turn.layoutRaised && !final && !onlyBroken;
         const problem = pageProblem(report, layout || final);
         turn.pageCheckClean = !pageProblem(report);
+        const broken = pageProblem(report);
+        turn.pageBroken = broken ? { file: page.file, problem: broken } : undefined;
         if (problem && layout && !report.errors.length && (report.layout.length || report.phoneLayout.length)) {
             turn.layoutRaised = true;
         }
         if (!problem) {
             this.options.post({ type: 'notice', turnId: turn.id, level: 'info', message: `Checked ${page.file} in a browser: it loads with no errors.` });
-            return this.pressReview(turn, root, page.file, final);
+            // A served app's buttons are pressed by the agentic test of the running app (appTestReview).
+            return page.url || onlyBroken ? undefined : this.pressReview(turn, root, page.file, final);
         }
         this.options.post({
             type: 'notice',
@@ -1352,7 +1407,10 @@ export class AgentSession implements vscode.Disposable {
         }
         if (event.call.name === 'check_page' && turn) {
             // Only a clean load counts as checked: after a failed one, the review at the end loads the page again.
-            if (ok) {turn.pageCheckSeq = turn.lastEditSeq;}
+            if (ok) {
+                turn.pageCheckSeq = turn.lastEditSeq;
+                turn.pageBroken = undefined;
+            }
             turn.pageCheckClean = ok;
             const key = pageCheckKey(event.call.args as { path?: string; url?: string; script?: string });
             const seen = turn.pageChecks.get(key);
@@ -1491,10 +1549,15 @@ export class AgentSession implements vscode.Disposable {
         return after.length > 0 && after.every((r) => r.exitCode === 0);
     };
 
-    private readonly reviewCompletion = async (message: AssistantMessage): Promise<string | Verdict | undefined> => {
+    private readonly reviewCompletion = async (message: AssistantMessage, options?: { onlyBroken?: boolean }): Promise<string | (Verdict & { broken?: boolean }) | undefined> => {
         const turn = this.turn;
         if (!turn) {
             return undefined;
+        }
+        // The two send-backs are used: only an app that still does not open goes back again.
+        if (options?.onlyBroken) {
+            const feedback = await this.pageReview(turn, message.content, false, true).catch(() => undefined);
+            return feedback ? { feedback, notice: 'It still does not open, so FreeAgentCoder sent it back to fix that before finishing.', broken: true } : undefined;
         }
         // Asked to build, change or run something, and nothing was done: not finished, whatever the reply says.
         if (expectsWork(turn) && !this.workDone(turn) && !message.content.trim().endsWith('?')) {

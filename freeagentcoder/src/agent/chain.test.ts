@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProviderError } from '@agentic/core';
-import { ChainBuilder, fallbackWhy, PlaceHealth, placeFailed, SET_ASIDE_AFTER, SET_ASIDE_MS, startTrialTask } from './chain';
+import { ChainBuilder, fallbackWhy, PlaceHealth, placeFailed, SET_ASIDE_AFTER, SET_ASIDE_MS, shareTrialInstall, startTrialTask } from './chain';
 
 describe('the free trial provider', () => {
     afterEach(() => vi.unstubAllGlobals());
@@ -25,6 +25,29 @@ describe('the free trial provider', () => {
         startTrialTask('task-two-5678');
         await ask();
         expect(seen).toEqual(['task-one-1234', 'task-one-1234', 'task-two-5678']);
+    });
+
+    it('sends the counts install id only while counts are shared', async () => {
+        const seen: (string | null)[] = [];
+        vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+            seen.push(new Headers(init.headers).get('x-fac-install'));
+            const sse = 'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+            return new Response(sse, { headers: { 'content-type': 'text/event-stream' } });
+        });
+        const chain = new ChainBuilder({ onHeaders: () => undefined, onResult: () => undefined, onAttempt: () => undefined } as never);
+        const [entry] = chain.build([{ model: 'deep', keys: [{ id: 'trial', provider: 'trial', label: 'FreeAgentCoder free trial', secret: 'fact_0f8fad5b-d9cb-469f-a165-70867728950e' }] }] as never);
+        const ask = async () => {
+            for await (const _event of entry!.provider.stream({ model: 'deep', system: '', messages: [{ role: 'user', content: 'hi' }], tools: [] })) {
+                // drain
+            }
+        };
+        shareTrialInstall('0b5f3c1e-7a2d-4c8e-9f10-123456789abc');
+        await ask();
+        shareTrialInstall(undefined);
+        await ask();
+        shareTrialInstall('not an id!');
+        await ask();
+        expect(seen).toEqual(['0b5f3c1e-7a2d-4c8e-9f10-123456789abc', null, null]);
     });
 });
 

@@ -184,11 +184,13 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 
 /**
- * An icon by its name (plus, trash-2, download, send, receipt, inventory, billing…). A name it does not know draws a
- * small dot instead of failing the build; use one of IconName for a real icon.
+ * An icon by its name (plus, trash-2, download, send, receipt, inventory, billing…). A name it does not know is tried
+ * without its ending (calendar-plus draws calendar); one it still does not know draws a small dot instead of failing
+ * the build, so use one of IconName for a real icon.
  */
 export function Icon({ name, className = 'size-5' }: { name: IconName | (string & {}); className?: string }) {
-  const d = (PATHS as Record<string, string>)[name];
+  const known = PATHS as Record<string, string>;
+  const d = known[name] ?? known[name.replace(/-[^-]+$/, '')] ?? known[name.split('-')[0]!];
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {d ? <path d={d} /> : <circle cx="12" cy="12" r="2.5" />}

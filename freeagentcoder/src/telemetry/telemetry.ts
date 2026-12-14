@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import { COMPANION_DIR } from '../fyx/desktop';
 import { fyxInstalled, offerState } from '../fyx/offer';
 import { SITE_URL } from '../shared/site';
-import { addFailure, addSpecialistOutcome, buildReport, describeReport, emptyCounters, emptyLearning, fyxReport, type Counters, type Report } from './payload';
+import { addFailure, addSpecialistOutcome, addTaskShape, buildReport, describeReport, emptyCounters, emptyLearning, fyxReport, type Counters, type Report } from './payload';
 
 /**
  * Anonymous counts, sent only if the user says yes.
@@ -22,6 +22,8 @@ const INSTALL = 'freeagentcoder.telemetry.install';
 const COUNTERS = 'freeagentcoder.telemetry.counters';
 const SINCE = 'freeagentcoder.telemetry.since';
 const SENT = 'freeagentcoder.telemetry.sent';
+/** Set at the first task counted from 0.7.1 on; that task is the install's first only if nothing was counted or sent before. */
+const FIRST_TASK = 'freeagentcoder.telemetry.firstTask';
 
 /**
  * The project's own site, unless someone points this elsewhere. When the site
@@ -98,7 +100,15 @@ export class Telemetry {
         cause?: string,
         specialist?: string,
         shape?: { corrected: boolean; changedCode: boolean; verified: boolean; requests: number; tokens: number },
+        kind?: string,
     ): void {
+        // A new install's first task: none counted before, ever. Counts reset after each report, so "none in the counters"
+        // is not enough; an install that sent a report or counted a task before 0.7.1 is not new.
+        const first = !this.context.globalState.get<boolean>(FIRST_TASK) && !this.context.globalState.get<number>(SENT) && this.counters.tasks === 0;
+        if (!this.context.globalState.get<boolean>(FIRST_TASK)) {
+            void this.context.globalState.update(FIRST_TASK, true);
+        }
+        addTaskShape(this.counters, { kind, outcome, cause, requests: shape?.requests ?? 0, tokens: shape?.tokens ?? 0, first });
         this.counters.tasks += 1;
         if (shape) {
             const q = (this.counters.quality ??= { corrected: 0, codeTasks: 0, verified: 0, requests: 0, tokens: 0 });
@@ -190,8 +200,8 @@ export class Telemetry {
         const on = this.state === 'on';
         const choice = await vscode.window.showInformationMessage(
             on
-                ? 'FreeAgentCoder is sending anonymous counts: how many keys you have and which providers, how many tasks ran, what stopped them, and whether Fyx on the desktop is used. No code, prompts, file names or keys.'
-                : 'Send anonymous counts? Tasks and what stopped them, which providers your keys are from, how much learning saved, and whether Fyx on the desktop is used. It decides what gets fixed next. No code, prompts, file names or keys, ever.',
+                ? 'FreeAgentCoder is sending anonymous counts: how many keys you have and which providers, how many tasks ran, their kind (a build, a fix, a question) and size, what stopped them, and whether Fyx on the desktop is used. No code, prompts, file names or keys.'
+                : 'Send anonymous counts? Tasks, their kind (a build, a fix, a question) and size, and what stopped them, which providers your keys are from, how much learning saved, and whether Fyx on the desktop is used. It decides what gets fixed next. No code, prompts, file names or keys, ever.',
             on ? 'Stop sending' : 'Send anonymous counts',
             'Show me what is sent',
         );

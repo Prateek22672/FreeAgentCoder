@@ -48,6 +48,12 @@ export interface UserMessage {
   images?: ImagePart[];
   /** Injected by the harness (nudges, summaries) rather than typed by a person. */
   synthetic?: boolean;
+  /**
+   * Lines of this request that matter only until the project is set up, by how create_project set it up ("react",
+   * "react:portfolio", "static", "next", "fullstack"). Once such a call has succeeded the request is sent without them:
+   * a build brief's advice for other stacks and for setting up rode on every one of 50-70 requests (8 Dec).
+   */
+  setupLines?: Record<string, string[]>;
 }
 
 export interface AssistantMessage {

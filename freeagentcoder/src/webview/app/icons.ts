@@ -46,6 +46,20 @@ const PATHS = {
     external: '<path d="M9 2.5h4.5V7M13.5 2.5 7 9"/><path d="M12 9.5v4H2.5V4h4"/>',
     spark: '<path d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6z"/>',
     mark: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M2 2h9v3H5v6H2zM14 14H5v-3h6V5h3zM7 7h2v2H7z"/>',
+    // One for each kind of suggestion on the home screen (4 Dec: every card wore the same spark).
+    play: '<path d="M5 3.2v9.6L12.8 8z"/>',
+    bug: '<rect x="5" y="5.5" width="6" height="8" rx="3"/><path d="M6.2 5.6a1.8 1.8 0 0 1 3.6 0M5 8.5H2.5M11 8.5h2.5M5 11.5l-2 1.2M11 11.5l2 1.2M5.3 6.5 3.5 5M10.7 6.5 12.5 5"/>',
+    database: '<ellipse cx="8" cy="3.8" rx="5" ry="1.8"/><path d="M3 3.8v8.4c0 1 2.2 1.8 5 1.8s5-.8 5-1.8V3.8M3 8c0 1 2.2 1.8 5 1.8s5-.8 5-1.8"/>',
+    user: '<circle cx="8" cy="5.2" r="2.7"/><path d="M2.8 14a5.2 5.2 0 0 1 10.4 0"/>',
+    presentation: '<rect x="2" y="2.5" width="12" height="8.5" rx="1"/><path d="M8 11v3M5.5 14h5M5 8.2 7 6.2l1.6 1.4L11 5.2"/>',
+    gamepad: '<path d="M5 4.5h6a3.5 3.5 0 0 1 3.4 4.3l-.6 2.6a1.8 1.8 0 0 1-3.1.8L9.5 11h-3l-1.2 1.2a1.8 1.8 0 0 1-3.1-.8l-.6-2.6A3.5 3.5 0 0 1 5 4.5z"/><path d="M5 6.8v2.5M3.75 8.05h2.5M10.6 7.3v.1M11.9 8.7v.1"/>',
+    chat: '<path d="M2.5 3h11a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.2L4 14v-2.5H2.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M4.8 6.4h6.4M4.8 8.6h4"/>',
+    puzzle: '<path d="M3 5h2.3a1.7 1.7 0 1 1 3.4 0H11v2.3a1.7 1.7 0 1 1 0 3.4V13H8.7a1.7 1.7 0 1 0-3.4 0H3v-2.3a1.7 1.7 0 1 0 0-3.4z"/>',
+    palette: '<path d="M8 1.8a6.2 6.2 0 0 0 0 12.4c1 0 1.5-.6 1.5-1.4 0-.9-.7-1.2-.7-2 0-.7.6-1.2 1.4-1.2h1.5a2.5 2.5 0 0 0 2.5-2.5C14.2 4.3 11.4 1.8 8 1.8z"/><circle cx="4.9" cy="7.4" r=".9" fill="currentColor" stroke="none"/><circle cx="6.6" cy="4.7" r=".9" fill="currentColor" stroke="none"/><circle cx="9.9" cy="4.8" r=".9" fill="currentColor" stroke="none"/>',
+    flask: '<path d="M6 1.8h4M6.6 1.8v4.4L2.9 12.6a1.1 1.1 0 0 0 1 1.6h8.2a1.1 1.1 0 0 0 1-1.6L9.4 6.2V1.8M4.6 9.8h6.8"/>',
+    archive: '<rect x="1.8" y="2.5" width="12.4" height="3.3" rx=".8"/><path d="M2.8 5.8v6.7a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1V5.8M6.5 8.6h3"/>',
+    commit: '<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/>',
+    cloudUp: '<path d="M4.5 12.5a3.3 3.3 0 0 1-.4-6.6 4.2 4.2 0 0 1 8.1.9 2.9 2.9 0 0 1-.2 5.7"/><path d="M8 8.2v5.6M5.9 10.1 8 8l2.1 2.1"/>',
 };
 
 export type IconName = keyof typeof PATHS;

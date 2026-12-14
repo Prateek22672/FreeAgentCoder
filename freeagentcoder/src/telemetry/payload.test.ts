@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addFailure, buildReport, emptyCounters, fyxReport, localDay, type ReportInput } from './payload';
+import { addFailure, addTaskShape, buildReport, emptyCounters, failureCause, fyxReport, localDay, tokenBand, type ReportInput } from './payload';
 
 const input = (over: Partial<ReportInput> = {}): ReportInput => ({
     install: '0f1b0c2e-0000-4000-8000-000000000000',
@@ -21,12 +21,16 @@ describe('what a report may contain', () => {
         expect(JSON.stringify(report)).not.toMatch(/AIza|sk-|gsk_/);
     });
 
+    it('says it sends its install id with trial requests, so one person is counted once', () => {
+        expect(buildReport(input()).trialLink).toBe(1);
+    });
+
     it('carries no project, file or prompt text', () => {
         const counters = emptyCounters();
         addFailure(counters, 'gemini:daily-limit');
         const text = JSON.stringify(buildReport(input({ counters })));
         for (const field of Object.keys(JSON.parse(text))) {
-            expect(['v', 'install', 'extension', 'editor', 'platform', 'days', 'keys', 'counters']).toContain(field);
+            expect(['v', 'install', 'extension', 'editor', 'platform', 'days', 'keys', 'counters', 'trialLink']).toContain(field);
         }
     });
 
@@ -59,6 +63,49 @@ describe('recording why tasks failed', () => {
         expect(Object.keys(counters.failures)).toHaveLength(20);
         addFailure(counters, 'cause-0');
         expect(counters.failures['cause-0']).toBe(2);
+    });
+
+    it('names a stop by the agent first, by the provider error only when a provider ended it, and "unknown" last', () => {
+        expect(failureCause('error', 'same-error', 'gemini:rate-limit')).toBe('same-error');
+        expect(failureCause('error', 'provider:all-failed', 'trial:daily-limit')).toBe('trial:daily-limit');
+        expect(failureCause('error', 'provider:all-failed', undefined)).toBe('provider:all-failed');
+        expect(failureCause('max_steps', undefined, 'gemini:network')).toBe('max-steps');
+        expect(failureCause('error', undefined, 'groq:server')).toBe('groq:server');
+        expect(failureCause('error', undefined, undefined)).toBe('unknown');
+    });
+});
+
+describe('the task mix (the quality plan, 7 Dec 2026)', () => {
+    it('counts tasks by kind and how they ended, and by the tokens they used', () => {
+        const counters = emptyCounters();
+        counters.tasks = 3;
+        addTaskShape(counters, { kind: 'build', outcome: 'done', requests: 40, tokens: 850_000 });
+        addTaskShape(counters, { kind: 'build', outcome: 'failed', cause: 'same-error', requests: 60, tokens: 1_400_000 });
+        addTaskShape(counters, { kind: 'quick', outcome: 'done', requests: 3, tokens: 20_000 });
+        expect(counters.byKind).toEqual({ build: { tasks: 2, done: 1, failed: 1 }, quick: { tasks: 1, done: 1, failed: 0 } });
+        expect(counters.tokenBands).toEqual({ '600k-1m': 1, 'over-1m': 1, 'under-100k': 1 });
+        // Not said to be the first: none is made up.
+        expect(counters.firstTask).toBeUndefined();
+    });
+
+    it("keeps a new install's first task once, with why it failed", () => {
+        const counters = emptyCounters();
+        addTaskShape(counters, { kind: 'build', outcome: 'failed', cause: 'trial:daily-limit', requests: 80, tokens: 600_000, first: true });
+        addTaskShape(counters, { kind: 'fix', outcome: 'done', requests: 5, tokens: 40_000, first: true });
+        expect(counters.firstTask).toEqual({ kind: 'build', outcome: 'failed', cause: 'trial:daily-limit', requests: 80, tokens: 600_000 });
+    });
+
+    it('keeps the kind a plain word and drops odd ones, and a finished first task carries no cause', () => {
+        const counters = emptyCounters();
+        addTaskShape(counters, { kind: 'Build my app!', outcome: 'done', cause: 'unknown', requests: 1, tokens: 1, first: true });
+        expect(Object.keys(counters.byKind ?? {})).toEqual(['other']);
+        expect(counters.firstTask).toEqual({ kind: 'other', outcome: 'done', requests: 1, tokens: 1 });
+        counters.tasks = 1;
+        for (let i = 0; i < 30; i += 1) {
+            addTaskShape(counters, { kind: `kind${String.fromCharCode(97 + (i % 26))}${i}`.replace(/\d/g, 'x'), outcome: 'done', requests: 1, tokens: 1 });
+        }
+        expect(Object.keys(counters.byKind ?? {}).length).toBeLessThanOrEqual(20);
+        expect(tokenBand(450_000)).toBe('300k-600k');
     });
 });
 

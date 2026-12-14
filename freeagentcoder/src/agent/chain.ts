@@ -346,6 +346,19 @@ export function startTrialTask(id: string): void {
     trialTask['x-fac-task'] = id;
 }
 
+/**
+ * The random install id of the anonymous counts, sent with free-trial requests only while the person shares counts
+ * (undefined removes it), so the site counts someone who uses both the trial and their own keys once. Nothing new is
+ * learned: the counts already carry this id, and the trial already sees its own random id.
+ */
+export function shareTrialInstall(install: string | undefined): void {
+    if (install && /^[a-f0-9-]{8,64}$/i.test(install)) {
+        trialTask['x-fac-install'] = install;
+    } else {
+        delete trialTask['x-fac-install'];
+    }
+}
+
 export function isAuthFailure(error: ProviderError): boolean {
     return (
         error.kind === 'auth' ||

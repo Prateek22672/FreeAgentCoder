@@ -29,6 +29,16 @@ describe('toolsFor', () => {
         expect(toolsFor({ tier: 'deep', frontEnd: true })).toContain('library_docs');
     });
 
+    it('leaves fetch_url out of a new app build unless the request gives an address or it is a document', () => {
+        expect(toolsFor({ tier: 'deep', newBuild: true, frontEnd: true })).not.toContain('fetch_url');
+        expect(toolsFor({ tier: 'deep', newBuild: true, fullstack: true })).not.toContain('fetch_url');
+        expect(toolsFor({ tier: 'deep', newBuild: true, frontEnd: true, links: true })).toContain('fetch_url');
+        expect(toolsFor({ tier: 'deep', newBuild: true, fullstack: true, documents: true })).toContain('fetch_url');
+        // Changing an app that is there, and a new build of another kind, keep it.
+        expect(toolsFor({ tier: 'deep', frontEnd: true })).toContain('fetch_url');
+        expect(toolsFor({ tier: 'deep', newBuild: true })).toContain('fetch_url');
+    });
+
     it('gives a new build the browser only when the person asked for one (check_page and test_app cover a build)', () => {
         expect(toolsFor({ tier: 'deep', newBuild: true, frontEnd: true, browser: true })).not.toContain('browser');
         expect(toolsFor({ tier: 'deep', newBuild: true, frontEnd: true, browser: true, drives: true })).toContain('browser');

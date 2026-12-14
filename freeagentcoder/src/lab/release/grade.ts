@@ -262,10 +262,13 @@ export async function walkCheck(root: string, walk: { page: string; presses: str
         }
         const page = await driver.read();
         // "!words" must be gone from the page (a dialog that closed), in any case.
-        const missing = walk.sees.filter((words) => !words.startsWith('!') && !page.includes(words));
-        const still = walk.sees.filter((words) => words.startsWith('!') && page.toLowerCase().includes(words.slice(1).toLowerCase())).map((words) => words.slice(1));
+        // In any case: a navigation styled in capitals still says "Billing".
+        const lower = page.toLowerCase();
+        const missing = walk.sees.filter((words) => !words.startsWith('!') && !lower.includes(words.toLowerCase()));
+        const still = walk.sees.filter((words) => words.startsWith('!') && lower.includes(words.slice(1).toLowerCase())).map((words) => words.slice(1));
         const problems = [...(missing.length ? [`the page does not say ${missing.join(', ')}`] : []), ...(still.length ? [`the page still shows ${still.join(', ')}`] : [])];
-        return { passed: !problems.length, detail: problems.length ? `after ${walk.presses.join(', ')}, ${problems.join('; ')}` : undefined };
+        const after = walk.presses.length ? `after ${walk.presses.join(', ')}, ` : '';
+        return { passed: !problems.length, detail: problems.length ? `${after}${problems.join('; ')}` : undefined };
     } finally {
         await driver.close();
         previews.dispose();
@@ -385,7 +388,12 @@ async function gradeOne(grader: Grader, input: GradeInput, screenshots: string[]
                 return { passed: false, detail: 'the prompt never ran' };
             }
             // Its answer in its own words: each item may be said a few ways ("10%|10 percent"), and any of them counts.
-            const said = turns.map((t) => t.said ?? '').join('\n').toLowerCase();
+            // "10 %" (often with a narrow no-break space) is "10%": explain-code said "a flat 10 % discount" (8 Dec).
+            const said = turns
+                .map((t) => t.said ?? '')
+                .join('\n')
+                .replace(/(\d)[\s  ]+%/g, '$1%')
+                .toLowerCase();
             const missing = grader.contains.filter((item) => !item.split('|').some((form) => said.includes(form.toLowerCase())));
             return { passed: !missing.length, detail: missing.length ? `it never said ${missing.map((item) => item.split('|')[0]).join(', ')}` : undefined };
         }

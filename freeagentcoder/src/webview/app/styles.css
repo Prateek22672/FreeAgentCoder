@@ -139,7 +139,8 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .scroller { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 12px 6px; }
 .transcript { display: flex; flex-direction: column; gap: 20px; }
 
-.welcome { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px 10px; text-align: center; }
+/* One column, centred and capped: on a wide window the home screen reads as a page, not as rows stretched end to end. */
+.welcome { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; max-width: 840px; margin: 0 auto; padding: 12px 4px 10px; text-align: center; }
 .welcome h1 { margin: 8px 0 0; font-size: 17px; font-weight: 600; }
 .welcome h1.welcome-brand { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 19px; font-weight: 600; letter-spacing: -0.02em; }
 .welcome-brand .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
@@ -154,40 +155,85 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .welcome-tour { margin: -2px 0 10px; font-size: 11.5px; line-height: 1.5; color: var(--muted); text-align: center; }
 .welcome .card.setup { width: 100%; margin-bottom: 4px; text-align: left; }
 .welcome .card.setup p { margin: 0; }
-.suggestions { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 6px; }
-.suggestion {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+/*
+ * What to do next, on the home screen: cards, never full-width bars (the owner, 4 Dec: the bars "look cheap" beside
+ * the task cards, which "look premium"). One anatomy for both lists — the icon in its own tinted tile, what it does,
+ * one line saying how, and the tag — and one grid that follows the panel: a single column in a narrow sidebar, two
+ * or three as it widens, so nothing is ever stretched across the window.
+ */
+.suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(228px, 1fr)); gap: 8px; width: 100%; margin-top: 6px; text-align: left; }
+.suggestions > .suggestions-head { grid-column: 1 / -1; }
+/*
+ * The look the owner picked (4 Dec, comparing the two): the editor's darker surface under a plain border, the icon
+ * drawn straight on the card in its colour, no tile behind it. The pointer lifts the card a pixel and lights its border.
+ */
+.suggestion, .start-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    column-gap: 12px;
+    row-gap: 2px;
     width: 100%;
-    padding: 8px 10px;
-    border: 1px solid var(--border-soft);
-    border-radius: var(--radius);
-    background: var(--surface-2);
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface, transparent);
+    color: var(--fg);
     text-align: left;
     cursor: pointer;
+    transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
 }
-.suggestion:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border-soft)); background: var(--surface-3); }
+.suggestion:hover, .start-card:hover {
+    border-color: color-mix(in srgb, var(--tint, var(--accent)) 40%, var(--border));
+    background: color-mix(in srgb, var(--fg) 5%, var(--surface, transparent));
+    transform: translateY(-1px);
+}
+.suggestion:active, .start-card:active { transform: none; }
+/* The icon says what the task is, in the card's own colour: the accent, green for a check, blue for a paused task. */
+.suggestion > .icon, .start-card > .icon {
+    grid-column: 1;
+    /* Centred beside the label and its line together. */
+    grid-row: 1 / span 2;
+    align-self: center;
+    width: 18px;
+    height: 18px;
+    color: var(--tint, var(--accent));
+}
+/* The words keep to the second column, so each lands on its own row beside the icon. */
+.suggestion-label, .start-title, .suggestion-line, .start-line, .suggestion-note { grid-column: 2; }
+.suggestion-label, .start-title { font-size: 13px; font-weight: 600; line-height: 1.35; }
+.suggestion-line, .start-line { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+/* On a narrow sidebar the cards keep to the label and the tag, so six of them still fit on one screen. */
+@media (max-width: 379px) {
+    .suggestion-line, .start-line { display: none; }
+    .suggestion, .start-card { padding: 9px 12px; }
+    .suggestion > .icon, .start-card > .icon { grid-row: 1; }
+}
 /*
  * The signature: the mark's two brackets as a frame. What is in hand, the box being typed in or the suggestion under
  * the pointer, gets the mark's top-left and bottom-right corners in the accent, easing in from inside.
  */
-.suggestion, .composer { position: relative; }
-.suggestion::before, .suggestion::after, .composer::before, .composer::after {
+.suggestion, .start-card, .composer { position: relative; }
+.suggestion::before, .suggestion::after, .start-card::before, .start-card::after, .composer::before, .composer::after {
     content: '';
     position: absolute;
     width: 18px;
     height: 18px;
-    border: 0 solid var(--accent);
+    border: 0 solid var(--tint, var(--accent));
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.suggestion::before, .composer::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: inherit; transform: translate(3px, 3px); }
-.suggestion::after, .composer::after { right: -1px; bottom: -1px; border-right-width: 2px; border-bottom-width: 2px; border-bottom-right-radius: inherit; transform: translate(-3px, -3px); }
+.suggestion::before, .start-card::before, .composer::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: inherit; transform: translate(3px, 3px); }
+.suggestion::after, .start-card::after, .composer::after { right: -1px; bottom: -1px; border-right-width: 2px; border-bottom-width: 2px; border-bottom-right-radius: inherit; transform: translate(-3px, -3px); }
 .suggestion:hover::before, .suggestion:hover::after, .suggestion:focus-visible::before, .suggestion:focus-visible::after,
+.start-card:hover::before, .start-card:hover::after, .start-card:focus-visible::before, .start-card:focus-visible::after,
 .composer:focus-within::before, .composer:focus-within::after { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) { .suggestion::before, .suggestion::after, .composer::before, .composer::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .suggestion::before, .suggestion::after, .start-card::before, .start-card::after, .composer::before, .composer::after { transition: none; }
+    .suggestion, .start-card, .suggestion > .icon, .start-card > .icon { transition: none; }
+    .suggestion:hover, .start-card:hover { transform: none; }
+}
 /* The mark's centre square leads each heading of the home screen. */
 .recent-head > span:first-child::before, .suggestions-head::before, .subhead::before {
     content: '';
@@ -199,7 +245,6 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
     background: var(--accent);
     vertical-align: 1px;
 }
-.suggestion .icon { color: var(--accent); }
 .welcome-status { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--muted); font-size: 12px; }
 /* The last few chats: quiet rows, one click to reopen. */
 .fyx-teaser { position: relative; width: 100%; max-width: 460px; margin: 2px 0 8px; padding: 6px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 3%, transparent) 65%); text-align: left; }
@@ -499,6 +544,12 @@ details[open] > summary .caret { transform: rotate(90deg); }
 .failed .row-state { color: var(--bad); }
 .denied .row-state { color: var(--muted); }
 .row-detail { margin: 0 0 4px 20px; color: var(--bad); font-size: 11px; white-space: pre-wrap; word-break: break-word; }
+/* A long step's progress while it runs: its newest line (size done, files, time left) and a thin bar under it. */
+.row-live { display: flex; flex-direction: column; gap: 5px; margin: 2px 0 4px 20px; }
+.row-live-text { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.row-live-bar { display: block; height: 3px; overflow: hidden; border-radius: 2px; background: var(--border-soft); }
+.row-live-bar > span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.4s ease; }
+@media (prefers-reduced-motion: reduce) { .row-live-bar > span { transition: none; } }
 
 /* Cards */
 .card { overflow: hidden; border: 1px solid var(--border-soft); border-radius: var(--radius); background: var(--surface-2); }
@@ -1395,16 +1446,16 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .welcome .card.trial-offer p { margin: 0 0 9px; }
 .trial-offer-acts { display: flex; align-items: center; gap: 12px; }
 .welcome-later { align-self: center; margin-top: 2px; }
-.suggestion.test .icon { color: var(--ok); }
-.suggestion.fyx .icon { color: var(--accent, #d97757); }
+/* Each card's own colour: the accent, green for a check that runs, blue for a task left paused. */
+.suggestion.test { --tint: var(--ok); }
+.suggestion.fyx { --tint: var(--accent, #d97757); }
+.suggestion.resume { --tint: var(--info, #4aa3ff); }
 /* The welcome's own suggestions: a heading, a tag that says what is special about each, and a paused task first. */
 .suggestions-head { margin: 4px 2px 2px; color: var(--muted); font-size: 11px; letter-spacing: .06em; text-align: left; text-transform: uppercase; }
-.suggestion-label { flex: 1; min-width: 0; }
-.suggestion-note { flex: none; padding: 1px 7px; border: 1px solid var(--border-soft); border-radius: 999px; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
-.suggestion.fyx .suggestion-note { color: var(--accent, #d97757); }
-.suggestion.resume { border-color: color-mix(in srgb, var(--info, #4aa3ff) 50%, transparent); background: color-mix(in srgb, var(--info, #4aa3ff) 8%, var(--surface-2)); }
-.suggestion.resume .icon { color: var(--info, #4aa3ff); }
-.suggestion.resume .suggestion-note { border-color: color-mix(in srgb, var(--info, #4aa3ff) 45%, transparent); color: var(--info, #4aa3ff); }
+.suggestion-note { justify-self: start; margin-top: 4px; padding: 1px 8px; border: 1px solid color-mix(in srgb, var(--tint, var(--accent)) 35%, var(--border-soft)); border-radius: 999px; color: var(--muted); font-size: 10.5px; line-height: 1.5; white-space: nowrap; }
+.suggestion.fyx .suggestion-note, .suggestion.resume .suggestion-note { color: var(--tint); }
+/* The task left paused is the one thing to pick up: it keeps the whole first row. */
+.suggestion.resume { grid-column: 1 / -1; border-color: color-mix(in srgb, var(--info, #4aa3ff) 45%, var(--border)); background: color-mix(in srgb, var(--info, #4aa3ff) 7%, var(--surface, transparent)); }
 
 /* Savings */
 .savings-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid color-mix(in srgb, var(--ok) 40%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--ok) 7%, var(--surface-2)); }
@@ -1871,16 +1922,17 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .fyx-dialog .crocs-badge.fyx-badge { background: color-mix(in srgb, var(--fyx) 16%, transparent); }
 .fyx-btn.fresh { background: color-mix(in srgb, var(--fyx) 16%, transparent); }
 
-/* Where to start (29 Nov): four cards in two columns, each an icon, what it does and one line; one column when narrow. */
-.start-cards { display: grid; gap: 6px; width: 100%; max-width: 520px; margin-top: 6px; }
+/*
+ * Where to start (29 Nov): a card each, an icon, what it does and one line. The row fills the panel — four across a
+ * wide one, two as it narrows, one in a sidebar — and the card itself is the suggestions' card, up with .suggestion.
+ */
+.start-cards { display: grid; gap: 6px; width: 100%; margin-top: 6px; }
+/* Rows that come out even (never three and one left over): two by two, then four across; three go three across. */
 .start-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.start-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface, transparent); color: var(--fg); text-align: left; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
-.start-card:hover { background: var(--hover, color-mix(in srgb, var(--fg) 6%, transparent)); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+@media (min-width: 620px) { .start-grid.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 860px) { .start-grid.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 379px) { .start-grid { grid-template-columns: minmax(0, 1fr); } }
 .start-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.start-card > .icon { grid-row: span 2; width: 18px; height: 18px; color: var(--accent); }
-.start-title { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.start-line { overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 300px) { .start-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* Get Fyx on the island: white with black text, the one thing to press (30 Nov 2026). */
 .fyx-island .btn.primary.isle-cta { color: #111111; background: #ffffff; border-color: #ffffff; font-weight: 600; }

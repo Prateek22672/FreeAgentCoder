@@ -11,8 +11,8 @@ import { SYSTEM_NOTE } from './view';
  */
 
 /** Files other files import their data shapes and functions from. */
-const SHARED = /(?:^|\/)(?:types?|models?|schemas?|store|state|api|constants)(?:\.[cm]?tsx?$|\/)|(?:^|\/)(?:lib|hooks|services|stores?|types)\/[^/]+\.[cm]?tsx?$/i;
-const SKIP = /(?:^|\/)(?:node_modules|dist|build)\/|\.(?:test|spec)\.[cm]?tsx?$|\.d\.ts$/i;
+const SHARED = /(?:^|\/)(?:types?|models?|schemas?|store|state|api|constants)(?:\.[cm]?[jt]sx?$|\/)|(?:^|\/)(?:lib|hooks|services|stores?|types)\/[^/]+\.[cm]?[jt]sx?$/i;
+const SKIP = /(?:^|\/)(?:node_modules|dist|build)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|\.d\.ts$/i;
 const WRITES = new Set(['write_file', 'edit_file']);
 const MAX_FILES = 6;
 const MAX_CHARS = 5_000;
@@ -69,13 +69,92 @@ export function apiSurface(text: string): string[] {
     }
     const constant = /^(export\s+(?:const|let|var)\s+\w+)\s*(:\s*[^=]+)?=\s*(.*)$/.exec(line);
     if (constant) {
+      const declared = `${constant[1]}${constant[2] ? constant[2].trimEnd() : ''}`;
+      // An object of functions (a store: inventoryStore = { getAll() {...}, add(item) {...} }): its methods, so a page
+      // calls getItem(id) and not the getById(id) it half remembers (the desk upgrade, 8 Dec: 23 reads of types.ts).
+      if (/^(?:\{|Object\.freeze\(\s*\{)\s*$/.test(constant[3]!.trim())) {
+        const { list, end } = members(lines, i);
+        i = end;
+        out.push(clip(`${declared} = ${body(list)}`));
+        continue;
+      }
       const head = constant[3]!.replace(/\s*(?:=>\s*)?\{?\s*$/, '');
-      out.push(`${constant[1]}${constant[2] ? constant[2].trimEnd() : ''} = ${head.length > 80 ? `${head.slice(0, 80)}…` : head}`.trim());
+      out.push(`${declared} = ${head.length > 200 ? `${head.slice(0, 200)}…` : head}`.trim());
+      continue;
+    }
+    const cls = /^(export\s+(?:default\s+)?(?:abstract\s+)?class\s+\w+[^{]*)\{\s*$/.exec(line);
+    if (cls) {
+      const { list, end } = members(lines, i);
+      i = end;
+      out.push(clip(`${cls[1]!.trim()} ${body(list)}`));
       continue;
     }
     if (/^export\s+(?:\{|\*|default\s+\w+\s*;?$|class\s+\w+|abstract\s+class)/.test(line)) out.push(line.replace(/\s*\{\s*$/, '').slice(0, 300));
   }
   return out;
+}
+
+const clip = (text: string): string => (text.length > 1_200 ? `${text.slice(0, 1_200)}… }` : text);
+const NOT_A_MEMBER = /^(?:if|for|while|switch|return|catch|function|new|await|typeof)$/;
+/** A value worth showing beside its key: a short string, a number, true, false or null. */
+const SHORT_VALUE = /^(?:'[^'\n]{0,40}'|"[^"\n]{0,40}"|-?\d[\d_.]*|true|false|null)$/;
+/** An object's members joined; never "{ }", which reads as an empty object. */
+const body = (list: string[]): string => (list.length ? `{ ${list.join('; ')} }` : '{…}');
+/** A method whose body opens at the end of its signature: the return type may itself be an object ({ total: number }). */
+const METHOD_OPENS_BODY = /^(?:(?:public|static|readonly|async|get|set)\s+)*\*?\s*(\w+)\s*(?:<[^>]*>)?\s*\(([^)]*)\)\s*(?::\s*(.+?))?\s*\{\s*$/;
+/** A method with its body on the same line: the return type stops at the body's "{". */
+const METHOD_ON_ONE_LINE = /^(?:(?:public|static|readonly|async|get|set)\s+)*\*?\s*(\w+)\s*(?:<[^>]*>)?\s*\(([^)]*)\)\s*(?::\s*([^{]+?))?\s*\{/;
+
+/** Brackets opened minus closed on a line, outside strings; an arrow's ">" is not counted, and no "<" either. */
+function depthChange(line: string): number {
+  const bare = line.replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/g, '""');
+  return (bare.match(/[{([]/g) ?? []).length - (bare.match(/[})\]]/g) ?? []).length;
+}
+
+/**
+ * The functions an object literal or class holds, one level deep, from the line that opens it: "getItem(itemId: string):
+ * Item | undefined", "add(item: Item): void". Properties that are not functions are left out; so are bodies.
+ */
+function members(lines: string[], start: number): { list: string[]; end: number } {
+  const list: string[] = [];
+  let depth = depthChange(lines[start]!);
+  let j = start + 1;
+  for (; j < lines.length && depth > 0; j++) {
+    const line = lines[j]!.trim();
+    if (depth === 1 && line) {
+      // A signature split over lines (its parameters one a line) is read up to the bracket that closes it.
+      // A return type that is an object ("): {") is read to its end too, so it is not taken for the body.
+      let head = line;
+      const open = (text: string) => /^[^(]*\(/.test(text) && (depthChange(text.replace(/\{\s*$/, '')) > 0 || /\)\s*:\s*\{\s*$/.test(text));
+      for (let k = j + 1; k < Math.min(lines.length, j + 16) && open(head); k++) {
+        head += ` ${lines[k]!.trim()}`;
+      }
+      const m =
+        METHOD_OPENS_BODY.exec(head) ??
+        METHOD_ON_ONE_LINE.exec(head) ??
+        /^(\w+)\s*:\s*(?:async\s+)?(?:<[^>]*>\s*)?\(([^)]*)\)\s*(?::\s*([^=]+?))?\s*=>/.exec(head) ??
+        /^(\w+)\s*:\s*(?:async\s+)?(\w+)\s*=>/.exec(head) ??
+        /^(\w+)\s*:\s*(?:async\s+)?function\s*\w*\s*\(([^)]*)\)/.exec(head);
+      if (/^(?:private|protected)\s/.test(line)) {
+        // Not part of what other files may use.
+      } else if (m && !NOT_A_MEMBER.test(m[1]!)) {
+        const params = m[2]!.replace(/\s+/g, ' ').replace(/,\s*$/, '').trim();
+        const returns = m[3]?.replace(/\s+/g, ' ').trim();
+        list.push(`${m[1]}(${params})${returns ? `: ${returns}` : ''}`);
+      } else if (!m) {
+        // A value, not a function: its key, and the value itself when it is short (SALE: 'sale'). Listing only the
+        // functions showed ACTIVITY_TYPES as "{ }", and the agent emptied its own object to match (9 Dec).
+        const prop = /^(?:(\w+)|(['"])([^'"]+)\2)\s*:\s*(.*?)\s*,?$/.exec(line) ?? /^(\w+)\s*,?$/.exec(line);
+        if (prop) {
+          const key = prop[1] ?? prop[3]!;
+          const value = prop[4] ?? '';
+          list.push(SHORT_VALUE.test(value) ? `${key}: ${value}` : key);
+        }
+      }
+    }
+    depth += depthChange(line);
+  }
+  return { list, end: j - 1 };
 }
 
 /** The note sent with each request: the shared files' surfaces, as they are on disk now; undefined when there are none. */
@@ -101,6 +180,8 @@ export async function contractNote(workspace: Workspace, messages: Message[]): P
   return {
     role: 'user',
     synthetic: true,
-    content: `${SYSTEM_NOTE}The shared code as it is on disk now. Use exactly these names, fields and signatures in every file that imports them; change one here first if a page needs another:\n${blocks.join('\n')}`,
+    // Said as a summary of the agent's own files, not a spec: "use exactly these" read as one, and a run (9 Dec) kept
+    // re-reading its files to check that they "match the shared signatures exactly", 38 times.
+    content: `${SYSTEM_NOTE}A summary of your shared files, read from disk just now; it always matches them, so there is nothing to re-read or check. Files that import them use these names, fields and signatures; if a page needs another, add it to the shared file first:\n${blocks.join('\n')}`,
   };
 }

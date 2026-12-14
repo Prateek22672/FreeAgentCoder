@@ -83,6 +83,24 @@ function start(
 const PAGE = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Snake and Ladder</title><main id="app">Loading</main><script type="module" src="js/game.js"></script>';
 const BROKEN = 'const squares = undefined;\nObject.entries(squares);';
 const FIXED = "document.getElementById('app').textContent = 'Board ready';";
+/** A build whose screens use classes no stylesheet styles, as the desk upgrade's did (8 Dec). */
+const UNSTYLED_BUILD = `const fs = require('fs');
+fs.mkdirSync('dist', { recursive: true });
+fs.writeFileSync('dist/styles.css', 'body { font-family: sans-serif; margin: 0 } .nav { display: flex; gap: 8px } .brand { font-weight: 700 } .btn { padding: 8px 12px } .card { border: 1px solid #ddd } .page-title { font-size: 24px }');
+fs.writeFileSync('dist/index.html', '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Desk</title><link rel="stylesheet" href="styles.css"></head><body><nav class="nav"><a href="#">Billing</a><a href="#">Inventory</a></nav><main class="billing-page"><section class="panel items-panel"><h2 class="panel-header">Items</h2><ul class="items-list"><li>Gold bangle</li><li>Ring</li></ul></section><section class="panel bill-panel"><h2 class="panel-header">Bill</h2><p>No items yet.</p></section></main></body></html>');
+`;
+
+/** A build that ships src/App.jsx as the page's script: each version of it throws, or works, in the built page. */
+const SCRIPT_BUILD = `const fs = require('fs');
+fs.mkdirSync('dist', { recursive: true });
+fs.copyFileSync('src/App.jsx', 'dist/app.js');
+fs.writeFileSync('dist/index.html', '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Desk</title></head><body><main id="app">Loading</main><script src="app.js"></script></body></html>');
+`;
+const buildWith = (script: string) =>
+    calls([
+        ['write_file', { path: 'src/App.jsx', content: script }],
+        ['run_command', { command: 'npm run build' }],
+    ]);
 
 describe('a real person\'s site', () => {
     it('sends made-up details back once, then finishes with only what the person gave', async () => {
@@ -220,6 +238,82 @@ describe('a task through the session', async () => {
     const browser = await findBrowser();
 
     it.skipIf(!browser)(
+        "looks at an app's fresh build at the end too, and sends unstyled screens back once (the desk upgrade, 8 Dec)",
+        async () => {
+            await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'desk', private: true, scripts: { build: 'node build.js' } }));
+            await writeFile(path.join(root, 'build.js'), UNSTYLED_BUILD);
+            const task = start(
+                [
+                    call('write_file', { path: 'src/App.jsx', content: 'export default function App() {\n  return <main className="billing-page">Billing</main>;\n}\n' }),
+                    call('run_command', { command: 'npm run build' }),
+                    say('The desk is ready.'),
+                    say('The screens are styled now.'),
+                ],
+                { request: 'upgrade the shop app into a billing desk', playbooks: [] },
+            );
+            await task.run();
+
+            const sentBack = task.provider.requests[3]!.messages.at(-1)!;
+            expect(sentBack.content).toContain('No stylesheet has a rule for the classes');
+            expect(task.notices().some((n) => n.includes('Loaded dist/index.html in a browser'))).toBe(true);
+            // Once only: the reply after it changed nothing, and the task ends.
+            expect(task.provider.requests).toHaveLength(4);
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'keeps sending a built app back while it still throws, past the usual two (the desk upgrade, 9 Dec)',
+        async () => {
+            await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'desk', private: true, scripts: { build: 'node build.js' } }));
+            await writeFile(path.join(root, 'build.js'), SCRIPT_BUILD);
+            const task = start(
+                [
+                    buildWith('lazy(() => 1);\n'),
+                    say('The desk is ready.'),
+                    buildWith('Suspense;\n'),
+                    say('Fixed lazy.'),
+                    buildWith('useState();\n'),
+                    say('Fixed Suspense.'),
+                    buildWith("document.getElementById('app').textContent = 'Billing';\n"),
+                    say('All fixed: the desk opens.'),
+                ],
+                { request: 'upgrade the shop app into a billing desk', playbooks: [] },
+            );
+            await task.run();
+
+            const back = (i: number) => String(task.provider.requests[i]!.messages.at(-1)!.content);
+            expect(back(2)).toContain('lazy is not defined');
+            expect(back(4)).toContain('Suspense is not defined');
+            // The third send-back: past the usual two, because the app still did not open.
+            expect(back(6)).toContain('useState is not defined');
+            expect(task.notices().filter((n) => n.startsWith('It still does not open'))).toHaveLength(1);
+            expect(task.provider.requests).toHaveLength(8);
+            expect(task.notices().some((n) => n.includes('still does not work in a browser'))).toBe(false);
+        },
+        120_000,
+    );
+
+    it.skipIf(!browser)(
+        'says at the end that a built app still does not open when the agent finished without fixing it',
+        async () => {
+            await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'desk', private: true, scripts: { build: 'node build.js' } }));
+            await writeFile(path.join(root, 'build.js'), SCRIPT_BUILD);
+            const task = start([buildWith('Suspense;\n'), say('The desk is ready.'), say('I could not find the cause.')], {
+                request: 'upgrade the shop app into a billing desk',
+                playbooks: [],
+            });
+            await task.run();
+
+            expect(task.provider.requests).toHaveLength(3);
+            const last = task.notices().at(-1) ?? '';
+            expect(task.notices().some((n) => n.includes('dist/index.html still does not work in a browser') && n.includes('Suspense is not defined'))).toBe(true);
+            expect(last).not.toBe('');
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
         'sends a page that crashes back to be fixed, then finishes with a preview',
         async () => {
             const task = start([
@@ -284,7 +378,7 @@ describe('a task through the session', async () => {
     it.skipIf(!browser)(
         'tells the user when the page is still broken after the agent’s last word',
         async () => {
-            // Sent back twice (the most a task allows), and it never fixes the crash.
+            // Sent back four times (the usual two, and two more because it still crashes), and it never fixes the crash.
             const task = start([
                 calls([
                     ['write_file', { path: 'game/index.html', content: PAGE }],
@@ -295,8 +389,13 @@ describe('a task through the session', async () => {
                 say('Done now.'),
                 call('write_file', { path: 'game/js/game.js', content: `${BROKEN}\n// tried again` }),
                 say('Really done.'),
+                call('write_file', { path: 'game/js/game.js', content: `${BROKEN}\n// third try` }),
+                say('Done for sure.'),
+                call('write_file', { path: 'game/js/game.js', content: `${BROKEN}\n// last try` }),
+                say('That is all I can do.'),
             ]);
             await task.run();
+            expect(task.provider.requests).toHaveLength(10);
             expect(task.end()).toMatchObject({ reason: 'completed' });
             expect(task.notices().at(-1)).toContain('game/index.html still does not work in a browser');
         },

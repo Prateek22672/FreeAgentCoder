@@ -9,6 +9,7 @@ import { newlyMissing, packageNote } from '../util/packageCheck';
 import { fixIconImports, iconNote } from '../util/iconCheck';
 import { routerNote, withRouterImports } from '../util/routerImports';
 import { wiringNote } from '../util/wiring';
+import { kitIconNote } from '../util/kitIcons';
 import { hidesErrors } from '../util/loosen';
 import { emojiProblem } from '../util/emoji';
 import { toolError, type PreparedCall, type Tool, type ToolContext, type ToolResult } from './types';
@@ -131,7 +132,7 @@ async function prepareEdit(args: Args, ctx: ToolContext): Promise<PreparedCall |
   const display = { type: 'diff' as const, path: shown, before: raw, after, created: false };
   const replaced = args.replace_all ? count : 1;
   const packages = packageNote(await newlyMissing(ws, abs, raw, after));
-  const wiring = await wiringNote(ws, abs, after);
+  const wiring = `${await wiringNote(ws, abs, after)}${await kitIconNote(ws, abs, after)}`;
 
   return {
     preview: display,
@@ -196,7 +197,7 @@ async function prepareMultiEdit(blocks: Block[], ctx: ToolContext, abs: string, 
   if (broken) return toolError(broken);
   const display = { type: 'diff' as const, path: shown, before: raw, after, created: false };
   const packages = packageNote(await newlyMissing(ws, abs, raw, after));
-  const wiring = await wiringNote(ws, abs, after);
+  const wiring = `${await wiringNote(ws, abs, after)}${await kitIconNote(ws, abs, after)}`;
   // Where each change now is, for the lines shown back.
   let shift = 0;
   const regions = spans.map((span) => {
@@ -317,7 +318,7 @@ async function prepareLineEdit(args: Args, ctx: ToolContext, abs: string, shown:
   const display = { type: 'diff' as const, path: shown, before: raw, after, created: false };
   const replacedCount = end - start + 1;
   const packages = packageNote(await newlyMissing(ws, abs, raw, after));
-  const wiring = await wiringNote(ws, abs, after);
+  const wiring = `${await wiringNote(ws, abs, after)}${await kitIconNote(ws, abs, after)}`;
   return {
     preview: display,
     run: async () => {

@@ -227,7 +227,7 @@ describe('FyxProvider', () => {
     it('plays one step at a time, then reports, using no tokens', async () => {
         const user = { role: 'user', content: 'commit' };
         expect((await next([user])).message.toolCalls?.[0]!.args.command).toBe('git add -A');
-        const ok = { role: 'tool', toolCallId: 'a', content: 'Exit code: 0\n' };
+        const ok = { role: 'tool', toolCallId: 'a', name: 'run_command', content: 'Exit code: 0\n' };
         expect((await next([user, { role: 'assistant', content: '' }, ok])).message.toolCalls?.[0]!.args.command).toBe('git commit -m "x"');
         const end = await next([user, { role: 'assistant', content: '' }, ok, { role: 'assistant', content: '' }, ok, { role: 'assistant', content: '' }, ok]);
         expect(end.message.toolCalls).toBeUndefined();
@@ -235,7 +235,7 @@ describe('FyxProvider', () => {
     });
 
     it('stops at a failed step and offers the agent', async () => {
-        const end = await next([{ role: 'user', content: 'x' }, { role: 'assistant', content: '' }, { role: 'tool', toolCallId: 'a', content: 'Exit code: 128\nfatal: not a git repository' }]);
+        const end = await next([{ role: 'user', content: 'x' }, { role: 'assistant', content: '' }, { role: 'tool', toolCallId: 'a', name: 'run_command', content: 'Exit code: 128\nfatal: not a git repository' }]);
         expect(end.message.content).toMatch(/step 1 failed[\s\S]*not a git repository[\s\S]*continue/);
     });
 });

@@ -43,4 +43,37 @@ describe('checkpoints of the whole project', () => {
         // Never the project's own repository.
         expect(existsSync(path.join(root, '.git'))).toBe(false);
     }, 60_000);
+
+    // 4 Dec 2026: opened on C:\My Projects (30 projects), every task's first snapshot ran out of time and left what it had
+    // written; 11.8 GB built up without one finished checkpoint.
+    it('stays off in a folder of several projects, and removes a history that never finished', async () => {
+        const root = mkdtempSync(path.join(tmpdir(), 'cp-projects-'));
+        const home = mkdtempSync(path.join(tmpdir(), 'cp-home-'));
+        for (const name of ['shop', 'blog', 'api']) mkdirSync(path.join(root, name, '.git'), { recursive: true });
+        const cp = new ShadowCheckpoints(root, home);
+        // What an older version left: objects, no commit.
+        mkdirSync(path.join(cp.gitDir, 'refs', 'heads'), { recursive: true });
+        mkdirSync(path.join(cp.gitDir, 'objects', 'ab'), { recursive: true });
+        writeFileSync(path.join(cp.gitDir, 'objects', 'ab', 'cdef'), 'half a snapshot');
+
+        expect(await cp.snapshot('Before: build it')).toBeUndefined();
+        expect(cp.available).toBe(false);
+        expect(existsSync(cp.gitDir)).toBe(false);
+        expect(existsSync(`${cp.gitDir}.off`)).toBe(true);
+    }, 30_000);
+
+    it('cleans up a first snapshot that runs out of time, and does not start it again next session', async () => {
+        const root = mkdtempSync(path.join(tmpdir(), 'cp-big-'));
+        const home = mkdtempSync(path.join(tmpdir(), 'cp-home-'));
+        writeFileSync(path.join(root, 'app.ts'), 'export const a = 1;\n');
+        const cp = new ShadowCheckpoints(root, home, { firstSnapshotMs: 1 });
+        expect(await cp.snapshot('Before: build it')).toBeUndefined();
+        expect(cp.available).toBe(false);
+        expect(existsSync(cp.gitDir)).toBe(false);
+
+        const next = new ShadowCheckpoints(root, home);
+        expect(await next.snapshot('Before: next task')).toBeUndefined();
+        expect(next.available).toBe(false);
+        expect(existsSync(next.gitDir)).toBe(false);
+    }, 30_000);
 });

@@ -372,6 +372,9 @@ export const SCENARIOS: Scenario[] = [
         graders: [
             { type: 'command', label: 'Builds', command: 'npm run build', timeout: 300 },
             { type: 'page', label: 'The built app is clean on desktop and phone (screenshots saved)', page: 'dist/index.html', warn: true },
+            // 8 Dec: App.tsx was written beside the seed's App.jsx, main.jsx kept loading App.jsx, and the built app was
+            // the old page while every other check passed.
+            { type: 'walk', label: 'The built app opens on the new desk, with its screens in the navigation', page: 'dist/index.html', presses: [], sees: ['Billing', 'Inventory', 'Invoices', 'Returns', 'Activity'] },
             { type: 'look', label: 'Looks made for it: no emoji, not stock slate and blue', warn: true },
             { type: 'imports', label: 'Every import is there' },
             { type: 'wired', label: 'Every screen is given what it uses (nothing "Not wired")' },

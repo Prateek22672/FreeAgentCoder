@@ -36,7 +36,67 @@ export interface Counters {
      * the tokens those saved. Never what was learned.
      */
     learning: { lessons: number; shortcuts: number; fyxTasks: number; shortcutRuns: number; tokensSaved: number };
+    /**
+     * Tasks by kind of request ("build", "fix", "question", "quick", "change"…), and how they ended: what people really
+     * ask, which no count said before (the quality plan, 7 Dec 2026). A kind, never the words.
+     */
+    byKind?: Record<string, { tasks: number; done: number; failed: number }>;
+    /**
+     * The first task this install ever ran, sent once: did a new person's first task finish? Only for an install that
+     * never counted a task or sent a report before (see Telemetry), so an update does not call someone's hundredth task
+     * their first.
+     */
+    firstTask?: { kind: string; outcome: 'done' | 'stopped' | 'failed'; cause?: string; requests: number; tokens: number };
+    /** Tasks by the tokens they used, to see the spread and not only the total. */
+    tokenBands?: Partial<Record<TokenBand, number>>;
 }
+
+export type TokenBand = 'under-100k' | '100k-300k' | '300k-600k' | '600k-1m' | 'over-1m';
+
+export function tokenBand(tokens: number): TokenBand {
+    return tokens < 100_000 ? 'under-100k' : tokens < 300_000 ? '100k-300k' : tokens < 600_000 ? '300k-600k' : tokens < 1_000_000 ? '600k-1m' : 'over-1m';
+}
+
+/**
+ * What a failed task is counted under. The agent's own stop names it (the same error again, a repeated call…); a
+ * provider stop is named by the provider error that ended it ("gemini:daily-limit"), which only the controller knows.
+ * "unknown" is left only for a stop nothing named.
+ */
+export function failureCause(reason: string, agentCause: string | undefined, lastProviderFailure: string | undefined): string {
+    if (reason === 'max_steps') {
+        return 'max-steps';
+    }
+    if (agentCause && !agentCause.startsWith('provider')) {
+        return agentCause;
+    }
+    return lastProviderFailure ?? agentCause ?? 'unknown';
+}
+
+/** Counts a finished task's kind and its token band, and keeps it as the first task when `first` says it is. */
+export function addTaskShape(
+    counters: Counters,
+    task: { kind?: string; outcome: 'done' | 'stopped' | 'failed'; cause?: string; requests: number; tokens: number; first?: boolean },
+): void {
+    const isFirst = task.first === true;
+    const kind = task.kind && /^[a-z]{2,20}(?::[a-z0-9-]{1,30})?$/.test(task.kind) ? task.kind : 'other';
+    const row = ((counters.byKind ??= {})[kind] ??= { tasks: 0, done: 0, failed: 0 });
+    if (row.tasks === 0 && Object.keys(counters.byKind).length > MAX_KINDS) {
+        delete counters.byKind[kind];
+    } else {
+        row.tasks += 1;
+        row.done += task.outcome === 'done' ? 1 : 0;
+        row.failed += task.outcome === 'failed' ? 1 : 0;
+    }
+    const tokens = Math.max(0, Math.round(task.tokens));
+    const band = tokenBand(tokens);
+    (counters.tokenBands ??= {})[band] = (counters.tokenBands[band] ?? 0) + 1;
+    if (isFirst && !counters.firstTask) {
+        const cause = task.outcome !== 'done' && task.cause && KIND.test(task.cause) ? task.cause.slice(0, 40) : undefined;
+        counters.firstTask = { kind, outcome: task.outcome, ...(cause ? { cause } : {}), requests: Math.max(0, Math.round(task.requests)), tokens };
+    }
+}
+
+const MAX_KINDS = 20;
 
 /**
  * Fyx on the desktop, as counts: whether FreeAgentCoder offered it and the person took it, then whether it runs and
@@ -89,6 +149,8 @@ export interface Report {
         providers: string[];
     };
     counters: Counters;
+    /** 1: this version sends the install id above with its free-trial requests while counts are shared, so one person is counted once. */
+    trialLink: 1;
     /** Only when Fyx was offered here or has run here. */
     fyx?: FyxReport;
 }
@@ -197,6 +259,7 @@ export function buildReport(input: ReportInput): Report {
             providers: [...new Set(input.providers.map((p) => p.toLowerCase()))].filter((p) => KIND.test(p)).sort(),
         },
         counters: input.counters,
+        trialLink: 1,
         ...(input.fyx ? { fyx: input.fyx } : {}),
     };
 }

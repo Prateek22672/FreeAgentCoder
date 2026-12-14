@@ -581,6 +581,10 @@ function tourLine(): HTMLElement | null {
 /**
  * The suggestions made for this folder and this person: a paused task to pick up first, then what fits the project
  * and what they do most. A prompt that ends open ("for ", ": ") is left in the box for them to finish.
+ *
+ * Cards, in a grid that follows the panel's width (the owner, 4 Dec: full-width bars "look cheap" beside the task
+ * cards). Each one is the same thing to read: the icon in its own tile, what it does, one line saying how, and the
+ * tag. The task left paused keeps the whole first row, since it is the one thing to pick up.
  */
 function personalSuggestions(heading: string, items: WelcomeSuggestion[], needsKey: boolean): HTMLElement {
     const shown = items.filter((item) => !needsKey || item.action !== 'test');
@@ -589,13 +593,15 @@ function personalSuggestions(heading: string, items: WelcomeSuggestion[], needsK
         { class: 'suggestions' },
         h('div', { class: 'suggestions-head', text: heading }),
         ...shown.map((item) => {
-            // A bolt is a chore done on this computer with no model (it was told by its note, "Fyx, 0 tokens").
-            const kind = item.action === 'openChat' ? ' resume' : item.action === 'test' ? ' test' : item.icon === 'bolt' ? ' fyx' : '';
+            // A chore done on this computer with no model says so in its tag ("Instant · no AI tokens"); its icon now says
+            // what the task is (a play for run, an archive for zip), so the tag is what marks it.
+            const kind = item.action === 'openChat' ? ' resume' : item.action === 'test' ? ' test' : item.note === INSTANT ? ' fyx' : '';
             const el = h(
                 'button',
                 { class: `suggestion${kind}`, attrs: { type: 'button' }, title: item.why },
                 icon(item.icon),
                 h('span', { class: 'suggestion-label', text: item.label }),
+                item.line ? h('span', { class: 'suggestion-line', text: item.line }) : null,
                 item.note ? h('span', { class: 'suggestion-note', text: item.note }) : null,
             );
             el.addEventListener('click', () => {
@@ -805,14 +811,16 @@ const START_CARDS: { icon: Parameters<typeof icon>[0]; title: string; line: stri
 ];
 
 function startCards(canTest: boolean): HTMLElement {
+    const cards = START_CARDS.filter((card) => !card.test || canTest);
     return h(
         'div',
         { class: 'start-cards' },
         h('div', { class: 'suggestions-head', text: 'Start with a task' }),
         h(
             'div',
-            { class: 'start-grid' },
-            ...START_CARDS.filter((card) => !card.test || canTest).map((card) => {
+            // How many, so the rows come out even: four go two by two or four across, three go three across.
+            { class: `start-grid n${cards.length}` },
+            ...cards.map((card) => {
                 const el = h('button', { class: 'start-card', attrs: { type: 'button' } }, icon(card.icon), h('span', { class: 'start-title', text: card.title }), h('span', { class: 'start-line', text: card.line }));
                 el.addEventListener('click', () => {
                     if (card.test) {

@@ -9,7 +9,17 @@ Big folders zip in minutes, and GitHub works from the chat.
 - **Pushes that can work.** Files GitHub refuses (over 100 MB, or over 2 GB in one push) are found before anything uploads, and you choose what to do with them. A lock file left by a stopped git run is cleared.
 - **Fewer questions in Full auto.** A push you asked for is no longer asked about again; force pushes and deletes still are.
 - **Long jobs are waited for, not polled.** Checking a long job now waits for it to finish instead of asking again every 20 seconds.
+- **You can see how far a long step has got.** A big zip or a push now shows its progress, the files done and about how long is left, with a bar under it, instead of a spinner that said nothing for minutes.
+- **Suggestions are cards.** The home screen's suggestions match the task cards: dark cards under a plain border, an icon that says what each task is (a play button to run, a bug to fix, an archive to zip, a cloud to put it online), what it does, one line on how, and its tag. They sit two or three across on a wide panel and one per row in a narrow sidebar, never a bar stretched across the window. The task cards always fill their rows evenly, and on a wide window the home screen keeps to one centred column.
+- **Undo history no longer fills the disk.** Opened on a folder of many projects, the first snapshot for undo never finished, and what each try had written stayed behind: 11.8 GB, with nothing in it to undo to. Now a folder holding several projects skips snapshots, a snapshot that runs out of time cleans up after itself and is not tried again for a week, and data files (parquet, model weights, video, archives) are left out. A history that never finished is removed.
 - **Fyx zips with the new zipper** and keeps zip files that were already in the folder. "Push" requests that name a folder or a new repository go to the agent instead of pushing the wrong repository.
+- **An upgrade stays in your project's language.** A JavaScript app is not given TypeScript files beside its own, which could leave the old screens showing. Ask for TypeScript and you still get it.
+- **Shared files are not re-read over and over.** The note sent with each step now lists every store's functions and values.
+- **Checking its own work no longer looks like being stuck.** A passing check counts as progress, so a build is not paused while it tests what it made.
+- **You are told which keys your app needs.** Keys the code reads are written to `.env.example`, and the reply says what to fill in.
+- **Unstyled or broken screens are sent back.** React and Vite apps are now opened and checked before the task ends, as plain HTML pages already were.
+- **Fewer false alarms when buttons are tried.** A download counts as working, and Clear or Reset with nothing to clear is not a fault.
+- **With usage counts on,** the anonymous counts now include each task's kind and size, and how a new install's first task ended. No code, prompts or file names.
 
 ## 0.7.0 — not yet released
 

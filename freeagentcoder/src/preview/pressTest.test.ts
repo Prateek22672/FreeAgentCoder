@@ -25,6 +25,8 @@ const HOME = `<!doctype html><title>Shop</title><body>
 <button disabled>Off for now</button>
 <button onclick="window.open('tel:+919876543210', '_self')">Call Priya</button>
 <button onclick="window.open('https://wa.me/919876543210', '_blank')">WhatsApp Priya</button>
+<button onclick="const a = document.createElement('a'); a.href = window.URL.createObjectURL(new Blob(['a,b'], { type: 'text/csv' })); a.download = 'activity.csv'; a.click();">Export CSV</button>
+<button onclick="if (window.chosen) document.getElementById('out').textContent = ''">Clear Filters</button>
 <p id="out"></p></body>`;
 const ABOUT = `<!doctype html><title>About</title><body><a href="/">Home</a><button onclick="this.textContent = 'thanks'">Say thanks</button></body>`;
 // A small app with sign-in: a landing page whose Sign in is a plain link, a form that signs in (a cookie) and moves on
@@ -161,6 +163,12 @@ describe('the agentic test, in a real browser', async () => {
         expect(result('-1')?.outcome).toBe('at-limit');
         expect(pressProblems(report).map((p) => p.label)).not.toContain('-1');
         expect(describePressReport(report)).toContain('Not counted as problems: -1 on /');
+    });
+
+    it.skipIf(!browser)('counts a file the page saves as working, and a Clear with nothing chosen as no problem (the desk upgrade, 8 Dec)', () => {
+        expect(result('Export CSV')?.outcome).toBe('worked');
+        expect(result('Clear Filters')?.outcome).toBe('at-limit');
+        expect(pressProblems(report).map((p) => p.label)).not.toContain('Clear Filters');
     });
 
     it.skipIf(!browser)('counts honestly as it goes, and ends with all of them', () => {

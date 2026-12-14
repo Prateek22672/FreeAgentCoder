@@ -150,7 +150,15 @@ export interface TaskShape {
      * create_project checks Node itself. Every tool's definition rides in every request (research, 22 Nov).
      */
     frontEnd?: boolean;
+    /** The request gives a web address: a page to read is a fetch away. */
+    links?: boolean;
 }
+
+/**
+ * A new app build reads no web pages: no fetch_url call in the builds of twelve release checks (22 Nov to 8 Dec), while
+ * its definition (about 200 tokens) rode on every one of 50-70 requests. A request that gives an address keeps it.
+ */
+const NOT_FOR_APP_BUILDS = new Set(['fetch_url']);
 
 /**
  * Tools a new front-end-only build never needs. library_docs too: it builds with the kit create_project writes, whose
@@ -195,7 +203,10 @@ function shapedTools(task: TaskShape): string[] | undefined {
     if (task.tier === 'fast') {
         return [...QUICK_TOOLS, ...extra, ...browser];
     }
-    const tools = task.newBuild ? [...ALL_TOOLS.filter((t) => !NOT_FOR_NEW.has(t) && !(task.frontEnd && NOT_FOR_FRONT_END.has(t))), ...NEW_BUILD_TOOLS] : ALL_TOOLS;
+    const appBuild = (task.frontEnd || task.fullstack) && !task.documents && !task.links;
+    const tools = task.newBuild
+        ? [...ALL_TOOLS.filter((t) => !NOT_FOR_NEW.has(t) && !(task.frontEnd && NOT_FOR_FRONT_END.has(t)) && !(appBuild && NOT_FOR_APP_BUILDS.has(t))), ...NEW_BUILD_TOOLS]
+        : ALL_TOOLS;
     // Records from tested templates: add_resource for a full-stack app, add_records for one that keeps its data in the
     // browser (28 Nov: the tuition app's model wrote its store and pages by hand, about 900 lines and millions of tokens).
     const app = task.fullstack ? ['add_resource'] : ['add_records'];

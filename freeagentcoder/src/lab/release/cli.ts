@@ -1,8 +1,8 @@
 import { execFile, spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { archiveName, archiveProject, backfillArchives, writeIndex } from './archive';
+import { gateMarkdown, gateScenarios, scoreReports, type ReportWithTranscripts } from './gate';
 import { grade, projectRoot, totals } from './grade';
 import { jobFile, writeJob, type ReleaseResult } from './job';
 import { compareReports, exitCode, pickBaseline, ran, reportMarkdown, scenarioPassed, type ReleaseReport, type ScenarioReport } from './report';
@@ -21,14 +21,22 @@ import { SCENARIOS, type Scenario } from './scenarios';
  *   node dist/release-check.js --schedule 02:30  every night at 02:30 (Windows)
  *   node dist/release-check.js --unschedule
  *   node dist/release-check.js --index         zip earlier runs' projects and rebuild reports/index.html, nothing run
+ *   npm run release-check -- --gate [--against <runId,…>]   the quality gate's tasks, scored on the gate (gate.ts)
+ *   node dist/release-check.js --score <runId,…> [--against <runId,…>]   score earlier runs on the gate, nothing run
  *
- * Reports go to ~/.freeagentcoder/release-check/reports (or --out), with each scenario's project zipped beside its
+ * Reports go to My Projects/fac-tests/release-check/reports (or --out; runs in fac-tests/runs), with each scenario's project zipped beside its
  * transcript and screenshots, and reports/index.html listing every run; it exits
  * with 1 when a scenario failed or something got worse than the last release.
  */
 
 const EXTENSION = path.resolve(__dirname, '..');
 const TASK_NAME = 'FreeAgentCoder release check';
+/**
+ * Every test lives in one folder beside the repository (My Projects/fac-tests): the runs, and the gallery of reports,
+ * pictures and zipped projects, so old runs can be deleted knowing their results are kept (the owner, 5 Dec 2026).
+ * Not inside the repository: an agent working in a run folder must not find this repository's git.
+ */
+const TESTS = process.env.FAC_TESTS ?? path.resolve(EXTENSION, '..', '..', 'fac-tests');
 /** What the package ships (see .vscodeignore): a scenario's window runs a copy of exactly this. */
 const SHIPPED = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'SUPPORT.md', 'dist/extension.js', 'dist/pdf.js', 'dist/ocr.js', 'dist/ocr-worker.js', 'dist/webview.js', 'dist/webview.css', 'dist/fonts', 'media'];
 
@@ -45,6 +53,12 @@ interface Options {
     pool: boolean;
     /** Only zip earlier runs' projects and rebuild the index page. */
     index: boolean;
+    /** Run the quality gate's tasks (gate.ts), with the front-end app that ran least recently. */
+    gate: boolean;
+    /** Only score these earlier runs against the gate, nothing run. */
+    score?: string[];
+    /** The runs a gate score is compared with. */
+    against?: string[];
 }
 
 function parse(argv: string[]): Options & { schedule?: string; unschedule: boolean } {
@@ -52,22 +66,53 @@ function parse(argv: string[]): Options & { schedule?: string; unschedule: boole
         const at = argv.indexOf(flag);
         return at === -1 ? undefined : argv[at + 1];
     };
-    const runs = process.platform === 'win32' ? path.join(process.env.PUBLIC ?? 'C:\\Users\\Public', 'Documents', 'FreeAgentCoder release check') : path.join(tmpdir(), 'freeagentcoder-release-check');
+    const runs = path.join(TESTS, 'runs');
     const vsix = value('--vsix');
     return {
         only: value('--only')?.split(',').map((s) => s.trim()).filter(Boolean),
         installed: argv.includes('--installed'),
         vsix: vsix ? path.resolve(vsix) : undefined,
         code: value('--code') ?? 'code',
-        out: value('--out') ?? path.join(homedir(), '.freeagentcoder', 'release-check'),
+        out: value('--out') ?? path.join(TESTS, 'release-check'),
         runs: value('--runs') ?? runs,
         baseline: value('--baseline'),
         keep: argv.includes('--keep'),
         pool: argv.includes('--pool'),
         index: argv.includes('--index'),
+        gate: argv.includes('--gate'),
+        score: list(value('--score')),
+        against: list(value('--against')),
         schedule: value('--schedule'),
         unschedule: argv.includes('--unschedule'),
     };
+}
+
+function list(text: string | undefined): string[] | undefined {
+    const items = text?.split(',').map((s) => s.trim()).filter(Boolean);
+    return items?.length ? items : undefined;
+}
+
+/** A saved report with each scenario's transcript, for the gate's fairness reading. */
+async function loadReport(reports: string, runId: string): Promise<ReportWithTranscripts> {
+    const report = JSON.parse(await fs.readFile(path.join(reports, `${runId}.json`), 'utf8')) as ReleaseReport;
+    const transcripts: Record<string, string> = {};
+    for (const scenario of report.scenarios) {
+        if (scenario.transcript) {
+            transcripts[scenario.id] = await fs.readFile(path.join(reports, scenario.transcript), 'utf8').catch(() => '');
+        }
+    }
+    return { report, transcripts };
+}
+
+/** Scores `runs` (and `against`, when given) on the gate; writes gate-<runs>.md beside the reports. */
+async function writeGate(reports: string, runs: string[], against: string[] | undefined): Promise<string> {
+    const now = scoreReports(await Promise.all(runs.map((id) => loadReport(reports, id))));
+    const before = against ? scoreReports(await Promise.all(against.map((id) => loadReport(reports, id)))) : undefined;
+    const markdown = gateMarkdown({ now, nowRuns: runs, before, beforeRuns: against });
+    const file = path.join(reports, `gate-${runs.join('+')}.md`);
+    await fs.writeFile(file, markdown, 'utf8');
+    console.log(`\n${markdown}\nGate: ${file}`);
+    return file;
 }
 
 /** Folders above `dir` whose node_modules a project inside it would quietly use. */
@@ -252,7 +297,7 @@ async function schedule(at: string | undefined, remove: boolean): Promise<void> 
     if (!at || !/^\d{2}:\d{2}$/.test(at)) {
         throw new Error('Give the time as HH:MM, e.g. --schedule 02:30');
     }
-    const log = path.join(homedir(), '.freeagentcoder', 'release-check', 'nightly.log');
+    const log = path.join(TESTS, 'release-check', 'nightly.log');
     await fs.mkdir(path.dirname(log), { recursive: true });
     const command = `cmd /c "cd /d ${quote(EXTENSION)} && npm run release-check >> ${quote(log)} 2>&1"`;
     console.log(await schtasks(['/Create', '/SC', 'DAILY', '/TN', TASK_NAME, '/TR', command, '/ST', at, '/F']));
@@ -284,6 +329,19 @@ async function main(): Promise<number> {
         const page = await writeIndex(reports, options.runs, await references());
         console.log(`Zipped ${made} earlier project${made === 1 ? '' : 's'}. Every run: ${page}`);
         return 0;
+    }
+    if (options.score) {
+        await writeGate(path.join(options.out, 'reports'), options.score, options.against);
+        return 0;
+    }
+    if (options.gate) {
+        const lastRun: Record<string, string> = {};
+        for (const report of await earlierReports(path.join(options.out, 'reports'), '')) {
+            for (const s of report.scenarios) {
+                lastRun[s.id] = [lastRun[s.id] ?? '', report.startedAt].sort().pop()!;
+            }
+        }
+        options.only = gateScenarios(lastRun);
     }
     const scenarios = SCENARIOS.filter((s) => !options.only || options.only.includes(s.id));
     if (!scenarios.length) {
@@ -335,6 +393,9 @@ async function main(): Promise<number> {
     const page = await writeIndex(reports, options.runs, await references()).catch(() => undefined);
     if (page) {
         console.log(`Every run: ${page}`);
+    }
+    if (options.gate || options.against) {
+        await writeGate(reports, [runId], options.against);
     }
     return exitCode(report);
 }

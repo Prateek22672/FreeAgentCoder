@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
@@ -15,9 +16,41 @@ import * as path from 'node:path';
  * A restore first takes a snapshot of the present, so a restore can itself be undone.
  */
 
-const EXCLUDE = ['node_modules/', 'dist/', 'build/', '.next/', 'out/', 'coverage/', '.venv/', 'venv/', '__pycache__/', '.turbo/', '.cache/', '.parcel-cache/', '*.log', '*.zip', '.freeagentcoder/', '.DS_Store'];
+const EXCLUDE = [
+  'node_modules/', 'dist/', 'build/', '.next/', 'out/', 'coverage/', '.venv/', 'venv/', '__pycache__/', '.turbo/', '.cache/', '.parcel-cache/', '*.log', '*.zip', '.freeagentcoder/', '.DS_Store',
+  // Data and binaries a task never edits by hand, often gigabytes each (4 Dec: parquet caches made a 59 GB folder).
+  '*.parquet', '*.feather', '*.arrow', '*.orc', '*.avro', '*.h5', '*.hdf5', '*.npy', '*.npz', '*.pt', '*.pth', '*.ckpt', '*.safetensors', '*.onnx', '*.gguf', '*.bin',
+  '*.7z', '*.rar', '*.tar', '*.gz', '*.tgz', '*.xz', '*.partial', '*.iso', '*.dmg', '*.msi', '*.mp4', '*.mov', '*.mkv', '*.webm', '*.avi',
+];
 /** The first snapshot of a project much bigger than this is too slow to take before every task: checkpoints turn off. */
 const FIRST_SNAPSHOT_MS = 45_000;
+/** A project too big for checkpoints is tried again after this long (it may have been cleaned up since). */
+const OFF_FOR_MS = 7 * 24 * 60 * 60 * 1000;
+/** Folders holding this many separate repositories of their own are a folder of projects, not one project. */
+const REPOS_IN_A_PROJECTS_FOLDER = 3;
+
+/**
+ * A folder that holds several projects, each its own repository (C:\My Projects, ~/code): a snapshot of it is every
+ * project at once. On 4 Dec 2026 that ran past the time limit on every task, and the half-written snapshots, never
+ * cleaned up, filled 11.8 GB without one finished checkpoint.
+ */
+async function holdsSeveralRepos(root: string): Promise<boolean> {
+  const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+  let repos = 0;
+  for (const e of entries) {
+    if (!e.isDirectory() || e.name.startsWith('.') || e.name === 'node_modules') continue;
+    if (existsSync(path.join(root, e.name, '.git')) && ++repos >= REPOS_IN_A_PROJECTS_FOLDER) return true;
+  }
+  return false;
+}
+
+/** A checkpoint history that never finished a snapshot: nothing in it can be restored. */
+async function neverFinished(gitDir: string): Promise<boolean> {
+  if (!existsSync(gitDir)) return false;
+  if (existsSync(path.join(gitDir, 'packed-refs'))) return false;
+  const heads = await readdir(path.join(gitDir, 'refs', 'heads')).catch(() => []);
+  return heads.length === 0;
+}
 
 export interface Checkpoint {
   sha: string;
@@ -32,12 +65,38 @@ export class ShadowCheckpoints {
   private off = false;
   private queue: Promise<unknown> = Promise.resolve();
 
+  /** Beside the history: this project was too big, and when that was found (so later sessions do not try again). */
+  private readonly offMarker: string;
+  private readonly firstSnapshotMs: number;
+
   constructor(
     readonly root: string,
     home = path.join(os.homedir(), '.freeagentcoder', 'checkpoints'),
+    opts: { firstSnapshotMs?: number } = {},
   ) {
     const key = createHash('sha1').update(path.resolve(root).toLowerCase()).digest('hex').slice(0, 16);
     this.gitDir = path.join(home, key);
+    this.offMarker = `${this.gitDir}.off`;
+    this.firstSnapshotMs = opts.firstSnapshotMs ?? FIRST_SNAPSHOT_MS;
+  }
+
+  /**
+   * Gives up on this project: removes what a first snapshot half-wrote (it holds nothing restorable, and git's own
+   * clean-up is off) and notes why, so the next session does not start the same slow snapshot again.
+   */
+  private async giveUp(reason: string): Promise<void> {
+    this.off = true;
+    if (await neverFinished(this.gitDir)) await rm(this.gitDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+    await mkdir(path.dirname(this.offMarker), { recursive: true }).catch(() => undefined);
+    await writeFile(this.offMarker, JSON.stringify({ reason, at: Date.now(), root: this.root }), 'utf8').catch(() => undefined);
+  }
+
+  /** Too big when last tried, and not long enough ago to try again. */
+  private async markedOff(): Promise<boolean> {
+    const text = await readFile(this.offMarker, 'utf8').catch(() => undefined);
+    if (!text) return false;
+    const at = Number((JSON.parse(text) as { at?: unknown }).at);
+    return Number.isFinite(at) && Date.now() - at < OFF_FOR_MS;
   }
 
   /** Whether checkpoints work here (git present, the project not too big). */
@@ -64,6 +123,12 @@ export class ShadowCheckpoints {
       // A drive root or the home folder is not a project.
       const resolved = path.resolve(this.root);
       if (resolved === path.parse(resolved).root || resolved === path.resolve(os.homedir())) return false;
+      // Nor is a folder of projects; and one found too big lately is not tried again yet.
+      if (await holdsSeveralRepos(resolved)) {
+        await this.giveUp('a folder of several projects');
+        return false;
+      }
+      if (await this.markedOff()) return false;
       await mkdir(this.gitDir, { recursive: true });
       const made = await this.git(['init', '-q']);
       if (made.code !== 0) return false;
@@ -92,10 +157,10 @@ export class ShadowCheckpoints {
         return undefined;
       }
       const first = (await this.git(['rev-parse', '-q', '--verify', 'HEAD'])).code !== 0;
-      const added = await this.git(['add', '-A', '--', '.'], first ? FIRST_SNAPSHOT_MS : 30_000);
+      const added = await this.git(['add', '-A', '--', '.'], first ? this.firstSnapshotMs : 30_000);
       if (added.code !== 0) {
-        // Too big or unreadable: better no checkpoints than a slow start to every task.
-        if (first) this.off = true;
+        // Too big or unreadable: better no checkpoints than a slow start to every task, or gigabytes left behind.
+        if (first) await this.giveUp(`the first snapshot did not finish: ${added.out.slice(0, 200) || 'timed out'}`);
         return undefined;
       }
       const made = await this.git(['commit', '-q', '--no-verify', '-m', label.replace(/\s+/g, ' ').slice(0, 200)]);

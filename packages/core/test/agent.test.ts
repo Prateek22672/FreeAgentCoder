@@ -252,7 +252,7 @@ describe('Token use', () => {
       files: Object.fromEntries([1, 2].map((n) => [`/big${n}.txt`, `${'x'.repeat(79)}\n`.repeat(400)])),
     });
     const events = await collect(agent.run('inspect big.txt'));
-    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'error' });
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'error', cause: 'context-full' });
     expect(events.find((e) => e.type === 'error')).toMatchObject({ message: expect.stringContaining('too small for this task') });
     expect(provider.remaining).toBe(1);
   });

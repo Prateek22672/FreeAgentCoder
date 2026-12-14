@@ -262,7 +262,17 @@ export function requestView(messages: Message[]): Message[] {
   /** The line each result carries for its call's text left out (see leftOutLine), by call id. */
   const leftOut = new Map<string, string>();
   for (const call of calls.values()) if (call.leftOut) leftOut.set(call.id, leftOutLine(call.leftOut));
-  const out = messages.map((m) => {
+  const setUp = setUpAs(messages, calls);
+  const out = messages.map((original) => {
+    let m = original;
+    // A request's lines for setting up and for other stacks, once create_project has set the project up. The field itself
+    // never goes out: the trial's server passes messages on as they are.
+    if (m.role === 'user' && m.setupLines) {
+      const { setupLines, ...rest } = m;
+      const drop = new Set(setUp?.map((key) => setupLines[key]).find(Boolean));
+      m = drop.size ? { ...rest, content: m.content.split('\n').filter((line) => !drop.has(line)).join('\n') } : rest;
+      changed = true;
+    }
     if (m.role === 'assistant' && m.toolCalls?.length) {
       seen++;
       if (lastStep - seen < RECENT_STEPS) return m;
@@ -351,6 +361,22 @@ export function requestView(messages: Message[]): Message[] {
     changed = true;
     return { ...m, content: cut(m.content, max) };
   }
+}
+
+/**
+ * How create_project set the project up, once a call of it has succeeded: the keys a request's setupLines are looked up
+ * by, the most specific first ("react:portfolio", then "react").
+ */
+function setUpAs(messages: Message[], calls: Map<string, ToolCall>): string[] | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role !== 'tool' || m.name !== 'create_project' || m.isError) continue;
+    const kind = calls.get(m.toolCallId)?.args.kind;
+    if (typeof kind !== 'string') continue;
+    const starter = calls.get(m.toolCallId)?.args.starter;
+    return typeof starter === 'string' ? [`${kind}:${starter}`, kind] : [kind];
+  }
+  return undefined;
 }
 
 /** Of the earlier turns' tool output, this much (the newest) stays on a follow-up request; the rest becomes a line. */

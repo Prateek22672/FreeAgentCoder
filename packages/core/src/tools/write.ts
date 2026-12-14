@@ -12,6 +12,8 @@ import { propsLine, wiringNote } from '../util/wiring';
 import { hidesErrors } from '../util/loosen';
 import { KEEPS_RECORDS, plainForRecords, plainRefusal } from '../util/records';
 import { emojiProblem } from '../util/emoji';
+import { keepsJavaScript, sameNameModule } from '../util/projectLanguage';
+import { kitIconNote } from '../util/kitIcons';
 import { toolError, type Tool } from './types';
 
 /** The person's request says the app is a front end only (the extension's frontEndOnly reads it the same way). */
@@ -176,6 +178,12 @@ export const writeFileTool: Tool<Args> = {
         `Not written: the person asked for a front end only, and ${shown} starts a server. The data lives in the browser (the app's store module, with localStorage); there is no server or API to add. If something truly needs one, say so in your answer instead of adding it.`,
       );
     }
+    // A new file another one of its name would hide (App.tsx beside App.jsx), or a TypeScript file in a JavaScript
+    // project: the desk upgrade of 8 Dec did both, and its finished screens were never shown (see projectLanguage.ts).
+    if (!st) {
+      const language = (await sameNameModule(ws, abs, shown)) ?? (await keepsJavaScript(ws, abs, shown, ctx.request));
+      if (language) return toolError(language);
+    }
     // An app that keeps records begun by hand as a plain page (a new .html or plain .js file, with no project around it):
     // the tuition release check (rc3, 22 Nov) never called create_project and wrote index.html, styles.css, storage.js
     // and a 686-line app.js. Refused twice (once was ignored: the pet salon, 28 Nov); asked for plain HTML, it is written.
@@ -223,7 +231,7 @@ export const writeFileTool: Tool<Args> = {
     // what it and the places that draw it disagree on (a tester's App.jsx gave setOrders where BillingDesk called
     // onCompleteSale, 22 Nov).
     const props = propsLine(abs, content);
-    const wiring = await wiringNote(ws, abs, content);
+    const wiring = `${await wiringNote(ws, abs, content)}${await kitIconNote(ws, abs, content)}`;
     return {
       preview: display,
       run: async () => {

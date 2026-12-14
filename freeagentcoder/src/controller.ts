@@ -49,12 +49,12 @@ import { afterTask, FIRST_RUN_KEY, firstRunView, isNewHere, type FirstRunState }
 import { TOUR_COMMAND } from './welcome/tour';
 import { LearnedCommands, sharedChore } from './fyx/learned';
 import { classifyTask, FYX_CHOICE, isFollowUp, isValidModelChoice, KEY_PROVIDERS, parseModelChoice, planRoute, providerLabel, providerViews } from './agent/catalog';
-import { ChainBuilder, isAuthFailure, verifyKey, type CallResult, type RoutableKey, startTrialTask } from './agent/chain';
+import { ChainBuilder, isAuthFailure, verifyKey, type CallResult, type RoutableKey, shareTrialInstall, startTrialTask } from './agent/chain';
 import { gradeTask, type Grade } from './agent/difficulty';
 import { correctionBrief, isCorrection, learnPrompt, LEARN_SYSTEM, parseLessons, rememberCommand } from './agent/correction';
 import { DIFF_SCHEME, DiffDocuments } from './agent/diffDocuments';
 import { mentionBlock, mentionedPaths, rankFiles } from './agent/mentions';
-import { buildBrief, choosePlaybooks, DOCUMENT_EDIT, playbookById, releaseIntent, runChecks, documentIsTheThing } from './agent/playbooks';
+import { buildBrief, choosePlaybooks, DOCUMENT_EDIT, playbookById, releaseIntent, runChecks, documentIsTheThing, setupLines } from './agent/playbooks';
 import { detectChecks, structureMap, type ProjectCheck } from './agent/projectChecks';
 import { detectStack } from './agent/projectSnapshot';
 import { structureBlock, TEST_PROMPT, testBrief, testPlaybook } from './agent/testing';
@@ -68,6 +68,7 @@ import { readImagesLocally } from './attachments/ocr';
 import { SITE_URL, TRIAL_PROVIDER, trialAddress } from './shared/site';
 import { localDay, showFyxTeaser, teaserSeenOn } from './fyxTeaser';
 import { availableCard, DISMISSED, EXTENSION_ID, installedCard, PENDING, RATE, rateCard, REVIEW_URL, showWhatsNew, tellIfOutdated, welcomeNews, type RateState } from './updates';
+import { failureCause } from './telemetry/payload';
 import { Telemetry } from './telemetry/telemetry';
 import { enabledSpecialists, RemoteConfig } from './agent/remoteConfig';
 import { chooseSpecialist, specialistById, specialistSection } from './agent/specialists';
@@ -291,7 +292,7 @@ export class Controller implements vscode.Disposable {
     /** Continues the task started by itself since the user last wrote: after limits reset, and after a pause. */
     private selfResumes = { limits: 0, budget: 0 };
     /** The parts so far of a task that paused at its token limit, reported once it ends. */
-    private pausedPart?: { specialist?: string; shape: TaskCounts };
+    private pausedPart?: { specialist?: string; shape: TaskCounts; kind?: string };
     /** The tools of the task now going on, for its Continues (see toolsFor). */
     private taskTools?: { tools: string[] | undefined };
     /**
@@ -1147,11 +1148,13 @@ export class Controller implements vscode.Disposable {
         }
         // A task left paused at its token limit and not carried on stopped there, reported with the kind of pause.
         if (this.pausedPart && !this.resuming && typed !== CONTINUE_PROMPT && typed !== WRAP_UP_PROMPT) {
-            this.telemetry.taskFinished('failed', `token-limit:${countingDown ? 'countdown' : this.pauseKind}`, this.pausedPart.specialist, this.pausedPart.shape);
+            this.telemetry.taskFinished('failed', `token-limit:${countingDown ? 'countdown' : this.pauseKind}`, this.pausedPart.specialist, this.pausedPart.shape, this.pausedPart.kind);
             this.pausedPart = undefined;
         }
 
         this.turnWatch = { prompt, runs: [], edits: 0 };
+        // Only while the person shares counts: the counts' random id goes with trial requests, so they count once.
+        shareTrialInstall(this.telemetry.state === 'on' ? this.telemetry.installId() : undefined);
         // A task carried on after its token limit (the automatic resume, or Continue) is the same task: the free trial
         // keeps it on the model it was on and lets it finish past the allowance, which a new id lost.
         if (!this.resuming && typed !== CONTINUE_PROMPT && typed !== WRAP_UP_PROMPT) {
@@ -1386,6 +1389,8 @@ export class Controller implements vscode.Disposable {
               : playbooks.length && !followUp
                 ? buildBrief(playbooks, release, prompt)
                 : prompt;
+        // The brief's setup advice, left out of the request once create_project has set the project up.
+        const briefSetup = !test && !correction && playbooks.length && !followUp ? setupLines(playbooks, prompt) : undefined;
         if (understood && !asking && !general && !documentEdit) {
             agentPrompt = `${understandingBlock(understood)}\n\n${agentPrompt}`;
         }
@@ -1668,6 +1673,7 @@ export class Controller implements vscode.Disposable {
             timeCheckAt: this.taskClock?.budgetMs ? Date.now() + Math.max(60_000, this.taskClock.budgetMs - this.taskClock.ms) : undefined,
             // Work that should change something is told once to stop exploring. Explaining, answering and running are reading.
             focusAfterReads: !general && !test && understood && !['explain', 'question', 'product', 'run', 'chore'].includes(understood.kind) ? FOCUS_AFTER_READS : undefined,
+            setupLines: planned ? undefined : briefSetup,
             // A web question needs only the web: the site's other pages, a fetch away. Continue and Wrap up keep the tools
             // of the task they carry on: read as a new request, "Continue where you left off" got every tool back,
             // the browser too, and a build spent nine steps in it (28 Nov).
@@ -1687,6 +1693,7 @@ export class Controller implements vscode.Disposable {
                 drives,
                 fullstack: playbooks.some((p) => p.id === 'fullstack'),
                 frontEnd: newBuild && playbooks.some((p) => p.id === 'web') && !playbooks.some((p) => p.id === 'fullstack' || p.id === 'node-api' || p.id === 'chat'),
+                links: /\bhttps?:\/\/|\bwww\.[a-z0-9-]+\./i.test(prompt),
                 archives: wantsZip(`${prompt}\n${understood?.request ?? ''}`),
                 github: wantsGitHub(`${prompt}\n${understood?.request ?? ''}`),
             }))),
@@ -2780,6 +2787,11 @@ export class Controller implements vscode.Disposable {
         if (result.ok && this.session.turnId) {
             this.turnModel = { provider: key.provider, model: result.model };
         }
+        // A provider error the next call got past is not why a task stops: kept, it named later stops after a hiccup
+        // the task had already recovered from.
+        if (result.ok) {
+            this.lastFailure = undefined;
+        }
         if (this.session.turnId) {
             this.turnRequests++;
         }
@@ -2941,7 +2953,7 @@ export class Controller implements vscode.Disposable {
                 }
             }
             this.turnRequests = 0;
-            this.telemetry.taskFinished(end.reason === 'completed' ? 'done' : end.reason === 'aborted' ? 'stopped' : 'failed', `fyx:${fyx.kind}`, 'fyx');
+            this.telemetry.taskFinished(end.reason === 'completed' ? 'done' : end.reason === 'aborted' ? 'stopped' : 'failed', `fyx:${fyx.kind}`, 'fyx', undefined, 'fyx');
             // Started with no model: still looked at behind its pages, so a site whose API is down is not called running.
             if (end.reason === 'completed' && /^run-(?:dev|start)$/.test(fyx.kind) && root) {
                 void this.checkApiBehind(end.turnId, root);
@@ -3016,7 +3028,7 @@ export class Controller implements vscode.Disposable {
         if (end.reason === 'budget') {
             // Paused at its token limit: counted with the part that carries it on. Each pause was a failed task, so one
             // finished in three parts counted as two failures and one success, and token-limit led the reasons to stop.
-            this.pausedPart = { specialist: this.lastSpecialist, shape: whole };
+            this.pausedPart = { specialist: this.lastSpecialist, shape: whole, kind: this.pausedPart?.kind ?? this.turnShape.kind };
         } else {
             this.pausedPart = undefined;
             // A finished task that changed files is one that helped: counted for the rating card.
@@ -3025,9 +3037,10 @@ export class Controller implements vscode.Disposable {
             }
             this.telemetry.taskFinished(
                 end.reason === 'completed' ? 'done' : end.reason === 'aborted' ? 'stopped' : 'failed',
-                end.reason === 'max_steps' ? 'max-steps' : (this.lastFailure ?? 'unknown'),
+                failureCause(end.reason, end.cause, this.lastFailure),
                 this.lastSpecialist,
                 whole,
+                this.turnShape.kind,
             );
             if (end.reason === 'completed' && !this.release) {
                 if (FYX_BETA) {

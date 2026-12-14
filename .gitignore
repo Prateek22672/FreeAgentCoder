@@ -15,3 +15,4 @@ coverage/
 websites/
 # Reference apps shared for the design library: studied, never committed.
 app-ref/
+.andromity/

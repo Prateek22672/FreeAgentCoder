@@ -45,6 +45,12 @@ export function patienceNote(elapsedMs: number, progress: Progress): string | un
     const most = (progress.big ? MOST_MINUTES_BIG : MOST_MINUTES) * MINUTE;
     const left = guess !== undefined && guess <= most ? guess : undefined;
     const steps = progress.total ? `${progress.done} of ${progress.total} steps done` : '';
+    // The last step of a build is checking that it all works, the longest one: an average of the others said "Give
+    // me about a minute more" for ten minutes (the desk upgrade, 9 Dec). It is said without a number.
+    if (progress.total >= 2 && progress.done === progress.total - 1) {
+        const lines = [`${steps}. The last one is checking that it all works, which can take a few minutes.`, `${steps}. Now testing it properly before I call it done.`];
+        return lines[minute % lines.length];
+    }
     if (guess !== undefined && left === undefined) {
         // Longer than is worth a number: how far it is, without one.
         const lines = [`${steps}. Moving along steadily, one step at a time.`, `Making progress: ${steps}. Still on it.`, `${steps}, and the rest is on its way.`];

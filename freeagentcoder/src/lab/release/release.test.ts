@@ -85,6 +85,7 @@ describe('grading the turns', () => {
                 { type: 'fyx', label: 'zip by Fyx', prompt: 2 },
                 { type: 'says', label: 'names the rules', prompt: 0, contains: ['10%|10 percent', '6.5'] },
                 { type: 'says', label: 'misses a rule', prompt: 0, contains: ['8%|8 percent'] },
+                { type: 'says', label: 'a percent after a space', prompt: 0, contains: ['5%|5 percent'] },
                 { type: 'limit', label: 'small', tokens: 100_000 },
             ],
         };
@@ -98,7 +99,7 @@ describe('grading the turns', () => {
             scenario: 'demo',
             version: '0.6.5',
             turns: [
-                turn('what does this do?', { filesChanged: ['notes.md'], said: 'Members get 10 percent off the goods, and delivery is 6.50.' }),
+                turn('what does this do?', { filesChanged: ['notes.md'], said: 'Members get 10 percent off the goods, big orders 5 % off, and delivery is 6.50.' }),
                 turn('fix the test'),
                 turn('zip this project', { usedFyx: true, tokens: 0 }),
             ],
@@ -120,6 +121,7 @@ describe('grading the turns', () => {
         expect(by['zip by Fyx']).toMatchObject({ passed: true });
         expect(by['names the rules']).toMatchObject({ passed: true });
         expect(by['misses a rule']).toMatchObject({ passed: false, detail: 'it never said 8%' });
+        expect(by['a percent after a space']).toMatchObject({ passed: true });
         expect(by['small']).toMatchObject({ passed: true });
     });
 });

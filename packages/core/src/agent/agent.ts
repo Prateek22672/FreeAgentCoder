@@ -1,11 +1,11 @@
 import { hideSecrets, writesHiddenSecret, SECRET_MARKER } from '../util/secrets';
 import { ProviderError } from '../providers/errors';
-import { ContextTooLargeError, estimateRequestTokens, type ModelRouter } from '../providers/router';
+import { AllProvidersFailedError, ContextTooLargeError, estimateRequestTokens, type ModelRouter } from '../providers/router';
 import { validateArgs } from '../tools/schema';
 import { cascadeNote } from '../tools/css-layers';
 import { importsNote } from '../tools/imports';
 import { fieldsNote } from '../util/fields';
-import { envNote } from '../util/envKeys';
+import { addMissingEnvKeys, keysLine } from '../util/envKeys';
 import { sendsLinkNote } from '../util/sendsLink';
 import { kitNote } from '../tools/kit-misuse';
 import {
@@ -64,9 +64,10 @@ export interface AgentOptions {
    * Asked when the model is about to end its turn. Return a message to send it
    * back to work (for example, required checks haven't passed), or nothing to
    * let it finish. Asked at most twice per turn. With `notice`, the user is told
-   * in plain words why the reply they just read is not accepted.
+   * in plain words why the reply they just read is not accepted. After those two, it is asked up to twice more with
+   * `onlyBroken`, and only a review marked `broken` (the work does not open at all) is taken then.
    */
-  reviewCompletion?: (message: AssistantMessage) => CompletionReview | Promise<CompletionReview>;
+  reviewCompletion?: (message: AssistantMessage, options?: { onlyBroken?: boolean }) => CompletionReview | Promise<CompletionReview>;
   /**
    * Asked when a final answer leaves plan items open. True when the work itself shows they are done (files were
    * changed and a check passed after the last change): the items are then ticked here, with no further model call.
@@ -92,7 +93,12 @@ export interface AgentOptions {
   request?: () => string | undefined;
 }
 
-export type CompletionReview = string | { feedback: string; notice?: string } | undefined;
+/** `broken`: the work does not open at all (a page that throws as it loads), which is never left as it is. */
+export type CompletionReview = string | { feedback: string; notice?: string; broken?: boolean } | undefined;
+
+/** Send-backs a turn may have, and the extra ones only for work that does not open at all. */
+const REVIEWS = 2;
+const BROKEN_REVIEWS = 2;
 
 export interface RunOptions {
   signal?: AbortSignal;
@@ -129,6 +135,8 @@ export interface RunOptions {
   timeCheckAt?: number;
   /** After this many reads and searches with nothing changed, the agent is told once to get on with the change. */
   focusAfterReads?: number;
+  /** Lines of this request that stop being sent once create_project has set the project up (see UserMessage.setupLines). */
+  setupLines?: Record<string, string[]>;
 }
 
 /** Said once when a task has read a lot and changed nothing. */
@@ -169,7 +177,33 @@ export type AgentEvent =
   | { type: 'compacted'; kind: 'micro' | 'summary'; before: number; after: number }
   | { type: 'usage'; usage: Usage; total: Usage }
   | { type: 'error'; message: string }
-  | { type: 'done'; reason: 'completed' | 'max_steps' | 'budget' | 'aborted' | 'error'; steps: number };
+  | { type: 'done'; reason: 'completed' | 'max_steps' | 'budget' | 'aborted' | 'error'; steps: number; cause?: StopCause };
+
+/**
+ * Why a task stopped short, named where it stops: 523 stops in 30 days reached the admin as "unknown" because these
+ * stops carried no cause (the owner, 7 Dec 2026). Errors: the same error again and again, the same call repeated, every
+ * call failing, a context that stays full, a provider that failed with nothing left to try (`provider:<kind>`), or
+ * something else that broke. Pauses at the token limit: going round in circles, no change landed lately, or the
+ * hard ceiling reached while still landing changes.
+ */
+export type StopCause =
+  | 'same-error'
+  | 'repeat-call'
+  | 'all-failing'
+  | 'context-full'
+  | `provider:${string}`
+  | 'agent-error'
+  | 'looping'
+  | 'no-progress'
+  | 'ceiling';
+
+/** The cause of a step that threw: every model failed or none is set up, one provider's error, too big, or a bug. */
+export function errorCause(err: unknown): StopCause {
+  if (err instanceof AllProvidersFailedError) return err.failures.length ? 'provider:all-failed' : 'provider:no-model';
+  if (err instanceof ProviderError) return `provider:${err.kind.replace(/_/g, '-')}`;
+  if (err instanceof ContextTooLargeError) return 'context-full';
+  return 'agent-error';
+}
 
 const NUDGE_ACT =
   "You described your next step but didn't call a tool. Do it now by calling the right tool. If the task is actually finished, reply with a brief summary of what you did instead.";
@@ -210,6 +244,45 @@ const STRONG_STEPS = 2;
 const PROGRESS_WINDOW = 3;
 const BUDGET_STRETCH = 4;
 const PROGRESS_TOOLS = new Set(['write_file', 'edit_file', 'run_command', 'edit_document']);
+/** Tools that write a project's files in one call: progress like a write. */
+const BUILDING_TOOLS = new Set(['create_project', 'add_records', 'add_resource', 'make_zip']);
+/** Checks: progress when they pass. */
+const CHECKING_TOOLS = new Set(['check_page', 'test_app', 'diagnose']);
+
+/**
+ * Whether a call moved the task on, for the token limit: a change landed, a generator wrote files, or a check passed.
+ * Checking its own work used to read as being stuck (the quality plan, 7 Dec 2026): a build checking its pages and
+ * build at the end paused at the limit and was reported as "token-limit", when it was finishing. A check that found
+ * problems, or a diagnose that did not run again because nothing changed, is not progress.
+ */
+export function movesOn(name: string, result: { isError?: boolean; summary?: string }): boolean {
+  if (result.isError) return false;
+  if (PROGRESS_TOOLS.has(name) || BUILDING_TOOLS.has(name)) return true;
+  if (!CHECKING_TOOLS.has(name)) return false;
+  // diagnose never fails as a call: its summary says what it found.
+  return name !== 'diagnose' || result.summary === 'no problems';
+}
+
+/**
+ * movesOn for one turn, with a check counted once a page: the same page passing again with nothing changed in between
+ * says nothing new. The pet salon (8 Dec) checked /appointments again and again between reads, each "no errors"; with
+ * every pass counted it would have run on to the stretch limit instead of pausing.
+ */
+export function progressCounter(): (call: { name: string; args: Record<string, unknown> }, result: { isError?: boolean; summary?: string }) => boolean {
+  const passed = new Set<string>();
+  return (call, result) => {
+    if (!movesOn(call.name, result)) return false;
+    if (!CHECKING_TOOLS.has(call.name)) {
+      passed.clear();
+      return true;
+    }
+    const target = String(call.args.url ?? call.args.path ?? '').trim().replace(/\/+$/, '');
+    const key = `${call.name} ${target}`;
+    if (passed.has(key)) return false;
+    passed.add(key);
+    return true;
+  };
+}
 /** Steps in a row where every call failed: guidance at the first, a stop at the second. */
 const FAILED_STEPS_GUIDE = 3;
 const FAILED_STEPS_STOP = 6;
@@ -345,8 +418,8 @@ export class Agent {
   private planNudgesThisTurn = 0;
   /** This step asked a read-only task to write or run something: the turn ends after it (see READ_ONLY_STOP). */
   private misreadAsReadOnly = false;
-  /** The person was told once, this session, which .env keys to add (keysToAdd). */
-  private keysTold = false;
+  /** Keys written to a .env.example by code (handOverKeys), and how long the conversation was then. */
+  private envAdded: { file: string; keys: string[]; at: number }[] = [];
   /** The tools and reasoning effort of the turn being run. */
   private turnSchemas: ToolSchema[];
   private turnEffort?: RunOptions['effort'];
@@ -448,7 +521,7 @@ export class Agent {
         }
       }
       if (options.knownFiles?.length) await this.trustFiles(options.knownFiles);
-      yield* this.loop(input, options.signal ?? new AbortController().signal, options.images, options.timeCheckAt, options.focusAfterReads);
+      yield* this.loop(input, options.signal ?? new AbortController().signal, options.images, options.timeCheckAt, options.focusAfterReads, options.setupLines);
     } finally {
       this.running = false;
       this.turnSchemas = this.schemas;
@@ -488,23 +561,46 @@ export class Agent {
    * The keys in a .env.example this session wrote or changed, when no reply since has named .env: what the person still
    * has to be told to add. Empty when nothing was written there, or a reply already said so.
    */
-  private async keysToAdd(): Promise<string[]> {
-    let file: string | undefined;
-    let toldSince = false;
-    for (const m of this.messages) {
-      if (m.role !== 'assistant') continue;
-      for (const call of m.toolCalls ?? []) {
+  /**
+   * Keys the person has to set that no final reply has told them about yet: in a .env.example the model wrote, or one
+   * code wrote (handOverKeys). Keys already given a value in the .env beside it are not owed.
+   */
+  private async keysToAdd(): Promise<{ file: string; keys: string[] } | undefined> {
+    const told = (from: number) => this.messages.slice(from).some((m) => m.role === 'assistant' && !m.toolCalls?.length && !!m.content && /\.env\b/i.test(m.content));
+    const owed = new Map<string, Set<string>>();
+    const owe = (file: string, keys: string[]) => keys.forEach((key) => (owed.get(file) ?? owed.set(file, new Set()).get(file)!).add(key));
+    let written: { file: string; at: number } | undefined;
+    this.messages.forEach((m, at) => {
+      for (const call of m.role === 'assistant' ? (m.toolCalls ?? []) : []) {
         const path = typeof call.args.path === 'string' ? call.args.path : '';
-        if ((call.name === 'write_file' || call.name === 'edit_file') && /(^|[\\/])\.env\.example$/.test(path)) {
-          file = path;
-          toldSince = false;
-        }
+        if ((call.name === 'write_file' || call.name === 'edit_file') && /(^|[\\/])\.env\.example$/.test(path)) written = { file: path, at };
       }
-      if (file && m.content && /\.env\b/i.test(m.content) && !m.toolCalls?.length) toldSince = true;
+    });
+    if (written && !told(written.at)) {
+      const text = await this.workspace.readFile(this.workspace.resolve(written.file)).catch(() => '');
+      owe(written.file, [...text.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=/gm)].map((match) => match[1]!));
     }
-    if (!file || toldSince) return [];
-    const text = await this.workspace.readFile(this.workspace.resolve(file)).catch(() => '');
-    return [...text.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=/gm)].map((match) => match[1]!).slice(0, 8);
+    for (const added of this.envAdded) {
+      if (!told(added.at)) owe(added.file, added.keys);
+    }
+    for (const [file, keys] of owed) {
+      const env = await this.workspace.readFile(this.workspace.resolve(file.replace(/\.example$/, ''))).catch(() => '');
+      for (const match of env.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(\S.*)$/gm)) keys.delete(match[1]!);
+      if (!keys.size) owed.delete(file);
+    }
+    const [first] = owed.keys();
+    return first ? { file: first, keys: [...owed.values()].flatMap((keys) => [...keys]).slice(0, 8) } : undefined;
+  }
+
+  /** Keys the written code reads, put in .env.example by code (addMissingEnvKeys), with a short note for the model. */
+  private async handOverKeys(paths: string[]): Promise<string | undefined> {
+    const added = await addMissingEnvKeys(this.workspace, paths);
+    for (const a of added) this.envAdded.push({ file: a.file, keys: a.keys, at: this.messages.length });
+    return added.length
+      ? added
+          .map((a) => `${a.readBy} reads ${a.keys.join(', ')}, so FreeAgentCoder added ${a.keys.length === 1 ? 'it' : 'them'} to ${a.file} with empty values. Keep the real values out of the code; the person is told at the end which keys to fill in.`)
+          .join('\n')
+      : undefined;
   }
 
   /** The latest failed tool result among the last few: a build or type error a read can go straight to. */
@@ -540,16 +636,25 @@ export class Agent {
       .join('\n');
   }
 
-  private async *loop(input: string, signal: AbortSignal, images?: ImagePart[], timeCheckAt?: number, focusAfterReads?: number): AsyncGenerator<AgentEvent> {
+  private async *loop(
+    input: string,
+    signal: AbortSignal,
+    images?: ImagePart[],
+    timeCheckAt?: number,
+    focusAfterReads?: number,
+    setupLines?: Record<string, string[]>,
+  ): AsyncGenerator<AgentEvent> {
     this.checkpoints.beginTurn();
     this.planNudgesThisTurn = 0;
     const request: UserMessage = { role: 'user', content: input };
     if (images?.length) request.images = images.map(normalizeImage);
+    if (setupLines && Object.keys(setupLines).length) request.setupLines = setupLines;
     this.messages.push(request);
     const maxSteps = this.opts.maxSteps ?? 80;
     const usedAtStart = this.usage.inputTokens + this.usage.outputTokens;
     let nudges = 0;
     let reviews = 0;
+    let brokenReviews = 0;
     let lastKey = '';
     let repeats = 0;
     let failedSteps = 0;
@@ -566,6 +671,7 @@ export class Agent {
     let stretches = 0;
     /** The last step that changed a file or ran a command successfully. */
     let lastProgress = 0;
+    const moved = progressCounter();
     let timeChecked = false;
     /** Reads and searches so far in a task that has changed nothing; undefined once something changed or it was told. */
     let looked: number | undefined = focusAfterReads === undefined ? undefined : 0;
@@ -594,7 +700,8 @@ export class Agent {
                 : `Still making progress at ${Math.round(used / 1000)}K tokens, so it carries on.`,
           };
         } else {
-          yield { type: 'done', reason: 'budget', steps: step - 1 };
+          const cause: StopCause = looping ? 'looping' : stretches >= BUDGET_STRETCH - 1 ? 'ceiling' : 'no-progress';
+          yield { type: 'done', reason: 'budget', steps: step - 1, cause };
           return;
         }
       }
@@ -623,7 +730,7 @@ export class Agent {
         // Summarized, and still at the limit: nothing more can be dropped.
         if (++futile >= MAX_FUTILE_SUMMARIES) {
           yield { type: 'error', message: tooSmallMessage(this.contextLimit()) };
-          yield { type: 'done', reason: 'error', steps: step - 1 };
+          yield { type: 'done', reason: 'error', steps: step - 1, cause: 'context-full' };
           return;
         }
       }
@@ -707,7 +814,7 @@ export class Agent {
           continue;
         }
         yield { type: 'error', message: errorText(err) };
-        yield { type: 'done', reason: 'error', steps: step };
+        yield { type: 'done', reason: 'error', steps: step, cause: errorCause(err) };
         return;
       }
 
@@ -734,6 +841,12 @@ export class Agent {
         this.usage = { inputTokens: this.usage.inputTokens + usage.inputTokens, outputTokens: this.usage.outputTokens + usage.outputTokens };
         yield { type: 'usage', usage, total: this.usage };
       }
+      // Keys the person has to set, said at the end of a finishing reply that does not mention them, by code: sending the
+      // reply back for it cost a whole request (29 Nov: the desk upgrade ended without a word about its email keys).
+      if (!message.toolCalls?.length && message.content && message.stop !== 'max_tokens' && !/\.env\b/i.test(message.content)) {
+        const owed = await this.keysToAdd().catch(() => undefined);
+        if (owed) message.content = `${message.content.trimEnd()}\n\n${keysLine(owed.keys, owed.file)}`;
+      }
       this.messages.push(message);
       yield { type: 'assistant', message };
 
@@ -749,20 +862,6 @@ export class Agent {
           this.messages.push({ role: 'user', content: NUDGE_FAKE_OUTPUT(fake[0]!), synthetic: true });
           yield { type: 'notice', message: 'The reply described results no tool returned. Sending it back to run the checks for real.' };
           continue;
-        }
-        // Keys the person has to add, written to .env.example, and a finish that never says so (29 Nov: the desk upgrade
-        // wrote its email keys there and ended without a word about them). Once a session.
-        if (!this.keysTold && message.content && !/\.env\b/i.test(message.content)) {
-          const keys = await this.keysToAdd();
-          if (keys.length) {
-            this.keysTold = true;
-            this.messages.push({
-              role: 'user',
-              synthetic: true,
-              content: `Before you finish: this work added ${keys.join(', ')} to .env.example, and your reply does not say so. Give the reply again with a short "What you need to do" part: copy .env.example to .env, then each key in plain words, where the person gets it, and what works once it is there.`,
-            });
-            continue;
-          }
         }
         if (nudges < MAX_NUDGES) {
           const planOnly = !planNudged && lastProgress === 0 && this.turnSchemas.length > 0 && announcesPlan(message.content);
@@ -803,11 +902,18 @@ export class Agent {
           yield* this.takeSteering();
           continue;
         }
-        if (reviews < 2 && this.opts.reviewCompletion && message.stop !== 'max_tokens') {
-          const review = await this.opts.reviewCompletion(message);
+        // A page that still throws after the two send-backs (9 Dec: "lazy is not defined" was fixed, then "Suspense is
+        // not defined" shipped, because a summary check had used the first send-back) gets up to two more.
+        const onlyBroken = reviews >= REVIEWS;
+        if ((!onlyBroken || brokenReviews < BROKEN_REVIEWS) && this.opts.reviewCompletion && message.stop !== 'max_tokens') {
+          const review = await this.opts.reviewCompletion(message, onlyBroken ? { onlyBroken } : undefined);
           const feedback = typeof review === 'string' ? review : review?.feedback;
-          if (feedback) {
-            reviews++;
+          if (feedback && (!onlyBroken || (typeof review === 'object' && review.broken))) {
+            if (onlyBroken) {
+              brokenReviews++;
+            } else {
+              reviews++;
+            }
             this.messages.push({ role: 'user', content: feedback, synthetic: true });
             const notice = typeof review === 'object' ? review.notice : undefined;
             yield { type: 'notice', message: notice ?? 'The task is not finished yet: required checks are still missing. Continuing.' };
@@ -836,7 +942,7 @@ export class Agent {
         }
         const call = calls[i]!;
         const result = yield* this.execute(call, signal, message.stop === 'max_tokens');
-        if (!result.isError && PROGRESS_TOOLS.has(call.name)) lastProgress = step;
+        if (moved(call, result)) lastProgress = step;
         if (looked !== undefined) {
           if (!result.isError && CHANGING_TOOLS.has(call.name)) looked = undefined;
           else if (LOOKING_TOOLS.has(call.name)) looked++;
@@ -882,7 +988,7 @@ export class Agent {
           type: 'error',
           message: `Stopped: the same error came back ${repeated.count} times (${repeated.signature}). More attempts would not help. Nothing is lost; say what to try, or press Continue for one more go.`,
         };
-        yield { type: 'done', reason: 'error', steps: step };
+        yield { type: 'done', reason: 'error', steps: step, cause: 'same-error' };
         return;
       }
       const editTries = repeated?.signature.startsWith('edit_file:') ? (errorTries.get(repeated.signature) ?? []) : [];
@@ -929,7 +1035,7 @@ export class Agent {
       lastKey = key;
       if (repeats + 1 >= REPEAT_STOP) {
         yield { type: 'error', message: `Stopped: the same ${calls[0]!.name} call was made ${REPEAT_STOP} times in a row with the same result. Nothing is lost; send a message to carry on differently.` };
-        yield { type: 'done', reason: 'error', steps: step };
+        yield { type: 'done', reason: 'error', steps: step, cause: 'repeat-call' };
         return;
       }
       if (repeats + 1 === REPEAT_WARN) this.messages.push({ role: 'user', content: NUDGE_REPEAT, synthetic: true });
@@ -937,7 +1043,7 @@ export class Agent {
       failedSteps = failed === calls.length ? failedSteps + 1 : 0;
       if (failedSteps >= FAILED_STEPS_STOP) {
         yield { type: 'error', message: `Stopped after ${FAILED_STEPS_STOP} steps in a row where every tool call failed (last: ${lastError}). Nothing is lost; send a message to continue.` };
-        yield { type: 'done', reason: 'error', steps: step };
+        yield { type: 'done', reason: 'error', steps: step, cause: 'all-failing' };
         return;
       }
       if (failedSteps === FAILED_STEPS_GUIDE) {
@@ -1244,7 +1350,7 @@ export class Agent {
         kitNote(this.workspace, paths).catch(() => undefined),
         importsNote(this.workspace, paths).catch(() => undefined),
         fieldsNote(this.workspace, paths).catch(() => undefined),
-        envNote(this.workspace, paths).catch(() => undefined),
+        this.handOverKeys(paths).catch(() => undefined),
         sendsLinkNote(this.workspace, paths, this.opts.request?.()).catch(() => undefined),
       ]);
       const found = notes.filter(Boolean).join('\n\n');

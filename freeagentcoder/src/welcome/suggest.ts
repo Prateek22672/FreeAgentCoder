@@ -43,7 +43,12 @@ export interface WelcomeSuggestion {
     /** Instead of a prompt: run the project's checks, or reopen a chat. */
     action?: 'test' | 'openChat';
     chatId?: string;
-    icon: 'spark' | 'bolt' | 'shield' | 'history';
+    /** Drawn by the webview (icons.ts): one that says what the task is, never the same spark on every card. */
+    icon:
+        | 'spark' | 'bolt' | 'shield' | 'history' | 'refresh' | 'user' | 'database' | 'globe' | 'presentation' | 'image'
+        | 'gamepad' | 'chat' | 'puzzle' | 'play' | 'bug' | 'layers' | 'palette' | 'eye' | 'flask' | 'archive' | 'commit' | 'cloudUp';
+    /** One short line under the label on its card: how it is done, in a few words. */
+    line?: string;
     /** A short tag beside it: "Instant · no AI tokens", "designed start". */
     note?: string;
     /** Why it is offered, as its tooltip. */
@@ -105,6 +110,7 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
             chatId: last.chatId,
             icon: 'history',
             note: last.outcome === 'budget' ? 'paused' : 'stopped',
+            line: 'Reopen it and press Continue',
             why: 'Your last task in this project stopped before it was done. This reopens it, so you can press Continue.',
         });
     }
@@ -114,55 +120,62 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
             id: 'portfolio',
             label: 'Create a portfolio website for me',
             prompt: 'Create a portfolio website for me',
-            icon: 'spark',
+            icon: 'user',
             note: 'designed start',
+            line: 'Designed first, then your details',
             why: 'Starts from a finished, designed site in a look chosen for you; then only your details are filled in.',
         });
         add(46 + 40 * like('fullstack'), {
             id: 'fullstack',
             label: 'Build a full-stack app with sign-in and a database',
             prompt: 'Build a full-stack web app with sign-up, sign-in and a database for ',
-            icon: 'spark',
+            icon: 'database',
             note: 'set up in one step',
+            line: 'React, an API and a database',
             why: 'React, an Express API and a database, wired and checked to build before any code is written.',
         });
         add(42 + 40 * like('website'), {
             id: 'landing',
             label: 'Make a landing page for my business',
             prompt: 'Make a landing page for my business: ',
-            icon: 'spark',
+            icon: 'globe',
+            line: 'A whole page, designed for it',
             why: 'A complete page in a design direction made for what the business is.',
         });
         add(30 + 50 * like('documents'), {
             id: 'deck',
             label: 'Make a presentation on a topic',
             prompt: 'Make a 10-slide presentation on ',
-            icon: 'spark',
+            icon: 'presentation',
+            line: 'A PowerPoint, with speaker notes',
             why: 'A designed deck as a PowerPoint file, with real content and speaker notes.',
         });
         add(26, {
             id: 'screenshot',
             label: 'Turn a screenshot into a working page',
             prompt: 'Build this page as a website (screenshot attached)',
-            icon: 'spark',
+            icon: 'image',
+            line: 'Attach one, get real code',
             why: 'Attach a screenshot of a page you like, and it is rebuilt as real, responsive code.',
         });
-        add(20 + 40 * like('game'), { id: 'game', label: 'Build a small browser game', prompt: 'Build a small browser game: ', icon: 'spark', why: 'A game that runs in the browser, checked by playing it.' });
+        add(20 + 40 * like('game'), { id: 'game', label: 'Build a small browser game', prompt: 'Build a small browser game: ', icon: 'gamepad', line: 'Runs in the browser, play-tested', why: 'A game that runs in the browser, checked by playing it.' });
         // For people who build these: below the six above until their own tasks lift them.
         add(18 + 50 * like('chat'), {
             id: 'chat',
             label: 'Build an AI chat app',
             prompt: 'Build an AI chat app for ',
-            icon: 'spark',
+            icon: 'chat',
             note: 'set up in one step',
+            line: 'The key stays on the server',
             why: 'A server that keeps the API key and streams the answers, a chat page, tests, and a demo mode until there is a key.',
         });
         add(16 + 50 * like('extension'), {
             id: 'extension',
             label: 'Build a Chrome or Edge extension',
             prompt: 'Build a Chrome extension that ',
-            icon: 'spark',
+            icon: 'puzzle',
             note: 'loads first time',
+            line: 'Manifest V3, popup and options',
             why: 'A finished Manifest V3 extension with a popup and options, and a check that catches what stops extensions loading.',
         });
     } else {
@@ -172,8 +185,9 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
                 id: 'run',
                 label: `Run ${project.name} locally`,
                 prompt: 'Run the website locally',
-                icon: 'bolt',
+                icon: 'play',
                 note: 'Instant · no AI tokens',
+                line: 'Starts the dev server here',
                 why: 'Starts the dev server on your computer straight away, with no AI model, on the same port each time.',
             });
         }
@@ -183,28 +197,31 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
                 label: 'Test my project and explain any failures',
                 action: 'test',
                 icon: 'shield',
+                line: 'Build, types, lint and tests',
                 why: 'Runs the build, type check, lint and tests the project has, and explains each failure with a fix.',
             });
         }
-        add(36 + 40 * like('fix'), { id: 'fix', label: 'Find and fix bugs in the current code', prompt: 'Find and fix bugs in the current code', icon: 'spark', why: 'Reads the code and the editor’s errors, fixes the bugs, and runs the checks after.' });
+        add(36 + 40 * like('fix'), { id: 'fix', label: 'Find and fix bugs in the current code', prompt: 'Find and fix bugs in the current code', icon: 'bug', line: 'Reads the errors, fixes, re-checks', why: 'Reads the code and the editor’s errors, fixes the bugs, and runs the checks after.' });
         const explained = here.some((h) => h.kind === 'explain');
-        add(explained ? 14 : 34, { id: 'explain', label: 'Explain how this project is structured', prompt: 'Explain how this project is structured', icon: 'spark', why: 'A map of the project: what each part does and where to start.' });
+        add(explained ? 14 : 34, { id: 'explain', label: 'Explain how this project is structured', prompt: 'Explain how this project is structured', icon: 'layers', line: 'A map of what each part does', why: 'A map of the project: what each part does and where to start.' });
         if (project.stack && WEB.has(project.stack)) {
             add(30 + 40 * like('design'), {
                 id: 'design',
                 label: 'Make it look better, on phones too',
                 prompt: 'Improve the design of this site and make it work well on phones',
-                icon: 'spark',
+                icon: 'palette',
+                line: 'Desktop and phone, checked live',
                 why: 'A design pass in a direction made for the site, checked in a browser at desktop and phone widths.',
             });
-            add(24, { id: 'check', label: 'Check every page in a browser and fix what is broken', prompt: 'Check every page in a browser and fix what is broken', icon: 'spark', why: 'Opens the pages in a hidden browser, reads their errors and layout problems, and fixes them.' });
+            add(24, { id: 'check', label: 'Check every page in a browser and fix what is broken', prompt: 'Check every page in a browser and fix what is broken', icon: 'eye', line: 'Opens each page, fixes what breaks', why: 'Opens the pages in a hidden browser, reads their errors and layout problems, and fixes them.' });
         }
         if (project.stack === 'fullstack' || project.stack === 'node' || project.stack === 'python' || project.stack === 'dotnet') {
             add(26 + 30 * like('test'), {
                 id: 'api-tests',
                 label: project.tests ? 'Add tests for what is not covered yet' : 'Add tests for the API and run them',
                 prompt: project.tests ? 'Add tests for the parts that have none yet, and run them' : 'Add tests for the API and run them',
-                icon: 'spark',
+                icon: 'flask',
+                line: 'Written for the code, then run',
                 why: 'Tests written for the code as it is, then run, with every failure explained.',
             });
         }
@@ -212,14 +229,15 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
             id: 'zip',
             label: 'Zip this project',
             prompt: 'Zip this project',
-            icon: 'bolt',
+            icon: 'archive',
             note: 'Instant · no AI tokens',
+            line: 'No node_modules, no .env secrets',
             why: 'An archive that opens to the project folder, without node_modules, .env secrets or older zips.',
         });
         if (project.git) {
-            add(8 + 45 * like('git'), { id: 'commit', label: 'Commit my changes with a clear message', prompt: 'Commit my changes with a clear message', icon: 'spark', why: 'Reads what changed and commits it with a message that says so.' });
+            add(8 + 45 * like('git'), { id: 'commit', label: 'Commit my changes with a clear message', prompt: 'Commit my changes with a clear message', icon: 'commit', line: 'Reads the change, writes the message', why: 'Reads what changed and commits it with a message that says so.' });
         }
-        add(6 + 45 * like('deploy'), { id: 'deploy', label: 'Put it online and give me a link', prompt: 'Deploy this project and give me the live link', icon: 'spark', why: 'Builds it and puts it on a host you are signed in to, then gives you the link.' });
+        add(6 + 45 * like('deploy'), { id: 'deploy', label: 'Put it online and give me a link', prompt: 'Deploy this project and give me the live link', icon: 'cloudUp', line: 'Builds, hosts, gives you the link', why: 'Builds it and puts it on a host you are signed in to, then gives you the link.' });
     }
 
     // What this person asks again and again, in their own words.
@@ -233,7 +251,7 @@ export function welcomeSuggestions(input: { project?: ProjectFacts; habits: Habi
     for (const [key, { prompt, n }] of asked) {
         if (n >= 3 && !scored.some((s) => normal(s.prompt ?? s.label) === key)) {
             const label = short(prompt);
-            add(58 + n, { id: `again-${key}`, label: label.charAt(0).toUpperCase() + label.slice(1), prompt, icon: 'spark', note: 'you ask this often', why: `You asked this ${n} times this month.` });
+            add(58 + n, { id: `again-${key}`, label: label.charAt(0).toUpperCase() + label.slice(1), prompt, icon: 'refresh', note: 'you ask this often', line: `Asked ${n} times this month`, why: `You asked this ${n} times this month.` });
         }
     }
 

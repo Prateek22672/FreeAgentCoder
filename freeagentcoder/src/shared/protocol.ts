@@ -564,6 +564,11 @@ export type ToWebview =
           type: 'turnEnd';
           turnId: string;
           reason: TurnEndReason;
+          /**
+           * Why a task that did not finish stopped: "same-error", "repeat-call", "all-failing", "context-full",
+           * "provider:<kind>", "agent-error", "session-error"; for a pause, "looping", "no-progress" or "ceiling".
+           */
+          cause?: string;
           steps: number;
           durationMs: number;
           tokens: number;

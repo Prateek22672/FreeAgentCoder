@@ -402,6 +402,7 @@
         "provider": "gemini",
         "label": "Gemini",
         "models": [
+          "gemini-4-hydrogen",
           "gemini-3.8-flash",
           "gemini-3.6-flash",
           "gemini-3.7-flash",
@@ -450,6 +451,7 @@
         "provider": "openrouter",
         "label": "OpenRouter",
         "models": [
+          "nvidia/nemotron-3-ultra-550b-a55b:free",
           "openrouter/free"
         ]
       }
@@ -778,6 +780,7 @@
         "provider": "gemini",
         "label": "Gemini",
         "models": [
+          "gemini-4-hydrogen",
           "gemini-3.8-flash",
           "gemini-3.6-flash",
           "gemini-3.7-flash",
@@ -826,6 +829,7 @@
         "provider": "openrouter",
         "label": "OpenRouter",
         "models": [
+          "nvidia/nemotron-3-ultra-550b-a55b:free",
           "openrouter/free"
         ]
       }
@@ -917,6 +921,7 @@
         "provider": "gemini",
         "label": "Gemini",
         "models": [
+          "gemini-4-hydrogen",
           "gemini-3.8-flash",
           "gemini-3.6-flash",
           "gemini-3.7-flash",
@@ -965,6 +970,7 @@
         "provider": "openrouter",
         "label": "OpenRouter",
         "models": [
+          "nvidia/nemotron-3-ultra-550b-a55b:free",
           "openrouter/free"
         ]
       }
@@ -1051,6 +1057,7 @@
         "provider": "gemini",
         "label": "Gemini",
         "models": [
+          "gemini-4-hydrogen",
           "gemini-3.8-flash",
           "gemini-3.6-flash",
           "gemini-3.7-flash",
@@ -1099,6 +1106,7 @@
         "provider": "openrouter",
         "label": "OpenRouter",
         "models": [
+          "nvidia/nemotron-3-ultra-550b-a55b:free",
           "openrouter/free"
         ]
       }
@@ -1187,6 +1195,7 @@
         "provider": "gemini",
         "label": "Gemini",
         "models": [
+          "gemini-4-hydrogen",
           "gemini-3.8-flash",
           "gemini-3.6-flash",
           "gemini-3.7-flash",
@@ -1235,6 +1244,7 @@
         "provider": "openrouter",
         "label": "OpenRouter",
         "models": [
+          "nvidia/nemotron-3-ultra-550b-a55b:free",
           "openrouter/free"
         ]
       }
@@ -1323,6 +1333,7 @@
         "provider": "gemini",
         "label": "Gemini",
         "models": [
+          "gemini-4-hydrogen",
           "gemini-3.8-flash",
           "gemini-3.6-flash",
           "gemini-3.7-flash",
@@ -1371,6 +1382,7 @@
         "provider": "openrouter",
         "label": "OpenRouter",
         "models": [
+          "nvidia/nemotron-3-ultra-550b-a55b:free",
           "openrouter/free"
         ]
       }
@@ -1456,6 +1468,7 @@
         "provider": "gemini",
         "label": "Gemini",
         "models": [
+          "gemini-4-hydrogen",
           "gemini-3.8-flash",
           "gemini-3.6-flash",
           "gemini-3.7-flash",
@@ -1504,6 +1517,7 @@
         "provider": "openrouter",
         "label": "OpenRouter",
         "models": [
+          "nvidia/nemotron-3-ultra-550b-a55b:free",
           "openrouter/free"
         ]
       }
@@ -1590,6 +1604,7 @@
         "provider": "gemini",
         "label": "Gemini",
         "models": [
+          "gemini-4-hydrogen",
           "gemini-3.8-flash",
           "gemini-3.6-flash",
           "gemini-3.7-flash",
@@ -1638,6 +1653,7 @@
         "provider": "openrouter",
         "label": "OpenRouter",
         "models": [
+          "nvidia/nemotron-3-ultra-550b-a55b:free",
           "openrouter/free"
         ]
       }
@@ -1723,6 +1739,7 @@
         "provider": "gemini",
         "label": "Gemini",
         "models": [
+          "gemini-4-hydrogen",
           "gemini-3.8-flash",
           "gemini-3.6-flash",
           "gemini-3.7-flash",
@@ -1771,6 +1788,7 @@
         "provider": "openrouter",
         "label": "OpenRouter",
         "models": [
+          "nvidia/nemotron-3-ultra-550b-a55b:free",
           "openrouter/free"
         ]
       }

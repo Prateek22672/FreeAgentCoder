@@ -9,6 +9,8 @@ import { BrowserPipe, type BrowserEvent } from './browserPipe';
 export type PressOutcome = 'worked' | 'dead' | 'error' | 'covered' | 'needs-input' | 'at-limit';
 /** A control that lowers a number: "-", "−1", "Decrease", "Remove one", "Minus". */
 const LOWERS = /^(?:[-−–]\s*\d*|decrease\b.*|reduce\b.*|minus\b.*|remove one\b.*|less)$/i;
+/** Clears or resets what is chosen: doing nothing is right while nothing is chosen yet (the desk upgrade's "Clear Filters", 8 Dec). */
+const CLEARS = /^(?:clear|reset)(?:\s+(?:all|filters?|search|selection|form))?$/i;
 
 export interface PressResult {
     page: string;
@@ -94,6 +96,15 @@ const IN_PAGE = String.raw`(() => {
   const opened = [];
   try {
     window.open = function (url) { opened.push(String(url == null ? '' : url)); return null; };
+  } catch (e) {}
+  // A file made in the page and saved through a link the code clicks ("Export CSV": a blob URL on an <a download>):
+  // counted the same way, and not saved. On 8 Dec the desk upgrade's Export CSV read as dead three times over.
+  try {
+    const click = HTMLAnchorElement.prototype.click;
+    const saves = (a) => a.hasAttribute('download') || /^(?:blob|data):/i.test(a.getAttribute('href') || '');
+    HTMLAnchorElement.prototype.click = function () { if (saves(this)) { opened.push(this.getAttribute('href') || 'download'); return; } return click.call(this); };
+    const send = HTMLAnchorElement.prototype.dispatchEvent;
+    HTMLAnchorElement.prototype.dispatchEvent = function (event) { if (event && event.type === 'click' && saves(this)) { opened.push(this.getAttribute('href') || 'download'); return false; } return send.call(this, event); };
   } catch (e) {}
   const ours = (node) => { const el = node && node.nodeType === 1 ? node : node && node.parentElement; return !!(el && el.closest && el.closest('[data-fac-test]')); };
   const watch = () => new MutationObserver((list) => {
@@ -641,6 +652,8 @@ export async function pressEverything(browserPath: string, startUrl: string, opt
                     // A minus that does nothing is right at the lowest number (stock at 0, one item left): the desk upgrade
                     // (28 Nov) was told its "-1" was dead four times and kept changing a button that worked.
                     record('at-limit', 'it lowers a number and did nothing, which is right when the number is already at its lowest');
+                } else if (CLEARS.test(control.label.trim())) {
+                    record('at-limit', 'it clears or resets and did nothing, which is right while nothing is chosen yet');
                 } else {
                     record('dead', 'pressing it did nothing: the page did not change and no request was sent');
                 }
@@ -696,7 +709,7 @@ export function describePressReport(report: PressReport): string {
     }
     const lowest = report.results.filter((r) => r.outcome === 'at-limit');
     if (lowest.length) {
-        lines.push(`Not counted as problems: ${names(lowest.map((r) => `${r.label} on ${r.page}`))} lowered nothing, as is right when the number is already at its lowest. Only if it should still lower it there, look at that button's code.`);
+        lines.push(`Not counted as problems: ${names(lowest.map((r) => `${r.label} on ${r.page}`))} lowered or cleared nothing, as is right when the number is already at its lowest or nothing is chosen yet. Only if it should still have changed something there, look at that button's code.`);
     }
     if (report.risky.length) {
         lines.push(`Not pressed, as a press could do real harm: ${names(report.risky.map((r) => r.label))}.`);

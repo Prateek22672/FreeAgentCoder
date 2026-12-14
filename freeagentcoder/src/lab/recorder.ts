@@ -20,12 +20,37 @@ export interface LabTurn {
     tools?: string[];
     /** The turn's last reply. */
     said?: string;
+    /** What an average request carried, in tokens, and the largest one: where a build's tokens go. */
+    context?: ContextMakeUp;
 }
+
+/** Average tokens a request carried for each part (instructions, tool definitions, chat, tool results), and the largest request. */
+export interface ContextMakeUp {
+    instructions: number;
+    tools: number;
+    chat: number;
+    results: number;
+    largest: number;
+}
+
+type Parts = { instructions: number; tools: number; chat: number; results: number };
+
+/** Averages of the usage reports one turn sent; undefined when none carried a breakdown. */
+export function makeUp(reports: Parts[]): ContextMakeUp | undefined {
+    if (!reports.length) {
+        return undefined;
+    }
+    const mean = (key: keyof Parts) => Math.round(reports.reduce((sum, r) => sum + r[key], 0) / reports.length);
+    const largest = Math.max(...reports.map((r) => r.instructions + r.tools + r.chat + r.results));
+    return { instructions: mean('instructions'), tools: mean('tools'), chat: mean('chat'), results: mean('results'), largest };
+}
+
+const k = (n: number) => `${(n / 1000).toFixed(1)}K`;
 
 export class LabRecorder {
     readonly turns: LabTurn[] = [];
     private readonly lines: string[] = [];
-    private current?: { prompt: string; models: Set<string>; tools: Set<string>; text: string; said?: string };
+    private current?: { prompt: string; models: Set<string>; tools: Set<string>; text: string; said?: string; parts: Parts[] };
     private ended = false;
 
     get transcript(): string {
@@ -34,7 +59,7 @@ export class LabRecorder {
 
     /** Called before each prompt is sent. */
     begin(prompt: string, index: number): void {
-        this.current = { prompt, models: new Set(), tools: new Set(), text: '' };
+        this.current = { prompt, models: new Set(), tools: new Set(), text: '', parts: [] };
         this.ended = false;
         this.lines.push('', `## Prompt ${index + 1}`, `> ${prompt}`, '');
     }
@@ -74,6 +99,11 @@ export class LabRecorder {
                     this.lines.push(`    ${message.error.split('\n').slice(0, 4).join('\n    ')}`);
                 }
                 break;
+            case 'usage':
+                if (message.contextParts && !this.ended) {
+                    turn.parts.push(message.contextParts);
+                }
+                break;
             case 'notice':
                 this.lines.push(`> note: ${message.message}`);
                 break;
@@ -83,6 +113,7 @@ export class LabRecorder {
             case 'turnEnd':
                 this.flushText();
                 this.ended = true;
+                const context = makeUp(turn.parts);
                 this.turns.push({
                     prompt: turn.prompt,
                     reason: message.reason,
@@ -95,11 +126,17 @@ export class LabRecorder {
                     usedFyx: live.fyx,
                     tools: [...turn.tools],
                     said: turn.said,
+                    ...(context ? { context } : {}),
                 });
                 this.lines.push(
                     '',
-                    `[${message.reason} · ${Math.round(message.durationMs / 1000)} s · ${message.tokens} tokens · ${live.requests} requests · ${message.steps} steps${live.fyx ? ' · Fyx' : ''}]`,
+                    `[${message.reason}${message.cause ? `:${message.cause}` : ''} · ${Math.round(message.durationMs / 1000)} s · ${message.tokens} tokens · ${live.requests} requests · ${message.steps} steps${live.fyx ? ' · Fyx' : ''}]`,
                 );
+                if (context) {
+                    this.lines.push(
+                        `[an average request: instructions ${k(context.instructions)} · tool definitions ${k(context.tools)} · chat ${k(context.chat)} · tool results ${k(context.results)} · largest ${k(context.largest)}]`,
+                    );
+                }
                 break;
             default:
                 break;

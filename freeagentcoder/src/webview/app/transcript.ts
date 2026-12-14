@@ -1675,6 +1675,14 @@ class RowCard implements ToolView {
     private readonly state = h('span', { class: 'row-state' }, h('span', { class: 'spinner small' }));
     private readonly summary = h('span', { class: 'row-summary' });
     private readonly detail = h('div', { class: 'row-detail', hidden: true });
+    /*
+     * What a long step says while it runs (4 Dec: a 50 GB zip sat 10 minutes on a spinner, its progress lines thrown
+     * away here): the newest line, and a bar when the line carries a percentage.
+     */
+    private readonly liveText = h('span', { class: 'row-live-text' });
+    private readonly liveFill = h('span');
+    private readonly liveBar = h('span', { class: 'row-live-bar', hidden: true, attrs: { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' } }, this.liveFill);
+    private readonly live = h('div', { class: 'row-live', hidden: true, attrs: { 'aria-live': 'polite' } }, this.liveText, this.liveBar);
 
     constructor(message: Msg<'toolStart'>, standalone: boolean) {
         this.tool = message.tool;
@@ -1682,14 +1690,33 @@ class RowCard implements ToolView {
             'div',
             { class: `tool-row${standalone ? ' standalone' : ''}` },
             h('div', { class: 'row-main' }, icon(toolIcon(message.tool)), h('span', { class: 'row-label', text: message.label, title: message.label }), this.summary, this.state),
+            this.live,
             this.detail,
         );
     }
 
-    output(): void {}
+    output(chunk: string): void {
+        if (this.done) {
+            return;
+        }
+        const line = chunk.split('\n').map((l) => l.trim()).filter(Boolean).at(-1);
+        if (!line) {
+            return;
+        }
+        this.live.hidden = false;
+        this.liveText.textContent = line;
+        const pct = /\((\d{1,3})%\)/.exec(line)?.[1];
+        if (pct !== undefined) {
+            const value = Math.min(100, Number(pct));
+            this.liveBar.hidden = false;
+            this.liveBar.setAttribute('aria-valuenow', String(value));
+            this.liveFill.style.width = `${value}%`;
+        }
+    }
 
     end(message: Msg<'toolEnd'>): void {
         this.done = true;
+        this.live.hidden = true;
         this.failed = !message.ok && !message.denied;
         const tone = message.denied ? 'denied' : message.ok ? 'ok' : 'failed retry';
         this.el.classList.add(...tone.split(' '));
@@ -1704,6 +1731,7 @@ class RowCard implements ToolView {
     cancel(): void {
         if (!this.done) {
             this.done = true;
+            this.live.hidden = true;
             this.el.classList.add('denied');
             this.state.replaceChildren(icon('close'));
             this.summary.textContent = 'Stopped';

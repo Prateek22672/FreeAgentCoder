@@ -27,6 +27,13 @@ describe('patienceNote', () => {
         expect(patienceNote(20 * 60_000, { done: 3, total: 6, big: true })).toMatch(/around 20 minutes/);
     });
 
+    it('gives no number while only the last step, the checking, is left', () => {
+        // 9 of 10 in 10.7 minutes averaged to "Give me about a minute more"; it took over four.
+        const note = patienceNote(642_000, { done: 9, total: 10 });
+        expect(note).toMatch(/^9 of 10 steps done\. (The last one is checking|Now testing)/);
+        expect(note).not.toMatch(/minute more|minutes? left|to go/);
+    });
+
     it('apologises warmly on a very long task without a plan', () => {
         expect(patienceNote(13 * 60_000, { done: 0, total: 0 })).toMatch(/Sorry|Thanks for hanging in/);
     });

@@ -837,8 +837,54 @@ function requestRules(request: string, first: number): string[] {
     return rules;
 }
 
-export function buildBrief(playbooks: Playbook[], release: boolean, request: string): string {
+function preflightLine(playbooks: Playbook[]): string {
     const toolchains = [...new Set(playbooks.flatMap((p) => p.toolchains))];
+    return toolchains.length
+        ? `1. Preflight: call inspect_environment with ${JSON.stringify(toolchains)}. If one of these is missing, stop and tell the user exactly what to install and where to get it. Optional extras (uv, poetry, conda, a linter) are not a reason to stop: use what is installed. Ask before installing SDKs, running system package managers, or changing PATH or shell profiles.`
+        : '1. Preflight: only when the work needs an installed toolchain (a compiler, an SDK, a package manager), call inspect_environment for it; if it is missing, stop and tell the user what to install. Plain HTML, CSS and JavaScript need none: skip this step.';
+}
+
+const PLAN_LINE = '2. Plan with todo_write: a few concrete steps that end with the checks below. Send the plan in the same reply as your first actions, never as a reply of its own.';
+
+/** A playbook's guide as the brief gives it: beside the full-stack one, the web one without its site starters. */
+function briefGuide(playbook: Playbook, playbooks: Playbook[], request: string): string[] {
+    return playbooks.includes(FULLSTACK) && playbook === WEB ? playbook.guide.filter((item) => !SITE_ONLY.test(item)) : [...playbook.guide, ...partsFor(playbook, request)];
+}
+
+/** How create_project can set a project up: the keys of setupLines (see UserMessage.setupLines in the core). */
+export const SETUP_KINDS = ['react', 'react:portfolio', 'static', 'next', 'fullstack'] as const;
+
+/**
+ * Guide lines for choosing and setting up a stack, and the kinds of set-up project that no longer need them. Once
+ * create_project has made the project, advice for the other stacks and for setting up by hand only costs tokens: about
+ * 700 a request on a front-end build, resent on each of 50-70 requests (8 Dec).
+ */
+const SETUP_GUIDE: [RegExp, (kind: string) => boolean][] = [
+    [/^A portfolio, CV/, (kind) => kind !== 'react:portfolio'],
+    [/^If no stack is named/, (kind) => kind !== 'static'],
+    [/^Next\.js when/, (kind) => kind !== 'next'],
+    // create_project never makes these, and it sets Tailwind up itself.
+    [/^Vue, Svelte|^Tailwind CSS 4|^Start with create_project kind fullstack|^Postgres \(PERN\)/, () => true],
+    // A plain HTML site has no React, no TypeScript and no app kit.
+    [/^React: pages with React Router|^Structure for an app|^Check types while working|^A tool to run a business/, (kind) => kind === 'static'],
+];
+
+/**
+ * The brief's lines that stop mattering once create_project has set the project up, by how it set it up: the preflight
+ * (create_project checks Node itself), the plan step (written by then) and the setup advice above. Exactly as
+ * buildBrief writes them, so they can be left out line by line.
+ */
+export function setupLines(playbooks: Playbook[], request: string): Record<string, string[]> {
+    const guide = playbooks.flatMap((playbook) => briefGuide(playbook, playbooks, request));
+    const lines: Record<string, string[]> = {};
+    for (const kind of SETUP_KINDS) {
+        const advice = guide.filter((item) => SETUP_GUIDE.some(([line, drops]) => line.test(item) && drops(kind)));
+        lines[kind] = [preflightLine(playbooks), PLAN_LINE, ...advice.map((item) => `- ${item}`)];
+    }
+    return lines;
+}
+
+export function buildBrief(playbooks: Playbook[], release: boolean, request: string): string {
     const withFullstack = playbooks.includes(FULLSTACK);
     const security = playbooks.some((p) => p.security.length);
     const lines = [
@@ -846,10 +892,8 @@ export function buildBrief(playbooks: Playbook[], release: boolean, request: str
         'The editor added this brief because this is a complex task. Follow it; the user did not type it.',
         '',
         '## How to work',
-        toolchains.length
-            ? `1. Preflight: call inspect_environment with ${JSON.stringify(toolchains)}. If one of these is missing, stop and tell the user exactly what to install and where to get it. Optional extras (uv, poetry, conda, a linter) are not a reason to stop: use what is installed. Ask before installing SDKs, running system package managers, or changing PATH or shell profiles.`
-            : '1. Preflight: only when the work needs an installed toolchain (a compiler, an SDK, a package manager), call inspect_environment for it; if it is missing, stop and tell the user what to install. Plain HTML, CSS and JavaScript need none: skip this step.',
-        '2. Plan with todo_write: a few concrete steps that end with the checks below. Send the plan in the same reply as your first actions, never as a reply of its own.',
+        preflightLine(playbooks),
+        PLAN_LINE,
         '3. Work in few, full replies: every reply resends the whole conversation, so put all the tool calls that do not depend on each other in one reply. Write each file complete in a single write_file, and create the files of a small project together. After each milestone, run the matching gate and fix what it reports.',
         '4. Use only real packages, APIs and URLs you have checked. Never fake a feature with a placeholder.',
         '5. Do not finish until every required gate has passed, or you have clearly explained why one cannot run here. A gate applies only when the project has the build or test it names: do not add a build system or a test runner just to pass one.',
@@ -858,7 +902,7 @@ export function buildBrief(playbooks: Playbook[], release: boolean, request: str
     ];
     for (const playbook of playbooks) {
         const clientOnly = withFullstack && playbook === WEB;
-        const guide = clientOnly ? playbook.guide.filter((item) => !SITE_ONLY.test(item)) : [...playbook.guide, ...partsFor(playbook, request)];
+        const guide = briefGuide(playbook, playbooks, request);
         lines.push('', `## ${playbook.name} playbook`, ...guide.map((item) => `- ${item}`));
         if (!clientOnly && playbook.gates.length) {
             lines.push('', '### Quality gates');

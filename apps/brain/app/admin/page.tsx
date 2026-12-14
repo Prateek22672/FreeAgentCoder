@@ -239,6 +239,51 @@ export default async function AdminPage() {
                 </Card>
             </section>
 
+            <section className="mt-4 grid gap-4 lg:grid-cols-3">
+                <Card
+                    title="New people's first task"
+                    subtitle={
+                        stats.firstTasks.tasks
+                            ? `${n(stats.firstTasks.tasks)} first tasks in 30 days: ${Math.round((stats.firstTasks.done / stats.firstTasks.tasks) * 100)}% finished (goal 75%). From 0.7.1.`
+                            : 'From 0.7.1: whether a new person’s very first task finished.'
+                    }
+                >
+                    <BarList
+                        rows={[
+                            { label: 'Finished', value: stats.firstTasks.done, color: 'var(--ok)' },
+                            { label: 'Stopped by them', value: stats.firstTasks.stopped, color: 'var(--faint)' },
+                            ...stats.firstTasks.causes.slice(0, 6).map((c) => ({ label: `Failed: ${c.cause}`, value: c.times, color: 'var(--bad)' })),
+                        ].filter((row) => row.value > 0)}
+                        empty="No first task reported yet."
+                    />
+                    {stats.firstTasks.tasks ? (
+                        <p className="mt-3 text-[12px] text-muted">
+                            Average {n(Math.round(stats.firstTasks.requests / stats.firstTasks.tasks))} requests and {n(Math.round(stats.firstTasks.tokens / stats.firstTasks.tasks / 1000))}K tokens. The trial gives 40 requests and 600K tokens a day.
+                        </p>
+                    ) : null}
+                </Card>
+                <Card title="What people ask" subtitle="Tasks by kind, 30 days, and the share that finished. From 0.7.1.">
+                    <BarList
+                        rows={stats.byKind.slice(0, 8).map((k) => ({
+                            label: `${k.kind} · ${k.tasks ? Math.round((k.done / k.tasks) * 100) : 0}% finished`,
+                            value: k.tasks,
+                            color: k.tasks && k.done / k.tasks >= 0.75 ? 'var(--ok)' : k.tasks && k.done / k.tasks >= 0.5 ? 'var(--warn)' : 'var(--bad)',
+                        }))}
+                        empty="No kinds reported yet."
+                    />
+                </Card>
+                <Card title="Tokens per task" subtitle="Tasks by the tokens they used, 30 days. A build should fit under 600K. From 0.7.1.">
+                    <BarList
+                        rows={stats.tokenBands.map((b) => ({
+                            label: { 'under-100k': 'Under 100K', '100k-300k': '100K–300K', '300k-600k': '300K–600K', '600k-1m': '600K–1M', 'over-1m': 'Over 1M' }[b.band] ?? b.band,
+                            value: b.tasks,
+                            color: b.band === '600k-1m' || b.band === 'over-1m' ? 'var(--bad)' : 'var(--accent)',
+                        })).filter((row) => row.value > 0)}
+                        empty="No tasks reported yet."
+                    />
+                </Card>
+            </section>
+
             <section className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <Card title="Keys people have" subtitle={`${n(stats.reportingInstalls)} installs reporting.`}>
                     <BarList rows={stats.keyHistogram.map((r) => ({ label: `${r.keys} ${r.keys === 1 ? 'key' : 'keys'}`, value: r.installs }))} empty="No reports yet." />
