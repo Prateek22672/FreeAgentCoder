@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { APP_KIT_TSX, KIT_API, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, deskLayoutTsx, pickNav, type DeskNav, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, customerFacing, designMd, fontFamily, matchProduct, withProduct, fontLinkTags, pickAppFamily, referenceScheme, schemeCss, schemeNotes, themeFor, landingThemeFor, landingTouches, themeById, themeLook, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
+import { APP_KIT_TSX, KIT_API, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, deskLayoutTsx, pickNav, type DeskNav, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, customerFacing, designMd, fontFamily, matchProduct, withProduct, fontLinkTags, pickAppFamily, referenceScheme, schemeCss, schemeNotes, themeFor, landingThemeFor, landingTouches, themeById, themeLook, rememberDesign, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
 import { cleanWords, groundWords, type SiteWords } from '../design/siteWords';
 import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, type Look, type Picture, type Signature } from '../design';
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES, AUTH_SITE_ROUTER_TSX } from './auth-starter';
@@ -1232,6 +1232,8 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
   if (kind === 'static') {
     let landing = landingPlan(name, description, starter, direction, request, words);
     if (landing) {
+      // The design this project wears is kept, so the next one differs and this one keeps it (director.ts).
+      if (landing.theme) rememberDesign('landing', `${name}|${description}`, landing.theme);
       const look = landingLook(landing);
       const photos = await startingPhotos(dir, landing, look, name, description, false);
       written.push(...photos.files);
@@ -1283,6 +1285,7 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
   // stack) that is its home page, in a frame of its own, and the account pages keep the app's.
   let landing = kind === 'react' || fullstack ? landingPlan(name, description, starter, direction, request, words) : undefined;
   if (landing) {
+    if (landing.theme) rememberDesign('landing', `${name}|${description}`, landing.theme);
     const look = landingLook(landing);
     const photos = await startingPhotos(path.join(dir, client), landing, look, name, description, true);
     written.push(...photos.files.map((file) => `${client}${file}`));
@@ -1296,6 +1299,7 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
   // An app (not a business's site): its own look, composed in code from the family its brief points to.
   const design = landing ? undefined : appDesign(name, description, starter, direction, request);
   if (design) {
+    if (design.scheme.reference) rememberDesign('dash', `${name}|${description}`, design.scheme.reference);
     await put(`${client}src/index.css`, schemeCss(design.scheme, design.family));
     // The look of its own pages (look.css on <html data-look>), the kit, and the landing page made from its sections.
     // The family's set of parts on <html> too (look.css): every tile, card, button, badge and field in the app the same,

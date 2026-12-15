@@ -218,5 +218,6 @@ export function staticKitApi(): string {
 }
 export { DESIGN_REFERENCES, referenceFor, referenceNotes, type DesignReference } from './references';
 export { REFERENCE_THEMES, type ThemeReference } from './referenceThemes';
-export { landingKindsOf, landingThemeFor, landingTouches, referenceScheme, setThemesOff, themeById, themeFor, themeLook, themeNotes, themeScore } from './referenceScheme';
+export { landingChoice, landingKindsOf, landingThemeFor, landingTouches, referenceScheme, setThemesOff, themeById, themeChoice, themeFor, themeLook, themeNotes, themeScore } from './referenceScheme';
+export { DESIGN_LABELS, DOMAINS, MOODS, coverage, designMemory, fitOf, readBrief, rememberDesign, setDesignMemory, type DesignLabel, type DesignMemory, type Domain, type Mood, type Profile } from './director';
 export { customerFacing, matchProduct, productColors, productFonts, productNotes, withProduct, type ProductMatch } from './productDesign';

@@ -64,7 +64,7 @@ export {
   type Look,
   type Recipe,
 } from './design';
-export { REFERENCE_THEMES, landingKindsOf, landingThemeFor, setThemesOff, themeFor, type ThemeReference } from './design';
+export { REFERENCE_THEMES, landingKindsOf, landingThemeFor, setDesignMemory, setThemesOff, themeFor, type DesignMemory, type ThemeReference } from './design';
 export { OpenAICompatProvider, type OpenAICompatConfig } from './providers/openai';
 export { AnthropicProvider, type AnthropicConfig, type Effort } from './providers/anthropic';
 export {

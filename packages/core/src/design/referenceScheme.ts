@@ -5,6 +5,7 @@ import type { Look } from './starters';
 import type { Signature } from './sections';
 import type { AppFamilyId, AppScheme } from './appFamilies';
 import { REFERENCE_THEMES, type ThemeReference } from './referenceThemes';
+import { chooseDesign, fitOf, readBrief, themeScore, type Choice, type Domain, type Fit } from './director';
 
 /**
  * A project wears one of the owner's reference designs as its theme (30 Nov 2026, the owner: "extract the designs as
@@ -23,22 +24,8 @@ export function setThemesOff(ids: readonly string[]): void {
   themesOff = new Set(ids.filter((id) => typeof id === 'string'));
 }
 
-/** FNV-1a: the same project, the same choice. */
-function hash(text: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  return h >>> 0;
-}
-
-/** Short words that do say what a product is (most of three letters do not: "app", "the", "ops"). */
-const SHORT_WORDS = new Set(['pet', 'spa', 'gym', 'crm', 'tax', 'car', 'vet', 'bar', 'law', 'art']);
-
-/** How many of a reference's "fits" words the brief uses (a word counts by its first five letters: clinic, clinics). */
-export function themeScore(ref: ThemeReference, brief: string): number {
-  const text = ` ${brief.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
-  const words = new Set(ref.fits.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 || SHORT_WORDS.has(w)));
-  return [...words].filter((w) => (w.length >= 4 ? text.includes(` ${w.slice(0, 5)}`) : text.includes(` ${w} `) || text.includes(` ${w}s `))).length;
-}
+// How a brief is read and a design chosen lives in director.ts; the words-in-"fits" score it still uses is exported from here as before.
+export { themeScore };
 
 const MONEY = /\b(?:financ|money|expense|budget|wallet|bank|spend|invoic|payment|cash|accounting|bookkeep|saving|ledger|fintech)/i;
 const SELLING = /\b(?:store|shop|sales|sell|orders?\b(?!\s+to\b)|products?\b|revenue|commerce|inventory|marketplace|retail|crm\b|deals?\b|pipeline|leads?\b)/i;
@@ -78,6 +65,15 @@ const ONLY_FOR: Record<string, RegExp> = {
 };
 
 /**
+ * Scored designs, kept to those made for this kind of product when there are any: a design labelled for something
+ * else (a freight page for a design agency) is out however well its mood fits, and one that suits any product stays.
+ */
+function forThisProduct<T extends { id: string }>(fits: { ref: T; fit: { score: number; domain: number }; extra: number }[]): { ref: T; score: number }[] {
+  const named = fits.some((f) => f.fit.domain >= 0.5);
+  return fits.filter((f) => !named || f.fit.domain >= 0.2).map((f) => ({ ref: f.ref, score: f.fit.score + f.extra }));
+}
+
+/**
  * The dashboard an app wears: the one whose "fits" the brief names best (a hospital app gets a hospital reference
  * whatever its family), a design made for one kind of product only when the brief is about it; when nothing fits, one
  * of the designs that suit any product, of the app's own family where it has one. Every app wears one (14 Dec, the
@@ -86,22 +82,18 @@ const ONLY_FOR: Record<string, RegExp> = {
  * a brief that names its own colour.
  */
 export function themeFor(family: AppFamilyId, brief: string, seed: string): ThemeReference | undefined {
+  return themeChoice(family, brief, seed)?.ref;
+}
+
+/**
+ * The same pick with the other designs that fit nearly as well (director.ts): the brief is read for what it is about and
+ * how it should feel, every design is scored on its labels, and the project's name chooses among the good fits.
+ */
+export function themeChoice(family: AppFamilyId, brief: string, seed: string): Choice<ThemeReference> | undefined {
+  const profile = readBrief(brief);
   const allowed = REFERENCE_THEMES.filter((r) => r.kind === 'dashboard' && !themesOff.has(r.id) && (ONLY_FOR[r.id]?.test(brief) ?? true));
-  const scored = allowed.map((r) => {
-    const named = themeScore(r, brief);
-    // A design made for this kind of product needs only one of its words.
-    return { r, score: named + (named && ONLY_FOR[r.id] ? 1 : 0) + (r.family === family ? 0.5 : 0) };
-  });
-  const top = Math.max(0, ...scored.map((s) => s.score));
-  const best = scored.filter((s) => s.score === top).map((s) => s.r);
-  const general = allowed.filter((r) => !ONLY_FOR[r.id]);
-  const own = general.filter((r) => r.family === family);
-  // The designs made for this kind of product (the sales ones for a shop, the money ones for expenses) are all about
-  // it: one word matched in one of them gave every shop desk the same design.
-  const kin = allowed.filter((r) => ONLY_FOR[r.id]);
-  const named = top >= 1.5 && (best.length >= 3 || !best.some((r) => ONLY_FOR[r.id]));
-  const pool = named ? best : kin.length >= 3 ? kin : top >= 1.5 ? best : own.length >= 3 ? own : general;
-  return pool.length ? pool[hash(`theme:${seed}`) % pool.length] : undefined;
+  // The family the app's words point to is a small lean, not a gate: a hospital app gets a hospital design in any family.
+  return chooseDesign('dash', seed, forThisProduct(allowed.map((ref) => ({ ref, fit: fitOf(ref, profile, brief), extra: ref.family === family ? 0.3 : 0 }))));
 }
 
 /**
@@ -109,17 +101,12 @@ export function themeFor(family: AppFamilyId, brief: string, seed: string): Them
  * "fits" the brief names best, else one that suits any product. Light, unless the brief asks for dark.
  */
 export function dashboardThemeFor(brief: string, seed: string): ThemeReference {
-  const mode = /\bdark\b/i.test(brief) ? 'dark' : 'light';
+  const profile = readBrief(brief);
+  const mode = profile.mode === 'dark' || /\bdark\b(?!\s+(?:chocolate|roast|green|blue|red|wood|horse))/i.test(brief) ? 'dark' : 'light';
   const boards = REFERENCE_THEMES.filter((r) => r.kind === 'dashboard' && r.mode === mode && !themesOff.has(r.id));
   const all = boards.length ? boards : REFERENCE_THEMES.filter((r) => r.kind === 'dashboard');
-  const scored = all.filter((r) => ONLY_FOR[r.id]?.test(brief) ?? true).map((r) => ({ r, score: themeScore(r, brief) }));
-  const top = Math.max(0, ...scored.map((s) => s.score));
-  const best = scored.filter((s) => s.score === top).map((s) => s.r);
-  const general = scored.filter((s) => !ONLY_FOR[s.r.id]).map((s) => s.r);
-  // One matched word must not decide it: a shop brief said "stock" and every shop got that one design.
-  const kin = scored.filter((s) => ONLY_FOR[s.r.id]).map((s) => s.r);
-  const pool = top >= 2 ? best : kin.length >= 3 ? kin : general.length ? general : all;
-  return pool[hash(`upgrade:${seed}`) % pool.length]!;
+  const fits = all.filter((r) => ONLY_FOR[r.id]?.test(brief) ?? true).map((ref) => ({ ref, fit: fitOf(ref, { ...profile, mode: undefined }, brief), extra: 0 }));
+  return (chooseDesign('upgrade', seed, forThisProduct(fits)) ?? { ref: all[0]! }).ref;
 }
 
 /**
@@ -151,22 +138,46 @@ const LANDING_USE: Record<string, { kinds: string[]; named?: string[]; heroes: s
 export const landingKindsOf = (id: string): string[] => LANDING_USE[id]?.kinds ?? [];
 
 /**
- * Words that only say what kind of site it is, which the kind has already settled: matched, they sent every SaaS page
- * to the one design that lists "saas".
+ * What a kind of page is about when its words do not say: a bakery's page is about food, a course page about
+ * learning. Weaker than a domain the words name.
  */
-const KIND_WORDS = new Set(['saas', 'software', 'platform', 'dashboard', 'tool', 'business', 'services', 'startup', 'management', 'course', 'courses', 'event', 'shop', 'device', 'devices']);
+const KIND_DOMAINS: Record<string, Domain[]> = {
+  food: ['food'],
+  saas: ['software'],
+  app: ['software'],
+  agency: ['creative', 'marketing'],
+  property: ['property'],
+  shop: ['commerce'],
+  event: ['events'],
+  course: ['education'],
+  nonprofit: ['nonprofit'],
+};
 
 /**
- * The landing design a business's page wears: among those for its kind, the one whose "fits" the brief names best, and
- * by the name among them all when it names none.
+ * The landing design a business's page wears: every design is scored on how well it suits what the brief is about and
+ * how it should feel (director.ts), and among those that fit nearly as well as the best the name chooses, without the
+ * ones this person was just given. The kind of page only leans (a design built for it counts a little more), so a gym
+ * is no longer limited to the four designs once drawn for "local".
  */
 export function landingThemeFor(kind: string, brief: string, seed: string): ThemeReference | undefined {
-  const scored = REFERENCE_THEMES.filter((r) => r.kind === 'landing' && !themesOff.has(r.id))
-    .map((r) => ({ r, score: themeScore({ ...r, fits: r.fits.split(/[,\s]+/).filter((w) => !KIND_WORDS.has(w.toLowerCase())).join(' ') }, brief) }))
-    .filter(({ r, score }) => landingKindsOf(r.id).includes(kind) || (score > 0 && LANDING_USE[r.id]?.named?.includes(kind)));
-  const top = Math.max(0, ...scored.map((s) => s.score));
-  const best = scored.filter((s) => s.score === top).map((s) => s.r);
-  return best.length ? best[hash(`landing:${seed}`) % best.length] : undefined;
+  return landingChoice(kind, brief, seed)?.ref;
+}
+
+export function landingChoice(kind: string, brief: string, seed: string): Choice<ThemeReference> | undefined {
+  const profile = readBrief(brief);
+  for (const domain of KIND_DOMAINS[kind] ?? []) if (!profile.domains[domain]) profile.domains[domain] = 0.5;
+  // The portfolio design belongs to the portfolio starter: it is in no kind's list.
+  // With nothing in the words to say what it is, the kind of page decides which designs were made for it (a plumber's page
+  // is not a bakery's); with a named kind of product, it only leans.
+  const bonus = Object.keys(profile.domains).length ? 0.6 : 2.5;
+  // A design drawn for a kind counts for it; one drawn for something narrower counts for it only when the words name that
+  // thing (the charcoal one is a local page for a tattoo studio, not for a plumber).
+  const madeFor = (id: string, fit: Fit): boolean => landingKindsOf(id).includes(kind) || (!!LANDING_USE[id]?.named?.includes(kind) && fit.domain >= 0.5);
+  const fits = REFERENCE_THEMES.filter((r) => r.kind === 'landing' && !themesOff.has(r.id) && landingKindsOf(r.id).length).map((ref) => {
+    const fit = fitOf(ref, profile, brief);
+    return { ref, fit, extra: madeFor(ref.id, fit) ? bonus : 0 };
+  });
+  return chooseDesign('landing', seed, forThisProduct(fits));
 }
 
 /** The openings, touches and pieces that go with a landing design. */

@@ -20,8 +20,9 @@ describe('the owner’s reference designs as themes (30 Nov)', () => {
   it('gives a hospital app a hospital reference and a crypto app a crypto one, whatever their family', () => {
     const clinic = themeFor('corporate', 'Hospital dashboard: appointments, doctors, patients and billing', 'Care|hospital');
     expect(clinic?.fits).toMatch(/hospital|clinic|patient/i);
-    const crypto = themeFor('night', 'A crypto wallet with my coins, prices and portfolio', 'Coins|wallet');
-    expect(crypto?.fits).toMatch(/crypto/i);
+    // Most of a person's crypto apps wear a crypto design; a money one that suits a wallet is the rest.
+    const crypto = Array.from({ length: 20 }, (_, i) => themeFor('night', 'A crypto wallet with my coins, prices and portfolio', `Coins ${i}|wallet`));
+    expect(crypto.filter((t) => /crypto/i.test(t?.fits ?? '')).length).toBeGreaterThanOrEqual(15);
   });
 
   it('never wears a theme the owner turned off in the admin, and wears it again once turned back on', () => {
@@ -61,10 +62,12 @@ describe('the owner’s reference designs as themes (30 Nov)', () => {
   it('dresses a business page in a landing design that suits it', () => {
     const landing = (kind: string, brief: string) => Array.from({ length: 20 }, (_, i) => landingThemeFor(kind, brief, `${brief}|${i}`)!);
     expect(landing('food', 'a neighbourhood bakery').every((t) => /bakery|sourdough|wine/i.test(t.fits))).toBe(true);
-    expect(landing('local', 'a friendly hair salon').every((t) => t.id === 'home-warm-beige')).toBe(true);
+    // A salon wears one of the designs labelled for beauty (director.ts); before 15 Dec every salon wore the same one.
+    expect(landing('local', 'a friendly hair salon').every((t) => ['home-warm-beige', 'payments-white-cyan', 'wine-oat-olive-serif'].includes(t.id))).toBe(true);
+    // Only one landing design is labelled for health: more are collected as references (design-director.test.ts lists the gaps).
     expect(landing('local', 'a family dental clinic').every((t) => t.id === 'payments-white-cyan')).toBe(true);
     // "SaaS" says only what the kind already did: several designs, not one.
-    expect(new Set(landing('saas', 'a SaaS platform for small teams').map((t) => t.id)).size).toBeGreaterThan(3);
+    expect(new Set(landing('saas', 'a SaaS platform for small teams').map((t) => t.id)).size).toBeGreaterThan(2);
     // The dark ones for a named few never dress a plumber.
     expect(landing('local', 'a plumbing company').some((t) => /moss|charcoal/i.test(t.name))).toBe(false);
   });

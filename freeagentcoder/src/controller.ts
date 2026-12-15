@@ -16,7 +16,7 @@ import { LabRecorder } from './lab/recorder';
 import { CONTINUE_PROMPT, PAUSED, takeJob, WRAP_UP_PROMPT, type ReleaseResult } from './lab/release/job';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { bestMatches, hideSecrets, ModelRouter, PRESETS, readAsk, setThemesOff, tokenize, type SearchHit } from '@agentic/core';
+import { bestMatches, hideSecrets, ModelRouter, PRESETS, readAsk, setDesignMemory, setThemesOff, tokenize, type DesignMemory, type SearchHit } from '@agentic/core';
 import { bareWebApp, configPath, detectShell, expectedPort, isGitRepo, keyFiles, loadConfig, loadProjectInstructions, LocalWorkspace, readPage, repoMap, useImageSearch, wantsShopDesk, type AgenticConfig } from '@agentic/core/node';
 import { pagesBlock, WEB_SYSTEM, webRequest } from './agent/webRequest';
 import { readInBrowser } from './preview/checkPage';
@@ -383,6 +383,8 @@ export class Controller implements vscode.Disposable {
         showWhatsNew(context);
         // The design themes the owner turned off in the admin: never worn by an app built here.
         setThemesOff(this.remoteConfig.designsOff);
+        // The designs this person was last given, so the next project differs from them and each keeps its own.
+        setDesignMemory(context.globalState.get<DesignMemory>('fac.designMemory') ?? { recent: [], picks: {} }, (memory) => void context.globalState.update('fac.designMemory', memory));
         this.remoteConfig.refresh(
             (latest) => {
                 tellIfOutdated(context, latest);
