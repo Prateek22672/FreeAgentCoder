@@ -177,6 +177,10 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
   };
   const clickables = () => Array.from(document.querySelectorAll('button,a,[role=button],[role=link],[role=tab],[role=menuitem],input[type=submit],input[type=button],summary')).filter(shown);
   const label = (el) => norm(el.innerText || el.value || el.getAttribute('aria-label') || el.title);
+  // Boxes that take clicks of their own (a row in a list), tried when no button or link has the name.
+  const boxes = () => Array.from(document.querySelectorAll('div,li,tr,span,article,section')).filter((el) => shown(el) && !el.querySelector('a,button,input,select,textarea')
+    && (el.onclick || Object.keys(el).some((k) => k.startsWith('__reactProps') && el[k] && typeof el[k].onClick === 'function')
+      || (getComputedStyle(el).cursor === 'pointer' && el.parentElement && getComputedStyle(el.parentElement).cursor !== 'pointer')));
   // The form being filled first, then a button before a link of the same name: "Sign in" clicked the header's link
   // to the sign-in page, not the form's button, and a habit tracker never signed in.
   const rank = (c) => (filled && filled.form && c.form === filled.form ? 0 : c.matches('button,input[type=submit],input[type=button],[role=button]') ? 1 : 2);
@@ -186,7 +190,10 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     const t = norm(target);
     const el = css(target);
     if (el) return el;
-    return best(clickables().filter((c) => label(c) === t)) || best(clickables().filter((c) => label(c).includes(t)));
+    // A name that starts the label is the thing itself, before an action on it: "Rice" is the item's button, not
+    // "Take Rice off the bill" above it (15 Dec: a second press on an item took it off again).
+    return best(clickables().filter((c) => label(c) === t)) || best(clickables().filter((c) => label(c).startsWith(t))) || best(clickables().filter((c) => label(c).includes(t)))
+      || boxes().find((c) => label(c) === t) || boxes().find((c) => label(c).includes(t));
   };
   // The app's own address: a check loads it through a helper on another port (127.0.0.1:52971), which the agent
   // never asked for, so page.url() and waitForURL speak of the app's address instead.
@@ -237,7 +244,12 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
   const hrefOf = (c) => { const h = c.getAttribute && c.getAttribute('href'); return h && h.charAt(0) === '/' ? h : ''; };
   const noField = (target) => {
     const all = fields();
-    if (all.length) return 'No field "' + target + '". Fields on the page: ' + list(all, fieldName) + '.';
+    // A form that opens on a button (15 Dec: the pet salon's script filled "Pet name" before pressing "Add booking").
+    const openers = clickables()
+      .map((c) => String(clickName(c) || '').replace(/\s+/g, ' ').trim())
+      .filter((w, i, names) => /^(?:add|new|create|book)\b/i.test(w) && names.indexOf(w) === i)
+      .slice(0, 3);
+    if (all.length) return 'No field "' + target + '". Fields on the page: ' + list(all, fieldName) + '.' + (openers.length ? ' If its form is not open yet, click "' + openers.join('" or "') + '" first.' : '');
     const ways = clickables()
       .filter((c) => /sign ?in|log ?in|sign ?up|create (an |your )?account|register|get started/i.test(clickName(c) || ''))
       .map((c) => '"' + String(clickName(c)).replace(/\s+/g, ' ').trim() + '"' + (hrefOf(c) ? ' (' + hrefOf(c) + ')' : ''))
@@ -373,6 +385,7 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
         textContent: async () => (await get()).innerText,
         innerText: async () => (await get()).innerText,
         inputValue: async () => (await get()).value,
+        boundingBox: async () => { const box = (await get()).getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; },
         getAttribute: async (name) => (await get()).getAttribute(name),
         isVisible: async () => !!pick(),
         count: async () => all().length,
@@ -396,6 +409,12 @@ export const PAGE_HELPERS = String.raw`const page = (() => {
     locator: (target) => locate(() => {
       try { return Array.from(document.querySelectorAll(target)); } catch (error) { const el = clickable(target) || field(target); return el ? [el] : []; }
     }, '"' + target + '"'),
+    // Scripts written for other tools ask for a phone's width (14 Dec: twice in one landing run, each a failed check).
+    setViewportSize: async () => 'Both widths are checked without a script: the report measures the laptop and the phone.',
+    setViewport: async () => 'Both widths are checked without a script: the report measures the laptop and the phone.',
+    // The script already runs in the page, which is loaded before it starts (14 Dec: both asked for, each a failed check).
+    waitForLoadState: async () => {},
+    evaluate: async (run, arg) => (typeof run === 'function' ? run(arg) : (0, eval)(String(run))),
   });
   const known = Object.keys(helpers).join(', ');
   return new Proxy(helpers, {
@@ -476,6 +495,44 @@ export function probeScript(script?: string, appOrigin = ''): string {
     const clipped = [root, document.body].some((el) => el && /hidden|clip/.test(getComputedStyle(el).overflowX));
     if (!clipped && root.scrollWidth > window.innerWidth + 4) {
       layout.push('The page is wider than the window (' + root.scrollWidth + 'px of content in ' + window.innerWidth + 'px), so it scrolls sideways.');
+    }
+    // A menu left off the screen with nothing to bring it back: a real upgrade slid its sidebar away at every width and
+    // hid the menu button on a desktop, so no screen could be opened, and every check passed (14 Dec).
+    const onScreen = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.right > 0 && r.left < window.innerWidth && getComputedStyle(el).visibility !== 'hidden';
+    };
+    for (const menu of document.querySelectorAll('nav, aside')) {
+      const items = [...menu.querySelectorAll('a[href]')];
+      const box = menu.getBoundingClientRect();
+      if (items.length < 2 || !box.width || (box.right > 1 && box.left < window.innerWidth - 1) || items.some(onScreen)) continue;
+      // A closed drawer with a button to open it is meant, and so are the same links shown somewhere else.
+      const opener = [...document.querySelectorAll('button, [role="button"], summary, label[for]')].some((b) => !menu.contains(b) && onScreen(b)
+        && (/menu|nav|sidebar|burger|drawer|toggle/i.test([b.getAttribute('aria-label'), b.getAttribute('aria-controls'), b.className, b.textContent].join(' ')) || (!!b.closest('header') && !b.textContent.trim())));
+      const hrefs = items.map((a) => a.getAttribute('href'));
+      if (opener || [...document.querySelectorAll('a[href]')].some((a) => !menu.contains(a) && hrefs.includes(a.getAttribute('href')) && onScreen(a))) continue;
+      layout.push('The menu (' + items.slice(0, 5).map((a) => a.textContent.trim()).join(', ') + ') is off the screen at this width and nothing opens it, so those pages cannot be reached. Show it at this width, or give it a button that is visible here.');
+      break;
+    }
+    // Fields and buttons nobody styled keep the browser's own bevelled border.
+    if (window.innerWidth > 700) {
+      const bare = [...document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="file"]):not([type="color"]), select, textarea, button')]
+        .filter((el) => onScreen(el) && /inset|outset/.test(getComputedStyle(el).borderTopStyle));
+      // One bare button can be meant (a toy page); a bare field, or several buttons, is a screen nobody styled.
+      if (bare.length > 1 || bare.some((el) => el.tagName !== 'BUTTON')) layout.push(bare.length + (bare.length === 1 ? ' field or button shows' : ' fields and buttons show') + " the browser's default look, first " + name(bare[0]) + '. Style inputs, selects and buttons like the rest of the app.');
+    }
+    // Two pieces of different text with no space between them: "Gold bangle pairBangles".
+    for (const first of document.querySelectorAll('body span, body b, body strong, body small, body em')) {
+      const next = first.nextSibling;
+      if (!next || next.nodeType !== 1 || !onScreen(first) || !onScreen(next)) continue;
+      const a = first.textContent || '', b = next.textContent || '';
+      if (a.length < 3 || b.length < 3 || !/[a-z]$/.test(a) || !/^[A-Z]/.test(b)) continue;
+      const one = getComputedStyle(first), two = getComputedStyle(next);
+      if (one.display !== 'inline' || two.display !== 'inline' || one.fontSize === two.fontSize) continue;
+      const left = first.getBoundingClientRect(), right = next.getBoundingClientRect();
+      if (Math.abs(right.left - left.right) > 2 || right.top >= left.bottom) continue;
+      layout.push('Two pieces of text run together: "' + (a.slice(-20) + b.slice(0, 20)) + '". Put a space or a line between them.');
+      break;
     }
     // Said once, at the desktop width: the classes are the same on a phone.
     const lost = window.innerWidth > 700 ? unstyled() : '';
@@ -915,20 +972,22 @@ export function parseConsole(log: string, origin = ''): { errors: string[]; warn
 
 /** What a person would read on the page: its title and its text, without scripts, styles or tags. */
 export function readDom(html: string): { title: string; text: string; elements: number } {
-    const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? '';
+    const read = (raw: string): string =>
+        raw
+            .replace(/&nbsp;/g, ' ')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&#39;|&apos;/g, "'")
+            .replace(/&quot;/g, '"')
+            .replace(/&amp;/g, '&')
+            .replace(/\s+/g, ' ')
+            .trim();
+    // "Crumb &amp; Co" reported as the title read like a fault in the page.
+    const title = read(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? '');
     const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html)?.[1] ?? html;
     const visible = body.replace(/<(script|style|template|noscript)\b[\s\S]*?<\/\1>/gi, ' ');
     const elements = (visible.match(/<[a-z][^>]*>/gi) ?? []).length;
-    const text = visible
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&#39;|&apos;/g, "'")
-        .replace(/&quot;/g, '"')
-        .replace(/\s+/g, ' ')
-        .trim();
+    const text = read(visible.replace(/<[^>]+>/g, ' '));
     return { title, text: text.slice(0, 1_200), elements };
 }
 

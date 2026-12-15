@@ -39,6 +39,13 @@ export interface Look {
   glyph: number;
   /** The Frame tones that suit the palette, in turn. */
   tones: ('ink' | 'accent' | 'stone' | 'dusk')[];
+  /** A reference design's measured surfaces, line and quiet text; else they are mixed from ink and background. */
+  surface?: string;
+  surface2?: string;
+  line?: string;
+  muted?: string;
+  /** Corner radius of buttons, in px, when it differs from the frames' rule. */
+  buttonRadius?: number;
 }
 
 const google = (families: string[]) => `https://fonts.googleapis.com/css2?${families.map((f) => `family=${f}`).join('&')}&display=swap`;

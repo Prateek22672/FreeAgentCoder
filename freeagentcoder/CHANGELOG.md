@@ -2,8 +2,23 @@
 
 ## 0.7.1 — not yet released
 
-Big folders zip in minutes, and GitHub works from the chat.
+Sites and apps that look designed, big folders zipped in minutes, and GitHub from the chat.
 
+- **A shop billing desk from ready, tested screens.** Ask to turn a shop app into a billing desk and it gets Billing (edit each line's price and quantity, a percentage or fixed discount, GST or VAT, the amount received and the change), Inventory, Invoices (view, print, WhatsApp, email), Returns (never more than was sold, back into stock, refund by cash or UPI) and an Activity log, in one step, with the app's design and its rules' tests. The settings come from your request (currency, tax, how people pay and are refunded), and the items your app already had are kept. Before, the agent wrote these screens itself: the same request took 20 minutes and 1.75M tokens and opened on "Not found"; now under 10 minutes and under half the tokens, and it works. It covers a shop app in React and JavaScript for now.
+- **Tables fit a phone.** On a narrow screen the desk's tables become cards, with each value named, so nothing runs off the edge.
+- **Lists that link to each other.** In a new app, a booking's "service" now offers the services you already have. A field the list builder did not understand is put right and said, instead of the whole step being refused. Before, one refusal sent the agent off to write those screens by hand.
+- **Folder names with spaces work.** A command such as `cd c:\My Projects\shop` failed in Git Bash on Windows; the folder is now quoted for it.
+- **Trying a form takes fewer tries.** A check that looks for a field in a form that is not open yet is told which button opens it.
+- **A new full-stack app starts clean.** Its own dashboard was reported as five wiring errors, which could send the agent off rewriting it.
+- **A business page written in one step.** Say what you sell, and your address, hours or phone, and the landing page is written complete in one go. Nothing is made up: what you did not give is left off.
+- **Each design has its own shape,** not only its colours. The menu sits at the side, along the top or as a narrow rail, and tiles, cards and buttons follow the design. Shop billing desks wear them too.
+- **Landing pages wear the reference designs as well,** each with its own top bar, opening and layout of sections, so two designs are two different pages. The "Visit" link now goes to your address, not to the reviews.
+- **Starting photos show what you sell** before they show strangers, and on a desktop the main button is on the first screen.
+- **No more giant letter for a picture.** A new app's front page opens on a photo, or on an example card of what the app does.
+- **A plain app gets a design first.** Asked to add screens to an app with no styling, it gives the app a design before building them.
+- **Broken layouts are caught:** a hidden menu, unstyled fields, words run together, and a button that leads to a page that is not there.
+- **Clickable cards count as buttons** when a page is tried.
+- **Fewer wasted steps.** A wrong address is no longer reported as a broken app, and asking for a phone's width no longer fails a check.
 - **Zip any folder, any size.** A new built-in zipper handles files over 2 GB and archives over 4 GB, compresses on every core at once, copies files that are already compressed (parquet, zip, video) as they are, shows progress and time left, and has no time limit. It checks the drive has room before it starts (and always leaves 2 GB free), writes to a temporary file, and checks the finished archive opens before calling it done. A stopped or failed zip leaves nothing broken behind. Before, a 59 GB data folder ran for 30 minutes, used over a million tokens and ended with no zip.
 - **GitHub from the chat.** The agent can create a repository on your account (private unless you say otherwise), push a folder to it, and make it public or private, using VS Code's own GitHub sign-in: no GitHub CLI, no token to paste. It always asks before changing who can see a repository.
 - **Pushes that can work.** Files GitHub refuses (over 100 MB, or over 2 GB in one push) are found before anything uploads, and you choose what to do with them. A lock file left by a stopped git run is cleared.
@@ -21,7 +36,7 @@ Big folders zip in minutes, and GitHub works from the chat.
 - **Fewer false alarms when buttons are tried.** A download counts as working, and Clear or Reset with nothing to clear is not a fault.
 - **With usage counts on,** the anonymous counts now include each task's kind and size, and how a new install's first task ended. No code, prompts or file names.
 
-## 0.7.0 — not yet released
+## 0.7.0 — 30 November 2026
 
 Apps that look like real products, a 1-minute tour, a guard that keeps things running quietly, and apps whose buttons and forms work.
 

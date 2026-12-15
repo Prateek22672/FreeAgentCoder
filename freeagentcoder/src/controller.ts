@@ -6,7 +6,7 @@ import { drivesABrowser, onlyADeck, toolsFor, wantsAnalysis, wantsBrowser, wants
 import { isAboutFreeAgentCoder, productNotes, selfReport, selfSystem } from './agent/selfHelp';
 import { chorePattern, isShareableRule, type Outcome } from './learning/fleet';
 import { FleetSender } from './learning/fleetSender';
-import { isSpec, matchLibrary, referenceBlock, wantsDesign } from './agent/references';
+import { isSpec, matchLibrary, referenceBlock, wantsDesign, wearsReferenceDesign } from './agent/references';
 import type { RemoteReference } from './agent/remoteConfig';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -17,7 +17,7 @@ import { CONTINUE_PROMPT, PAUSED, takeJob, WRAP_UP_PROMPT, type ReleaseResult } 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { bestMatches, hideSecrets, ModelRouter, PRESETS, readAsk, setThemesOff, tokenize, type SearchHit } from '@agentic/core';
-import { configPath, detectShell, expectedPort, isGitRepo, keyFiles, loadConfig, loadProjectInstructions, readPage, repoMap, useImageSearch, type AgenticConfig } from '@agentic/core/node';
+import { bareWebApp, configPath, detectShell, expectedPort, isGitRepo, keyFiles, loadConfig, loadProjectInstructions, LocalWorkspace, readPage, repoMap, useImageSearch, wantsShopDesk, type AgenticConfig } from '@agentic/core/node';
 import { pagesBlock, WEB_SYSTEM, webRequest } from './agent/webRequest';
 import { readInBrowser } from './preview/checkPage';
 import { ServersFeature } from './servers/feature';
@@ -1541,10 +1541,26 @@ export class Controller implements vscode.Disposable {
 
         this.learning = correction && this.features.learning ? { prompt, evidence: '' } : undefined;
 
+        // An app that is there and has no design of its own gets one in a call (add_design), when the work is on its
+        // screens: upgrading a shop app, the agent wrote 1,281 lines of CSS by hand and hid its own menu (14 Dec).
+        const onScreens = !test && !general && !machine && !explaining && !documentEdit && !planned && !webPages.length && (UI_WORDS.test(prompt) || wantsDesign(prompt) || /\b(?:screens|upgrade|tabs|navigation)\b/i.test(prompt));
+        const bare = onScreens ? await bareWebApp(new LocalWorkspace(cwd)).catch(() => undefined) : undefined;
+        // A shop's billing desk comes whole from tested screens (add_shop_desk), design included (15 Dec: written by hand,
+        // the bangle shop's desk took 20 minutes and 1.75M tokens and opened on "Not found").
+        const shopDesk = bare?.kind === 'react' && wantsShopDesk(prompt);
+        if (shopDesk) {
+            agentPrompt += `\n\n<reference source="FreeAgentCoder">\nThis is a shop app with bare styling, to become a billing desk. Call add_shop_desk once, first${bare.folder ? `, with folder "${bare.folder}"` : ''}: it adds Billing, Inventory, Invoices, Returns and the Activity log from tested files, with a finished design and its rules' tests, and reads the currency, tax, payment and refund ways from this request. Then change only what the request asks that it does not do.\n</reference>`;
+            notes.push('A billing desk is built from ready, tested screens');
+        } else if (bare) {
+            agentPrompt += `\n\n<reference source="FreeAgentCoder">\nThis app's styling is bare. Before building or changing its screens, call add_design once${bare.folder ? ` with folder "${bare.folder}"` : ''}: it gives the app a finished design in the colour asked for and lists its classes. Use those classes and add only the few styles they do not cover.\n</reference>`;
+            notes.push('This app has no design of its own yet: it gets one before the screens are built');
+        }
+
         // Complex work gets the know-how that fits it: the spec method for a requirements document, and the blueprints for its kind of project.
         // Anything new with a screen gets a design reference too, however small, so it is designed rather than plain.
         const withReferences =
-            !followUp && !test && !correction && (understood ? wantsReferences(understood.kind) : tier === 'deep' || (asksForSomethingNew(prompt) && wantsDesign(prompt)));
+            // An app given add_design takes its look from that, not from a second brief.
+            !bare && !followUp && !test && !correction && (understood ? wantsReferences(understood.kind) : tier === 'deep' || (asksForSomethingNew(prompt) && wantsDesign(prompt)));
         if (withReferences && !attachments.length) {
             // An app made with create_project, full stack or front end only: its look is composed in code (21 Nov: a
             // front-end booking app got a website direction to copy by hand, and no starter).
@@ -1689,11 +1705,15 @@ export class Controller implements vscode.Disposable {
                 deck: playbooks.some((p) => p.id === 'documents') && onlyADeck(shapeWords),
                 analysis: playbooks.some((p) => p.id === 'documents') && wantsAnalysis(shapeWords),
                 visual: newBuild && wantsDesign(prompt),
-                browser: wantsBrowser(`${prompt}\n${understood?.request ?? ''}`),
+                // The shop desk comes with its own one-call check; offered the browser, a model pressed through the desk in
+                // 30 steps (15 Dec). Asked outright to use a browser (drives), it still has one.
+                browser: !shopDesk && wantsBrowser(`${prompt}\n${understood?.request ?? ''}`),
                 drives,
                 fullstack: playbooks.some((p) => p.id === 'fullstack'),
                 frontEnd: newBuild && playbooks.some((p) => p.id === 'web') && !playbooks.some((p) => p.id === 'fullstack' || p.id === 'node-api' || p.id === 'chat'),
                 links: /\bhttps?:\/\/|\bwww\.[a-z0-9-]+\./i.test(prompt),
+                design: !!bare,
+                shopDesk,
                 archives: wantsZip(`${prompt}\n${understood?.request ?? ''}`),
                 github: wantsGitHub(`${prompt}\n${understood?.request ?? ''}`),
             }))),
@@ -3914,7 +3934,12 @@ export class Controller implements vscode.Disposable {
 /** What the user is told the task was given. */
 function referenceNote(prompt: string, documentText: string, library: RemoteReference[]): string {
     const matched = matchLibrary(`${prompt}\n${documentText}`, library);
-    const names = [...matched.blueprints, ...matched.designs].map((b) => b.name.replace(/ \(.*\)$/, ''));
+    // A business page that wears a reference design follows no direction from the library.
+    const wears = wearsReferenceDesign(prompt, documentText);
+    const names = [...matched.blueprints, ...(wears ? [] : matched.designs)].map((b) => b.name.replace(/ \(.*\)$/, ''));
+    if (wears && !names.length) {
+        return 'Building the page in one of the reference designs.';
+    }
     const spec = isSpec(prompt, documentText) ? 'Working from the requirements: a checklist first, and every acceptance step checked at the end' : '';
     return `${[spec, names.length ? `Following the proven structure for: ${names.join(', ')}` : ''].filter(Boolean).join('. ')}.`;
 }

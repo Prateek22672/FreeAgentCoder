@@ -78,6 +78,8 @@ export interface ToolContext {
   guardWrite?: (absPath: string, content: string) => string | undefined;
   /** The task's request in the person's own words (see AgentOptions.request). */
   request?: string;
+  /** Everything the person has said in this chat, attachments included (see AgentOptions.said). */
+  said?: string;
   /** The tools this turn offers, so one tool can point to another that does the job better. */
   offered?: ReadonlySet<string>;
   /** What the latest failed check printed (a build or type error), so a read can go to the lines it names. */

@@ -22,6 +22,8 @@ import {
     type SearchHit,
     type Todo,
     exploreTool,
+    pageReloads,
+    ROUTE_INSTEAD,
 } from '@agentic/core';
 import { createLocalAgent, detectShell, loadConfig, madeScriptIn, pageIdNote, ShadowCheckpoints, webFetchTool, webSearchTool, type AgenticConfig, type Checkpoint, type LocalAgent } from '@agentic/core/node';
 import { compactNumber, errorMessage } from '../shared/format';
@@ -225,6 +227,10 @@ interface ActiveTurn {
     madeScriptsShown?: boolean;
     /** Content that does not fit has been sent back once already. */
     layoutRaised?: boolean;
+    /** Pages check_page found not fitting their window and has not seen fit since. */
+    unfit?: Map<string, { url?: string; file?: string }>;
+    /** A screen change that reloads the whole app has been sent back once already. */
+    reloadRaised?: boolean;
     /** `lastEditSeq` as it was when everything was last pressed, so the same files are not pressed twice. */
     pressSeq?: number;
     /** Buttons that do nothing have been sent back once already. */
@@ -353,6 +359,8 @@ export class AgentSession implements vscode.Disposable {
     private undoableTurn?: string;
     /** What the user said in the earlier turns of this chat (see userWords). */
     private chatWords: string[] = [];
+    /** A picture was attached in this chat: what it says cannot be read here, so no fact is taken off a page. */
+    private sawPictures = false;
     /**
      * The check_page scripts add_resource made in this chat, one a page: a later task in the same chat (adding a budget
      * to the expenses app) guessed three scripts with the expenses page's own one made a task earlier.
@@ -522,6 +530,7 @@ export class AgentSession implements vscode.Disposable {
         this.pendingRestore = undefined;
         this.undoableTurn = undefined;
         this.chatWords = [];
+        this.sawPictures = false;
         this.chatScripts = [];
         this.lastTier = undefined;
         this.lastPlaybooks = [];
@@ -693,6 +702,7 @@ export class AgentSession implements vscode.Disposable {
                 }
                 input = prepared.agentPrompt;
                 images = prepared.images;
+                this.sawPictures ||= !!images?.length;
             }
             // Attachments are read into the request: a CV the user gave is where a portfolio's facts come from.
             turn.said = `${prompt}\n${usersWords(input)}`;
@@ -1252,6 +1262,46 @@ export class AgentSession implements vscode.Disposable {
         return pageFeedback(page.file, report, layout);
     }
 
+    /** check_page's word on whether a page fits: what did not is kept until a later check finds it does. */
+    private noteFit(page: { url?: string; file?: string }, fits: boolean): void {
+        const turn = this.turn;
+        const key = (page.url ?? page.file ?? '').replace(/\/+$/, '');
+        if (!turn || !key) {
+            return;
+        }
+        if (fits) {
+            turn.unfit?.delete(key);
+        } else {
+            (turn.unfit ??= new Map()).set(key, page);
+        }
+    }
+
+    /** The pages left not fitting, loaded again (no tokens): the message that sends the agent back, if any still do not. */
+    private async unfitReview(turn: ActiveTurn): Promise<string | undefined> {
+        const root = this.localRoot;
+        if (!root || !this.options.checkPages()) {
+            return undefined;
+        }
+        const still: string[] = [];
+        let first: string | undefined;
+        for (const [key, page] of [...(turn.unfit ?? [])].slice(0, 3)) {
+            const report = page.url
+                ? await this.options.previews.checkUrl(page.url, this.abort?.signal).catch(() => undefined)
+                : await this.options.previews.check(root, page.file!, this.abort?.signal);
+            // A server that has stopped shows an error page, which says nothing about the layout.
+            if (!report || report.errors.length || !(report.layout.length || report.phoneLayout.length)) {
+                continue;
+            }
+            first ??= pageFeedback(key, report, true);
+            still.push(key);
+        }
+        if (!first) {
+            return undefined;
+        }
+        turn.layoutRaised = true;
+        return still.length > 1 ? `${first}\nThese do not fit either: ${still.slice(1).join(', ')}.` : first;
+    }
+
     /** The page loads: now every button and link on it is pressed. It costs no tokens unless something does nothing. */
     private async pressReview(turn: ActiveTurn, root: string, file: string, final: boolean): Promise<string | undefined> {
         if (turn.pressSeq === turn.lastEditSeq) {
@@ -1649,6 +1699,24 @@ export class AgentSession implements vscode.Disposable {
                     feedback: back,
                     notice: `The site had details nobody gave (${facts.slice(0, 3).join(', ')}${facts.length > 3 ? '…' : ''}), so FreeAgentCoder sent it back to put placeholders in their place.`,
                 };
+            }
+        }
+        // A screen change that reloads the app works on the dev server and is "Not found" in the built one.
+        if (!feedback && !turn.reloadRaised) {
+            const wrong = [...turn.files].flatMap(([file, touched]) => {
+                const why = pageReloads(file, touched.after);
+                return why ? [`${file.replace(/\\/g, '/')}: ${why}.`] : [];
+            });
+            if (wrong.length) {
+                turn.reloadRaised = true;
+                return { feedback: `Not done yet. ${wrong.slice(0, 3).join(' ')} ${ROUTE_INSTEAD}`, notice: 'A screen change would break the built app, so FreeAgentCoder sent it back to fix that.' };
+            }
+        }
+        // A page its own check found not fitting, and left that way: loaded again, and sent back once if it still is.
+        if (!feedback && !turn.layoutRaised && turn.unfit?.size) {
+            const back = await this.unfitReview(turn).catch(() => undefined);
+            if (back) {
+                return { feedback: back, notice: 'A page still did not fit its window, so FreeAgentCoder sent it back to fix that once.' };
             }
         }
         // An app with sign-in is used as a person would: a test account signs up and signs in through its own form.
@@ -2124,6 +2192,7 @@ export class AgentSession implements vscode.Disposable {
                                   ? scriptsPerPageSpent(target)
                                   : undefined,
                         (script) => this.madeScripts(script),
+                        (page, fits) => this.noteFit(page, fits),
                     ),
                     testAppTool(this.options.previews, (progress, watching) => {
                         if (this.turn) {
@@ -2165,6 +2234,7 @@ export class AgentSession implements vscode.Disposable {
                 ],
                 guardWrite: (abs, content) => this.guardWrite(abs, content),
                 request: () => this.taskRequest,
+                said: () => (this.sawPictures || !this.turn ? undefined : this.userWords(this.turn)),
                 afterEdit: withPageIds(editorProblemsAfterEdit(cwd, () => vscode.workspace.getConfiguration('freeagentcoder').get<boolean>('editorErrorsAfterEdit', true))),
             });
             this.local = local;

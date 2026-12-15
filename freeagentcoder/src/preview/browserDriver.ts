@@ -40,6 +40,13 @@ const READ_PAGE = String.raw`(() => {
     return tidy(label || el.innerText || el.value || el.getAttribute('placeholder') || el.getAttribute('title') || el.getAttribute('alt') || el.getAttribute('name') || '').slice(0, 90);
   };
   const ACTIVE = 'a[href], button, input, select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="menuitem"], [onclick], [contenteditable="true"]';
+  // A box with its own click handler (a row in a list): a person can press it, so the agent must be able to. A real run
+  // could not add an item to a bill, whose rows were such boxes, and spent three million tokens trying (14 Dec).
+  const clickBox = (el) => {
+    if (el === document.body || el.querySelector(ACTIVE) || el.closest('label')) return false;
+    if (el.onclick || Object.keys(el).some((k) => k.startsWith('__reactProps') && el[k] && typeof el[k].onClick === 'function')) return true;
+    return getComputedStyle(el).cursor === 'pointer' && !!el.parentElement && getComputedStyle(el.parentElement).cursor !== 'pointer';
+  };
   const lines = [];
   const walk = (node) => {
     if (lines.length > 400) return;
@@ -52,7 +59,8 @@ const READ_PAGE = String.raw`(() => {
     if (node.getAttribute('aria-hidden') === 'true') return;
     const style = getComputedStyle(node);
     if (style.display === 'none' || style.visibility === 'hidden') return;
-    if (node.matches(ACTIVE)) {
+    const box = !node.matches(ACTIVE) && seen(node) && clickBox(node);
+    if (node.matches(ACTIVE) || box) {
       if (!seen(node)) return;
       let ref = node.getAttribute('data-fac-ref');
       if (!ref) {
@@ -67,7 +75,7 @@ const READ_PAGE = String.raw`(() => {
       else if (tag === 'select') line = 'list "' + name.slice(0, 40) + '" = "' + tidy(node.selectedOptions[0]?.innerText) + '"';
       else if (type === 'checkbox' || type === 'radio') line = type + ' "' + name + '"' + (node.checked ? ' checked' : '');
       else if (tag === 'input' || tag === 'textarea' || node.isContentEditable) line = (type === 'password' ? 'password box' : 'box') + ' "' + name + '"' + (node.value && type !== 'password' ? ' = "' + String(node.value).slice(0, 60) + '"' : '');
-      else line = 'button "' + name + '"';
+      else line = 'button "' + name + '"' + (box ? ' (a box that takes clicks, not a <button>)' : '');
       lines.push('[' + ref + '] ' + line + (node.disabled ? ' (off)' : ''));
       return;
     }

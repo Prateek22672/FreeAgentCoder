@@ -222,7 +222,7 @@ export * from './ui';
 export function PageHead({ title, sub, action, eyebrow, children }: { title: string; sub?: string; action?: ReactNode; eyebrow?: string; children?: ReactNode }) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
-    <header className="grid gap-4">
+    <header className="desk-head grid gap-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-sm font-medium text-muted">{eyebrow ?? today}</p>
@@ -275,7 +275,7 @@ export function Action({ children, icon, quiet, variant, className = '', type = 
 }
 
 /** How a family lays out its navigation (AppFamily.nav). */
-export type DeskNav = 'sidebar' | 'top' | 'pill';
+export type DeskNav = 'sidebar' | 'rail' | 'top' | 'pill';
 
 /**
  * src/components/Layout.tsx: the app's frame, in the family's own navigation (the owner, 28 Nov: a full-width bar in the
@@ -340,7 +340,7 @@ export function Layout() {
     </div>
   );
   return (
-    <div className="min-h-svh bg-paper text-ink">
+    <div className="desk-app min-h-svh bg-paper text-ink">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-ink focus:px-4 focus:py-2 focus:text-paper">
         Skip to content
       </a>
@@ -366,16 +366,16 @@ export function Layout() {
   );
 }
 `;
-  if (nav === 'sidebar') {
+  if (nav === 'sidebar' || nav === 'rail') {
     // A side panel that opens and closes (the owner, 28 Nov): closed, a rail of the parts' icons; the choice is kept.
     return (
       head.replace("import { NavLink, Outlet } from 'react-router';", "import { useState } from 'react';\nimport { NavLink, Outlet } from 'react-router';").replace(
-        '  return (\n    <div className="min-h-svh bg-paper text-ink">',
+        '  return (\n    <div className="desk-app min-h-svh bg-paper text-ink">',
         String.raw`  const [closed, setClosed] = useState(() => {
     try {
-      return localStorage.getItem('desk.panel') === 'closed';
+      return localStorage.getItem('desk.panel') ${nav === 'rail' ? "!== 'open'" : "=== 'closed'"};
     } catch {
-      return false;
+      return ${nav === 'rail'};
     }
   });
   const toggle = () => {
@@ -389,13 +389,13 @@ export function Layout() {
     });
   };
   return (
-    <div className="min-h-svh bg-paper text-ink">`,
+    <div className="desk-app min-h-svh bg-paper text-ink">`,
       ) +
       String.raw`      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur md:hidden">
         <div className="flex h-14 items-center px-4">{brand}</div>
       </header>
       <div className={'md:grid md:transition-[grid-template-columns] md:duration-300 ' + (closed ? 'md:grid-cols-[76px_minmax(0,1fr)]' : 'md:grid-cols-[256px_minmax(0,1fr)]')}>
-        <aside className="hidden border-r border-line bg-surface md:block">
+        <aside className="desk-side hidden border-r border-line bg-surface md:block">
           <div className={'sticky top-0 flex h-svh flex-col gap-1 overflow-y-auto overflow-x-hidden ' + (closed ? 'items-center px-3 py-4' : 'p-4')}>
             <div className={'flex items-center gap-2 pb-6 pt-2 ' + (closed ? 'flex-col' : 'justify-between px-2')}>
               {closed ? (
@@ -426,7 +426,7 @@ export function Layout() {
                   title={closed ? section.label : undefined}
                   aria-label={closed ? section.label : undefined}
                   className={({ isActive }) =>
-                    'flex items-center rounded-xl text-[0.95rem] transition ' +
+                    'desk-link flex items-center rounded-xl text-[0.95rem] transition ' +
                     (closed ? 'size-11 justify-center ' : 'gap-3 px-3 py-2.5 ') +
                     (isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2 hover:text-ink')
                   }
@@ -457,8 +457,8 @@ export function Layout() {
   const group = nav === 'pill' ? 'hidden items-center gap-1 rounded-full border border-line bg-surface-2 p-1 md:flex' : 'hidden items-center gap-1 md:flex';
   const item =
     nav === 'pill'
-      ? `'rounded-full px-4 py-1.5 text-sm transition ' + (isActive ? 'bg-accent font-semibold text-on-accent shadow-card' : 'text-muted hover:text-ink')`
-      : `'rounded-lg px-3 py-2 text-sm transition ' + (isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2 hover:text-ink')`;
+      ? `'desk-link rounded-full px-4 py-1.5 text-sm transition ' + (isActive ? 'bg-accent font-semibold text-on-accent shadow-card' : 'text-muted hover:text-ink')`
+      : `'desk-link rounded-lg px-3 py-2 text-sm transition ' + (isActive ? 'bg-accent-soft font-semibold text-accent-text' : 'text-muted hover:bg-surface-2 hover:text-ink')`;
   return (
     head +
     String.raw`      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">

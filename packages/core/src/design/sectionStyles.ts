@@ -97,19 +97,37 @@ export const SECTIONS_CSS = String.raw`/* The landing sections. Their look comes
 .hero-center .copy { display: grid; gap: 26px; justify-items: center; max-width: 980px; margin-inline: auto; }
 .hero-center .lead { margin-inline: auto; }
 .hero-center .ph { aspect-ratio: 16 / 7; margin-top: clamp(48px, 6vw, 80px); }
+/* A design whose opening sits on a panel of its own, dark or in its accent, or is centred, as in its picture. */
+:is([data-opening="panel"], [data-opening="accent"]) :is(.hero-split, .hero-center) { margin: 88px clamp(8px, 1.4vw, 18px) 0; padding-block: clamp(56px, 7vw, 96px); border-radius: clamp(18px, 2vw, 28px); }
+[data-opening="panel"] :is(.hero-split, .hero-center) { background: #101210; }
+[data-opening="accent"] :is(.hero-split, .hero-center) { background: color-mix(in srgb, var(--accent) 52%, #06120f); }
+:is([data-opening="panel"], [data-opening="accent"]) :is(.hero-split, .hero-center) > .wrap { --bg: #101210; --surface: #1c1f1d; --ink: #f5f4f0; --muted: #c3c5be; --line: rgb(255 255 255 / .18); --line-strong: rgb(255 255 255 / .38); --accent-text: color-mix(in srgb, var(--accent) 55%, #fff); color: var(--ink); }
+[data-opening="accent"] :is(.hero-split, .hero-center) > .wrap { --muted: rgb(255 255 255 / .82); --accent-text: #fff; --accent: #fff; --on-accent: #0c1512; }
+[data-opening="centred"] .hero-bleed { align-items: start; }
+[data-opening="centred"] .hero-bleed .copy { justify-items: center; text-align: center; }
+[data-opening="centred"] .hero-bleed .h1 { margin-inline: auto; max-width: 20ch; }
+[data-opening="centred"] .hero-stack { text-align: center; }
+[data-opening="centred"] .hero-stack .wrap { justify-items: center; }
+[data-opening="centred"] .hero-stack .row { flex-direction: column; align-items: center; }
+[data-opening="centred"] .hero-stack .strip-photos { width: 100%; }
 
 /* Hero: full bleed. */
 .hero-bleed { position: relative; min-height: min(100svh, 920px); display: grid; align-items: end; padding: clamp(10px, 1vw, 14px); }
 .hero-bleed .ph { position: absolute; inset: clamp(10px, 1vw, 14px); }
-.hero-bleed .ph::after { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(to bottom, rgb(0 0 0 / 0.32), rgb(0 0 0 / 0.05) 38%, rgb(0 0 0 / 0.72)); }
-.hero-bleed .copy { position: relative; z-index: 2; display: grid; gap: 24px; justify-items: start; padding: clamp(28px, 5vw, 72px); padding-top: 140px; color: #fff; --line-strong: rgb(255 255 255 / 0.45); --muted: rgb(255 255 255 / 0.78); }
+.hero-bleed .ph::after { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(to bottom, rgb(0 0 0 / 0.46), rgb(0 0 0 / 0.3) 38%, rgb(0 0 0 / 0.78)); }
+.hero-bleed .copy { position: relative; z-index: 2; display: grid; gap: 24px; justify-items: start; padding: clamp(28px, 5vw, 72px); padding-top: 140px; color: #fff; --accent-text: color-mix(in srgb, var(--accent) 40%, #fff); --line-strong: rgb(255 255 255 / 0.45); --muted: rgb(255 255 255 / 0.78); }
+/* Over a photo, under its shade: a light tint of the accent. A light page's accent text is dark and vanished there. */
+.hero-bleed .copy .h1 em, .hero-bleed .copy .eyebrow { color: color-mix(in srgb, var(--accent) 22%, #fff); }
+.hero-bleed .copy .h1 { text-shadow: 0 2px 28px rgb(0 0 0 / 0.35); }
+.hero-bleed .btn-primary { background: #f5f4f0; color: #0e0e0e; }
 .hero-bleed .h1 { max-width: 14ch; }
 .hero-bleed .ph-note { top: 84px; bottom: auto; left: auto; right: 16px; }
 
 /* Hero: editorial. */
-.hero-editorial { padding-block: clamp(120px, 13vw, 172px) clamp(56px, 7vw, 96px); }
-.hero-editorial .display { margin-bottom: clamp(32px, 4vw, 56px); }
-.hero-editorial .below { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: clamp(28px, 5vw, 72px); align-items: end; border-top: 1px solid var(--line); padding-top: 28px; }
+.hero-editorial { padding-block: clamp(104px, 9vw, 128px) clamp(56px, 7vw, 96px); }
+/* Sized by the window's height too: at full width the headline pushed the words and the button off the first screen. */
+.hero-editorial .display { margin-bottom: clamp(24px, 3vw, 40px); font-size: calc(clamp(44px, min(10vw, 13vh), 150px) * var(--display-scale, 1)); }
+.hero-editorial .below { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: clamp(28px, 5vw, 72px); align-items: start; border-top: 1px solid var(--line); padding-top: 28px; }
 .hero-editorial .below .copy { display: grid; gap: 24px; justify-items: start; }
 .hero-editorial .ph { aspect-ratio: 16 / 10; }
 
@@ -428,6 +446,9 @@ export const SECTIONS_CSS = String.raw`/* The landing sections. Their look comes
 .gallery-masonry .ph:nth-child(3n + 2) { aspect-ratio: 1; }
 .gallery-masonry .ph:nth-child(3n) { aspect-ratio: 3 / 4; }
 .gallery-band .shot { width: clamp(220px, 24vw, 320px); margin-right: 14px; aspect-ratio: 4 / 5; }
+/* A photo in the moving strip is a frame, not a line of words: the strip's padding and dot left a gap beside each. */
+.gallery-band .shot.k-marquee-item { display: block; flex: none; padding: 0; }
+.gallery-band .shot::after { content: none; }
 .showcase-split .wrap { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: clamp(32px, 5vw, 72px); align-items: center; }
 .showcase-split .ph { aspect-ratio: 4 / 3; }
 .mini-stats { display: grid; gap: 16px; margin: 24px 0 0; }
@@ -536,6 +557,7 @@ export const SECTIONS_CSS = String.raw`/* The landing sections. Their look comes
 
 /* The signature: touches of this site's own on top of its direction, switched on by the attributes on <body>. */
 [data-frame="arch"] :is(.hero-split, .hero-card, .features-rows, .visit, .offer, .member, .features-split, .steps-photo, .team-feature, .story-split, .hero-booking, .visit-hours) .ph { border-radius: 50% 50% var(--radius) var(--radius) / 30% 30% var(--radius) var(--radius); }
+[data-frame="arch"] .strip-photos .ph { border-radius: 999px 999px var(--radius) var(--radius); }
 [data-frame="offset"] :is(.hero-split, .hero-card, .hero-editorial, .features-rows, .visit, .showcase-band) .ph { box-shadow: clamp(8px, 1vw, 14px) clamp(8px, 1vw, 14px) 0 var(--accent); }
 [data-frame="inset"] .ph::before { content: ''; position: absolute; inset: clamp(8px, 1vw, 12px); z-index: 2; border: 1px solid rgb(255 255 255 / 0.55); border-radius: max(0px, calc(var(--radius) - 8px)); pointer-events: none; }
 [data-words="mark"] :is(.h1, .h2, .display) em { font-style: normal; color: inherit; padding-inline: 0.04em; margin-inline: -0.02em; background: linear-gradient(transparent 56%, color-mix(in srgb, var(--accent) 48%, transparent) 56% 90%, transparent 90%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }

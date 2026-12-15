@@ -1,4 +1,5 @@
 import { bestMatches, FONT_LIBRARY, fontsFor, landingKind, LOOKS, pickDirection, pickRecipe, readAsk } from '@agentic/core';
+import { landingPlan } from '@agentic/core/node';
 import { BUILT_IN_DESIGNS, DOMAIN_BLUEPRINTS } from './domains';
 import { asksForSomethingNew } from './intent';
 import { asAskedNow, frontEndOnly } from './ruledOut';
@@ -182,6 +183,15 @@ function portfolioStart(text: string, design: Design | undefined): string | unde
     return `Start this portfolio with one call: create_project with kind "react", starter "portfolio" and direction "${design.id}". It writes a finished site in this direction (nav and phone menu, hero, work, about, experience, contact), built from the kit and checked in a browser. Then put the person's own details into src/data/site.ts in one write_file, keep the layout, and leave placeholders for what they did not give.`;
 }
 
+/**
+ * Whether create_project will write this business's page in one of the reference designs (referenceThemes.ts). The task
+ * is then given no other look to follow: a direction's palette and fonts beside the page's own made the model restyle it.
+ */
+export function wearsReferenceDesign(prompt: string, documentText = ''): boolean {
+    const text = asAskedNow(`${prompt}\n${documentText}`);
+    return asksForSomethingNew(text) && !OWN_COLOURS.test(prompt) && !namesItsFonts(prompt) && !OTHER_STACK.test(text) && !!landingPlan('', text, undefined, undefined, prompt)?.theme;
+}
+
 export interface Matched {
     blueprints: { name: string; points: string[] }[];
     designs: Design[];
@@ -265,7 +275,14 @@ export function referenceBlock(prompt: string, documentText = '', library: Remot
     if (matched.designs.length && namesItsFonts(prompt)) {
         parts.push('The user named their own fonts: use those, at the sizes and weights the design below gives its type.');
     }
+    const wears = !options.app && matched.designs.some((d) => d.fits && d.recipe !== 'portfolio') && wearsReferenceDesign(prompt, documentText);
     for (const design of matched.designs) {
+        if (wears && design.fits) {
+            parts.push(
+                'Start with create_project: kind "static" for a plain site, kind "react" for one with app state. It writes the finished page for this business in one of the reference designs kept for it, and that design\'s colours, fonts and corners are the page\'s tokens. Keep them, solid colours only: rewrite the words and photos for this business, drop the sections it does not need, and do not restyle it to another look.',
+            );
+            continue;
+        }
         if (options.app && design.fits) {
             // An app made with create_project gets its look in code from the direction: told to restyle it by hand, a
             // real run read every page and restyled them, and spent its steps there instead of on the app.
@@ -281,7 +298,9 @@ export function referenceBlock(prompt: string, documentText = '', library: Remot
         );
     }
     if (matched.designs.length) {
-        parts.push(`Every site is held to these:\n${HOUSE_RULES.map((rule) => `- ${rule}`).join('\n')}`);
+        // A reference design brings its own layout and type; only the rules about the facts still apply to it.
+        const rules = wears ? HOUSE_RULES.filter((rule) => rule.startsWith('Real facts')) : HOUSE_RULES;
+        parts.push(`Every site is held to these:\n${rules.map((rule) => `- ${rule}`).join('\n')}`);
     }
     const starter = portfolioStart(`${prompt}\n${documentText}`, matched.designs[0]);
     if (starter) {

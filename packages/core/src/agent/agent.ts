@@ -91,6 +91,11 @@ export interface AgentOptions {
    * plan from it: create_project lays out a back office's parts from what was asked, not from the model's one line.
    */
   request?: () => string | undefined;
+  /**
+   * Everything the person has said in this chat, attachments included: what a fact on a page may come from
+   * (create_project's words). Undefined when the host cannot read all of it, as with a picture attached.
+   */
+  said?: () => string | undefined;
 }
 
 /** `broken`: the work does not open at all (a page that throws as it loads), which is never left as it is. */
@@ -245,7 +250,7 @@ const PROGRESS_WINDOW = 3;
 const BUDGET_STRETCH = 4;
 const PROGRESS_TOOLS = new Set(['write_file', 'edit_file', 'run_command', 'edit_document']);
 /** Tools that write a project's files in one call: progress like a write. */
-const BUILDING_TOOLS = new Set(['create_project', 'add_records', 'add_resource', 'make_zip']);
+const BUILDING_TOOLS = new Set(['create_project', 'add_records', 'add_resource', 'add_design', 'add_shop_desk', 'make_zip']);
 /** Checks: progress when they pass. */
 const CHECKING_TOOLS = new Set(['check_page', 'test_app', 'diagnose']);
 
@@ -558,15 +563,13 @@ export class Agent {
   }
 
   /**
-   * The keys in a .env.example this session wrote or changed, when no reply since has named .env: what the person still
-   * has to be told to add. Empty when nothing was written there, or a reply already said so.
-   */
-  /**
    * Keys the person has to set that no final reply has told them about yet: in a .env.example the model wrote, or one
    * code wrote (handOverKeys). Keys already given a value in the .env beside it are not owed.
    */
   private async keysToAdd(): Promise<{ file: string; keys: string[] } | undefined> {
-    const told = (from: number) => this.messages.slice(from).some((m) => m.role === 'assistant' && !m.toolCalls?.length && !!m.content && /\.env\b/i.test(m.content));
+    // A reply a check sent back is followed by the app's own message: it is not the one the person was left with.
+    const told = (from: number) =>
+      this.messages.slice(from).some((m, at, all) => m.role === 'assistant' && !m.toolCalls?.length && !!m.content && /\.env\b/i.test(m.content) && !(all[at + 1]?.role === 'user' && (all[at + 1] as UserMessage).synthetic));
     const owed = new Map<string, Set<string>>();
     const owe = (file: string, keys: string[]) => keys.forEach((key) => (owed.get(file) ?? owed.set(file, new Set()).get(file)!).add(key));
     let written: { file: string; at: number } | undefined;
@@ -843,9 +846,11 @@ export class Agent {
       }
       // Keys the person has to set, said at the end of a finishing reply that does not mention them, by code: sending the
       // reply back for it cost a whole request (29 Nov: the desk upgrade ended without a word about its email keys).
-      if (!message.toolCalls?.length && message.content && message.stop !== 'max_tokens' && !/\.env\b/i.test(message.content)) {
+      if (!message.toolCalls?.length && message.content && message.stop !== 'max_tokens') {
         const owed = await this.keysToAdd().catch(() => undefined);
-        if (owed) message.content = `${message.content.trimEnd()}\n\n${keysLine(owed.keys, owed.file)}`;
+        // Naming .env alone does not say what to fill in ("the EmailJS config (.env from .env.example)", 15 Dec).
+        const named = /\.env\b/i.test(message.content) && (/\bkeys?\b/i.test(message.content) || !!owed?.keys.some((key) => message.content.includes(key)));
+        if (owed && !named) message.content = `${message.content.trimEnd()}\n\n${keysLine(owed.keys, owed.file)}`;
       }
       this.messages.push(message);
       yield { type: 'assistant', message };
@@ -1083,6 +1088,7 @@ export class Agent {
       checkpoints: this.checkpoints,
       guardWrite: this.opts.guardWrite,
       request: this.opts.request?.(),
+      said: this.opts.said?.(),
       offered: new Set(this.turnSchemas.map((t) => t.name)),
       lastFailure: this.recentFailure(),
       todos: {
@@ -1338,6 +1344,12 @@ export class Agent {
       : failure !== undefined
         ? toolError(`${call.name} failed: ${errorText(failure)}`)
         : result!;
+    // Keys a building tool wrote to a .env.example are owed to the person like the ones code adds (see keysToAdd).
+    for (const file of final.isError ? [] : (final.written ?? [])) {
+      if (!/(^|[\\/])\.env\.example$/.test(file.path)) continue;
+      const keys = [...file.after.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=/gm)].map((match) => match[1]!);
+      if (keys.length) this.envAdded.push({ file: file.path, keys, at: this.messages.length });
+    }
     if (kind === 'write' && !final.isError && paths.length && this.opts.afterEdit) {
       const note = await this.opts.afterEdit(paths, signal).catch(() => undefined);
       if (note) final = { ...final, content: `${final.content}\n\n${note}` };

@@ -64,7 +64,7 @@ export {
   type Look,
   type Recipe,
 } from './design';
-export { REFERENCE_THEMES, setThemesOff, themeFor, type ThemeReference } from './design';
+export { REFERENCE_THEMES, landingKindsOf, landingThemeFor, setThemesOff, themeFor, type ThemeReference } from './design';
 export { OpenAICompatProvider, type OpenAICompatConfig } from './providers/openai';
 export { AnthropicProvider, type AnthropicConfig, type Effort } from './providers/anthropic';
 export {
@@ -105,5 +105,6 @@ export { estimateTokens, truncateMiddle, stripAnsi } from './util/text';
 export { hideSecrets, SECRET_MARKER } from './util/secrets';
 export { lineDiff, type DiffLine } from './util/diff';
 export { wiringIssues, wiringNote, type WiringIssue } from './util/wiring';
+export { pageReloads, ROUTE_INSTEAD } from './util/routerImports';
 export { fieldIssues, type FieldIssue } from './util/fields';
 export { emojiIn, emojiProblem } from './util/emoji';

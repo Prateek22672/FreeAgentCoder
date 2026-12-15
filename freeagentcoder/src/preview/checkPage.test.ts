@@ -41,7 +41,7 @@ describe('reading the browser log', () => {
 describe('reading the page', () => {
     it('gives the title and the text a person would see', () => {
         const dom = readDom('<html><head><title>Snake &amp; Ladder</title><style>p{color:red}</style></head><body><h1>Snake &amp; Ladder</h1><script>let hidden = 1;</script><button>Roll dice</button></body></html>');
-        expect(dom).toEqual({ title: 'Snake &amp; Ladder', text: 'Snake & Ladder Roll dice', elements: 2 });
+        expect(dom).toEqual({ title: 'Snake & Ladder', text: 'Snake & Ladder Roll dice', elements: 2 });
     });
 });
 
@@ -355,6 +355,39 @@ describe('loading a real page', async () => {
     );
 
     it.skipIf(!browser)(
+        'finds a menu nothing can open, fields nobody styled and words run together (14 Dec, an upgraded shop app)',
+        async () => {
+            const head = '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="x"><title>Desk</title>';
+            const rows = '<p><span style="font-weight:600;font-size:16px">Gold bangle pair</span><span style="font-size:12px">Bangles</span></p>';
+            const menu = '<aside class="sidebar"><nav><a href="/billing">Billing</a><a href="/inventory">Inventory</a></nav></aside>';
+            // The sidebar slid away at every width, its button hidden on a desktop, as the agent wrote it.
+            await writeFile(
+                path.join(base, 'hidden-menu.html'),
+                head + '<style>.sidebar{position:fixed;left:0;top:0;width:260px;transform:translateX(-100%)} @media (min-width:769px){.menu-btn{display:none} main{margin-left:260px}}</style></head><body>' +
+                    menu + '<header><button class="menu-btn" aria-label="Open menu">=</button></header><main><h1>Billing</h1><input placeholder="Search items">' + rows + '</main></body></html>',
+            );
+            // The same drawer done right: shown on a desktop, a visible button on a phone, styled fields, spaced words.
+            await writeFile(
+                path.join(base, 'drawer.html'),
+                head + '<style>.sidebar{position:fixed;left:0;top:0;width:200px;transform:translateX(-100%)} @media (min-width:769px){.sidebar{transform:none} .menu-btn{display:none} main{margin-left:200px}} input,button{border:1px solid #ccc} span+span{display:block}</style></head><body>' +
+                    menu + '<header><button class="menu-btn" aria-label="Open menu">=</button></header><main><h1>Billing</h1><input placeholder="Search items">' + rows + '</main></body></html>',
+            );
+            const previews = new PagePreviews();
+            const broken = await previews.check(base, 'hidden-menu.html');
+            const fine = await previews.check(base, 'drawer.html');
+            previews.dispose();
+            const found = broken!.layout.join('\n');
+            expect(found).toContain('The menu (Billing, Inventory) is off the screen at this width and nothing opens it');
+            expect(found).toContain("1 field or button shows the browser's default look, first input");
+            expect(found).toContain('Two pieces of text run together: "Gold bangle pairBangles"');
+            // On a phone the button that opens it is there.
+            expect(broken!.phoneLayout.join(' ')).not.toContain('nothing opens it');
+            expect([...fine!.layout, ...fine!.phoneLayout]).toEqual([]);
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
         'does not call a closed phone menu or smooth-scrolled reveals invisible',
         async () => {
             // The 0.6.4 portfolio run: smooth scrolling, a fixed menu hidden until opened, and reveals that wait to be seen.
@@ -395,6 +428,23 @@ describe('loading a real page', async () => {
             const page = await previews.check(base, 'hidden-site/index.html');
             previews.dispose();
             expect(page!.errors[0]).toMatch(/stays invisible .* hidden by css\/style\.css: \[data-k-reveal\]\.animate \{ opacity: 0 \}\. .*\(change or remove that rule\)\.$/);
+        },
+        90_000,
+    );
+
+    it.skipIf(!browser)(
+        'says so when the page moves itself to an address with no file (a redirect by window.location, 14 Dec)',
+        async () => {
+            await writeFile(
+                path.join(base, 'redirects.html'),
+                '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="x"><title>Desk</title></head><body><h1>Desk</h1><script>window.location.href = "/billing";</script></body></html>',
+            );
+            const previews = new PagePreviews();
+            const report = await previews.check(base, 'redirects.html');
+            const fine = await previews.check(base, 'good.html');
+            previews.dispose();
+            expect(report!.errors.join('\n')).toMatch(/sends the browser to \/billing, where there is no file/);
+            expect(fine!.errors).toEqual([]);
         },
         90_000,
     );
@@ -639,6 +689,10 @@ describe('loading a real page', async () => {
             expect(JSON.parse(located!.scriptResult!).trips).toBe(1);
             const noField = await previews.check(base, 'trips.html', undefined, "await page.fill('Phone', '1');");
             expect(noField?.scriptError).toBe('No field "Phone". Fields on the page: Email, Password.');
+            // A form that opens on a button is named (15 Dec: "Pet name" filled before "Add booking" was pressed).
+            await writeFile(path.join(base, 'filter.html'), '<!doctype html><title>Today</title><label>Search<input></label><button>Add booking</button>');
+            const closed = await previews.check(base, 'filter.html', undefined, "await page.fill('Pet name', 'Buddy');");
+            expect(closed?.scriptError).toBe('No field "Pet name". Fields on the page: Search. If its form is not open yet, click "Add booking" first.');
             // Google's button found on the sign-in page.
             const google = await previews.check(base, 'google.html', undefined, googleButtonScript());
             expect(JSON.parse(google!.scriptResult!)).toEqual({ stage: 'button', path: '/google.html' });
@@ -665,6 +719,14 @@ describe('loading a real page', async () => {
             expect(JSON.parse(used!.scriptResult!)).toMatch(/\/trips\?x=1$/);
             const unknown = await previews.check(base, 'trips.html', undefined, "await page.dragAndDrop('#a', '#b');");
             expect(unknown?.scriptError).toMatch(/^page\.dragAndDrop is not available in this check\. page has: sleep, text, url, fill, click, waitFor, goto, press, type, check, selectOption, waitForTimeout, waitForSelector, waitForURL, goBack, keyboard, getByRole, getByText, getByLabel, getByPlaceholder, getByTestId, locator/);
+            // A phone width asked for is not a failed check: both widths are measured without it.
+            const width = await previews.check(base, 'trips.html', undefined, "return page.setViewportSize({ width: 390, height: 800 });");
+            expect(width?.scriptError).toBeUndefined();
+            expect(width?.scriptResult).toContain('Both widths');
+            // The script runs in the loaded page, so these work as written.
+            const asked = await previews.check(base, 'trips.html', undefined, "await page.waitForLoadState('networkidle'); const box = await page.locator('body').boundingBox(); return [await page.evaluate((n) => n + document.querySelectorAll('body').length, 1), box.width > 0];");
+            expect(asked?.scriptError).toBeUndefined();
+            expect(JSON.parse(asked!.scriptResult!)).toEqual([2, true]);
             // A locator that finds nothing names what is there.
             const absent = await previews.check(base, 'trips.html', undefined, "await page.locator('#nothing-here').click();");
             expect(absent?.scriptError).toMatch(/^Nothing on the page is "#nothing-here"\. Buttons and links on the page: Sign in/);

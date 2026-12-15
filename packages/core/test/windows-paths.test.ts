@@ -12,6 +12,18 @@ describe('a Windows path in Git Bash (21 Nov: "cannot access c:UsersLenovoOneDri
     expect(windowsPaths(bash, 'cd c:\\work\\app; npm run build', 'win32')).toBe('cd c:/work/app; npm run build');
   });
 
+  it('quotes a folder with spaces after cd (15 Dec: "cd: too many arguments" in both shop runs)', () => {
+    const fix = (command: string) => windowsPaths(bash, command, 'win32');
+    expect(fix('cd c:\\My Projects\\shop desk && npm test')).toBe('cd "c:/My Projects/shop desk" && npm test');
+    expect(fix('cd /c/My\\ Projects/runs/10-16\\desk && npm run build')).toBe('cd "/c/My Projects/runs/10-16/desk" && npm run build');
+    expect(fix('cd /d C:\\My Work\\app 2>/dev/null; ls')).toBe('cd "C:/My Work/app" 2>/dev/null; ls');
+    expect(fix('echo ok && (cd c:\\Program Files (x86)\\app)')).toBe('echo ok && (cd "c:/Program Files (x86)/app")');
+    expect(fix('cd /d/work/app && npm test')).toBe('cd /d/work/app && npm test');
+    expect(fix('cd "c:\\My Projects\\shop" && dir')).toBe('cd "c:\\My Projects\\shop" && dir');
+    expect(fix('echo "cd c:\\a b"')).toBe('echo "cd c:\\a b"');
+    expect(fix('abcd c:\\a b')).toBe('abcd c:/a b');
+  });
+
   it('leaves quoted paths, escaped spaces, other shells and other systems alone', () => {
     expect(windowsPaths(bash, 'dir "C:\\Users\\Lenovo\\My App"', 'win32')).toBe('dir "C:\\Users\\Lenovo\\My App"');
     expect(windowsPaths(bash, 'ls C:\\Users\\Lenovo\\My\\ App', 'win32')).toBe('ls C:/Users/Lenovo/My\\ App');

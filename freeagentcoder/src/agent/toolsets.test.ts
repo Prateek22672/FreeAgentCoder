@@ -29,6 +29,20 @@ describe('toolsFor', () => {
         expect(toolsFor({ tier: 'deep', frontEnd: true })).toContain('library_docs');
     });
 
+    it('offers add_design only for an app with bare styling, on a task that can write files', () => {
+        expect(toolsFor({ tier: 'deep', design: true })).toContain('add_design');
+        expect(toolsFor({ tier: 'fast', design: true })).toContain('add_design');
+        expect(toolsFor({ tier: 'deep' })).not.toContain('add_design');
+        expect(toolsFor({ tier: 'deep', design: true, explain: true })).not.toContain('add_design');
+    });
+
+    it('offers add_shop_desk in place of add_design when a bare app is to become a billing desk', () => {
+        const tools = toolsFor({ tier: 'deep', design: true, shopDesk: true });
+        expect(tools).toContain('add_shop_desk');
+        expect(tools).not.toContain('add_design');
+        expect(toolsFor({ tier: 'deep', shopDesk: true })).not.toContain('add_shop_desk');
+    });
+
     it('leaves fetch_url out of a new app build unless the request gives an address or it is a document', () => {
         expect(toolsFor({ tier: 'deep', newBuild: true, frontEnd: true })).not.toContain('fetch_url');
         expect(toolsFor({ tier: 'deep', newBuild: true, fullstack: true })).not.toContain('fetch_url');

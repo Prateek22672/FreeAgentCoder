@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreeAgentCoder: from prompt to finished task</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #14161b; --canvas: #1b1e25; --dot: #2a2e38; --card: #232733; --card2: #2a2f3d; --ink: #eef0f5; --muted: #9aa1b2; --line: #3a4050;
+    --code: #34c27a; --model: #ff8a3d; --check: #4da3ff; --ask: #b58cff; --new: #19d3c5; --bad: #ff5d6c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 Inter, system-ui, sans-serif; }
+  header.top { padding: 28px 40px 8px; max-width: 1280px; }
+  h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: -0.02em; }
+  h2 { margin: 0 0 12px; font-size: 20px; letter-spacing: -0.01em; }
+  p.lead { margin: 0; color: var(--muted); max-width: 900px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px 18px; padding: 14px 40px 0; color: var(--muted); font-size: 13px; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+  .tools { display: flex; gap: 8px; padding: 14px 40px 0; }
+  .tools button { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  .tools button.on { border-color: var(--new); color: var(--new); }
+
+  .board { margin: 14px 24px 0; border: 1px solid var(--line); border-radius: 14px; background-color: var(--canvas);
+    background-image: radial-gradient(var(--dot) 1.2px, transparent 1.2px); background-size: 22px 22px; overflow: auto; height: 1120px; position: relative; }
+  .stage { position: relative; width: 2960px; height: 1110px; transform-origin: 0 0; }
+  svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .wire { fill: none; stroke: #59607a; stroke-width: 2; }
+  .wire.back { stroke-dasharray: 6 6; stroke: #7d6a9e; }
+  .wire.hot { stroke: var(--bad); stroke-width: 2.5; }
+  .wire.new { stroke: var(--new); stroke-width: 2.5; }
+  .wlabel { fill: var(--muted); font-size: 11px; font-family: Inter, sans-serif; }
+  .lane { position: absolute; top: 14px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #6f7690; }
+
+  .node { position: absolute; width: 220px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 10px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.28); cursor: pointer; transition: transform .12s, border-color .12s; }
+  .node:hover { transform: translateY(-2px); border-color: #59607a; }
+  .node.sel { border-color: var(--ink); }
+  .node::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--k); }
+  .node .kind { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--k); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  .node .cost { font-weight: 500; color: var(--muted); text-transform: none; letter-spacing: 0; }
+  .node h3 { margin: 4px 0 6px; font-size: 14.5px; line-height: 1.3; }
+  .node ul { margin: 0; padding-left: 16px; color: #c9cede; font-size: 12.5px; }
+  .node li { margin: 2px 0; }
+  .node .file { margin-top: 8px; font: 11px/1.3 "JetBrains Mono", monospace; color: #7d849a; word-break: break-all; }
+  .node.hot { border-color: var(--bad); box-shadow: 0 0 0 3px rgba(255,93,108,.18), 0 6px 18px rgba(0,0,0,.28); }
+  .node.isnew { border-color: var(--new); box-shadow: 0 0 0 3px rgba(25,211,197,.16), 0 6px 18px rgba(0,0,0,.28); }
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: var(--new); color: #06201e; margin-left: 4px; }
+  .badge.red { background: var(--bad); color: #2a0509; }
+  .port { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--card2); border: 2px solid #6b7390; top: 22px; }
+  .port.in { left: -6px; } .port.out { right: -6px; }
+
+  .panel { position: fixed; right: 20px; top: 20px; width: 380px; max-height: calc(100vh - 40px); overflow: auto; background: #1f232d; border: 1px solid var(--line);
+    border-radius: 14px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.5); display: none; z-index: 10; }
+  .panel.open { display: block; }
+  .panel h3 { margin: 4px 0 8px; font-size: 17px; }
+  .panel p, .panel li { color: #c9cede; font-size: 13.5px; }
+  .panel .close { float: right; background: none; border: 0; color: var(--muted); font-size: 20px; cursor: pointer; }
+
+  section.doc { max-width: 1280px; padding: 34px 40px 0; }
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  .steps li { counter-increment: s; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 12px 50px; position: relative; color: #c9cede; }
+  .steps li::before { content: counter(s); position: absolute; left: 14px; top: 12px; width: 24px; height: 24px; border-radius: 50%; background: var(--card2); color: var(--ink); display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+  .steps b { color: var(--ink); }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 13.5px; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; background: #20242e; }
+  tr:last-child td { border-bottom: 0; }
+  td.ok { color: var(--code); font-weight: 600; } td.no { color: var(--bad); font-weight: 600; } td.wait { color: var(--new); font-weight: 600; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card h3 { margin: 0 0 6px; font-size: 15px; }
+  .card p { margin: 0 0 8px; color: #c9cede; font-size: 13.5px; }
+  .card .meta { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--card2); color: var(--muted); }
+  .pill.g { color: var(--code); } .pill.o { color: var(--model); } .pill.b { color: var(--check); }
+  .note { background: #20242e; border: 1px solid var(--line); border-left: 4px solid var(--model); border-radius: 10px; padding: 12px 14px; color: #c9cede; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; }
+  .shots figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .shots img { width: 100%; border-radius: 8px; display: block; }
+  .shots figcaption { color: var(--muted); font-size: 12.5px; padding: 8px 2px 0; }
+  footer { padding: 30px 40px 50px; color: #6f7690; font-size: 12px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>From prompt to finished task: how FreeAgentCoder works</h1>
+  <p class="lead">Every box is a real step in the code (file named at the bottom of each). Green steps are plain code: free, instant and tested. Orange steps are the AI model: they cost tokens and time, and they are where builds go wrong. Click any box for details. Built 15 Dec 2026 from branch v0.7.0.</p>
+</header>
+<div class="legend">
+  <span><i style="background:var(--code)"></i>Code: free, tested, same result every time</span>
+  <span><i style="background:var(--model)"></i>AI model: costs tokens and time</span>
+  <span><i style="background:var(--check)"></i>Checks in a real browser or test run</span>
+  <span><i style="background:var(--ask)"></i>Asks the person</span>
+  <span><i style="background:var(--new)"></i>New today: the shop desk</span>
+  <span><i style="background:var(--bad)"></i>Where time and tokens go today</span>
+</div>
+<div class="tools">
+  <button id="fit">Fit to screen</button>
+  <button id="full" class="on">Full size</button>
+</div>
+
+<div class="board" id="board">
+  <div class="stage" id="stage">
+    <svg class="wires" id="wires"></svg>
+  </div>
+</div>
+
+<aside class="panel" id="panel"><button class="close" id="close" aria-label="Close">×</button><div id="panelBody"></div></aside>
+
+<section class="doc">
+  <h2>The same path in 10 plain steps</h2>
+  <ol class="steps">
+    <li><b>Code answers first.</b> "Hi", "thanks", "open it", zips, git pushes and installs are done at once without a model. A big but vague build gets a few quick questions before anything is spent.</li>
+    <li><b>Understand.</b> One small model call turns the message into: what kind of work it is, what exactly is asked, and what the person will get. If it is unclear, it asks with choices.</li>
+    <li><b>Route.</b> Code picks quick or deep, flags hard tasks, picks the method (build, fix, design, data, sign-in, explain, refactor), the guides for that kind of project, and the order of models across the keys.</li>
+    <li><b>Pick a ready part.</b> Code checks whether a tested kit fits: a new app (create_project + 30 designs), a landing page (sections), a plain existing app (add_design), a shop billing desk (add_shop_desk, new). If none fits, the model writes the screens itself.</li>
+    <li><b>Plan.</b> The model makes a short to-do list. "Plan first" and "step by step" are opt-in modes.</li>
+    <li><b>Build.</b> The model works in steps (up to 80). Each step is one model call, and every call carries about 6.5K tokens of fixed setup plus the files in play.</li>
+    <li><b>Fix while writing.</b> As files are written, code catches known mistakes on the spot: missing router imports, links that reload the page, hand-written CSS or screens when a kit exists. Each mistake is sent back once.</li>
+    <li><b>Check.</b> npm test and build, check_page in a real browser (errors, desktop and phone fit, scripted walks), a press test of every button, and test_app.</li>
+    <li><b>Finish gates.</b> Before the task may end, code checks once each: missing files imported, page reloads, pages that do not fit, buttons that do nothing, made-up facts, a summary that claims undone work, and keys the person must add.</li>
+    <li><b>Reply.</b> What was done, what to add (.env keys), and how to run it. If a model fails, the next one takes over; at a token limit the task pauses and carries on by itself.</li>
+  </ol>
+</section>
+
+<section class="doc">
+  <h2>Where ready parts already work (measured runs)</h2>
+  <table>
+    <thead><tr><th>Kind of work</th><th>Ready part used</th><th>Last measured run</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>Full-stack app (client, server, database)</td><td>add_resource: tested record templates</td><td>519K tokens, 5.8 min, 37 steps (was 2.63M)</td><td class="ok">Pass</td></tr>
+      <tr><td>Landing page</td><td>sections: one-call page from the 30 designs</td><td>45K tokens, 1.1 min, 5 steps</td><td class="ok">Pass</td></tr>
+      <tr><td>Edit a document, fix a test, fix a crash, explain code</td><td>none needed: small, focused work</td><td>5K to 96K tokens, under 3 min</td><td class="ok">Pass</td></tr>
+      <tr><td>Pet salon bookings (new app)</td><td>create_project + add_records, but the Today screen by hand</td><td>1.29M tokens, 9.2 min, 74 steps (was 1.83M); limit 1M</td><td class="no">Over budget</td></tr>
+      <tr><td>Bangle shop billing desk (existing app)</td><td>none: five screens written by hand</td><td>1.75M tokens, 20.4 min, 80 steps, opened on "Not found"</td><td class="no">Failed</td></tr>
+      <tr id="deskRow"><td>Bangle shop billing desk (existing app)</td><td>add_shop_desk (new): screens, rules and tests ready</td><td>150K tokens, 1.4 min, 11 steps (was 1.75M, 20.4 min)</td><td class="ok">Pass</td></tr>
+    </tbody>
+  </table>
+  <p style="color:var(--muted);margin-top:10px">The pattern: where a ready, tested part covers the screens, a build costs about 50K to 550K tokens and passes. Where the model writes the screens itself, it finishes writing in about 5 minutes, then spends 10 to 15 more in check-and-fix rounds (about 60 actions at roughly 22K tokens each). That loop is where the millions go.</p>
+</section>
+
+<section class="doc">
+  <h2>Are kits worth it? Yes, as working parts. Not as written advice.</h2>
+  <div class="note">A kit that is <b>code</b> (screens, rules, tests the tool writes in one call) removes the model's slowest work: writing and then re-fixing screens. A kit that is <b>text</b> (guides, tips, longer prompts) rides along on every one of 60 to 90 model calls in a build, so 1,000 words of advice can cost over 100K tokens a build and still be ignored. So the next few thousand lines should be working modules with their own tests, never more prompt text.</div>
+</section>
+
+<section class="doc">
+  <h2>Where a few thousand more lines would help next</h2>
+  <div class="cards">
+    <div class="card"><h3>1. Shared desk parts</h3><p>Pull the reusable half out of the shop desk: data kept in the browser with an activity log, money and date formats, WhatsApp and email sharing, icons, phone-friendly tables, printing. Every later desk becomes smaller and looks the same.</p><div class="meta"><span class="pill g">~700 lines</span><span class="pill">do first</span></div></div>
+    <div class="card"><h3>2. Bookings desk</h3><p>Salons, clinics, tutors, gym classes: services and staff, time slots with no double booking, reschedule and cancel, a day view, WhatsApp reminders, and tests for the slot rules. Replaces the pet-salon run that went 1.83M and over budget.</p><div class="meta"><span class="pill g">~1,800 lines</span><span class="pill o">target under 500K tokens</span></div></div>
+    <div class="card"><h3>3. Orders desk</h3><p>Restaurants, bakeries, cloud kitchens: menu, cart, an order board (new, preparing, ready), the bill with GST, and the day's sales.</p><div class="meta"><span class="pill g">~1,600 lines</span><span class="pill">estimate</span></div></div>
+    <div class="card"><h3>4. Members and fees desk</h3><p>Gyms, tuition, clubs: members, plans, renewals due, attendance, and fee receipts.</p><div class="meta"><span class="pill g">~1,600 lines</span><span class="pill">estimate</span></div></div>
+    <div class="card"><h3>5. Leads desk</h3><p>A small CRM: pipeline stages, follow-up dates, notes, and a WhatsApp button.</p><div class="meta"><span class="pill g">~1,200 lines</span><span class="pill">estimate</span></div></div>
+    <div class="card"><h3>6. New builds, not only upgrades</h3><p>Today add_shop_desk fills an existing React app written in JavaScript. The same desks in TypeScript for create_project, so a brand-new shop or salon app also starts from tested screens.</p><div class="meta"><span class="pill g">~+30% per desk</span><span class="pill">after 1 to 3</span></div></div>
+  </div>
+  <p style="color:var(--muted);margin-top:12px">About 8,000 to 9,000 lines in all. The line counts are estimates. Each desk ships with tests for its own rules (totals, stock, returns, booking clashes and so on), and FreeAgentCoder opens the built app itself at the end, so the model needs no click-through of its own. One desk at a time: build it, measure it on its own release scenario, and only then start the next (the rule since 7 Dec: no unmeasured upgrades).</p>
+</section>
+
+<section class="doc">
+  <h2>What we should not add</h2>
+  <div class="cards">
+    <div class="card"><h3>More written guides</h3><p>Every extra line of prompt text is paid on every step of every build. The model already ignores long guidance under pressure.</p></div>
+    <div class="card"><h3>Kits for one-off logic</h3><p>A request that is truly unusual gains nothing from a template. There the model writes and code catches mistakes while it writes.</p></div>
+    <div class="card"><h3>More test loops</h3><p>Testing over and over does not fix hand-written screens. Tested parts plus one final check do.</p></div>
+  </div>
+</section>
+
+<section class="doc">
+  <h2>The new shop desk, as built by add_shop_desk</h2>
+  <p style="color:var(--muted);margin:-4px 0 12px">Two sales and one return made through the screens. Royal blue as asked; the menu becomes a tab bar on a phone.</p>
+  <div class="shots">
+    <figure><img src="file:///C:/My%20Projects/fac-tests/design-samples/shop-desk/desk-billing.png" alt="Billing screen"><figcaption>Billing: price and quantity editable per line, discount, 3% GST, change to give</figcaption></figure>
+    <figure><img src="file:///C:/My%20Projects/fac-tests/design-samples/shop-desk/desk-invoices.png" alt="Invoices screen"><figcaption>Invoices: View, Print, WhatsApp, Email</figcaption></figure>
+    <figure><img src="file:///C:/My%20Projects/fac-tests/design-samples/shop-desk/desk-invoice-view.png" alt="Invoice view"><figcaption>An invoice opened</figcaption></figure>
+    <figure><img src="file:///C:/My%20Projects/fac-tests/design-samples/shop-desk/desk-returns.png" alt="Returns screen"><figcaption>Returns: never more than was sold, refund by cash or UPI</figcaption></figure>
+    <figure><img src="file:///C:/My%20Projects/fac-tests/design-samples/shop-desk/desk-inventory.png" alt="Inventory screen"><figcaption>Inventory: add, edit, count stock</figcaption></figure>
+    <figure><img src="file:///C:/My%20Projects/fac-tests/design-samples/shop-desk/desk-activity.png" alt="Activity log"><figcaption>Activity log: every sale, stock change and return</figcaption></figure>
+    <figure><img src="file:///C:/My%20Projects/fac-tests/design-samples/shop-desk/phone-billing.png" alt="Billing on a phone"><figcaption>Phone: items first, then the bill as cards</figcaption></figure>
+    <figure><img src="file:///C:/My%20Projects/fac-tests/design-samples/shop-desk/phone-invoices.png" alt="Invoices on a phone"><figcaption>Phone: each invoice a card with its buttons</figcaption></figure>
+  </div>
+</section>
+<footer>FreeAgentCoder · docs/agent-map.html · steps and numbers from controller.ts, session.ts, agent.ts and the release-check reports of 15 Dec 2026.</footer>
+
+<script>
+const N = [
+  { id: 'prompt', x: 30, y: 440, k: 'ask', kind: 'Trigger', title: 'A prompt arrives', items: ['Chat message, pasted text, attached files', 'Or a follow-up, a correction, "Continue"'], file: 'controller.ts · handle the message',
+    more: '<p>Every task starts here. A follow-up or a correction keeps the method and checks of the task before it.</p>' },
+  { id: 'instant', x: 290, y: 440, k: 'code', kind: 'Switch', cost: 'free', title: 'Can code answer it?', items: ['Greeting or thanks', '"Open it" for a document', 'Fyx jobs: zip, git, install, run', 'Which project? (asked at once)', 'Big vague build: a few questions'], file: 'controller.ts 1110-1208 · quickReply, firstQuestion, grillFor, runFyx',
+    more: '<p>None of these use a model. A hello used to take 18 to 25 seconds through a model; "open it" once cost 77K tokens. Now they are instant.</p>' },
+  { id: 'instantDone', x: 290, y: 90, k: 'code', kind: 'Done at once', cost: 'free', title: 'Answered without a model', items: ['Reply in under a second', 'Or a question with choices before anything is spent'], file: 'controller.ts · replyAtOnce' },
+  { id: 'understand', x: 550, y: 440, k: 'model', kind: 'Model', cost: '1 small call', title: 'Understand the request', items: ['Kind: build, fix, explain, question, documents, run, correction, chore', 'The request in one clear sentence', 'What the person will get'], file: 'agent/understand.ts · understandPrompt',
+    more: '<p>"Misreading it is worse than a useless task." This one short call decides everything after it. Its result is shown at the top of the task: "Understood: …".</p>' },
+  { id: 'ask', x: 550, y: 150, k: 'ask', kind: 'Ask', title: 'Unclear? Ask with choices', items: ['Two or more readings: the person picks', 'Their answer becomes the request'], file: 'understand.ts · shouldAsk' },
+  { id: 'route', x: 810, y: 440, k: 'code', kind: 'Route', cost: 'free', title: 'Decide how to work', items: ['Quick or deep; hard tasks get the strongest models', 'Method: build, fix, design, data, sign-in, explain, refactor', 'Project guides (24 kinds: web, full stack, API, docs…)', 'Model order across the keys'], file: 'controller.ts 1255-1369 · tierFor, gradeTask, planRoute, choosePlaybooks' },
+  { id: 'kit', x: 1070, y: 440, k: 'code', kind: 'Switch', cost: 'free', title: 'Which ready part fits?', items: ['Reads the request and the folder', 'Offers only the tools that fit', 'Adds one short note to the prompt'], file: 'controller.ts 1544-1580 · bareWebApp, wantsShopDesk, referenceBlock; toolsets.ts' },
+  { id: 'kitNew', x: 1330, y: 40, k: 'code', kind: 'Kit', cost: 'free', title: 'New app: create_project', items: ['A working React app in one call', '30 real designs as themes', 'Dashboard frames and widgets'], file: 'core/node/scaffold.ts (1.9K lines) · design/ (about 14K lines)' },
+  { id: 'kitLanding', x: 1330, y: 255, k: 'code', kind: 'Kit', cost: 'free', title: 'Landing page: sections', items: ['Whole page in one call', 'Words and pictures for the business'], file: 'design/sections.ts (1.5K lines)' },
+  { id: 'kitDesign', x: 1330, y: 425, k: 'code', kind: 'Kit', cost: 'free', title: 'Plain existing app: add_design', items: ['A finished look in the colour asked', 'Side menu that works on a phone'], file: 'design/upgradeStyles.ts · node/design-tool.ts' },
+  { id: 'kitDesk', x: 1330, y: 650, k: 'new', kind: 'Kit', cost: 'free', isnew: true, title: 'Shop billing desk: add_shop_desk', items: ['Billing, Inventory, Invoices, Returns, Activity log', 'GST, discounts, change, refunds: rules with 6 tests', 'Design included; phone tab bar'], file: 'node/shop-desk.ts · starters/shop-desk (2.1K lines)',
+    more: '<p>New today. Before it, the model wrote these five screens by hand: 1.75M tokens, 20 minutes, and the app opened on "Not found". Now one call writes them from tested files; the model only changes what the request asks beyond them.</p><p>Covers: an existing React app in JavaScript with plain styling. Not yet: new builds, TypeScript, apps that already have a design.</p>' },
+  { id: 'kitNone', x: 1330, y: 905, k: 'bad', kind: 'No kit', hot: true, title: 'No ready part: the model writes the screens', items: ['Bookings, orders, members, CRM…', 'Every screen by hand, then fixed in rounds'], file: 'this is the gap the next kits close',
+    more: '<p>This branch is where the millions go. In the shop run: the screens were written in about 5 minutes, then about 60 actions of checking and fixing followed, at roughly 22K tokens each.</p>' },
+  { id: 'plan', x: 1590, y: 440, k: 'model', kind: 'Model', cost: 'part of the loop', title: 'Plan the steps', items: ['A short to-do list', '"Plan first" writes only the plan (opt-in)', '"Step by step": phases with a check between (opt-in)'], file: 'agent/phases.ts · plan mode in session.ts' },
+  { id: 'loop', x: 1850, y: 440, k: 'model', kind: 'Model loop', cost: '~6.5K fixed per step', hot: true, title: 'Build: the agent loop', items: ['Up to 80 steps; each step is one model call', 'Reads, writes, runs commands', 'Long work is trimmed and summarized to fit'], file: 'core/agent/agent.ts (1.5K lines)',
+    more: '<p>Every step pays a fixed cost (instructions, tool list, project map) of about 6.5K tokens, plus the files in play. A build of 80 steps therefore costs over 500K before any real work. Fewer steps, not longer prompts, is what saves tokens.</p>' },
+  { id: 'tools', x: 1850, y: 850, k: 'code', kind: 'Tested tools', cost: 'free', title: 'Tools that do whole jobs', items: ['add_records: a data kind and its page', 'add_resource: a full-stack record', 'make_zip, github, run_command'], file: 'core/node/records.ts (888) · resource.ts (930)' },
+  { id: 'fix', x: 1850, y: 70, k: 'code', kind: 'Fix while writing', cost: 'free', title: 'Mistakes caught on the spot', items: ['Missing router imports added', 'Links that reload the app sent back', 'Hand-written CSS or screens when a kit exists sent back', 'Git pushes checked for huge files'], file: 'core/tools/write.ts · util/routerImports.ts' },
+  { id: 'check', x: 2110, y: 440, k: 'check', kind: 'Checks', title: 'Test like a person', items: ['npm test and npm run build', 'check_page: errors, desktop and phone fit, scripted walks', 'Press test: every button', 'test_app'], file: 'preview/checkPage.ts · pages.ts · pressTest.ts' },
+  { id: 'recover', x: 2110, y: 850, k: 'code', kind: 'Recover', cost: 'free', title: 'When something fails', items: ['A model errors: the next key or model takes over', 'Token limit: pause, then carry on by itself', 'Too big to fit: stop and say so'], file: 'controller.ts 2182-2230 · router' },
+  { id: 'gates', x: 2370, y: 440, k: 'code', kind: 'Finish gates', cost: 'free', title: 'May the task end?', items: ['Imports of files that do not exist', 'Screen links that reload the app', 'Pages that do not fit, buttons that do nothing', 'Made-up facts, a summary that claims undone work', 'Keys the person must add'], file: 'agent/session.ts · reviewCompletion (each sent back once)' },
+  { id: 'reply', x: 2650, y: 440, k: 'code', kind: 'End', title: 'Reply', items: ['What was done and how to run it', 'What to add (.env keys)', 'Pictures and test results'], file: 'session.ts · final reply' },
+];
+const E = [
+  ['prompt', 'instant'], ['instant', 'instantDone', 'yes', 'up'], ['instantDone', 'reply', '', 'top'], ['instant', 'understand', 'no'],
+  ['understand', 'ask', 'unclear', 'up'], ['ask', 'prompt', 'answer', 'back'], ['understand', 'route'], ['route', 'kit'],
+  ['kit', 'kitNew'], ['kit', 'kitLanding'], ['kit', 'kitDesign'], ['kit', 'kitDesk', '', 'new'], ['kit', 'kitNone', '', 'hot'],
+  ['kitNew', 'plan'], ['kitLanding', 'plan'], ['kitDesign', 'plan'], ['kitDesk', 'plan', '', 'new'], ['kitNone', 'plan', '', 'hot'],
+  ['plan', 'loop'], ['loop', 'tools', 'calls', 'down'], ['loop', 'fix', 'writes', 'up'], ['loop', 'check'], ['loop', 'recover', 'fails', 'down2'],
+  ['check', 'gates'], ['gates', 'loop', 'sent back once', 'over'], ['gates', 'reply', 'done'],
+];
+const COLORS = { code: 'var(--code)', model: 'var(--model)', check: 'var(--check)', ask: 'var(--ask)', new: 'var(--new)', bad: 'var(--bad)' };
+const stage = document.getElementById('stage');
+const wires = document.getElementById('wires');
+const lanes = [[30, 'Trigger'], [290, 'Code first'], [550, 'Understand'], [810, 'Route'], [1070, 'Design: pick a part'], [1590, 'Plan'], [1850, 'Build'], [2110, 'Check'], [2370, 'Finish'], [2650, 'Reply']];
+for (const [x, t] of lanes) { const d = document.createElement('div'); d.className = 'lane'; d.style.left = x + 'px'; d.textContent = t; stage.appendChild(d); }
+const els = {};
+for (const n of N) {
+  const d = document.createElement('div');
+  d.className = 'node' + (n.hot ? ' hot' : '') + (n.isnew ? ' isnew' : '');
+  d.style.left = n.x + 'px'; d.style.top = n.y + 'px';
+  d.style.setProperty('--k', COLORS[n.k]);
+  d.innerHTML = `<div class="port in"></div><div class="port out"></div><div class="kind"><span>${n.kind}${n.isnew ? '<span class="badge">NEW</span>' : ''}${n.hot ? '<span class="badge red">COSTLY</span>' : ''}</span>${n.cost ? `<span class="cost">${n.cost}</span>` : ''}</div><h3>${n.title}</h3><ul>${n.items.map((i) => `<li>${i}</li>`).join('')}</ul><div class="file">${n.file}</div>`;
+  d.onclick = () => open(n, d);
+  stage.appendChild(d); els[n.id] = d;
+}
+function anchor(id, side) {
+  const d = els[id];
+  const x = d.offsetLeft + (side === 'out' ? d.offsetWidth : side === 'mid' ? d.offsetWidth / 2 : 0);
+  return { x, y: d.offsetTop + 27, top: d.offsetTop, bottom: d.offsetTop + d.offsetHeight, cx: d.offsetLeft + d.offsetWidth / 2 };
+}
+function draw() {
+  let svg = '<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7a819a"/></marker></defs>';
+  for (const [a, b, label, how] of E) {
+    const A = anchor(a, 'out'), B = anchor(b, 'in');
+    let path, lx, ly;
+    if (how === 'back') {
+      const a2 = anchor(a, 'mid'), b2 = anchor(b, 'mid');
+      const y = Math.max(a2.bottom, b2.bottom) + 40;
+      path = `M${a2.cx} ${a2.bottom} C ${a2.cx} ${y}, ${b2.cx} ${y}, ${b2.cx} ${b2.bottom}`;
+      lx = (a2.cx + b2.cx) / 2 - 30; ly = y - 4;
+      if (a === 'ask') { const s = anchor(a, 'in'), t = anchor(b, 'mid'); path = `M${s.x} ${s.y} C ${s.x - 160} ${s.y + 20}, ${t.cx} ${t.top - 160}, ${t.cx} ${t.top}`; lx = (s.x + t.cx) / 2 - 20; ly = s.y + 120; }
+    } else if (how === 'down' || how === 'down2') {
+      const a2 = anchor(a, 'mid'), b2 = anchor(b, 'mid');
+      const sx = how === 'down2' ? a2.cx + 70 : a2.cx;
+      path = `M${sx} ${a2.bottom} C ${sx} ${a2.bottom + 60}, ${b2.cx} ${b2.top - 60}, ${how === 'down2' ? b2.cx - 60 : b2.cx} ${b2.top}`;
+      lx = sx + 6; ly = a2.bottom + 30;
+    } else if (how === 'up') {
+      const a2 = anchor(a, 'mid'), b2 = anchor(b, 'mid');
+      path = `M${a2.cx} ${a2.top} L ${b2.cx} ${b2.bottom}`;
+      lx = a2.cx + 6; ly = (a2.top + b2.bottom) / 2;
+    } else if (how === 'over') {
+      const a2 = anchor(a, 'mid'), b2 = anchor(b, 'mid');
+      const y = Math.min(a2.top, b2.top) - 50;
+      path = `M${a2.cx} ${a2.top} C ${a2.cx} ${y}, ${b2.cx + 70} ${y}, ${b2.cx + 70} ${b2.top}`;
+      lx = (a2.cx + b2.cx) / 2; ly = y + 8;
+    } else if (how === 'top') {
+      const y = 40;
+      path = `M${A.x} ${A.y} C ${A.x + 200} ${A.y}, ${A.x + 200} ${y}, ${A.x + 400} ${y} L ${B.x - 300} ${y} C ${B.x - 100} ${y}, ${B.x - 120} ${B.y}, ${B.x} ${B.y}`;
+    } else {
+      const dx = Math.max(60, (B.x - A.x) / 2);
+      path = `M${A.x} ${A.y} C ${A.x + dx} ${A.y}, ${B.x - dx} ${B.y}, ${B.x} ${B.y}`;
+      lx = A.x + 12; ly = A.y + (B.y - A.y) * 0.25 - 6;
+    }
+    const cls = 'wire' + (how === 'back' ? ' back' : '') + (how === 'hot' ? ' hot' : '') + (how === 'new' ? ' new' : '');
+    svg += `<path class="${cls}" d="${path}" marker-end="url(#arr)"/>`;
+    if (label) svg += `<text class="wlabel" x="${lx}" y="${ly}">${label}</text>`;
+  }
+  wires.innerHTML = svg;
+}
+const panel = document.getElementById('panel'), body = document.getElementById('panelBody');
+let selected;
+function open(n, d) {
+  if (selected) selected.classList.remove('sel');
+  selected = d; d.classList.add('sel');
+  body.innerHTML = `<div style="color:${COLORS[n.k]};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">${n.kind}${n.cost ? ' · ' + n.cost : ''}</div><h3>${n.title}</h3><ul>${n.items.map((i) => `<li>${i}</li>`).join('')}</ul>${n.more || ''}<p style="font:12px JetBrains Mono,monospace;color:#7d849a">${n.file}</p>`;
+  panel.classList.add('open');
+}
+document.getElementById('close').onclick = () => { panel.classList.remove('open'); if (selected) selected.classList.remove('sel'); };
+const board = document.getElementById('board');
+document.getElementById('fit').onclick = (e) => {
+  const s = Math.min(1, (board.clientWidth - 20) / 2960);
+  stage.style.transform = `scale(${s})`; board.style.height = Math.ceil(1110 * s + 20) + 'px';
+  e.target.classList.add('on'); document.getElementById('full').classList.remove('on');
+};
+document.getElementById('full').onclick = (e) => {
+  stage.style.transform = ''; board.style.height = '1120px';
+  e.target.classList.add('on'); document.getElementById('fit').classList.remove('on');
+};
+document.fonts.ready.then(draw); draw();
+</script>
+</body>
+</html>

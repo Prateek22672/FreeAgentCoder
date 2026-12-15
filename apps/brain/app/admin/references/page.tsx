@@ -46,9 +46,8 @@ export default async function ReferencesPage() {
             <section className="mt-8">
                 <h2 className="text-lg font-semibold tracking-tight">Design themes</h2>
                 <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-muted">
-                    The dashboards you chose on 30 Nov, extracted as full themes (colours measured from the pictures, fonts, sizes, corners, layout). A new app
-                    whose request fits one wears it; a dashboard app otherwise wears one of its family&rsquo;s. Turn one off and extensions stop using it within a
-                    day. {DESIGN_THEMES.length - off.length} of {DESIGN_THEMES.length} on.
+                    The designs you chose, extracted as full themes (colours measured from the pictures, fonts, sizes, corners, layout). A new app or business
+                    page wears the one its request fits best, or one that suits any product. Turn one off and extensions stop using it within a day. {DESIGN_THEMES.length - off.length} of {DESIGN_THEMES.length} on.
                 </p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     {DESIGN_THEMES.map((t) => {
@@ -63,7 +62,7 @@ export default async function ReferencesPage() {
                                 <span className="min-w-0 flex-1">
                                     <span className="block truncate text-[13px] font-semibold">{t.name}</span>
                                     <span className="block truncate text-[12px] text-faint">
-                                        {t.family} · {t.mode} · {t.fonts.heading} · fits {t.fits}
+                                        {t.kind === 'landing' ? 'landing page' : 'dashboard'} · {t.mode} · {t.fonts.heading} · fits {t.fits}
                                     </span>
                                 </span>
                                 <form action={toggleThemeAction}>

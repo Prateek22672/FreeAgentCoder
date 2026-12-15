@@ -1,15 +1,15 @@
-import { REFERENCE_THEMES } from '@agentic/core';
+import { landingKindsOf, REFERENCE_THEMES } from '@agentic/core';
 import { store } from '@/lib/kv';
 
 /**
- * The owner's 30 Nov reference designs, worn by the apps FreeAgentCoder builds (packages/core referenceThemes.ts), can be
- * turned off here one by one: the list goes to every extension with the daily config, and a theme that is off is never
+ * The owner's reference designs, worn by the apps and business pages FreeAgentCoder builds (packages/core
+ * referenceThemes.ts), can be turned off here one by one: the list goes to every extension with the daily config, and a theme that is off is never
  * worn by a new app. Kept like the reference library, in the settings store.
  */
 const KEY = 'design-themes-off';
 const TEN_YEARS = 10 * 365 * 24 * 60 * 60;
 
-export const DESIGN_THEMES = REFERENCE_THEMES.filter((r) => r.kind === 'dashboard');
+export const DESIGN_THEMES = REFERENCE_THEMES.filter((r) => r.kind === 'dashboard' || landingKindsOf(r.id).length > 0);
 
 export async function themesOff(): Promise<string[]> {
     const [raw] = await store.getMany([KEY]);

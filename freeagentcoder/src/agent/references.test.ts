@@ -1,6 +1,6 @@
 import { directionById, recipeById } from '@agentic/core';
 import { describe, expect, it } from 'vitest';
-import { blueprintsFor, isSpec, namesItsFonts, referenceBlock, stackFits } from './references';
+import { blueprintsFor, isSpec, namesItsFonts, referenceBlock, stackFits, wearsReferenceDesign } from './references';
 
 const SPEC = `ACXIOMCRM CRM Project Documentation. Functional Requirements: Validation, Security, Authorization, API, Reports.
 5. Validation Requirements. Client-side validation is required; server-side validation is mandatory.
@@ -106,7 +106,8 @@ describe('type for a site', () => {
     const fontsOf = (block: string) => /Fonts: [^\n]*/.exec(block)?.[0] ?? '';
 
     it('varies the fonts across sites in the same direction, and keeps them for the same request', () => {
-        const prompts = Array.from({ length: 24 }, (_, i) => `build a landing page for a calm architecture studio number ${i}`);
+        // Next.js, so the direction is followed by hand: a page create_project writes wears its reference design's fonts.
+        const prompts = Array.from({ length: 24 }, (_, i) => `build a landing page in Next.js for a calm architecture studio number ${i}`);
         const lines = prompts.map((p) => fontsOf(referenceBlock(p)));
         expect(new Set(lines).size).toBeGreaterThanOrEqual(3);
         expect(fontsOf(referenceBlock(prompts[5]!))).toBe(lines[5]);
@@ -133,6 +134,25 @@ describe('type for a site', () => {
         const block = referenceBlock('build a landing page for my bakery, typography: Fraunces for headings and Manrope for text');
         expect(block).toContain('The user named their own fonts: use those');
         expect(namesItsFonts('build a blog where every author has a page')).toBe(false);
+    });
+});
+
+describe('a business page that wears a reference design', () => {
+    it('is given no second look to follow, only the rule about facts', () => {
+        const block = referenceBlock('build a landing page for my neighbourhood bakery');
+        expect(block).toContain('in one of the reference designs');
+        expect(block).not.toContain('The design direction for this project');
+        expect(block).not.toContain('Fonts:');
+        expect(block).toContain('Real facts only');
+        expect(block).not.toContain('Not the generic AI look');
+        expect(wearsReferenceDesign('build a landing page for my neighbourhood bakery')).toBe(true);
+    });
+
+    it('keeps the library direction when they give their own colours or use another framework', () => {
+        for (const asked of ['build a landing page for my bakery, colours: #7a2e2e and cream', 'build a landing page for my bakery in Next.js']) {
+            expect(wearsReferenceDesign(asked), asked).toBe(false);
+            expect(referenceBlock(asked), asked).toContain('The design direction for this project');
+        }
     });
 });
 

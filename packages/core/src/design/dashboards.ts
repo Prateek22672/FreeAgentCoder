@@ -258,7 +258,7 @@ export function Home() {
         </section>
         <div className="grid content-start gap-3">
           {PARTS.map((part) => (
-            <Link key={part.to} to={part.to} className="flex min-w-0 items-center gap-4 rounded-card border border-card-line bg-surface p-4 shadow-card transition hover:border-line-strong">
+            <Link key={part.to} to={part.to} className="part flex min-w-0 items-center gap-4 rounded-card border border-card-line bg-surface p-4 shadow-card transition hover:border-line-strong">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
                 <Icon name={part.icon} className="size-5" />
               </span>
@@ -381,7 +381,7 @@ export function Home() {
         </div>
         <section className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-card border border-card-line bg-line shadow-card md:col-span-2" aria-label="Summary">
           {PARTS.map((part) => (
-            <div key={part.to} className="min-w-0 bg-surface p-4">
+            <div key={part.to} className="part min-w-0 bg-surface p-4">
               <p className="truncate text-xs font-medium text-muted">{part.label}</p>
               <p className="mt-2 text-2xl font-semibold text-ink">0</p>
             </div>
@@ -562,7 +562,7 @@ export function Home() {
       />
       <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-card-line bg-line md:grid-cols-4">
         {PARTS.map((part) => (
-          <div key={part.to} className="min-w-0 bg-surface px-5 py-4">
+          <div key={part.to} className="part min-w-0 bg-surface px-5 py-4">
             <dt className="truncate text-sm text-muted">{part.label}</dt>
             <dd className="mt-1 text-2xl font-semibold tracking-tight text-ink">0</dd>
           </div>

@@ -1,3 +1,5 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { factFeedback, inventedFacts, isPersonalSite, siteSources, usersWords } from './facts';
@@ -98,5 +100,21 @@ describe('made-up facts on a personal site', () => {
         const prompt = '<task-brief source="FreeAgentCoder">\nmeta: 2024, Week 1, TechCorp\n</task-brief>\n<reference source="FreeAgentCoder">Built 2019 – 2021</reference>\n## Request\nportfolio for Ana';
         expect(usersWords(prompt)).not.toMatch(/2024|TechCorp|2019/);
         expect(usersWords(prompt)).toContain('portfolio for Ana');
+    });
+});
+
+describe("the site's own words", () => {
+    it('include a config.js its screens read from, but not a build tool\'s config (15 Dec: the shop desk\'s "UPI")', async () => {
+        const root = await mkdtemp(path.join(tmpdir(), 'fac-site-'));
+        try {
+            await mkdir(path.join(root, 'src/desk'), { recursive: true });
+            await writeFile(path.join(root, 'src/desk/config.js'), 'export const DESK = { refunds: ["Cash", "UPI"] };');
+            await writeFile(path.join(root, 'vite.config.js'), 'export default {};');
+            await writeFile(path.join(root, 'src/App.jsx'), 'export default function App() { return <p>Refund</p>; }');
+            const files = (await siteSources(root)).map(([file]) => file).sort();
+            expect(files).toEqual(['src/App.jsx', 'src/desk/config.js']);
+        } finally {
+            await rm(root, { recursive: true, force: true });
+        }
     });
 });

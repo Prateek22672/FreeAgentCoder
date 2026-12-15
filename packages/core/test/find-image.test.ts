@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { creditLine, findImageTool, relevance, usable, useImageSearch, type ImageCandidate } from '../src/node/find-image';
+import { creditLine, findImageTool, relevance, stockPhotos, usable, useImageSearch, type ImageCandidate } from '../src/node/find-image';
 import { isPrepared } from '../src/tools/types';
 import { LocalWorkspace } from '../src/node/local-workspace';
 
@@ -64,5 +64,26 @@ describe('find_image with a stock-photo search', () => {
     expect(result.content).toContain('Jo Lens');
     expect(asked).toEqual(['https://images.pexels.com/photos/1.jpeg?w=1920']);
     expect(readFileSync(path.join(root, '.freeagentcoder/images/xray.jpg')).length).toBe(4);
+  });
+});
+
+describe('starting photos', () => {
+  afterEach(() => {
+    useImageSearch(undefined);
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the thing, not a stranger, unless people were asked for', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'fac-img-'));
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), { headers: { 'content-type': 'image/jpeg' } }));
+    useImageSearch(async () => [
+      image({ title: 'Smiling woman holding a cake', url: 'https://x/woman.jpg', license: 'Pexels License' }),
+      image({ title: 'A cake on a stand', url: 'https://x/cake.jpg', license: 'Pexels License' }),
+    ]);
+    const thing = path.join(root, 'cake.jpg');
+    const team = path.join(root, 'team.jpg');
+    const signal = new AbortController().signal;
+    expect((await stockPhotos([{ query: 'custom cakes', target: thing }], signal)).get(thing)?.url).toBe('https://x/cake.jpg');
+    expect((await stockPhotos([{ query: 'the team at work', target: team }], signal)).get(team)?.url).toBe('https://x/woman.jpg');
   });
 });

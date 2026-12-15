@@ -65,6 +65,13 @@ describe.skipIf(!findBrowser())('working in a real browser', () => {
                 res.end();
             } else if (req.url === '/about') {
                 res.end('<!doctype html><title>About</title><h1>About us</h1><a href="/">Home</a>');
+            } else if (req.url === '/rows') {
+                // A list whose rows take the click themselves: one with a pointer, one the way React wires it.
+                res.end(`<!doctype html><title>Rows</title><h1>Bill</h1><p id="bill">Nothing yet</p>
+<div id="pointed" style="cursor:pointer"><span>Gold bangle pair</span> <span>12 in stock</span></div>
+<div id="wired"><span>Jhumka earrings</span> <span>20 in stock</span></div>
+<script>const row = document.getElementById('wired'); row.__reactProps$x = { onClick: () => {} }; row.addEventListener('click', () => { document.getElementById('bill').textContent = 'Added earrings'; });
+document.getElementById('pointed').addEventListener('click', () => { document.getElementById('bill').textContent = 'Added bangles'; });</script>`);
             } else if (req.url === '/api/fail') {
                 res.statusCode = 500;
                 res.end('{}');
@@ -120,6 +127,18 @@ describe.skipIf(!findBrowser())('working in a real browser', () => {
         const page = await driver.read();
         expect(await driver.press(ref(page, 'button "Under a sheet"'))).toContain('A sheet');
         expect(await driver.press('r9999')).toContain('Read the page again');
+    }, 30_000);
+
+    it('presses a box that takes clicks, as a person would, and says it is not a button', async () => {
+        const mine = new BrowserDriver();
+        try {
+            const page = (await mine.open(`${base}/rows`, { visible: false }))!;
+            expect(page).toMatch(/\[r\d+\] button "Gold bangle pair 12 in stock" \(a box that takes clicks, not a <button>\)/);
+            expect(await mine.walk(['Gold bangle pair'])).toContain('Added bangles');
+            expect(await mine.walk(['Jhumka earrings'])).toContain('Added earrings');
+        } finally {
+            await mine.close();
+        }
     }, 30_000);
 
     it('does several steps in one call, by what things are called', async () => {

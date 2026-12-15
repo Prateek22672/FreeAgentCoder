@@ -16,6 +16,7 @@ export { KIT_JSX, KIT_STATIC, KIT_TSX } from './kitFiles';
 export { LOOKS, lookFor, portfolioStarter, PORTFOLIO_NEXT, type Look } from './starters';
 export { componentName } from './jsx';
 export { describeSignature, KIND_NAMES, landingDirection, landingHtml, landingKind, landingPhotoNotes, landingReact, photoQuery, placeholderTexts, planLanding, type Picture, sectionCatalog, signatureAttributes, signatureFor, tokensCss, type Signature } from './sections';
+export { cleanWords, type SiteWords } from './siteWords';
 export { SECTIONS_CSS } from './sectionStyles';
 export { APP_FAMILIES, appFamily, briefColour, composeScheme, pickAppFamily, designMd, schemeCss, schemeNotes, type AppFamily, type AppFamilyId, type AppScheme } from './appFamilies';
 export { contrast, hexOklch, oklchHex, readable, type Oklch } from './color';
@@ -217,5 +218,5 @@ export function staticKitApi(): string {
 }
 export { DESIGN_REFERENCES, referenceFor, referenceNotes, type DesignReference } from './references';
 export { REFERENCE_THEMES, type ThemeReference } from './referenceThemes';
-export { referenceScheme, setThemesOff, themeById, themeFor, themeNotes, themeScore } from './referenceScheme';
+export { landingKindsOf, landingThemeFor, landingTouches, referenceScheme, setThemesOff, themeById, themeFor, themeLook, themeNotes, themeScore } from './referenceScheme';
 export { customerFacing, matchProduct, productColors, productFonts, productNotes, withProduct, type ProductMatch } from './productDesign';

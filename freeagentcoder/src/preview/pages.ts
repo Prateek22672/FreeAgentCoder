@@ -58,9 +58,13 @@ export class PagePreviews {
         if (!browser || !location) {
             return undefined;
         }
-        const server = await startStaticServer(location.root, { inject: probeScript(script), early: OBSERVER_SHIM });
+        const missing = new Set<string>();
+        const server = await startStaticServer(location.root, { inject: probeScript(script), early: OBSERVER_SHIM, missing: (address) => missing.add(address) });
         try {
-            return await checkPage(browser, `${server.origin}${location.urlPath}`, signal, scripted(script));
+            const report = await checkPage(browser, `${server.origin}${location.urlPath}`, signal, scripted(script));
+            // A page that moves itself to an address with no file shows the server's bare "Not found.", which has no
+            // script and no error of its own: a shop app that did that was passed as clean (14 Dec).
+            return missing.size ? { ...report, errors: [...report.errors, wentNowhere([...missing])] } : report;
         } finally {
             server.close();
         }
@@ -117,6 +121,11 @@ export class PagePreviews {
         this.server?.close();
         this.server = undefined;
     }
+}
+
+/** The error for a page that took the browser to addresses that are not there. */
+function wentNowhere(addresses: string[]): string {
+    return `The page sends the browser to ${addresses.slice(0, 3).join(', ')}, where there is no file, so the visitor sees only "Not found". Setting window.location (or a plain <a href="/…">) loads a new page: move between screens with the app's router (<Navigate>, navigate() or <Link>), or give a real file's address.`;
 }
 
 /**
@@ -203,6 +212,8 @@ export function checkPageTool(
      * the right one in hand.
      */
     madeScripts?: (script: string) => string | undefined,
+    /** Told how each loaded page fits its window, so one left not fitting is sent back before the task ends. */
+    fits?: (page: { url?: string; file?: string }, fits: boolean) => void,
 ): Tool<{ path?: string; url?: string; script?: string }> {
     // The last report of each page, and how many checks in a row brought the same notes: what did not change is said
     // in one line, not resent (21 Nov: 54 checks with the same notes and page text).
@@ -265,6 +276,7 @@ export function checkPageTool(
                 return {
                     run: async () => {
                         const report = await previews.checkUrl(url, ctx.signal, script);
+                        if (report && !script) fits?.({ url }, !report.layout.length && !report.phoneLayout.length);
                         const made = script && report?.scriptError !== undefined ? madeScripts?.(script) : undefined;
                         return noted(answerFor(url.replace(/\/+$/, ''), url, report, ctx.offered?.has('browser'), made));
                     },
@@ -283,7 +295,13 @@ export function checkPageTool(
                     `${shown} is the page of an app its dev server builds (it loads its code from /src/), so opened as a file it is always blank, whatever the code says. Start the app's dev server (npm run dev, with background=true) if it is not running, and check its address with url instead, e.g. http://localhost:5173/.`,
                 );
             }
-            return { run: async () => noted(answerFor(file, shown, await previews.check(workspace.root, file, ctx.signal, script), ctx.offered?.has('browser'))) };
+            return {
+                run: async () => {
+                    const report = await previews.check(workspace.root, file, ctx.signal, script);
+                    if (report && !script) fits?.({ file }, !report.layout.length && !report.phoneLayout.length);
+                    return noted(answerFor(file, shown, report, ctx.offered?.has('browser')));
+                },
+            };
         },
     };
 }
@@ -316,7 +334,15 @@ export function testAppTool(previews: PagePreviews, onProgress: (progress: Press
                 if (!isLocalAddress(url)) {
                     return toolError('Give path (a project HTML file) or url (a running app on this computer, such as http://localhost:5173/). Sites elsewhere are not pressed.');
                 }
-                return { run: async () => testAnswer(await previews.pressTestUrl(url, options)) };
+                return {
+                    run: async () => {
+                        // A dead address is not an app with problems (14 Dec: a wrong port read as "2 problems" and paused the task).
+                        if (!(await answers(url, ctx.signal))) {
+                            return toolError(`Nothing answers at ${url}, so nothing was pressed. Start the app and give its own address; a plain HTML site needs no server: give path instead.`);
+                        }
+                        return testAnswer(await previews.pressTestUrl(url, options));
+                    },
+                };
             }
             const file = ctx.workspace.resolve(args.path);
             if (!ctx.workspace.isInside(file) || !/\.html?$/i.test(file) || (await ctx.workspace.stat(file))?.type !== 'file') {
@@ -328,6 +354,17 @@ export function testAppTool(previews: PagePreviews, onProgress: (progress: Press
             return { run: async () => testAnswer(await previews.pressTest(ctx.workspace.root, file, options)) };
         },
     };
+}
+
+/** Whether anything is listening at an address: any answer counts, an error page too. */
+async function answers(url: string, signal: AbortSignal): Promise<boolean> {
+    try {
+        const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) });
+        await response.body?.cancel();
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 function testAnswer(report: PressReport | undefined) {

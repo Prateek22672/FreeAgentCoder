@@ -250,8 +250,7 @@ export const LOOK_CSS = String.raw`/*
   .look-cta-card { position: absolute; z-index: 0; width: 160px; padding: 12px 14px; border-radius: 16px; background: var(--look-surface); color: var(--color-ink); box-shadow: 0 20px 40px -20px rgb(0 0 0 / 0.4); }
   .look-wordmark { margin: 40px 0 0; padding: 0 16px; font-family: var(--look-display); font-size: clamp(4rem, 17vw, 15rem); line-height: 0.8; letter-spacing: -0.05em; white-space: nowrap; overflow: hidden; opacity: 0.92; }
 
-  /* A business's picture until its own photo is set: its initial and what it offers. */
-  .look-monogram { font-family: var(--look-display); font-size: clamp(5.5rem, 13vw, 9.5rem); line-height: 0.8; letter-spacing: -0.04em; color: color-mix(in oklab, var(--color-accent) 60%, var(--color-ink)); }
+  /* The chips of a hero's picture. */
   .look-chip { width: fit-content; padding: 8px 14px; border-radius: 999px; background: var(--look-surface); color: var(--color-ink); font-size: 0.9rem; font-weight: 600; box-shadow: 0 1px 2px rgb(16 24 40 / 0.08); }
 
   /* Material 3. */
@@ -330,11 +329,48 @@ export const LOOK_CSS = String.raw`/*
 [data-fields="filled"] .kit-field:hover { border-color: var(--color-line); }
 [data-fields="line"] .kit-field { border-width: 0 0 1px; border-radius: 0; background: transparent; padding-inline: 2px; }
 [data-fields="line"] .kit-field:focus { outline: none; border-bottom: 2px solid var(--color-accent); }
+
+/*
+ * A reference design's own shape (designDna.ts): the current page in the menu, the menu's darkness, tiles that are
+ * tinted, led by one in the accent or boxless, a large title and the app in a rounded panel.
+ */
+[data-active="ink"] .desk-link[aria-current="page"] { background: var(--color-ink); color: var(--color-paper); box-shadow: none; }
+[data-active="accent"] .desk-link[aria-current="page"] { background: var(--color-accent); color: var(--color-on-accent); }
+[data-active="tint"] .desk-link[aria-current="page"] { background: var(--color-accent-soft); color: var(--color-accent-text); box-shadow: none; }
+/* A dark side panel or rail whatever the page is: its own tokens, so everything in it follows. */
+[data-side="dark"] .desk-side { --color-paper: #15161b; --color-surface: #15161b; --color-surface-2: #262933; --color-ink: #f5f6f8; --color-muted: #a7abb7; --color-line: #2b2e38; --color-card-line: #2b2e38; --color-accent-soft: #2a2d38; --color-accent-text: #ffffff; color: var(--color-ink); color-scheme: dark; }
+/* Tiles: each its own pale colour, from the design's chart colours. */
+[data-tiles="tint"] .kpi, [data-tiles="tint"] .part { border-color: transparent; box-shadow: none; }
+[data-tiles="tint"] :is(.kpi, .part):nth-child(4n+1) { background: color-mix(in srgb, var(--color-chart-1) 20%, var(--color-surface)); }
+[data-tiles="tint"] :is(.kpi, .part):nth-child(4n+2) { background: color-mix(in srgb, var(--color-chart-2) 20%, var(--color-surface)); }
+[data-tiles="tint"] :is(.kpi, .part):nth-child(4n+3) { background: color-mix(in srgb, var(--color-chart-3) 20%, var(--color-surface)); }
+[data-tiles="tint"] :is(.kpi, .part):nth-child(4n+4) { background: color-mix(in srgb, var(--color-chart-4) 20%, var(--color-surface)); }
+[data-tiles="tint"] .kpi-icon { background: var(--color-surface); color: var(--color-ink); }
+/* Tiles: the first one solid accent, the rest plain. */
+[data-tiles="lead"] :is(.kpi, .part):first-child { --color-surface: var(--color-accent); --color-ink: var(--color-on-accent); --color-muted: color-mix(in srgb, var(--color-on-accent) 80%, var(--color-accent)); --color-accent-soft: color-mix(in srgb, var(--color-on-accent) 18%, var(--color-accent)); --color-accent-text: var(--color-on-accent); background: var(--color-accent); border-color: transparent; }
+/* Tiles: no boxes, the numbers large on the page with a hairline between them. */
+[data-tiles="strip"] .kpi { background: transparent; border: 0; border-left: 1px solid var(--color-line); border-radius: 0; box-shadow: none; padding-block: 4px; }
+[data-tiles="strip"] .kpi:first-child { border-left: 0; padding-left: 0; }
+[data-tiles="strip"] .kpi-icon { display: none; }
+[data-tiles="strip"] .kpi-value { margin-top: 6px; font-size: 2.9rem; line-height: 1; }
+@media (max-width: 1279px) { [data-tiles="strip"] .kpi:nth-child(odd) { border-left: 0; padding-left: 0; } }
+/* Tiles: the icons each in a colour of their own. */
+[data-tiles="chip"] .kpi:nth-child(4n+2) .kpi-icon { background: color-mix(in srgb, var(--color-chart-2) 18%, var(--color-surface)); color: color-mix(in srgb, var(--color-chart-2) 60%, var(--color-ink)); }
+[data-tiles="chip"] .kpi:nth-child(4n+3) .kpi-icon { background: color-mix(in srgb, var(--color-chart-3) 18%, var(--color-surface)); color: color-mix(in srgb, var(--color-chart-3) 60%, var(--color-ink)); }
+[data-tiles="chip"] .kpi:nth-child(4n+4) .kpi-icon { background: color-mix(in srgb, var(--color-chart-4) 18%, var(--color-surface)); color: color-mix(in srgb, var(--color-chart-4) 60%, var(--color-ink)); }
+/* A large greeting of a title. */
+[data-title="large"] .desk-head h1 { font-size: clamp(2rem, 4.2vw, 3rem); letter-spacing: -0.02em; }
+/* The whole app in one rounded panel on a backdrop. */
+@media (min-width: 768px) {
+  [data-shell="on"] body { background: color-mix(in srgb, var(--color-accent) 22%, var(--color-surface-2)); }
+  [data-shell="on"] .desk-app { margin: 16px; min-height: calc(100svh - 32px); border-radius: 28px; overflow: clip; box-shadow: 0 30px 60px -36px color-mix(in srgb, var(--color-ink) 45%, transparent); }
+  [data-shell="on"] .desk-side > div { top: 16px; height: calc(100svh - 32px); }
+}
 `;
 
 /** Each family's set of parts: how its figure tiles, cards, buttons, tables, badges and fields look, the same on every page. */
 export interface PartSet {
-  tiles: 'chip' | 'inline' | 'figure' | 'rule';
+  tiles: 'chip' | 'inline' | 'figure' | 'rule' | 'tint' | 'lead' | 'strip';
   cards: 'line' | 'lift' | 'fill';
   buttons: 'pill' | 'rounded' | 'square';
   tables: 'lines' | 'striped';
@@ -488,7 +524,8 @@ export function previewOf(name: string, description: string, accounts: boolean) 
 }
 
 /** src/data/site.ts for an app with a designed landing page: every word of the page in one place, to rewrite for the brief. */
-export function lookSiteTs(name: string, description: string, accounts: boolean, customerFacing = false): string {
+export function lookSiteTs(name: string, description: string, accounts: boolean, customerFacing = false, photo?: { src: string; alt: string }): string {
+  const preview = previewOf(name, description, accounts);
   const short = description.trim().replace(/[.!]+$/, '');
   const words = short.split(/\s+/).length;
   const asTitle = words >= 3 && words <= 6 ? short : name;
@@ -510,8 +547,8 @@ export function lookSiteTs(name: string, description: string, accounts: boolean,
             : 'It opens in any browser, on any screen, with nothing to install.',
       primary: customerFacing ? { label: 'Book a visit', to: '/' } : accounts ? { label: 'Create your account', to: '/signup' } : { label: 'Get started', to: '/' },
       secondary: customerFacing ? { label: 'See services and prices', to: '/' } : accounts ? { label: 'Sign in', to: '/login' } : undefined,
-      // The business's own photo: its file in public/ (e.g. /salon.jpg) and what it shows. Empty, the hero says so.
-      image: { src: '', alt: '' },
+      // The business's own photo: its file in public/ (e.g. /salon.jpg) and what it shows. Empty, site.art is drawn.
+      image: photo ?? { src: '', alt: '' },
     },
     // A business people book (a salon, a clinic, a restaurant): what its customers get from these pages, said plainly
     // and true of the app itself; no made-up praise, ratings or years (22 Nov: a pet salon read like a SaaS site).
@@ -553,14 +590,19 @@ export function lookSiteTs(name: string, description: string, accounts: boolean,
           { title: 'Come back any time', text: 'It is always one link away.' },
         ],
     cta: customerFacing ? { title: 'Ready for a visit?', label: 'Book a visit', to: '/' } : accounts ? { title: 'Ready when you are.', label: 'Create your account', to: '/signup' } : { title: 'Ready when you are.', label: 'Get started', to: '/' },
-    preview: previewOf(name, description, accounts),
+    preview,
+    // What the drawn picture of the hero lists when there is no photo: a day's times for a place people book, else
+    // the app's own latest happenings.
+    art: customerFacing
+      ? { title: 'Pick a time', rows: [{ label: '10:00', value: 'Free' }, { label: '11:30', value: 'Booked' }, { label: '14:00', value: 'Free' }, { label: '16:30', value: 'Free' }] }
+      : { title: preview.menu[2]!, rows: preview.list.map((label, i) => ({ label, value: ['New', 'Done', 'Waiting', 'Open'][i] ?? 'Open' })) },
   };
   return `/**
  * Every word of the site in one place: the name, the navigation and the landing page (hero, features, steps, the
  * closing call to action). Rewrite the words for what this app is for, and keep every key and its shape: Layout reads
- * nav (add a { to, label } for each page), Home reads hero, features, steps, cta and preview. preview is the
- * hero's drawing of the product: name this app's own sections, figures and latest events in it (no invented
- * customers, prices or ratings; the drawing says "Preview").
+ * nav (add a { to, label } for each page), Home reads hero, features, steps, cta, preview and art. preview and art
+ * are the hero's drawings of the product: name this app's own sections, figures and latest events in them (no invented
+ * customers, prices or ratings; the drawings say "Preview" or "Example").
  */
 export const site = ${JSON.stringify(site, null, 2)};
 `;
@@ -706,7 +748,7 @@ const HERO_CALL: Record<HeroKind, string> = {
   'product-glow': '<HeroProductGlow hero={hero} brand={site.name} preview={site.preview} />',
   floating: '<HeroFloatingCards hero={hero} brand={site.name} preview={site.preview} />',
   split: '<HeroSplitControl hero={hero} />',
-  editorial: '<HeroEditorial hero={hero} image={hero.image} brand={site.name} points={features} pick={{ label: features[0]!.title, title: steps[0]!.title, note: steps[0]!.text }} />',
+  editorial: '<HeroEditorial hero={hero} image={hero.image} art={site.art} points={features} pick={{ label: features[0]!.title, title: steps[0]!.title, note: steps[0]!.text }} />',
   minimal: '<HeroMinimal hero={hero} points={features} />',
 };
 
@@ -1121,9 +1163,9 @@ export function Dashboard() {
         </p>
       )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy={!lists}>
-        {tiles.map((tile, i) => (
+        {tiles.map((tile) => (
           <Link key={tile.label} to={tile.to} className="block rounded-card transition hover:-translate-y-0.5">
-            <KpiTile label={tile.label} value={lists ? tile.value : '…'} note={lists ? tile.note : 'Loading…'} tone={i} trend={tile.trend} />
+            <KpiTile label={tile.label} value={lists ? tile.value : '…'} note={lists ? tile.note : 'Loading…'} trend={tile.trend} />
           </Link>
         ))}
       </div>
@@ -1234,10 +1276,10 @@ function SampleDashboard({ title, pages }: { title: string; pages: AppSection[] 
         </div>
       )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiTile label={pages[0]?.label ?? 'All'} value="24" note="+5 this week" tone={0} trend={[4, 6, 5, 8, 7, 9, 11]} />
-        <KpiTile label="This week" value="5" note="+2 on last week" tone={1} trend={[6, 5, 7, 6, 8, 9, 8]} />
-        <KpiTile label="Done" value="18" note="3 to go" tone={2} trend={[3, 4, 6, 5, 7, 8, 9]} />
-        <KpiTile label="Waiting" value="3" note="1 due today" tone={3} trend={[9, 8, 8, 7, 6, 6, 5]} />
+        <KpiTile label={pages[0]?.label ?? 'All'} value="24" note="+5 this week" trend={[4, 6, 5, 8, 7, 9, 11]} />
+        <KpiTile label="This week" value="5" note="+2 on last week" trend={[6, 5, 7, 6, 8, 9, 8]} />
+        <KpiTile label="Done" value="18" note="3 to go" trend={[3, 4, 6, 5, 7, 8, 9]} />
+        <KpiTile label="Waiting" value="3" note="1 due today" trend={[9, 8, 8, 7, 6, 6, 5]} />
       </div>
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.7fr_1fr]">
         <Card>

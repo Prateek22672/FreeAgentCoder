@@ -125,7 +125,9 @@ export function inventedFacts(files: [path: string, text: string][], said: strin
 }
 
 /** Where a site keeps its words outside the markup: src/data/projects.ts, content/profile.json. */
-const CONTENT_DATA = /(?:^|\/)(?:data|content|constants)\/[^/]+\.(?:ts|js|json)$|(?:^|\/)(?:data|content|profile|projects|experience|resume|portfolio|site)\.(?:ts|js|json)$/i;
+// A config.js the screens read their words from counts too (15 Dec: the shop desk's refund ways, "Cash" and "UPI", are
+// in src/desk/config.js and shown in a select; vite.config.js and the like are not matched, the name must be config alone).
+const CONTENT_DATA = /(?:^|\/)(?:data|content|constants)\/[^/]+\.(?:ts|js|json)$|(?:^|\/)(?:data|content|profile|projects|experience|resume|portfolio|site|config)\.(?:ts|js|json)$/i;
 
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'build', 'out', '.git', '.next', '.nuxt', '.svelte-kit', '.vite', '.freeagentcoder', 'coverage', '.turbo', '.vercel']);
 

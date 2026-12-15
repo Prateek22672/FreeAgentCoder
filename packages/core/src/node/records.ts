@@ -19,6 +19,8 @@ export interface RecordField {
   label?: string;
   required?: boolean;
   options?: string[];
+  /** A pick from another kind of record, by its plural: a booking's service from "services". */
+  from?: string;
 }
 
 export interface RecordsArgs {
@@ -39,6 +41,44 @@ const camel = (s: string) => s.trim().replace(/[^A-Za-z0-9]+(.)?/g, (_, c: strin
 const pascal = (s: string) => camel(s).replace(/^[a-z]/, (c) => c.toUpperCase());
 const words = (s: string) => camel(s).replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()).trim();
 
+/** Other words models use for the field types. */
+const TYPE_WORDS: Record<string, RecordFieldType> = {
+  string: 'text', str: 'text', name: 'text', url: 'text', textarea: 'longtext', multiline: 'longtext', notes: 'longtext',
+  integer: 'number', int: 'number', float: 'number', decimal: 'number', currency: 'money', price: 'money', amount: 'money',
+  tel: 'phone', telephone: 'phone', datetime: 'date', select: 'choice', dropdown: 'choice', enum: 'choice', radio: 'choice', status: 'choice',
+  bool: 'boolean', checkbox: 'boolean', toggle: 'boolean', ref: 'choice', reference: 'choice', relation: 'choice', link: 'choice',
+};
+
+/**
+ * Small slips put right instead of the whole record refused: refused, a model wrote the store and the page by hand, and
+ * the pet salon's booking took 1.83M tokens that way (15 Dec: one "choice" with no options, its service).
+ */
+export function tidyRecords(args: RecordsArgs): { args: RecordsArgs; notes: string[] } {
+  if (!Array.isArray(args?.fields)) return { args, notes: [] };
+  const notes: string[] = [];
+  const seen = new Set<string>();
+  const fields: RecordField[] = [];
+  for (const f of args.fields) {
+    const n = camel(f?.name ?? '');
+    if (RESERVED.has(n)) {
+      notes.push(`"${n}" was left out: every record has it already.`);
+      continue;
+    }
+    if (n && seen.has(n)) {
+      notes.push(`"${n}" was there twice: once was kept.`);
+      continue;
+    }
+    seen.add(n);
+    let type = f?.type as RecordFieldType;
+    if (!TYPES.includes(type)) {
+      type = TYPE_WORDS[String(type ?? '').toLowerCase()] ?? 'text';
+      notes.push(`"${f?.name}" was added as ${type}.`);
+    }
+    fields.push({ ...f, type });
+  }
+  return { args: { ...args, fields }, notes };
+}
+
 /** What is wrong with a spec, if anything. */
 export function recordsProblems(args: RecordsArgs): string[] {
   const problems: string[] = [];
@@ -52,7 +92,6 @@ export function recordsProblems(args: RecordsArgs): string[] {
     else if (seen.has(n)) problems.push(`field "${n}" is there twice.`);
     seen.add(n);
     if (!TYPES.includes(f?.type)) problems.push(`field "${f?.name}" has type "${f?.type}"; use one of ${TYPES.join(', ')}.`);
-    if (f?.type === 'choice' && (!Array.isArray(f.options) || f.options.length < 2)) problems.push(`field "${f.name}" is a choice: give its options, e.g. ["Due", "Paid"].`);
   }
   if (args?.currency && !/^[A-Z]{3}$/.test(args.currency)) problems.push('currency is a three-letter code, e.g. "INR".');
   if (args?.layout && !RECORDS_LAYOUTS.includes(args.layout)) problems.push('layout is table, people, cards, agenda or calendar (or leave it out).');
@@ -65,10 +104,54 @@ interface Field {
   label: string;
   required: boolean;
   options: string[];
+  /** The kind this is picked from (its list in src/lib), and that record's naming field. */
+  from?: string;
+  title?: string;
+  /** What the model called it, when a link renamed it. */
+  wanted?: string;
 }
 
 const fieldsOf = (args: RecordsArgs): Field[] =>
-  args.fields.map((f) => ({ name: camel(f.name), type: f.type, label: f.label?.trim() || words(f.name), required: !!f.required, options: f.options ?? [] }));
+  args.fields.map((f) => ({ name: camel(f.name), type: f.type, label: f.label?.trim() || words(f.name), required: !!f.required, options: Array.isArray(f.options) ? f.options : [], ...(f.from?.trim() ? { from: f.from.trim() } : {}) }));
+
+/**
+ * A field that means "one of those records" (serviceId, a choice with no list of its own, or from: "services") picks
+ * from them, keeping the name picked. With no such records yet, a choice with no options is a text box.
+ */
+async function linkFields(ws: Workspace, lib: (file: string) => string, own: string, fields: Field[], notes: string[]): Promise<Field[]> {
+  const out: Field[] = [];
+  const taken = new Set(fields.map((f) => f.name));
+  for (const field of fields) {
+    const bare = field.name.replace(/(?<=[a-z0-9])(?:Id|ID)$/, '');
+    const open = field.type === 'choice' && field.options.length < 2;
+    if (!field.from && !open && bare === field.name) {
+      out.push(field);
+      continue;
+    }
+    const wanted = field.from ? camel(field.from) : bare;
+    let linked: Field | undefined;
+    for (const list of [...new Set([wanted, camel(pluralOf(wanted))])]) {
+      if (list === own || !/^[a-z][A-Za-z0-9]*$/.test(list)) continue;
+      const source = await ws.readFile(lib(`${list}.ts`)).catch(() => '');
+      if (!source.includes(`export const ${list} = collection<`)) continue;
+      const title = /\{ name: '([A-Za-z0-9]+)', label: "(?:[^"\\]|\\.)*", type: 'text'/.exec(source)?.[1] ?? (/^\s*name\??: string;/m.test(source) ? 'name' : undefined);
+      if (!title) continue;
+      const name = bare !== field.name && !taken.has(bare) ? bare : field.name;
+      linked = { ...field, type: 'choice', options: [], from: list, title, name, label: name === field.name ? field.label : words(name), ...(name !== field.name ? { wanted: field.name } : {}) };
+      break;
+    }
+    if (linked) {
+      notes.push(`"${linked.wanted ?? linked.name}" ${linked.wanted ? `is "${linked.name}" and ` : ''}is picked from ${linked.from}: it holds that record's ${linked.title}.`);
+      out.push(linked);
+    } else if (open || field.from) {
+      notes.push(`"${field.name}" is a text box: it named no options, and there is no list to pick it from.`);
+      out.push({ ...field, type: field.options.length >= 2 ? 'choice' : 'text', from: undefined });
+    } else {
+      out.push(field);
+    }
+  }
+  return out;
+}
 
 const TS_TYPE: Record<RecordFieldType, string> = { text: 'string', longtext: 'string', number: 'number', money: 'number', phone: 'string', email: 'string', date: 'string', time: 'string', month: 'string', choice: 'string', boolean: 'boolean' };
 
@@ -151,7 +234,7 @@ export function useRecords<T extends { id: string }>(list: Collection<T>): T[] {
 function kindTs(app: string, one: string, many: string, fields: Field[], currency?: string): string {
   const One = pascal(one);
   const lines = fields.map((f) => `  ${f.name}: ${TS_TYPE[f.type]};`).join('\n');
-  const spec = fields.map((f) => `  { name: '${f.name}', label: ${JSON.stringify(f.label)}, type: '${f.type}', required: ${f.required}${f.options.length ? `, options: ${JSON.stringify(f.options)}` : ''} },`).join('\n');
+  const spec = fields.map((f) => `  { name: '${f.name}', label: ${JSON.stringify(f.label)}, type: '${f.type}', required: ${f.required}${f.options.length ? `, options: ${JSON.stringify(f.options)}` : ''}${f.from ? `, from: '${f.from}'` : ''} },`).join('\n');
   return (
     `import { collection } from './records';
 
@@ -171,6 +254,8 @@ export interface FieldSpec {
   type: ${TYPES.map((t) => `'${t}'`).join(' | ')};
   required: boolean;
   options?: string[];
+  /** The list this is picked from, e.g. "services". */
+  from?: string;
 }
 
 export const ${camel(many).toUpperCase()}_FIELDS: FieldSpec[] = [
@@ -234,12 +319,27 @@ function pageTsx(page: string, one: string, many: string, fields: Field[], sub: 
   const lower = words(one).toLowerCase();
   const empty = `{ ${fields.map((f) => `${f.name}: ${f.type === 'boolean' ? 'false' : "''"}`).join(', ')} }`;
   const title = fields.find((f) => f.type === 'text') ?? fields[0]!;
+  const links = fields.filter((f) => f.from);
+  const sources = [...new Set(links.map((f) => f.from!))];
+  const picksImport = sources.map((from) => `\nimport { ${from} } from '../lib/${from}';`).join('');
+  const picksHook = links.length
+    ? `/** What each pick field offers: the names already added there. */\nfunction usePicks(): Record<string, string[]> {\n${sources.map((from) => `  const ${from}List = useRecords(${from});`).join('\n')}\n  return { ${links.map((f) => `${f.name}: ${f.from}List.map((item) => String(item.${f.title}))`).join(', ')} };\n}\n\n`
+    : '';
+  const choiceInput = links.length
+    ? `  if (field.type === 'choice') {
+    // A picked record stays listed even if it was since renamed or deleted; with none added yet, it is typed.
+    const options = field.from ? [...new Set([...(picks[field.name] ?? []), String(value)])].filter(Boolean) : (field.options ?? []);
+    if (options.length) return <Select label={label} error={error} options={['', ...options].map((option) => ({ value: option, label: option || 'Choose…' }))} value={String(value)} onValueChange={onChange} />;
+  }`
+    : `  if (field.type === 'choice') {
+    return <Select label={label} error={error} options={['', ...(field.options ?? [])].map((option) => ({ value: option, label: option || 'Choose…' }))} value={String(value)} onValueChange={onChange} />;
+  }`;
   return (
     `import { useMemo, useState } from 'react';
 import { Badge, Button, ConfirmDialog, Dialog, EmptyState, Input, Select, Textarea } from '../components/ui';
 import { PageHead, Panel } from '../components/desk';
 import { ${list}, ${FIELDS}, show, type FieldSpec, type ${One} } from '../lib/${list}';
-import { useRecords } from '../lib/records';
+import { useRecords } from '../lib/records';${picksImport}
 
 /** What the form holds while it is open: every field as the input gives it. */
 type Draft = Record<string, string | boolean>;
@@ -287,9 +387,13 @@ function fromDraft(draft: Draft): Omit<` +
     String.raw`, 'id' | 'createdAt'>;
 }
 
-/** The input for one field, by its type. */
+` +
+    picksHook +
+    String.raw`/** The input for one field, by its type. */
 function FieldInput({ field, value, error, onChange }: { field: FieldSpec; value: string | boolean; error?: string; onChange: (value: string | boolean) => void }) {
-  const label = field.label + (field.required ? '' : ' (optional)');
+  const label = field.label + (field.required ? '' : ' (optional)');` +
+    (links.length ? '\n  const picks = usePicks();' : '') +
+    String.raw`
   if (field.type === 'boolean') {
     return (
       <label className="flex items-center gap-3 text-sm font-medium text-ink">
@@ -298,9 +402,9 @@ function FieldInput({ field, value, error, onChange }: { field: FieldSpec; value
       </label>
     );
   }
-  if (field.type === 'choice') {
-    return <Select label={label} error={error} options={['', ...(field.options ?? [])].map((option) => ({ value: option, label: option || 'Choose…' }))} value={String(value)} onValueChange={onChange} />;
-  }
+` +
+    choiceInput +
+    String.raw`
   if (field.type === 'longtext') {
     return <Textarea label={label} error={error} value={String(value)} onChange={(event) => onChange(event.target.value)} />;
   }
@@ -804,7 +908,8 @@ export async function addRecords(ws: Workspace, args: RecordsArgs, ctx: Pick<Too
   const one = camel(args.name);
   const many = camel(args.plural?.trim() || pluralOf(args.name.trim()));
   const page = args.page?.trim() ? pascal(args.page) : pascal(many);
-  const fields = fieldsOf(args);
+  const notes: string[] = [];
+  const fields = await linkFields(ws, (file) => ws.join(ws.join(ws.join(root, 'src'), 'lib'), file), many, fieldsOf(args), notes);
   const pkg = await ws.readFile(ws.join(root, 'package.json')).catch(() => '{}');
   const app = (() => {
     try {
@@ -837,16 +942,19 @@ export async function addRecords(ws: Workspace, args: RecordsArgs, ctx: Pick<Too
     `Added ${words(many).toLowerCase()} from the tested templates: src/lib/${many}.ts (the type ${pascal(one)}, its list ${many} kept in this browser, ${many.toUpperCase()}_FIELDS and show()), src/pages/${page}.tsx (${LAYOUT_WORDS[layout]}, with search, add and edit in a form that checks the required fields, delete after a confirm, empty state)${writes[0]![0].endsWith('records.ts') ? ', and src/lib/records.ts (the list and the useRecords hook)' : ''}.`,
     routed ? `It is at its route already.` : `Add its route in src/router.tsx and a line in src/data/app.ts if it is a new part.`,
     // What the files export, so they need not be read back: the pet salon read all three right after (28 Nov), a step each.
-    `The type: ${pascal(one)} { id: string; createdAt: string; ${fields.map((f) => `${f.name}: ${TS_TYPE[f.type]}${f.type === 'date' ? ' (YYYY-MM-DD)' : f.type === 'time' ? ' (HH:MM)' : f.type === 'month' ? ' (YYYY-MM)' : f.options.length ? ` (${f.options.map((o) => JSON.stringify(o)).join(' | ')})` : ''}`).join('; ')} }.`,
+    ...(notes.length ? [`Put right in the fields: ${notes.join(' ')}`] : []),
+    `The type: ${pascal(one)} { id: string; createdAt: string; ${fields.map((f) => `${f.name}: ${TS_TYPE[f.type]}${f.type === 'date' ? ' (YYYY-MM-DD)' : f.type === 'time' ? ' (HH:MM)' : f.type === 'month' ? ' (YYYY-MM)' : f.from ? ` (one of the ${f.from}' ${f.title})` : f.options.length ? ` (${f.options.map((o) => JSON.stringify(o)).join(' | ')})` : ''}`).join('; ')} }.`,
     `The list: ${many}.all(), ${many}.get(id), ${many}.add({ the fields, no id or createdAt }) returns the new one, ${many}.update(id, { changes }), ${many}.remove(id). The page's layout: ${layout}.`,
     `Use the data elsewhere with: import { ${many} } from '../lib/${many}'; import { useRecords } from '../lib/records'; const all = useRecords(${many}); (for the first screen's figures). There is no need to read these files: what they export is above. Change the page only for what this app needs beyond the list (a Mark paid button, a filter); keep the rest.`,
+    // The pet salon's run of 15 Dec spent half its million tokens on browser scripts guessing these pages' button names.
+    `This page is tested code: write no browser script for adding, editing or deleting in it. Before the task ends FreeAgentCoder opens the app and presses its buttons itself; check in a browser only what you write or change yourself.`,
   ].join('\n');
 }
 
 export const addRecordsTool: Tool<RecordsArgs> = {
   name: 'add_records',
   description:
-    'In a front-end app made by create_project (kind react, data kept in the browser): add one kind of record (students, payments, bookings, products…) from tested templates, instead of writing its page and store by hand. It writes the type and its data (src/lib/<plural>.ts, kept in localStorage) and its page (src/pages/<Page>.tsx): a list with search, a table on a computer and cards on a phone, add and edit in a form with each field\'s own input and the required ones checked, delete after a confirm, an empty state, all from the app\'s kit. Call it once per kind of record, first, then change only what the app needs beyond that. Fields: text, longtext, number, money, phone, email, date, time, month, choice (with options), boolean. The list is laid out for the records by itself: people with their initials, bookings by day and time, things sold or offered as cards with the price, the rest as a table.',
+    'In a front-end app made by create_project (kind react, data kept in the browser): add one kind of record (students, payments, bookings, products…) from tested templates, instead of writing its page and store by hand. It writes the type and its data (src/lib/<plural>.ts, kept in localStorage) and its page (src/pages/<Page>.tsx): a list with search, a table on a computer and cards on a phone, add and edit in a form with each field\'s own input and the required ones checked, delete after a confirm, an empty state, all from the app\'s kit. Call it once per kind of record, first, then change only what the app needs beyond that. Fields: text, longtext, number, money, phone, email, date, time, month, choice (with options, or "from" another kind to pick one of its records, e.g. a booking\'s service from "services": add that kind first), boolean. The list is laid out for the records by itself: people with their initials, bookings by day and time, things sold or offered as cards with the price, the rest as a table.',
   parameters: {
     type: 'object',
     properties: {
@@ -865,6 +973,7 @@ export const addRecordsTool: Tool<RecordsArgs> = {
             label: { type: 'string' },
             required: { type: 'boolean' },
             options: { type: 'array', items: { type: 'string' } },
+            from: { type: 'string', description: 'A choice picked from another kind of record, by its plural, e.g. "services"' },
           },
           required: ['name', 'type'],
         },
@@ -874,13 +983,15 @@ export const addRecordsTool: Tool<RecordsArgs> = {
   },
   kind: 'write',
   label: (a) => `Add ${a.name ?? 'records'} to the app`,
-  async prepare(args, ctx) {
+  async prepare(given, ctx) {
+    const { args, notes } = tidyRecords(given);
     const problems = recordsProblems(args);
     if (problems.length) return toolError(`Not added:\n${problems.map((p) => `- ${p}`).join('\n')}`);
     return {
       run: async () => {
         const written: WrittenFile[] = [];
-        const content = await addRecords(ctx.workspace, args, ctx, written);
+        const added = await addRecords(ctx.workspace, args, ctx, written);
+        const content = notes.length && added.startsWith('Added') ? `${added}\nAlso: ${notes.join(' ')}` : added;
         return { content, summary: content.startsWith('Added') ? `added ${pluralOf(args.name)}` : 'not added', written };
       },
     };

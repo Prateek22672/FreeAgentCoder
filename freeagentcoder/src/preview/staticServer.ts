@@ -74,9 +74,10 @@ export function resolveInside(root: string, requestPath: string): string | undef
 
 /**
  * `inject`: a script added to the end of every HTML page served, for a check run; `early`, one added before the
- * page's own scripts. Never set on the server a person looks at.
+ * page's own scripts. Never set on the server a person looks at. `missing` hears of a page the browser went to that
+ * is not there.
  */
-export function startStaticServer(folder: string, options: { inject?: string; early?: string } = {}): Promise<StaticServer> {
+export function startStaticServer(folder: string, options: { inject?: string; early?: string; missing?: (path: string) => void } = {}): Promise<StaticServer> {
     const root = path.resolve(folder);
     const server = http.createServer((request, response) => {
         void (async () => {
@@ -112,6 +113,9 @@ export function startStaticServer(folder: string, options: { inject?: string; ea
                 }
                 send(200, content, type);
             } catch {
+                if (request.headers.accept?.includes('text/html')) {
+                    options.missing?.((request.url ?? '/').split('?')[0]!);
+                }
                 send(404, 'Not found.');
             }
         })();

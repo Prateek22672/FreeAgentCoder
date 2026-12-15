@@ -152,6 +152,13 @@ export interface TaskShape {
     frontEnd?: boolean;
     /** The request gives a web address: a page to read is a fetch away. */
     links?: boolean;
+    /** Changing the screens of a web app whose styling is bare: add_design is offered (see bareWebApp). */
+    design?: boolean;
+    /**
+     * Making a bare React app (JavaScript) a shop's billing desk: add_shop_desk is offered in place of add_design, as it
+     * brings the design with the screens (15 Dec: written by hand, the desk took 20 minutes and 1.75M tokens and broke).
+     */
+    shopDesk?: boolean;
 }
 
 /**
@@ -172,7 +179,7 @@ export function toolsFor(task: TaskShape): string[] | undefined {
     if (!tools?.includes('run_command')) {
         return tools;
     }
-    const extra = [...(task.archives ? ['make_zip'] : []), ...(task.github ? ['github'] : [])].filter((name) => !tools.includes(name));
+    const extra = [...(task.archives ? ['make_zip'] : []), ...(task.github ? ['github'] : []), ...(task.design && tools.includes('write_file') ? [task.shopDesk ? 'add_shop_desk' : 'add_design'] : [])].filter((name) => !tools.includes(name));
     return extra.length ? [...tools, ...extra] : tools;
 }
 

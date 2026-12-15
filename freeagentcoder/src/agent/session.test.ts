@@ -427,6 +427,43 @@ describe('a task through the session', async () => {
     });
 });
 
+describe('what only the built app or the whole screen shows (15 Dec: the shop upgrade)', async () => {
+    const browser = await findBrowser();
+
+    it('sends a screen change that reloads the app back once', async () => {
+        const app = "import { Outlet } from 'react-router';\nfunction Navigate({ to }) { window.location.href = to; return null; }\nexport default function App() { return <Outlet />; }\n";
+        const task = start(
+            [call('write_file', { path: 'src/App.jsx', content: app }), say('The desk is ready.'), say('Changed.')],
+            { request: 'upgrade the shop app into a billing desk', playbooks: [] },
+        );
+        await task.run();
+
+        expect(String(task.provider.requests[2]!.messages.at(-1)!.content)).toContain('it sets window.location to change screen');
+        expect(task.provider.requests).toHaveLength(3);
+    });
+
+    it.skipIf(!browser)(
+        'sends back once a page its own check found not fitting and left that way',
+        async () => {
+            const wide = '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Till</title></head><body><h1>Till</h1><div style="width:2600px;background:#eee">A very wide row</div></body></html>';
+            const task = start(
+                [
+                    call('write_file', { path: 'index.html', content: wide }),
+                    call('check_page', { path: 'index.html' }),
+                    say('The till is ready.'),
+                    say('It is meant to scroll sideways.'),
+                ],
+                { request: 'make a one page till', playbooks: [] },
+            );
+            await task.run();
+
+            expect(task.notices().filter((n) => n.startsWith('A page still did not fit'))).toHaveLength(1);
+            expect(task.provider.requests).toHaveLength(4);
+        },
+        90_000,
+    );
+});
+
 describe('a note sent while it works', () => {
     it('reaches the running task at its next step, and nothing is left over', async () => {
         let session: AgentSession | undefined;

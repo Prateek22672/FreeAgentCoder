@@ -1,12 +1,14 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { APP_KIT_TSX, KIT_API, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, deskLayoutTsx, pickNav, type DeskNav, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, customerFacing, designMd, fontFamily, matchProduct, withProduct, fontLinkTags, pickAppFamily, referenceScheme, schemeCss, schemeNotes, themeFor, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
+import { APP_KIT_TSX, KIT_API, APP_MENU_TS, APP_SECTIONS_TSX, APP_WIDGETS_TSX, AUTH_SHELL_TSX, deskLayoutTsx, pickNav, type DeskNav, deskAppTs, deskHomeTsx, deskKitTsx, deskNotes, deskPageTsx, deskRouterTsx, deskSections, deskSiteTs, deskTagline, type DeskSection, heroFor, landingAppTokens, LOOK_CSS, LOOK_DASHBOARD_TSX, LOOK_LOGIN_TSX, LOOK_SIGNUP_TSX, lookHomeTsx, lookLayoutTsx, lookSiteTs, appFamily, briefColour, composeScheme, customerFacing, designMd, fontFamily, matchProduct, withProduct, fontLinkTags, pickAppFamily, referenceScheme, schemeCss, schemeNotes, themeFor, landingThemeFor, landingTouches, themeById, themeLook, type AppFamily, type AppFamilyId, type AppScheme } from '../design';
+import { cleanWords, groundWords, type SiteWords } from '../design/siteWords';
 import { componentName, DIRECTIONS, KIND_NAMES, KIT_STATIC, KIT_TSX, kitApi, landingDirection, landingHtml, landingKind, landingReact, LOOKS, lookFor, planLanding, portfolioStarter, PORTFOLIO_NEXT, sectionCatalog, SECTIONS_CSS, signatureFor, staticKitApi, tokensCss, TSX_KIT, describeSignature, landingPhotoNotes, photoQuery, type Look, type Picture, type Signature } from '../design';
 import { AUTH_CLIENT_FILES, AUTH_LAYOUT_TSX, AUTH_MAIN_TSX, AUTH_NEXT, AUTH_ROUTER_TSX, AUTH_SERVER_FILES, AUTH_SITE_ROUTER_TSX } from './auth-starter';
 import { toolError, type Tool, type ToolContext, type ToolResult, type WrittenFile } from '../tools/types';
 import { truncateMiddle } from '../util/text';
 import { OWN_WORK, plainForRecords, plainRefusal } from '../util/records';
 import { dashboardTsx, landingKey, partsAttrs, partsKey, pickDashboard, pickLanding, pickPartSet, type DashboardId, type DashboardPick } from '../design';
+import { dnaAttrs, dnaOf, dnaParts } from '../design/designDna';
 import { homedir } from 'node:os';
 
 /** The last create_project's first-screen pick, for the words it sends back (the same call, right after the files). */
@@ -94,6 +96,8 @@ interface Args {
   direction?: string;
   /** chat only: the server's language. */
   stack?: ChatStack;
+  /** A business site's own words (siteWords.ts): the page comes out finished, with nothing left to write. */
+  words?: SiteWords;
 }
 
 const KINDS: ProjectKind[] = ['react', 'fullstack', 'next', 'static', 'chat', 'extension'];
@@ -1104,14 +1108,48 @@ export function deskFor(name: string, description: string, family: string, reque
   return deskSections(asked ? `${text}\n${asked}` : text);
 }
 
-export function landingPlan(name: string, description: string, starter?: string, direction?: string, request?: string): LandingPlan | undefined {
+export function landingPlan(name: string, description: string, starter?: string, direction?: string, request?: string, given?: SiteWords): LandingPlan | undefined {
   const text = `${name}. ${description}`;
   if (backOffice(text) || OWN_WORK.test(`${text} ${request ?? ''}`)) return undefined;
-  const kind = starter === 'portfolio' ? undefined : landingKind(text);
+  // With a business's own words it is a business site, whatever its one-line description says.
+  const kind = starter === 'portfolio' ? undefined : (landingKind(text) ?? (given ? 'local' : undefined));
   if (!kind) return undefined;
   const seed = `${name}|${description}`;
   const chosen = landingDirection(kind, seed, direction, LOOKS);
-  return { kind, direction: chosen, sections: planLanding(kind, seed), signature: signatureFor(seed, lookFor(chosen), kind) };
+  // The page wears one of the reference designs (14 Dec, the owner: "and the landings as well"), unless the person gave
+  // their own colour or asked for a direction by name. The model passing one it chose itself does not count.
+  const words = `${text} ${request ?? ''}`;
+  const theme = briefColour(`${description} ${request ?? ''}`) || namesDirection(request) ? undefined : landingThemeFor(kind, words, seed);
+  if (!theme) return { kind, direction: chosen, sections: planLanding(kind, seed, [], given), signature: signatureFor(seed, lookFor(chosen), kind), words: given };
+  const { heroes, touches, build } = landingTouches(theme.id);
+  const look = themeLook(theme, lookFor(chosen));
+  // Its own touches, and its accent as measured: no turn round the colour wheel.
+  return { kind, direction: chosen, theme: theme.id, sections: planLanding(kind, seed, heroes, given, build), signature: { ...signatureFor(seed, look, kind), ...touches, hue: 0 }, words: given };
+}
+
+/** Whether the person's own words ask for one of the design directions by its id or name. */
+function namesDirection(request: string | undefined): boolean {
+  const text = request?.toLowerCase();
+  return !!text && DIRECTIONS.some((d) => text.includes(d.id) || text.includes(d.name.toLowerCase()));
+}
+
+/** The look a planned page is built in: its reference design's, or else its direction's. */
+export function landingLook(plan: LandingPlan): Look {
+  const base = lookFor(plan.direction);
+  const theme = themeById(plan.theme);
+  return theme ? themeLook(theme, base) : base;
+}
+
+/** What a page's look is called in the next steps. */
+function lookWords(plan: LandingPlan): string {
+  const theme = themeById(plan.theme);
+  return theme ? `the reference design "${theme.name}"` : `the ${plan.direction} direction`;
+}
+
+/** What makes a reference design itself, so the words and sections added to the page do not fight it. */
+function lookKeeps(plan: LandingPlan): string[] {
+  const theme = themeById(plan.theme);
+  return theme ? [`The design to keep: ${theme.signature} Solid colours from the tokens only. Avoid: ${theme.avoid.slice(0, 4).join('; ')}.`] : [];
 }
 
 /**
@@ -1121,7 +1159,7 @@ export function landingPlan(name: string, description: string, starter?: string,
  * for the owner's photos. Pages started as panels that said "Photo: the signature dish": the owner saw no photos.
  */
 async function startingPhotos(dir: string, landing: LandingPlan, look: Look, name: string, description: string, react: boolean): Promise<{ pictures: (Picture | undefined)[]; files: string[] }> {
-  const notes = landingPhotoNotes(landing.kind, look, name, description, landing.sections);
+  const notes = landingPhotoNotes(landing.kind, look, name, description, landing.sections, landing.words);
   const folder = react ? 'public/images' : 'images';
   const request = `${name}. ${description}`;
   const wanted = notes.map((note, i) => ({
@@ -1152,11 +1190,29 @@ async function startingPhotos(dir: string, landing: LandingPlan, look: Look, nam
 export interface LandingPlan {
   kind: string;
   direction: string;
+  /** The reference design the page wears (referenceThemes.ts), over the direction's look. */
+  theme?: string;
   sections: string[];
   signature: Signature;
+  words?: SiteWords;
+  /** What was taken off the words because the person never gave it (siteWords.ts, groundWords). */
+  left?: string[];
 }
 
-export async function writeFiles(kind: ProjectKind, dir: string, name: string, description: string, starter?: Args['starter'], direction?: string, stack: ChatStack = 'node', request?: string): Promise<string[]> {
+/** The notes a person keeps beside the project ("details.txt"): facts for the page may come from them too. */
+async function ownNotes(root: string): Promise<string> {
+  const names = (await fs.readdir(root).catch(() => [] as string[])).filter((n) => /\.(?:txt|md|csv|json)$/i.test(n) && !/^(?:package|tsconfig|AGENTS|DESIGN|components)\b/i.test(n)).slice(0, 12);
+  const texts = await Promise.all(names.map(async (n) => ((await fs.stat(path.join(root, n)).catch(() => undefined))?.size ?? Infinity) < 100_000 ? fs.readFile(path.join(root, n), 'utf8').catch(() => '') : ''));
+  return texts.join('\n');
+}
+
+/** A finished page without a photo for its gallery would show empty panels: without the search, it has none. */
+function withoutEmptyGallery(landing: LandingPlan, photos: { files: string[] }): LandingPlan {
+  if (!landing.words || photos.files.length) return landing;
+  return { ...landing, sections: landing.sections.filter((id) => !id.startsWith('gallery-')) };
+}
+
+export async function writeFiles(kind: ProjectKind, dir: string, name: string, description: string, starter?: Args['starter'], direction?: string, stack: ChatStack = 'node', request?: string, words?: SiteWords): Promise<string[]> {
   const written: string[] = [];
   const put = async (relative: string, content: string) => {
     const file = path.join(dir, relative);
@@ -1174,12 +1230,13 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     return written;
   }
   if (kind === 'static') {
-    const landing = landingPlan(name, description, starter, direction, request);
+    let landing = landingPlan(name, description, starter, direction, request, words);
     if (landing) {
-      const look = lookFor(landing.direction);
+      const look = landingLook(landing);
       const photos = await startingPhotos(dir, landing, look, name, description, false);
       written.push(...photos.files);
-      await put('index.html', landingHtml(landing.kind, look, name, description, landing.sections, landing.signature, photos.pictures));
+      landing = withoutEmptyGallery(landing, photos);
+      await put('index.html', landingHtml(landing.kind, look, name, description, landing.sections, landing.signature, photos.pictures, landing.words));
       await put('css/sections.css', SECTIONS_CSS);
       await put('css/style.css', tokensCss(look, landing.signature));
     } else {
@@ -1224,12 +1281,13 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
   }
   // A business site in React starts as the same designed page as a plain one, in components; with accounts (full
   // stack) that is its home page, in a frame of its own, and the account pages keep the app's.
-  const landing = kind === 'react' || fullstack ? landingPlan(name, description, starter, direction, request) : undefined;
+  let landing = kind === 'react' || fullstack ? landingPlan(name, description, starter, direction, request, words) : undefined;
   if (landing) {
-    const look = lookFor(landing.direction);
+    const look = landingLook(landing);
     const photos = await startingPhotos(path.join(dir, client), landing, look, name, description, true);
     written.push(...photos.files.map((file) => `${client}${file}`));
-    for (const [relative, content] of Object.entries(landingReact(landing.kind, look, name, description, landing.sections, landing.signature, photos.pictures, { accounts: fullstack }))) {
+    landing = withoutEmptyGallery(landing, photos);
+    for (const [relative, content] of Object.entries(landingReact(landing.kind, look, name, description, landing.sections, landing.signature, photos.pictures, { accounts: fullstack, words: landing.words }))) {
       await put(`${client}${relative}`, content);
     }
     await put(`${client}src/styles/sections.css`, SECTIONS_CSS);
@@ -1242,16 +1300,18 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     // The look of its own pages (look.css on <html data-look>), the kit, and the landing page made from its sections.
     // The family's set of parts on <html> too (look.css): every tile, card, button, badge and field in the app the same,
     // and its own: picked for this project among the family's, away from the last two sets given.
-    const parts = pickPartSet(design.family.id, name, await recentOf('parts'));
-    await put(`${client}index.html`, INDEX_HTML(name, description, designFonts(design.scheme)).replace('<html lang="en">', `<html lang="en" data-look="${design.scheme.look}" ${partsAttrs(parts)}>`));
+    // A reference design brings its own shape (menu, tiles, cards, buttons); only an app wearing none gets its family's.
+    const dna = dnaOf(design.scheme.reference);
+    const parts = dna ? dnaParts(dna) : pickPartSet(design.family.id, name, await recentOf('parts'));
+    await put(`${client}index.html`, INDEX_HTML(name, description, designFonts(design.scheme)).replace('<html lang="en">', `<html lang="en" data-look="${design.scheme.look}" ${partsAttrs(parts)}${dna ? ` ${dnaAttrs(dna)}` : ''}>`));
     await put(`${client}public/favicon.svg`, FAVICON(name, design.scheme.colors.accent, design.scheme.colors.onAccent));
     await put(`${client}src/components/ui.tsx`, APP_KIT_TSX);
     await put(`${client}src/components/widgets.tsx`, APP_WIDGETS_TSX);
     const desk = fullstack ? undefined : deskFor(name, description, design.family.id, request);
     // A desk's frame suits its family and differs from the last app's: a side panel that opens and closes, or a bar. Set
     // on the scheme too, so DESIGN.md and AGENTS.md describe the frame it really has.
-    lastNav = desk ? pickNav(design.family.id, design.family.nav, name, await recentOf('nav')) : undefined;
-    if (lastNav) design.scheme.nav = lastNav;
+    lastNav = desk ? (dna ? ({ side: 'sidebar', rail: 'rail', top: 'pill' } as const)[dna.frame] : pickNav(design.family.id, design.family.nav, name, await recentOf('nav'))) : undefined;
+    if (lastNav) design.scheme.nav = lastNav === 'rail' ? 'sidebar' : lastNav;
     // The first screen's layout, picked for what the app keeps and away from the person's last few (dashboards.ts).
     const brief = `${name}. ${description}\n${request ?? ''}`;
     const dash = desk ? pickDashboard(brief, design.family.id, await recentDashboards(), name) : undefined;
@@ -1278,11 +1338,25 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
       await put('AGENTS.md', `# ${name}: how this project is built\n\nVite, React, TypeScript, Tailwind CSS 4 (its theme under @theme in src/index.css; no tailwind.config.js) and React Router: routes in src/router.tsx, pages in src/pages/, the frame in src/components/Layout.tsx.\n\n${schemeNotes(design.scheme, design.family, '', `${name}. ${description}`)}\n\n${deskNotes(desk)}\n- The first screen (src/pages/Home.tsx) is the ${dash!.layout.name} layout: ${dash!.layout.shape}. Keep its arrangement.\n`);
     } else {
       await put(`${client}src/components/sections.tsx`, APP_SECTIONS_TSX);
-      await put(`${client}src/data/site.ts`, lookSiteTs(name, description, fullstack, design.scheme.product?.customerFacing));
+      // A place people visit opens on a picture: a stock photo of its kind when the search has one, else the drawing.
+      const facing = !!design.scheme.product?.customerFacing;
+      const hero = heroFor(design.scheme.look, `${name}. ${description}`, facing, design.scheme.product?.pattern);
+      let photo: { src: string; alt: string } | undefined;
+      if (hero === 'editorial' && facing) {
+        const target = path.join(dir, client, 'public/images/hero.jpg');
+        const saved = await stockPhotos([{ query: photoQuery(landingKind(`${name}. ${description}`) ?? 'local', `${name}. ${description}`, 'the inside of the place with people'), target }], AbortSignal.timeout(20_000));
+        const found = saved.get(target);
+        if (found) {
+          photo = { src: '/images/hero.jpg', alt: found.title || name };
+          await put(`${client}public/images/credits.txt`, `Where the starting photo is from. It is free to use; swap it for the business's own photo.\n\nhero.jpg: ${creditLine(found)}\n`);
+          written.push(`${client}public/images/hero.jpg`);
+        }
+      }
+      await put(`${client}src/data/site.ts`, lookSiteTs(name, description, fullstack, facing, photo));
       await put(`${client}src/components/Layout.tsx`, lookLayoutTsx(fullstack));
       // Its sections laid out for the product, away from the last two landing pages given (the owner, 28 Nov).
       const landing = pickLanding(!!design.scheme.product?.customerFacing, fullstack, !fullstack, name, await recentLandings());
-      await put(`${client}src/pages/Home.tsx`, lookHomeTsx(fullstack, heroFor(design.scheme.look, `${name}. ${description}`, design.scheme.product?.customerFacing, design.scheme.product?.pattern), landing));
+      await put(`${client}src/pages/Home.tsx`, lookHomeTsx(fullstack, hero, landing));
       await rememberDashboard(undefined, name, landingKey(landing), partsKey(parts));
       if (!fullstack) await put('AGENTS.md', `# ${name}: how this project is built\n\nVite, React, TypeScript, Tailwind CSS 4 (its theme under @theme in src/index.css; no tailwind.config.js) and React Router: routes in src/router.tsx, pages in src/pages/, the frame in src/components/Layout.tsx.\n\n${schemeNotes(design.scheme, design.family, '', `${name}. ${description}`)}\n`);
     }
@@ -1312,7 +1386,7 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
     if (landing) {
       // A designed site as the home page: the app's own pages (dashboard, records, sign-in) get the kit and the look
       // too, in the site's palette, instead of the plain frame they had.
-      const look = lookFor(landing.direction);
+      const look = landingLook(landing);
       await put('client/src/components/ui.tsx', APP_KIT_TSX);
       await put('client/src/components/widgets.tsx', APP_WIDGETS_TSX);
       await put('client/src/components/sections.tsx', APP_SECTIONS_TSX);
@@ -1321,7 +1395,8 @@ export async function writeFiles(kind: ProjectKind, dir: string, name: string, d
       const css = path.join(dir, 'client/src/index.css');
       await put('client/src/index.css', `${await fs.readFile(css, 'utf8')}${landingAppTokens(look.theme)}`);
       const html = path.join(dir, 'client/index.html');
-      const style = look.theme === 'dark' ? 'glow' : ['quiet-luxury', 'editorial-light', 'warm-catalog'].includes(landing.direction) ? 'editorial' : 'canvas';
+      const serif = landing.theme ? /serif/i.test(look.display) : ['quiet-luxury', 'editorial-light', 'warm-catalog'].includes(landing.direction);
+      const style = look.theme === 'dark' ? 'glow' : serif ? 'editorial' : 'canvas';
       await put('client/index.html', (await fs.readFile(html, 'utf8')).replace(/<html lang="en"(?![^>]*data-look)/, `<html lang="en" data-look="${style}"`));
     }
   }
@@ -1445,8 +1520,20 @@ const LANDING_WORDS = [
   'Set no font sizes for headings: each section sizes its own, and the kit makes a long headline smaller so its words never break.',
 ].join(' ');
 
+const withLeft = (plan: LandingPlan | undefined, left: string[] | undefined): LandingPlan | undefined => (plan && left?.length ? { ...plan, left } : plan);
+
 export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPlan, chat?: { stack: ChatStack; shell: ShellInfo }, design?: { family: AppFamily; scheme: AppScheme }, desk?: DeskSection[]): string {
   const cd = folder === '.' ? '' : `${folder}/`;
+  // A page written from the person's own words is done: one look in the browser, then the reply.
+  if (landing?.words && (kind === 'static' || kind === 'react')) {
+    const react = kind === 'react';
+    return [
+      `Ready in ${folder}: the ${KIND_NAMES[landing.kind] ?? 'business'} page is finished with the words you gave (${lookWords(landing)}). ${react ? `Its sections are components in ${cd}src/sections/, in order in src/pages/Home.tsx` : `All of it is in ${cd}index.html, colours and fonts in css/style.css`}.`,
+      `There is nothing to write, restyle or rearrange. ${react ? `Run npm run build in ${folder}, start npm run dev with background=true, check_page its address once, plain` : `Check it once: check_page on ${cd}index.html, plain, with no script and no server (it opens the file itself)`}, fix only what that reports, and reply.`,
+      ...(landing.left?.length ? [`Taken off because the person never gave them: ${landing.left.join(', ')}. Do not put them back anywhere.`] : []),
+      'In the reply, ask for the real prices, phone, address and hours that are not on the page, and say the wording is a draft and the photos are stock ones to swap for their own.',
+    ].join('\n');
+  }
   switch (kind) {
     case 'chat':
       return chatNextSteps(chat?.stack ?? 'node', folder, chat?.shell ?? DEFAULT_SHELL);
@@ -1455,9 +1542,10 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
     case 'static':
       if (landing) {
         return [
-          `Ready in ${folder}: a designed ${KIND_NAMES[landing.kind] ?? 'business'} page from the section library, nothing to install and no build: ${cd}index.html holds ${landing.sections.length} sections in order (${landing.sections.join(', ')}), styled by css/sections.css from the tokens in css/style.css (the ${landing.direction} direction; its fonts are linked in index.html). css/kit.css and js/kit.js run the motion, the nav, the phone menu and the form.`,
+          `Ready in ${folder}: a designed ${KIND_NAMES[landing.kind] ?? 'business'} page from the section library, nothing to install and no build: ${cd}index.html holds ${landing.sections.length} sections in order (${landing.sections.join(', ')}), styled by css/sections.css from the tokens in css/style.css (${lookWords(landing)}; its fonts are linked in index.html). css/kit.css and js/kit.js run the motion, the nav, the phone menu and the form.`,
           LANDING_WORDS,
           `Its signature, from the attributes on <body>: ${describeSignature(landing.signature)}. Keep those attributes; a section you add gets the signature by using the same pieces (div.ph frames, p.eyebrow labels, one <em> word in a heading, a.btn.btn-primary with <i>→</i>).`,
+          ...lookKeeps(landing),
           `Keep the sections that fit the request, drop those that do not, and add one the brief needs by writing it in the same style. Restyle through the tokens in css/style.css (colours, fonts, radius), never by editing css/sections.css; put new rules below the tokens. Other section designs in the library: ${sectionCatalog()}.`,
           `Then check it with check_page on ${cd}index.html once, plain, with no script: a landing page has no app controls to drive, and the kit's nav, phone menu and form are already tested. Look at what it says about the layout at both widths, fix only what it reports, and finish.`,
           '',
@@ -1480,9 +1568,10 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
       if (landing) {
         const components = landing.sections.map(componentName);
         return [
-          `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 and React Router, with a designed ${KIND_NAMES[landing.kind] ?? 'business'} site from the section library. Its ${components.length} sections are components, one file each in ${cd}src/sections/ (${components.join(', ')}): the nav and footer in src/components/Layout.tsx, the rest in order in src/pages/Home.tsx. They are styled by src/styles/sections.css from the tokens in src/index.css (the ${landing.direction} direction; its fonts are linked in index.html), and the Layout calls startKit() from src/kit/attrs.js on every route, which runs the motion, the nav's phone menu, the form and headlines that fit from the data-k-* attributes.`,
+          `Ready in ${folder}: Vite + React + TypeScript, Tailwind CSS 4 and React Router, with a designed ${KIND_NAMES[landing.kind] ?? 'business'} site from the section library. Its ${components.length} sections are components, one file each in ${cd}src/sections/ (${components.join(', ')}): the nav and footer in src/components/Layout.tsx, the rest in order in src/pages/Home.tsx. They are styled by src/styles/sections.css from the tokens in src/index.css (${lookWords(landing)}; its fonts are linked in index.html), and the Layout calls startKit() from src/kit/attrs.js on every route, which runs the motion, the nav's phone menu, the form and headlines that fit from the data-k-* attributes.`,
           LANDING_WORDS,
           `Its signature, from the attributes on <body> in ${cd}index.html: ${describeSignature(landing.signature)}. Keep those attributes; a section you add gets the signature by using the same pieces (div.ph frames, p.eyebrow labels, one <em> word in a heading, a.btn.btn-primary with <i>→</i>).`,
+          ...lookKeeps(landing),
           `Keep the sections that fit the request, drop those that do not (the file and its line in Home.tsx), and add one the brief needs as a new file in src/sections/, written in the same style. Restyle through the tokens in src/index.css (colours, fonts, radius), never by editing src/styles/sections.css. Other section designs in the library: ${sectionCatalog()}. Another page: its component in src/pages/ and a route in src/router.tsx.`,
           `Then: npm run build in ${folder}, start npm run dev with background=true, and check the running app with check_page and its address, once plain and once with a script that uses the main controls.`,
         ].join('\n');
@@ -1525,7 +1614,7 @@ export function nextSteps(kind: ProjectKind, folder: string, landing?: LandingPl
         `Client: ${cd}client/src/lib/api.ts calls the API with paths after /api (api.get('/tasks'), api.post('/tasks', body), api.patch, api.delete), pages in client/src/pages/ with routes in client/src/router.tsx; ${landing ? 'GET /api/health says whether the API and database answer.' : 'Home shows whether the API and database answer.'}`,
         ...(landing
           ? [
-              `Its home page is a designed ${KIND_NAMES[landing.kind] ?? 'business'} page from the section library: ${landing.sections.length} sections, one component each in ${cd}client/src/sections/, in order in client/src/pages/Home.tsx, with the site's nav (Sign in added) and footer in client/src/components/SiteLayout.tsx; the account pages (/login, /signup, /dashboard) keep client/src/components/Layout.tsx. Styled by client/src/styles/sections.css from the tokens in client/src/index.css (the ${landing.direction} direction).`,
+              `Its home page is a designed ${KIND_NAMES[landing.kind] ?? 'business'} page from the section library: ${landing.sections.length} sections, one component each in ${cd}client/src/sections/, in order in client/src/pages/Home.tsx, with the site's nav (Sign in added) and footer in client/src/components/SiteLayout.tsx; the account pages (/login, /signup, /dashboard) keep client/src/components/Layout.tsx. Styled by client/src/styles/sections.css from the tokens in client/src/index.css (${lookWords(landing)}).`,
               LANDING_WORDS,
               `Its signature, from the attributes on <body> in ${cd}client/index.html: ${describeSignature(landing.signature)}. The app's own screens use the same tokens through Tailwind (bg-accent with text-on-accent for buttons, text-accent-text for words in the accent, text-ink, font-heading).`,
             ]
@@ -1649,6 +1738,23 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
           description: 'react only: a finished personal portfolio; then you fill only src/data/site.ts',
         },
         direction: { type: 'string', description: `The design direction id: ${Object.keys(LOOKS).join(', ')}` },
+        words: {
+          type: 'object',
+          description: "static or react business site: its words, and the page comes out finished, with no editing after. Give only facts the user gave (never a made-up price, phone or address); what is left out is left off the page.",
+          properties: {
+            headline: { type: 'string', description: '3-8 words, one in *stars*' },
+            eyebrow: { type: 'string' },
+            intro: { type: 'string', description: 'One or two sentences' },
+            offers: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, text: { type: 'string' }, price: { type: 'string' } }, required: ['name'] } },
+            highlights: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' } }, required: ['title'] } },
+            about: { type: 'string' },
+            address: { type: 'string' },
+            hours: { type: 'string' },
+            phone: { type: 'string' },
+            email: { type: 'string' },
+            cta: { type: 'string', description: 'Main button' },
+          },
+        },
         stack: { type: 'string', enum: ['python', 'node'], description: 'chat only: python (FastAPI) if they ask for Python, else node' },
       },
       required: ['kind', 'folder'],
@@ -1662,7 +1768,8 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
       // The id, or the name the brief gives it ("Editorial index, light").
       const direction = DIRECTIONS.find((d) => d.id === wanted || d.name.toLowerCase() === wanted)?.id ?? (wanted || undefined);
       const stack: ChatStack = /py|flask|fastapi|django/i.test(String(args.stack ?? '')) ? 'python' : 'node';
-      return { ...args, kind: aliases[kind] ?? kind, starter, direction, stack };
+      const words = cleanWords(args.words);
+      return { ...args, kind: aliases[kind] ?? kind, starter, direction, stack, words };
     },
     label: (args) =>
       args.starter === 'portfolio' && args.kind === 'react'
@@ -1711,10 +1818,13 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
           const log: string[] = [];
           const written: string[] = [];
           await fs.mkdir(args.kind === 'fullstack' || args.kind === 'static' || args.kind === 'chat' || args.kind === 'extension' ? dir : path.dirname(dir), { recursive: true });
+          // Only the facts the person gave go on the page, whatever the model filled in.
+          const grounded = args.words && ctx.said !== undefined ? groundWords(args.words, `${ctx.said}\n${await ownNotes(workspace.root)}`, description) : undefined;
+          const words = grounded?.words ?? args.words;
           let failed = await runSteps(shell, steps.create, ctx, log);
           if (!failed) {
             if (staged) await unstage(dir, name);
-            await writeFiles(args.kind, dir, name, description, args.starter, args.direction, chat.stack, ctx.request).then((files) => written.push(...files));
+            await writeFiles(args.kind, dir, name, description, args.starter, args.direction, chat.stack, ctx.request, words).then((files) => written.push(...files));
             failed = await runSteps(shell, steps.install, ctx, log);
           }
           if (failed?.offline) {
@@ -1761,7 +1871,7 @@ export function createProjectTool(shell: ShellInfo): Tool<Args> {
                 : nextSteps(
                     args.kind,
                     folder,
-                    args.kind === 'static' || args.kind === 'react' || args.kind === 'fullstack' ? landingPlan(name, description, args.starter, args.direction, ctx.request) : undefined,
+                    args.kind === 'static' || args.kind === 'react' || args.kind === 'fullstack' ? withLeft(landingPlan(name, description, args.starter, args.direction, ctx.request, words), grounded?.left) : undefined,
                     chat,
                     args.kind === 'react' || args.kind === 'fullstack' ? appDesign(name, description, args.starter, args.direction, ctx.request) : undefined,
                     args.kind === 'react' ? deskOf(name, description, args.starter, args.direction, ctx.request) : undefined,

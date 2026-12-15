@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { contrast } from '../src/design/color';
 import { appFamily, composeScheme, schemeNotes } from '../src/design/appFamilies';
 import { REFERENCE_THEMES } from '../src/design/referenceThemes';
-import { referenceScheme, setThemesOff, themeFor, themeNotes } from '../src/design/referenceScheme';
+import { landingKindsOf, landingThemeFor, referenceScheme, setThemesOff, themeFor, themeLook, themeNotes } from '../src/design/referenceScheme';
+import { lookFor } from '../src/design/starters';
 import { appDesign } from '../src/node/scaffold';
 
 const dashboards = REFERENCE_THEMES.filter((r) => r.kind === 'dashboard');
@@ -38,9 +39,51 @@ describe('the owner’s reference designs as themes (30 Nov)', () => {
     expect(themeFor('corporate', brief, 'Care|hospital')?.id).toBe(first.id);
   });
 
-  it('leaves a shop desk, and a consumer app the references do not fit, as they were', () => {
-    expect(themeFor('desk', 'jewellery billing and inventory desk', 'Gold|desk')).toBeUndefined();
-    expect(themeFor('warm-playful', 'a pet grooming salon where customers book a groom', 'Paws|salon')).toBeUndefined();
+  it('dresses every app in one of the designs, a shop desk too, and not every desk in the same one', () => {
+    const desks = new Set(Array.from({ length: 30 }, (_, i) => themeFor('desk', 'jewellery billing and inventory desk', `Gold ${i}|desk`)!.id));
+    expect(desks.size).toBeGreaterThan(3);
+    // The pet salon whose "services and prices" made it a crypto market (14 Dec).
+    for (const seed of ['Paws|salon', 'Fluff|salon', 'Wag|salon']) {
+      const salon = themeFor('warm-playful', 'a pet grooming salon where customers book a groom; services and prices', seed);
+      expect(salon?.fits).toMatch(/salon|grooming|pet/);
+      expect(salon?.name).not.toMatch(/crypto/i);
+    }
+    // Nothing fits: a design that suits any product, never one drawn for a particular kind.
+    for (let i = 0; i < 40; i++) {
+      const plain = themeFor('airy', 'a place to keep my recipes', `Recipes ${i}|x`);
+      expect(plain).toBeDefined();
+      expect(plain!.name).not.toMatch(/crypto|hospital|clinic|telecom|security/i);
+    }
+    // Words that only look like a subject: a shop's stock is not a stock market.
+    expect(themeFor('corporate', 'keep the stock levels of my parts in order to reorder', 'Parts|x')?.name).not.toMatch(/crypto/i);
+  });
+
+  it('dresses a business page in a landing design that suits it', () => {
+    const landing = (kind: string, brief: string) => Array.from({ length: 20 }, (_, i) => landingThemeFor(kind, brief, `${brief}|${i}`)!);
+    expect(landing('food', 'a neighbourhood bakery').every((t) => /bakery|sourdough|wine/i.test(t.fits))).toBe(true);
+    expect(landing('local', 'a friendly hair salon').every((t) => t.id === 'home-warm-beige')).toBe(true);
+    expect(landing('local', 'a family dental clinic').every((t) => t.id === 'payments-white-cyan')).toBe(true);
+    // "SaaS" says only what the kind already did: several designs, not one.
+    expect(new Set(landing('saas', 'a SaaS platform for small teams').map((t) => t.id)).size).toBeGreaterThan(3);
+    // The dark ones for a named few never dress a plumber.
+    expect(landing('local', 'a plumbing company').some((t) => /moss|charcoal/i.test(t.name))).toBe(false);
+  });
+
+  it('keeps every landing design readable and in free fonts when it becomes a page', () => {
+    const landings = REFERENCE_THEMES.filter((r) => r.kind === 'landing' && landingKindsOf(r.id).length);
+    expect(landings.length).toBeGreaterThanOrEqual(15);
+    for (const ref of landings) {
+      const look = themeLook(ref, lookFor());
+      expect(look.bg, ref.id).toBe(ref.palette.page);
+      expect(look.fonts, ref.id).toMatch(/^https:\/\/fonts\.googleapis\.com\/css2\?family=/);
+      expect(look.display, ref.id).toBe(`"${ref.fonts.heading}"`);
+      for (const ground of [look.bg, look.surface!, look.surface2!]) {
+        expect(contrast(look.ink, ground), `${ref.id} ink`).toBeGreaterThanOrEqual(6.9);
+        expect(contrast(look.muted!, ground), `${ref.id} muted`).toBeGreaterThanOrEqual(4.4);
+        expect(contrast(look.accentText, ground), `${ref.id} accent text`).toBeGreaterThanOrEqual(4.4);
+      }
+      expect(contrast(look.accent, look.onAccent), `${ref.id} on-accent`).toBeGreaterThanOrEqual(4.4);
+    }
   });
 
   it('keeps every reference readable: ink 7:1, quieter text and links 4.5:1, text on the accent 4.5:1, series 3:1', () => {

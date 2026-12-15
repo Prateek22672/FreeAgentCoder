@@ -551,11 +551,17 @@ export function windowsSwitches(shell: ShellInfo, command: string, platform: str
     .join('');
 }
 
+/** `cd` (and cmd's `/d`) before an unquoted `c:\…` or `/c/…` folder, up to the next operator or redirect. */
+const CD_TO_FOLDER = /cd[ \t]+(?:\/d[ \t]+)?((?:[A-Za-z]:[\\/]|\/[A-Za-z]\/)[^;&|<>\n"'`$]*?)(?=[ \t]*(?:$|[;&|<>\n])|[ \t]+\d>)/y;
+
 /**
  * Git Bash reads a backslash outside quotes as an escape, so `dir c:\Users\Lenovo\app` asked for "c:UsersLenovoapp" and
  * `npx serve c:\Users\…` for a folder that is not there (21 Nov: several commands in a row failed that way). An unquoted
  * Windows path is given with forward slashes, which Windows and Git Bash both read; quoted text and an escaped space
  * (`My\ App`) are left as they are.
+ *
+ * `cd` takes one folder, so an unquoted drive path after it runs to the next operator, spaces and all: it is quoted.
+ * `cd c:\My Projects\shop && npm test` failed in both shop runs on 15 Dec ("too many arguments").
  */
 export function windowsPaths(shell: ShellInfo, command: string, platform: string = process.platform): string {
   if (platform !== 'win32' || (shell.kind !== 'bash' && shell.kind !== 'sh')) return command;
@@ -572,6 +578,19 @@ export function windowsPaths(shell: ShellInfo, command: string, platform: string
       quote = c;
       out += c;
       continue;
+    }
+    if (c === 'c' && /(?:^|[;&|(\n])[ \t]*$/.test(command.slice(0, i))) {
+      CD_TO_FOLDER.lastIndex = i;
+      const cd = CD_TO_FOLDER.exec(command);
+      if (cd) {
+        let folder = cd[1]!.replace(/\\ /g, ' ').replace(/\\/g, '/');
+        // `(cd c:\app)`: the closing bracket ends the subshell, it is not part of the name.
+        const close = folder.endsWith(')') && folder.split(')').length > folder.split('(').length ? ')' : '';
+        if (close) folder = folder.slice(0, -1);
+        out += `cd ${/[ ()]/.test(folder) ? `"${folder}"` : folder}${close}`;
+        i += cd[0].length - 1;
+        continue;
+      }
     }
     // A drive path that starts a word: c:\ or C:\, after a space, =, ( or the start.
     if (/[A-Za-z]/.test(c) && command[i + 1] === ':' && command[i + 2] === '\\' && (i === 0 || /[\s=(]/.test(command[i - 1]!))) {

@@ -48,6 +48,29 @@ async function handWrittenStore(ws: Workspace, abs: string, content: unknown, ex
   return "Not written: this app keeps records, and add_records writes each kind's data (kept in the browser, with a useRecords hook) and its whole page from tested templates. Call add_records for each kind first (e.g. name \"booking\", fields with their types, page \"Bookings\", currency \"INR\"), then write only what it does not cover.";
 }
 
+/** Apps already pointed to add_design once, by workspace: the second try is written. */
+const designsTold = new Set<string>();
+
+/** add_design has run here: its stylesheet is the design, and further CSS is the model's own business. */
+export const designGiven = (root: string): void => void designsTold.add(root);
+
+/**
+ * More than a few rules of CSS written by hand, while add_design is on offer and has not been used: sent back once. With
+ * add_shop_desk on offer, a screen written by hand before it too: the desk's screens are ours and tested.
+ */
+function handWrittenDesign(ws: Workspace, abs: string, content: unknown, offered: ReadonlySet<string> | undefined): string | undefined {
+  const desk = !!offered?.has('add_shop_desk');
+  if (!(desk || offered?.has('add_design')) || typeof content !== 'string') return undefined;
+  const screen = desk && /[\\/]src[\\/].+\.jsx?$/i.test(abs) && content.length >= 1_500;
+  if (!screen && (!/\.(?:css|scss)$/i.test(abs) || content.length < 2_500)) return undefined;
+  if (content.includes("/* The app's design:") || designsTold.has(ws.root)) return undefined;
+  designsTold.add(ws.root);
+  if (desk) {
+    return "Not written: add_shop_desk builds this app's billing desk in one call from tested files (Billing, Inventory, Invoices, Returns and Activity log, with its design and its rules' tests). Call add_shop_desk first, then change only what the request asks beyond it.";
+  }
+  return "Not written: this app has no design yet, and add_design gives it a finished one in one call (a designer's fonts and colours, every element styled, a side menu that works on a phone). Call add_design first, then use its classes and write only what it does not cover.";
+}
+
 async function inProject(ws: Workspace, abs: string): Promise<boolean> {
   let dir = ws.dirname(abs);
   for (let i = 0; i < 12; i++) {
@@ -171,6 +194,8 @@ export const writeFileTool: Tool<Args> = {
     // about 2M tokens each). Never insisted on: the same file sent again is written.
     const handStore = await handWrittenStore(ws, abs, args.content, st, ctx.request);
     if (handStore) return toolError(handStore);
+    const handDesign = handWrittenDesign(ws, abs, args.content, ctx.offered);
+    if (handDesign) return toolError(handDesign);
     // A server in an app the person asked to be a front end only: on 22 Nov a tuition app got one, and its build started
     // it and never ended. The person's words decide, not the model's plan.
     if (!st && FRONT_END_ONLY.test(ctx.request ?? '') && /\.[cm]?[jt]sx?$/i.test(abs) && STARTS_SERVER.test(args.content)) {
