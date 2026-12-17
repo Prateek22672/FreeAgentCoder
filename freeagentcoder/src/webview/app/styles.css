@@ -2132,29 +2132,55 @@ button.nav-group-label:focus-visible { outline: 1px solid var(--focus); outline-
 /* ===== end of one progress, the changes so far, the island's states ===== */
 
 /*
- * Bit, the pixel pet (pet.ts): sits on the chat box's top edge on a fresh page, its feet just over the border. Only its
- * painted pixels take the pointer, so the empty space round it never blocks a click.
+ * Fyxie, the pet on a new chat (pet.ts): Fyx's soft bot from the desktop island, in FreeAgentCoder's orange and white.
+ * Sizes are in em of the bot (--pet); its body sits on the chat box's top edge. Only the bot takes the pointer, so the
+ * room round it (and the umbrella's) never blocks a click.
  */
-.pet { position: absolute; bottom: 100%; z-index: 40; width: 42px; height: 60px; margin-bottom: -3px; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }
-.pet svg { display: block; overflow: visible; }
-.pet .pet-body, .pet .pet-legs, .pet .pet-eyes { pointer-events: visiblePainted; cursor: grab; }
-.pet.held, .pet.held * { cursor: grabbing; }
-.pet-inner { transform: rotate(var(--tilt, 0deg)); transform-origin: 50% 24px; transition: transform 0.18s ease-out; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.18)); }
-.pet .pet-umbrella { opacity: 0; transform: scaleY(0.15); transform-box: fill-box; transform-origin: 50% 100%; transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.pet { --pet-white: #fffdfa; --pet-ink: #1d1b1f; --pet-stick: rgba(255, 253, 250, 0.8); position: absolute; bottom: 100%; z-index: 40; width: 1em; height: 1.68em; margin-bottom: -0.2em; font-size: var(--pet, 48px); pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+body.vscode-light .pet { --pet-stick: #c9b8a6; }
+.pet i { position: absolute; display: block; box-sizing: border-box; }
+.pet-inner { position: relative; width: 1em; height: 100%; transform: rotate(var(--tilt, 0deg)); transform-origin: 50% 0.68em; transition: transform 0.18s ease-out; }
+.pet-bot { position: absolute; left: 0; bottom: 0; width: 1em; height: 1em; transform-origin: 50% 80%; pointer-events: auto; cursor: grab; }
+.pet.held .pet-bot { cursor: grabbing; }
+.pet-stick { left: 0.485em; top: 0.07em; width: 0.03em; height: 0.16em; border-radius: 0.02em; background: var(--pet-stick); }
+.pet-orb { left: 0.43em; top: 0; width: 0.14em; height: 0.14em; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0.12em color-mix(in srgb, var(--accent) 70%, transparent); }
+.pet-body { left: 0.14em; top: 0.22em; width: 0.72em; height: 0.56em; border-radius: 0.27em; background: var(--pet-white); box-shadow: inset 0 -0.035em 0 rgba(0, 0, 0, 0.07), 0 0.04em 0.1em rgba(0, 0, 0, 0.28); }
+body.vscode-light .pet-body { box-shadow: inset 0 -0.035em 0 rgba(0, 0, 0, 0.07), 0 0 0 1px rgba(0, 0, 0, 0.14), 0 0.04em 0.1em rgba(0, 0, 0, 0.18); }
+.pet-eyes { left: 0.21em; top: 0.2em; width: 0.3em; height: 0.13em; transition: translate 0.12s ease-out; }
+.pet-eye { top: 0; width: 0.08em; height: 0.12em; border-radius: 0.05em; background: var(--pet-ink); transform-origin: 50% 60%; }
+.pet-eye:first-child { left: 0; }
+.pet-eye:last-child { right: 0; }
+.pet .pet-mouth { display: none; left: 0.29em; top: 0.37em; width: 0.14em; height: 0.06em; border-radius: 0 0 0.07em 0.07em; background: var(--pet-ink); }
+.pet-hand { top: 0.47em; width: 0.13em; height: 0.13em; border-radius: 50%; background: var(--accent); transition: top 0.18s ease, left 0.18s ease, right 0.18s ease; }
+.pet-hand.l { left: 0.02em; }
+.pet-hand.r { right: 0.02em; }
+/* Picked up, its hands go up; under the umbrella, they hold on. */
+.pet.held .pet-hand, .pet.floating .pet-hand { top: 0.24em; }
+.pet.held .pet-hand.l, .pet.floating .pet-hand.l { left: 0.06em; }
+.pet.held .pet-hand.r, .pet.floating .pet-hand.r { right: 0.06em; }
+.pet-umbrella { left: -0.1em; top: 0; width: 1.2em; height: 0.5em; border-radius: 0.6em 0.6em 0 0; background: repeating-conic-gradient(from 270deg at 50% 100%, var(--accent) 0deg 22.5deg, var(--pet-white) 22.5deg 45deg); box-shadow: 0 0.03em 0.08em rgba(0, 0, 0, 0.25); opacity: 0; transform: scaleY(0.15); transform-origin: 50% 100%; transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.pet-umbrella::after { content: ''; position: absolute; left: calc(50% - 0.0175em); top: 100%; width: 0.035em; height: 0.18em; background: var(--pet-stick); }
 .pet.floating .pet-umbrella { opacity: 1; transform: none; }
-.pet.floating .pet-inner { transform-origin: 50% 0; animation: pet-sway 1.3s ease-in-out infinite alternate; }
+.pet.floating .pet-inner { animation: pet-sway 1.3s ease-in-out infinite alternate; }
 @keyframes pet-sway { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
-.pet.held .pet-legs { animation: pet-kick 0.22s steps(1) infinite alternate; }
-@keyframes pet-kick { from { transform: translateY(0); } to { transform: translateY(1px); } }
-.pet .pet-eyes { transform-box: fill-box; transform-origin: 50% 50%; }
-.pet.blink .pet-eyes { animation: pet-blink 0.2s steps(1) 1; }
-@keyframes pet-blink { 0% { transform: scaleY(0.5); } 50% { transform: scaleY(0.5); } 100% { transform: none; } }
-.pet.look-left .pet-eyes { animation: pet-look-left 1.6s steps(1) 1; }
-.pet.look-right .pet-eyes { animation: pet-look-right 1.6s steps(1) 1; }
-@keyframes pet-look-left { 0%, 99% { transform: translateX(-1px); } }
-@keyframes pet-look-right { 0%, 99% { transform: translateX(1px); } }
-.pet.hop .pet-inner { animation: pet-hop 0.42s cubic-bezier(0.3, 0.7, 0.4, 1) 1; }
-@keyframes pet-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-12px); } }
-.pet.land .pet-inner { transform-origin: 50% 100%; animation: pet-land 0.26s ease-out 1; }
-@keyframes pet-land { 40% { transform: scale(1.08, 0.9); } }
+/* While someone types, it looks down at the box. */
+.pet.reading .pet-eyes { translate: -0.02em 0.035em !important; }
+/* Its moves, one at a time (the desktop bot's own). */
+.pet.m-blink .pet-eye { animation: pet-blink 0.42s ease-in-out; }
+@keyframes pet-blink { 0%, 100% { scale: 1 1; } 45%, 55% { scale: 1 0.12; } }
+.pet.m-look .pet-eyes { animation: pet-look 1.4s ease-in-out; }
+@keyframes pet-look { 0%, 100% { translate: 0 0; } 22%, 42% { translate: 0.05em 0; } 62%, 84% { translate: -0.045em 0; } }
+.pet.m-wave .pet-hand.r { animation: pet-wave 1.3s ease-in-out; }
+.pet.m-wave .pet-mouth, .pet.m-hop .pet-mouth { display: block; }
+@keyframes pet-wave { 0%, 100% { translate: 0 0; } 20% { translate: 0.04em -0.2em; } 40% { translate: 0 -0.16em; } 60% { translate: 0.04em -0.2em; } 80% { translate: 0 -0.1em; } }
+.pet.m-hop .pet-bot { animation: pet-hop 0.72s cubic-bezier(0.3, 0.7, 0.4, 1); }
+@keyframes pet-hop { 0%, 100% { translate: 0 0; } 40% { translate: 0 -0.16em; } 72% { translate: 0 0.015em; } }
+.pet.m-poke .pet-eye { animation: pet-squint 0.65s ease-in-out; }
+.pet.m-poke .pet-bot { animation: pet-shake 0.65s ease-in-out; }
+@keyframes pet-squint { 0%, 100% { scale: 1 1; } 20%, 70% { scale: 1.15 0.3; } }
+@keyframes pet-shake { 0%, 100% { rotate: 0deg; } 20% { rotate: -7deg; } 40% { rotate: 6deg; } 60% { rotate: -4deg; } 80% { rotate: 2deg; } }
+.pet.m-dizzy .pet-eye { animation: pet-spin 0.5s linear 3; }
+.pet.m-dizzy .pet-bot { animation: pet-wobble 1.5s ease-in-out; }
+@keyframes pet-spin { to { rotate: 360deg; } }
+@keyframes pet-wobble { 0%, 100% { rotate: 0deg; translate: 0 0; } 25% { rotate: 8deg; translate: 0.02em 0; } 50% { rotate: -8deg; translate: -0.02em 0; } 75% { rotate: 5deg; translate: 0.01em 0; } }
 @media (prefers-reduced-motion: reduce) { .pet *, .pet-inner { animation: none !important; transition: none !important; } }

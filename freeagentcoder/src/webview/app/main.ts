@@ -318,7 +318,7 @@ function runningLine(): HTMLElement | null {
 const banner = h('button', { class: 'banner', hidden: true, attrs: { type: 'button' } });
 banner.addEventListener('click', () => openSettings(settings?.usableKeys ? 'usage' : 'keys'));
 
-/** Bit, the pixel pet on the box's top edge: only on a fresh page with no task (pet.ts). */
+/** Fyxie, the pet on the box's top edge: only on a fresh page with no task (pet.ts). */
 const pet = new Pet();
 const welcome = h('div', { class: 'welcome' });
 const list = h('div', { class: 'transcript' });
@@ -1767,6 +1767,7 @@ function submit(): void {
 
 input.addEventListener('input', () => {
     autosize();
+    pet.reading();
     checkMention();
     checkSlash();
     renderSendButton();

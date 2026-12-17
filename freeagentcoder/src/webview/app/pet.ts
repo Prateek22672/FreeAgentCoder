@@ -1,81 +1,61 @@
 /**
- * Bit, FreeAgentCoder's pixel pet (the owner, 17 Dec: "a pet you can drag and drop on the new-chat screen"). It sits on
- * the top edge of the chat box on a fresh page, blinks and looks about now and then, and can be picked up and dropped
- * anywhere in the panel: let go in the air and it floats back down under its umbrella. A click makes it hop.
+ * Fyxie on the new-chat page (the owner, 17 Dec: "a pet you can drag and drop", then "a bot like this, orange and white"):
+ * Fyx's soft bot from the desktop island (the owner's pick, 30 Nov), in FreeAgentCoder's orange and white. It sits on the
+ * top edge of the chat box on a fresh page and lives a little, as on the desktop:
  *
- * Our own character, in the brand's coral and cream: a little robot with a screen for a face and an antenna. Only on the
- * home screen with no task running; it never sits inside the box or over its buttons, and it is hidden from screen
- * readers (it says nothing). With reduced motion it just sits there, and a drop puts it straight back.
+ * - its eyes follow the pointer round the panel, and look down at the box while you type;
+ * - still most of the time; every few seconds one short move: a blink, a look round, a wave or a hop;
+ * - poke it and it squints and shakes its head; three quick pokes and it is dizzy;
+ * - pick it up and drop it anywhere: let go in the air and it floats back down under its umbrella.
+ *
+ * Only on the home screen with no task running; it never sits inside the box or over its buttons, and screen readers do
+ * not hear it (it says nothing). With reduced motion it sits still, and a drop puts it straight back.
  */
 
-/** One letter a pixel: c coral, s deep coral, k cream, d dark, . nothing. Every row of a picture is as wide. */
-export const PET_ART = {
-    body: [
-        '......kk......',
-        '......cc......',
-        '..cccccccccc..',
-        '.cccccccccccc.',
-        '.cckkkkkkkkcc.',
-        '.cckkkkkkkkcc.',
-        'scckkkkkkkkccs',
-        'scckkkkkkkkccs',
-        '.cccccccccccc.',
-        '..cccccccccc..',
-    ],
-    /** Drawn over the face, so they can blink and look about. */
-    eyes: ['..............', '..............', '..............', '..............', '..............', '....dd..dd....', '....dd..dd....'],
-    legs: ['...cc....cc...', '...ss....ss...'],
-    /** Coral and cream panels, its handle down to the antenna. */
-    umbrella: [
-        '......kk......',
-        '....cckkcc....',
-        '..kkcckkcckk..',
-        '.ckkcckkcckkc.',
-        'cckkcckkcckkcc',
-        '......ss......',
-        '......ss......',
-        '......ss......',
-    ],
-};
+/** How long each move lasts, in ms (the desktop bot's own). */
+export const PET_MOVES = { blink: 420, look: 1400, wave: 1300, hop: 720, read: 1300, poke: 650, dizzy: 1500 } as const;
+export type PetMove = keyof typeof PET_MOVES;
+/** What it does now and then on its own. */
+const IDLE: PetMove[] = ['blink', 'blink', 'look', 'wave', 'hop'];
+/** Three pokes this close together and it is dizzy. */
+const DIZZY_WITHIN = 2_500;
 
-const FILL: Record<string, string> = { c: '#d97757', s: '#b4552f', k: '#f3e9dc', d: '#1f1c1a' };
-/** Screen pixels to one of its pixels. */
-const PX = 3;
-const WIDE = 14;
-const UMBRELLA_ROWS = PET_ART.umbrella.length;
-const BODY_ROWS = PET_ART.body.length + PET_ART.legs.length;
+/** Its size: 1em of the bot, in pixels. */
+const SIZE = 48;
+/** The room above its head that the umbrella opens into, in pixels (0.68em in styles.css). */
+const UMBRELLA = Math.round(SIZE * 0.68);
 /** How fast it floats down under the umbrella, in pixels a second. */
 const FLOAT_SPEED = 120;
 
-const SVG = 'http://www.w3.org/2000/svg';
+/** The next move: a poke, or dizzy on the third poke within DIZZY_WITHIN; the pokes still counting. */
+export function pokeMove(pokes: number[], now: number): { move: PetMove; pokes: number[] } {
+    const recent = [...pokes.filter((t) => now - t < DIZZY_WITHIN), now];
+    return recent.length >= 3 ? { move: 'dizzy', pokes: [] } : { move: 'poke', pokes: recent };
+}
 
-function picture(rows: string[], top: number, className: string): SVGGElement {
-    const group = document.createElementNS(SVG, 'g');
-    group.setAttribute('class', className);
-    rows.forEach((row, y) =>
-        [...row].forEach((ch, x) => {
-            const fill = FILL[ch];
-            if (!fill) {
-                return;
-            }
-            const rect = document.createElementNS(SVG, 'rect');
-            rect.setAttribute('x', String(x));
-            rect.setAttribute('y', String(top + y));
-            // A hair over one pixel, so no seams show between them at any zoom.
-            rect.setAttribute('width', '1.04');
-            rect.setAttribute('height', '1.04');
-            rect.setAttribute('fill', fill);
-            group.append(rect);
-        }),
-    );
-    return group;
+/** Where its eyes look, in em, toward a point `dx`, `dy` pixels away: never off its face. */
+export function eyesToward(dx: number, dy: number): [number, number] {
+    const far = Math.hypot(dx, dy);
+    if (far < 1) {
+        return [0, 0];
+    }
+    const pull = Math.min(1, far / 160);
+    return [(dx / far) * pull * 0.05, (dy / far) * pull * 0.035];
 }
 
 const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const part = (className: string, ...children: HTMLElement[]) => {
+    const el = document.createElement('i');
+    el.className = className;
+    el.append(...children);
+    return el;
+};
 
 export class Pet {
     readonly el: HTMLElement;
     private readonly inner: HTMLElement;
+    private readonly bot: HTMLElement;
+    private readonly eyes: HTMLElement;
     /** Where it sits along the box's top edge, from the left, in pixels; undefined: near the right end. */
     private left: number | undefined;
     /** How high above its seat it is: 0 sitting, negative in the air. */
@@ -83,32 +63,37 @@ export class Pet {
     private shown = false;
     private entered = false;
     private falling = 0;
-    private blinkTimer: ReturnType<typeof setTimeout> | undefined;
+    private lifeTimer: ReturnType<typeof setTimeout> | undefined;
+    private moveTimer: ReturnType<typeof setTimeout> | undefined;
+    private readTimer: ReturnType<typeof setTimeout> | undefined;
+    private lookFrame = 0;
+    private pokes: number[] = [];
     private drag: { id: number; dx: number; dy: number; startX: number; startY: number; moved: boolean; lastX: number; lastT: number } | undefined;
 
     constructor() {
-        const svg = document.createElementNS(SVG, 'svg');
-        svg.setAttribute('viewBox', `0 0 ${WIDE} ${UMBRELLA_ROWS + BODY_ROWS}`);
-        svg.setAttribute('width', String(WIDE * PX));
-        svg.setAttribute('height', String((UMBRELLA_ROWS + BODY_ROWS) * PX));
-        svg.setAttribute('shape-rendering', 'crispEdges');
-        svg.setAttribute('aria-hidden', 'true');
-        const legs = picture(PET_ART.legs, UMBRELLA_ROWS + PET_ART.body.length, 'pet-legs');
-        svg.append(picture(PET_ART.umbrella, 0, 'pet-umbrella'), picture(PET_ART.body, UMBRELLA_ROWS, 'pet-body'), picture(PET_ART.eyes, UMBRELLA_ROWS, 'pet-eyes'), legs);
+        this.eyes = part('pet-eyes', part('pet-eye'), part('pet-eye'));
+        this.bot = document.createElement('span');
+        this.bot.className = 'pet-bot';
+        this.bot.append(part('pet-stick'), part('pet-orb'), part('pet-body', this.eyes, part('pet-mouth')), part('pet-hand l'), part('pet-hand r'));
         this.inner = document.createElement('div');
         this.inner.className = 'pet-inner';
-        this.inner.append(svg as unknown as HTMLElement);
+        this.inner.append(part('pet-umbrella'), this.bot);
         this.el = document.createElement('div');
         this.el.className = 'pet';
         this.el.hidden = true;
         this.el.setAttribute('aria-hidden', 'true');
-        this.el.title = 'Bit. Drag me anywhere.';
+        this.el.title = 'Fyxie. Poke me, or drag me anywhere.';
+        this.el.style.setProperty('--pet', `${SIZE}px`);
         this.el.append(this.inner);
-        this.el.addEventListener('pointerdown', (event) => this.pick(event));
-        this.el.addEventListener('pointermove', (event) => this.move(event));
-        this.el.addEventListener('pointerup', (event) => this.release(event));
-        this.el.addEventListener('pointercancel', (event) => this.release(event));
-        window.addEventListener('resize', () => this.place());
+        this.bot.addEventListener('pointerdown', (event) => this.pick(event));
+        this.bot.addEventListener('pointermove', (event) => this.move(event));
+        this.bot.addEventListener('pointerup', (event) => this.release(event));
+        this.bot.addEventListener('pointercancel', (event) => this.release(event));
+        window.addEventListener('resize', () => this.shown && this.place());
+        // Its eyes follow the pointer round the panel, once a frame at most.
+        document.addEventListener('pointermove', (event) => this.watch(event.clientX, event.clientY), { passive: true });
+        document.addEventListener('pointerleave', () => this.watch());
+        document.addEventListener('visibilitychange', () => this.live());
     }
 
     /** On the home screen with no task: there; anywhere else: away. The first time a sitting, it floats in. */
@@ -118,16 +103,16 @@ export class Pet {
         }
         this.shown = on;
         this.el.hidden = !on;
-        clearTimeout(this.blinkTimer);
         if (!on) {
             cancelAnimationFrame(this.falling);
+            clearTimeout(this.lifeTimer);
             this.drag = undefined;
             this.y = 0;
             this.el.classList.remove('held', 'floating');
             return;
         }
         this.place();
-        this.blinkSoon();
+        this.live();
         if (!this.entered) {
             this.entered = true;
             if (!still()) {
@@ -139,19 +124,24 @@ export class Pet {
         }
     }
 
-    /** The space above its seat, inside the panel. */
-    private room(): number {
-        const shell = this.el.parentElement?.getBoundingClientRect();
-        return shell ? shell.top : 0;
+    /** Someone is typing in the box: it looks down at the words for a moment. */
+    reading(): void {
+        if (!this.shown || this.y < 0 || still()) {
+            return;
+        }
+        this.el.classList.add('reading');
+        clearTimeout(this.readTimer);
+        this.readTimer = setTimeout(() => this.el.classList.remove('reading'), PET_MOVES.read);
     }
 
-    private width(): number {
-        return this.el.parentElement?.clientWidth ?? 0;
+    /** The space above its seat, inside the panel. */
+    private room(): number {
+        return this.el.parentElement?.getBoundingClientRect().top ?? 0;
     }
 
     /** Kept on the box's edge whatever its width: near the right end until moved. */
     private place(): void {
-        const most = Math.max(0, this.width() - WIDE * PX - 10);
+        const most = Math.max(0, (this.el.parentElement?.clientWidth ?? 0) - SIZE - 10);
         this.left = Math.min(Math.max(10, this.left ?? most - 24), most);
         this.draw();
     }
@@ -161,17 +151,59 @@ export class Pet {
         this.el.style.transform = `translateY(${this.y}px)`;
     }
 
+    /** Eyes toward the pointer, or straight ahead when it has gone. */
+    private watch(x?: number, y?: number): void {
+        if (!this.shown || still() || this.lookFrame) {
+            return;
+        }
+        this.lookFrame = requestAnimationFrame(() => {
+            this.lookFrame = 0;
+            if (x === undefined || y === undefined || this.drag?.moved) {
+                this.eyes.style.translate = '';
+                return;
+            }
+            const box = this.eyes.getBoundingClientRect();
+            const [ex, ey] = eyesToward(x - (box.left + box.width / 2), y - (box.top + box.height / 2));
+            this.eyes.style.translate = `${ex.toFixed(3)}em ${ey.toFixed(3)}em`;
+        });
+    }
+
+    /** One short move, then still again. */
+    private act(move: PetMove): void {
+        clearTimeout(this.moveTimer);
+        for (const name of Object.keys(PET_MOVES)) {
+            this.el.classList.remove(`m-${name}`);
+        }
+        void this.el.offsetWidth;
+        this.el.classList.add(`m-${move}`);
+        this.moveTimer = setTimeout(() => this.el.classList.remove(`m-${move}`), PET_MOVES[move]);
+    }
+
+    /** Every few seconds, one small move of its own: only while it can be seen, and never with reduced motion. */
+    private live(): void {
+        clearTimeout(this.lifeTimer);
+        if (!this.shown || still() || document.visibilityState !== 'visible') {
+            return;
+        }
+        this.lifeTimer = setTimeout(() => {
+            if (!this.drag && this.y === 0) {
+                this.act(IDLE[Math.floor(Math.random() * IDLE.length)] ?? 'blink');
+            }
+            this.live();
+        }, 4_500 + Math.random() * 4_500);
+    }
+
     private pick(event: PointerEvent): void {
         if (event.button !== 0) {
             return;
         }
         event.preventDefault();
         cancelAnimationFrame(this.falling);
-        this.el.classList.remove('floating', 'hop');
+        this.el.classList.remove('floating');
         const box = this.el.getBoundingClientRect();
         this.drag = { id: event.pointerId, dx: event.clientX - box.left, dy: event.clientY - box.top, startX: event.clientX, startY: event.clientY, moved: false, lastX: event.clientX, lastT: performance.now() };
         try {
-            this.el.setPointerCapture(event.pointerId);
+            this.bot.setPointerCapture(event.pointerId);
         } catch {
             // The pointer is already gone: it is followed while over the pet only.
         }
@@ -191,10 +223,10 @@ export class Pet {
         if (!shell) {
             return;
         }
-        const seatTop = shell.top - (UMBRELLA_ROWS + BODY_ROWS) * PX;
-        this.left = Math.min(Math.max(0, event.clientX - drag.dx - shell.left), Math.max(0, shell.width - WIDE * PX));
+        const seatTop = shell.top - (SIZE + UMBRELLA);
+        this.left = Math.min(Math.max(0, event.clientX - drag.dx - shell.left), Math.max(0, shell.width - SIZE));
         // Anywhere in the panel above the box; never into it.
-        this.y = Math.min(0, Math.max(-seatTop - UMBRELLA_ROWS * PX, event.clientY - drag.dy - seatTop));
+        this.y = Math.min(0, Math.max(-seatTop - UMBRELLA, event.clientY - drag.dy - seatTop));
         // It dangles a little the way it is swung.
         const now = performance.now();
         const speed = (event.clientX - drag.lastX) / Math.max(1, now - drag.lastT);
@@ -213,7 +245,7 @@ export class Pet {
         this.el.classList.remove('held');
         this.inner.style.removeProperty('--tilt');
         if (!drag.moved) {
-            this.hop();
+            this.poke();
             return;
         }
         if (this.y < -2) {
@@ -221,14 +253,14 @@ export class Pet {
         }
     }
 
-    /** A little jump where it sits. */
-    private hop(): void {
-        if (still() || this.y < 0) {
+    /** A poke: it squints and shakes its head; the third quick one makes it dizzy. */
+    private poke(): void {
+        if (still()) {
             return;
         }
-        this.el.classList.remove('hop');
-        void this.el.offsetWidth;
-        this.el.classList.add('hop');
+        const next = pokeMove(this.pokes, Date.now());
+        this.pokes = next.pokes;
+        this.act(next.move);
     }
 
     /** Back down to its seat under the umbrella, slowly, swaying a little; at once with reduced motion. */
@@ -256,28 +288,8 @@ export class Pet {
             this.y = 0;
             this.draw();
             this.el.classList.remove('floating');
-            this.el.classList.remove('land');
-            void this.el.offsetWidth;
-            this.el.classList.add('land');
+            this.act('hop');
         };
         this.falling = requestAnimationFrame(step);
-    }
-
-    /** Now and then a blink, and sometimes a look to one side. */
-    private blinkSoon(): void {
-        clearTimeout(this.blinkTimer);
-        if (still()) {
-            return;
-        }
-        this.blinkTimer = setTimeout(
-            () => {
-                const look = Math.random();
-                this.el.classList.remove('blink', 'look-left', 'look-right');
-                void this.el.offsetWidth;
-                this.el.classList.add(look < 0.2 ? 'look-left' : look < 0.4 ? 'look-right' : 'blink');
-                this.blinkSoon();
-            },
-            2_800 + Math.random() * 4_000,
-        );
     }
 }
