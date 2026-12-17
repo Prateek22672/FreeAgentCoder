@@ -158,8 +158,8 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 /*
  * What to do next, on the home screen: cards, never full-width bars (the owner, 4 Dec: the bars "look cheap" beside
  * the task cards, which "look premium"). One anatomy for both lists — the icon in its own tinted tile, what it does,
- * one line saying how, and the tag — and one grid that follows the panel: a single column in a narrow sidebar, two
- * or three as it widens, so nothing is ever stretched across the window.
+ * one line saying how, and the tag — and one grid that follows the panel: two small boxes a row in a sidebar, two or
+ * three wider cards as it widens, so nothing is ever stretched across the window.
  */
 .suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(228px, 1fr)); gap: 8px; width: 100%; margin-top: 6px; text-align: left; }
 .suggestions > .suggestions-head { grid-column: 1 / -1; }
@@ -203,11 +203,30 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible, summary:fo
 .suggestion-label, .start-title, .suggestion-line, .start-line, .suggestion-note { grid-column: 2; }
 .suggestion-label, .start-title { font-size: 13px; font-weight: 600; line-height: 1.35; }
 .suggestion-line, .start-line { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
-/* On a narrow sidebar the cards keep to the label and the tag, so six of them still fit on one screen. */
+/*
+ * A sidebar (the owner, 17 Dec: most people keep it narrow, and one idea a row read as long bars): the same boxes, two
+ * to a row, each nearly square: the icon on top, what it does under it in at most three lines, then why or how. A
+ * paused task keeps its wide row. Only a very thin sidebar goes back to one a row.
+ */
+@media (max-width: 519px) {
+    .suggestions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .start-grid { gap: 6px; }
+    .suggestion, .start-card { grid-template-columns: minmax(0, 1fr); align-content: start; row-gap: 3px; padding: 11px 12px 12px; }
+    .suggestion > .icon, .start-card > .icon { grid-row: auto; align-self: start; margin-bottom: 5px; }
+    .suggestion-label, .start-title, .suggestion-line, .start-line, .suggestion-note { grid-column: 1; }
+    .suggestion-label, .start-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 12.5px; }
+    .suggestion-line, .start-line { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 11px; }
+    .suggestion-note { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .suggestion.resume { grid-template-columns: auto minmax(0, 1fr); align-content: center; }
+    .suggestion.resume > .icon { grid-row: 1 / span 2; align-self: center; margin-bottom: 0; }
+    .suggestion.resume > :not(.icon) { grid-column: 2; }
+}
+/* Thinner still: the boxes keep to what they do and the tag, so they stay small. */
 @media (max-width: 379px) {
     .suggestion-line, .start-line { display: none; }
-    .suggestion, .start-card { padding: 9px 12px; }
-    .suggestion > .icon, .start-card > .icon { grid-row: 1; }
+}
+@media (max-width: 259px) {
+    .suggestions, .start-grid { grid-template-columns: minmax(0, 1fr); }
 }
 /*
  * The signature: the mark's two brackets as a frame. What is in hand, the box being typed in or the suggestion under
@@ -1220,7 +1239,8 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .tile { min-width: 0; padding: 8px 10px; border: 1px solid var(--border-soft); border-radius: var(--radius); background: var(--surface-2); }
 .tile-label { color: var(--muted); font-size: 11px; }
 .tile-value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
-.tile-sub { overflow: hidden; color: var(--muted); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+/* The small line wraps rather than cutting itself short: "412K tokens sav…" said nothing (17 Dec). */
+.tile-sub { color: var(--muted); font-size: 10.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .split { color: var(--muted); font-size: 11.5px; }
 .bars { display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; gap: 6px; height: 84px; }
 .bars-col { display: flex; flex-direction: column; align-items: center; gap: 3px; height: 100%; }
@@ -1992,7 +2012,7 @@ select.input { background: var(--vscode-dropdown-background, var(--vscode-input-
 .start-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 @media (min-width: 620px) { .start-grid.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 860px) { .start-grid.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 379px) { .start-grid { grid-template-columns: minmax(0, 1fr); } }
+/* The start cards follow the suggestions' boxes: two a row down to a very thin sidebar (set with .suggestion). */
 .start-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Get Fyx on the island: white with black text, the one thing to press (30 Nov 2026). */

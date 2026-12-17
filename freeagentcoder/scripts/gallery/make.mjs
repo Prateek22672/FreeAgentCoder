@@ -38,6 +38,7 @@ const SETTINGS = (extra = {}) => ({
   mode: 'auto-edit', model: 'auto', fyx: true, usableKeys: 3, keys: [], providers: [], routes: [], warnings: [], capacity: [], suggestions: [],
   usage: { today: { inputTokens: 930_000, outputTokens: 270_000 } },
   overview: { promptsLeft: { value: 82, atLeast: true, basis: 'From your keys’ free limits.' }, features: [] },
+  about: { version: '0.7.1', built: '', vscode: '1.137.0' },
   ...extra,
 });
 
@@ -75,7 +76,7 @@ const SCENES = {
     numbered: true,
     panel: panelPage(SETTINGS(), [
       { type: 'state', running: true, hasWorkspace: true },
-      { type: 'turnStart', turnId: t, prompt: 'Add a yearly billing switch to the pricing page', tier: 'deep', tierReason: '', pinned: false, playbooks: ['Web app'], ago: 102_000 },
+      { type: 'turnStart', turnId: t, prompt: 'Add a yearly billing switch to the pricing page', tier: 'deep', tierReason: '', pinned: false, playbooks: ['Web app'], ago: 80_000 },
       { type: 'model', turnId: t, providerLabel: 'Gemini', model: 'gemini-3.8-flash', keyLabel: 'Personal' },
       { type: 'todos', turnId: t, todos: [
         { content: 'Read the pricing page and billing hook', status: 'completed' },
@@ -167,8 +168,28 @@ const SCENES = {
     chip: 'Free models, your own keys',
     title: 'Four free providers.<br><em>One agent.</em>',
     sub: 'Add free keys from Google Gemini, Groq, NVIDIA NIM or OpenRouter, or your own Claude, OpenAI or Mistral key. It switches when one hits its limit.',
-    bullets: ['<b>Keys encrypted</b> in VS Code Secret Storage', '<b>Automatic fallback</b> across keys and models', '<b>Usage and limits</b> per key, at a glance'],
-    capture: '4-free-keys.png',
+    bullets: ['<b>Keys encrypted</b> in VS Code Secret Storage', '<b>Automatic fallback</b> across providers and models', '<b>One key from each provider</b> is all you need'],
+    // Live since 17 Dec: the old capture said "several keys per provider", which the providers' rules do not allow.
+    panel: panelPage(
+      SETTINGS({
+        keys: [
+          ['gemini', 'Google Gemini', 'Personal', 'x4Qa', 412_000],
+          ['nvidia', 'NVIDIA NIM', 'Work', 'Lm2c', 268_000],
+          ['groq', 'Groq', 'Fast', '9TbW', 96_000],
+        ].map(([provider, providerLabel, label, last4, tokens], i) => ({
+          id: 'k' + i, provider, providerLabel, label, last4, source: 'extension', enabled: true, status: 'active', lastUsedAt: Date.now() - (i + 1) * 1_800_000,
+          today: { requests: 40, errors: 0, inputTokens: tokens * 0.8, outputTokens: tokens * 0.2 }, month: { requests: 400, errors: 0 }, window: { requests: 4, errors: 0 },
+        })),
+        providers: [
+          ['gemini', 'Google Gemini', 'https://aistudio.google.com/apikey'],
+          ['nvidia', 'NVIDIA NIM', 'https://build.nvidia.com/'],
+          ['groq', 'Groq', 'https://console.groq.com/keys'],
+          ['openrouter', 'OpenRouter', 'https://openrouter.ai/keys'],
+          ['cohere', 'Cohere', 'https://dashboard.cohere.com/api-keys'],
+        ].map(([id, label, signupUrl]) => ({ id, label, signupUrl, getKeyUrl: signupUrl, free: true, tag: 'free', models: [], defaultModel: '', note: '' })),
+      }),
+      [{ type: 'state', running: false, hasWorkspace: true }, { type: 'showSettings', section: 'keys' }],
+    ),
   },
   'crocs-security': {
     chip: 'CROCS Security by FreeAgentCoder',
@@ -182,7 +203,35 @@ const SCENES = {
     title: 'Correct it once.<br>It <em>remembers.</em>',
     sub: 'Your corrections become short lessons, simple chores run instantly with no AI model at all, and the home screen follows what you do most.',
     bullets: ['<b>Lessons you can see</b> and forget with one click', '<b>Instant chores</b>: git, zip and dev servers with no AI tokens', '<b>Week-by-week</b> proof that tasks go better'],
-    capture: '5-learns.png',
+    // Live since 17 Dec: the old capture showed the icon-only Settings menu and sharing switched on, while the security
+    // card says sharing is off unless you choose it.
+    panel: panelPage(
+      SETTINGS({
+        overview: {
+          promptsLeft: { value: 82, atLeast: true, basis: 'From your keys’ free limits.' },
+          features: [{ id: 'learning', label: 'Learn from my tasks', description: 'Saves a short lesson when you correct its work, and lets Fyx repeat simple chores it saw done. Everything stays on this computer.', on: true }],
+          lessons: [
+            { id: 'l1', text: 'Buttons use the shop’s own green (#1f7a4d), never the default blue.', scope: 'project', source: 'correction', createdAt: Date.now() - 2 * 3_600_000, project: 'jewellery-desk' },
+            { id: 'l2', text: 'Show prices in rupees with Indian commas, like ₹1,25,000.', scope: 'global', source: 'user', createdAt: Date.now() - 26 * 3_600_000 },
+          ],
+          learning: {
+            sharing: 'off',
+            shortcuts: [
+              { prompt: 'start the server', command: 'npm run dev', uses: 6, learnedAt: Date.now() - 50 * 3_600_000 },
+              { prompt: 'push my changes', command: 'git push', uses: 4, learnedAt: Date.now() - 74 * 3_600_000 },
+            ],
+            fyxTasks30d: 23,
+            tokensSaved30d: 412_000,
+            weeks: [
+              { label: 'This week', tasks: 9, completed: 9, corrections: 1, avgTokens: 88_000, fyxTasks: 6 },
+              { label: 'Last week', tasks: 11, completed: 9, corrections: 3, avgTokens: 140_000, fyxTasks: 4 },
+              { label: '2 weeks ago', tasks: 6, completed: 4, corrections: 2, avgTokens: 260_000, fyxTasks: 1 },
+            ],
+          },
+        },
+      }),
+      [{ type: 'state', running: false, hasWorkspace: true }, { type: 'showSettings', section: 'learning' }],
+    ),
   },
   'get-started': {
     chip: 'Up and running in a minute',
@@ -207,7 +256,7 @@ const SCENES = {
     title: 'See it all<br>in <em>28 seconds.</em>',
     sub: 'One task from the first plan to tests that pass, then the free keys it runs on and the privacy that comes with them.',
     bullets: ['<b>Plans</b> the task and <b>edits</b> real files', '<b>Runs your tests</b> and says done only when they pass', '<b>Free keys</b>, and your code stays on your computer'],
-    video: path.resolve(ext, '..', 'marketing', 'shorts', 'free-ai-coding-agent-short-1.mp4'),
+    video: path.resolve(ext, '..', 'marketing', 'shorts', 'free-ai-coding-agent-short-1-071.mp4'),
   },
 };
 
